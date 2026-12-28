@@ -794,7 +794,7 @@
     "sessionOptionCopy": {
       "none": "Нет",
       "availableAfterSessionStarts": "Доступно после запуска сессии.",
-      "chooseInAgentPicker": "Выбрать в списке агентов…",
+      "chooseInAgentPicker": "Выбрать в меню агента…",
       "effort": "Усилие",
       "fast": "Быстро",
       "fastMode": "Быстрый режим",
@@ -909,7 +909,7 @@
       "removed": "Удалена задача: {{task}}",
       "reset": "Снова ожидает: {{task}}",
       "showAll": "Все задачи",
-      "started": "В работе: {{task}}",
+      "started": "Начато: {{task}}",
       "taskStatus": "{{status}}: {{task}}",
       "title": "Задачи",
       "unchanged": "Задачи не изменились",
@@ -1915,7 +1915,7 @@
       "workflowCount_one": "{{count}} рабочий процесс",
       "workflowCount_other": "Рабочих процессов: {{count}}",
       "workflowPhaseNumber": "Этап {{number}}",
-      "workflowNotListed": "Ещё {{count}} не показаны",
+      "workflowNotListed": "Ещё {{count}} не показано",
       "workflowPhasePosition": "Этап {{position}}/{{phases}}",
       "workflowCount_few": "Рабочих процессов: {{count}}",
       "workflowCount_many": "Рабочих процессов: {{count}}"
@@ -2079,7 +2079,7 @@
       "earnedReset": "Бонусный сброс лимитов Codex",
       "resetting": "Сброс…",
       "resettingLabel": "Сброс лимитов Codex",
-      "scopedHint": "Использует один бонусный сброс для {{scopeLabel}}",
+      "scopedHint": "Использует один бонусный сброс ({{scopeLabel}})",
       "useReset": "Сбросить",
       "useResetLabel": "Использовать сброс лимитов Codex"
     },
@@ -2791,7 +2791,7 @@
     "hostOfflineBanner": {
       "reconnecting": "Подключение к {{host}}…",
       "offline": "Не удаётся подключиться к {{host}}",
-      "asOf": "На {{time}}"
+      "asOf": "Последние данные: {{time}}"
     },
     "offlineAsOfTime": {
       "yesterday": "вчера, {{time}}"
@@ -3190,7 +3190,7 @@
       "duplicateFailed": "Не удалось дублировать {{name}}. {{reason}}",
       "duplicateUnconfirmed": "Копия может быть неполной. Проверьте её и повторите попытку.",
       "deleteFailed": "Не удалось удалить {{name}}. {{reason}}",
-      "deleteUnconfirmed": "Он всё ещё на месте. Проверьте папку и повторите попытку.",
+      "deleteUnconfirmed": "Объект всё ещё на месте. Проверьте папку и повторите попытку.",
       "renameFailed": "Не удалось переименовать {{name}}. {{reason}}",
       "newFileFailed": "Не удалось создать файл. {{reason}}",
       "newFolderFailed": "Не удалось создать папку. {{reason}}",
@@ -3211,26 +3211,26 @@
       "tooLarge": "Файлы больше {{max}} МБ пока нельзя загрузить с телефона.",
       "busy": "За раз можно загрузить не больше {{max}} файлов.",
       "pickFailed": "Не удалось открыть файлы. {{reason}}",
-      "clashMessage": "Уже есть в {{folder}}",
+      "clashMessage": "Уже есть в папке: {{folder}}",
       "keepBoth": "Оставить оба",
       "keepBothAs": "Сохранится как {{name}}",
       "keepBothCopies": "Каждый сохранится как копия",
       "skip": "Пропустить",
       "skipAll": "Пропустить все",
-      "uploaded_few": "{{count}} файла загружено в {{folder}}",
-      "uploaded_many": "{{count}} файлов загружено в {{folder}}",
-      "uploaded_one": "{{count}} файл загружен в {{folder}}",
-      "uploaded_other": "{{count}} файла загружено в {{folder}}",
-      "clashTitleSeveral_few": "{{count}} файла уже есть в {{folder}}",
-      "clashTitleSeveral_many": "{{count}} файлов уже есть в {{folder}}",
-      "clashTitleSeveral_one": "{{count}} файл уже есть в {{folder}}",
-      "clashTitleSeveral_other": "{{count}} файла уже есть в {{folder}}",
-      "lost_few": "{{count}} файла не загружены: телефон их отпустил. Выберите их снова.",
-      "lost_many": "{{count}} файлов не загружены: телефон их отпустил. Выберите их снова.",
-      "lost_one": "{{count}} файл не загружен: телефон его отпустил. Выберите его снова.",
-      "lost_other": "{{count}} файла не загружены: телефон их отпустил. Выберите их снова.",
+      "uploaded_few": "{{count}} файла загружено. Папка: {{folder}}",
+      "uploaded_many": "{{count}} файлов загружено. Папка: {{folder}}",
+      "uploaded_one": "{{count}} файл загружен. Папка: {{folder}}",
+      "uploaded_other": "{{count}} файла загружено. Папка: {{folder}}",
+      "clashTitleSeveral_few": "{{count}} файла уже есть в папке: {{folder}}",
+      "clashTitleSeveral_many": "{{count}} файлов уже есть в папке: {{folder}}",
+      "clashTitleSeveral_one": "{{count}} файл уже есть в папке: {{folder}}",
+      "clashTitleSeveral_other": "{{count}} файла уже есть в папке: {{folder}}",
+      "lost_few": "{{count}} файла не загружено: телефон потерял к ним доступ. Выберите их снова.",
+      "lost_many": "{{count}} файлов не загружено: телефон потерял к ним доступ. Выберите их снова.",
+      "lost_one": "{{count}} файл не загружен: телефон потерял к нему доступ. Выберите его снова.",
+      "lost_other": "{{count}} файла не загружено: телефон потерял к ним доступ. Выберите их снова.",
       "nameTaken": "Имя занято · Нажмите, чтобы выбрать",
-      "workspaceRoot": "корень рабочей области",
+      "workspaceRoot": "корень рабочего пространства",
       "lost": "Не загружено файлов: {{count}}. Телефон потерял к ним доступ. Выберите их снова.",
       "uploaded": "Загружено файлов в {{folder}}: {{count}}",
       "clashTitleSeveral": "Уже есть в {{folder}}, файлов: {{count}}",
@@ -4446,7 +4446,7 @@
       "stop": "Остановить",
       "stopTask": "Остановить {{value0}}",
       "task": "Фоновая задача",
-      "workflow": "Фоновый процесс"
+      "workflow": "Фоновый рабочий процесс"
     },
     "browserTabActionSheet": {
       "hardReload": "Полная перезагрузка"
@@ -4598,7 +4598,7 @@
       "managedAccountEnvOverride": "При этом запуске Claude используются собственные переменные окружения для входа в Anthropic. Удалите их, чтобы использовать управляемую учётную запись Claude.",
       "managedAccountUnsupported": "Хотя учётная запись Claude добавлена в WSL, для чатов Claude нужна учётная запись Claude в Windows.",
       "modelUnavailable": "{{agent}} не смог использовать {{detail}}. Выберите другую модель и отправьте сообщение снова.",
-      "modelUnavailableUpdate": "{{agent}} не смог использовать {{detail}}. Обновите {{agent}} до {{minimumVersion}} или новее, чтобы сохранить его после перезапуска, или выберите другую модель и отправьте сообщение снова.",
+      "modelUnavailableUpdate": "{{agent}} не смог использовать {{detail}}. Обновите {{agent}} до {{minimumVersion}} или новее, чтобы сохранить эту модель после перезапуска, или выберите другую модель и отправьте сообщение снова.",
       "modelNotSelected": "У {{agent}} не выбрана модель. Проверьте выбор модели и вход в {{agent}}, затем отправьте сообщение снова.",
       "noTurnToStop": "{{agent}} сейчас не выполняет задачу, которую можно остановить.",
       "notDelivered": "Это сообщение не доставлено.",
@@ -4771,7 +4771,7 @@
     },
     "prActionsEngine": {
       "mergeFailed": "Не удалось слить пул-реквест.",
-      "refreshFailed": "Не удалось обновить запрос на слияние.",
+      "refreshFailed": "Не удалось обновить пул-реквест.",
       "refreshFailedMr": "Не удалось обновить запрос на слияние."
     },
     "prAiTriageLaunch": {
@@ -5300,7 +5300,7 @@
       "connectingTo": "Подключение к {{host}}…",
       "connecting": "Подключение…",
       "tabsStalled": "Вкладки загружаются дольше обычного",
-      "tabsAsOf": "Вкладки на {{time}}"
+      "tabsAsOf": "Последние данные о вкладках: {{time}}"
     },
     "presentation": {
       "loadingTabs": "Загрузка вкладок",
@@ -5322,7 +5322,7 @@
     },
     "smartKeys": {
       "always": "Всегда",
-      "answer": "Ответ",
+      "answer": "Ответить",
       "background": "В фон",
       "cancel": "Отмена",
       "confirm": "Подтвердить",
