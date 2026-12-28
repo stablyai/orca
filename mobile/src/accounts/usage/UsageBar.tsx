@@ -6,6 +6,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
   clampUsedPercent,
   getDisplayedUsagePercentage,
+  getUsageHealthTone,
   type UsagePercentageDisplay
 } from '../../../../src/shared/agent-usage/display/usage-percentage-display'
 import { useUsagePercentageDisplay } from './usage-percentage-display-preference'
@@ -21,13 +22,13 @@ export function usageBarFill(
 ): { shown: number | null; color: string } {
   // Why: round then clamp so bar width, color, and label share one value (desktop parity).
   const used = usedPercent == null ? null : clampUsedPercent(usedPercent)
-  // Why: same consumption bands as desktop barColor (green <60, amber <80, red ≥80).
+  const tone = used == null ? null : getUsageHealthTone(used)
   const color =
-    unavailable || used == null
+    unavailable || tone == null
       ? colors.textMuted
-      : used >= 80
+      : tone === 'urgent'
         ? colors.statusRed
-        : used >= 60
+        : tone === 'warning'
           ? colors.statusAmber
           : colors.statusGreen
   // Colour follows consumption either way, so a nearly empty remainder stays red (desktop parity).
