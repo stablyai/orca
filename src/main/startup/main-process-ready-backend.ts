@@ -1,7 +1,4 @@
-import {
-  registerBackendNotifications,
-  registerBackendStartupNotification
-} from '../ipc/notifications/backend-notification-bridge'
+import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
@@ -190,7 +187,11 @@ export async function initializeBackendOwnedMainProcessReady(
     onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
-  setDesktopSettingsSnapshotHandler((next) => nativeSettings.applySettings(next))
+  const notifications = registerBackendNotifications(nativeSettings, backend)
+  setDesktopSettingsSnapshotHandler((next) => {
+    nativeSettings.applySettings(next)
+    notifications.settingsReady()
+  })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
   state.awaitPendingBackendShutdownCheckpoint = async () => {
@@ -209,7 +210,6 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeUiWrites
   })
   const disposeNativeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings)
-  registerBackendNotifications(nativeSettings, backend)
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
   const disposeBackendNativeIpc = registerBackendNativeIpc({
     nativeSettings,
@@ -234,6 +234,7 @@ export async function initializeBackendOwnedMainProcessReady(
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     nativeUiWrites.onConnectionChanged(connected)
+    notifications.connectionChanged(connected)
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
     windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
@@ -271,6 +272,7 @@ export async function initializeBackendOwnedMainProcessReady(
       backendUnavailable: backend.getConnectionState().unavailable
     })
     setDesktopSettingsSnapshotHandler(null)
+    notifications.dispose()
     disposePowerSignals()
     disposeWslSignals()
     disposeUiChromeBridge()
@@ -308,6 +310,6 @@ export async function initializeBackendOwnedMainProcessReady(
   if (mainWinResult.status === 'rejected') {
     throw mainWinResult.reason
   }
-  registerBackendStartupNotification(mainWinResult.value, nativeSettings, backend)
+  notifications.windowReady(mainWinResult.value)
   void windowHostBridge.restoreStartupWindows(mainWinResult.value, windowListReady)
 }
