@@ -2312,6 +2312,8 @@ export function createRemoteRuntimePtyTransport(
 
     isHoldingInput: () => typing.isHolding(),
 
+    takesInput: () => typing.takesInputNow(),
+
     hasUndeliveredInput: () => typing.hasUndelivered(),
 
     claimViewport: (cols, rows) => viewport.claim(cols, rows),
@@ -2453,6 +2455,8 @@ export function createRemoteRuntimePtyTransport(
     getPtyId() {
       return bound.ptyId
     },
+
+    getPtyIncarnationId: () => bound.incarnationId,
 
     getConnectionId() {
       return null
