@@ -333,7 +333,11 @@ export function showStartPage(pages: StartPages, id: number, state: StartPageOpe
   })
 }
 
-export function restoreStartPages(pages: StartPages, saved: readonly SavedStartPage[]): StartPages {
+export function restoreStartPages(
+  pages: StartPages,
+  saved: readonly SavedStartPage[],
+  deliveries?: ReadonlyMap<string, symbol>
+): StartPages {
   const known = new Set(pages.map(({ key }) => key))
   const restored = saved
     .filter(({ key }) => !known.has(key))
@@ -341,6 +345,7 @@ export function restoreStartPages(pages: StartPages, saved: readonly SavedStartP
       id: ++lastStartPageId,
       key,
       openedAt,
+      terminalDelivery: deliveries?.get(startPageDraftScope({ key })),
       data: draft.resume,
       shown: false,
       returnTo: 'terminal',

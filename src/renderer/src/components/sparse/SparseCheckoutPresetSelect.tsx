@@ -229,7 +229,7 @@ export default function SparseCheckoutPresetSelect({
         return
       }
       if (saved) {
-        if (draft.mode === 'new' || selectedPresetId === saved.id) {
+        if (draft.mode === 'new' || draft.editSession || selectedPresetId === saved.id) {
           onSelectPreset(saved)
         }
         finishDraft()

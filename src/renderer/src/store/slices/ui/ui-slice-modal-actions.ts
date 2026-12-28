@@ -64,6 +64,7 @@ function startPageVisit(state: AppState, pages: StartPages) {
 }
 
 export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
+  const terminalDeliveries = new Map<string, symbol>()
   const visit = (state: AppState, pages: StartPages, closeModal = false): void => {
     rememberStartPageOpener(selectStartPageShown(state))
     const patch = startPageVisit(state, pages)
@@ -124,6 +125,7 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       const page = findStartPage(get().startPages, scope)
       if (delivery) {
         const token = Symbol()
+        terminalDeliveries.set(scope, token)
         if (page) {
           change((pages) =>
             updateStartPage(pages, page.id, (current) => ({ ...current, terminalDelivery: token }))
@@ -132,10 +134,11 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
         void delivery
           .catch(() => false)
           .then((arrived) => {
-            const current = findStartPage(get().startPages, scope)
-            if (current && current.terminalDelivery !== token) {
+            if (terminalDeliveries.get(scope) !== token) {
               return
             }
+            terminalDeliveries.delete(scope)
+            const current = findStartPage(get().startPages, scope)
             if (arrived) {
               get().finishStartPageDraft(submitted)
             }
@@ -169,7 +172,8 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       const state = get()
       visit(state, showStartPage(state.startPages, id, state))
     },
-    restoreStartPages: (saved) => change((pages) => restoreStartPages(pages, saved)),
+    restoreStartPages: (saved) =>
+      change((pages) => restoreStartPages(pages, saved, terminalDeliveries)),
     reportStartPageDraft: (id, draft) => reportStartPageDraft(get().startPages, id, draft),
     closeStartPage: (id) => {
       if (id !== 'all') {
