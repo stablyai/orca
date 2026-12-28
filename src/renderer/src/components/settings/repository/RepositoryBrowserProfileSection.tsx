@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '../../ui/select'
+import { Button } from '../../ui/button'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
@@ -59,9 +60,12 @@ export function RepositoryBrowserProfileSection({
   const t = useTranslate()
   const entry = getRepositoryBrowserProfileSearchEntry(t)
   const selectLabelId = useId()
+  const profileLoadStatusId = useId()
   const [saveFailed, setSaveFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const profileHostId = getBrowserProfileHostId(getRepoExecutionHostId(repo))
+  const [profileRetry, setProfileRetry] = useState<{ hostId: typeof profileHostId } | null>(null)
+  const retryingProfiles = profileRetry?.hostId === profileHostId
   const profiles = useAppStoreEntry('browserSessionProfilesByHostId', profileHostId)
   const fetchProfiles = appStoreActions.fetchBrowserSessionProfiles
   const scopeSetting = useAppStoreKey(
@@ -77,6 +81,8 @@ export function RepositoryBrowserProfileSection({
 
   // A real listing always has Default; a cache holding only an adopted managed profile is not one.
   const loaded = Boolean(profiles?.some((profile) => profile.id === 'default'))
+  const profilesUnavailable =
+    profileHostId !== LOCAL_EXECUTION_HOST_ID && profiles !== undefined && !loaded
   const picked = repo.browserProfileId
   // Orca-managed repo/workspace profiles go away with their owner, so they're offered only when already picked.
   const choices = (profiles ?? []).filter((profile) => !profile.owner || profile.id === picked)
@@ -153,6 +159,34 @@ export function RepositoryBrowserProfileSection({
           </SelectContent>
         </Select>
       </div>
+      {profilesUnavailable ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <p id={profileLoadStatusId} role="status" className="text-xs text-muted-foreground">
+            {retryingProfiles
+              ? t('common.loading', 'Loading…')
+              : t(
+                  'components.RepositoryBrowserProfileSection.loadFailed',
+                  "Couldn't load browser profiles from this project's host."
+                )}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={retryingProfiles}
+            aria-describedby={profileLoadStatusId}
+            onClick={() => {
+              const attempt = { hostId: profileHostId }
+              setProfileRetry(attempt)
+              void fetchProfiles(profileHostId).finally(() => {
+                setProfileRetry((current) => (current === attempt ? null : current))
+              })
+            }}
+          >
+            {t('common.retry', 'Retry')}
+          </Button>
+        </div>
+      ) : null}
       {pickMissing ? (
         <p className="text-xs text-muted-foreground">
           {t(
