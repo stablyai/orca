@@ -67,7 +67,12 @@ export async function loadFileExplorerDir({
   const wakeRead = options?.wakeWslDistro
     ? null
     : fileExplorerWakeReadToAwait(dirLoadTracker, dirPath, worktreePath)
+  const session = dirLoadTracker.getSession()
   const outcome = wakeRead ? await wakeRead : 'read'
+  // A wake timeout can resume after a reset, before this read has a token of its own.
+  if (!dirLoadTracker.isSessionCurrent(session)) {
+    return false
+  }
   if (outcome !== 'read') {
     if (outcome === 'failed' && depth === -1) {
       options?.onRootReadFailed?.()
