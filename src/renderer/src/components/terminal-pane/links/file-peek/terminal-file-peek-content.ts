@@ -29,9 +29,12 @@ export async function loadTerminalFilePeek(
     return null
   }
   // Why: a host re-paired under the same id mid-load must not answer for this link's file.
+  const pairing = captureRuntimeTargetPairing(target.fileContext.target)
   const context: TerminalFileContext = {
     ...target.fileContext,
-    target: captureRuntimeTargetPairing(target.fileContext.target).target
+    target: pairing.target,
+    // The image cache keys on this, not on the target's guard.
+    expectedEnvironmentPairingRevision: pairing.revision
   }
   const relativePath = getRelativePathInsideWorktree(context.worktreePath, target.absolutePath)
   const args: RuntimeFileReadArgs = {

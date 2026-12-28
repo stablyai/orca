@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { getLocalImageCacheKey } from '@/components/editor/document-images/local-image-src-path'
 import type { FileLinkTarget } from '../files/terminal-file-link-target'
 import { loadTerminalFilePeek } from './terminal-file-peek-content'
 
@@ -103,4 +104,26 @@ it('never reads on from a host paired again after the preview started', async ()
   })
   expect(asked).toContain('files.stat')
   expect(asked).not.toContain('files.readChunk')
+})
+
+it('never reuses an image cached from the host before it was paired again', async () => {
+  rpcCall.mockImplementation(async ({ method }) =>
+    method === 'status.get'
+      ? createCompatibleRuntimeStatusResponse('runtime-1')
+      : { id: method, ok: true, result: { size: 3, isDirectory: false, mtime: 1 } }
+  )
+  const imageCacheKey = async () => {
+    const content = await loadTerminalFilePeek(
+      remoteTarget('/workspace/shot.png'),
+      new AbortController().signal
+    )
+    if (content?.kind !== 'image') {
+      throw new Error('expected an image preview')
+    }
+    return getLocalImageCacheKey(content.path, undefined, content.fileContext)
+  }
+  const before = await imageCacheKey()
+  expect(await imageCacheKey()).toBe(before)
+  pairHost(2)
+  expect(await imageCacheKey()).not.toBe(before)
 })
