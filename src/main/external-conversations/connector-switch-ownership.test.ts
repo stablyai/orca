@@ -301,6 +301,52 @@ describe('pendingAgentSwitch rollback ownership across failed writes and settlem
       expect(h.link()).toBeUndefined()
       expect(unlinked).toEqual([])
     }
+
+    // 4) Throwing synchronous onUnlinked after confirmed or reconciled deletion still resolves to chat_gone once (M9).
+    for (const ambiguousReadBack of [false, true] as const) {
+      const missingSession = `deleted-throwing-cleanup-${String(ambiguousReadBack)}`
+      const seenUnlinked: UnlinkedConversation[] = []
+      let failNextFolderRead = false
+      const h = await createHarness({
+        initialAgent: 'claude',
+        linkOverrides: { sessionId: missingSession, paneKey: chatPaneKey(missingSession) },
+        freesGoneChats: () => true,
+        onUnlinked: (dropped) => {
+          seenUnlinked.push(dropped)
+          throw new Error('unlink_listener_boom')
+        },
+        onFolderRead: () => {
+          if (failNextFolderRead) {
+            failNextFolderRead = false
+            throw new Error('post_delete_readback_once')
+          }
+        }
+      })
+      await settleInitialTurn(h)
+      if (ambiguousReadBack) {
+        const origUpdate = h.linkStore.updateFolderWorkspace!.bind(h.linkStore)
+        vi.spyOn(h.linkStore, 'updateFolderWorkspace').mockImplementationOnce((id, patch) => {
+          const result = origUpdate(id, patch)
+          failNextFolderRead = true
+          return result
+        })
+      }
+
+      expect(
+        await h.seam.send(
+          h.host,
+          SLACK_THREAD,
+          `d-m9-throwing-cleanup-${String(ambiguousReadBack)}`,
+          {
+            text: 'Deleted chat whose cleanup callback throws'
+          }
+        )
+      ).toEqual({ outcome: 'refused', reason: CHAT_GONE_REFUSAL })
+      expect(h.link()).toBeUndefined()
+      expect(seenUnlinked).toEqual([
+        { source: SLACK_THREAD.source, externalId: SLACK_THREAD.externalId, botId: BOT_ID }
+      ])
+    }
   })
 
   it('releases ownership tokens conditionally on settlement and failed compensation without touching durable state (L6.1)', async () => {

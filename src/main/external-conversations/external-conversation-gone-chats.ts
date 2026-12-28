@@ -79,12 +79,20 @@ export class GoneChats {
       return refused('agent_not_reachable')
     }
     if (!this.deps.freesGoneChats?.()) {
-      this.deps.onUnlinked?.(unlinkedOf(key, verified?.link.bot))
+      this.runCleanupSafely(key, () => this.deps.onUnlinked?.(unlinkedOf(key, verified?.link.bot)))
       return refused('agent_not_reachable')
     }
     return this.releaseForSettle(key, verified, expectedSessionId)
       ? delivered
       : refused('agent_not_reachable')
+  }
+
+  private runCleanupSafely(key: ConversationKey, action: () => void): void {
+    try {
+      action()
+    } catch (error) {
+      console.warn('[connectors] gone-chat unlink cleanup callback failed', { key, error })
+    }
   }
 
   private releaseForSettle(
@@ -104,28 +112,26 @@ export class GoneChats {
       return false
     }
     if (result.status === 'removed') {
-      this.deps.released(result.linked)
+      this.runCleanupSafely(key, () => this.deps.released(result.linked))
       return true
     }
     if (result.status === 'not_found') {
-      if (verified) {
-        this.deps.released(verified)
-      } else {
-        this.deps.onUnlinked?.(unlinkedOf(key))
-      }
+      this.runCleanupSafely(key, () => {
+        if (verified) {
+          this.deps.released(verified)
+        } else {
+          this.deps.onUnlinked?.(unlinkedOf(key))
+        }
+      })
       return true
     }
     if (result.status === 'unchanged') {
       return false
     }
     // `ambiguous`: setter returned, then post-delete read-back threw. Reconcile once before notifying.
+    let current: LinkedConversation | null
     try {
-      const current = findLink(this.deps.store, key)
-      if (!current) {
-        this.deps.released(result.linked)
-        return true
-      }
-      return false
+      current = findLink(this.deps.store, key)
     } catch (reconcileError) {
       console.warn('[connectors] could not reconcile ambiguous gone-chat removal during settle', {
         key,
@@ -135,30 +141,38 @@ export class GoneChats {
       })
       return false
     }
+    if (!current) {
+      this.runCleanupSafely(key, () => this.deps.released(result.linked))
+      return true
+    }
+    return false
   }
 
   /** Drops a conversation's link to its deleted chat. */
   release(key: ConversationKey): void {
     const result = removeLinkWithStatus(this.deps.store, key)
     if (result.status === 'removed') {
-      this.deps.released(result.linked)
+      this.runCleanupSafely(key, () => this.deps.released(result.linked))
       return
     }
     if (result.status === 'not_found') {
-      this.deps.onUnlinked?.(unlinkedOf(key))
+      this.runCleanupSafely(key, () => this.deps.onUnlinked?.(unlinkedOf(key)))
       return
     }
     if (result.status === 'ambiguous') {
+      let current: LinkedConversation | null
       try {
-        if (!findLink(this.deps.store, key)) {
-          this.deps.released(result.linked)
-        }
+        current = findLink(this.deps.store, key)
       } catch (reconcileError) {
         console.warn('[connectors] could not reconcile ambiguous gone-chat release', {
           key,
           error: result.error,
           reconcileError
         })
+        return
+      }
+      if (!current) {
+        this.runCleanupSafely(key, () => this.deps.released(result.linked))
       }
     }
   }
