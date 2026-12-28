@@ -72,8 +72,13 @@ async function runRestartDaemon(
       ? new adoption.DaemonEndpointOwnershipError('Terminal service unavailable for restart')
       : new Error('restartDaemon called before initDaemonPtyProvider')
   }
-  // A confirmed daemon stopped during preparation: whatever runs now was started after it.
-  const confirmedDaemon = started ? undefined : options.confirmedDaemon
+  const startedOn = started ? currentSpawner.getHandle()?.observedIdentity : undefined
+  // The confirmation covers one daemon, which preparation either replaced or adopted once it answered.
+  const confirmedDaemon =
+    options.confirmedDaemon &&
+    (!started || (startedOn && sameEndpointIdentity(startedOn, options.confirmedDaemon)))
+      ? options.confirmedDaemon
+      : undefined
 
   const currentOnly = routing.getCurrentDaemonAdapter(currentAdapter)
   // Refresh a disconnected adapter for the next confirmation, never for an already approved stop.
