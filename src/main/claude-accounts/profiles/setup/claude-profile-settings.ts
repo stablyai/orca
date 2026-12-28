@@ -8,7 +8,10 @@ import {
   hookHasManagedCommand,
   hookDefinitionHasManagedCommand
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
-import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
+import type {
+  HookDefinition,
+  HooksConfig
+} from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { basename, dirname } from 'node:path'
@@ -75,6 +78,45 @@ function syncUserHooks(settings: HooksConfig, current: HooksConfig): void {
   }
 }
 
+/** Everyone's hook rows but Orca's, by digest. */
+function userHookRows(config: Record<string, unknown>): Map<string, [string, HookDefinition]> {
+  const hooks = isPlainRecord(config.hooks) ? (removeManagedHooks(config).config.hooks ?? {}) : {}
+  return new Map(
+    Object.entries(hooks).flatMap(([event, rows]) =>
+      Array.isArray(rows)
+        ? rows.map((row): [string, [string, HookDefinition]] => [
+            digestValue([event, row]),
+            [event, row]
+          ])
+        : []
+    )
+  )
+}
+
+/** The account's hooks with the rows the default home added or dropped since the last sync. Orca's own stay the
+ *  account's while both homes have some: the install that follows places them and keeps their options. */
+function mergeHooks(
+  defaults: Record<string, unknown>,
+  account: Record<string, unknown>,
+  lastRows: unknown
+): HooksConfig['hooks'] {
+  const synced = new Set<unknown>(Array.isArray(lastRows) ? lastRows : [])
+  const [shared, own] = [userHookRows(defaults), userHookRows(account)]
+  const merged: NonNullable<HooksConfig['hooks']> = {}
+  for (const [digest, [event, row]] of new Map([...shared, ...own])) {
+    // A synced row that one of them lacks was dropped or rewritten there.
+    if (!synced.has(digest) || (shared.has(digest) && own.has(digest))) {
+      merged[event] = [...(merged[event] ?? []), row]
+    }
+  }
+  const settings: HooksConfig = { hooks: merged }
+  const bothHaveOrcas = [defaults, account].every(
+    (config) => isPlainRecord(config.hooks) && removeManagedHooks(config).changed
+  )
+  syncUserHooks(settings, bothHaveOrcas ? account : defaults)
+  return settings.hooks
+}
+
 // Earlier records hashed either the entire environment or only removed sign-in values.
 function legacyEnvDigests(env: unknown): string[] {
   if (!isPlainRecord(env)) {
@@ -106,6 +148,7 @@ function mergeSettings(
   if (current.kind !== 'present') {
     return { ...defaults }
   }
+  const { hookRows, ...last } = lastSync.kind === 'present' ? lastSync.value : {}
   const applySharedKey = (settings: Record<string, unknown>, key: string): void => {
     if (isPrivateSetting(key)) {
       return
@@ -116,6 +159,15 @@ function mergeSettings(
         settings.env = { ...(isPlainRecord(defaults.env) ? defaults.env : {}), ...privateEnv }
       } else {
         delete settings.env
+      }
+      return
+    }
+    if (key === 'hooks') {
+      const hooks = mergeHooks(defaults, current.value, hookRows)
+      if (Object.hasOwn(defaults, key) || Object.keys(hooks ?? {}).length > 0) {
+        settings.hooks = hooks ?? {}
+      } else {
+        delete settings.hooks
       }
       return
     }
@@ -148,7 +200,6 @@ function mergeSettings(
     }
     return settings
   }
-  const last = lastSync.value
   const settings = { ...current.value }
   for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
     if (
@@ -237,7 +288,9 @@ export async function syncClaudeProfileSettings(
   }
   const copied = tracked ? last.copied : last
   const digests = digestSettings(defaults)
-  const next: Record<string, unknown> = mode === 'resume' ? { ...previous } : { ...digests }
+  const hookRows = [...userHookRows(defaults).keys()]
+  const next: Record<string, unknown> =
+    mode === 'resume' ? { ...previous } : { ...digests, ...(hookRows.length > 0 && { hookRows }) }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned: { read: string; settings: Record<string, unknown> } | undefined
   // Write only once a fresh read matches the merge's input, so a save made meanwhile is merged too.

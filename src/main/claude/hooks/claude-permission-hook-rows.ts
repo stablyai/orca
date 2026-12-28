@@ -1,3 +1,4 @@
+import { claudeSettingsTurnSkipOff } from '#shared/agent-launch/permissions/claude-skip-off-settings'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   createManagedCommandMatcher,
@@ -10,7 +11,7 @@ import type {
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import type { ClaudeManagedHookPlan } from './claude-managed-hook-events'
-import { applyManagedHooks, getManagedScriptFileName } from './hook-settings'
+import { applyManagedHooks, getManagedScriptFileName, removeManagedHooks } from './hook-settings'
 
 const EVENT = 'PermissionRequest'
 
@@ -33,13 +34,9 @@ export function orcaPermissionRows(rows: unknown): HookDefinition[] {
   })
 }
 
-/** Whether someone else's entry already makes Claude ignore the skip variable: any one does, for any tool. */
-export function hasForeignPermissionHook({ hooks }: HooksConfig): boolean {
-  const rows = isPlainRecord(hooks) ? hooks[EVENT] : undefined
-  return (
-    Array.isArray(rows) &&
-    removeManagedCommands(rows, createManagedCommandMatcher(getManagedScriptFileName())).length > 0
-  )
+/** Whether these settings make Claude ignore the skip variable by themselves: a rule, or someone else's hook. */
+export function turnsSkipOffWithoutOrca(settings: HooksConfig): boolean {
+  return claudeSettingsTurnSkipOff(removeManagedHooks(settings).config)
 }
 
 /** Which of Orca's hooks a Claude settings file holds: `moved` once only the approval hook is missing. */

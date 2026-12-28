@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises'
-import { delimiter, join } from 'node:path'
+import { delimiter } from 'node:path'
 import {
   CLAUDE_KEEP_PERMISSION_HOOK_ENV,
   CLAUDE_PERMISSION_GUARD_SKIP_ENV,
@@ -20,30 +19,21 @@ import {
   tokenizeStartupCommand
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { isPlainRecord } from '#shared/validation/plain-record'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { readClaudePermissionHookPlugin } from '../../claude/hooks/claude-hook-plugin'
 import {
-  claudeHooksHeldBy,
-  hasForeignPermissionHook
-} from '../../claude/hooks/claude-permission-hook-rows'
-import { defaultClaudeConfigDir } from '../../claude/structured/launch/claude-config-dir-pin'
+  readClaudeSkipSettings,
+  type ClaudeSkipSettings
+} from '../../claude/hooks/claude-skip-settings'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 
 /** What decides whether a Claude launch loads Orca's approval hook as a plugin. */
-export type ClaudePermissionHookLaunch = {
-  /** Which of Orca's hooks the launch's Claude settings hold. */
-  held: ReturnType<typeof claudeHooksHeldBy>
-  /** Those settings hold an approval hook, Orca's or another, so Claude ignores the variable whoever sets it. */
-  skipIsOff: boolean
-  /** Those settings start Claude in bypass mode. */
-  settingsBypass: boolean
+export type ClaudePermissionHookLaunch = ClaudeSkipSettings & {
   /** The user's shell files turn the variable on, so a pane's shell will too. */
   shellSkipsGuard: boolean
 }
 
-type Launch = { launchAgent?: TuiAgent; launchCommand?: string; isWsl?: boolean }
+type Launch = { launchAgent?: TuiAgent; launchCommand?: string; cwd?: string; isWsl?: boolean }
 
 function runsClaude(
   { launchAgent, launchCommand }: Launch,
@@ -70,31 +60,15 @@ export async function readClaudePermissionHookLaunch(
   if (published.length === 0) {
     return undefined
   }
-  const settings = await readLaunchSettings({ ...process.env, ...env })
+  const settings = await readClaudeSkipSettings({ ...process.env, ...env }, launch.cwd)
   if (settings.held !== 'none' && settings.skipIsOff) {
     // The login shell has nothing to add.
     return { ...settings, shellSkipsGuard: false }
   }
   const shellEnv = await withTimeout(resolveLoginShellEnvironment(), 2_000, process.env)
   return {
-    ...(await readLaunchSettings({ ...shellEnv, ...env })),
+    ...(await readClaudeSkipSettings({ ...shellEnv, ...env }, launch.cwd)),
     shellSkipsGuard: skipsClaudePermissionGuard(shellEnv)
-  }
-}
-
-async function readLaunchSettings(
-  env: NodeJS.ProcessEnv
-): Promise<Omit<ClaudePermissionHookLaunch, 'shellSkipsGuard'>> {
-  const settings = await readFile(join(defaultClaudeConfigDir(env), 'settings.json'), 'utf8').then(
-    parseHooksJsonText,
-    () => null
-  )
-  const permissions = settings?.permissions
-  const held = settings ? claudeHooksHeldBy(settings) : 'none'
-  return {
-    held,
-    skipIsOff: held === 'all' || (settings !== null && hasForeignPermissionHook(settings)),
-    settingsBypass: isPlainRecord(permissions) && permissions.defaultMode === 'bypassPermissions'
   }
 }
 
@@ -127,7 +101,7 @@ export function applyClaudePermissionHookEnv(
       names.forEach((name) => delete env[name])
       // Emptied, not left out: the daemon adds back what the pane lacks.
       env[CLAUDE_PERMISSION_GUARD_SKIP_ENV] = ''
-    } else if (skips) {
+    } else if (skips && !launch.projectSkipIsOff) {
       const bypass = claudeCommandBypass(command ?? '', shell)
       if (
         bypass === 'yes' ||

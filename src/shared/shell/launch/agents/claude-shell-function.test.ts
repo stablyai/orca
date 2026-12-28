@@ -297,9 +297,14 @@ describe('Orca hooks in the default Claude home', () => {
           `#!/bin/sh\necho "\${CLAUDE_CODE_PLUGIN_DIRS-none}|\${${name}-unset}"\n`
         )
         chmodSync(join(root, 'bin', 'claude'), 0o755)
-        const run = (args = '', env: Record<string, string> = { [name]: '1' }): string =>
-          spawnSync(path, ['-c', `${fn}\nclaude ${args}`], {
-            cwd: join(root, 'project'),
+        const run = (
+          args = '',
+          env: Record<string, string> = { [name]: '1' },
+          folder = 'project',
+          options = ''
+        ): string =>
+          spawnSync(path, ['-c', `${fn}\n${options}\nclaude ${args}`], {
+            cwd: join(root, folder),
             env: {
               HOME: root,
               PATH: `${join(root, 'bin')}:/usr/bin:/bin`,
@@ -370,6 +375,57 @@ describe('Orca hooks in the default Claude home', () => {
           writeFileSync(project, JSON.stringify({ hooks: { PermissionRequest: notify } }))
           expect(run(bypasses[0]), file).toBe(`${plugin}|1`)
           rmSync(project)
+        }
+
+        // Claude 2.1.358's own answer for each of these rules.
+        for (const [rules, applies] of [
+          [{ deny: ['WebFetch(domain:a.com)', 'Read(./.env)'] }, false],
+          [{ ask: ['Bash(git push:*)'] }, false],
+          [{ deny: ['Edit'], ask: [] }, false],
+          [{ deny: ['Skill(a "]" \\)', 'B*'] }, false],
+          [{ ask: ['*'] }, false],
+          [{ disableBypassPermissionsMode: 'disable' }, false],
+          [{ blockReadsOutsideWorkingDirectories: true }, false],
+          [{ allow: ['Read(./.env)', 'Bash'], deny: ['Write(./x)', 'mcp__*', 'Bash()'] }, true],
+          [{ deny: ['Skill(say "Read")'], disableBypassPermissionsMode: 'no' }, true],
+          [{ blockReadsOutsideWorkingDirectories: false }, true]
+        ] as const) {
+          write(rules)
+          const expected = applies ? 'none|1' : `${plugin}|1`
+          expect(run(bypasses[0]), JSON.stringify(rules)).toBe(expected)
+          if (!path.endsWith('fish')) {
+            const strict = run(bypasses[0], undefined, undefined, 'set -e; set -o pipefail')
+            expect(strict, JSON.stringify(rules)).toBe(expected)
+          }
+        }
+
+        // Claude takes both project files from its start folder, and the local one from the main checkout too.
+        write({})
+        const git = (...args: string[]): void =>
+          expect(
+            spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.t', ...args], {
+              cwd: join(root, 'repo')
+            }).status
+          ).toBe(0)
+        mkdirSync(join(root, 'repo', 'sub'), { recursive: true })
+        git('init', '-q')
+        git('commit', '-q', '--allow-empty', '-m', 'x')
+        git('worktree', 'add', '-q', join(root, 'linked'))
+        mkdirSync(join(root, 'linked', 'sub'))
+        for (const [file, readFrom, unreadFrom] of [
+          ['repo/.claude/settings.local.json', ['repo', 'repo/sub', 'linked', 'linked/sub'], []],
+          ['repo/.claude/settings.json', ['repo'], ['repo/sub', 'linked']],
+          ['linked/.claude/settings.local.json', ['linked'], ['linked/sub', 'repo']]
+        ] as const) {
+          mkdirSync(join(root, file, '..'), { recursive: true })
+          writeFileSync(join(root, file), '{"permissions": {"deny": ["Read(./.env)"]}}')
+          for (const folder of readFrom) {
+            expect(run(bypasses[0], undefined, folder), `${file} ${folder}`).toBe(`${plugin}|1`)
+          }
+          for (const folder of unreadFrom) {
+            expect(run(bypasses[0], undefined, folder), `${file} ${folder}`).toBe('none|1')
+          }
+          rmSync(join(root, file))
         }
 
         write({ defaultMode: 'bypassPermissions' })

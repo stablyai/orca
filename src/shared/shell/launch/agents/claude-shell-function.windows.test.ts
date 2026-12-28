@@ -92,16 +92,24 @@ it.each(['powershell.exe', 'pwsh'])(
       const name = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
       const plugin = join(root, 'orca-permission-hooks')
       const status = join(root, 'orca-status-hooks')
-      const [asks, bypasses, bare, notifies, empty] = [
+      const [asks, bypasses, bare, notifies, empty, denies, allows, locked] = [
         'asks',
         'bypasses',
         'bare',
         'notifies',
-        'empty'
+        'empty',
+        'denies',
+        'allows',
+        'locked'
       ].map((dir) => join(root, dir))
       const hook = { hooks: [{ type: 'command', command: '/h/.orca/agent-hooks/claude-hook.sh' }] }
-      const settings = (defaultMode: string, hooks: object = {}) =>
-        JSON.stringify({ permissions: { defaultMode }, hooks: { Stop: [hook], ...hooks } }, null, 2)
+      const settings = (defaultMode: string, hooks: object = {}, rules: object = {}) =>
+        JSON.stringify(
+          { permissions: { defaultMode, ...rules }, hooks: { Stop: [hook], ...hooks } },
+          null,
+          2
+        )
+      const denyRead = { deny: ['WebFetch(domain:a.com "]")', 'Read(./.env)'] }
       const notify = [{ matcher: 'Write', hooks: [{ type: 'command', command: '/x/notify.sh' }] }]
       for (const [path, content] of [
         [join(plugin, 'hooks', 'hooks.json'), '{}'],
@@ -113,6 +121,20 @@ it.each(['powershell.exe', 'pwsh'])(
         [join(bare, 'settings.json'), '{}'],
         [join(notifies, 'settings.json'), settings('plan', { PermissionRequest: notify })],
         [join(empty, 'settings.json'), settings('plan', { PermissionRequest: [] })],
+        [join(denies, 'settings.json'), settings('plan', {}, denyRead)],
+        [
+          join(allows, 'settings.json'),
+          settings('plan', {}, { allow: ['Read'], deny: ['Write(./x)', 'Bash()'] })
+        ],
+        [
+          join(locked, 'settings.json'),
+          settings('plan', {}, { disableBypassPermissionsMode: 'disable' })
+        ],
+        [join(root, 'repo', 'sub', 'file'), ''],
+        [
+          join(root, 'repo', '.claude', 'settings.local.json'),
+          JSON.stringify({ permissions: denyRead })
+        ],
         [
           join(root, 'project', '.claude', 'settings.local.json'),
           JSON.stringify({ hooks: { PermissionRequest: notify } })
@@ -148,12 +170,25 @@ it.each(['powershell.exe', 'pwsh'])(
         // Anyone's approval hook turns the variable off by itself; giving up Orca's too gains nothing.
         [notifies, '1', '--dangerously-skip-permissions', '', `${plugin}|1`],
         [empty, '1', '--dangerously-skip-permissions', '', '|1'],
+        [denies, '1', '--dangerously-skip-permissions', '', `${plugin}|1`],
+        [allows, '1', '--dangerously-skip-permissions', '', '|1'],
+        [locked, '1', '--dangerously-skip-permissions', '', `${plugin}|1`],
+        // On Windows Claude takes the local file from its start folder only.
+        [
+          asks,
+          '1',
+          '--dangerously-skip-permissions',
+          '',
+          process.platform === 'win32' ? '|1' : `${plugin}|1`,
+          'repo/sub'
+        ],
         [bypasses, '1', '', '', '|1'],
         [bypasses, '1', '--permission-mode plan', '', `${plugin}|1`],
         // Two copies would hold two approvals.
         [bare, '', '', '', `${status}|`],
         [asks, '1', '--dangerously-skip-permissions', '', `${plugin}|1`, 'project']
       ]
+      await runProcess({ program: 'git', args: ['init', '-q', join(root, 'repo')], cwd: root })
       const ran = await runProcess({
         program: powershell,
         args: [

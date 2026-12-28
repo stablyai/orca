@@ -11,6 +11,7 @@ import {
   CLAUDE_PERMISSION_LAUNCH_SCRIPT,
   CLAUDE_VALUE_OPTIONS_FILE
 } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
+import { CLAUDE_SKIP_OFF_PATTERN } from '../../../agent-launch/permissions/claude-skip-off-settings'
 
 // Settings are matched as text, line by line: a shell has no JSON parser.
 const SPACE = { posix: '[:space:]', perl: '\\s' }
@@ -19,13 +20,10 @@ function bypassDefaultPattern(space: string): string {
   return `"defaultMode"[${space}]*:[${space}]*"bypassPermissions"`
 }
 
-/** Any PermissionRequest entry, for any tool, makes Claude ignore the variable; an empty list doesn't. */
-function permissionHookPattern(space: string): string {
-  return `"PermissionRequest"[${space}]*:[${space}]*([[][${space}]*)?([^][${space}]|$)`
-}
-
-/** Claude reads a project's settings from the folder it starts in, never from one above it. */
-const PROJECT_SETTINGS = '.claude/settings.json .claude/settings.local.json'
+/** Claude reads a project's settings from the folder it starts in, never from one above it. In a git repository
+ *  the local file also comes from the main checkout, though not on Windows. */
+const LOCAL_SETTINGS = '.claude/settings.local.json'
+const PROJECT_SETTINGS = `.claude/settings.json ${LOCAL_SETTINGS}`
 
 /**
  * Re-read account selection on every launch in Orca-routed panes with a real claude binary.
@@ -37,7 +35,8 @@ const PROJECT_SETTINGS = '.claude/settings.json .claude/settings.local.json'
  * Shell invariants kept out of the emitted script to preserve worker bundle budget:
  * - `typeset -f`: a user's own claude function wins; `command -v` prints bare names (`-x` checks cwd).
  * - Hook plugin: only attach when the config folder (by default `.claude` in the home Claude reads) has no Orca hooks yet; Windows paths split on `;`.
- * - Permission plugin: Claude ignores its guard-skip variable outside bypass mode and while any PermissionRequest hook is set, so only a bypass launch with it on and no such hook in its settings goes without. The status plugin may already hold the hook, and the hook itself leaves an approval to settings that hold it.
+ * - Permission plugin: Claude ignores its guard-skip variable outside bypass mode and while its settings turn it off, so only a bypass launch with it on and no such settings goes without. The status plugin may already hold the hook, and the hook itself leaves an approval to settings that hold it.
+ * - Settings that turn it off: lists span lines, so they are matched without whitespace. The pipe's output is read, not its status, which `pipefail` changes. `--git-common-dir` ends in `.git` except in a submodule.
  * - WSL pointers start with `~/`, resolved against guest `$HOME`.
  * - `exec` + `unset -f`: keeps Claude leading the foreground group in bash (where `exec` only runs external binaries, not `command`) and avoids zsh function recursion or hijacking (`claude` or a user `env` such as grc).
  * - MSYS/Cygwin: exec Claude directly since exec of MSYS `env` orphans it from the pane tree; `command` (zsh: `posix_builtins`) turns a readonly error into the `env` fallback.
@@ -49,7 +48,7 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
    [[ -n "\${ORCA_CLAUDE_PROFILE_POINTER:-}" || -n "\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" || "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' ]]; then
   function __orca_claude_hook_plugin {
     local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_permission="\${${CLAUDE_PERMISSION_HOOK_PLUGIN_DIR_ENV}:-}"
-    local __orca_skip="\${${CLAUDE_PERMISSION_GUARD_SKIP_ENV}:-}" __orca_sep=':' __orca_config="\${HOME:-}" __orca_list __orca_mode= __orca_valued __orca_nl=$'\\n'
+    local __orca_skip="\${${CLAUDE_PERMISSION_GUARD_SKIP_ENV}:-}" __orca_sep=':' __orca_config="\${HOME:-}" __orca_list __orca_mode= __orca_valued __orca_root= __orca_nl=$'\\n'
     __orca_claude_plugins="\${CLAUDE_CODE_PLUGIN_DIRS:-}"
     case "$__orca_plugin" in [A-Za-z]:*) __orca_sep=';' __orca_config="\${USERPROFILE:-$__orca_config}" ;; esac
     __orca_config="\${1:-$__orca_config/.claude}"
@@ -79,7 +78,18 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
         '') grep -qsE '${bypassDefaultPattern(SPACE.posix)}' "$__orca_config/settings.json" || __orca_skip= ;;
         *) __orca_skip= ;;
       esac
-      ! grep -qsE '${permissionHookPattern(SPACE.posix)}' "$__orca_config/settings.json" ${PROJECT_SETTINGS} || __orca_skip=
+    fi
+    if [ -n "$__orca_skip" ]; then
+      if [ "$__orca_sep" = : ]; then
+        __orca_root="$(command git rev-parse --git-common-dir 2>/dev/null || :)"
+        case "$__orca_root" in
+          .git|*/.git) __orca_root="\${__orca_root%.git}." ;;
+          *) __orca_root="$(command git rev-parse --show-toplevel 2>/dev/null || :)" ;;
+        esac
+        [ ! "$__orca_root" -ef "\${HOME:-}" ] || __orca_root=
+      fi
+      [ -z "$(command cat "$__orca_config/settings.json" ${PROJECT_SETTINGS} \${__orca_root:+"$__orca_root/${LOCAL_SETTINGS}"} 2>/dev/null |
+        LC_ALL=C tr -d '[:space:]' | LC_ALL=C grep -oE '${CLAUDE_SKIP_OFF_PATTERN}')" ] || __orca_skip=
     fi
     case "$__orca_list" in *"$__orca_sep$__orca_plugin$__orca_sep"*)
       ! grep -qs '"PermissionRequest"' "$__orca_plugin/hooks/hooks.json" || __orca_skip=1 ;;
@@ -190,9 +200,22 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       else if test -z "$mode"; and test -f "$settings"
         string match -qr -- '${bypassDefaultPattern(SPACE.perl)}' < "$settings"; and set skip 1
       end
-      for file in "$settings" ${PROJECT_SETTINGS}
-        test -f "$file"; and string match -qr -- '${permissionHookPattern(SPACE.perl)}' < "$file"; and set skip
+    end
+    if test -n "$skip"
+      set -lx LC_ALL C
+      set -l files "$settings" ${PROJECT_SETTINGS}
+      if test "$sep" = ':'
+        set -l root (command git rev-parse --git-common-dir 2>/dev/null)
+        if string match -qr '(^|/)\\.git$' -- "$root"
+          set root (string replace -r '\\.git$' . -- "$root")
+        else
+          set root (command git rev-parse --show-toplevel 2>/dev/null)
+        end
+        set root (realpath "$root" 2>/dev/null)
+        set -l home (realpath "$HOME" 2>/dev/null)
+        test -n "$root"; and test "$root" != "$home"; and set files $files "$root/${LOCAL_SETTINGS}"
       end
+      command cat $files 2>/dev/null | command tr -d '[:space:]' | command grep -qE '${CLAUDE_SKIP_OFF_PATTERN.replaceAll('\\', '\\\\')}'; and set skip
     end
     contains -- "$plugin" $dirs; and string match -q -- '*"PermissionRequest"*' < "$plugin/hooks/hooks.json"; and set skip 1
     if set -l at (contains -i -- "$permission" $dirs)
@@ -342,7 +365,17 @@ if ($skip) {
     }
     $skip = if ($mode) { $mode -ceq 'bypassPermissions' }
         else { Select-String -CaseSensitive -Quiet '${bypassDefaultPattern(SPACE.perl)}' -LiteralPath $settings -ea 0 }
-    if (Select-String -CaseSensitive -Quiet '${permissionHookPattern(SPACE.perl)}' -LiteralPath $settings, ${PROJECT_SETTINGS.replace(' ', ', ')} -ea 0) { $skip = $false }
+}
+if ($skip) {
+    $files = @($settings) + '${PROJECT_SETTINGS}'.Split()
+    if ($sep -eq ':') {
+        try {
+            $root = git rev-parse --git-common-dir 2>$null
+            $root = if ($root -cmatch '(^|/)\\.git$') { $root -creplace '\\.git$', '.' } else { git rev-parse --show-toplevel 2>$null }
+            if ($root -and (Resolve-Path -LiteralPath $root).Path -ne $HOME) { $files += "$root/${LOCAL_SETTINGS}" }
+        } catch {}
+    }
+    if (@(Get-Content -Raw -LiteralPath $files -ea 0) -replace '\\s' -cmatch '${CLAUDE_SKIP_OFF_PATTERN}') { $skip = $false }
 }
 if ($plugins -contains $plugin -and (Select-String -Quiet '"PermissionRequest"' -LiteralPath "$plugin/hooks/hooks.json" -ea 0)) { $skip = $true }
 $plugins = @($plugins -ne $permission)

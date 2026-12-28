@@ -210,6 +210,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
             {
               launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
               launchCommand,
+              cwd: args.cwd,
               isWsl
             },
             env

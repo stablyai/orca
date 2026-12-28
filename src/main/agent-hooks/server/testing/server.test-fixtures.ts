@@ -33,14 +33,18 @@ export function buildBody(payload: Record<string, unknown>, overrides: Partial<B
 }
 
 /** Feed one OSC 7501 report to the server as the runtime does: its facet, then its status row. */
-export function ingestProgramStatusOsc(server: AgentHookServer, osc: string) {
+export function ingestProgramStatusOsc(
+  server: AgentHookServer,
+  osc: string,
+  connectionId: string | null = null
+) {
   const { payloads, facet } = createProgramStatusProjector().process(osc)
   server.ingestProgramStatusFacet({ paneKey: PANE, facet: facet ?? null })
   const event = {
     paneKey: PANE,
     tabId: 'tab-1',
     worktreeId: 'wt-1',
-    connectionId: null,
+    connectionId,
     fromProgramStatus: true as const,
     payload: payloads[0]!.payload
   }

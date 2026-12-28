@@ -195,6 +195,96 @@ it.each([
   expect(row().state).toBe('working')
 })
 
+const file = (tool_name: string, tool_use_id: string) => ({
+  tool_name,
+  tool_input: { file_path: '/w/a.ts' },
+  tool_use_id
+})
+const APPROVE_EDIT = `kind=permission:msg=${btoa('approve Update: /w/a.ts')}`
+
+it.each([
+  ['another command', tool('toolu_ls', 'ls'), APPROVE_RM, tool('toolu_next', 'rm -rf build')],
+  ['a read of the same file', file('Read', 'toolu_r'), APPROVE_EDIT, file('Edit', 'toolu_e')]
+])(
+  "keeps asking when %s, the last open call, ends before the asked call's hook lands",
+  async (_name, last, approve, asked) => {
+    await hook('PostToolUse', tool('toolu_read', 'cat a.txt'))
+    await hook('PostToolUse', tool('toolu_rm', 'rm -rf build'))
+    await hook('PreToolUse', last)
+    osc(`blocked:${approve}`)
+    vi.advanceTimersByTime(2_000)
+    await hook('PostToolUse', last)
+    expect(row().state).toBe('waiting')
+    await hook('PreToolUse', asked)
+    expect(row().state).toBe('waiting')
+    await hook('PostToolUse', asked)
+    expect(row().state).toBe('working')
+  }
+)
+
+it('keeps asking until both of two identical calls end', async () => {
+  await hook('PreToolUse', tool('toolu_twin', 'rm -rf build'))
+  osc(`blocked:${APPROVE_RM}`)
+  vi.advanceTimersByTime(2_000)
+  await hook('PostToolUse', tool('toolu_rm', 'rm -rf build'))
+  expect(row()).toMatchObject({ state: 'waiting', toolInput: 'approve Bash: rm -rf build' })
+  await hook('PostToolUse', tool('toolu_twin', 'rm -rf build'))
+  expect(row().state).toBe('working')
+})
+
+it("keeps a relayed pane asking through its tools' results until Claude reports on", () => {
+  const relay = (hookEventName: string, toolName: string, toolUseId: string) =>
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName,
+        toolUseId,
+        payload: {
+          state: 'working',
+          prompt: 'x',
+          agentType: 'claude',
+          toolName,
+          toolInput: '/w/a.ts'
+        }
+      },
+      'ssh-1'
+    )
+  const report = (state: string) =>
+    void ingestProgramStatusOsc(server, `\x1b]7501;state=${state}:app=claude-code\x07`, 'ssh-1')
+  for (const [name, id] of [
+    ['Read', 'toolu_r'],
+    ['Edit', 'toolu_1'],
+    ['Edit', 'toolu_2']
+  ]) {
+    relay('PreToolUse', name, id)
+  }
+  report(`blocked:${APPROVE_EDIT}`)
+  vi.advanceTimersByTime(2_000)
+  expect(row()).toMatchObject({ state: 'waiting', connectionId: 'ssh-1' })
+  relay('PostToolUse', 'Read', 'toolu_r')
+  expect(row().state).toBe('waiting')
+  // Its twin may still be the one on screen.
+  relay('PostToolUse', 'Edit', 'toolu_1')
+  expect(row().state).toBe('waiting')
+  report('working')
+  expect(row().state).toBe('working')
+})
+
+it.each([
+  ['folded', 'rm -rf  a \\\n    b\tc', 'approve Bash: rm -rf a \\ b c'],
+  ['long', `rm -rf ${'a'.repeat(600)}`, `approve Bash: rm -rf ${'a'.repeat(600)}`]
+])("clears the wait on a %s command's own result", async (_name, command, shown) => {
+  await hook('PreToolUse', tool('toolu_asked', command))
+  osc(`blocked:kind=permission:msg=${btoa(shown)}`)
+  vi.advanceTimersByTime(2_000)
+  expect(row().state).toBe('waiting')
+  await hook('PostToolUse', tool('toolu_asked', command))
+  expect(row().state).toBe('working')
+})
+
 it('keeps the grace running when a report only adds progress', async () => {
   osc(`blocked:${APPROVE_RM}`)
   vi.advanceTimersByTime(700)

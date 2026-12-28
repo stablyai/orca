@@ -3,6 +3,7 @@ import { installManagedAgentHooks } from '../../agent-hooks/installation/managed
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { openCodeHookService, openCode2HookService } from '../../opencode/status-hooks/hook-service'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join, resolve, sep } from 'node:path'
@@ -215,18 +216,18 @@ describe('local plugin selection', () => {
       join(hook, 'hooks', 'hooks.json'),
       JSON.stringify({ hooks: { PermissionRequest: orca } })
     )
-    const claudeSettings = (hooks: object, defaultMode = 'default') =>
+    const claudeSettings = (hooks: object, defaultMode = 'default', rules: object = {}) =>
       writeFixture(
         join(root, 'claude-config', 'settings.json'),
-        JSON.stringify({ permissions: { defaultMode }, hooks })
+        JSON.stringify({ permissions: { defaultMode, ...rules }, hooks })
       )
-    const claude = async (launchCommand: string, value?: string) => {
+    const claude = async (launchCommand: string, value?: string, cwd = join(root, 'repo')) => {
       const env = {
         CLAUDE_CODE_PLUGIN_DIRS: '/user/plugin',
         ...(value === undefined ? {} : { [name]: value })
       }
       const start = { launchAgent: 'claude', launchCommand } as const
-      const claudePermissionHook = await readClaudePermissionHookLaunch(start, env)
+      const claudePermissionHook = await readClaudePermissionHookLaunch({ ...start, cwd }, env)
       const built = launch(selected('claude'), { ...start, claudePermissionHook }, env)
       return {
         value: built[name],
@@ -298,6 +299,44 @@ describe('local plugin selection', () => {
     expect(await claude(bypass, '1')).toEqual(keeps('1'))
     claudeSettings({ Stop: orca, PermissionRequest: [] })
     expect(await claude(bypass, '1')).toEqual(drops('1'))
+    // So do these settings.
+    for (const rules of [
+      { deny: ['WebFetch(domain:a.com)', 'Read(./.env)'] },
+      { ask: ['Bash(git push:*)'] },
+      { deny: ['Edit'] },
+      { disableBypassPermissionsMode: 'disable' },
+      { blockReadsOutsideWorkingDirectories: true }
+    ]) {
+      claudeSettings({ Stop: orca }, 'default', rules)
+      expect(await claude(bypass, '1'), JSON.stringify(rules)).toEqual(keeps('1'))
+    }
+    claudeSettings({ Stop: orca }, 'default', { allow: ['Read(./.env)'], deny: ['Write(./x)'] })
+    expect(await claude(bypass, '1')).toEqual(drops('1'))
+
+    // A project's count in its start folder; the local file also comes from the main checkout, but not on Windows.
+    claudeSettings({ Stop: orca })
+    const repo = join(root, 'repo')
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.t', ...args], { cwd: repo })
+    const [sub, linked] = [join(repo, 'sub'), join(root, 'linked', 'sub')]
+    mkdirSync(sub, { recursive: true })
+    git('init', '-q')
+    git('commit', '-q', '--allow-empty', '-m', 'x')
+    git('worktree', 'add', '-q', dirname(linked))
+    mkdirSync(linked)
+    const fromMain = process.platform === 'win32' ? drops('1') : keeps('1')
+    for (const [name, elsewhere] of [
+      ['settings.local.json', fromMain],
+      ['settings.json', drops('1')]
+    ] as const) {
+      const denies = JSON.stringify({ permissions: { deny: ['Read(./.env)'] } })
+      const file = writeFixture(join(repo, '.claude', name), denies)
+      expect(await claude(bypass, '1', repo), name).toEqual(keeps('1'))
+      for (const cwd of [sub, dirname(linked), linked]) {
+        expect(await claude(bypass, '1', cwd), `${name} ${cwd}`).toEqual(elsewhere)
+      }
+      rmSync(file)
+    }
 
     if (uid) {
       uid.mockReturnValue(0)

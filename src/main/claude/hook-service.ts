@@ -53,7 +53,7 @@ import {
 } from './hooks/claude-hook-plugin'
 import {
   claudePermissionHookRow,
-  hasForeignPermissionHook,
+  turnsSkipOffWithoutOrca,
   withMovedPermissionHook
 } from './hooks/claude-permission-hook-rows'
 import {
@@ -246,8 +246,8 @@ export class ClaudeHookService {
         return this.unparsableSettings(configPath, unparsable)
       }
 
-      // The variable is off with someone else's hook here too, so giving up Orca's would gain nothing.
-      const target = hasForeignPermissionHook(config)
+      // Something else here turns the variable off too, so giving up Orca's hook would gain nothing.
+      const target = turnsSkipOffWithoutOrca(config)
         ? { ...placed, skipsPermissionGuard: false }
         : placed
       const plan = this.managedHookPlan(target)
@@ -268,7 +268,7 @@ export class ClaudeHookService {
         publishClaudeHookPlugin(
           this.options,
           nextConfig.hooks ?? {},
-          // Another config folder may not have that other hook.
+          // Another config folder may not turn it off.
           this.managedHookPlan(placed),
           scriptPath,
           exePath

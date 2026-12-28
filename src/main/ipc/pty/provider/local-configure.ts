@@ -131,6 +131,7 @@ export function configureLocalPtyProvider(args: {
             {
               launchAgent: ctx?.launchAgent,
               launchCommand: ctx?.command,
+              cwd: ctx?.cwd,
               isWsl
             },
             baseEnv

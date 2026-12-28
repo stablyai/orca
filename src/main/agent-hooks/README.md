@@ -23,15 +23,22 @@ status store.
   its turn open, a subagent's `Stop` doesn't end the row,
 - Claude's open approval or question, which takes a working row after 1.5 seconds without its
   `PermissionRequest` hook. It belongs to that one dialog: another tool's hook doesn't clear it, and the
-  asked tool's own result, a turn end or the next prompt ends it, even before Claude reports so. After
-  that only Claude's next report of a dialog brings a wait back.
+  asked tool's own result, a turn end or the next prompt ends it, even before Claude reports so. When Orca can't
+  tell which call was asked about (two alike, or a relayed pane), it waits for Claude's report. After that only
+  Claude's next report of a dialog brings a wait back.
 
 The next hook event takes the pane back. The rule lives in
 `server/program-status/hook-precedence.ts`; the parser and the mapping live in
 `src/shared/program-status/`.
 
-Claude ignores `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` while any `PermissionRequest` hook is
-configured, whatever tool it is for, and outside bypass mode. Orca's copy of that hook lives in two places:
+Claude ignores `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` outside bypass mode and while its settings
+have any of these (`src/shared/agent-launch/permissions/claude-skip-off-settings.ts`):
+
+- a `PermissionRequest` hook, whatever tool it is for
+- a `deny` or `ask` rule for Bash, Edit or Read, such as `Read(./.env)`
+- `disableBypassPermissionsMode: "disable"` or `blockReadsOutsideWorkingDirectories: true`
+
+Orca's copy of that hook lives in two places:
 
 - **A plugin, `orca-permission-hooks`,** always published with Claude's hooks. Every Claude that Orca launches
   or that a pane's `claude` function runs loads it, except a bypass launch where the variable takes effect. Its
@@ -40,9 +47,13 @@ configured, whatever tool it is for, and outside bypass mode. Orca's copy of tha
   shell). They give the hook up only once the plugin is on disk, and account profiles follow them. An account's
   own `async` choice waits in `permission-hook.json` beside its home.
 
-Someone else's `PermissionRequest` entry disables the variable by itself, so Orca's hook then stays: in the
-settings that hold the entry, and as the plugin when the project's `.claude/settings.json` or
-`settings.local.json` does. Orca doesn't look for one in other plugins or managed settings.
+Where something else turns the variable off, Orca's hook stays: in Claude's settings when the cause is there, and
+as the plugin when it is in the project's `.claude/settings.json` or `settings.local.json`. Claude reads both from
+its start folder only, and the local file also from the main checkout. `orca claude-teams` follows the same rule.
+Orca doesn't check managed settings, other plugins, or `--settings` and `--disallowedTools` on the command line.
+
+Orca chooses when Claude starts. A bypass session that leaves bypass mode with Shift+Tab has no approval hook, so
+its waits come only from Claude's own report (above).
 
 So a session that is open while the hook moves keeps one copy. After a move, sessions started before Orca
 published the plugin have none, nor does a Claude typed by its full path, in `cmd.exe` or through the user's own

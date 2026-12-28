@@ -23,6 +23,8 @@ import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-ho
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import * as codexConfigMirror from '../../codex/configuration/settings/codex-config-mirror'
 import { ClaudeHookService, claudeHookService } from '../../claude/hook-service'
+import { describeClaudeProfile } from '../../claude-accounts/profiles/claude-profile-paths'
+import { provisionClaudeAccountProfile } from '../../claude-accounts/profiles/setup/claude-profile-setup'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import type { TargetAccount } from '../../runtime/agent-session/launch/structured-agent-account-route'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
@@ -267,6 +269,16 @@ describe('managed hook selection', () => {
       }
       edit((hooks) => (hooks.PermissionRequest = withOrca))
 
+      // A deny rule for reads does the same.
+      const rule = (permissions?: object) =>
+        writeFileSync(
+          path,
+          JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), permissions })
+        )
+      rule({ deny: ['Read(./.env)'] })
+      expect(await install('1')).toEqual(withOrca)
+      rule()
+
       // Settings drop their copy only once the plugin's is on disk.
       const blocked = join(plugins, 'orca-permission-hooks', 'hooks')
       rmSync(blocked, { recursive: true })
@@ -330,6 +342,62 @@ describe('managed hook selection', () => {
       expect(await account(true)).toBeUndefined()
       expect(await account(true)).toBeUndefined()
       expect((await account(false))[0].hooks[0].async).toBe(true)
+
+      // Each launch first copies the user's settings to the account, which must keep that choice and the account's own hooks.
+      const profile = describeClaudeProfile(userData, 'synced', {
+        executionHostId: 'local',
+        runtime: 'host'
+      })
+      const accountPath = join(profile.home, 'settings.json')
+      const launchAccount = async () => {
+        const skipsPermissionGuard = await profileDropsClaudePermissionHook(profile.home)
+        const report = await provisionClaudeAccountProfile({
+          dataRoot: userData,
+          profile,
+          userHome: testHome,
+          installHooks: (target) =>
+            new ClaudeHookService().install({
+              ...target,
+              claudeVersion: '2.1.358',
+              skipsPermissionGuard
+            })
+        })
+        expect(report.surfaces.hooks).toBe('merged')
+        return read(accountPath)
+      }
+      const editAccount = (change: (hooks: Record<string, unknown[]>) => void) => {
+        const settings = JSON.parse(readFileSync(accountPath, 'utf8'))
+        change(settings.hooks)
+        writeFileSync(accountPath, JSON.stringify(settings))
+      }
+      const own = { matcher: 'Edit', hooks: [{ type: 'command', command: '/opt/own.sh' }] }
+      expect((await launchAccount()).PermissionRequest).toEqual(withOrca)
+      editAccount((hooks) => {
+        hooks.PermissionRequest = async
+        hooks.Stop.push(own)
+        hooks.Notification = [own]
+      })
+      for (const value of ['1', '0', '1', '0']) {
+        await install(value)
+        const hooks = await launchAccount()
+        expect(hooks.PermissionRequest?.[0].hooks[0].async).toBe(value === '1' ? undefined : true)
+        expect(hooks.PermissionRequest === undefined).toBe(value === '1')
+        expect(hooks.Stop).toEqual([...mine, own, expect.anything()])
+        expect(hooks.Notification).toContainEqual(own)
+      }
+      // A row the user drops leaves the account too, and one the account dropped stays out.
+      edit((hooks) => (hooks.Stop = mine.slice(1)))
+      editAccount((hooks) => (hooks.Stop = hooks.Stop.filter((row) => row !== hooks.Stop[1])))
+      await install('0')
+      expect((await launchAccount()).Stop).toEqual([own, expect.anything()])
+      edit((hooks) => (hooks.Stop = mine))
+      // The account's own approval hook turns the variable off there, so Orca's stays beside it.
+      editAccount((hooks) => hooks.PermissionRequest.unshift(own))
+      expect(await install('1')).toBeUndefined()
+      const beside = (await launchAccount()).PermissionRequest
+      expect(beside).toEqual([own, expect.anything()])
+      expect(beside[1].hooks[0].async).toBe(true)
+      expect(await install('0')).toEqual(withOrca)
 
       // Older versions ignore the variable, so the hook would be lost for nothing.
       cli('2.1.310')

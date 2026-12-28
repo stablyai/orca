@@ -34,14 +34,11 @@ export function claudeLaunchSettingsSkipPermissionGuard(
 }
 
 /** The mode Claude's own options ask for, the last one winning; the pane's claude function applies the same rule. */
-function claudeModeOption(tokens: readonly string[]): string | undefined {
+function claudeModeOption(args: readonly string[]): string | undefined {
   const takesValue = agentRequiredValueOptions('claude')
-  const start = tokens.findIndex(
-    (token) => isAgentExecutableToken(token, ['claude']) || token === 'claude-teams'
-  )
   let mode: string | undefined
-  for (let index = start + 1; index < tokens.length && tokens[index] !== '--'; index += 1) {
-    const word = tokens[index]
+  for (let index = 0; index < args.length && args[index] !== '--'; index += 1) {
+    const word = args[index]
     if (word === YOLO_TUI_AGENT_ARGS.claude) {
       return 'bypassPermissions'
     }
@@ -50,22 +47,29 @@ function claudeModeOption(tokens: readonly string[]): string | undefined {
     } else if (takesValue.includes(word)) {
       // Claude takes the next word as the value whatever it looks like, `--` included.
       index += 1
-      mode = word === '--permission-mode' ? tokens[index] : mode
+      mode = word === '--permission-mode' ? args[index] : mode
     }
   }
   return mode
 }
 
-/** Whether a Claude command starts in bypass mode: `config` when Claude's settings decide, `unknown` when
- *  only the shell that runs the command can tell its words apart. */
+/** Whether Claude's arguments start it in bypass mode: `config` when its settings decide. */
+export function claudeArgsBypass(args: readonly string[]): 'yes' | 'no' | 'config' {
+  const mode = claudeModeOption(args)
+  return mode === undefined ? 'config' : mode === 'bypassPermissions' ? 'yes' : 'no'
+}
+
+/** The same for a whole command: `unknown` when only the shell that runs it can tell its words apart. */
 export function claudeCommandBypass(
   command: string,
   shell: AgentStartupShell
-): 'yes' | 'no' | 'config' | 'unknown' {
+): ReturnType<typeof claudeArgsBypass> | 'unknown' {
   const parsed = tokenizeStartupCommand(command, shell)
   if (!parsed.ok) {
     return 'unknown'
   }
-  const mode = claudeModeOption(parsed.tokens)
-  return mode === undefined ? 'config' : mode === 'bypassPermissions' ? 'yes' : 'no'
+  const start = parsed.tokens.findIndex(
+    (token) => isAgentExecutableToken(token, ['claude']) || token === 'claude-teams'
+  )
+  return claudeArgsBypass(parsed.tokens.slice(start + 1))
 }

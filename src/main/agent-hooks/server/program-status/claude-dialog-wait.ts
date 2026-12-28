@@ -3,48 +3,55 @@ import type {
   ClaudeToolRequestFields
 } from '#shared/agent-hook-listener/claude-tool-request-identity'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
-import {
-  AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
-  normalizeOptionalField
-} from '#shared/agent-status/contracts/agent-status-field-normalization'
+import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 import type { ProgramStatusFacet } from '#shared/program-status/facet'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import type { ProgramDialog } from './facet-store'
 
-const CALL_ENDED_EVENTS = new Set([
-  'PostToolUse',
-  'PostToolUseFailure',
-  'PostToolBatch',
-  'ElicitationResult'
+/** Where the name in Claude's dialog is not the tool's. */
+const TOOL_BY_DIALOG_NAME: ReadonlyMap<string, string> = new Map([
+  ['Update', 'Edit'],
+  ['Create', 'Edit'],
+  ['Edit Notebook', 'NotebookEdit'],
+  ['Fetch', 'WebFetch'],
+  ['Web Search', 'WebSearch']
 ])
-// Claude shows a command whole or, past about 300 characters, not at all.
-const DIALOG_INPUT_MAX_LENGTH = 400
 
-/** How well a tool call fits the dialog Claude reports, as in `approve Bash: rm -rf build`: 0 not at all, 1 by its
- *  name, 2 by its input (Claude calls WebFetch "Fetch"), 3 by both. A different input is a different call. */
-function dialogFit(
-  dialog: ProgramStatusFacet,
-  { toolName, toolInput }: Pick<ClaudeToolRequestFields, 'toolName' | 'toolInput'>,
-  maxLength = DIALOG_INPUT_MAX_LENGTH
-): number {
-  if (dialog.kind === 'question') {
-    return isAskUserQuestionTool(toolName) ? 3 : 0
-  }
-  const [, name = '', shown = ''] = /^approve ([^:]+)(?::(.*))?$/s.exec(dialog.message ?? '') ?? []
-  const sameName = name !== '' && name === toolName ? 1 : 0
-  const asked = normalizeOptionalField(shown, maxLength)
-  const called = normalizeOptionalField(toolInput, maxLength)
-  if (asked === undefined || called === undefined) {
-    return sameName
-  }
-  return asked === called ? sameName + 2 : 0
+/** The tool and input in a report such as `approve Bash: rm -rf build`. Claude folds whitespace, and shows an
+ *  input over about 700 characters not at all; Orca cuts the message at 400. */
+function readDialog({ message = '' }: ProgramStatusFacet): { name?: string; input: string } {
+  const [, name, input = ''] = /^approve ([^:]+)(?::(.*))?$/s.exec(message) ?? []
+  return { name: name && (TOOL_BY_DIALOG_NAME.get(name) ?? name), input: foldWhitespace(input) }
 }
 
-/** The same for a status row or a hook's payload, whose input was cut to a preview. */
-function dialogFitsPayload(dialog: ProgramStatusFacet, payload: ParsedAgentStatusPayload): number {
-  return dialogFit(dialog, payload, AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
+function foldWhitespace(text: string): string {
+  return text.replaceAll(/\s+/g, ' ').trim()
+}
+
+/** How well a tool call fits the dialog Claude reports: 0 not at all, 1 by its tool, 2 by its input as well.
+ *  Another tool or a different input is a different call, even on the same file. */
+function dialogFit(
+  dialog: ProgramStatusFacet,
+  { toolName, toolInput = '' }: Pick<ClaudeToolRequestFields, 'toolName' | 'toolInput'>,
+  isPreview = false
+): number {
+  if (dialog.kind === 'question') {
+    return isAskUserQuestionTool(toolName) ? 2 : 0
+  }
+  const { name, input } = readDialog(dialog)
+  if (name === undefined || name !== toolName) {
+    return 0
+  }
+  const called = foldWhitespace(toolInput)
+  if (input === '' || called === '') {
+    return 1
+  }
+  const shownIsCut = input.endsWith('…') && called.startsWith(input.slice(0, -1))
+  const calledIsCut =
+    isPreview && toolInput.length >= AGENT_STATUS_TOOL_INPUT_MAX_LENGTH && input.startsWith(called)
+  return input === called || shownIsCut || calledIsCut ? 2 : 0
 }
 
 /** Ties a dialog to the call it asks about while that call is still open. Two calls alike in both count; two
@@ -62,7 +69,8 @@ export function bindClaudeDialog(
 }
 
 /** Whether a Claude hook shows that the dialog its terminal still reports is over. Claude's next report says so
- *  too, but the hook can land first. `openCalls` are undefined for a relayed pane, whose host tracks them. */
+ *  too, but the hook can land first. `openCalls` are undefined for a relayed pane, whose host tracks them: a
+ *  result there can't be told from its twin's, so that dialog waits for Claude's report. */
 export function claudeHookEndsDialog(
   previous: EnrichedAgentHookEventPayload | undefined,
   { payload, opensTurn, hookEventName }: AgentHookEventPayload,
@@ -76,22 +84,27 @@ export function claudeHookEndsDialog(
     return true
   }
   if (openCalls) {
-    const open = new Set(openCalls.map((call) => (call.kind === 'tool' ? call.toolUseId : null)))
-    if (
-      dialog.calls?.some((id) => !open.has(id)) ||
-      (open.size === 0 && CALL_ENDED_EVENTS.has(hookEventName ?? ''))
+    const isOpen = (id: string) =>
+      openCalls.some((call) => call.kind === 'tool' && call.toolUseId === id)
+    if (dialog.calls?.length) {
+      // Of two calls alike, the one that ended may not be the one Claude asks about.
+      if (!dialog.calls.some(isOpen)) {
+        return true
+      }
+    } else if (
+      hookEventName === 'ElicitationResult' &&
+      readDialog(dialog.report).name === undefined &&
+      openCalls.every((call) => call.kind === 'tool')
     ) {
       return true
     }
-  } else if (hookEventName === 'PostToolUse' && dialogFitsPayload(dialog.report, payload) > 1) {
-    return true
   }
   // The hook's own wait was answered elsewhere, such as from Orca's approval card.
   return (
     payload.state === 'working' &&
     previous?.observation?.origin === 'hook' &&
     previous.payload.state === 'waiting' &&
-    dialogFitsPayload(dialog.report, previous.payload) > 0
+    dialogFit(dialog.report, previous.payload, true) > 0
   )
 }
 
