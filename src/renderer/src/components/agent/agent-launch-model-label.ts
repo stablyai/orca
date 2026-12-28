@@ -1,4 +1,7 @@
-import { isPiModelOptionId } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import {
+  isPiModelOptionId,
+  piModelProviderDetail as piModelChannelDetail
+} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 
@@ -58,5 +61,8 @@ export function piModelProviderDetail(
   if (shared.has(piNameKey(model.label))) {
     return model.id
   }
-  return shared.has(piModelKey(model.id)) ? model.id.slice(0, model.id.indexOf('/')) : undefined
+  if (shared.has(piModelKey(model.id))) {
+    return model.id.slice(0, model.id.indexOf('/'))
+  }
+  return piModelChannelDetail(model.id)
 }

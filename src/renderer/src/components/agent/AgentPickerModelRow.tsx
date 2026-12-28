@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Eye, EyeOff } from 'lucide-react'
 import { CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -13,6 +13,8 @@ export function AgentPickerModelRow({
   legacy,
   current,
   disabled,
+  hidden,
+  onToggleHidden,
   onSelect
 }: {
   value: string
@@ -23,6 +25,10 @@ export function AgentPickerModelRow({
   legacy?: boolean
   current: boolean
   disabled?: boolean
+  /** Hidden from browsing; listed only by a matching search or while current. */
+  hidden?: boolean
+  /** Present when the row can be hidden or shown. */
+  onToggleHidden?: () => void
   onSelect: () => void
 }) {
   const t = useTranslate()
@@ -34,6 +40,7 @@ export function AgentPickerModelRow({
       disabled={disabled}
       data-current={current}
       aria-current={current || undefined}
+      className="group/model-row"
       onSelect={onSelect}
       // Keep focus in search; a pick that leaves the picker open keeps typing and Shift+Tab working.
       onMouseDown={(event) => event.preventDefault()}
@@ -50,6 +57,36 @@ export function AgentPickerModelRow({
           </span>
         ) : null}
       </span>
+      {onToggleHidden ? (
+        <button
+          type="button"
+          aria-label={
+            hidden
+              ? t('agentPicker.showModel', 'Show model')
+              : t('agentPicker.hideModel', 'Hide model')
+          }
+          title={
+            hidden
+              ? t('agentPicker.showModel', 'Show model')
+              : t('agentPicker.hideModel', 'Hide model')
+          }
+          data-model-visibility-toggle=""
+          className={`flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/7 hover:text-foreground ${
+            hidden ? '' : 'opacity-0 group-hover/model-row:opacity-100 focus-visible:opacity-100'
+          }`}
+          onMouseDown={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+          }}
+          onClick={(event) => {
+            event.preventDefault()
+            event.stopPropagation()
+            onToggleHidden()
+          }}
+        >
+          {hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+        </button>
+      ) : null}
       {legacy ? (
         <span
           data-legacy-tag=""

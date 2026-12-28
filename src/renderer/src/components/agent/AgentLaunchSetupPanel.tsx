@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react'
+import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { piModelProviderDetail } from './agent-launch-model-label'
@@ -11,6 +11,7 @@ import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-la
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
+import { useHiddenAgentModels } from './use-hidden-agent-models'
 import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
 import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
 import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
@@ -138,9 +139,19 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
     !flatModelList && models.some((model) => model.id === currentModel && model.isLegacy)
   )
+  const { hiddenIds, toggleHidden } = useHiddenAgentModels(entry.agent)
+  const displayModels = useMemo(
+    () =>
+      hiddenIds.size === 0
+        ? models
+        : models.map((model) =>
+            hiddenIds.has(model.id) ? { ...model, hidden: true as const } : model
+          ),
+    [models, hiddenIds]
+  )
   const modelRows = agentLaunchSetupModelRows(
     entry.agent,
-    searching ? [] : models,
+    searching ? [] : displayModels,
     currentModel,
     modelQuery,
     flatModelList || legacyExpanded,
@@ -173,6 +184,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         legacy={Boolean(modelQuery.trim() && model.legacy)}
         current={current}
         disabled={modelPicksDisabled}
+        hidden={hiddenIds.has(model.id)}
+        onToggleHidden={() => toggleHidden(model.id)}
         onSelect={() =>
           (!browsing && model.unlisted) || pickModel({ kind: 'choice', patch: { model: model.id } })
         }
