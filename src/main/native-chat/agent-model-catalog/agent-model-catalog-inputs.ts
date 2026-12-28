@@ -126,6 +126,8 @@ export class AgentModelCatalogInputs {
         }
         releaseUnknown()
       },
+      // Even the first settings read is too late if it completed after the child started.
+      currentLaunchDefault: (key: string) => tracked() && (this.stamp(key)?.since ?? 0) <= since,
       currentDefault: (key: string, expected?: string) => {
         const latest = this.stamp(key)
         return (
@@ -188,8 +190,7 @@ export class AgentModelCatalogInputs {
           spawned !== undefined && alternate && prior?.current === alternate
             ? this.observeInputs(key, alternate, lookup, stamp)
             : this.observeInputs(key, stamp, lookup, alternate)
-        // A change first seen after spawn cannot certify what that child read.
-        if (accepted && !spawned) {
+        if (!spawned && (accepted || stamp === prior?.last || stamp === prior?.alternate)) {
           since = this.revision
         }
         return accepted

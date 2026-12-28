@@ -32,7 +32,7 @@ function seed(store: AgentModelCatalogStore): void {
   )
 }
 
-it('rejects a stale lookup after a miss but retires a chat default only on a confirmed change', () => {
+it('keeps a chat default through a miss but rejects settings first observed after launch', () => {
   const store = new AgentModelCatalogStore()
   const launch = store.captureCatalogInputs()
   launch.observe('account', 'before')
@@ -40,12 +40,14 @@ it('rejects a stale lookup after a miss but retires a chat default only on a con
 
   store.observeInputs('account', undefined)
   expect(lookup.observe('account', 'before')).toBe(false)
-  expect(launch.currentDefault('account')).toBe(true)
+  expect(launch.currentLaunchDefault('account')).toBe(true)
 
   const delayed = store.captureCatalogInputs()
   delayed.observe('account', 'after', undefined, true)
   expect(delayed.currentDefault('account')).toBe(false)
   expect(launch.currentDefault('account')).toBe(false)
+  delayed.observe('cold', 'first', undefined, true)
+  expect(delayed.currentLaunchDefault('cold')).toBe(false)
   delayed.release()
   lookup.release()
   launch.release()

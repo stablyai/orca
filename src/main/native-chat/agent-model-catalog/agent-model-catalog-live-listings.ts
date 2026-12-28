@@ -65,7 +65,6 @@ function createLaunchReads() {
   }
 }
 
-/** Resolve saved inputs alongside the launch without running discovery or waiting on a provider. */
 function captureLaunchInputs(
   deps: AgentModelCatalogServiceDeps,
   record: AgentSessionRecord,
@@ -113,7 +112,7 @@ function captureLaunchInputs(
       readInputs(JSON.stringify([key, workspace]), signal, (shared) =>
         resolve(record.accountHome, workspace, 'saved', { signal: shared })
       )
-    const allowed = (target: string) => target === key && inputs.currentDefault(key)
+    const allowed = (target: string) => target === key && inputs.currentLaunchDefault(key)
     permitOnTimeout = allowed
     const resolved = await read().catch(async (error: unknown) => {
       if (!(error instanceof PendingCatalogEnvironment)) {
@@ -350,7 +349,6 @@ export function createAgentModelCatalogLiveListings(
         receipt.release()
         return
       }
-      // Capture before either the per-session queue or the folder lookup can yield.
       const defaults =
         listing.configuredDefault === undefined || launch?.startupDefault
           ? null
@@ -361,7 +359,6 @@ export function createAgentModelCatalogLiveListings(
       }
       const save = (fingerprint: string): void => {
         defaults?.pin(fingerprint)
-        // Only the folder lookup and inventory write serialize here. Defaults have their own queue.
         void saveLiveListing(
           liveRecord,
           listing,
