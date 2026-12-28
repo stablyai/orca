@@ -1,3 +1,4 @@
+import type { TerminalInputPart } from './terminal-input-part'
 // Answers are fenced to the prompt and process so late keys cannot reach a replacement shell.
 import { createHash } from 'node:crypto'
 import {
@@ -12,14 +13,8 @@ import type { AgentPromptExpectedBinding } from './agent-prompt-write-options'
 export type TerminalAgentPromptAnswerRuntime = Pick<
   OrcaRuntimeService,
   'getTerminalHandleForPaneKey'
-> & {
-  parts: {
-    input: Pick<
-      OrcaRuntimeService['parts']['input'],
-      'getTerminalPromptRequestBinding' | 'sendTerminal'
-    >
-  }
-}
+> &
+  Pick<TerminalInputPart, 'getTerminalPromptRequestBinding' | 'sendTerminal'>
 
 export type PanePromptTarget = {
   paneKey: string
@@ -100,7 +95,7 @@ export class TerminalAgentPromptAnswers {
     if (keys === undefined) {
       return { outcome: 'refused', reason: 'option_not_offered' }
     }
-    const written = await writeFencedAgentKeys(runtime.parts.input, asked.handle, keys, {
+    const written = await writeFencedAgentKeys(runtime, asked.handle, keys, {
       signal: answer.signal,
       beforeWrite: answer.beforeWrite,
       fence: (ptyId) => {
@@ -143,8 +138,7 @@ export class TerminalAgentPromptAnswers {
     }
     let binding: AgentPromptExpectedBinding
     try {
-      const { ptyId, processIncarnation } =
-        runtime.parts.input.getTerminalPromptRequestBinding(handle)
+      const { ptyId, processIncarnation } = runtime.getTerminalPromptRequestBinding(handle)
       binding = { ptyId, processIncarnation }
     } catch {
       return null
