@@ -4,15 +4,25 @@ import { openResourceChat } from '@/components/status-bar/resources/session-acti
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { selectMessageHostId } from './activity-inbox-message-source'
 import { mayResolveUnownedWorkspace } from './owner-message-place'
+
+function isServerWorkspace(state: AppState, worktreeId: string): boolean {
+  const known = selectKnownWorktreeById(state, worktreeId)
+  return Boolean(
+    known?.runtimeOwnerEnvironmentId || parseExecutionHostId(known?.hostId)?.kind === 'runtime'
+  )
+}
 
 export function openOwnerMessageAgent(
   { worktreeId, paneKey }: OwnerMessage,
@@ -27,15 +37,21 @@ export function openOwnerMessageAgent(
     void openResourceChat(worktreeId, sessionId, remote ? messageHostId : undefined)
     return
   }
-  // A server's workspace is the one it owns; any other resolves its host as every reveal does.
-  const owned = remote
-    ? selectKnownWorktreeById(useAppStore.getState(), worktreeId, messageHostId)
-    : null
+  const state = useAppStore.getState()
+  const owned = remote ? selectKnownWorktreeById(state, worktreeId, messageHostId) : null
   if (remote && !owned && !mayResolveUnownedWorkspace(messageHostId)) {
     // Not on that server's list: this computer's workspace of the same id is not its place.
     return
   }
-  const executionHostId = owned ? (owned.hostId ?? messageHostId) : null
+  // This computer's message names its own workspace, or one it reaches over SSH, never a server's.
+  const executionHostId = owned
+    ? (owned.hostId ?? messageHostId)
+    : remote
+      ? null
+      : selectMessageHostId(state, worktreeId, null)
+  if (!remote && !executionHostId && isServerWorkspace(state, worktreeId)) {
+    return
+  }
   const pane = paneKey ? parsePaneKey(paneKey) : null
   if (!pane || !revealTerminalPane({ worktreeId, ...pane, executionHostId })) {
     // The pane is closed: its workspace is the nearest place left.

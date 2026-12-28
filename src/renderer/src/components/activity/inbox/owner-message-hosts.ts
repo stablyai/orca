@@ -11,7 +11,6 @@ import {
   sharedBotHostsAnswered,
   subscribeSharedBotHosts
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { isRuntimeHostKnownUnreachable } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { catalogServerCapabilities } from '@/lib/catalog-server-capability'
 import {
@@ -54,7 +53,7 @@ export const LOCAL_OWNER_MESSAGE_HOST: OwnerMessageHost = {
  * This app's runtime first, then each catalogued server that is connected and serves agent messages; one that
  * answers without them is skipped without a word. A paired web window lists its servers only, under the host
  * id the bot catalog keys them by; elsewhere this computer is alone until main has listed the shared agents'
- * hosts. Unreadable: a server known unreachable, and once main's first answer failed, every server that may
+ * hosts. Unreadable: a server checked and not verified, and once main's first answer failed, every server that may
  * serve them, since none can be told from a teammate's.
  */
 export function computeOwnerMessageHosts(
@@ -77,18 +76,18 @@ export function computeOwnerMessageHosts(
       target: botHostTarget(hostId),
       name: input.labelOverrides?.get(hostId) ?? environment.name
     }
-    const unreachable = isRuntimeHostKnownUnreachable(
-      input.runtimeStatusByEnvironmentId.get(environment.id)?.snapshot
-    )
+    // Checked and not verified: no connection, or a connected server whose status check keeps failing.
+    const snapshot = input.runtimeStatusByEnvironmentId.get(environment.id)?.snapshot
+    const unverified = Boolean(snapshot?.checkedAt && snapshot.verification !== 'verified')
     if (!shared) {
-      if (sharedAnswered && (serves || unreachable)) {
+      if (sharedAnswered && (serves || unverified)) {
         listing.unreadable.push(host)
       }
     } else if (shared.includes(environment.id)) {
       // A shared agent's host answers as a teammate's device: never the owner's own messages.
     } else if (serves) {
       listing.hosts.push(host)
-    } else if (serves === null && unreachable) {
+    } else if (serves === null && unverified) {
       listing.unreadable.push(host)
     }
   }

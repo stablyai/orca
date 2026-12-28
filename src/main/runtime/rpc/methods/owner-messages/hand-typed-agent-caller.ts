@@ -54,11 +54,12 @@ export function callerRunsUnderPaneAgent(
     if (!parent) {
       return false
     }
-    if (parent.pid === rootPid) {
-      return agentAbove
-    }
     if (parent.pgid === foregroundGroup && isReadableAgent(parent)) {
       agentAbove = true
+    }
+    // The root itself can be the agent: a shell that ran `exec claude`.
+    if (parent.pid === rootPid) {
+      return agentAbove
     }
     current = parent
   }
