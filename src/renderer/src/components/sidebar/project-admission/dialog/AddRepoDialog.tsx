@@ -146,6 +146,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     changeCloneFolderName,
     setCloneError,
     resetCloneFlow,
+    abortLocalClone,
     handlePickDestination,
     handleClone
   } = useAddRepoCloneFlow({
@@ -216,6 +217,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     resetLocalFolderFlow,
     resetServerPathFlow,
     resetCloneFlow,
+    abortLocalClone,
     resetCreateDefaultState,
     resetCreateState: createRepo.resetCreateState,
     resetRemoteState,
