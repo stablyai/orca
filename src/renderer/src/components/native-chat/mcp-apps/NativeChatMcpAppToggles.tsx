@@ -9,6 +9,8 @@ import { NATIVE_CHAT_MCP_APPS_SETTING_SECTION_ID } from '@/components/settings/c
 import { hideNativeChatCardKind } from '../messages/disclosure/native-chat-card-kind-hidden-toast'
 import { NativeChatTranscriptScrollContext } from '../viewport/scroll/native-chat-transcript-scroll-context'
 import {
+  afterHiddenMcpAppServersWrite,
+  closeNativeChatMcpAppsOf,
   nativeChatHiddenMcpAppServers,
   nativeChatMcpAppsOf,
   nativeChatOpensMcpAppsOf,
@@ -57,17 +59,25 @@ function McpAppToggle({
     nativeChatOpensMcpAppsOf(settings, server)
   )
   const hide = (): void => {
-    openNativeChatMcpApps(apps, false)
-    const { settings } = useAppStore.getState()
-    // Already hidden as a kind: only what was opened by hand closes.
-    if (!nativeChatOpensMcpAppsOf(settings, server)) {
+    // Already hidden as a kind: only what this run opened by hand closes.
+    if (!opensByItself) {
+      openNativeChatMcpApps(apps, false)
       return
     }
-    void hideNativeChatCardKind(
-      { nativeChatHiddenMcpAppServers: [...nativeChatHiddenMcpAppServers(settings), server] },
-      NATIVE_CHAT_MCP_APPS_SETTING_SECTION_ID,
-      t('components.native-chat.mcpApp.serverHidden', '{{server}} apps now stay hidden', { server })
-    )
+    closeNativeChatMcpAppsOf(server)
+    afterHiddenMcpAppServersWrite(() => {
+      const hidden = nativeChatHiddenMcpAppServers(useAppStore.getState().settings)
+      if (hidden.includes(server)) {
+        return
+      }
+      return hideNativeChatCardKind(
+        { nativeChatHiddenMcpAppServers: [...hidden, server] },
+        NATIVE_CHAT_MCP_APPS_SETTING_SECTION_ID,
+        t('components.native-chat.mcpApp.serverHidden', '{{server}} apps now stay hidden', {
+          server
+        })
+      )
+    })
   }
   const label = shown
     ? t('components.native-chat.mcpApp.hideServer', 'Hide {{server}} app', { server })

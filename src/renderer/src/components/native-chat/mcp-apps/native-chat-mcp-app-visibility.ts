@@ -38,23 +38,38 @@ export function nativeChatMcpAppsOf(blocks: readonly NativeChatBlock[]): NativeC
   return blocks.flatMap((block) => (isToolCallBlock(block) && block.mcpApp ? [block.mcpApp] : []))
 }
 
-// Apps opened by hand while their kind stays hidden. The transcript's fold reads them too, so an
+// Apps opened by hand while their kind stays hidden, each with its server. The transcript's fold reads them too, so an
 // app in use is not folded away as its turn ends.
-let openedApps: ReadonlySet<string> = new Set()
+let openedApps: ReadonlyMap<string, string> = new Map()
 const openedListeners = createListenerSet()
-const readOpenedApps = (): ReadonlySet<string> => openedApps
+const readOpenedApps = (): ReadonlyMap<string, string> => openedApps
+
+function publishOpenedApps(next: ReadonlyMap<string, string>): void {
+  if (next.size !== openedApps.size) {
+    openedApps = next
+    openedListeners.notify()
+  }
+}
 
 export function openNativeChatMcpApps(apps: readonly NativeChatMcpAppRef[], open: boolean): void {
-  const changed = apps.map(nativeChatMcpAppKey).filter((key) => openedApps.has(key) !== open)
-  if (changed.length === 0) {
-    return
+  const next = new Map(openedApps)
+  for (const app of apps) {
+    const key = nativeChatMcpAppKey(app)
+    void (open ? next.set(key, app.server) : next.delete(key))
   }
-  const next = new Set(openedApps)
-  for (const key of changed) {
-    void (open ? next.add(key) : next.delete(key))
-  }
-  openedApps = next
-  openedListeners.notify()
+  publishOpenedApps(next)
+}
+
+/** Closes what was opened by hand from one server, in every chat. */
+export function closeNativeChatMcpAppsOf(server: string): void {
+  publishOpenedApps(new Map([...openedApps].filter(([, from]) => from !== server)))
+}
+
+let hiddenServersWrite: Promise<void> = Promise.resolve()
+
+/** Runs once earlier changes to the hidden servers are saved, so each builds on the last one's list. */
+export function afterHiddenMcpAppServersWrite(write: () => void | Promise<void>): void {
+  hiddenServersWrite = hiddenServersWrite.then(write).catch(() => {})
 }
 
 /** Whether an app is on screen: its kind opens by itself, or the person opened this one. */

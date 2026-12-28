@@ -1,9 +1,11 @@
 import { Button } from '@/components/ui/button'
 import {
+  afterHiddenMcpAppServersWrite,
   nativeChatHiddenMcpAppServers,
   nativeChatOpensMcpApps
 } from '@/components/native-chat/mcp-apps/native-chat-mcp-app-visibility'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsSearchEntry } from '../search/settings-search'
@@ -16,7 +18,7 @@ export function NativeChatMcpAppsSetting({
 }: {
   entry: SettingsSearchEntry
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const shown = nativeChatOpensMcpApps(settings)
@@ -46,9 +48,13 @@ export function NativeChatMcpAppsSetting({
                 { server }
               )}
               onClick={() =>
-                updateSettings({
-                  nativeChatHiddenMcpAppServers: hiddenServers.filter((name) => name !== server)
-                })
+                afterHiddenMcpAppServersWrite(() =>
+                  updateSettings({
+                    nativeChatHiddenMcpAppServers: nativeChatHiddenMcpAppServers(
+                      useAppStore.getState().settings
+                    ).filter((name) => name !== server)
+                  })
+                )
               }
             >
               {t('components.settings.nativeChat.showMcpApp', 'Show')}
