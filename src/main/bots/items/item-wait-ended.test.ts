@@ -1,5 +1,6 @@
 // Each way a linked automation ends writes one `wait_ended` line on its item, through the real
 // automation store, scheduler tick and delete paths, and the real items store.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -235,7 +236,9 @@ describe('a linked automation ending', () => {
         }),
         deliver: async () => ({ status: 'completed', outputSnapshot: null }),
         couldNotStart: () => undefined
-      }
+      },
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
     )
 
     const automation = watch(undefined)
