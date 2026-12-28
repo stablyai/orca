@@ -185,8 +185,27 @@ export function NativeChatComposerField({
     !goalMode?.active &&
     placeholderHint == null &&
     suggestion == null
+  const stepEffort = useRef<((direction: 1 | -1) => boolean) | null>(null)
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
+    if (
+      event.shiftKey &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.defaultPrevented &&
+      !disabled &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229 &&
+      !imeEnterGesture.isComposing() &&
+      autocomplete.mode === 'none' &&
+      stepEffort.current?.(event.key === 'ArrowUp' ? 1 : -1)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
@@ -456,6 +475,7 @@ export function NativeChatComposerField({
                 steerInterrupts={steerInterrupts}
                 onSteerPreview={runSteerPreview}
                 onStop={onStop ? stop : undefined}
+                stepEffortRef={stepEffort}
                 sessionOptionsSurface={sessionOptionsSurface}
                 sessionOptionsSnapshot={sessionOptionsSnapshot}
                 contextUsage={contextUsage}
