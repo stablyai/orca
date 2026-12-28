@@ -85,7 +85,7 @@ async function runCheck(avd, seconds, [program, ...args]) {
     seconds * 1000
   )
   for (const name of SIGNALS) {
-    process.once(name, cancel)
+    process.on(name, cancel)
   }
   signal.addEventListener('abort', () => serial.reject(signal.reason), { once: true })
   const emulator = runOwned({
