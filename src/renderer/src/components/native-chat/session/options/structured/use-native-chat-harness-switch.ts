@@ -1,6 +1,11 @@
 import { toast } from 'sonner'
 import type { AgentSessionWriteFailure } from '#shared/agent-session/failures/agent-session-write-failure'
-import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
+import {
+  agentSessionWriteFailureText,
+  agentSessionWriteNoticeText
+} from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
+import { agentSessionWriteNoticeParts } from '#shared/agent-session/failures/agent-session-refusal-notice'
+import { translate } from '@/i18n/i18n'
 import {
   useCallback,
   useEffect,
@@ -99,6 +104,30 @@ type HarnessPickFailure = {
   message: string
 }
 
+function harnessPickFailureText(failure: AgentSessionWriteFailure, clearing: boolean): string {
+  if (!clearing) {
+    return agentSessionWriteFailureText(failure, 'option')
+  }
+  const parts = agentSessionWriteNoticeParts(failure, 'command')
+  if (parts.includes('outcomeUnknown')) {
+    return translate(
+      'components.native-chat.harnessSwitch.clearUnconfirmed',
+      "Orca couldn't confirm the pending agent switch was cleared. Check the chat."
+    )
+  }
+  const notCleared = {
+    text: translate(
+      'components.native-chat.harnessSwitch.clearFailed',
+      "The pending agent switch wasn't cleared."
+    )
+  }
+  return agentSessionWriteNoticeText(
+    parts.includes('notDoneCommand')
+      ? parts.map((part) => (part === 'notDoneCommand' ? notCleared : part))
+      : [...parts, notCleared]
+  )
+}
+
 function useHarnessPickFailure(scopeKey: string, hostKey: string, activeAgent: string) {
   const [pickFailure, setPickFailure] = useState<HarnessPickFailure | null>(null)
   const switchFailure =
@@ -116,8 +145,8 @@ function useHarnessPickFailure(scopeKey: string, hostKey: string, activeAgent: s
   }, [])
   const clearFailure = useCallback(() => setPickFailure(null), [])
   const reportFailure = useCallback(
-    (failure: AgentSessionWriteFailure) => {
-      const message = agentSessionWriteFailureText(failure, 'option')
+    (failure: AgentSessionWriteFailure, clearing: boolean) => {
+      const message = harnessPickFailureText(failure, clearing)
       setPickFailure({ scopeKey, hostKey, fromAgent: activeAgent, message })
       if (!pickerOpen.current) {
         toast.error(message)
@@ -301,7 +330,7 @@ export function useNativeChatHarnessSwitch(args: {
               pickedFromAgent: activeAgent
             }
       if (!setNativeChatComposerTargetSelection(scopeKey, nextDraft)) {
-        reportFailure({ kind: 'failed' })
+        reportFailure({ kind: 'failed' }, agent === activeAgent)
         return false
       }
       const remember = () => {
@@ -336,7 +365,7 @@ export function useNativeChatHarnessSwitch(args: {
       if (!result.ok) {
         setOptimistic(null)
         setNativeChatComposerTargetSelection(callScope, previousPicked)
-        reportFailure(result.failure)
+        reportFailure(result.failure, agent === activeAgent)
         return false
       }
       remember()
