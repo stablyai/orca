@@ -1,5 +1,4 @@
 import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { detectExplicitPiAgentKindFromCommand } from '#shared/agent-launch/catalog/pi-agent-kind'
 import { resolveSetupAgentSequenceLaunchCommand } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
@@ -37,7 +36,7 @@ export async function inheritOmpLaunchEnvironment(
     }
     // Older Windows installs exposed their existing status copy through WSLENV.
     return options.reuseOmpStatus
-      ? withTimeout(piTitlebarExtensionService.existingOmpStatusExtension(), 100, undefined)
+      ? piTitlebarExtensionService.existingOmpStatusExtension()
       : undefined
   }
   const command = resolveSetupAgentSequenceLaunchCommand(env, options.launchCommand)
@@ -52,14 +51,9 @@ export async function inheritOmpLaunchEnvironment(
   if (!bareShell || !options.reuseOmpStatus) {
     return undefined
   }
-  // A slow home directory must not hold up the shell for an optional extension.
-  return withTimeout(
-    piTitlebarExtensionService.existingOmpStatusExtension(
-      resolveScopedPiAgentSourceDir(env, 'omp'),
-      env.PI_CONFIG_DIR
-    ),
-    100,
-    undefined
+  return piTitlebarExtensionService.existingOmpStatusExtension(
+    resolveScopedPiAgentSourceDir(env, 'omp'),
+    env.PI_CONFIG_DIR
   )
 }
 

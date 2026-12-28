@@ -5,7 +5,8 @@ import {
 import { readInstalledOmp, readInstalledOpenCode } from './wsl-installed-plugin'
 import type { PluginSources, MaterializePiResult } from '../installation/plugin-sources'
 import { RelayClaudeAgentViewPlugin } from './claude-agent-view-plugin'
-import { checkOpenCodeMirror, mirrorOpenCodeConfig } from '../opencode/opencode-overlay-mirror'
+import { refreshOpenCodeOverlay } from '../../../shared/agent-launch/plugins/opencode/opencode-overlay-refresh'
+import { mirrorOpenCodeConfig } from '../opencode/opencode-overlay-mirror'
 import { resolveOpenCodeSourceConfigDir } from './plugin-overlay-env'
 import {
   writeOpenCodeStartupPromptPlugin,
@@ -162,12 +163,18 @@ export class PluginOverlayManager {
       const root = agent === 'opencode' ? this.opencodeRoot : this.opencode2Root
       const dir = join(root, safeDirName(instanceKey))
       const file = getRelayOpenCodePluginPath(dir, agent)
-      return readInstalledOpenCode(this.homeDir, file, agent, (update) => {
+      return readInstalledOpenCode(this.homeDir, file, agent, (tuiEntry, current) => {
         const env = process.env
         const source =
           resolveOpenCodeSourceConfigDir(env, env.SHELL) ??
           resolveOpenCodeConfigDirectory(env, this.homeDir)
-        return checkOpenCodeMirror(source, dir, ORCA_OPENCODE_PLUGIN_ENTRIES, update)
+        return refreshOpenCodeOverlay({
+          sourceDir: source,
+          overlayDir: dir,
+          excludedPluginEntries: ORCA_OPENCODE_PLUGIN_ENTRIES,
+          tuiEntry,
+          current
+        })
       })
     } catch {
       return undefined
@@ -175,20 +182,23 @@ export class PluginOverlayManager {
   }
 
   installedWslPlugins(instanceKey: string) {
-    const plugins: Partial<Record<WslReusablePlugin, { hash: string; needsMirror: boolean }>> = {}
+    const plugins: Partial<Record<WslReusablePlugin, string>> = {}
     for (const agent of WSL_REUSABLE_PLUGINS) {
       const plugin = this.installedWslPlugin(instanceKey, agent)
       if (plugin) {
-        plugins[agent] = { hash: plugin.hash, needsMirror: plugin.needsMirror }
+        plugins[agent] = plugin.hash
       }
     }
     return plugins
   }
 
-  refreshInstalledWslPlugin(instanceKey: string, params: Record<string, unknown>): boolean {
+  async refreshInstalledWslPlugin(
+    instanceKey: string,
+    params: Record<string, unknown>
+  ): Promise<boolean> {
     const agent = WSL_REUSABLE_PLUGINS.find((name) => name === params.agent)
     const source = params.source
-    if (!agent || typeof source !== 'string' || !source) {
+    if (!agent || (source !== undefined && (typeof source !== 'string' || !source))) {
       return false
     }
     assertPluginSourceUnderByteCap('source', source)

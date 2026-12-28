@@ -8,36 +8,46 @@ import {
   type BirthProofStore
 } from './agent-hook-birth-proof'
 import { watchClaudePermissionHookSettings } from './claude-permission-hook-reconcile'
-import { captureAgentHookLaunch } from './agent-hook-launch-state'
+import { captureAgentHookLaunch, trackOmpHookRefresh } from './agent-hook-launch-state'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
-export function reconcileStartupManagedAgentHooks(host: {
+export async function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
   isQuitting: () => boolean
 }): Promise<void> {
-  return import('./managed-agent-hook-controls')
-    .then(async ({ refreshManagedAgentHookScripts }) => {
-      if (!host.isQuitting() && readAgentHookAdmissionPhase(host.getSettings()) !== 'waiting') {
-        // Existing terminals can still invoke a script from an earlier build.
-        const current = captureAgentHookLaunch('omp')
-        const enabled = () =>
-          !host.isQuitting() &&
-          current() &&
-          isAgentStatusHooksEnabledForAgent(host.getSettings(), 'omp')
-        await Promise.all([
-          refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false }, host.getSettings()),
-          enabled() &&
-            import('../../pi/managed-extensions/titlebar-extension-service').then(
-              ({ piTitlebarExtensionService }) =>
-                piTitlebarExtensionService.refreshInstalledOmpStatusExtensions(enabled)
-            )
-        ])
-      }
-    })
-    .catch((error: unknown) => console.warn('[agent-hooks] script refresh failed:', error))
+  try {
+    const ready = () =>
+      !host.isQuitting() && readAgentHookAdmissionPhase(host.getSettings()) !== 'waiting'
+    if (!ready()) {
+      return
+    }
+    // Existing terminals can still invoke a script from an earlier build.
+    const current = captureAgentHookLaunch('omp')
+    const enabled = () =>
+      ready() && current() && isAgentStatusHooksEnabledForAgent(host.getSettings(), 'omp')
+    await Promise.all([
+      import('./managed-agent-hook-controls').then(async ({ refreshManagedAgentHookScripts }) => {
+        if (ready()) {
+          await refreshManagedAgentHookScripts(
+            { resolveWindowsRuntimePath: false },
+            host.getSettings()
+          )
+        }
+      }),
+      enabled() &&
+        trackOmpHookRefresh(
+          import('../../pi/managed-extensions/titlebar-extension-service').then(
+            ({ piTitlebarExtensionService }) =>
+              piTitlebarExtensionService.refreshInstalledOmpStatusExtensions(enabled)
+          )
+        )
+    ])
+  } catch (error) {
+    console.warn('[agent-hooks] script refresh failed:', error)
+  }
 }
 
 export function startDesktopAgentHooks(host: {

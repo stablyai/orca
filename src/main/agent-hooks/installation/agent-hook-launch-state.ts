@@ -43,3 +43,21 @@ export function captureAgentHookLaunch(agent: TuiAgent, isWsl = false): () => bo
 export function pendingCodexHookRemoval(): Promise<void> | undefined {
   return latest.get('codex')?.pending
 }
+
+let ompRefresh: Promise<void> | undefined
+
+// Count the lazy import: a shell can open before the extension service is ready.
+export async function trackOmpHookRefresh(refresh: Promise<void>): Promise<void> {
+  ompRefresh = refresh
+  try {
+    await refresh
+  } finally {
+    if (ompRefresh === refresh) {
+      ompRefresh = undefined
+    }
+  }
+}
+
+export function pendingOmpHookRefresh(): Promise<void> | undefined {
+  return ompRefresh
+}

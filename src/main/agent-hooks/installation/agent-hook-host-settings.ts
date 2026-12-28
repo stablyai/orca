@@ -126,7 +126,10 @@ export function ptyHookSettings(
   const enabled = isAgentStatusHooksEnabled(settings)
   // A blank shell may inherit an existing integration. Only allowLocalHook can authorize a write.
   const reuseHook = (agent: TuiAgent) =>
-    bareShell && !launchAgent && isAgentStatusHooksEnabledForAgent(settings, agent)
+    bareShell &&
+    !launchAgent &&
+    isAgentStatusHooksEnabledForAgent(settings, agent) &&
+    isAgentStatusHooksEnabledForAgent(agentHookHostSettings(getSettings?.(), isWsl), agent)
   const allowLocalHook = (agent: TuiAgent) =>
     agent === target &&
     !!launchAgent &&
@@ -141,8 +144,7 @@ export function ptyHookSettings(
       return {
         agentStatusHooksEnabled: enabled && isAgentStatusHooksEnabled(current),
         hookAgent: launchAgent,
-        reuseHook: (agent: TuiAgent) =>
-          reuseHook(agent) && isAgentStatusHooksEnabledForAgent(current, agent),
+        reuseHook,
         allowLocalHook,
         disabledTuiAgents: current?.disabledTuiAgents
       }

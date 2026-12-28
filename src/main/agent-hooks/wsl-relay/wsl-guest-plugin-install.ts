@@ -113,13 +113,7 @@ export async function restoreInstalledGuestPlugin({
   report: unknown
   allowed: () => boolean
 }): Promise<void> {
-  if (
-    !isPlainRecord(report) ||
-    typeof report.hash !== 'string' ||
-    typeof report.needsMirror !== 'boolean' ||
-    !/^[a-f0-9]{64}$/.test(report.hash) ||
-    !allowed()
-  ) {
+  if (typeof report !== 'string' || !/^[a-f0-9]{64}$/.test(report) || !allowed()) {
     return
   }
   const sources = deps.pluginSources(agent)
@@ -133,11 +127,13 @@ export async function restoreInstalledGuestPlugin({
     return
   }
   const digest = (value: string) => createHash('sha256').update(value).digest('hex')
-  if (report.needsMirror === true || report.hash !== digest(source)) {
+  const outdated = report !== digest(source)
+  // The guest can check its config mirror without receiving another copy of a current plugin.
+  if (agent !== 'omp' || outdated) {
     const refreshed = await mux
       .request(
         WSL_REFRESH_INSTALLED_PLUGIN_METHOD,
-        { agent, previous: report.hash, source },
+        { agent, previous: report, ...(outdated && { source }) },
         { timeoutMs: 250 }
       )
       .catch(() => false)

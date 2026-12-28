@@ -1,3 +1,4 @@
+import { captureAgentHookLaunch } from '../../agent-hooks/installation/agent-hook-launch-state'
 import {
   OPENCODE_CONFIG_DIR_ENV_KEYS,
   isOpenCodeLegacySharedConfigDir
@@ -54,7 +55,11 @@ export async function existingOpenCodeOverlay(
   )
   if (directory) {
     for (const agent of agents) {
-      const dir = await serviceFor(agent).existingSourceOverlay(directory)
+      const current = captureAgentHookLaunch(agent)
+      const dir = await serviceFor(agent).existingSourceOverlay(
+        directory,
+        () => current() && reuse(agent)
+      )
       if (dir) {
         return { agent, source: directory, dir }
       }

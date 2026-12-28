@@ -68,24 +68,24 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     rmSync(home, { recursive: true, force: true })
   })
 
-  it('refreshes a WSL extension on reconnect without reviving a deletion or clobbering another writer', () => {
+  it('refreshes a WSL extension on reconnect without reviving a deletion or clobbering another writer', async () => {
     const overlay = new PluginOverlayManager({ homeDir: home })
     const source = getPiAgentStatusExtensionSource('omp')
     overlay.setSources({ ompExtensionSource: source.replace('\n', '\n// old copy\n') })
     overlay.materializePi('fixture', undefined, 'omp')
     const path = posix.join(home, '.omp/agent/extensions/orca-agent-status.ts')
-    const previous = overlay.installedWslPlugins('fixture').omp?.hash
+    const previous = overlay.installedWslPlugins('fixture').omp
     const refresh = () =>
       overlay.refreshInstalledWslPlugin('fixture', { agent: 'omp', previous, source })
     const installed = readFileSync(path, 'utf8')
     writeFileSync(path, installed.replace('old copy', 'other writer'))
-    expect(refresh()).toBe(false)
+    expect(await refresh()).toBe(false)
     expect(readFileSync(path, 'utf8')).toContain('other writer')
     rmSync(path)
-    expect(refresh()).toBe(false)
+    expect(await refresh()).toBe(false)
     expect(existsSync(path)).toBe(false)
     writeFileSync(path, installed)
-    expect(refresh()).toBe(true)
+    expect(await refresh()).toBe(true)
     const current = readFileSync(path, 'utf8')
     expect(current).not.toContain('old copy')
     expect(overlay.installedWslPlugins('fixture')).toHaveProperty('omp')

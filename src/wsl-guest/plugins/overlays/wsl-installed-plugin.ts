@@ -71,8 +71,8 @@ export function readInstalledOmp(home: string, path: string, marker: string) {
   }
   return {
     hash: digest(source),
-    needsMirror: false,
-    refresh: (next: string) =>
+    refresh: (next?: string) =>
+      !!next &&
       (stamped || !source.includes(next)) &&
       replaceExisting(home, path, installed, marker + stampWslOmpSource(next))
   }
@@ -83,7 +83,7 @@ export function readInstalledOpenCode(
   home: string,
   path: string,
   agent: 'opencode' | 'opencode2',
-  checkMirror: (update: boolean) => boolean
+  refreshMirror: (tuiEntry: string | undefined, current: () => boolean) => Promise<boolean>
 ) {
   const source = existingFile(home, path)
   if (!source?.includes(`const ORCA_STATUS_AGENT = "${agent}";`)) {
@@ -91,22 +91,22 @@ export function readInstalledOpenCode(
   }
   const directory = openCodeTuiPluginDirName(basename(path))
   const tui = join(dirname(path), directory, 'tui.js')
-  const derive = (code: string) => resolveOpenCodeTuiSource(code, directory).tuiSource
-  const previous = derive(source)
+  const { tuiSource: previous, isDerived } = resolveOpenCodeTuiSource(source, directory)
   if (existingFile(home, tui) !== previous) {
     return undefined
   }
   return {
     hash: digest(source),
-    needsMirror: !checkMirror(false),
-    refresh(next: string) {
-      if (!checkMirror(true)) {
+    async refresh(next = source) {
+      const current = () =>
+        existingFile(home, path) === source && existingFile(home, tui) === previous
+      if (!(await refreshMirror(isDerived ? tui : undefined, current))) {
         return false
       }
       if (source === next) {
         return true
       }
-      const updated = derive(next)
+      const updated = resolveOpenCodeTuiSource(next, directory).tuiSource
       if (!replaceExisting(home, tui, previous, updated)) {
         return false
       }

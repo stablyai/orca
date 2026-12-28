@@ -13,6 +13,7 @@ import { __resetShellStartupEnvCache } from '../shell-startup/shell-startup-env'
 import { ptyHookSettings } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import { buildPtyHostEnv } from './assembly'
+import { existingOpenCodeOverlay } from './opencode-config'
 import type { BuildPtyHostEnvOptions } from './types'
 
 const ISOLATED_ENV_KEYS =
@@ -154,6 +155,7 @@ describe('local plugin selection', () => {
   it('leaves a custom OpenCode folder alone through startup and unrelated launches', async () => {
     const settings = selected('opencode', 'omp', 'pi')
     const source = join(root, 'custom')
+    const config = writeFixture(join(source, 'tui.jsonc'), '{"theme":"light"}')
     const saved = writeFixture(
       join(source, '.orca-opencode-overlay-manifest.json'),
       '{"user":"mine"}'
@@ -168,7 +170,17 @@ describe('local plugin selection', () => {
     launch(settings, { launchAgent: 'pi' }, env)
     expect(existsSync(plugin(source))).toBe(false)
     const opened = launch(settings, { launchAgent: 'opencode' }, env)
-    expect(existsSync(plugin(assertInsideRoot(opened.ORCA_OPENCODE_CONFIG_DIR)))).toBe(true)
+    const overlay = assertInsideRoot(opened.ORCA_OPENCODE_CONFIG_DIR)
+    expect(existsSync(plugin(overlay))).toBe(true)
+    const edited = '{\n // my theme\n "theme":"dark", "plugin":["./mine.js"]\n}'
+    writeFileSync(config, edited)
+    writeFixture(join(source, 'plugins', 'new.js'), 'personal')
+    expect((await existingOpenCodeOverlay(env, (agent) => agent === 'opencode'))?.dir).toBe(overlay)
+    expect(readFileSync(config, 'utf8')).toBe(edited)
+    const copy = readFileSync(join(overlay, 'tui.jsonc'), 'utf8')
+    expect(copy).toContain('"dark"')
+    expect(copy).toContain('orca-opencode-status-tui/tui.js')
+    expect(readFileSync(join(overlay, 'plugins', 'new.js'), 'utf8')).toBe('personal')
     expect(readFileSync(saved, 'utf8')).toBe('{"user":"mine"}')
   })
 

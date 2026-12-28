@@ -1,5 +1,6 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { lstat, readFile, stat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
+import { refreshOpenCodeOverlay } from '#shared/agent-launch/plugins/opencode/opencode-overlay-refresh'
 import { join } from 'node:path'
 import {
   existsSync,
@@ -11,6 +12,7 @@ import {
   statSync
 } from 'node:fs'
 import { isSafeDescendCandidate, mirrorEntry } from '../../pty/scrollback/overlay-mirror'
+import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import {
   getOpenCode2PluginSource,
   getOpenCodePluginSource
@@ -32,6 +34,7 @@ import {
 import {
   openCodeServerPluginPaths,
   openCodeTuiPluginDirName,
+  resolveOpenCodeTuiSource,
   writeOpenCodeTuiPlugin
 } from '#shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { writeLegacyOpenCodePluginWithAclRetry } from './legacy-plugin-acl-retry'
@@ -156,39 +159,50 @@ export class OpenCodeHookService {
     })
   }
 
-  async existingSourceOverlay(source: string): Promise<string | undefined> {
+  async existingSourceOverlay(source: string, current: () => boolean): Promise<string | undefined> {
     const dir = this.getSourceOverlayDir(source)
     const plugins = join(dir, 'plugins')
+    const directory = openCodeTuiPluginDirName(this.pluginFileName)
+    const plugin = join(plugins, this.pluginFileName)
+    const tui = join(plugins, directory, 'tui.js')
     try {
-      for (const path of [this.getOverlayRoot(), dir, plugins]) {
+      for (const path of [this.getOverlayRoot(), dir, plugins, join(plugins, directory)]) {
         if (!isSafeDescendCandidate(await lstat(path))) {
           return undefined
         }
       }
-      // A new or deleted config entry must not be hidden behind a stale mirror.
-      const manifestPath = join(dir, OPENCODE_OVERLAY_MANIFEST_FILE)
-      const manifest = await lstat(manifestPath)
-      const plugin = join(plugins, this.pluginFileName)
-      const sourcePlugins = await stat(join(source, 'plugins')).catch(
-        (error: NodeJS.ErrnoException) => {
-          if (error.code !== 'ENOENT') {
-            throw error
-          }
-          return undefined
-        }
-      )
+      if (!current() || !(await stat(source)).isDirectory()) {
+        return undefined
+      }
+      const expected = this.config.pluginSource()
+      const { tuiSource, isDerived } = resolveOpenCodeTuiSource(expected, directory)
+      const file = await lstat(plugin, { bigint: true })
+      const entry = await lstat(tui, { bigint: true })
       if (
-        !manifest.isFile() ||
-        manifest.size > 1024 * 1024 ||
-        JSON.parse(await readFile(manifestPath, 'utf8'))?.sourceConfigDir !== source ||
-        (await stat(source)).mtimeMs > manifest.mtimeMs ||
-        (sourcePlugins && sourcePlugins.mtimeMs > manifest.mtimeMs) ||
-        !(await lstat(plugin)).isFile() ||
-        !(await nodeFileContentsEqual(plugin, this.config.pluginSource()))
+        !file.isFile() ||
+        !entry.isFile() ||
+        !(await nodeFileContentsEqual(plugin, expected)) ||
+        !(await nodeFileContentsEqual(tui, tuiSource))
       ) {
         return undefined
       }
-      return dir
+      const ready = await refreshOpenCodeOverlay({
+        sourceDir: source,
+        overlayDir: dir,
+        excludedPluginEntries: new Set([this.pluginFileName, directory]),
+        tuiEntry: isDerived ? tui : undefined,
+        manifestName: OPENCODE_OVERLAY_MANIFEST_FILE,
+        current
+      })
+      if (
+        ready &&
+        fileStatSignature(await lstat(plugin, { bigint: true })) === fileStatSignature(file) &&
+        fileStatSignature(await lstat(tui, { bigint: true })) === fileStatSignature(entry) &&
+        current()
+      ) {
+        return dir
+      }
+      return undefined
     } catch {
       return undefined
     }

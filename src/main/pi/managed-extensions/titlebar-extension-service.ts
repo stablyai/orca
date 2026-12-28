@@ -6,11 +6,13 @@ import { isAbsolute, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { createHash } from 'node:crypto'
 import { nodeFileContentsEqual } from '#shared/file-content/node-file-content-equality'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   durableWriteTempPath,
   writeFileDurableIfCurrent
 } from '../../filesystem/durable-file-write'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
+import { pendingOmpHookRefresh } from '../../agent-hooks/installation/agent-hook-launch-state'
 import { usableOmpConfigDir } from '../../agent-hooks/installation/plugin-hook-directories'
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 import {
@@ -237,7 +239,17 @@ export class PiTitlebarExtensionService {
   }
 
   /** A typed OMP launch needs --extension. Bare shells may reuse a current copy, never repair it. */
-  async existingOmpStatusExtension(existingAgentDir?: string, configDirName?: string) {
+  existingOmpStatusExtension(existingAgentDir?: string, configDirName?: string) {
+    const refresh = pendingOmpHookRefresh()
+    const lookup = () => this.findOmpStatusExtension(existingAgentDir, configDirName)
+    return withTimeout(
+      refresh ? refresh.then(lookup, lookup) : lookup(),
+      refresh ? 300 : 100,
+      undefined
+    )
+  }
+
+  private async findOmpStatusExtension(existingAgentDir?: string, configDirName?: string) {
     const agentDir = existingAgentDir || getDefaultPiAgentDir('omp', configDirName)
     for (const dir of [join(agentDir, 'extensions'), this.ompFallbackDir()]) {
       if (!isAbsolute(dir) || dir.startsWith('\\\\')) {

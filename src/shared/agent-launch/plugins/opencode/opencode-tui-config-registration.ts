@@ -21,6 +21,23 @@ export function registerOpenCodeTuiPlugin(
     ['tui.jsonc', 'tui.json'].map((name) => join(configDir, name)).find(existsSync) ??
     join(configDir, 'tui.json')
   const raw = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '{}\n'
+  const sourceDir = existsSync(configPath) ? dirname(realpathSync(configPath)) : configDir
+  const updated = renderOpenCodeTuiConfig(raw, sourceDir, entry, ownership)
+  if (updated !== raw) {
+    const write =
+      ownership === 'canonical'
+        ? writeCanonicalOpenCodePluginAtomically
+        : writeOverlayOpenCodePluginAtomically
+    write(configPath, updated)
+  }
+}
+
+export function renderOpenCodeTuiConfig(
+  raw: string,
+  sourceDir: string,
+  entry: string,
+  ownership: 'canonical' | 'overlay'
+): string {
   const { bom, text } = splitByteOrderMark(raw)
   const errors: ParseError[] = []
   const root = parseTree(text, errors, { allowTrailingComma: true })
@@ -33,7 +50,6 @@ export function registerOpenCodeTuiPlugin(
       'Cannot register OpenCode TUI plugin in invalid plugin list'
     )
   }
-  const sourceDir = existsSync(configPath) ? dirname(realpathSync(configPath)) : configDir
   const plugin = pathToFileURL(entry).href
   const rebase = (item: string): string =>
     ownership === 'overlay' && /^\.{1,2}[\\/]/.test(item)
@@ -57,12 +73,5 @@ export function registerOpenCodeTuiPlugin(
   const updated = registered
     ? rebased
     : editJsoncPath(rebased, list ? ['plugin', -1] : ['plugin'], list ? plugin : [plugin])
-  if (updated === text) {
-    return
-  }
-  const write =
-    ownership === 'canonical'
-      ? writeCanonicalOpenCodePluginAtomically
-      : writeOverlayOpenCodePluginAtomically
-  write(configPath, bom + updated)
+  return bom + updated
 }
