@@ -1,3 +1,4 @@
+import { bindPluginSnapshot } from '../plugins/plugin-snapshot-sender'
 import { dirname } from 'node:path'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_PLUGIN_WRITES } from '#shared/backend/backend-plugin-ipc-channels'
@@ -18,17 +19,12 @@ async function loadHost(
   store: Store,
   core: BackendPlugins
 ): Promise<{ pluginStartupHost: PluginStartupHost }> {
-  const [
-    { pluginHostVersion },
-    { resolveBundledPluginRoot },
-    { cloudSessionFetch },
-    { bindPluginSnapshot }
-  ] = await Promise.all([
-    import('#shared/plugins/installation/plugin-host-version'),
-    import('../plugins/bootstrap/plugin-bundled-bootstrap'),
-    import('../network/main-session-fetch'),
-    import('../plugins/plugin-snapshot-sender')
-  ])
+  const [{ pluginHostVersion }, { resolveBundledPluginRoot }, { cloudSessionFetch }] =
+    await Promise.all([
+      import('#shared/plugins/installation/plugin-host-version'),
+      import('../plugins/bootstrap/plugin-bundled-bootstrap'),
+      import('../network/main-session-fetch')
+    ])
   const app = getAppEnvironment()
   const appPath = app.getAppPath()
   const isPackaged = app.isPackaged()
@@ -49,8 +45,9 @@ async function loadHost(
       bindShortcutClaims: () => {},
       getDesktopFrameServices: () => null,
       registerImageHandler: core.desktop.registerImageHandler,
-      bindHostViews: (service, _runtime, register) =>
-        bindPluginSnapshot(core, store, service, register, core.desktop.publish),
+      bindHostViews: () => {},
+      bindSnapshot: (service, register, initial, helpers) =>
+        bindPluginSnapshot(core, store, service, register, core.desktop.publish, initial, helpers),
       bindHostNotices: (service) => {
         service.onChanged((event) => broadcastToAllWindows('plugins:changed', event))
       },

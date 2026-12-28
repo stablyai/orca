@@ -1,13 +1,16 @@
-import { isUsablePluginLanguagePack } from '#shared/plugins/languages/plugin-language-pack-usability'
+import type { PluginSnapshotHelpers as SnapshotHelpers } from '../startup/plugin-startup/main-process-plugins'
 import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { PluginService } from './plugin-service'
 import type { PluginStartupState } from '../startup/plugin-startup/plugin-startup-state'
 import type { Store } from '../persistence/loading-store/store'
 import type { PluginDesktopSnapshot } from './plugin-desktop-snapshot'
-import { pluginFrameContentRevision } from './development/plugin-dev-revision'
+
 import { isPluginErrored } from './activation/plugin-activation-policy'
 
-function snapshot(service: PluginService): PluginDesktopSnapshot {
+function snapshot(
+  service: PluginService,
+  { isUsablePluginLanguagePack, pluginFrameContentRevision }: SnapshotHelpers
+): PluginDesktopSnapshot {
   const approved: PluginDesktopSnapshot['approved'] = []
   const blocked: string[] = []
   const runnable: string[] = []
@@ -47,12 +50,14 @@ export function bindPluginSnapshot(
   store: Store,
   service: PluginService,
   register: (cleanup: () => void) => void,
-  publish: (snapshot?: PluginDesktopSnapshot) => void
+  publish: (snapshot?: PluginDesktopSnapshot) => void,
+  initial: Promise<void>,
+  helpers: SnapshotHelpers
 ): void {
   let scanned = false
   const send = () => {
     if (scanned && core.pluginService === service) {
-      publish(snapshot(service))
+      publish(snapshot(service, helpers))
     }
   }
   register(
@@ -80,13 +85,9 @@ export function bindPluginSnapshot(
   }
   service.setRemovalListener(send)
   register(() => service.setRemovalListener(undefined))
-  queueMicrotask(() => {
-    if (core.pluginService === service) {
-      void service.initialize().catch(() => {
-        if (!scanned && core.pluginService === service) {
-          publish()
-        }
-      })
+  void initial.catch(() => {
+    if (!scanned && core.pluginService === service) {
+      publish()
     }
   })
 }
