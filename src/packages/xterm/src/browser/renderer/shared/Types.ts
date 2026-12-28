@@ -76,6 +76,8 @@ export interface IRenderer extends IDisposable {
 export interface ISelectionRenderModel {
   readonly hasSelection: boolean;
   readonly columnSelectMode: boolean;
+  /** Orca: buffer column to screen column of the row being drawn, when they differ. */
+  toScreen: Uint16Array | undefined;
   readonly viewportStartRow: number;
   readonly viewportEndRow: number;
   readonly viewportCappedStartRow: number;

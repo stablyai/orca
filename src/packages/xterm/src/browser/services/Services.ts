@@ -102,6 +102,9 @@ export interface IRenderService extends IDisposable {
   handleCharSizeChanged(): void;
   handleBlur(): void;
   handleFocus(): void;
+  /** Orca: the screen columns of these buffer columns, in a row that is not drawn in buffer order. */
+  screenSpan?: (y: number, start: number, end: number) => [number, number] | undefined;
+
   handleSelectionChanged(start: [number, number] | undefined, end: [number, number] | undefined, columnSelectMode: boolean): void;
   handleCursorMove(): void;
   clear(): void;

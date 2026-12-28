@@ -110,7 +110,15 @@ export class BufferDecorationRenderer extends Disposable {
       }
       element.style.display = this._altBufferIsActive ? 'none' : 'block';
       if (!this._altBufferIsActive) {
-        element.style.width = `${Math.round((decoration.options.width || 1) * this._renderService.dimensions.css.cell.width)}px`;
+        const cellWidth = this._renderService.dimensions.css.cell.width;
+        const x = decoration.options.x ?? 0;
+        const width = decoration.options.width || 1;
+        const isLeft = decoration.options.anchor !== 'right';
+        const [from, to] = isLeft && this._renderService.screenSpan?.(line, x, x + width) || [x, x + width];
+        element.style.width = `${Math.round((to - from) * cellWidth)}px`;
+        if (isLeft) {
+          element.style.left = from ? `${from * cellWidth}px` : '';
+        }
         element.style.height = `${(decoration.options.height || 1) * this._renderService.dimensions.css.cell.height}px`;
         element.style.top = `${line * this._renderService.dimensions.css.cell.height}px`;
         element.style.lineHeight = `${this._renderService.dimensions.css.cell.height}px`;

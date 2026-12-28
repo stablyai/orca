@@ -5,7 +5,7 @@
 
 import { ITerminal } from 'browser/Types';
 import { CellColorResolver } from './CellColorResolver';
-import { addJoinedCells, IBidiJoin, IBidiRow, layoutBidiRow, mirrorBidiChar } from './BidiRow';
+import { addJoinedCells, invertRow, IBidiJoin, IBidiRow, layoutBidiRow, mirrorBidiChar } from './BidiRow';
 import { acquireTextureAtlas, removeTerminalFromCache, retireTerminalAtlas } from './CharAtlasCache';
 import { CursorBlinkStateManager } from 'browser/renderer/shared/CursorBlinkStateManager';
 import { observeDevicePixelDimensions } from './DevicePixelObserver';
@@ -517,6 +517,7 @@ export class WebglRenderer extends Disposable implements IRenderer {
         joinedRanges = bidi.joins.map(({ start, end }): [number, number] => [start, end]);
       }
       bidiJoinIndex = 0;
+      this._model.selection.toScreen = bidi && this._model.selection.columnSelectMode ? invertRow(bidi) : undefined;
       for (x = 0; x < terminal.cols; x++) {
         lastBg = this._cellColorResolver.result.bg;
         logicalX = bidi ? bidi.toLogical[x] : x;

@@ -10,6 +10,7 @@ import { Terminal } from '@xterm/xterm';
 class SelectionRenderModel implements ISelectionRenderModel {
   public hasSelection!: boolean;
   public columnSelectMode!: boolean;
+  public toScreen: Uint16Array | undefined;
   public viewportStartRow!: number;
   public viewportEndRow!: number;
   public viewportCappedStartRow!: number;
@@ -74,6 +75,7 @@ class SelectionRenderModel implements ISelectionRenderModel {
     }
     y -= terminal.buffer.active.viewportY;
     if (this.columnSelectMode) {
+      x = this.toScreen?.[x] ?? x;
       if (this.startCol <= this.endCol) {
         return x >= this.startCol && y >= this.viewportCappedStartRow &&
           x < this.endCol && y <= this.viewportCappedEndRow;

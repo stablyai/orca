@@ -24,6 +24,7 @@ const enum Constants {
 }
 
 export class RenderService extends Disposable implements IRenderService {
+  public screenSpan?: IRenderService['screenSpan'];
   public serviceBrand: undefined;
 
   private _renderer: MutableDisposable<IRenderer> = this._register(new MutableDisposable());

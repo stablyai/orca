@@ -28,7 +28,7 @@ export function TerminalRenderingSection({
 }: TerminalRenderingSectionProps): React.JSX.Element {
   const t = useTranslate()
   const [boldBright] = getTerminalBoldBrightSearchEntry()
-  const [rtlAlignment] = getTerminalRtlAlignmentSearchEntry()
+  const [rtlAlignment] = getTerminalRtlAlignmentSearchEntry(t)
   const [inlineImages, imagePreviews] = getTerminalImageSearchEntries()
   return (
     <SettingsGroup

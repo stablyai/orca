@@ -34,6 +34,8 @@ interface IUnit {
   chars: string;
   fg: number;
   bg: number;
+  /** Underline style and colour. */
+  ext: number;
 }
 
 const MIRROR: { [char: string]: string } = {
@@ -95,7 +97,7 @@ export function layoutBidiRow(line: IBufferLine, cols: number, cursorX: number, 
       }
       continue;
     }
-    units.push({ col: x, width: 1, chars: cell.getChars() || ' ', fg: cell.fg, bg: cell.bg });
+    units.push({ col: x, width: 1, chars: cell.getChars() || ' ', fg: cell.fg, bg: cell.bg, ext: cell.hasExtendedAttrs() ? cell.extended.ext : 0 });
   }
 
   const toLogical = new Uint16Array(cols);
@@ -127,13 +129,19 @@ export function layoutBidiRow(line: IBufferLine, cols: number, cursorX: number, 
   return changed ? row : undefined;
 }
 
+/** Buffer column to screen column. */
+export function invertRow(row: IBidiRow): Uint16Array {
+  const toScreen = new Uint16Array(row.toLogical.length);
+  row.toLogical.forEach((logical, x) => toScreen[logical] = x);
+  return toScreen;
+}
+
 /** Keeps ligatures in the left-to-right parts of the row. `ranges` are buffer columns. */
 export function addJoinedCells(row: IBidiRow, ranges: [number, number][]): void {
   if (ranges.length === 0) {
     return;
   }
-  const toScreen = new Uint16Array(row.toLogical.length);
-  row.toLogical.forEach((logical, x) => toScreen[logical] = x);
+  const toScreen = invertRow(row);
   for (const [from, to] of ranges) {
     let k = from;
     while (k < to && row.rtl[k] === 0 && toScreen[k] === toScreen[from] + k - from) {
@@ -281,7 +289,7 @@ function layoutSegment(units: IUnit[], start: number, end: number, cursorX: numb
     }
     // Whole words are drawn at once, so letters get the font's own spacing.
     if (rtl && kinds[index - start] === Kind.RTL) {
-      if (join && previous && previous.col === unit.col + unit.width && previous.fg === unit.fg && previous.bg === unit.bg) {
+      if (join && previous && previous.col === unit.col + unit.width && previous.fg === unit.fg && previous.bg === unit.bg && previous.ext === unit.ext) {
         join.end = x + unit.width;
         join.logicalStart = unit.col;
       } else {

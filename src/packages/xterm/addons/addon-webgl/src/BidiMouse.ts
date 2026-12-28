@@ -3,7 +3,7 @@
 import type { IMouseCoordsService } from 'browser/services/Services';
 import type { ITerminal } from 'browser/Types';
 import type { IDisposable } from 'common/Lifecycle';
-import { IBidiRow, layoutBidiRow } from './BidiRow';
+import { IBidiRow, invertRow, layoutBidiRow } from './BidiRow';
 
 /** The layout of a row of the viewport, as it is drawn. */
 export function bidiRowInViewport(core: ITerminal, y: number, cols: number): IBidiRow | undefined {
@@ -19,6 +19,9 @@ function positionAtEdge(bidi: IBidiRow, edge: number, cell: number): number {
   return logical + ((edge > cell) === (bidi.rtl[logical] === 0) ? 1 : 0);
 }
 
+/** Same values as in SelectionService. */
+const enum SelectionMode { NORMAL, WORD, LINE, COLUMN }
+
 export function installBidiMouse(core: ITerminal, service: IMouseCoordsService | undefined): IDisposable {
   if (!service) {
     return { dispose: () => {} };
@@ -26,7 +29,7 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
   const getCoords = service.getCoords;
   const getMouseReportCoords = service.getMouseReportCoords;
   let pressed: { edge: number, row: number, anchor: number } | undefined;
-  service.getCoords = (event: { clientX: number, clientY: number, type?: string }, element, cols, rows, isSelection) => {
+  service.getCoords = (event: { clientX: number, clientY: number, type?: string, detail?: number, button?: number }, element, cols, rows, isSelection) => {
     const coords = getCoords.call(service, event, element, cols, rows, isSelection);
     if (isSelection && event.type === 'mousedown') {
       pressed = undefined;
@@ -40,33 +43,38 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
     if (!isSelection) {
       return [logical + 1, coords[1]];
     }
-    // A drag that leaves the text sideways takes the rest of the line on that side.
     const selection = (core as any)._selectionService;
+    // A block selection is a rectangle on screen; its columns are mapped per row when drawn and copied.
+    if (event.type === 'mousemove' ? selection?._activeSelectionMode === SelectionMode.COLUMN : selection?.shouldColumnSelect(event)) {
+      return coords;
+    }
+    // Selecting a word needs the cell under the pointer, not its nearer edge.
+    if (event.type === 'mousemove' ? selection?._activeSelectionMode === SelectionMode.WORD : event.type !== 'mousedown' || event.detail === 2 || event.button === 2) {
+      return [logical + 1, coords[1]];
+    }
     const anchor = selection?._model.selectionStart as [number, number] | undefined;
     const row = core.buffer.ydisp + coords[1] - 1;
-    const [segment] = bidi.segments;
-    if (event.type === 'mousemove' && bidi.segments.length === 1 && anchor && anchor[1] === row && anchor[0] >= segment[2] && anchor[0] <= segment[3]) {
-      if (cell[0] - 1 < segment[0]) {
-        return [segment[3] + 1, coords[1]];
-      }
-      if (cell[0] - 1 >= segment[1]) {
-        return [segment[2] + 1, coords[1]];
-      }
-    }
-    const edge = coords[0] - 1;
+    let edge = coords[0] - 1;
     const toPosition = (at: number, inside: number): number => {
       // Right-to-left text ends at its left edge, also when the pointer is on the blank cell beside it.
       const side = bidi.segments.find(([left, right]) => at === left || at === right);
       return side ? side[at === side[0] ? 3 : 2] : positionAtEdge(bidi, at, inside);
     };
-    if (event.type === 'mousemove' && pressed?.row === row && anchor?.[1] === row && anchor[0] === pressed.anchor && selection._activeSelectionMode === 0) {
-      // Where two directions meet, one edge has two buffer positions. Both ends of a drag use the cells it crossed.
+    if (event.type === 'mousemove' && pressed?.row === row && anchor?.[1] === row && anchor[0] === pressed.anchor && selection._activeSelectionMode === SelectionMode.NORMAL) {
+      // A drag that leaves the text sideways takes the rest of the line on that side.
+      const [segment] = bidi.segments;
+      if (bidi.segments.length === 1 && pressed.edge >= segment[0] && pressed.edge <= segment[1]) {
+        edge = Math.max(segment[0], Math.min(segment[1], edge));
+      }
       if (edge === pressed.edge) {
         return [anchor[0] + 1, coords[1]];
       }
+      // Where two directions meet, one edge has two buffer positions. Both ends of a drag use the cells it crossed.
       const right = edge > pressed.edge;
-      anchor[0] = pressed.anchor = toPosition(pressed.edge, right ? pressed.edge : pressed.edge - 1);
-      return [toPosition(edge, right ? edge - 1 : edge) + 1, coords[1]];
+      const crossed = bidi.toLogical.slice(Math.min(edge, pressed.edge), Math.max(edge, pressed.edge));
+      const position = crossed.every(x => bidi.rtl[x] === bidi.rtl[crossed[0]]) ? positionAtEdge.bind(undefined, bidi) : toPosition;
+      anchor[0] = pressed.anchor = position(pressed.edge, right ? pressed.edge : pressed.edge - 1);
+      return [position(edge, right ? edge - 1 : edge) + 1, coords[1]];
     }
     const position = toPosition(edge, cell[0] - 1);
     if (event.type === 'mousedown') {
@@ -77,10 +85,33 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
   service.getMouseReportCoords = (event, element) => {
     const position = getMouseReportCoords.call(service, event, element);
     const bidi = position && bidiRowInViewport(core, position.row, core.cols);
-    return position && bidi ? { ...position, col: bidi.toLogical[position.col] ?? position.col } : position;
+    const col = position && bidi?.toLogical[position.col];
+    return position && col !== undefined ? { ...position, col, x: position.x + Math.round((col - position.col) * (core as any)._renderService.dimensions.css.cell.width) } : position;
   };
+  const renderService = (core as any)._renderService;
+  if (renderService) {
+    renderService.screenSpan = (y: number, start: number, end: number): [number, number] | undefined => {
+      const bidi = bidiRowInViewport(core, y, core.cols);
+      const columns = bidi && Array.from(invertRow(bidi).slice(start, end));
+      return columns?.length ? [Math.min(...columns), Math.max(...columns) + 1] : undefined;
+    };
+  }
+  const selectionService = (core as any)._selectionService;
+  if (selectionService) {
+    selectionService.columnText = (row: number, start: number, end: number): string | undefined => {
+      const bidi = bidiRowInViewport(core, row - core.buffer.ydisp, core.cols);
+      const line = core.buffer.lines.get(row);
+      return bidi && line && Array.from(bidi.toLogical.slice(start, end)).sort((a, b) => a - b).map(x => line.translateToString(false, x, x + 1)).join('').trimEnd();
+    };
+  }
   return {
     dispose: () => {
+      if (renderService) {
+        renderService.screenSpan = undefined;
+      }
+      if (selectionService) {
+        selectionService.columnText = undefined;
+      }
       service.getCoords = getCoords;
       service.getMouseReportCoords = getMouseReportCoords;
     }

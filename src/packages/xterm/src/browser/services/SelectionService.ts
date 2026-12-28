@@ -84,6 +84,8 @@ export class SelectionService extends Disposable implements ISelectionService {
    * The current selection mode.
    */
   protected _activeSelectionMode: SelectionMode;
+  /** Orca: the text of a block selection in a row that is not drawn in buffer order. */
+  public columnText?: (row: number, startCol: number, endCol: number) => string | undefined;
 
   /**
    * A setInterval timer that is active while the mouse is down whose callback
@@ -231,7 +233,7 @@ export class SelectionService extends Disposable implements ISelectionService {
       const startCol = start[0] < end[0] ? start[0] : end[0];
       const endCol = start[0] < end[0] ? end[0] : start[0];
       for (let i = start[1]; i <= end[1]; i++) {
-        const lineText = buffer.translateBufferLineToString(i, true, startCol, endCol);
+        const lineText = this.columnText?.(i, startCol, endCol) ?? buffer.translateBufferLineToString(i, true, startCol, endCol);
         result.push(lineText);
       }
     } else {
