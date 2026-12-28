@@ -57,12 +57,15 @@ export function shareModuleCacheAcrossRoots(
   vitest: { cache: unknown },
   root: string,
   extraKey: (id: string, source: string) => string
-): void {
+): boolean {
   // Without the adapter Vitest's own absolute-path keys apply: nothing is shared, nothing is wrong.
-  if (!hasModuleCache(vitest.cache) || patched.has(vitest.cache._modules)) {
-    return
+  if (!hasModuleCache(vitest.cache)) {
+    return false
   }
   const cache = vitest.cache._modules
+  if (patched.has(cache)) {
+    return true
+  }
   patched.add(cache)
   const viteRoot = normalizePath(root)
   const nativeRoot = resolve(root)
@@ -130,4 +133,5 @@ export function shareModuleCacheAcrossRoots(
   }
   // Vitest clears the cache when the installed lockfile changes; that lockfile names this directory instead.
   cache.ensureCacheIntegrity = async () => {}
+  return true
 }
