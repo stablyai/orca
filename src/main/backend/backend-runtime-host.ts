@@ -225,9 +225,8 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       if (method === BACKEND_BROWSER_POPUP) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The desktop popup presenter alone sends this private message.
-        return runtime.parts.browser.showServerPagePopupToClient(
-          params as ServerPagePopupPresentation
-        )
+        const popup = params as ServerPagePopupPresentation
+        return runtime.parts.browser.showServerPagePopupToClient(popup)
       }
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
