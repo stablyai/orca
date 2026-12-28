@@ -246,7 +246,7 @@ it.each([true, false])(
   async (keptOpen) => {
     const { db, runtime } = fixture
     const write = vi.fn((_ptyId: string, _data: string) => true)
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write,
       writeWithSettlement: settledWriteStub(write),
       kill: () => true,

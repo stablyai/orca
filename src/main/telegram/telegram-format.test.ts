@@ -187,6 +187,15 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('[x](<https://a.example/`a`>)')).not.toContain('href=')
   })
 
+  it('keeps the brackets of a bare link that touches other text, so two addresses never join', () => {
+    expect(markdownToTelegramHtml('https://a.example/x<https://b.example/y>')).toBe(
+      'https://a.example/x&lt;https://b.example/y&gt;'
+    )
+    expect(markdownToTelegramHtml('(<https://a.example>) **<https://b.example>**')).toBe(
+      '(https://a.example) <b>https://b.example</b>'
+    )
+  })
+
   it('never cuts a surrogate pair or an opening tag when chunking', () => {
     const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
     const emoji = chunkTelegramHtml(`x${'😀'.repeat(2050)}`)
