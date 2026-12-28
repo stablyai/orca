@@ -18,7 +18,7 @@ jobs:
         run: echo "sides=$(jq -c .sides lab/sides.json)" >> "$GITHUB_OUTPUT"
   build:
     needs: plan
-    strategy: { fail-fast: false, max-parallel: 3, matrix: { side: '${{ fromJSON(needs.plan.outputs.sides) }}' } }
+    strategy: { fail-fast: false, max-parallel: 4, matrix: { side: '${{ fromJSON(needs.plan.outputs.sides) }}' } }
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -50,6 +50,7 @@ jobs:
           set -euo pipefail
           npm pkg set version="$VERSION"; git rev-parse HEAD; echo "side $SIDE"
           if [ "$SIDE" = patched ]; then git apply -v ../sides.patch; fi; if [ "$SIDE" = fresh ]; then git apply -v ../fresh.patch; fi
+          if [[ "$SIDE" == *slow ]]; then f=src/main/daemon/transport/stream/daemon-stream-data-batch.ts; sed -i "s/ ? 4 : 2$/ ? 4 : 40/" $f; grep -c " ? 4 : 40$" $f; fi
           git diff --stat
       - name: Build the native helpers
         run: |
