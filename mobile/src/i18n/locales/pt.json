@@ -10943,9 +10943,9 @@
     "emptyBody": "Crie um espaço de trabalho e ele aparecerá aqui.",
     "search": "Buscar espaços de trabalho",
     "simple": {
-      "children_many": "{{count}} espaços de trabalho filhos",
-      "children_one": "{{count}} espaço de trabalho filho",
-      "children_other": "{{count}} espaços de trabalho filhos",
+      "children_many": "{{count}} workspaces filhos",
+      "children_one": "{{count}} workspace filho",
+      "children_other": "{{count}} workspaces filhos",
       "more": "mais {{count}}",
       "pullRequest": "Pull request {{state}}",
       "showFewer": "Mostrar menos"
