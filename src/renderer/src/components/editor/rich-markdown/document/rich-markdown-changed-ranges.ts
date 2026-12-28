@@ -180,8 +180,10 @@ function documentChanges(current: PmNode, loaded: PmNode): DocumentChanges {
     }
     changes.touched.push({ from: pos, to: pos })
     for (let next = first; next < index + run.old.length || isInRun(siblings[next]); next += 1) {
+      const isEqualBeside = next < index || next >= index + run.old.length
+      const start = pos
       pos += siblings[next].nodeSize
-      changes.touched.push({ from: pos, to: pos })
+      changes.touched.push({ from: isEqualBeside ? start : pos, to: pos })
     }
   }
 
