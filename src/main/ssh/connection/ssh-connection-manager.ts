@@ -20,6 +20,7 @@ function signInEndpoint(target: SshTarget): string {
     configHost,
     host,
     port,
+    target.portPinned,
     username,
     targetIdentityFiles(target),
     proxyCommand,
@@ -40,7 +41,7 @@ export class SshConnectionManager {
 
   constructor(
     callbacks: SshConnectionCallbacks,
-    private readonly readTarget: (id: string) => SshTarget | undefined
+    private readonly readTarget?: (id: string) => SshTarget | undefined
   ) {
     this.callbacks = callbacks
   }
@@ -106,7 +107,7 @@ export class SshConnectionManager {
 
       const conn = new SshConnection(target, this.callbacks, this.takeRetainedSignIn(target))
       // Settings may have changed while this attempt waited for the previous connection to close.
-      const saved = this.readTarget(target.id)
+      const saved = this.readTarget?.(target.id)
       if (saved && saved.generation === target.generation) {
         conn.setExecChannelTimeout(saved.execChannelTimeoutSeconds)
       }
@@ -194,9 +195,10 @@ export class SshConnectionManager {
     )
   }
 
+  /** Background redial after a wake; one that failed on a declined sign-in waits for the user. */
   async reconnect(targetId: string): Promise<void> {
     const conn = this.connections.get(targetId)
-    if (!conn) {
+    if (!conn || (conn.getState().status === 'auth-failed' && isSshCredentialDeclined(targetId))) {
       return
     }
     await conn.reconnect()

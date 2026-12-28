@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
 import { afterAll, describe, expect, it, vi } from 'vitest'
+import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test-fixtures'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (importOriginal) => {
@@ -22,6 +23,7 @@ function dispatcher(): InstanceType<typeof RpcDispatcher> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delete handler reads only this member.
   const runtime = {
     getRuntimeId: () => 'test-runtime',
+    parts: { browser: noClientBrowserPages },
     deleteAiVaultSession: vault.delete.bind(vault)
   } as unknown as ConstructorParameters<typeof RpcDispatcher>[0]['runtime']
   return new RpcDispatcher({ runtime, methods: AI_VAULT_METHODS })

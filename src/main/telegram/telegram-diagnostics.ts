@@ -52,9 +52,11 @@ export function buildTelegramDiagnosticsBundle(params: {
   credential: TelegramBotCredential | null
   poller: TelegramPollerDiagnosticsSnapshot | null
   orcaVersion?: string
+  /** False for a teammate: the words of an error may name the owner's files or network. */
+  withErrorText?: boolean
   now?: Date
 }): TelegramDiagnosticsBundle {
-  const { credential, poller } = params
+  const { credential, poller, withErrorText = true } = params
   return {
     schemaVersion: 1,
     generatedAt: (params.now ?? new Date()).toISOString(),
@@ -67,12 +69,12 @@ export function buildTelegramDiagnosticsBundle(params: {
     canJoinGroups: credential?.canJoinGroups ?? null,
     hasTopicsEnabled: credential?.hasTopicsEnabled ?? null,
     pollingConflict: poller?.pollState === 'conflict',
-    lastErrorKind: sanitizeShortText(poller?.lastError) ?? null,
+    lastErrorKind: (withErrorText && sanitizeShortText(poller?.lastError)) || null,
     recentTransitions: (poller?.transitions ?? []).slice(-20).map((t) => ({
       at: t.at,
       from: t.from,
       to: t.to,
-      ...(t.reason ? { reason: sanitizeShortText(t.reason) } : {})
+      ...(withErrorText && t.reason ? { reason: sanitizeShortText(t.reason) } : {})
     })),
     recentApiErrors: (poller?.apiErrors ?? []).slice(-20).map((e) => ({
       at: e.at,

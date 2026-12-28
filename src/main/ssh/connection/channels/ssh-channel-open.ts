@@ -53,20 +53,12 @@ export async function openSshSessionChannelWithRetry<T>(
 export function waitForSshChannelOpen<T>(
   timeoutMessage: string,
   register: (callback: (error: Error | undefined, value: T) => void) => void,
-  cleanupLateValue: (value: T) => void,
-  options: {
-    signal?: AbortSignal
-    timeoutMs?: number
-    trackRemoteCommandTermination?: boolean
-    onUnhandledError: (error: Error) => void
-  }
+  cleanupLateValue?: (value: T) => void,
+  signal?: AbortSignal,
+  trackRemoteCommandTermination = false,
+  onUnhandledError?: (error: Error) => void,
+  timeoutMs = CONNECT_TIMEOUT_MS
 ): Promise<T> {
-  const {
-    signal,
-    timeoutMs = CONNECT_TIMEOUT_MS,
-    trackRemoteCommandTermination,
-    onUnhandledError
-  } = options
   return new Promise((resolve, reject) => {
     type ChannelOpenTerminationError = Error & { sshChannelCloseConfirmed: boolean }
     let settled = false
@@ -121,7 +113,7 @@ export function waitForSshChannelOpen<T>(
       emitter.resume?.()
       emitter.stderr?.resume?.()
       try {
-        cleanupLateValue(value)
+        cleanupLateValue?.(value)
       } catch {}
     }
     const rejectAfterClose = (value: T): void => {

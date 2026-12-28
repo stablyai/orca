@@ -74,6 +74,7 @@ function publishRepoReadoptions(repoReadoptions: SshRepoReadoption[]): SshRepoRe
 function omitRendererSshTargetGeneration<
   T extends {
     generation?: unknown
+    portPinned?: unknown
     pendingWorkspaceCleanup?: unknown
     orcadProvisioning?: unknown
     orcadFence?: unknown
@@ -89,6 +90,7 @@ function omitRendererSshTargetGeneration<
 ): Omit<
   T,
   | 'generation'
+  | 'portPinned'
   | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
@@ -101,6 +103,7 @@ function omitRendererSshTargetGeneration<
 > {
   const {
     generation: _generation,
+    portPinned: _portPinned,
     pendingWorkspaceCleanup: _pendingWorkspaceCleanup,
     orcadProvisioning: _orcadProvisioning,
     orcadFence: _orcadFence,
@@ -169,9 +172,7 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
     id,
     omitRendererSshTargetGeneration(updates)
   )
-  const timeoutChanged =
-    updated && updated.execChannelTimeoutSeconds !== before?.execChannelTimeoutSeconds
-  if (timeoutChanged) {
+  if (updated && updated.execChannelTimeoutSeconds !== before?.execChannelTimeoutSeconds) {
     connectionManager?.getConnection(id)?.setExecChannelTimeout(updated.execChannelTimeoutSeconds)
   }
   // Revoke desktop-browser control immediately when permission is disabled.
@@ -180,14 +181,12 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
     setDesktopBrowserBridgeHostStopped(id, false)
   }
   const environmentId = getManagedOrcadFenceEnvironmentId(updated ?? undefined)
-  if (environmentId && updated) {
-    const connectionChanged =
-      !before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated)
-    // A deadline for future channels must not close an active tunnel on the same transport.
-    if (timeoutChanged && !connectionChanged) {
-      return updated
-    }
-    const redial = !allowsDirectSshRelay(updated) && connectionChanged
+  if (
+    environmentId &&
+    updated &&
+    (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
+  ) {
+    const redial = !allowsDirectSshRelay(updated)
     void runTargetLifecycle(id, async () => {
       await loadedManagedOrcadTunnels()?.close(environmentId)
       if (redial) {

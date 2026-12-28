@@ -23,53 +23,52 @@ import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/ex
 export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationSheetsModel) {
   const {
     canSaveWorkspaceSparseDraft,
+    form,
     groupFieldStyles,
     saveWorkspaceSparsePreset,
-    setWorkspaceSparseDraft,
     t,
     taskUiReady,
-    workspaceCreateDraft,
-    workspaceSparseDraft,
+    updateForm,
     workspaceSparseDraftError,
-    workspaceSparseDraftParsed,
-    workspaceSparseSaving
+    workspaceSparseDraftParsed
   } = model
+  const { sparseDraft } = form
   const count = workspaceSparseDraftParsed?.directories.length ?? 0
   return (
     <BottomDrawer
-      visible={taskUiReady && workspaceCreateDraft != null && workspaceSparseDraft != null}
+      visible={taskUiReady && form.target != null && sparseDraft != null}
       onClose={() => {
-        if (!workspaceSparseSaving) {
-          setWorkspaceSparseDraft(null)
+        if (!form.sparseSaving) {
+          updateForm({ sparseDraft: null })
         }
       }}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 2}
     >
-      {workspaceSparseDraft ? (
+      {sparseDraft ? (
         <View>
           <SheetHeader
             title={
-              workspaceSparseDraft.mode === 'new'
+              sparseDraft.mode === 'new'
                 ? t('tasks.workspaceTrustDrawers.newSparsePreset', 'New Sparse Preset')
                 : t('tasks.workspaceTrustDrawers.editSparsePreset', 'Edit Sparse Preset')
             }
             leading={{
               label: t('common.cancel', 'Cancel'),
-              onPress: () => setWorkspaceSparseDraft(null),
-              disabled: workspaceSparseSaving
+              onPress: () => updateForm({ sparseDraft: null }),
+              disabled: form.sparseSaving
             }}
             trailing={{
               label: t('common.save', 'Save'),
               onPress: () => void saveWorkspaceSparsePreset(),
               disabled: !canSaveWorkspaceSparseDraft,
-              busy: workspaceSparseSaving
+              busy: form.sparseSaving
             }}
           />
           <ListGroup style={groupFieldStyles.underHeader}>
             <TextField
               key="name"
-              value={workspaceSparseDraft.name}
-              onChangeText={(name) => setWorkspaceSparseDraft({ ...workspaceSparseDraft, name })}
+              value={sparseDraft.name}
+              onChangeText={(name) => updateForm({ sparseDraft: { ...sparseDraft, name } })}
               placeholder={t('tasks.workspaceTrustDrawers.nameLabel', 'Name')}
               autoCapitalize="none"
               autoCorrect={false}
@@ -78,9 +77,9 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationS
             />
             <MessageBox
               key="directories"
-              value={workspaceSparseDraft.directoriesText}
+              value={sparseDraft.directoriesText}
               onChangeText={(directoriesText) =>
-                setWorkspaceSparseDraft({ ...workspaceSparseDraft, directoriesText })
+                updateForm({ sparseDraft: { ...sparseDraft, directoriesText } })
               }
               placeholder={'src/renderer\npackages/ui'}
               accessibilityLabel={t('tasks.workspaceTrustDrawers.directoriesLabel', 'Directories')}

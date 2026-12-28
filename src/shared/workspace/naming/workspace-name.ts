@@ -12,7 +12,7 @@ function normalizeApostrophes(input: string): string {
 }
 
 // Keep contractions/possessives from creating stray t/s words or branch segments.
-function removeIntraWordApostrophes(input: string): string {
+export function removeIntraWordApostrophes(input: string): string {
   return normalizeApostrophes(input).replace(/([\p{L}\p{N}])'(?=[\p{L}\p{N}])/gu, '$1')
 }
 
@@ -227,6 +227,15 @@ function workItemIdentity(item: WorkspaceIntentWorkItem): string {
   return `Issue ${item.number}`
 }
 
+const LEADING_TITLE_LABELS =
+  /^(?:(?:\[[^\]]*\]|【[^】]*】|[\w-]+(?:\([^)]*\))?!?(?=[:：]))[:：]?\s*)+/
+
+// `[Bug]: 登录失败` would be named only `bug`.
+function onlyLabelSurvivesSlug(subject: string): boolean {
+  const text = subject.replace(LEADING_TITLE_LABELS, '')
+  return !/[a-z]/i.test(foldLatinAccents(text)) && /\p{L}/u.test(text)
+}
+
 export function getLinkedWorkItemWorkspaceName(
   item: WorkspaceIntentWorkItem,
   options: WorkspaceSeedNameOptions = {}
@@ -238,7 +247,8 @@ export function getLinkedWorkItemWorkspaceName(
       .replace(new RegExp(`^${escapeRegex(identifier)}\\s*[:-]?\\s*`, 'i'), '')
       .trim()
   }
-  const displayName = [identifier, subject].filter(Boolean).join(' ') || workItemIdentity(item)
+  const identity = workItemIdentity(item)
+  const displayName = [identifier, subject].filter(Boolean).join(' ') || identity
   const seedName = applyJiraIssueKeyCasing(
     slugifyForWorkspaceName(displayName),
     item.provider === 'jira' || (!item.provider && !item.linearIdentifier)
@@ -248,9 +258,15 @@ export function getLinkedWorkItemWorkspaceName(
   )
   // Non-ASCII titles whose letters all drop out of the slug fall back to the item identity.
   const lostLetters = !/[a-z]/i.test(seedName) && /\p{L}/u.test(displayName)
+  if (!seedName || lostLetters) {
+    return { displayName, seedName: slugifyForWorkspaceName(identity) }
+  }
   return {
     displayName,
-    seedName: seedName && !lostLetters ? seedName : slugifyForWorkspaceName(workItemIdentity(item))
+    seedName:
+      !identifier && onlyLabelSurvivesSlug(subject)
+        ? slugifyForWorkspaceName(`${identity} ${seedName}`)
+        : seedName
   }
 }
 
