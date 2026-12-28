@@ -124,9 +124,15 @@ async function configureSession(frameKey: string): Promise<Session> {
             source?.available?.() === false ? null : findApprovedPluginByFrameKey(key),
           verifyTree: source?.verifyTree,
           stillApproved: source?.available
-            ? (plugin) =>
-                source?.available?.() === true &&
-                source.findApprovedPlugin(plugin.pluginKey) === plugin
+            ? (plugin) => {
+                const current =
+                  source?.available?.() === true && source.findApprovedPlugin(plugin.pluginKey)
+                return (
+                  !!current &&
+                  current.rootDir === plugin.rootDir &&
+                  current.contentHash === plugin.contentHash
+                )
+              }
             : undefined,
           currentTheme: currentPluginFrameThemeSnapshot,
           log: (pluginKey, line) => console.warn(`[plugins] ${pluginKey}: ${line}`),
