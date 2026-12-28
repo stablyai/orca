@@ -62,10 +62,14 @@ it('redacts classic and routable GitLab personal access tokens without touching 
     )
   }
 
-  expect(redactSecretLike(`prefix _${classic}`)).toBe('prefix _[redacted-secret]')
-  expect(sanitizeCrashReportString(`prefix _${classic}`)).toBe('prefix _[redacted-secret]')
+  for (const prefix of ['_', 'foo-', '--']) {
+    expect(redactSecretLike(`prefix ${prefix}${classic}`)).toBe(`prefix ${prefix}[redacted-secret]`)
+    expect(sanitizeCrashReportString(`prefix ${prefix}${classic}`)).toBe(
+      `prefix ${prefix}[redacted-secret]`
+    )
+  }
 
-  const lookalikes = `glpat-dev glpat-short-123 my${classic} foo-${classic}`
+  const lookalikes = `glpat-dev glpat-short-123 my${classic}`
   expect(containsSecretLike(lookalikes)).toBe(false)
   expect(redactSecretLike(lookalikes)).toBe(lookalikes)
   expect(sanitizeCrashReportString(lookalikes)).toBe(lookalikes)

@@ -464,10 +464,13 @@ describe('redactor — GitLab personal access tokens', () => {
       'digitless [redacted:gitlab-token] and lowercase-digit [redacted:gitlab-token]'
     ],
     [`routable ${routable}. Retry`, 'routable [redacted:gitlab-token]. Retry'],
-    [`prefix _${classic} suffix`, 'prefix _[redacted:gitlab-token] suffix'],
     [
-      `glpat-dev glpat-short-123 my${classic} foo-${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`,
-      `glpat-dev glpat-short-123 my${classic} foo-${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`
+      `prefix _${classic} foo-${classic} --${classic} suffix`,
+      'prefix _[redacted:gitlab-token] foo-[redacted:gitlab-token] --[redacted:gitlab-token] suffix'
+    ],
+    [
+      `glpat-dev glpat-short-123 my${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`,
+      `glpat-dev glpat-short-123 my${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`
     ]
   ])(
     'redacts classic and routable GitLab PATs without touching placeholders or lookalikes %#',

@@ -14,7 +14,7 @@ const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
 
 // Classic 20+-char GitLab PATs (including trailing -/_) and GitLab 17.5+ routable PATs (.01.<crc>).
 const GITLAB_PAT_RE =
-  /(?<![A-Za-z0-9-])glpat-([A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?)/g
+  /(?<![A-Za-z0-9])glpat-([A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?)/g
 
 // Require mixed case or letters with digits so worded/repeated placeholders (glpat-xxxx..., glpat-your-token-...) stay readable.
 function replaceGitLabTokens(input: string, marker: string): string {
