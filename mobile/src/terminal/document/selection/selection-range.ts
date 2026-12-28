@@ -247,9 +247,10 @@ function snapToGraphemeEdge(
   if (!unit) {
     return { row, col }
   }
+  // A shrunk alternate screen can cut a wide character at the last column.
   return edge === 'start'
     ? { row: unit.row, col: unit.start }
-    : { row: unit.endRow, col: unit.end }
+    : { row: unit.endRow, col: Math.min(unit.end, term.cols - 1) }
 }
 
 export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange | null {
