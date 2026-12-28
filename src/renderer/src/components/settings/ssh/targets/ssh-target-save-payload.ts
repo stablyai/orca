@@ -26,7 +26,7 @@ export function buildSshTargetSavePayload(
   openedForm?: EditingTarget
 ): SshTargetSavePayloadResult {
   const form = readPastedSshCommand(draft) ?? { ...draft, host: '' }
-  const { host, configHost, username, port } = getSshTargetDraftConnectionFields(form)
+  const { host, configHost, username, port, portPinned } = getSshTargetDraftConnectionFields(form)
   if (!host) {
     return {
       ok: false,
@@ -61,6 +61,7 @@ export function buildSshTargetSavePayload(
     configHost,
     host,
     port,
+    ...(portPinned ? { portPinned } : {}),
     username,
     ...(form.gssapiAuthentication ? { gssapiAuthentication: true } : {}),
     ...(identityFile ? { identityFile } : {}),
@@ -89,7 +90,8 @@ export function buildSshTargetSavePayload(
   }
 
   const { port: _port, ...updatesWithoutPort } = target
-  const portEdited = !openedForm || port !== getSshTargetDraftConnectionFields(openedForm).port
+  const portEdited =
+    !openedForm || portPinned || port !== getSshTargetDraftConnectionFields(openedForm).port
 
   return {
     ok: true,

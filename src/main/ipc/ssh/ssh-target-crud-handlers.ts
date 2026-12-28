@@ -74,7 +74,6 @@ function publishRepoReadoptions(repoReadoptions: SshRepoReadoption[]): SshRepoRe
 function omitRendererSshTargetGeneration<
   T extends {
     generation?: unknown
-    portPinned?: unknown
     pendingWorkspaceCleanup?: unknown
     orcadProvisioning?: unknown
     orcadFence?: unknown
@@ -90,7 +89,6 @@ function omitRendererSshTargetGeneration<
 ): Omit<
   T,
   | 'generation'
-  | 'portPinned'
   | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
@@ -103,7 +101,6 @@ function omitRendererSshTargetGeneration<
 > {
   const {
     generation: _generation,
-    portPinned: _portPinned,
     pendingWorkspaceCleanup: _pendingWorkspaceCleanup,
     orcadProvisioning: _orcadProvisioning,
     orcadFence: _orcadFence,

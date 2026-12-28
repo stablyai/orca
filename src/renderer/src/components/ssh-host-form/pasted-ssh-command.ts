@@ -11,8 +11,22 @@ type ConnectionField =
   | 'gssapiAuthentication'
 
 const FLAGS_WITH_VALUE = 'BbcDEeFIiJLlmOoPpQRSWw'
-// A config file, HostName or tag can lead to another host, which the form can't hold.
-const UNSUPPORTED_OPTIONS = new Set(['F', 'P', 'hostname', 'tag'])
+// These change which machine is reached, from where, or who signs in, and the form can't hold them.
+const UNSUPPORTED_OPTIONS = new Set([
+  'F',
+  'P',
+  'b',
+  'B',
+  'I',
+  'hostname',
+  'canonicalizehostname',
+  'tag',
+  'bindaddress',
+  'bindinterface',
+  'identityagent',
+  'certificatefile',
+  'pkcs11provider'
+])
 const FIELD_BY_OPTION = new Map<string, ConnectionField>([
   ['l', 'username'],
   ['p', 'port'],
@@ -27,9 +41,13 @@ const FIELD_BY_OPTION = new Map<string, ConnectionField>([
 ])
 
 function splitCommand(pasted: string): string[] | null {
-  // The field turns the line breaks of a command copied over several lines into spaces.
-  const command = pasted.replace(/\s[\\^`]\s+/g, ' ')
   const isWindows = getRendererAppPlatform() === 'win32'
+  const kept = isWindows ? /"[^"]*"|'[^']*'/ : /"(?:\\.|[^"\\])*"|'[^']*'|\\./
+  // The field turns the line breaks of a command copied over several lines into spaces.
+  const command = pasted.replace(
+    new RegExp(`(${kept.source})|\\s[\\\\^\`]\\s+`, 'g'),
+    (_match, asIs?: string) => asIs ?? ' '
+  )
   const parsed = tokenizeCustomCommandTemplate(command, isWindows ? 'literal' : 'escape')
   if (!parsed.ok || (isWindows && /%\w+%/.test(command))) {
     return null
@@ -49,14 +67,29 @@ function readOption(
 ): { field?: ConnectionField; setting: string } | null {
   const option = flag === 'o' ? /^\s*([^\s=]+)[\s=]+(.+)$/s.exec(value ?? '') : null
   const name = option ? option[1].toLowerCase() : flag
-  const setting = option ? option[2] : value
+  const setting = flag === 'o' ? option?.[2] : value
   if (!setting || UNSUPPORTED_OPTIONS.has(name)) {
     return null
   }
   const field = FIELD_BY_OPTION.get(name)
-  // ssh splits an -o value once more.
-  const splitsAgain = option && field !== 'proxyCommand' && /["'\s]|\\\\/.test(setting)
-  return field && (splitsAgain || setting.toLowerCase() === 'none') ? null : { field, setting }
+  if (!field) {
+    return { setting }
+  }
+  if (field === 'gssapiAuthentication' && !/^(yes|true|no|false)$/i.test(setting)) {
+    return null
+  }
+  const canBeNone = field === 'username' || field === 'port'
+  if (!canBeNone && setting.toLowerCase() === 'none') {
+    return null
+  }
+  if (!option || field === 'proxyCommand') {
+    return { field, setting }
+  }
+  // ssh splits an -o value once more, but takes the quotes of a jump host as text.
+  const quoted = field === 'jumpHost' ? null : /^(["'])(.*[^\\])\1$/s.exec(setting)
+  const rest = quoted ? /["']|\\\\/ : /["'\s]|\\\\/
+  const inner = quoted?.[2] ?? setting
+  return rest.test(inner) ? null : { field, setting: inner }
 }
 
 /** Moves a pasted `ssh -p 2222 user@host` into the form's fields; null when they can't hold it. */
@@ -76,7 +109,8 @@ export function readPastedSshCommand(draft: EditingTarget): EditingTarget | null
       }
       const destination: string = word === '--' ? (words.shift() ?? '') : word
       const read = parseSshHostInput(destination)
-      if (!read) {
+      // Only ssh:// carries a port; ssh takes the colon in `box:2222` as part of the host name.
+      if (!read || ((read.port ?? read.invalidPort) && !/^ssh:\/\//i.test(destination))) {
         return null
       }
       host = read.invalidPort ? destination : read.host
@@ -100,14 +134,12 @@ export function readPastedSshCommand(draft: EditingTarget): EditingTarget | null
     }
     const { field, setting } = option
     const isProxy = field === 'jumpHost' || field === 'proxyCommand'
-    // The form holds one key and one proxy.
-    if (
-      (field === 'identityFile' && given.identityFile) ||
-      (isProxy && (given.jumpHost || given.proxyCommand))
-    ) {
+    const hasProxy = given.jumpHost !== undefined || given.proxyCommand !== undefined
+    // ssh tries every key, but the form holds one; and ssh refuses -J after another proxy.
+    if ((field === 'identityFile' && given.identityFile) || (word[at] === 'J' && hasProxy)) {
       return null
     }
-    if (field) {
+    if (field && !(isProxy && hasProxy)) {
       given[field] ??= setting
     }
   }
@@ -120,6 +152,7 @@ export function readPastedSshCommand(draft: EditingTarget): EditingTarget | null
     host,
     username: given.username ?? draft.username,
     port: given.port ?? draft.port,
+    pinnedPort: given.port ?? draft.pinnedPort,
     identityFile: given.identityFile ?? draft.identityFile,
     gssapiAuthentication: given.gssapiAuthentication
       ? /^(yes|true)$/i.test(given.gssapiAuthentication)

@@ -57,7 +57,7 @@ export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
   recordFeatureInteraction: (feature: 'ssh') => void
 }): Promise<'saved' | SshFieldError | 'failed'> {
   const form = readPastedSshCommand(draft) ?? { ...draft, host: '' }
-  const { host, configHost, username, port } = getSshTargetDraftConnectionFields(form)
+  const { host, configHost, username, port, portPinned } = getSshTargetDraftConnectionFields(form)
   if (!host) {
     return {
       field: 'host',
@@ -89,6 +89,7 @@ export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
     host,
     ...(hostChangedFromConfig ? { hostPinned: true } : {}),
     port,
+    ...(portPinned ? { portPinned } : {}),
     username,
     ...(form.gssapiAuthentication ? { gssapiAuthentication: true } : {}),
     ...(identityFile ? { identityFile } : {}),

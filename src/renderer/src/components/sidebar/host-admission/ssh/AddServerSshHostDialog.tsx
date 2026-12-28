@@ -46,7 +46,9 @@ export function AddServerSshHostDialog({
           form,
           ssh: {
             listTargets: () => listRuntimeEditableSshTargets(environmentId),
-            addTarget: ({ target }) => addRuntimeSshTarget(environmentId, target)
+            // Servers refuse fields they don't let clients edit.
+            addTarget: ({ target: { portPinned: _portPinned, ...target } }) =>
+              addRuntimeSshTarget(environmentId, target)
           },
           // The owning server announces re-adopted repositories itself; only this viewer's overrides follow here.
           recordSshRepoReadoptions: migrateViewerGroupingOverridesForReadoptions,

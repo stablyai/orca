@@ -115,6 +115,8 @@ export function SshTargetForm({
             }
             const next = buildSshTargetSavePayload(form, baselineRef.current)
             if (!next.ok) {
+              // Show the values the error is about.
+              onFormChange(applySshHostInput)
               setAttempted(true)
               return
             }
