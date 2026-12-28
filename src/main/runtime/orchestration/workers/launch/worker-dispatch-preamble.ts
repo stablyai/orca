@@ -301,6 +301,10 @@ run this last, then end your turn:
   ${cli} orchestration task-update --from ${workerHandle} --idle --note '<where the work stands>'
 \`\`\`
 
+When you need an answer or a go-ahead from your coordinator, do not pause with --idle, which does
+not wake it and is for outside waits such as reviews or CI; run
+\`${cli} orchestration ask --from ${workerHandle} --question '<your question>'\` instead.
+
 A later message resumes you under the same task and Dispatch IDs. Run it again before each such
 pause: a turn that ends without it is reported as a missing report. Send worker_done only once the
 whole objective is finished.
