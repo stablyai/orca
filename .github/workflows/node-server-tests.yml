@@ -284,10 +284,18 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: dependencies
         with:
+          restore-xterm-build: ${{ !inputs.disable_cache && !inputs.build_template && inputs.ref == '' }}
           native-runtime: ${{ runner.os == 'Windows' && 'node' || 'none' }}
           # Template qualification must not wait for large download-cache uploads.
           cache-pnpm-store: ${{ !inputs.disable_cache && !inputs.build_template && runner.os != 'Windows' }}
           cache-pnpm-store-lookup-only: 'true'
+      - name: Seed the xterm build for PR checks
+        if: github.event_name == 'schedule' && matrix.os == 'macos-15-intel' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: ./.github/actions/prepare-xterm-build
+        with:
+          seed: 'true'
+
       # Design D7 upgrade and rollback: the last Bun orcad, built from a main commit that shipped
       # it, using the current Bun pin beside this checkout's Node slot; hand-over skips once PROTOCOL_VERSION
       # moves past the Bun daemon's. Install its pinned dependencies independently of this checkout.

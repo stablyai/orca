@@ -80,6 +80,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
+          restore-xterm-build: 'true'
           defer-workspace-build: 'true'
 
       - name: Build internal packages
@@ -146,6 +147,16 @@ jobs:
 
       - wait: windows-desktop
 
+      # The smoke test verifies the pin again and downloads on a miss.
+      - name: Prefetch Node for the orcad prebuild smoke test
+        id: orcad-node
+        if: github.event_name == 'pull_request'
+        background: true
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: bash
+        run: node config/scripts/orcad-distribution/prebuilds/pinned-node-downloads.mjs win32-x64
+
       # Build before the template exists. This disposable installer never ships or enters a cache.
       - name: Build Windows installer (unsigned)
         shell: bash
@@ -154,7 +165,7 @@ jobs:
           ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
         run: pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
 
-      - wait: verify-mobile
+      - wait: [verify-mobile, orcad-node]
 
       # The win32-x64 template the harness drops into the install, which is where serve looks.
       - uses: ./.github/actions/prepare-orcad-prebuilds
