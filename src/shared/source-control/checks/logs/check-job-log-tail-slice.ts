@@ -2,7 +2,8 @@ import {
   clampUtf8TextPrefix,
   clampUtf8TextTail,
   getUtf8ByteLength,
-  isUtf8ByteLengthWithinLimit
+  isUtf8ByteLengthWithinLimit,
+  measureUtf8ByteLength
 } from '../../../text/utf8-byte-limits'
 import {
   stripAnsiEscapeSequences,
@@ -36,8 +37,11 @@ const CERTAIN_FAILURE_PATTERN = new RegExp(
 const FAILURE_LINE_PATTERN = new RegExp(
   `${CERTAIN_FAILURE_PATTERN.source}|\\bpanicked at\\b|\\b[A-Z]\\w*(?:Error|Exception):\\s`
 )
-// Rules out most lines before the slower ANSI strip.
-const FAILURE_LINE_HINT = /FAIL|rror|xception|panicked/
+// Rule out most lines before the slower ANSI strip.
+const CERTAIN_FAILURE_HINT = /FAIL(?![\w=-])|rror(?:[^\w\s:]|\s[^a-z])/
+const FAILURE_LINE_HINT = new RegExp(
+  `${CERTAIN_FAILURE_HINT.source}|rror:[^\\w:]|xception\\W|panicked`
+)
 
 function matchesPattern(candidate: string, pattern: RegExp): boolean {
   return pattern.test(
@@ -111,7 +115,9 @@ function collectEarlierFailureLineIndexes(
   tailStart: number,
   usedBytes: number
 ): number[] {
-  const lineBytes = (index: number) => getUtf8ByteLength(lines[index] ?? '') + 1
+  const lineBytes = (index: number) =>
+    measureUtf8ByteLength(lines[index] ?? '', { stopAfterBytes: PR_CHECK_LOG_TAIL_BYTES })
+      .byteLength + 1
   let budget = PR_CHECK_LOG_TAIL_BYTES - usedBytes
   let shownStart = lines.length
   while (shownStart > tailStart && lineBytes(shownStart - 1) <= budget) {
@@ -142,10 +148,15 @@ function collectEarlierFailureLineIndexes(
     index -= 1
   ) {
     const line = lines[index] ?? ''
-    if (!FAILURE_LINE_HINT.test(line) || !lineMatches(line, FAILURE_LINE_PATTERN)) {
+    // A line has at least one byte per code unit, so this skips lines that cannot fit without measuring them.
+    const fitsSpareBytes = line.length < budget - freedBytes
+    const hint = fitsSpareBytes ? FAILURE_LINE_HINT : CERTAIN_FAILURE_HINT
+    const pattern = fitsSpareBytes ? FAILURE_LINE_PATTERN : CERTAIN_FAILURE_PATTERN
+    if (line.length >= budget || !hint.test(line) || !lineMatches(line, pattern)) {
       continue
     }
-    const reservedBytes = lineMatches(line, CERTAIN_FAILURE_PATTERN) ? 0 : freedBytes
+    const isCertain = !fitsSpareBytes || lineMatches(line, CERTAIN_FAILURE_PATTERN)
+    const reservedBytes = isCertain ? 0 : freedBytes
     if (lineBytes(index) > budget - reservedBytes) {
       continue
     }
@@ -176,7 +187,9 @@ function buildCheckLogTail(logText: string): string {
     ...indexes.map((index) => lines[index] ?? ''),
     PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR
   ]
-  const usedBytes = getUtf8ByteLength(toPrefix(errorIndexes).join('\n'))
+  const usedBytes = measureUtf8ByteLength(toPrefix(errorIndexes).join('\n'), {
+    stopAfterBytes: PR_CHECK_LOG_TAIL_BYTES
+  }).byteLength
   const failureIndexes = collectEarlierFailureLineIndexes(lines, tailStart, usedBytes)
   const earlierIndexes = [...new Set([...errorIndexes, ...failureIndexes])]
   if (earlierIndexes.length === 0) {
