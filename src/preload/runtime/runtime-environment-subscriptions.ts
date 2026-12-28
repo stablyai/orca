@@ -27,13 +27,14 @@ export type RuntimeEnvironmentSubscriptionHandle = {
   trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
 }
 
-type RuntimeEnvironmentSubscriptionEvent =
+export type RuntimeEnvironmentSubscriptionEvent =
   | { subscriptionId: string; type: 'response'; response: RuntimeRpcResponse<unknown> }
   | { subscriptionId: string; type: 'binary'; bytes: Uint8Array<ArrayBufferLike> }
   | { subscriptionId: string; type: 'error'; code: string; message: string }
   | { subscriptionId: string; type: 'close' }
 
-type RuntimeEnvironmentSubscriptionIpc = {
+export type RuntimeEnvironmentSubscriptionIpc = {
+  documentBound?: boolean
   invoke: (channel: string, args: unknown) => Promise<unknown>
   send: (channel: string, args: unknown) => void
   on: (
@@ -115,6 +116,23 @@ function getOrCreateDispatcher(
   return dispatcher
 }
 
+export function closeRuntimeEnvironmentSubscriptions(ipc: RuntimeEnvironmentSubscriptionIpc): void {
+  const dispatcher = subscriptionDispatchers.get(ipc)
+  if (!dispatcher) {
+    return
+  }
+  const active = Array.from(dispatcher.callbacks.values())
+  dispatcher.callbacks.clear()
+  releaseIdleDispatcher(ipc, dispatcher.callbacks, dispatcher.listener)
+  for (const callbacks of active) {
+    try {
+      callbacks.onClose?.()
+    } catch {
+      // A throwing subscriber must not strand the other streams.
+    }
+  }
+}
+
 function createRuntimeEnvironmentSubscriptionId(): string {
   const randomUuid = globalThis.crypto?.randomUUID
   if (typeof randomUuid === 'function') {
@@ -155,19 +173,28 @@ export async function subscribeRuntimeEnvironmentFromPreload(
     throw error
   }
 
+  const current = () => !ipc.documentBound || dispatcher.callbacks.get(subscriptionId) === callbacks
   return {
     unsubscribe: () => {
+      if (!current()) {
+        return
+      }
       releaseCurrentSubscription()
       void ipc.invoke('runtimeEnvironments:unsubscribe', { subscriptionId })
     },
     sendBinary: (bytes) => {
+      if (!current()) {
+        return
+      }
       ipc.send('runtimeEnvironments:subscriptionBinary', { subscriptionId, bytes })
     },
     trySendBinary: (bytes) =>
-      ipc
-        .invoke('runtimeEnvironments:sendSubscriptionBinary', { subscriptionId, bytes })
-        .then((sent) => sent === true)
-        .catch(() => false)
+      !current()
+        ? Promise.resolve(false)
+        : ipc
+            .invoke('runtimeEnvironments:sendSubscriptionBinary', { subscriptionId, bytes })
+            .then((sent) => sent === true)
+            .catch(() => false)
   }
 }
 

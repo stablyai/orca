@@ -1,7 +1,7 @@
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { startBackendSsh } from './backend-ssh-ipc-registration'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
-import { BackendDocumentDelivery } from './backend-document-delivery'
+import { withServerStreams } from './backend-server-streams-ipc-registration'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
@@ -156,6 +156,8 @@ export async function startDesktopBackendRuntimeHost(args: {
         installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
       startDesktopSsh: (runtime, store) =>
         startBackendSsh({
+          userDataPath: config.paths.userData,
+          registerCleanup,
           onLaunchHoldsReady: () =>
             publishBackendSshHolds(
               (value) => void notifyHost({ op: 'sshHolds', value }),
@@ -234,29 +236,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    terminal: {
-      ...terminalDirect,
-      onAdmit: (binding, send) => {
-        const delivery =
-          process.parentPort && binding.trust === 'full'
-            ? new BackendDocumentDelivery(send)
-            : undefined
-        if (documentLifecycle.admit(binding, delivery)) {
-          terminalDirect.onAdmit(binding, delivery?.send ?? send)
-        }
-      },
-      onStream(binding, frame) {
-        if (frame.t === 'receipt') {
-          documentLifecycle.delivery(binding)?.confirm(frame.p)
-        } else {
-          terminalDirect.onStream(binding, frame)
-        }
-      },
-      onRetire: (binding, reason) => {
-        terminalDirect.onRetire(binding, reason)
-        documentLifecycle.retire(binding)
-      }
-    },
+    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store),
     async invokeControl(method, params, signal) {
       if (
         method === BACKEND_DOCUMENT_OPEN ||

@@ -1,12 +1,10 @@
-import { createAiVaultAssociationObserver } from '../ai-vault/ai-vault-projection-dependency'
-import { invalidateAiVaultHostLegCache } from '../ai-vault/ai-vault-host-leg-cache'
+import { serverSubscriptionDependencies } from './server-subscriptions'
 import { registerRuntimeEnvironmentSubscriptionHandlers } from './subscriptions/runtime-environment-subscription-handlers'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { isHostWindowDocument } from './host-window-document'
 import { ipcMain } from 'electron'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import type { Store } from '../../persistence/loading-store/store'
-import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { registerSavedServerCalls } from './connectivity/runtime-environment-connectivity-handlers'
 import { resetSharedControlSupport } from '../../runtime/environments/connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
@@ -14,8 +12,6 @@ import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-envir
 import {
   closePendingSubscriptions,
   invalidateRuntimeEnvironmentTransport,
-  pendingSubscriptions,
-  remoteRuntimeSubscriptions,
   savedRuntimeEnvironmentsStarted,
   startSavedRuntimeEnvironments
 } from '../../runtime/environments/saved-runtime-environments'
@@ -43,20 +39,9 @@ export async function registerRuntimeEnvironmentHandlers(
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
   const host = { ipc: ipcMain, isHostWindowDocument }
   registerSavedServerCalls(store, host, readDesktopConnectorAccount, registerDesktopServerCalls)
-  registerRuntimeEnvironmentSubscriptionHandlers({
-    createAssociationObserver: (environmentId, identity) =>
-      createAiVaultAssociationObserver(environmentId, identity, invalidateAiVaultHostLegCache),
-    getUserDataPath,
-    remoteRuntimeSubscriptions,
-    pendingSubscriptions,
-    recordLayoutFrame: (environmentId, method, response) => {
-      if (shouldSkipRemoteLayoutFrame?.(environmentId)) {
-        return
-      }
-      // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
-      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
-    }
-  })
+  registerRuntimeEnvironmentSubscriptionHandlers(
+    serverSubscriptionDependencies(store, shouldSkipRemoteLayoutFrame)
+  )
   await startSavedRuntimeEnvironments(
     store,
     publishRuntimeEnvironmentCatalogChanged,

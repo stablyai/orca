@@ -145,6 +145,7 @@ export class WindowOwnershipService {
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
   claimsSnapshot = (): WindowOwnershipSnapshot => this.state.claimsSnapshot()
+  listRegisteredWindowKeys = (): readonly string[] => this.ports.windows.listRegisteredWindowKeys()
   listWindows = (): WindowOwnershipListResult => buildWindowOwnershipList(this.state, this.ports)
   listMoveDestinations = (item: unknown): WindowMoveDestinationsResult =>
     computeWindowMoveDestinations(this.state, this.ports, item)

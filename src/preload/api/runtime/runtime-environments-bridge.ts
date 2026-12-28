@@ -1,3 +1,4 @@
+import { serverSubscriptionIpc } from '../../runtime/backend-server-streams'
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -162,7 +163,7 @@ export const runtimeEnvironmentsApi = {
     orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>
-    cancelRuntimeEnvironmentSubscriptionFromPreload(ipcRenderer, args.subscriptionId),
+    cancelRuntimeEnvironmentSubscriptionFromPreload(serverSubscriptionIpc, args.subscriptionId),
   subscribe: async (
     args: {
       subscriptionId?: string
@@ -183,7 +184,7 @@ export const runtimeEnvironmentsApi = {
       onClose?: () => void
     }
   ): Promise<RuntimeEnvironmentSubscriptionHandle> =>
-    subscribeRuntimeEnvironmentFromPreload(ipcRenderer, args, callbacks),
+    subscribeRuntimeEnvironmentFromPreload(serverSubscriptionIpc, args, callbacks),
   managedOrcad: managedOrcadApi,
   portForwards: runtimePortForwardsApi,
   wslHosts: getWslHostsApi()

@@ -8,7 +8,7 @@ import { submitCredential } from '../ipc/ssh/ssh-passphrase'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
 import { stopOrcadAutomationScheduler } from '../orcad/host-runtime/orcad-automations'
-import { installOrcadMigrationSettledServerDrafts } from '../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
+import { installDesktopServerLayouts } from '../startup/runtime-startup/desktop-server-layouts'
 import {
   invalidateRuntimeEnvironmentTransport,
   startBackendSavedRuntimeEnvironments
@@ -26,7 +26,7 @@ import { sendBackendHostPush } from './backend-window-broadcast'
 
 type BackendSshOptions = Pick<
   RegisterBackendIpcRowsOptions,
-  'runtime' | 'store' | 'coreIpcHost' | 'hostSend' | 'callHost'
+  'runtime' | 'store' | 'registerCleanup' | 'userDataPath' | 'coreIpcHost' | 'hostSend' | 'callHost'
 > & {
   onLaunchHoldsReady: () => void
   abortSignal: AbortSignal
@@ -58,8 +58,15 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   const hasDocument = () => hasLiveFullWindowOrFallback(null)
   let stopResume: (() => void) | undefined
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
-  installOrcadMigrationSettledServerDrafts(
-    runtime.parts.layout.remoteServerLayouts.partitions.overlay
+  installDesktopServerLayouts(
+    runtime,
+    store,
+    options.userDataPath,
+    options.registerCleanup,
+    runtime.windowOwnership.listRegisteredWindowKeys,
+    (environmentId, frozen) => {
+      void hostSend(null, 'session:pure-client-frozen-changed', [{ environmentId, frozen }])
+    }
   )
   setSshDesktopHost({
     hasDocument,

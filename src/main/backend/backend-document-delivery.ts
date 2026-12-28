@@ -1,9 +1,14 @@
+import type { DocumentDeliveryEndpoint } from '#shared/backend/document-delivery-endpoint'
 import { serialize } from 'node:v8'
 import type { BackendStreamFrame } from '#shared/backend/backend-terminal-port-contract'
 
 const MAX_UNCONFIRMED_BYTES = 8 * 1024 * 1024
 
+// A replacement port in the same WebContents must never inherit the previous stream controls.
+let nextHostId = 0
+
 export class BackendDocumentDelivery {
+  readonly hostId = --nextHostId
   private sent = 0
   private confirmed = 0
   private readonly lifetime = new AbortController()
@@ -43,5 +48,36 @@ export class BackendDocumentDelivery {
     }
     this.sent = bytes
     return true
+  }
+}
+
+export function serverStreamEndpoint(
+  delivery: BackendDocumentDelivery,
+  subscriptionId: string
+): DocumentDeliveryEndpoint {
+  const end = new AbortController()
+  const signal = AbortSignal.any([delivery.signal, end.signal])
+  const isGone = () => signal.aborted
+  let ended = false
+  return {
+    hostId: delivery.hostId,
+    isGone,
+    isCurrent: () => !isGone(),
+    watchRetirement: () => ({ signal, dispose: () => {} }),
+    send(channel, payload) {
+      if (ended || isGone()) {
+        return
+      }
+      const closing =
+        !!payload && typeof payload === 'object' && 'type' in payload && payload.type === 'close'
+      ended = closing
+      if (
+        !delivery.send({ t: 'server', c: channel, p: payload }, closing ? 'unlimited' : 'update')
+      ) {
+        ended = true
+        end.abort()
+        delivery.send({ t: 'server', c: channel, p: { subscriptionId, type: 'close' } })
+      }
+    }
   }
 }
