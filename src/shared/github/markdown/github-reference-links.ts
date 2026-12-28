@@ -55,8 +55,13 @@ function createGitHubIssueUrl(
 }
 
 // Reject `#N` attached to adjacent tokens (ranges like `#316..#320`/`#316...#320`, fractions `#1/2`, decimals `#1.5`, `##12`, `&#39;`), while keeping sentence punctuation (`#42.`, `#42...`) and `#42/#43` or `#42-related`.
-function isEmbeddedGitHubReference(value: string, index: number, end: number): boolean {
-  if (index > 0 && LEADING_EMBEDDED_PATTERN.test(value[index - 1] ?? '')) {
+function isEmbeddedGitHubReference(
+  value: string,
+  index: number,
+  end: number,
+  afterReferenceSlash: boolean
+): boolean {
+  if (!afterReferenceSlash && index > 0 && LEADING_EMBEDDED_PATTERN.test(value[index - 1] ?? '')) {
     return true
   }
   const next = value[end]
@@ -169,11 +174,17 @@ function splitGitHubReferenceText(
 ): MarkdownNode[] {
   const parts: MarkdownNode[] = []
   let cursor = 0
+  let previousWasBare = false
 
   for (const match of value.matchAll(GITHUB_REFERENCE_PATTERN)) {
     const label = match[0]
     const index = match.index ?? 0
-    if (isEmbeddedGitHubReference(value, index, index + label.length)) {
+    if (index !== cursor + 1 || value[cursor] !== '/') {
+      previousWasBare = false
+    }
+    const isBare = match[1] === undefined
+    const afterReferenceSlash = previousWasBare && isBare
+    if (isEmbeddedGitHubReference(value, index, index + label.length, afterReferenceSlash)) {
       continue
     }
 
@@ -193,10 +204,11 @@ function splitGitHubReferenceText(
       url: createGitHubIssueUrl(owner, repo, number, defaultRepo?.host),
       title: null,
       // Lets chat tell a `#123` it linked from one the author linked.
-      ...(match[1] === undefined ? { data: { hProperties: { dataGithubRef: 'bare' } } } : {}),
+      ...(isBare ? { data: { hProperties: { dataGithubRef: 'bare' } } } : {}),
       children: [{ type: 'text', value: label }]
     })
     cursor = index + label.length
+    previousWasBare = isBare
   }
 
   if (cursor === 0) {
