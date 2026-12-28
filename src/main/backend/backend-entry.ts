@@ -236,6 +236,13 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           typeof __ORCA_DESKTOP_AOT_USAGE_ONLY__ !== 'boolean' ||
           !__ORCA_DESKTOP_AOT_USAGE_ONLY__
         ) {
+          if (process.versions.electron) {
+            // Main loads startup and login-shell code before changing the V8 flags baked into cached bytecode.
+            const { enableLinearRegexpFallback } =
+              await import('../startup/chromium-policy/linear-regexp-fallback')
+            await import('../shell-environment/hydrate-shell-path')
+            enableLinearRegexpFallback()
+          }
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({
             incarnation,
