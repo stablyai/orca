@@ -58,8 +58,9 @@ it('copies a terminal chat up to one reply into the other worktree’s Claude pr
 it('leaves the source chat its carried schedules, so the fork never re-arms them', async () => {
   const reply = rows.findLast((row) => row.type === 'assistant')!
   const carrier = rows.findIndex((row) => row.type === 'user')
+  const { message: _message, ...carrierRow } = rows[carrier]!
   const carry = {
-    ...rows[carrier],
+    ...carrierRow,
     type: 'attachment',
     uuid: '00000000-0000-4000-8000-0000000000cc',
     parentUuid: rows[carrier]!.uuid,
@@ -68,7 +69,6 @@ it('leaves the source chat its carried schedules, so the fork never re-arms them
       tasks: [{ id: 'nightly', cron: '0 3 * * *', prompt: 'run the report', recurring: true }]
     }
   }
-  delete (carry as { message?: unknown }).message
   rows[carrier + 1] = { ...rows[carrier + 1], parentUuid: carry.uuid }
   rows.splice(carrier + 1, 0, carry)
   await writeFile(sourcePath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
