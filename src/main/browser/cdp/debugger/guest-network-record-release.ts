@@ -62,13 +62,25 @@ function watchAttachment(guest: WebContents, isClientConnected: () => boolean): 
   return use
 }
 
+// Rechecked live on each request, so a page that is still blocking saves scanning every page.
+let devToolsBlocker: WeakRef<WebContents> | undefined
+
 /** Network.disable resets navigator.onLine for the whole renderer process, which tabs can share. */
 function hasEmulatedConditions(): boolean {
-  return (
-    [...attachments.values()].some((use) => use.emulatesConditions) ||
-    // isDevToolsOpened() misses DevTools docked in Orca's own view.
-    webContents
-      .getAllWebContents()
-      .some((other) => other.isDevToolsOpened() || other.devToolsWebContents)
-  )
+  const lastBlocker = devToolsBlocker?.deref()
+  if (lastBlocker && hasDevTools(lastBlocker)) {
+    return true
+  }
+  devToolsBlocker = undefined
+  if ([...attachments.values()].some((use) => use.emulatesConditions)) {
+    return true
+  }
+  const blocker = webContents.getAllWebContents().find(hasDevTools)
+  devToolsBlocker = blocker && new WeakRef(blocker)
+  return blocker !== undefined
+}
+
+// isDevToolsOpened() misses DevTools docked in Orca's own view.
+function hasDevTools(guest: WebContents): boolean {
+  return !guest.isDestroyed() && (guest.isDevToolsOpened() || !!guest.devToolsWebContents)
 }

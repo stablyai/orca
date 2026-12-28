@@ -112,3 +112,24 @@ it.each([
     }
   }
 )
+
+it('finds MCPServer by its pieces and by name, past newer chats full of those pieces', async () => {
+  const common: Message = ['user', 'why is the server down and how do I start it']
+  const index = await openIndexOf([
+    [['user', 'Restart MCPServer after a crash']],
+    Array.from({ length: 2001 }, () => common),
+    [['user', 'mcp server mcp server']]
+  ])
+  try {
+    const ids = (query: string, scope: 'all' | 'conversation'): string[] =>
+      index.engine.search({ query, scope }).hits.map((hit) => hit.sessionId)
+
+    expect(ids('server crash', 'all')).toEqual(['1'])
+    for (const scope of ['all', 'conversation'] as const) {
+      expect(ids('MCPServer', scope)).toEqual(['1'])
+      expect(ids('why is the MCPServer slow', scope)).toEqual(['1'])
+    }
+  } finally {
+    await index.close()
+  }
+})

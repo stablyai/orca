@@ -11,7 +11,7 @@ import {
   type NotificationHandler,
   type RequestHandler
 } from './ssh-channel-multiplexer-core'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type SshMultiplexerRequestOptions = {
   signal?: AbortSignal

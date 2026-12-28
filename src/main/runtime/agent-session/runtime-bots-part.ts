@@ -8,6 +8,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { BotAccessRequestWatch } from '../../bots/access/bot-access-request-watch'
 import type { BotChangeNotices } from '../../bots/core/bot-change-notices'
+import type { WaitCancelRuntime } from '../../bots/automations/bot-wait-cancel'
 import type { BotController } from '../../bots/core/bot-controller'
 import { UNSET_BOT_SESSION_HOOKS } from '../../bots/chats/bot-session-hooks-unset'
 import type { WiredBot } from '../../bots/chats/bot-structured-session-wiring'
@@ -45,7 +46,6 @@ import type { QuestionReconciler } from '../orchestration/mailbox/questions/ques
 import type { QuestionReconcilerInstall } from '../orchestration/mailbox/questions/question-reconciler-install'
 import { restoredMailNeedsRunningAgent } from '../orchestration/mailbox/structured-pointer/restored-mail-admission'
 import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/runtime-worktree-lineage-controller'
-import type { ManagedWorktreeMetadataUpdates } from '../workspaces/metadata/managed-worktree-metadata-updates'
 import { AgentQuestionChecks } from './bots/agent-question-checks'
 import { BotAnnouncements } from './bots/bot-announcements'
 import { botAttentionRules } from './bots/bot-attention-rules'
@@ -62,10 +62,12 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** This host's signed-in Orca Cloud calls, set where its connector installs. */
   botCloudAuth: BotInviteCloudCall | null = null
   /** The host's access requests; null on a host without a connector. */
-  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered' | 'cachedPendingCount'> | null =
-    null
+  botAccessWatch: Pick<BotAccessRequestWatch, 'list' | 'answered'> | null = null
   /** The host's GitHub orgs as its connector says them; null on a host without a connector. */
-  connectorGitHubInstallations: Pick<ConnectorGitHubInstallations, 'track'> | null = null
+  connectorGitHubInstallations: Pick<
+    ConnectorGitHubInstallations,
+    'track' | 'ids' | 'firstAnswer'
+  > | null = null
   /** Null until Telegram is configured or its setup starts. */
   telegramHost: TelegramHostService | null = null
   telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null = null
@@ -119,7 +121,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     )
     this.botChangeNotices = this.announcements.notices
     this.shareServices = new LazyBotShareServices({
-      listAutomations: () => host.store?.listAutomations?.() ?? [],
+      listAutomations: () => host.store?.listAutomations() ?? [],
       listRepos: () => catalog.listRepos()
     })
     this.lookAround = new BotLookAroundStore(
@@ -241,10 +243,6 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       .worktreeLineage.resolveActorBotOwner(workspaceId, callerAgentSessionId)
   }
 
-  releaseBotHome(...args: Parameters<ManagedWorktreeMetadataUpdates['releaseBotHome']>) {
-    return this.deps.workspaces().metadataUpdates.releaseBotHome(...args)
-  }
-
   // Bot chats
 
   get botSessions(): BotSessionHooks {
@@ -261,7 +259,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   }
 
   async scrubBotToolSecrets(bot: Bot, agent?: BotAgent) {
-    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots-tools')
+    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots/tools/bots-tools')
     return scrub(this.deps.host.service, bot, agent)
   }
 
@@ -286,6 +284,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   get questionReconciler(): QuestionReconciler | null {
     return this.questions.current()
+  }
+
+  holdQuestionSession(sessionId: string): () => void {
+    return this.questions.holdSession(sessionId)
   }
 
   startQuestionReconciler(
@@ -360,9 +362,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     }
   }
 
-  /** The scheduler's per-automation lane once bot automations bind to it; until then nothing runs there. */
-  inAutomationLane: <T>(automationId: string, operation: () => Promise<T>) => Promise<T> = (
-    _automationId,
-    operation
-  ) => operation()
+  /** Before the scheduler binds, no run can race a removal. */
+  inAutomationLane: WaitCancelRuntime['inAutomationLane'] = (_automationId, operation) =>
+    operation()
 }

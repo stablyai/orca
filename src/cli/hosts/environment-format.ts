@@ -1,4 +1,4 @@
-import type { PublicKnownRuntimeEnvironment } from '../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 export function formatEnvironmentList(result: {
   environments: PublicKnownRuntimeEnvironment[]

@@ -98,7 +98,9 @@ export const ACCOUNT_CONNECTORS = BOT_CONNECTORS.filter((connector) => connector
 
 /** Whether an account connector can be added now on the host: Linear, GitHub and Discord also wait for its cloud. */
 export function useBotConnectorAvailable(
-  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
+  /** For a teammate: only the owner sets one up over credentials this computer can't read. */
+  teammate = false
 ): (connector: BotConnector) => boolean {
   const linear = useBotLinear(hostId)
   const github = useBotGitHub(hostId)
@@ -106,12 +108,16 @@ export function useBotConnectorAvailable(
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
   const cloudOn = {
-    linear: cloudHasIt(linear.status),
-    github: cloudHasIt(github.status),
+    // These sign in as the owner.
+    linear: !teammate && cloudHasIt(linear.status),
+    github: !teammate && cloudHasIt(github.status),
     // A teammate on a shared bot, or a blocked account, can't set Discord up.
-    discord: cloudHasIt(discord.status) && (discord.status !== 'ready' || discord.discord.allowed),
-    telegram: localConnectorAvailable(telegram),
-    lark: localConnectorAvailable(lark)
+    discord:
+      !teammate &&
+      cloudHasIt(discord.status) &&
+      (discord.status !== 'ready' || discord.discord.allowed),
+    telegram: teammate ? telegram.status === 'ready' : localConnectorAvailable(telegram),
+    lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark)
   }
   return (connector) =>
     connector.available &&
@@ -179,7 +185,7 @@ export function useBotConnectorState(bot: Bot): {
         }
       ]
     : BOT_CONNECTORS
-  const accountAvailable = useBotConnectorAvailable(bot.hostId)
+  const accountAvailable = useBotConnectorAvailable(bot.hostId, Boolean(bot.shareViewer))
   const webhooks = useWebhooksConnector(bot)
   // Slack, Linear and GitHub set up on the bot's host; an older one can't from here.
   const setUpHere = useBotHostHas(bot.hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)
@@ -187,8 +193,10 @@ export function useBotConnectorState(bot: Bot): {
     catalog: catalog.filter(
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
-        (connector.id !== 'telegram' || accountAvailable(connector)) &&
-        (connector.id !== 'lark' || accountAvailable(connector))
+        ((connector.id !== 'telegram' && connector.id !== 'lark') ||
+          accountAvailable(connector) ||
+          // A teammate keeps the row of one whose state can't be read.
+          (Boolean(bot.shareViewer) && connectorAdded(bot, connector.id)))
     ),
     available: (connector) =>
       connector.id === 'webhooks'

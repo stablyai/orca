@@ -1,6 +1,6 @@
 // Commit a multi-partition chat-tab batch in one durable write with per-partition rollback.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
   applyChatTabBatchToSession,

@@ -6,8 +6,14 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { normalizeMcpAgentId } from '../../../../shared/mcp-servers/mcp-servers'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { claudeTranscriptConfigDir } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
-import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
+import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
+import {
+  hasSavedHostClaudeAccount,
+  normalizeClaudeRuntimeSelection
+} from '../../../claude-accounts/selection/runtime-selection'
 import { claudeOwningResumeFolder } from './claude-host-account-switch'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
@@ -73,6 +79,19 @@ export function mcpRestartClaudeResumeFolder(
     { ...folders, activeAccountId: normalizeClaudeRuntimeSelection(settings).host },
     process.platform
   )
+}
+
+export function isUnsavedClaudeProfileFolder(
+  session: AgentProviderSessionMetadata,
+  restartNote: { session: { id: string }; accountId: string | null | undefined } | undefined,
+  saved: GlobalSettings['claudeManagedAccounts']
+): boolean {
+  const dir = claudeTranscriptConfigDir(session.transcriptPath)
+  const id =
+    restartNote?.session.id === session.id
+      ? restartNote.accountId
+      : dir && claudeProfileHomeAccountId(getAppEnvironment().getPath('userData'), dir)
+  return Boolean(id && !hasSavedHostClaudeAccount(saved, id))
 }
 
 /** Whether this host, or the WSL distro the pane runs in, can read the transcript. */

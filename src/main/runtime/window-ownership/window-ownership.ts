@@ -97,6 +97,8 @@ export class WindowOwnershipService {
   private claimsReadyPromise: Promise<void> = Promise.resolve()
   private readyPromise: Promise<void> = Promise.resolve()
   private mutationQueue: Promise<void> = Promise.resolve()
+  private restoreSettlingRequested = false
+  private rowsArrivedForRestore = true
 
   constructor(
     ports: Partial<WindowOwnershipPorts> = {},
@@ -184,12 +186,16 @@ export class WindowOwnershipService {
     this.claimsReadyPromise = new Promise<void>((resolve) => {
       resolveClaimsReady = resolve
     })
+    this.rowsArrivedForRestore = true
     const run = runBeginRestore(
       this.state,
       this.ports,
       loadRecordsPromise,
       resolveClaimsReady,
-      (task) => this.enqueueMutation(task)
+      (task) => this.enqueueMutation(task),
+      (arrived) => {
+        this.rowsArrivedForRestore = arrived
+      }
     )
     this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
     return run
@@ -201,6 +207,18 @@ export class WindowOwnershipService {
   finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<void> => {
     await this.readyPromise
     await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
+  }
+
+  settleOwners = (): void => {
+    this.restoreSettlingRequested = true
+    if (this.state.frozenForQuit) {
+      return
+    }
+    if (this.state.hasMembershipClaims() && !this.rowsArrivedForRestore) {
+      console.info('[window-ownership] initial rows pending after restore; skipping adoption')
+      return
+    }
+    this.ports.ptys.onOwnersSettled?.()
   }
 
   claim = (item: WindowClaim, target: ClaimTarget, opts: ClaimOptions): Promise<ClaimResult> =>
@@ -297,6 +315,9 @@ export class WindowOwnershipService {
     this.state.frozenForQuit = false
     for (const windowKey of listDeadClaimedWindowKeys(this.state, this.ports)) {
       void this.handleWindowUnregistered(windowKey)
+    }
+    if (this.restoreSettlingRequested) {
+      this.settleOwners()
     }
     this.onQuitAborted?.()
   }

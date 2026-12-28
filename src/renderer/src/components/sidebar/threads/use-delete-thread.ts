@@ -3,12 +3,13 @@ import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { shownThreadTitle } from './unified/thread-list-title'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import type { SavedThread, SidebarThread, useThreadHistory } from './thread-history'
 
 type History = ReturnType<typeof useThreadHistory>
 
-export function useDeleteThread(history: History, reopen: RefObject<AbortController | null>) {
+export function useDeleteThread(history: History, cancelReopen: () => void) {
   const confirm = useConfirmationDialog()
   const t = useTranslate()
   const latest = useRef<History | null>(history)
@@ -25,8 +26,8 @@ export function useDeleteThread(history: History, reopen: RefObject<AbortControl
       return
     }
     setDeleting(record.key)
-    await confirmAndDeleteThread(thread, record, history, latest, reopen, confirm, t).finally(() =>
-      setDeleting(null)
+    await confirmAndDeleteThread(thread, record, history, latest, cancelReopen, confirm, t).finally(
+      () => setDeleting(null)
     )
   }
   return { deleting, deleteThread }
@@ -37,7 +38,7 @@ async function confirmAndDeleteThread(
   record: SavedThread,
   history: History,
   latest: RefObject<History | null>,
-  reopen: RefObject<AbortController | null>,
+  cancelReopen: () => void,
   confirm: ReturnType<typeof useConfirmationDialog>,
   t: ReturnType<typeof useTranslate>
 ) {
@@ -63,7 +64,9 @@ async function confirmAndDeleteThread(
       return
     }
     const confirmed = await confirm({
-      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', { title: thread.paneTitle }),
+      title: t('threads.deleteTitle', 'Delete thread “{{title}}”?', {
+        title: shownThreadTitle(thread, t)
+      }),
       description: historyOnly
         ? t(
             'threads.deleteClosed',
@@ -84,7 +87,7 @@ async function confirmAndDeleteThread(
       changed()
       return
     }
-    reopen.current?.abort()
+    cancelReopen()
     let previous = row
     if (plan) {
       const assertCurrent = () => {

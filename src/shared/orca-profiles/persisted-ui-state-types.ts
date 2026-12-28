@@ -163,6 +163,8 @@ export type PersistedUIState = {
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
   sidebarThreadsHeight?: number | null
+  /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
+  sidebarThreadsSizedWithoutProjects?: boolean
   sidebarProjectsFirst?: boolean
   /** How many sidebar sections sit above Threads; absent keeps it last. */
   sidebarThreadsPosition?: number

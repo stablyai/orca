@@ -1,18 +1,18 @@
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
-import { mainAgentDoneAt } from '../../../shared/agent-status/lifecycle/main-agent-status'
-import { agentVerdictDisplayMark } from '../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { providerDetailLine } from '../../../shared/agent-session/requests/structured-agent-session-turn-failure'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { mainAgentDoneAt } from '#shared/agent-status/lifecycle/main-agent-status'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { providerDetailLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import {
   describeTerminalExitCause,
   type TerminalExitCause
-} from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   automationRunFailure,
   automationRunProviderDetail,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import {
   isTurnDoneSince,
   isTurnFinishedRow,

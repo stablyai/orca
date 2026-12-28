@@ -1,4 +1,5 @@
 import type { DaemonClient } from '../../transport/client/daemon-client'
+import { meterDaemonBusyReply } from '../../observability/daemon-busy-reply'
 import { trackDaemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 import type { DaemonPtyClosure } from './daemon-pty-closure'
@@ -21,7 +22,7 @@ type ConnectionWatchParts = {
   recovery: Pick<
     DaemonPtyDaemonRecovery,
     | 'awaitActiveSessions'
-    | 'isAwaitingAny'
+    | 'needsReplacementInventory'
     | 'reconcileReplacementSessions'
     | 'recoverAfterEndpointLoss'
   >
@@ -40,6 +41,7 @@ export function watchDaemonConnection(parts: ConnectionWatchParts): {
   const { respawn, recovery, hostLoss, audit, retirement } = parts
   trackDaemonConnectionOrdinal(client)
   const stops = [
+    meterDaemonBusyReply(client),
     client.connectedListeners.add(() => {
       const identity = client.getDaemonIdentity()
       if (identity) {
@@ -61,15 +63,21 @@ export function watchDaemonConnection(parts: ConnectionWatchParts): {
     retirement.reconcileRetiredAdmission()
   )
   if (respawn.canRespawn) {
-    audit.onDaemonIdentityChanged(() => {
-      if (recovery.isAwaitingAny) {
-        void recovery
-          .reconcileReplacementSessions()
-          .catch((error: unknown) =>
-            console.warn('[daemon] Replacement terminal inventory failed:', error)
-          )
-      }
-    })
+    const reconcile = (): void => {
+      void recovery
+        .reconcileReplacementSessions()
+        .catch((error: unknown) =>
+          console.warn('[daemon] Replacement terminal inventory failed:', error)
+        )
+    }
+    stops.push(
+      audit.onDaemonIdentityChanged(reconcile),
+      client.connectedListeners.add(() => {
+        if (recovery.needsReplacementInventory) {
+          reconcile()
+        }
+      })
+    )
   }
   // Added after the listener above, which marks the sessions awaiting recovery first.
   stops.push(

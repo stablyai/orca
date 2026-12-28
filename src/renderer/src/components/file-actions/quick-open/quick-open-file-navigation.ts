@@ -93,7 +93,8 @@ export async function openQuickOpenFile(
     if (rawQuery && rawQuery.trim() !== selectedPath) {
       literal = await callRuntimeRpc(target, 'files.resolveTerminalPath', {
         worktree: toRuntimeWorktreeSelector(worktreeId),
-        pathText: rawQuery.trim()
+        pathText: rawQuery.trim(),
+        forSave: false
       })
       assertCurrent()
       literalSelected = literal.exists
@@ -103,7 +104,8 @@ export async function openQuickOpenFile(
         ? literal
         : await callRuntimeRpc(target, 'files.resolveTerminalPath', {
             worktree: toRuntimeWorktreeSelector(worktreeId),
-            pathText: filePath
+            pathText: filePath,
+            forSave: false
           })
     assertCurrent()
     if (resolved.openTarget?.kind === 'absolute-file') {

@@ -6,9 +6,9 @@ import {
   readAgentJournalTurnOutcome
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { readWholeAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
+  hostContinueRejectionCause,
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut,
@@ -67,19 +67,11 @@ function failedContinueOpener(
   let fence: number | undefined
   if (item.body.kind === 'message' && item.body.role === 'user') {
     input = state.inputForItem(item.itemId)
-    if (!input || input.dispatchState !== 'rejected') {
+    const cause = input && hostContinueRejectionCause(input)
+    if (!input || !cause) {
       return null
     }
-    const fact = readWholeAgentSessionFailureFact(input.rejection)
-    if (
-      fact?.kind === 'providerRejected' &&
-      fact.predictionPermissionDenied &&
-      !fact.neverReachedAgent
-    ) {
-      classified = { cause: 'prediction-denied' }
-    } else if (fact?.kind !== 'notSignedIn') {
-      return null
-    }
+    classified = { cause }
     openerId = item.itemId
     at = input.resolvedAt ?? input.submittedAt
     fence = input.fence
@@ -137,7 +129,7 @@ function resolveSwitchedContinueRoot(
   if (
     ptr?.resetFromSwitch !== true ||
     usageLimitContinueTag({ turnItemId: ptr.turnItemId, resetsAt: ptr.resetsAt }) !== head.tag ||
-    (head.cause === 'quota' && !isAgyTurn(ptr.turnItemId))
+    ((head.cause === 'quota' || head.cause === 'model-unavailable') && !isAgyTurn(ptr.turnItemId))
   ) {
     return null
   }
@@ -155,6 +147,9 @@ function resolveSwitchedContinueRoot(
   }
   const fence = state.itemFence(ptr.turnItemId)
   const base = {
+    ...(head.cause === 'model-unavailable' && {
+      launchAccount: state.itemLaunchAccount(ptr.turnItemId)
+    }),
     turnItemId: ptr.turnItemId,
     ...(fence !== undefined && { fence }),
     turnEndedAt: rootItem.recoveredAt ?? rootTurn.completedAt,
@@ -163,6 +158,7 @@ function resolveSwitchedContinueRoot(
       ...(head.fence !== undefined && { fence: head.fence }),
       ...(head.cause !== 'signed-out' && {
         cause: head.cause,
+        ...(head.cause === 'model-unavailable' && { model: head.input.options?.model }),
         ...(head.turnItemId !== undefined && { turnItemId: head.turnItemId })
       }),
       ...(head.resetsAt !== undefined && { resetsAt: head.resetsAt })
@@ -173,7 +169,7 @@ function resolveSwitchedContinueRoot(
     return origLimit.resetsAt === undefined || origLimit.resetsAt === ptr.resetsAt
       ? {
           ...base,
-          chain: readUsageLimitChain(state, ptr.turnItemId, rootPos).chain,
+          chain: readUsageLimitChain(state, ptr.turnItemId, rootPos)!.chain,
           turnEndedAt: rootTurn.completedAt ?? rootItem.recoveredAt,
           ...(origLimit.resetsAt !== undefined && { resetsAt: origLimit.resetsAt })
         }
@@ -269,7 +265,7 @@ export function readJournalSqlSignedOutContinue(
       const fence = state.itemFence(prev.item.itemId)
       return {
         turnItemId: prev.item.itemId,
-        chain: readUsageLimitChain(state, prev.item.itemId, prev.position).chain,
+        chain: readUsageLimitChain(state, prev.item.itemId, prev.position)!.chain,
         ...(fence === undefined ? {} : { fence }),
         resetsAt: limit.resetsAt,
         turnEndedAt: prevTurn.completedAt ?? prev.item.recoveredAt,

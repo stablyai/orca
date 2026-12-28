@@ -1,7 +1,5 @@
 import { WorktreeRemovalPtyStop } from '../../workspaces/removal/worktree-removal-pty-stop'
 import { CoordinatorPaneRetirement } from '../lifecycle/coordinator-pane-retirement'
-import { mainHoldsTerminal } from '../surface/main-pane-verdict'
-import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { ExactTerminalStop } from './exact-terminal-stop'
 import { SharedWorktreeSleeps } from './shared-worktree-sleeps'
 import type { TerminalStopsDeps } from './terminal-stops-contract'
@@ -17,13 +15,13 @@ export function createTerminalStopControls(
   deps: TerminalStopsDeps,
   markPaneSleeping: (ptyId: string) => void
 ) {
-  const { window, host, orchestration, records, catalog, events, ptyHost, sessions } = deps
-  const { agents, tabs, tabClose, resume, registry } = deps
+  const { mainSurfaces, window, host, orchestration, records, catalog, events } = deps
+  const { ptyHost, sessions, agents, tabs, tabClose, resume, registry } = deps
 
-  const holdsTerminal = (ptyId: string): boolean => mainHoldsTerminal(host.service, ptyId)
+  const holdsTerminal = (ptyId: string): boolean => mainSurfaces.holdsTerminal(ptyId)
   /** Main's bound terminals too, registered or not. */
   const boundLeaves = (): Iterable<{ worktreeId: string; ptyId: string | null }> =>
-    withMainBoundLeaves(host.service, [...records.leavesByPtyId.values()].flat())
+    mainSurfaces.withBoundLeaves([...records.leavesByPtyId.values()].flat())
 
   const removalPtys = new WorktreeRemovalPtyStop({
     runtime: host.service,

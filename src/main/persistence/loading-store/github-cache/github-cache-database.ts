@@ -1,12 +1,12 @@
 import { dirname, join } from 'node:path'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   KeyedJsonRowCache,
   type KeyedJsonRow
 } from '../../../sqlite/row-cache/keyed-json-row-cache'
 import type { KeyedJsonRowCacheOptions } from '../../../sqlite/row-cache/keyed-json-row-plan'
 import { getGithubCacheFile } from '../user-data-path'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type GitHubCache = PersistedState['githubCache']
 type GitHubCacheKind = keyof GitHubCache

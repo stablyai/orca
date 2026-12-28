@@ -9,7 +9,7 @@ import {
 } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { onRunningWslDistrosStopped } from '../../../wsl/discovery/wsl-running-distro-cache'
 import { readWslDistroBootId } from '../../../wsl/discovery/wsl-distro-boot-id'
-import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export type WslPaneBootIdentityDeps = {
   isRunning: (distro: string) => Promise<boolean>

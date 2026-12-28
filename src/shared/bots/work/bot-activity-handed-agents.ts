@@ -9,6 +9,7 @@ import {
   AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE
 } from '../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { parseAskFromStatus } from '../../native-chat/input/native-chat-ask'
+import { getWorktreePathBasenameFromId } from '../../worktree/id'
 import { botWorkerTool, clipActivityTitle } from './bot-activity-recorded-workers'
 import type { BotActivityStatus, BotWorkerRow } from './bot-activity-model'
 
@@ -78,6 +79,5 @@ function handedAgentTitle(agent: BotHandedAgentObservation): string {
 
 /** A worktree id is `<repo>::<path>`; its folder is what the sidebar names it by default. */
 function worktreeFolderName(worktreeId: string): string {
-  const path = worktreeId.slice(worktreeId.indexOf('::') + 2)
-  return path.split(/[\\/]/).findLast(Boolean) ?? worktreeId
+  return getWorktreePathBasenameFromId(worktreeId) ?? worktreeId
 }

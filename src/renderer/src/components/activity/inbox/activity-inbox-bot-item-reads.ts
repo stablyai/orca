@@ -10,7 +10,7 @@ import {
   resendBotItemsCleared
 } from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
-import { isBotNeedsYouItemsReadCurrent } from './use-bot-needs-you-items'
+import { isBotNeedsYouItemsReadCurrent } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'

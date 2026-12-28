@@ -16,7 +16,7 @@ import {
   toBrowserNetworkLogResult,
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
-} from '../../../browser/agent-browser/observation/agent-browser-log-entries'
+} from '#shared/browser/automation/agent-browser-output'
 
 export function externalChromiumWaitCommand(
   params: Record<string, unknown>

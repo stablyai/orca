@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import type SyncDatabase from '../../../sqlite/sync-database'
-import { openCodeTranscriptPageLimit } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
+import { openCodeTranscriptPageLimit } from '#shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
 import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import {
   opencodeMessages,
@@ -13,7 +13,7 @@ import {
   readOpenCode2SessionPartSignal,
   withOpenCode2SessionParts
 } from './opencode2-session-parts'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import type {
   OpenCodeTranscriptPage,
   OpenCodeTranscriptSignal,

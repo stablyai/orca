@@ -1,6 +1,6 @@
 import { query } from '@anthropic-ai/claude-agent-sdk'
 import { expect, it } from 'vitest'
-import { mailRejectionRetry } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { mailRejectionRetry } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { AgentSessionAcquisitionExitProvenError } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { structuredAgentSessionStartRefused } from '../../native-chat/agent-session-wire/startup/structured-agent-session-agent-start'
 import { ProviderRelayFrontMovedError } from '../../provider-relay/provider-relay-front-pins'

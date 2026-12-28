@@ -6,6 +6,7 @@ export const GIT_BRANCH_METHODS = [
     name: 'git.switchBranch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitSwitchBranch,
     handler: async (params, { runtime }) =>
       runtime.switchRuntimeGitBranch(params.worktree, params.target)

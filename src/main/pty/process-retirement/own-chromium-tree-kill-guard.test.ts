@@ -3,7 +3,7 @@ import {
   setAppEnvironment,
   type AppEnvironment,
   type AppProcessMetric
-} from '../../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import { readOrcaChromiumProcessPids } from './orca-chromium-process-pids'
 import { admitSelfInitiatedTreeKill } from './own-chromium-tree-kill-guard'
 import {

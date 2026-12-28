@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { copyFileWithWindowsRetry } from '../../../shared/file-write/windows-retry-file-operations'
+import { copyFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
 
 const HISTORY_SNAPSHOT_PREFIX = 'orca-history-import-'
 const STALE_SNAPSHOT_MS = 10 * 60_000

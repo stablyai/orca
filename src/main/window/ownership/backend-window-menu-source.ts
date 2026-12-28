@@ -1,13 +1,13 @@
 import {
   BackendWindowMoveWorkspaceResultSchema,
   type BackendWindowHostCoreCall
-} from '../../../shared/backend/backend-window-host-contract'
+} from '#shared/backend/backend-window-host-contract'
 import {
   MAIN_WINDOW_KEY,
   decodeWindowOwnershipPayload,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WindowOwnershipSnapshotReader } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
+} from '#shared/window-ownership/window-claims'
+import type { WindowOwnershipSnapshotReader } from '#shared/window-ownership/window-ownership-snapshot-reader'
 import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
 import { runFocusWindowOrReopenMain } from '../../runtime/window-ownership/window-ownership-reopen'
 import {

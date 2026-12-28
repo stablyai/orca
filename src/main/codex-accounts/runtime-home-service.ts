@@ -164,6 +164,10 @@ export class CodexRuntimeHomeService {
     return this.parts.history.prepare(accountHome, options)
   }
 
+  whenRunningAccountHistoryPassEnds(accountHome: string): Promise<void> {
+    return this.parts.historyPasses.whenRunningPassEnds(accountHome)
+  }
+
   prepareAccountHistoryForPinnedHome(home: string): Promise<void> {
     return this.parts.history.prepareForPinnedHome(home)
   }

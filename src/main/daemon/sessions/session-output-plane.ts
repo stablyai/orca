@@ -191,7 +191,7 @@ export class SessionOutputPlane {
     if (this.disposed) {
       return
     }
-    this.emulatorSlot.write(ground)
+    this.emulatorSlot.writeFireAndForget(ground)
     this.record({ kind: 'output', data: ground })
   }
 

@@ -1,20 +1,18 @@
-import { BROWSER_FAMILY_LABELS } from '../../../shared/browser/browser-family-labels'
+import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
 import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportRequest,
   BrowserDataImportResult,
   BrowserExtensionsImportCategoryResult
-} from '../../../shared/browser/import/browser-data-import-types'
+} from '#shared/browser/import/browser-data-import-types'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
 import {
   isTeamBrowserCookieImportBlocked,
   isTeamBrowserPasswordImportBlocked
 } from '../browser-team-policy'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import {
-  detectInstalledBrowserByFamily,
-  selectBrowserProfile
-} from '../cookies/sources/browser-cookie-detection'
+import { selectBrowserProfile } from '../cookies/sources/browser-cookie-detection'
+import { detectInstalledBrowserByFamily } from '../cookies/sources/installed-browser-detection'
 import { isSafeBrowserProfileDirectory } from '../cookies/sources/browser-cookie-source-profiles'
 import {
   blockedCookiesCategoryResult,

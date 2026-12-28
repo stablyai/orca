@@ -1,5 +1,6 @@
 /** Chat defaults may fall back; explicit chat is refused only conclusively before launch effects. */
 
+import { assertWslBridgePathOnline } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { requestsCwdOutsideWorkspaceRoot } from '../../shared/shell/launch/terminal-startup-cwd'
 import type { AgentLaunchModeReceipt } from '../../shared/agent-launch/contracts/agent-launch-intent'
 import { RUNTIME_CAPABILITIES } from '../../shared/remote-runtime/protocol/protocol-version'
@@ -171,7 +172,7 @@ export function decideAgentLaunchMode(args: {
 export type { AgentLaunchSupportPlace }
 
 export async function resolveAgentLaunchModeOnHost(
-  runtime: CreateSupportRuntime & WslHostChatSettingsSource,
+  runtime: CreateSupportRuntime & { parts: { host: WslHostChatSettingsSource } },
   receipt: AgentLaunchModeReceipt,
   place: AgentLaunchSupportPlace | undefined,
   agent: TuiAgent | undefined,
@@ -199,7 +200,8 @@ export async function resolveAgentLaunchModeOnHost(
   try {
     return downgradeAgentLaunchModeForHost(receipt, support, vocabulary, settlement)
   } catch (error) {
-    throw await withWslHostChatRecovery(error, context?.workspacePath, runtime)
+    assertWslBridgePathOnline(context?.workspacePath)
+    throw await withWslHostChatRecovery(error, context?.workspacePath, runtime.parts.host)
   }
 }
 
@@ -304,7 +306,7 @@ export function warnStructuredLaunchDowngrade(
 
 /** A desktop stamp supplies its resolved preference for the launched agent; other callers read the host’s settings. */
 export function readAgentLaunchModeSettings(
-  runtime: { requireStore(): { getSettings(): AgentLaunchModeSettings | null } },
+  host: { requireStore(): { getSettings(): AgentLaunchModeSettings | null } },
   caller?: { agent?: string; nativeChatDefault?: boolean }
 ): AgentLaunchModeSettings | null {
   if (caller?.nativeChatDefault !== undefined) {
@@ -313,7 +315,7 @@ export function readAgentLaunchModeSettings(
       : { nativeChatProviders: { [caller.agent]: caller.nativeChatDefault } }
   }
   try {
-    return runtime.requireStore().getSettings()
+    return host.requireStore().getSettings()
   } catch (error) {
     console.warn('[agent-launch] could not resolve chat preference', error)
     return null

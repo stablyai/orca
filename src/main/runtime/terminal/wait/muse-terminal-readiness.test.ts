@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { createTerminalLineRing } from '../output/tail/terminal-line-ring'
@@ -7,6 +7,7 @@ import { appendNormalizedToTailBuffer } from '../output/tail/terminal-tail-buffe
 import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
 import { isQuietReadyScreenBody } from './terminal-wait-detection'
 import { buildTerminalWaitText } from './terminal-wait-tail-state'
+import { askingText } from './wait-text-questions'
 
 const RULE = '─'.repeat(80)
 const row = (number: number, text: string) => `\x1b[${number};1H${text}`
@@ -43,7 +44,7 @@ async function isReady(output: string, agent: TuiAgent | null): Promise<boolean>
   try {
     await emulator.write(output)
     return isQuietReadyScreenBody(
-      buildTerminalWaitText(tail.lines, tail.partialLine, () => ''),
+      askingText(() => buildTerminalWaitText(tail.lines, tail.partialLine, () => '')),
       agent,
       () => projectTerminalVisibleLines(emulator).lines
     )

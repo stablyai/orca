@@ -3,8 +3,8 @@ import {
   matchesWebhookCall,
   type WebhookFilters
 } from '../../../cloud/packages/connector-contract/src/webhook-matcher'
-import { fenceQuotedText } from '../../shared/quoted-text-fence'
-import type { WebhookCallText, WebhookCheckResult } from '../../shared/rpc-contract/webhooks-params'
+import { fenceQuotedText } from '#shared/quoted-text-fence'
+import type { WebhookCallText, WebhookCheckResult } from '#shared/rpc-contract/webhooks-params'
 import { webhookCallView } from './webhook-call-file'
 import { webhookReadValue, type WebhookCloudCalls } from './webhook-cloud-routes'
 

@@ -1,12 +1,17 @@
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeProjectsPart } from '../../repositories/runtime-projects-part'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../orchestration-error'
 import { readCallerStoreInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
-import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
+import type { CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import {
+  resolveDispatchCallerWorktreeId,
+  type DispatchCallerWorkspaceRuntime
+} from '../../rpc/methods/orchestration/orchestration-caller-workspace'
 
 const sessionIdOf = (from: string): string | undefined =>
   from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
@@ -15,10 +20,7 @@ const sessionIdOf = (from: string): string | undefined =>
 
 /** Durable `botOwner` for the actor on this machine starting a worker on a paired server. */
 export async function resolveCrossMachineActorBotOwner(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'showTerminal' | 'getOrchestrationDispatchAuthority' | 'resolveActorBotOwner'
-  >,
+  runtime: DispatchCallerWorkspaceRuntime & Pick<OrcaRuntimeService, 'resolveActorBotOwner'>,
   from: string,
   callerSession: OrchestrationEntryCaller | undefined
 ): Promise<WorkspaceBotOwner | undefined> {
@@ -30,20 +32,17 @@ export async function resolveCrossMachineActorBotOwner(
 
 /** Cross-machine parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`) for `--on <server>`. */
 export async function resolveRemoteOwnedWorktreeLinkage(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'showTerminal'
-    | 'getOrchestrationDispatchAuthority'
-    | 'resolveCallerParentForAnotherStore'
-    | 'resolveActorBotOwner'
-    | 'getRuntimeId'
-  >,
+  runtime: DispatchCallerWorkspaceRuntime &
+    Pick<OrcaRuntimeService, 'resolveActorBotOwner'> & {
+      parts: { host: Pick<RuntimeHostPart, 'getRuntimeId'> }
+    },
+  projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>,
   worktree: string | undefined,
   from: string,
   callerSession: OrchestrationEntryCaller | undefined
 ): Promise<{ crossStoreParent?: CrossStoreParentRef; botOwner?: WorkspaceBotOwner }> {
   if (worktree === 'new-child') {
-    const child = await resolveCrossMachineChildParent(runtime, from, callerSession)
+    const child = await resolveCrossMachineChildParent(runtime, projects, from, callerSession)
     return {
       crossStoreParent: child.parent,
       ...(child.botOwner ? { botOwner: child.botOwner } : {})
@@ -61,25 +60,25 @@ export async function resolveRemoteOwnedWorktreeLinkage(
  * workspace on this machine, by the same verified ref the CLI's caller auto-nest builds.
  */
 export async function resolveCrossMachineChildParent(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'showTerminal'
-    | 'getOrchestrationDispatchAuthority'
-    | 'resolveCallerParentForAnotherStore'
-    | 'getRuntimeId'
-  >,
+  runtime: DispatchCallerWorkspaceRuntime & {
+    parts: { host: Pick<RuntimeHostPart, 'getRuntimeId'> }
+  },
+  projects: Pick<RuntimeProjectsPart, 'resolveCallerParentForAnotherStore'>,
   from: string,
   callerSession: OrchestrationEntryCaller | undefined
 ): Promise<{ parent: CrossStoreParentRef; botOwner?: WorkspaceBotOwner }> {
   // Orchestration's caller authority picks the workspace; the shared builder verifies and names it.
   const callerId = await resolveDispatchCallerWorktreeId(runtime, from, callerSession)
   const callerAgentSessionId = sessionIdOf(from)
-  const resolved = await runtime.resolveCallerParentForAnotherStore(
+  const resolved = await projects.resolveCallerParentForAnotherStore(
     {
       envParentWorkspace: `id:${callerId}`,
       ...(callerAgentSessionId ? { callerAgentSessionId } : {})
     },
-    await readCallerStoreInstallationId(runtime.getRuntimeId(), getCanonicalUserDataPath())
+    await readCallerStoreInstallationId(
+      runtime.parts.host.getRuntimeId(),
+      getCanonicalUserDataPath()
+    )
   )
   if ('reason' in resolved) {
     throw new OrchestrationError(

@@ -1,4 +1,4 @@
-import type { RuntimeHostDescriptor } from '../../../../../shared/remote-runtime/host-status/runtime-host-descriptor'
+import type { RuntimeHostDescriptor } from '#shared/remote-runtime/host-status/runtime-host-descriptor'
 import { botSharedWithAccount } from '../../../../bots/team-share/bot-share-access'
 import { teamSharingOn } from '../../../../bots/team-share/team-sharing-switch'
 import {
@@ -7,6 +7,8 @@ import {
 } from '../../../host-instance-identity'
 import { publishHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import type { RuntimeBrowserPart } from '../../../browser/runtime-browser-part'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
@@ -24,10 +26,12 @@ import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './e2ee-keypair'
 type HostPairingIdentityDeps = {
   userDataPath: string
   enableWebSocket: boolean
-  runtime: Pick<
-    OrcaRuntimeService,
-    'bots' | 'phoneAccess' | 'getRuntimeId' | 'republishClientHostedBrowserRows'
-  >
+  runtime: Pick<OrcaRuntimeService, 'bots' | 'phoneAccess'> & {
+    parts: {
+      host: Pick<RuntimeHostPart, 'getRuntimeId'>
+      browser: Pick<RuntimeBrowserPart, 'republishClientHostedBrowserRows'>
+    }
+  }
   pairedDevicesChanged: (change: PairedDevicesChange) => void
 }
 
@@ -74,12 +78,12 @@ export class HostPairingIdentity {
 
   publishDescriptor(descriptor: RuntimeHostDescriptor | null): void {
     this.descriptor = descriptor
-    publishHostDescriptor(this.deps.runtime.getRuntimeId(), descriptor)
+    publishHostDescriptor(this.deps.runtime.parts.host.getRuntimeId(), descriptor)
   }
 
   withdrawDescriptor(): void {
     if (this.descriptor) {
-      publishHostDescriptor(this.deps.runtime.getRuntimeId(), null)
+      publishHostDescriptor(this.deps.runtime.parts.host.getRuntimeId(), null)
     }
   }
 
@@ -92,11 +96,11 @@ export class HostPairingIdentity {
     this.failure = identity.ok ? null : identity.failure
     this.registry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {
-        this.deps.runtime.republishClientHostedBrowserRows()
+        this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
       }
       this.deps.pairedDevicesChanged(change)
     })
-    this.deps.runtime.republishClientHostedBrowserRows()
+    this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
     return identity
   }
 

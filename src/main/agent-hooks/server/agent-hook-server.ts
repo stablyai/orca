@@ -100,6 +100,10 @@ export class AgentHookServer {
     this.parts.claudePermissionHooks.set(holds)
   }
 
+  setOpenDialogReader(...args: Args<'openDialogs', 'setDialogReader'>): void {
+    this.parts.openDialogs.setDialogReader(...args)
+  }
+
   // Listeners.
 
   setListener(listener: ((payload: EnrichedAgentHookEventPayload) => void) | null): void {
@@ -121,6 +125,10 @@ export class AgentHookServer {
     ...args: Args<'subscribers', 'setTransportInterferenceListener'>
   ): void {
     this.parts.subscribers.setTransportInterferenceListener(...args)
+  }
+
+  setLateHookListener(...args: Args<'subscribers', 'setLateHookListener'>): void {
+    this.parts.subscribers.setLateHookListener(...args)
   }
 
   setStartupPromptClaimListener(
@@ -192,7 +200,10 @@ export class AgentHookServer {
   checkAgentPresence = (paneKey: string) => this.parts.presence.check(paneKey)
   checkAgentPresenceSince = (paneKey: string, exitedSince: number) =>
     this.parts.presence.checkSince(paneKey, exitedSince)
+  isAgentExitProven = (paneKey: string) => this.parts.exits.of(paneKey)?.proven === true
   agentAcceptsInput = (paneKey: string) => this.parts.presence.acceptsInput(paneKey)
+  paneConversationCameFrom = (...args: Args<'continuations', 'paneConversationCameFrom'>) =>
+    this.parts.continuations.paneConversationCameFrom(...args)
   readCliWriterObservation = (expected: AgentStatusIpcPayload) =>
     this.parts.presence.readCliWriterObservation(expected)
 

@@ -10,12 +10,12 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../orca-home/antigravity-cli-settings'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
 import { envSelectsAgyAdcAuth, envValue } from '../chat/antigravity-chat-credential'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 type AuthFileSummary = {
   nonGoogleSettings: boolean

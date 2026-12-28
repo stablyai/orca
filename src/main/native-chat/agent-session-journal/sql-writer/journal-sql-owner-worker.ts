@@ -11,8 +11,7 @@ import type {
 } from './journal-sql-protocol'
 import { prepareJournalSqlRequest } from './journal-sql-ready-batch'
 import { restoreJournalSqlFailure } from '../journal-sql-failure'
-import { storageCapacityErrorCode } from '../../../../shared/errors/storage-capacity-error'
-import { isSqliteStorageFailure } from '../../../sqlite/sqlite-read-failure'
+import { journalOpenRefusal } from '../replay/journal-open-failure'
 import {
   journalStoredOutputWritesForLaunch,
   watchJournalStoredOutputRollout
@@ -67,10 +66,22 @@ export function defaultJournalSqlWorkerPath(dirname: string): string {
   )
 }
 
+let shutdownFlag: Int32Array<SharedArrayBuffer> | undefined
+
+function journalShutdownFlag(): Int32Array<SharedArrayBuffer> {
+  return (shutdownFlag ??= new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)))
+}
+
+// SQLite's busy wait blocks messages. The same flag also covers writers reopened after idle.
+export function stopJournalLockRetries(): void {
+  Atomics.store(journalShutdownFlag(), 0, 1)
+}
+
 export function spawnJournalSqlWorker(params: JournalSqlWorkerSpawnParams): JournalSqlWorkerHandle {
   const worker = spawnWorkerThread(params.workerPath, {
     name: 'orca-journal-sql-writer',
     workerData: {
+      shuttingDown: journalShutdownFlag(),
       filename: params.filename,
       stateDirectory: params.stateDirectory,
       storedOutputWrites: params.storedOutputWrites,
@@ -222,15 +233,14 @@ export function rejectPendingJournalSqlRequests(
   pending.clear()
 }
 
-/** A failed open that can succeed later, such as one on a disk that was full. */
-export function retryableJournalSqlOpenFailure(response: JournalSqlResponse): Error | undefined {
-  if (response.type !== 'failed' || response.id !== undefined) {
-    return undefined
-  }
-  const cause = restoreJournalSqlFailure(response.error)
-  return storageCapacityErrorCode(cause) !== null || isSqliteStorageFailure(cause)
-    ? cause
-    : undefined
+/** Proven corruption or a newer Orca's schema stays kept; other pre-ready reopen failures release. */
+export function isPermanentJournalOpenFailure(error: unknown): boolean {
+  const refusal = journalOpenRefusal(error)
+  return (
+    refusal.code === 'agent_session_journal_unreadable' &&
+    (refusal.details?.reason === 'journalCorrupt' ||
+      refusal.details?.reason === 'journalWrittenByNewerOrca')
+  )
 }
 
 export function settleJournalSqlResponse(

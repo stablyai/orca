@@ -25,16 +25,12 @@ export class SavedTerminalClose {
   async close(
     worktreeId: string,
     target: TerminalSurfaceCloseTarget,
-    options: TerminalSurfaceCloseOptions = {}
+    options: TerminalSurfaceCloseOptions = {},
+    guard?: { canClose: () => boolean; onClosed?: () => void }
   ): Promise<string[]> {
     const { host, sessions, stops } = this.deps
     const { store } = host
-    const snapshots = store?.parts?.sessionSnapshots
-    if (
-      !store?.getWorkspaceSession ||
-      !snapshots?.setWorkspaceSession ||
-      !store.runDurableMutation
-    ) {
+    if (!store) {
       throw new Error('workspace_session_unavailable')
     }
     // Already-removed layout tabs have no newer owner to protect; refusing would strand them.
@@ -46,7 +42,7 @@ export class SavedTerminalClose {
     const hostIds = () => sessions.sessionHostIdsOfTab(worktreeId, target.tabId)
     const sessionReads = {
       getWorkspaceSession: (hostId: ReturnType<typeof hostIds>[number]) =>
-        store.getWorkspaceSession!(hostId)
+        store.getWorkspaceSession(hostId)
     }
     let closedPtyIds: string[] = []
     let refusal: Error | undefined
@@ -55,7 +51,12 @@ export class SavedTerminalClose {
         closeLeafOrTab({
           worktreeId,
           target,
-          options,
+          options: {
+            ...options,
+            equalize:
+              target.kind === 'pane' &&
+              (options.equalize ?? store.getSettings().terminalEqualizeSplits !== false)
+          },
           ...captureTerminalCloseRequest(
             worktreeId,
             target,
@@ -63,13 +64,15 @@ export class SavedTerminalClose {
             sessionReads,
             acknowledged !== null
           ),
-          ownerMatches: () => !acknowledged || acknowledged().matches,
+          ownerMatches: () =>
+            (!guard || guard.canClose()) && (!acknowledged || acknowledged().matches),
           hostIds,
           getSession: sessionReads.getWorkspaceSession,
           setSession: (session, hostId) =>
-            store.parts!.sessionSnapshots!.setWorkspaceSession!(session, hostId),
+            store.parts.sessionSnapshots.setWorkspaceSession(session, hostId),
           onClosed: (ptyIds) => {
             closedPtyIds = ptyIds
+            guard?.onClosed?.()
           }
         })
       )
@@ -94,14 +97,14 @@ export class SavedTerminalClose {
     const originalHostId = sessions.sessionHostIdOfTab(worktreeId, tabId)
     return captureAcknowledgedTerminalTabRetirement(worktreeId, tabId, () => {
       const currentHostId = sessions.sessionHostIdOfTab(worktreeId, tabId)
-      const currentSession = host.store?.getWorkspaceSession?.(currentHostId)
+      const currentSession = host.store?.getWorkspaceSession(currentHostId)
       // Emptying the last tab may reroute the worktree to its catalog host.
       const hostId = currentSession?.tabsByWorktree[worktreeId]?.some((tab) => tab.id === tabId)
         ? currentHostId
         : originalHostId
       return {
         hostId,
-        session: host.store?.getWorkspaceSession?.(hostId) ?? null,
+        session: host.store?.getWorkspaceSession(hostId) ?? null,
         snapshot: tabs.mobileSessionTabsByWorktree.get(worktreeId),
         incarnationOf: (ptyId) => records.ptysById.get(ptyId)?.incarnationId
       }
@@ -111,7 +114,7 @@ export class SavedTerminalClose {
   isTabPinned(worktreeId: string, tabId: string): boolean {
     const { host, sessions } = this.deps
     return sessions.sessionHostIdsOfTab(worktreeId, tabId).some((hostId) =>
-      isTerminalTabPinnedInSession(host.store?.getWorkspaceSession?.(hostId), {
+      isTerminalTabPinnedInSession(host.store?.getWorkspaceSession(hostId), {
         worktreeId,
         tabId
       })

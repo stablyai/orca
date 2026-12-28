@@ -34,7 +34,7 @@ export type NativeChatStructuredComposerTransport = {
   send: (
     text: string,
     attachments: readonly NativeChatComposerImageAttachment[],
-    request?: StructuredAgentSessionSendRequest
+    request?: StructuredAgentSessionSendRequest & { onLaunchAbandoned?: () => void }
   ) => boolean | 'queued' | Promise<boolean>
   /** A send is out: Send stays disabled, and a send returns false, until it settles. */
   sendOut?: boolean
@@ -63,6 +63,8 @@ export type NativeChatStructuredComposerTransport = {
   commandsChecking?: boolean
   /** False when the agent takes no image input, as its host registered it. */
   acceptsImages?: boolean
+  /** Text-only launches resolve chip IDs to host paths after upload. */
+  preserveImageReferences?: boolean
   /** The session's context usage; null until the journal can state it. */
   contextUsage?: StructuredAgentContextUsage | null
   /** The agent's guess at the next prompt, absent while a queued message will be sent next. */
@@ -91,6 +93,7 @@ export type NativeChatStructuredComposerTransport = {
   /** The session behind this composer; a real user send relinquishes orchestration ownership. */
   sessionId: string
   attachmentStagingScope?: string
+  keepDraftUntilAccepted?: boolean
   /** Owning runtime for that report; null is the local runtime. */
   runtimeEnvironmentId: string | null
   /** The host has not confirmed this chat: session uploads wait for publication. */

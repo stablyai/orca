@@ -157,6 +157,15 @@ describe('rich-markdown inline round-trip boundaries', () => {
     expect(currentMarkdown(reopened.scope)).toBe(explicitUrl)
   })
 
+  // CommonMark 6.6: a raw HTML tag or comment is written as is, so `_` inside it is never a mark.
+  it.each([
+    'Chart: <img src="src/__tests__/__snapshots__/chart.png" alt="chart">',
+    'Draft <!-- __draft__: rewrite _this_ --> done',
+    '- Todo <!-- first<br />second __x__ --> done'
+  ])('saves the raw HTML in %j as written', (markdown) => {
+    expect(currentMarkdown(surface(markdown).scope)).toBe(markdown)
+  })
+
   it('escapes link-label emphasis punctuation only when it would parse as marks', () => {
     const typed = surface('')
     for (const [html, expected] of [

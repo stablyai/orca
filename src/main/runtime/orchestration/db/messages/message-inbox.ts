@@ -1,12 +1,16 @@
 import { OrchestrationStore } from '../orchestration-store'
 import { undeliveredInboxQuery, type UndeliveredInboxOptions } from './undelivered-inbox-query'
 import { noteQuestionEdge } from './question-edges'
-import { schedulePruneReadMessagesFromAudienceCache } from './run-mailbox-audience-cache'
+import {
+  resetRunMailboxAudienceCache,
+  schedulePruneReadMessagesFromAudienceCache
+} from './run-mailbox-audience-cache'
 import type { MessageType, MessageRow } from '../orchestration-records'
 import { exposeMessageTimestamps, exposeMessageListTimestamps } from '../utc-timestamp'
 import { addLifecycleRejectionMarker } from '../lifecycle-rejection-marker'
 import type { OrchestrationDb } from '../orchestration-db'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
+import { orcaSessionAddressSql } from '../orca-session-address-sql'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 import { stampQuestionTakes, type MailTaker } from './mail-taker'
 import { MESSAGE_ID_UPDATE_BATCH_SIZE, captureMailboxRead } from './message-read-mailboxes'
@@ -31,7 +35,7 @@ function runBatchedMessageMutation(
   db: OrchestrationDb,
   selection: MessageIds,
   sqlForPlaceholders: (placeholders: string) => string,
-  leadingBindings: string[] = [],
+  leadingBindings: (string | null)[] = [],
   beforeBatch: (batch: string[]) => void = () => {},
   consuming = false
 ): string[] {
@@ -64,15 +68,37 @@ function runBatchedMessageMutation(
 }
 
 function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delivered: string): void {
+  const terminal = taker.kind === 'terminal' ? taker : undefined
+  // A Run can change hands between redirect and first read. Never credit a successor's read.
   const consumed = runBatchedMessageMutation(
     db,
     ids,
     (placeholders) =>
       `UPDATE messages
        SET read = 1, ${delivered} pointer_enter_pending = 0, pointer_pty_id = NULL,
-           pointer_process_incarnation = NULL
+           pointer_process_incarnation = NULL,
+           taken_for_dispatch_id = CASE WHEN read = 0 AND redirected_dispatch_id IS NOT NULL THEN (
+             SELECT d.id FROM dispatch_contexts d
+             WHERE d.id = messages.redirected_dispatch_id
+               AND CASE
+                 WHEN d.assignee_orca_session_id IS NOT NULL THEN d.assignee_orca_session_id = ?
+                 ELSE d.process_incarnation = ? AND (d.assignee_handle = ? OR d.id = ?)
+               END
+               AND (messages.from_handle IN (
+                 'run:' || d.run_id, 'dispatch:' || d.creator_dispatch_id, d.creator_handle,
+                 ${orcaSessionAddressSql('d.creator_orca_session_id')}
+               ) OR EXISTS (
+                 SELECT 1 FROM run_coordinator_handles c
+                 WHERE c.run_id = d.run_id AND c.terminal_handle = messages.from_handle
+               ))
+           ) ELSE taken_for_dispatch_id END
        WHERE id IN (${placeholders})`,
-    [],
+    [
+      taker.kind === 'session' ? taker.sessionId : null,
+      terminal?.processIncarnation ?? null,
+      terminal?.handle ?? null,
+      terminal?.remintedDispatchId ?? null
+    ],
     (batch) => stampQuestionTakes(db, batch, taker, { inTurn: true }),
     true
   )
@@ -137,6 +163,11 @@ export class MessageInboxStore extends OrchestrationStore {
        WHERE id = ?`
         )
         .run(`Rejected ${message.type}: ${message.subject}`, body, payload, messageId)
+      // Cached readers hold its old type and priority, or have scanned past its new place.
+      if (message.read === 0) {
+        resetRunMailboxAudienceCache(this.orchestration, message.to_handle)
+        resetRunMailboxAudienceCache(this.orchestration, `direct:${message.to_handle}`)
+      }
       return this.getMessageById(messageId)
     })
   }
@@ -289,11 +320,11 @@ export class MessageInboxStore extends OrchestrationStore {
     return exposeMessageListTimestamps(this.db.prepare(sql).all(...args) as MessageRow[])
   }
 
-  // Resume after the outbound ask and return only replies addressed to this worker.
-  getThreadMessagesFor(threadId: string, toHandle: string, afterSequence = 0): MessageRow[] {
+  /** A null `toHandle` reads every mailbox: a follow-up's claim moves its worker's mail. */
+  getThreadMessagesFor(threadId: string, toHandle: string | null, afterSequence = 0): MessageRow[] {
     return selectMessageRows(
       this.orchestration,
-      'FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC',
+      'FROM messages WHERE thread_id = ?1 AND (?2 IS NULL OR to_handle = ?2) AND sequence > ?3 ORDER BY sequence ASC',
       threadId,
       toHandle,
       afterSequence

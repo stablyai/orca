@@ -13,6 +13,7 @@ import { linearTeamStates } from '@/runtime/linear/runtime-linear-project-client
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { LinearDisplayProperty } from '../../../../../../shared/linear/issue-view-resume-state'
 import { groupLinearIssues } from './task-page-linear-issue-grouping'
@@ -27,6 +28,7 @@ export function useTaskPageLinearBoard(
     'taskPage' | 'sourceHosts' | 'linearView' | 'linearBoardDrag' | 'linearListPage'
   >
 ) {
+  const t = useTranslate()
   const { settings } = groups.taskPage
   const { linearTaskSourceContext } = groups.sourceHosts
   const { linearGroupBy, linearOrderBy, setLinearDisplayProperties, setLinearTeamPropertyTouched } =
@@ -45,9 +47,10 @@ export function useTaskPageLinearBoard(
       groupLinearIssues(
         pagedLinearIssues,
         linearGroupBy === 'none' ? 'status' : linearGroupBy,
-        linearOrderBy
+        linearOrderBy,
+        t
       ),
-    [pagedLinearIssues, linearGroupBy, linearOrderBy]
+    [pagedLinearIssues, linearGroupBy, linearOrderBy, t]
   )
   const linearStatusBoardEnabled = linearGroupBy === 'none' || linearGroupBy === 'status'
   const handleLinearBoardCardDragStart = useCallback(

@@ -16,19 +16,19 @@ import {
   wslMovedRowPurgeDistroState,
   wslMovedRowPurgeHosts
 } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-moved-row-purge-pass'
-import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope,
   type WslMoveCutover
-} from '../../shared/wsl-move/wsl-move-cutover'
-import { isDrivePath } from '../../shared/file-access/host-browse-paths'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import { splitWorktreeId } from '../../shared/worktree/id'
+} from '#shared/wsl-move/wsl-move-cutover'
+import { isDrivePath } from '#shared/file-access/host-browse-paths'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
-} from '../../shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
 
 export type WslUsageMoveState = Pick<
   WslUsageSnapshotProps,

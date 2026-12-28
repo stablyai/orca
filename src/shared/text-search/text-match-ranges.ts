@@ -1,4 +1,4 @@
-import { buildLocaleLowercaseIndex, buildSearchFoldIndex } from '../locale-lowercase-index'
+import { buildLocaleLowercaseIndex, type FindFoldMode } from '../locale-lowercase-index'
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
 
 export const TEXT_SEARCH_QUERY_MAX_BYTES = 2 * 1024
@@ -13,7 +13,7 @@ export function isTextSearchQueryTooLarge(
 export type TextMatchOptions = {
   matchCase?: boolean
   wholeWord?: boolean
-  foldSearchVariants?: boolean
+  foldSearchVariants?: FindFoldMode
   /** Off by default: Chat Find highlights must match counts from older hosts that do not fold it. */
   foldFinalSigma?: boolean
 }
@@ -64,12 +64,13 @@ function findCaseInsensitiveMatchRanges(
   query: string,
   { foldSearchVariants, foldFinalSigma }: TextMatchOptions
 ): { start: number; end: number }[] {
-  const buildIndex = foldSearchVariants ? buildSearchFoldIndex : buildLocaleLowercaseIndex
-  const normalizedText = buildIndex(text)
+  const normalizedText = buildLocaleLowercaseIndex(text, true, foldSearchVariants)
   const foldSigma = (value: string): string =>
     foldFinalSigma ? value.replaceAll('\u03c2', '\u03c3') : value
   const haystack = foldSigma(normalizedText.text)
-  const normalizedQuery = foldSigma(buildIndex(query, false).text)
+  const normalizedQuery = foldSigma(
+    buildLocaleLowercaseIndex(query, false, foldSearchVariants).text
+  )
   const matches: { start: number; end: number }[] = []
   let searchStart = 0
 

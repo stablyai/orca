@@ -26,6 +26,8 @@ export type TextActionPickerProps = {
   /** Host's own defaultTuiAgent / disabledTuiAgents when editing a remote host (#72122). */
   hostDefaultTuiAgent?: TuiAgent | 'blank' | null
   hostDisabledTuiAgents?: TuiAgent[]
+  /** The settings catalog receiving discovered models: a remote host's own or this device's. */
+  modelDiscoveryCatalog?: 'this-device' | 'host'
   draft: ActionRecipeDraftValue
   draftScope?: object
   disabled?: boolean

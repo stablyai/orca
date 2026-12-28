@@ -3,12 +3,9 @@
  * needs it stays off. The readable journal names every project a host owns, which is all the record
  * may hold then, so it can be rebuilt from it. The damaged file is kept beside the new one.
  */
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  wslMoveCutoverScope
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import { WSL_MOVE_CUTOVER_PHASES, wslMoveCutoverScope } from '#shared/wsl-move/wsl-move-cutover'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   scanWslMoveCutovers,
   WslMoveJournalUnreadableError

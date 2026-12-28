@@ -84,7 +84,7 @@ async function queuedAnswer({ monitored = false, tasks = ['a', 'b'] } = {}) {
       { type: 'user', uuid, message: { role: 'user', content: 'work on this' } },
       clientMessageId
     )
-    await host.settleLateDispatch({
+    await host.mutations.settleLateDispatch({
       sessionId,
       clientMessageId,
       providerIdentity: { provider: 'claude', sessionId: thread, uuid }

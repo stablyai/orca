@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { StoreRuntimeState } from '../store-runtime-state'
 
 export type MetadataRuntime = Pick<StoreRuntimeState, 'state'> &

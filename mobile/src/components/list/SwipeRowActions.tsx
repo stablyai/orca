@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { feedback, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import { SETTLE_SPRING } from '../motion/sheet-motion-values'
@@ -44,6 +45,12 @@ function takeLastSwiped(row: SwipeRow): void {
     lastSwipedRow?.shut()
     lastSwipedRow = row
   }
+}
+
+/** Shuts the row left open, e.g. as its list starts scrolling. */
+export function closeSwipedRow(): void {
+  lastSwipedRow?.shut()
+  lastSwipedRow = null
 }
 
 function forgetLastSwiped(row: SwipeRow): void {
@@ -132,6 +139,7 @@ function SwipeRowActionsInner({
     guardDragRelease: (onPress: () => void) => () => void
   ) => ReactNode
 }) {
+  useBackFromEdgeOnly()
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
   const offset = useSharedValue(0)
