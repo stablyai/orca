@@ -87,6 +87,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   onUnregisteredCheckoutLeft?: (worktreeId: string) => void
   /** Main-internal: a local create failed before registration and a branch, or something at its path, may remain. */
   onUnregisteredBranchLeft?: () => void
+  /** Main-internal: lays files onto a new git checkout before its setup starts; false skips setup. Must not throw. */
+  beforeSetup?: (worktreePath: string) => Promise<boolean>
   startupAgent?: TuiAgent
   terminalImageViewerSupported?: boolean
   startupSessionOptions?: Readonly<Record<string, SessionOptionValue>>

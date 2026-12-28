@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { copyFile, rm, stat } from 'node:fs/promises'
+import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { gitExecFileAsync } from '../../../../git/command-runner/git-exec-file'
 import { SESSION_ARCHIVE_BUNDLE_FILE } from './session-archive-manifest'
@@ -314,15 +315,16 @@ export async function deleteRestoreBranch(repoPath: string, branch: string): Pro
 }
 
 /**
- * A worktree an earlier try of the same restore made: named `name`, at the archived head, with the
- * archived work already laid on it or not. A resent move reuses it instead of making another.
+ * A worktree an earlier try of the same restore made: named `name`, at the archived head, holding
+ * exactly the archived work or none yet. A resent move reuses it instead of making another.
  */
 export async function findRestoredWorktree(
   repoPath: string,
   name: string,
-  repo: Pick<PackedRepo, 'head' | 'branch'>
-): Promise<{ path: string; branch: string; dirty: boolean } | null> {
+  repo: Pick<PackedRepo, 'head' | 'branch' | 'tree'>
+): Promise<{ path: string; branch: string; applied: boolean } | null> {
   const { head } = repo
+  const headTree = await gitOrNull(repoPath, ['rev-parse', `${head}^{tree}`])
   // Only a branch a restore makes: the archived name's base, bare or with one -resumed-<n> suffix.
   const base = repo.branch === null ? null : restoreBranchBase(repo.branch)
   const restoreBranch = (branch: string): boolean =>
@@ -341,11 +343,26 @@ export async function findRestoredWorktree(
       fields.get('HEAD') === head &&
       path.split(/[\\/]/).pop() === name
     ) {
-      const status = await gitOrNull(path, ['status', '--porcelain'])
-      return { path, branch, dirty: status !== null }
+      const tree = await workingTreeOf(path, head)
+      // Other uncommitted work means a workspace kept here, not this restore's earlier try.
+      if (tree !== null && (tree === repo.tree || tree === headTree)) {
+        return { path, branch, applied: tree === repo.tree }
+      }
     }
   }
   return null
+}
+
+/** The tree a pack would archive from this worktree now, as its snapshot names it. */
+async function workingTreeOf(cwd: string, head: string): Promise<string | null> {
+  const staging = await mkdtemp(join(tmpdir(), 'orca-restore-'))
+  try {
+    return (await snapshotWorkingTree(cwd, staging, head)).tree
+  } catch {
+    return null
+  } finally {
+    await rm(staging, { recursive: true, force: true })
+  }
 }
 
 /** The remote default branch a worktree's commits are cut against, so a bundle holds only its own work. */

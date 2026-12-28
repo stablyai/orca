@@ -57,11 +57,11 @@ function settled(show: HostJobShow): boolean {
   return show.job.state !== 'starting' && show.job.state !== 'running'
 }
 
-/** A finished job's own status becomes the command's, so scripts can branch on it. */
-function exitWith(show: HostJobShow): void {
+/** A finished job's own status becomes the command's, so scripts can branch on it; a started one may still be going. */
+function exitWith(show: HostJobShow, started = false): void {
   if (show.job.state === 'exited' && show.job.exitCode !== null && show.job.exitCode !== 0) {
     process.exitCode = show.job.exitCode
-  } else if (show.job.state !== 'exited') {
+  } else if (show.job.state !== 'exited' && !(started && !settled(show))) {
     process.exitCode = 1
   }
 }
@@ -118,7 +118,7 @@ export const ORCHESTRATION_JOB_HANDLERS: Record<string, CommandHandler> = {
       process.exitCode = 124
       return
     }
-    exitWith(response.result)
+    exitWith(response.result, true)
   },
   'orchestration job-show': async ({ flags, client, json }) => {
     const waitMs = getOptionalNonNegativeIntegerFlag(flags, 'wait-ms')

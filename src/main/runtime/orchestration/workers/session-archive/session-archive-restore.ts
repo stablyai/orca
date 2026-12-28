@@ -149,12 +149,25 @@ async function rebuildArchivedWorktree<Extra extends object>(
   if (!earlier) {
     await refuseUncheckoutablePaths(repo.path, branch, manifest.repo, args.dispatchId)
   }
+  // The work is laid before setup starts, so setup sees the archived files and never races them.
+  const laid: { error: unknown } = { error: null }
   const created = earlier
     ? { worktree: { id: composeWorktreeId(repo.id, earlier.path), path: earlier.path } }
-    : await createOnBranch(args, repoSelector, branch, repo.path)
+    : await createOnBranch(args, repoSelector, branch, repo.path, (path) =>
+        applySnapshot(path, manifest.repo).then(
+          () => true,
+          (error: unknown) => {
+            laid.error = error
+            return false
+          }
+        )
+      )
   const cwd = created.worktree.path
   try {
-    if (!earlier?.dirty) {
+    if (laid.error !== null) {
+      throw laid.error
+    }
+    if (earlier && !earlier.applied) {
       await applySnapshot(cwd, manifest.repo)
     }
     const extra = await finish({ dir, cwd, manifest })
@@ -220,7 +233,8 @@ async function createOnBranch(
   args: { runtime: SessionArchiveRestoreRuntime; worktreeName: string },
   repoSelector: RuntimeRepoSelector,
   branch: string,
-  repoPath: string
+  repoPath: string,
+  beforeSetup: (worktreePath: string) => Promise<boolean>
 ) {
   try {
     return await args.runtime.parts.workspaceCreation.createManagedWorktree({
@@ -231,6 +245,7 @@ async function createOnBranch(
       branchIntent: 'open-existing-v2',
       runHooks: false,
       setupDecision: 'run',
+      beforeSetup,
       activate: false,
       lineage: { noParent: true }
     })

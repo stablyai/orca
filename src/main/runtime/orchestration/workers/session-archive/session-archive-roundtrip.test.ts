@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   applySnapshot,
   captureWorktree,
+  findRestoredWorktree,
   prepareRestoreBranch,
   type PackedRepo
 } from './session-archive-git'
@@ -114,6 +115,14 @@ describe('session archive', () => {
     expect(existsSync(join(target, 'gone.txt'))).toBe(false)
     expect(existsSync(join(target, '.env'))).toBe(false)
     expect(latest!.manifest.repo.excluded).toContain('.env')
+    // A resend reuses only a worktree holding this archive's work, never one kept with other edits.
+    expect(await findRestoredWorktree(target, 'target', latest!.manifest.repo)).toMatchObject({
+      branch,
+      applied: true
+    })
+    writeFileSync(join(target, 'kept.txt'), 'older\n')
+    expect(await findRestoredWorktree(target, 'target', latest!.manifest.repo)).toBeNull()
+    writeFileSync(join(target, 'kept.txt'), 'base\nedited\n')
     // Moved on again from the restored branch: one counter, never feature-resumed-1-resumed-1.
     const movedAgain = { ...latest!.manifest.repo, branch }
     expect(await prepareRestoreBranch(target, latest!.dir, movedAgain, 'x')).toBe(
