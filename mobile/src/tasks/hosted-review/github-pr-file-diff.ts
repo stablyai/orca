@@ -22,7 +22,8 @@ function splitContentLines(value: string | undefined): string[] {
   if (!value) {
     return []
   }
-  const lines = value.split(/\r?\n/)
+  // Git counts lines by LF only, so a lone CR ends a line only in files without LF.
+  const lines = value.split(value.includes('\n') ? /\r?\n/ : '\r')
   return lines.at(-1) === '' ? lines.slice(0, -1) : lines
 }
 
