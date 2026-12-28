@@ -158,14 +158,6 @@ export function windowsCheckoutGitConfigArgs(
     : UNPROVEN_CHECKOUT_WRITE_GIT_CONFIG_ARGS
 }
 
-export function usesWindowsCheckoutGitConfig(
-  args: readonly string[],
-  state: Readonly<CheckoutState> | undefined,
-  now: number
-): boolean {
-  return windowsCheckoutGitConfigArgs(args, state, now) === WINDOWS_CHECKOUT_GIT_CONFIG_ARGS
-}
-
 export function withWslWindowsCheckoutGitConfig(
   args: string[],
   cwd: string | undefined,

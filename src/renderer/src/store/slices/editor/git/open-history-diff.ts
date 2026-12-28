@@ -3,7 +3,6 @@ import {
   buildEditorActiveResult,
   resolveEditorOpenTargetGroupId
 } from '../tabs/editor-open-target-group'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '../types/open-file'
@@ -16,10 +15,11 @@ import {
   openWorkspaceEditorItem,
   removeEditorStateForReplacedPreview
 } from '../tabs/workspace-editor-item'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createOpenHistoryDiff(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openBranchDiff' | 'openCommitDiff'> {
   return {
     openBranchDiff: (worktreeId, worktreePath, entry, compare, language, options) => {

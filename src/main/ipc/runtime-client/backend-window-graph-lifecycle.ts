@@ -1,4 +1,4 @@
-import { BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '../../../shared/backend/backend-control-lane'
 import {
   BACKEND_WINDOW_GRAPH_LIFECYCLE_NOTIFY_CHANNEL,
   type BackendWindowGraphLifecycleEvent
@@ -30,7 +30,7 @@ export function installBackendWindowGraphLifecycle(backend: BackendRuntimeContro
       return
     }
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
         channel: BACKEND_WINDOW_GRAPH_LIFECYCLE_NOTIFY_CHANNEL,
         senderId: 0,
         args: [event]
@@ -60,15 +60,20 @@ export function installBackendWindowGraphLifecycle(backend: BackendRuntimeContro
             }
           })
         : () => {}
+    const onLoadFinished = (): void => {
+      send({ op: 'loadFinished', windowId, isMain })
+    }
     const onRendererGone = (): void => {
       send({ op: 'rendererFailed', windowId, isMain, reason: 'renderer-process-gone' })
     }
     if (typeof contents.on === 'function') {
+      contents.on('did-finish-load', onLoadFinished)
       contents.on('render-process-gone', onRendererGone)
     }
     const dispose = (): void => {
       disposeNav()
       const off = (contents.off ?? contents.removeListener)?.bind(contents)
+      off?.('did-finish-load', onLoadFinished)
       off?.('render-process-gone', onRendererGone)
     }
     watchedByWindowId.set(windowId, { windowId, isMain, dispose })

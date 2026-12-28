@@ -22,6 +22,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationPullParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
@@ -31,8 +32,8 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
         items: (params.replayUnacknowledged
           ? runtime
               .getOrchestrationDb()
-              .listPendingFederationRelay(params.dispatchId, 'to_home', params.limit)
-          : runtime.getOrchestrationDb().listFederationRelay({
+              .relayAcks.listPendingFederationRelay(params.dispatchId, 'to_home', params.limit)
+          : runtime.getOrchestrationDb().relayReports.listFederationRelay({
               dispatchId: params.dispatchId,
               direction: 'to_home',
               afterSequence: params.afterSequence ?? 0,
@@ -47,6 +48,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationAckParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
@@ -81,7 +83,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
           `Federation acknowledgment for ${params.dispatchId} contains conflicting settlements.`
         )
       }
-      runtime.getOrchestrationDb().acknowledgeFederationRelay({
+      runtime.getOrchestrationDb().relayAcks.acknowledgeFederationRelay({
         dispatchId: params.dispatchId,
         direction: 'to_home',
         throughSequence: params.throughSequence,
@@ -115,6 +117,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationImportParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
       const db = runtime.getOrchestrationDb()
@@ -151,7 +154,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
         try {
           if (item.kind === 'reply') {
             const reply = parseFederatedReply(item.payload)
-            db.answerRemoteQuestion({
+            db.remoteQuestions.answerRemoteQuestion({
               messageId: reply.questionId,
               dispatchId: params.dispatchId,
               answerMessageId: reply.answerMessageId,
@@ -190,7 +193,7 @@ export const ORCHESTRATION_FEDERATION_RELAY_METHODS = [
             )
           }
           cursor = item.sequence
-          db.setRemoteWorkerImportSequence(params.dispatchId, cursor)
+          db.remoteQuestions.setRemoteWorkerImportSequence(params.dispatchId, cursor)
           db.db.exec('RELEASE received_relay_item')
         } catch (error) {
           db.db.exec('ROLLBACK TO received_relay_item')
@@ -209,7 +212,9 @@ function requireHomeAttachment(
   dispatchId: string,
   callerFingerprint: string | undefined
 ) {
-  const attachment = runtime.getOrchestrationDb().getRemoteDispatchAttachment(dispatchId)
+  const attachment = runtime
+    .getOrchestrationDb()
+    .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment || attachment.home_peer_fingerprint !== callerFingerprint) {
     throw new OrchestrationError(
       'dispatch_not_found',

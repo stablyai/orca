@@ -14,8 +14,7 @@ import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { publishedUsageLimitContinue } from './structured-agent-session-usage-limit-published'
 
-/** Whether the connector requests a usage-limit cut owes still wait for its automatic continue
- *  (Phase 1 §1.5). */
+/** Whether the connector requests a usage-limit cut owes still wait for its automatic continue. */
 export type UsageLimitCutDisposition = 'pending' | 'ended' | 'ambiguous'
 
 type OpenChats = {
@@ -84,7 +83,7 @@ export function usageLimitAsleep(
 
 // A manual pick does not grant consent to run the independent reset timer early.
 export function waitingForManualContinue(
-  deps: UsageLimitContinueDeps,
+  deps: Pick<UsageLimitContinueDeps, 'host' | 'now'>,
   holds: UsageLimitAccountHolds,
   id: string,
   cut: HostUsageLimitCut & SwitchReset
@@ -134,7 +133,10 @@ export const cancelsCut = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
 ) =>
   cancel?.turnItemId === cut.turnItemId &&
-  (cut.resetFromSwitch === true || cut.resetsAt === undefined || cancel.resetsAt === cut.resetsAt)
+  (cut.resetFromSwitch === true ||
+    cut.resetsAt === undefined ||
+    cancel.resetsAt === 0 ||
+    cancel.resetsAt === cut.resetsAt)
 
 /** Pending through a temporary hold (asleep workspace, moving attribution, an unread reset);
  *  ambiguous after a send that threw unconfirmed; ended once no continue will come for this cut:
@@ -228,7 +230,7 @@ export function readUsageLimitCutDispositionForController(
   attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
   isEnabled: () => boolean
 ): Promise<UsageLimitCutDisposition> {
-  return cold.read(id, true).then((raw) => {
+  return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
     const cut = active && !active.signedOut ? active : null

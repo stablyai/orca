@@ -1,5 +1,6 @@
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
-import type { TaskPageLinearListEffectsModel } from './use-task-page-linear-list-effects'
 import { useEffect } from 'react'
 import {
   readLinkedLinearIssuesWithLimit,
@@ -16,26 +17,36 @@ function isCurrentLinearRequest(
   return requestRef.current?.signature === signature && requestRef.current?.nonce === nonce
 }
 
-export function useTaskPageLinearInOrcaEffects(model: TaskPageLinearListEffectsModel) {
+export function useTaskPageLinearInOrcaEffects(
+  groups: Pick<
+    TaskPageGroups,
+    | 'providerStatus'
+    | 'accountScope'
+    | 'sourceState'
+    | 'sourceHosts'
+    | 'resumeState'
+    | 'linearAttachments'
+    | 'linearIssueList'
+    | 'linearView'
+    | 'linearRequests'
+  >
+) {
+  const { linearConnected } = groups.providerStatus
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { taskResumeApplied } = groups.resumeState
+  const { inOrcaLinkedLinearRefsSignature, inOrcaLinkedLinearRefsRef } = groups.linearAttachments
   const {
-    fetchLinearIssue,
-    refreshLinearIssue,
-    linearConnected,
-    selectedLinearWorkspaceId,
-    taskSource,
-    linearTaskSourceContext,
-    taskResumeApplied,
-    linearMode,
     setLinearIssues,
     linearIssueResult: { read: consumeLinearRead, setLoading: finishLinearLoading },
     setLinearIssuesHasMore,
     setLinearLoading,
-    setLinearError,
-    linearRefreshNonce,
-    lastLinearRequestRef,
-    inOrcaLinkedLinearRefsSignature,
-    inOrcaLinkedLinearRefsRef
-  } = model
+    setLinearError
+  } = groups.linearIssueList
+  const { linearMode, linearRefreshNonce } = groups.linearView
+  const { lastLinearRequestRef } = groups.linearRequests
+  const { fetchLinearIssue, refreshLinearIssue } = appStoreActions
   // Why: Has Worktree loads Linear tickets linked on local worktrees, not a Linear list/search query.
   useEffect(() => {
     if (!taskResumeApplied) {
@@ -140,6 +151,4 @@ export function useTaskPageLinearInOrcaEffects(model: TaskPageLinearListEffectsM
     taskResumeApplied,
     taskSource
   ])
-  return model
 }
-export type TaskPageLinearInOrcaEffectsModel = ReturnType<typeof useTaskPageLinearInOrcaEffects>

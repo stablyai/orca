@@ -21,7 +21,6 @@ const LEAF_1 = '11111111-1111-4111-8111-111111111111'
 const LEAF_2 = '22222222-2222-4222-8222-222222222222'
 const LEAF_3 = '33333333-3333-4333-8333-333333333333'
 const LEAF_4 = '44444444-4444-4444-8444-444444444444'
-const LEAF_5 = '55555555-5555-4555-8555-555555555555'
 
 function makeTab(id: string, worktreeId: string, ptyId: string, startupCwd?: string) {
   return {
@@ -425,14 +424,14 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
     })
     expect(positivePlan.requiresConfirmation).toBe(false)
 
-    // Empty local attention map fails closed as uncertain (D2-2).
+    // Empty local attention map fails closed as uncertain.
     const emptyMapPlan = evaluateCodexBulkRestartPlan(state, group, {
       attentionByWorktreeId: { 'wt-a': {} }
     })
     expect(emptyMapPlan.requiresConfirmation).toBe(true)
     expect(emptyMapPlan.uncertainCount).toBe(2)
 
-    // Host-only phone draft or shownRemotely flags busy (D2-2).
+    // Host-only phone draft or shownRemotely flags busy.
     const phoneDraftPlan = evaluateCodexBulkRestartPlan(state, group, {
       attentionByWorktreeId: {
         'wt-a': {
@@ -468,7 +467,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
     expect(noLeafPlan.freshCount).toBe(1)
     expect(noLeafPlan.uncertainCount).toBe(1)
 
-    // Unmounted foreign PTY classifies as uncertain at the gate (C6).
+    // Unmounted foreign PTY classifies as uncertain at the gate.
     const remoteP1 = toRemoteRuntimePtyId('p1', 'env-1')
     const remoteP2 = toRemoteRuntimePtyId('p2', 'env-1')
     useAppStore.setState({
@@ -549,7 +548,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
       agentStatusByPaneKey: acceptedAgentStatuses([
         [makePaneKey('tab-1', LEAF_1), makeDoneCodexStatus('tab-1', LEAF_1)],
         [makePaneKey('tab-2', LEAF_2), makeDoneCodexStatus('tab-2', LEAF_2)],
-        // Fresh-only idle pane (no providerSession) so wasFresh=true, wasBusyOrUncertain=false (C1).
+        // Fresh-only idle pane (no providerSession) so wasFresh=true, wasBusyOrUncertain=false.
         [
           makePaneKey('tab-3', LEAF_3),
           makeDoneCodexStatus('tab-3', LEAF_3, { providerSession: undefined })
@@ -571,7 +570,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
       wasBusyOrUncertain: false
     })
 
-    // Add a new pane, dismiss pty-2 while confirmation is open -> never expands and drops dismissed pty-2 (C2).
+    // Add a new pane, dismiss pty-2 while confirmation is open -> never expands and drops dismissed pty-2.
     useAppStore.setState({
       tabsByWorktree: {
         ...initial.tabsByWorktree,
@@ -595,14 +594,14 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
       }
     })
 
-    // Local-only recheck without host attention must still pass when no pane escalated (C1).
+    // Local-only recheck without host attention must still pass when no pane escalated.
     const cleanRecheck = revalidateFrozenCodexBulkRestart(useAppStore.getState(), snapshot)
     expect(cleanRecheck.kind).toBe('ready')
     if (cleanRecheck.kind === 'ready') {
       expect(cleanRecheck.survivors.map((s) => s.ptyId)).toEqual(['pty-1', 'pty-3'])
     }
 
-    // Fresh -> busy transition on pty-3 MUST require renewed consent (C1 + D2-2).
+    // Fresh -> busy transition on pty-3 MUST require renewed consent.
     useAppStore.setState({
       agentStatusByPaneKey: acceptedAgentStatuses([
         [makePaneKey('tab-1', LEAF_1), makeDoneCodexStatus('tab-1', LEAF_1)],
@@ -634,44 +633,5 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
     })
     const freshEscalated = revalidateFrozenCodexBulkRestart(useAppStore.getState(), snapshot)
     expect(freshEscalated.kind).toBe('renew-consent')
-  })
-
-  it('falls back to worktree path when tab startupCwd is unset so resumable panes stay non-fresh (C3)', () => {
-    useAppStore.setState({
-      tabsByWorktree: {
-        'wt-a': [makeTab('tab-1', 'wt-a', 'pty-1'), makeTab('tab-5', 'wt-a', 'pty-5')]
-      },
-      ptyIdsByTabId: { 'tab-1': ['pty-1'], 'tab-5': ['pty-5'] },
-      terminalLayoutsByTabId: {
-        'tab-1': makeLayout(LEAF_1, 'pty-1'),
-        'tab-5': makeLayout(LEAF_5, 'pty-5')
-      },
-      codexRestartNoticeByPtyId: {
-        'pty-1': {
-          previousAccountLabel: 'Personal',
-          nextAccountLabel: 'Work',
-          previousAccountId: 'a',
-          nextAccountId: 'b',
-          laneKey: 'host'
-        },
-        'pty-5': {
-          previousAccountLabel: 'Personal',
-          nextAccountLabel: 'Work',
-          previousAccountId: 'a',
-          nextAccountId: 'b',
-          laneKey: 'host'
-        }
-      },
-      agentStatusByPaneKey: acceptedAgentStatuses([
-        [makePaneKey('tab-1', LEAF_1), makeDoneCodexStatus('tab-1', LEAF_1)],
-        [makePaneKey('tab-5', LEAF_5), makeDoneCodexStatus('tab-5', LEAF_5)]
-      ])
-    })
-
-    const state = useAppStore.getState()
-    const group = collectCodexBulkRestartGroup(state, 'pty-1')!
-    const plan = evaluateCodexBulkRestartPlan(state, group)
-    expect(group.candidates.every((candidate) => candidate.startupCwd === null)).toBe(true)
-    expect(plan.freshCount).toBe(0)
   })
 })

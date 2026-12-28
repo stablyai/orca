@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useCallback } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import { terminalBufferClear } from '../../host-operations/mobile-terminal-operations'
@@ -17,31 +18,38 @@ import {
 import type { TerminalGestureInputQueue } from '../mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
 import type { TerminalPointerInput } from '../../webview/terminal-webview-contract'
-import type { MobileSessionTerminalSendActionsModel } from './use-mobile-session-terminal-send-actions'
 
-export function useMobileSessionTerminalInput(scope: MobileSessionTerminalSendActionsModel) {
+export function useMobileSessionTerminalInput(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'connection'
+    | 'connectionRefs'
+    | 'streams'
+    | 'gestureQueues'
+    | 'selection'
+    | 'liveInput'
+    | 'feedback'
+    | 'subscriptions'
+    | 'terminalSubscriber'
+    | 'tabReconciliation'
+    | 'terminalWebview'
+  >
+) {
+  const { client, connState } = scope.connection
+  const { sendTerminalOrderedInput } = scope.terminalWebview
+  const { ptyModesRef, terminalRefs, terminalUnsubsRef } = scope.streams
   const {
-    client,
-    sendTerminalOrderedInput,
-    connState,
-    ptyModesRef,
     terminalGestureInputBucketsRef,
     terminalGestureInputQueuesRef,
-    terminalGestureInputInFlightRef,
-    deviceTokenRef,
-    clientRef,
-    connStateRef,
-    terminalRefs,
-    terminalUnsubsRef,
-    activeHandleRef,
-    activeSessionTabTypeRef,
-    sendLiveInputClick,
-    showToast,
-    hostQueryReplyInputSupportedRef,
-    hostProgramStatusSupportedRef,
-    unsubscribeTerminal,
-    subscribeToTerminal
-  } = scope
+    terminalGestureInputInFlightRef
+  } = scope.gestureQueues
+  const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
+  const { activeHandleRef, activeSessionTabTypeRef } = scope.selection
+  const { sendLiveInputClick } = scope.liveInput
+  const { showToast } = scope.feedback
+  const { hostQueryReplyInputSupportedRef, hostProgramStatusSupportedRef } = scope.tabReconciliation
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
   const allowTerminalGestureInput = useCallback(
     (handle: string, sequenceCount: number): boolean => {
       const now = Date.now()
@@ -283,6 +291,3 @@ export function useMobileSessionTerminalInput(scope: MobileSessionTerminalSendAc
     handleClearTerminal
   }
 }
-
-export type MobileSessionTerminalInputModel = MobileSessionTerminalSendActionsModel &
-  ReturnType<typeof useMobileSessionTerminalInput>

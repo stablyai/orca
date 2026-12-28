@@ -2,6 +2,7 @@ import { constants, type BigIntStats } from 'node:fs'
 import { copyFile, rm, stat, utimes } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { changeMacosFileFlags } from '../../../filesystem/macos-file-flags'
 
 // Below this a cp spawn costs more than the copy it saves.
 const MIN_DARWIN_CLONE_BYTES = 1024 * 1024
@@ -23,17 +24,8 @@ export async function readingSource<T>(sourcePath: string, read: () => Promise<T
 }
 
 /** Clears the Finder lock and append-only flags a macOS clone carries over from its source. */
-export async function clearDarwinFileFlags(path: string): Promise<boolean> {
-  try {
-    const result = await runProcess({
-      program: '/usr/bin/chflags',
-      args: ['nouchg,nouappnd', path],
-      maxOutputBytes: 8192
-    })
-    return result.code === 0
-  } catch {
-    return false
-  }
+export function clearDarwinFileFlags(path: string): Promise<boolean> {
+  return changeMacosFileFlags(path, 'nouchg,nouappnd')
 }
 
 /** Removes a staged copy, clearing flags a macOS clone carried over once a removal is refused. */

@@ -1,21 +1,25 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
+} from '#shared/execution-host/execution-host'
+import { orderTerminalRowsByTabGroups } from '#shared/workspace-layout/terminal-topology/terminal-row-order'
 import {
   executionHostOfPartition,
   type WorkspaceSessionPartitionId
-} from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspace-session/workspace-session-browser-history'
-import { withoutRedundantGlobalFields } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { pruneLocalTerminalScrollbackBuffers } from '../../../../shared/workspace-session/workspace-session-terminal-buffers'
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import { pruneWorkspaceSessionBrowserHistory } from '#shared/workspace-session/workspace-session-browser-history'
+import { withoutRedundantGlobalFields } from '#shared/workspace-session/workspace-session-host-field-ownership'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { pruneLocalTerminalScrollbackBuffers } from '#shared/workspace-session/workspace-session-terminal-buffers'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { sanitizeWorkspaceSessionTerminalRetirements } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { isWslMoveWorkspaceSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { workspaceSessionPartitionIdsFor } from '../../restoring-sessions/session-owner-removal'
+import {
+  workspaceSessionPartitionIdsFor,
+  type WorkspaceSessionOwnerRemovalOptions
+} from '../../restoring-sessions/session-owner-removal'
+import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
 import { preserveRuntimeAuthoredWorkspaceSessionFields } from '../../runtime-authored-workspace-session-fields'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { TerminalBindingRecoveryOperations } from '../terminal-bindings/terminal-binding-recovery'
@@ -50,6 +54,22 @@ export function groupTargetsBySessionPartition(
     }
   }
   return keysByPartition
+}
+
+/** The window holding a missing workspace keeps it: only that window may recover its texts. */
+export function notifyOwnershipOfRemovedGone(
+  sessions: { getWorkspaceSession(hostId: ExecutionHostId): WorkspaceSessionState },
+  targets: readonly HostWorktreeTarget[],
+  { keepsUnsavedTexts }: WorkspaceSessionOwnerRemovalOptions
+): void {
+  for (const { id, hostId } of targets) {
+    if (
+      !keepsUnsavedTexts?.(id) ||
+      !sessions.getWorkspaceSession(hostId).openFilesByWorktree?.[id]
+    ) {
+      notifyWorkspaceOwnershipGone(hostId, id)
+    }
+  }
 }
 
 export function filterRemovablePartitionOwners(

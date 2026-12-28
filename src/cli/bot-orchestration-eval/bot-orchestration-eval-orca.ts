@@ -4,7 +4,8 @@
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import { BotSuggest } from '../../shared/rpc-contract/bots-look-around-params'
-import { beginRun, suggest } from '../../main/bots/bot-look-around-state'
+import { errorMessage } from '../../shared/errors/error-message'
+import { beginRun, suggest } from '../../main/bots/look-around/bot-look-around-state'
 import { check, reply, send } from './bot-orchestration-eval-mail'
 import { listed, release, retain, shown, stop } from './bot-orchestration-eval-worker-control'
 import {
@@ -44,7 +45,7 @@ function recorded(
     io.save(state)
     return receipt
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     const result =
       method === 'orchestration.workerStart'
         ? { accepted: false, error: reason }

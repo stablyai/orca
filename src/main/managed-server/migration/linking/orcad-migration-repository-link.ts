@@ -1,17 +1,15 @@
-import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
-import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import type { SshManagedServerLinkedProject } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import type { SshManagedServerLinkedProject } from '#shared/remote-runtime/ssh/ssh-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { splitWorktreeId } from '#shared/worktree/id'
 import type { Store } from '../../../persistence/loading-store/store'
-import {
-  abortOrcadMigrationCutover,
-  type OrcadMigrationDestinationCatalog
-} from '../cutover/orcad-migration-cutover-coordinator'
+import { abortOrcadMigrationCutover } from '../cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../catalog/orcad-migration-destination-catalog'
 
 import { writeOrcadMigrationSourceCutover } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import {

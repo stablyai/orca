@@ -9,11 +9,8 @@ import type {
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
-import {
-  isJsonRecord,
-  readMistralVibeCredential,
-  type MistralVibeCredential
-} from './mistral-vibe-credentials'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { readMistralVibeCredential, type MistralVibeCredential } from './mistral-vibe-credentials'
 
 // Vibe's footer gauge reads this public billing endpoint (vibe/app_server/_billing.py).
 const BUDGET_URL = 'https://api.mistral.ai/v1/billing/budget'
@@ -48,10 +45,10 @@ function resetDescription(resetsAt: number | null): string | null {
 
 /** Map `/v1/billing/budget`; a missing or zero allowance means the plan has no Vibe Code budget. */
 export function mapMistralVibeBudgetResponse(data: unknown): ProviderRateLimits {
-  if (isJsonRecord(data) && data.vibe_budget == null) {
+  if (isPlainRecord(data) && data.vibe_budget == null) {
     return result('unavailable', 'No Mistral Vibe budget on this account')
   }
-  if (!isJsonRecord(data) || !isJsonRecord(data.vibe_budget)) {
+  if (!isPlainRecord(data) || !isPlainRecord(data.vibe_budget)) {
     return result('error', 'Mistral Vibe usage response was invalid', { failureKind: 'parse' })
   }
   const { usage_percentage: usage, initial_budget: initial, reset_at: resetAt } = data.vibe_budget

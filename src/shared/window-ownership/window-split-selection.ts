@@ -1,4 +1,5 @@
 import type { WorkspaceVisibleTabType } from '../workspace-layout/tab-groups/tab-types'
+import { isPlainRecord } from '../validation/plain-record'
 
 /** A tab window's selection in the workspace it shares; the workspace's owner keeps the desktop record's. */
 export type WindowSplitSelection = {
@@ -7,10 +8,6 @@ export type WindowSplitSelection = {
   readonly activeTabType: WorkspaceVisibleTabType | null
   readonly activeFileId: string | null
   readonly activeBrowserTabId: string | null
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -33,7 +30,7 @@ const VISIBLE_TAB_TYPES: ReadonlySet<string> = new Set<WorkspaceVisibleTabType>(
 ])
 
 export function parseSplitSelection(raw: unknown): WindowSplitSelection | null {
-  if (!isPlainObject(raw)) {
+  if (!isPlainRecord(raw)) {
     return null
   }
   const activeGroupId = nullableId(raw.activeGroupId)
@@ -57,6 +54,17 @@ export function parseSplitSelection(raw: unknown): WindowSplitSelection | null {
     return null
   }
   return { activeGroupId, activeTabId, activeTabType, activeFileId, activeBrowserTabId }
+}
+
+/** The split in front. The layout records each split's own tab; the other fields stay for older builds. */
+export function splitSelectionOf(activeGroupId: string): WindowSplitSelection {
+  return {
+    activeGroupId,
+    activeTabId: null,
+    activeTabType: null,
+    activeFileId: null,
+    activeBrowserTabId: null
+  }
 }
 
 export function cloneSplitSelection(split: WindowSplitSelection): WindowSplitSelection {

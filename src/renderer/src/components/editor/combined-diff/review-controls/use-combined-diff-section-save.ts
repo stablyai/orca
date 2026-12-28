@@ -3,7 +3,10 @@ import { afterEmptyDiffSave } from '../../diff/sections/diff-section-bom-history
 import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
+import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
@@ -18,8 +21,8 @@ import { getDiskBaselineSignature } from '../../../../../../shared/file-write/di
 import { combinedDiffSectionSaveOperation } from '../load-sections/combined-diff-section-connection'
 import { writeEditorSave } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
-import { editorPhysicalFileKey } from '../../model-lifetime/identity/editor-physical-file-key'
-import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
+import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
 
 export function useCombinedDiffSectionSave({
@@ -38,7 +41,7 @@ export function useCombinedDiffSectionSave({
   const runSectionSave = useCallback(
     async (
       sectionKey: string,
-      mode: 'overwrite' | 'convert' | undefined,
+      mode: 'overwrite' | 'convert' | 'overwrite-convert' | undefined,
       operation: NonNullable<DiffSection['operation']>
     ): Promise<'not-utf8' | undefined> => {
       // Why by key: rows can be rebuilt while a save waits; a gone section is not saved.
@@ -86,7 +89,8 @@ export function useCombinedDiffSectionSave({
             s.key === sectionKey && s.operation === operation ? { ...s, saveConflict: true } : s
           )
         )
-      if (loaded === undefined && mode !== 'overwrite') {
+      const overwrite = mode === 'overwrite' || mode === 'overwrite-convert'
+      if (loaded === undefined && !overwrite) {
         markConflict()
         return undefined
       }
@@ -102,8 +106,8 @@ export function useCombinedDiffSectionSave({
               absolutePath,
               content,
               undefined,
-              mode === 'overwrite' || loaded === undefined
-                ? { kind: 'explicit-overwrite' }
+              overwrite || loaded === undefined
+                ? { kind: 'explicit-overwrite', convertToUtf8: mode === 'overwrite-convert' }
                 : {
                     kind: 'guarded',
                     signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
@@ -192,6 +196,15 @@ export function useCombinedDiffSectionSave({
         )
       } catch (err) {
         console.error('Save failed:', err)
+        // Why: a section keeps the host it loaded from, so after a reconnect "try again" can't work.
+        toast.error(
+          err instanceof Error && err.message === getOwnerChangedMessage()
+            ? err.message
+            : translate(
+                'auto.components.editor.editor.save.failure.notice.8c59ce5075',
+                'Failed to save the file. Please try again.'
+              )
+        )
       }
       return undefined
     },
@@ -217,7 +230,11 @@ export function useCombinedDiffSectionSave({
           confirm &&
           (await confirmEditorUtf8Conversion(confirm, section.path))
         ) {
-          await runSectionSave(key, 'convert', operation)
+          await runSectionSave(
+            key,
+            mode === 'overwrite' ? 'overwrite-convert' : 'convert',
+            operation
+          )
         }
       })
       const tracked = next.finally(() => {

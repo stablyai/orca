@@ -28,6 +28,7 @@ import {
   desktopBrowserBridgePageTarget,
   type DesktopBrowserBridgeRoutingTarget
 } from './desktop-browser-bridge-routing-state'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type DesktopBrowserBridgeRoute = { handled: false } | { handled: true; result: unknown }
 
@@ -57,7 +58,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   // Map open-url to older desktops' tabCreate surface, preserving scope/URL/focus rules.
   const forwardedMethod = method === 'browser.openUrl' ? 'browser.tabCreate' : method
   const forwarded = isDesktopBrowserBridgeMethod(forwardedMethod)
-  const params: Record<string, unknown> = isRecord(options.params) ? { ...options.params } : {}
+  const params: Record<string, unknown> = isPlainRecord(options.params) ? { ...options.params } : {}
   const page = desktopBrowserBridgePageTarget(forwardedMethod, params)
   const routingTarget: DesktopBrowserBridgeRoutingTarget = {
     ...(page ? { page } : {}),
@@ -198,12 +199,14 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     { timeoutMs: forwardTimeoutMs(forwardedMethod, params), signal: options.signal }
   )
   const resultPageId =
-    isRecord(result) && typeof result.browserPageId === 'string' ? result.browserPageId : undefined
+    isPlainRecord(result) && typeof result.browserPageId === 'string'
+      ? result.browserPageId
+      : undefined
   const paramPageId = typeof params.page === 'string' && params.page ? params.page : undefined
   const targetPageId = resultPageId ?? paramPageId
   return {
     handled: true,
-    result: stripWithheldActionEffectsPage(result, {
+    result: await stripWithheldActionEffectsPage(result, {
       ...(targetPageId ? { browserPageId: targetPageId } : {}),
       ...(workspaceId ? { workspaceId } : {}),
       // Caller --page may be a unifiedTabId alias or popup resolved only on the desktop.
@@ -295,8 +298,4 @@ function notForwardedReason(method: string): string {
     return 'Browser extensions belong to the Orca desktop that shares its browser with this host. Manage them there.'
   }
   return `${method} is not available from an SSH host.`
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }

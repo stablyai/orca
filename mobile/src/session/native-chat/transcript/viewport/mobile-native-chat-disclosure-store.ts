@@ -9,9 +9,14 @@ import {
   useSyncExternalStore
 } from 'react'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import {
+  createMobileNativeChatOpenCards,
+  type MobileNativeChatOpenCards
+} from '../kit/mobile-native-chat-open-cards'
 import { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import type { MobileNativeChatRootPosition } from './mobile-native-chat-scroll-root-handle'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 export type MobileNativeChatRunScroll = MobileNativeChatRootPosition
 
@@ -19,11 +24,11 @@ export type MobileNativeChatDisclosureStore = {
   read: (key: string) => boolean | undefined
   write: (key: string, open: boolean) => void
   subscribeKey?: (key: string, listener: () => void) => () => void
-  subscribeVersion?: (listener: () => void) => () => void
-  getVersion?: () => number
   // Keep scroll offsets outside React state so scrolling a run cannot rerender the transcript.
   runScroll: Map<string, MobileNativeChatRunScroll>
   roots: MobileNativeChatScrollRoots
+  /** The cards waiting on the reader; absent where a list draws no bot cards. */
+  cards?: MobileNativeChatOpenCards
 }
 
 export const MobileNativeChatDisclosureContext =
@@ -53,8 +58,6 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
   const runScroll = chat?.runScroll ?? new Map<string, MobileNativeChatRunScroll>()
   const roots = new MobileNativeChatScrollRoots(runScroll, MAX_DISCLOSURES)
   const keyListeners = new Map<string, Set<() => void>>()
-  const versionListeners = new Set<() => void>()
-  let version = 0
 
   const notifyKey = (key: string) => {
     keyListeners.get(key)?.forEach((listener) => listener())
@@ -78,12 +81,10 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
           open.delete(evicted)
         }
       }
-      version += 1
       notifyKey(key)
       if (evicted !== undefined && evicted !== key) {
         notifyKey(evicted)
       }
-      versionListeners.forEach((listener) => listener())
     },
     subscribeKey: (key: string, listener: () => void) => {
       let set = keyListeners.get(key)
@@ -99,21 +100,13 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
         }
       }
     },
-    subscribeVersion: (listener: () => void) => {
-      versionListeners.add(listener)
-      return () => {
-        versionListeners.delete(listener)
-      }
-    },
-    getVersion: () => version,
     runScroll,
-    roots
+    roots,
+    cards: createMobileNativeChatOpenCards()
   }
 
   return { scopeKey, open, runScroll, roots, store }
 }
-
-const NEVER_SUBSCRIBE = (): (() => void) => () => {}
 
 export function useMobileNativeChatDisclosures(scopeKey: string): MobileNativeChatDisclosureStore {
   // One view serves every tab, so each chat keeps what the reader opened, under the run keys this view gave it.
@@ -142,7 +135,7 @@ export function useMobileNativeChatDisclosure(
     (onChange: () => void) =>
       key !== undefined && store?.subscribeKey
         ? store.subscribeKey(key, onChange)
-        : NEVER_SUBSCRIBE(),
+        : subscribeToNothing(),
     [key, store]
   )
   const read = useCallback(

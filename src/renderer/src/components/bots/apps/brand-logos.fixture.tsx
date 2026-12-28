@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { BOT_MCP_APPS } from '../../../../../shared/bots/bot-mcp-apps'
+import { BOT_MCP_APPS } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { COMPOSIO_CURATED_APPS } from '../../../../../shared/composio/composio-curated-apps'
 import { ComposioAppLogo } from '../composio/ComposioAppLogo'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
@@ -65,7 +65,7 @@ export const allLogos = defineFixture({
 export const bareLogos = defineFixture({
   width: 980,
   render: () => (
-    <BotLogoBare.Provider value={true}>
+    <BotLogoBare.Provider value>
       <div className="flex flex-col gap-3 bg-card p-3">
         <h3 className="text-xs font-semibold">Bundled brands, bare</h3>
         <div className="flex flex-wrap">

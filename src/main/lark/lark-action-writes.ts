@@ -164,11 +164,11 @@ export async function handleLarkPost(
       return target
     }
     const text = await larkMentionText(client, target, rawText)
+    const delivery = await prepareAnswerDelivery(text)
     const aborted = abortedLarkAction(context.signal)
     if (aborted) {
       return aborted
     }
-    const delivery = prepareAnswerDelivery(text)
     if (delivery.mode === 'card') {
       writeAttempted = true
       const sent = await sendLarkToDestination(

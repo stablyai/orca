@@ -133,7 +133,7 @@ export function createWebSpeechApi(): Pick<
           dictation.audioLimit = 'reached'
         }
         // The host repeats unchanged text about once a second in case a reply was lost.
-        if (reply?.text && reply.text !== dictation.textSoFar) {
+        if (typeof reply?.text === 'string' && reply.text !== dictation.textSoFar) {
           dictation.textSoFar = reply.text
           emit(partialListeners, { sessionId: dictation.sessionId, text: reply.text })
         }
@@ -232,7 +232,7 @@ export function createWebSpeechApi(): Pick<
             MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS
           )
         )
-        if (text) {
+        if (typeof text === 'string') {
           emit(finalListeners, { sessionId, text })
         }
       } catch (error) {

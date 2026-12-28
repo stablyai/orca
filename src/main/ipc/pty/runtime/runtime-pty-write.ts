@@ -1,7 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { ptyOwnership } from '../provider/ownership-state'
-import { getProviderForPty } from '../provider/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { getProviderForPty } from '../../../providers/pty/registry'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import {
   writeRefused,
@@ -58,8 +58,8 @@ export function writePtyFromRuntimeController(
 ): boolean | WriteSettlement | Promise<WriteSettlement> {
   const observeAcceptedInput = (): void => {
     if (isDrivingInputKind(inputKind) && ptyOwnership.get(ptyId) === LOCAL_EXECUTION_HOST_ID) {
-      deps.runtime?.observeClaudeTerminalEvidence?.(ptyId, { kind: 'input', data })
-      deps.runtime?.noteRuntimeTerminalInput?.(ptyId)
+      deps.runtime?.parts.output.observeClaudeTerminalEvidence(ptyId, { kind: 'input', data })
+      deps.runtime?.parts.input.noteRuntimeTerminalInput(ptyId)
     }
   }
   const executeSettled = (): WriteSettlement | Promise<WriteSettlement> => {

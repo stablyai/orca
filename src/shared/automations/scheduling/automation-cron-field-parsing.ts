@@ -149,6 +149,10 @@ export function parseCronField(args: {
   return result
 }
 
+export function hasNeighboringCronHours(hours: Set<number>): boolean {
+  return [...hours].some((hour) => hours.has((hour + 1) % 24))
+}
+
 // Follow vixie/robfig star restriction, including */2, over ambiguous crontab prose; treating it as restricted flips AND to OR and fires ~8x more.
 export function isCronFieldRestricted(field: string): boolean {
   return !field.split(',').some((term) => term.split('/')[0].trim() === '*')

@@ -1,11 +1,13 @@
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalStopEvent, JournalTombstoneRow } from '../durable-rows/journal-row-schema'
 
-/** Why cards were reopened: a restart, a close, split Send-all or mail released past a failure. */
-export type JournalQueueReopenCause = 'restart' | 'close' | 'split' | 'mail'
+/** Why cards were reopened: a restart, a close, split Send-all, mail released past a failure, or a
+ *  restart that lost the conversation they were written for. */
+export type JournalQueueReopenCause = 'restart' | 'close' | 'split' | 'mail' | 'lost-conversation'
 
-/** An unmarked reopen boundary. `held` is the part a close stands for, at or below `sequence`. */
-export type JournalReopenFloor = AgentJournalCursor & { held?: number }
+/** An unmarked reopen boundary. `held` is the part a close stands for, at or below `sequence`; `lost`
+ *  is a lost conversation's own boundary, and `sequence` is 0 when only that one stands. */
+export type JournalReopenFloor = AgentJournalCursor & { held?: number; lost?: number }
 
 /** Memory-only unnamed Stop binding; failedOn affects display, never cancellation ownership. */
 export type JournalStopSettle = {
@@ -23,7 +25,7 @@ export type JournalQueuePauseMarks = {
   manualStop?: { sequence: number; event: JournalStopEvent & { reason: 'user-stop' } } | null
   /** Zero means absent. */
   resumedSequence: number
-  /** Zero means absent. Every reopen mark raises it, whatever its cause. */
+  /** Zero means absent. Every reopen mark but a lost conversation's raises it. */
   reopenedSequence: number
   /** Close, delete, split and mail marks only: the part that waits for the person. Absent reads as 0. */
   heldSequence?: number
@@ -125,4 +127,16 @@ export function journalQueueReopenBoundary(
   const held = Math.max(saved, current?.held ?? 0)
   const restart = Math.max(marks.reopenedSequence, current?.sequence ?? 0)
   return Math.max(held, restart > (marks.restartReleasedSequence ?? 0) ? restart : 0)
+}
+
+/** What a person queued before this boundary waits, whatever other reopen marks stand. */
+export function journalQueueLostConversationBoundary(
+  epoch: string,
+  saved: AgentJournalCursor | undefined,
+  floor: JournalReopenFloor | null
+): number {
+  return Math.max(
+    saved?.epoch === epoch ? saved.sequence : 0,
+    floor?.epoch === epoch ? (floor.lost ?? 0) : 0
+  )
 }
