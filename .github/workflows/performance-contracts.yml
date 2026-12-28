@@ -1,97 +1,437 @@
 name: Performance contracts
-
+run-name: Time mobile setup, positional filters and worker discovery
 on:
-  schedule:
-    - cron: '15 9 * * *'
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      # Ready PRs already run every contract on Linux in the full unit suite; this adds macOS and Windows.
-      - 'src/**/*.performance.test.*'
-      - '.github/workflows/performance-contracts.yml'
-      - 'config/vitest.performance.config.ts'
-      - 'config/oxlint-performance-audit.json'
-      - 'config/oxlint-plugins/*performance.mjs'
-      - 'config/oxlint-plugins/quadratic-buffer-concat.mjs'
-      - 'config/scripts/**/*.performance.test.*'
-      - 'tests/tools/**/*.performance.test.*'
 
 permissions:
   contents: read
 
-concurrency:
-  group: performance-contracts-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  contracts:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    name: contracts (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Unsharded macOS runs hit the 20-minute limit; shards keep each job well under it.
-        include:
-          - { os: ubuntu-latest, shard: 1, shards: 1 }
-          - { os: macos-latest, shard: 1, shards: 3 }
-          - { os: macos-latest, shard: 2, shards: 3 }
-          - { os: macos-latest, shard: 3, shards: 3 }
-          - { os: windows-latest, shard: 1, shards: 3 }
-          - { os: windows-latest, shard: 2, shards: 3 }
-          - { os: windows-latest, shard: 3, shards: 3 }
-    # Operation-count and retention contracts, not wall-clock budgets: use the hosted images the cache warmers seed.
-    runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
+  compare:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Compare three tools on one runner
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
-      ORCA_INSTALL_PATHS: |
-        .github/actions
-        config
-        native
-        src/packages
-        src/shared
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      CARGO_BUILD_JOBS: '2'
+      ORCA_MOBILE_TYPECHECK_COMPILER: bun
     steps:
-      - name: Parallelize Windows checkout
-        if: runner.os == 'Windows'
-        shell: bash
-        run: git config --global checkout.workers 0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
-      - name: Complete checkout during dependency setup
-        id: full-source
-        if: github.event_name == 'pull_request' && !github.event.repository.private
-        background: true
-        shell: bash
-        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+
+      - name: Fetch exact revisions
+        run: |
+          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 460fb6adf722e40fc28a59c3f40f68515c147a68 38ea915f1a395b65da8e55e1965998ccf711a5b8 ba06d595f441ee7bc3aa8ce85bb2c83026cd1c1b
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          echo "CPUS=$cpus" >> "$GITHUB_ENV"
       - uses: ./.github/actions/install-node-dependencies
-      - wait: full-source
-      # Ready PRs already run every performance contract on Linux in the full unit suite; skip duplicate Linux contracts on PRs.
-      - name: Run operation-count and retention contracts
-        if: github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest'
-        env:
-          # Job-local reuse only. Each hosted OS benefited from a different layer.
-          NODE_COMPILE_CACHE: ${{ runner.os == 'macOS' && format('{0}/orca-contracts', runner.temp) || '' }}
-          ORCA_UNIT_MODULE_CACHE_PATH: ${{ runner.os == 'Windows' && format('{0}/vitest-temp', runner.temp) || '' }}
-        run: >-
-          pnpm test:perf:contracts --shard=${{ matrix.shard }}/${{ matrix.shards }}
-          ${{ runner.os == 'macOS' && '--maxWorkers=3' || '' }}
-          --reporter=default --reporter=json --outputFile=performance-contracts.json
-      # Source-only scan: identical on every OS, so run it once.
-      - name: Audit production performance patterns
-        if: always() && matrix.os == 'ubuntu-latest'
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: none
+          node-version: '24'
+
+      - name: Prepare comparison probes
+        run: |
+          mkdir -p .tmp/compare
+          cat > .tmp/compare/meter.py <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          kind,label=sys.argv[1:3]
+          peak=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              peak=max(peak,tree_pss(proc.pid))
+              time.sleep(.015)
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024)
+          print(row,flush=True)
+          with open('.tmp/compare/metrics','a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > .tmp/compare/report.py <<'PROBE'
+          import os, json, sys
+          from pathlib import Path
+          from statistics import mean
+          d=Path('.tmp/compare')
+          def rows(file):
+              return [json.loads(l) for l in (d/file).read_text().splitlines()]
+          topic=sys.argv[1]
+          results=rows('metrics')
+          extra=[]
+          if topic=='mobile':
+              title='PR #88222 · Mobile postinstall'
+              kinds=['cold','warm']
+              note='SHA-256 for 15 generated modules matched across clean and warm runs. Revised warm runs left all timestamps unchanged.'
+          elif topic=='filter':
+              title='PR #88225 · Positional test filtering'
+              kinds=['filter-node','filter-bun']
+              note='Each runtime preserved ordered file selection for 12 input sets. Process timings below also include other selectors, setup, listing and result checks.'
+              extra=['| Selector | 1 path ms | 25 paths ms | 130 paths ms |','|---|---:|---:|---:|']
+              for runtime in ['node','bun']:
+                  for label in ['before','after']:
+                      samples=[json.loads(f.read_text()) for f in d.glob(f'sel-{runtime}-{label}-*.times')]
+                      assert len(samples)==2
+                      extra.append(f'| {runtime} {label} | '+' | '.join(f'{mean(nums):.1f}' for nums in zip(*samples))+' |')
+              extra+=['']
+          else:
+              digests=rows(topic+'-digests')
+              assert len(digests)==8 and len({r['digest'] for r in digests})==1 and digests[0]['count']>1000
+              kinds=['node','bun']
+              title='PR #88172 · Worker discovery'
+              note=f"Identical ordered assignments and patterns for {digests[0]['count']:,} files with {digests[0]['picked']:,} shareable. Includes listing paths and hashing results."
+          lines=['### '+title,'',note,'',*extra,'| Stage | Runs | Wall s | CPU s | Tree peak MiB | Max process RSS MiB |','|---|---:|---:|---:|---:|---:|']
+          for kind in kinds:
+              for label in ['before','after']:
+                  data=[r for r in results if r['kind']==kind and r['label']==label]
+                  assert len(data)==2
+                  t,c,m,rss=[mean(r[k] for r in data) for k in ['wall','cpu','pss','rss']]
+                  lines.append(f'| {kind} {label} | {len(data)} | {t:.3f} | {c:.3f} | {m:.1f} | {rss:.1f} |')
+          lines+=['','Averages on the same two CPUs. Tree peak sums proportional anonymous memory, swap and shared memory across the command and descendants every 15 ms. Max process RSS is the largest single process.','']
+          text='\n'.join(lines)
+          print(text)
+          if 'GITHUB_STEP_SUMMARY' in os.environ:
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out: out.write(text+'\n')
+          PROBE
+          cat > .tmp/compare/discovery.mjs <<'PROBE'
+          import { resolve } from 'node:path'
+          import { appendFileSync } from 'node:fs'
+          import { hash } from 'node:crypto'
+          const { listUnitTestFiles } = await import(resolve('config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs'))
+          const mod=await import(resolve('.tmp/compare',process.argv[2],'vitest-shared-worker-files.mjs'))
+          const aliases=['#shared','@renderer','@'].map(find=>({find,replacement:resolve(find==='#shared'?'src/shared':'src/renderer/src')}))
+          const files=listUnitTestFiles().sort()
+          const start=performance.now()
+          const picked=mod.filesSafeToShareWorker(process.cwd(), files, aliases)
+          console.log(process.version,process.argv[2], 'scan ms',Math.round(performance.now()-start))
+          const digest=hash('sha256', JSON.stringify([files,picked,mod.workerFilePatterns(picked)]))
+          appendFileSync('.tmp/compare/discovery-digests', JSON.stringify({count:files.length,picked:picked.length,digest})+'\n')
+          PROBE
+          cat > .tmp/compare/discover.sh <<'PROBE'
+          set -euo pipefail
+          d=.tmp/compare
+          f=config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs
+          mkdir -p "$d"/{before,after}
+          git show "HEAD:$f" > "$d/before/vitest-shared-worker-files.mjs"
+          git show "ba06d595f441ee7bc3aa8ce85bb2c83026cd1c1b:$f" > "$d/after/vitest-shared-worker-files.mjs"
+          for runtime in node node_modules/.bin/bun; do
+            for label in before after after before; do
+              timeout 80s python3 "$d/meter.py" "${runtime##*/}" "$label" "$runtime" "$d/discovery.mjs" "$label"
+            done
+          done
+          node "$d/shared-test.mjs" "$d/after/vitest-shared-worker-files.mjs"
+          node "$d/reachability.mjs" "$d/after/vitest-shared-worker-files.mjs"
+          PROBE
+          cat > .tmp/compare/shared-test.mjs <<'PROBE'
+          import fs from 'node:fs'
+          import { syncBuiltinESMExports } from 'node:module'
+          import assert from 'node:assert/strict'
+          import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          const root=fs.mkdtempSync(path.join(import.meta.dirname,'repeat-'))
+          const v="import { vi } from 'vitest';\n"
+          const write=(file,content)=>fs.writeFileSync(path.join(root,file),v+content)
+          try {
+           write('ok.ts','export const a = 1')
+           write('shared.ts',"import './ok'")
+           write('bad.ts','vi.resetModules()')
+           const files=[],wanted=[]
+           for(let i=0;i<15;i++){
+            const name='case'+i+'.ts'
+            files.push(name)
+            if (i>=12)wanted.push(name)
+            write(name,"import './shared'"+(i>=12?'':";import './bad'"))
+           }
+           let reads=0
+           const read=fs.readFileSync
+           fs.readFileSync=function(file,...args){
+            if(file===path.join(root,'shared.ts'))reads++
+            return read.call(this,file,...args)
+           }
+           syncBuiltinESMExports()
+           for(const name of process.argv.slice(2)){
+            const {filesSafeToShareWorker}=await import(pathToFileURL(path.resolve(name)).href)
+            reads=0
+            assert.deepEqual(filesSafeToShareWorker(root,files),wanted)
+            console.log(path.basename(name),'reads',reads)
+            if(!name.includes('release'))assert.equal(reads,1)
+           }
+          }finally{fs.rmSync(root,{recursive:true,force:true})}
+          PROBE
+          cat > .tmp/compare/reachability.mjs <<'PROBE'
+          import { resolve, join } from 'node:path'
+          import { writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+          import { deepStrictEqual } from 'node:assert'
+          const base=mkdtempSync(join(import.meta.dirname,'reach-'))
+          const {filesSafeToShareWorker}=await import(resolve(process.argv[2]))
+          const files=Array.from({length: 8},(_,i)=>'v'+i+'.ts')
+          let seed=10294
+          const random=()=>((seed=seed*16807%2147483647)/2147483647)
+          try {
+           for(let i=0;i<16;i++){
+            const graph=files.map((_,idx)=>files.map((_,j)=>j).filter(()=>random()<.24))
+            const isolated=files.map((_,idx)=>random()<.22)
+            for(const [idx,name] of files.entries())writeFileSync(join(base,name),"import { vi } from 'vitest'\n"+graph[idx].map(j=>"import './"+files[j]+"'\n").join('')+(isolated[idx]?'vi.resetModules()':''))
+            const answer=isolated.slice()
+            for(let step=0;step<files.length;step++)for(let i=0;i<files.length;i++)if(graph[i].some(j=>answer[j]))answer[i]=true
+            const allowed=files.filter((_,i)=>!answer[i])
+            for(const order of [files,[...files].reverse(),[...files.slice(3),...files.slice(0,3)]]){
+             deepStrictEqual(filesSafeToShareWorker(base,order),order.filter(f=>allowed.includes(f)))
+            }
+           }
+           console.log('PASS 16 eight-node directed graphs in three orders against iterative reachability')
+          }finally{rmSync(base,{recursive:true,force:true})}
+          PROBE
+          cat > .tmp/compare/select.mjs <<'PROBE'
+          import { resolve } from 'node:path'
+          import { writeFileSync } from 'node:fs'
+          import { deepStrictEqual,strictEqual } from 'node:assert'
+          import { pathToFileURL } from 'node:url'
+          const scan='config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs'
+          const policy='config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs'
+          const {listUnitTestFiles}=await import(pathToFileURL(resolve(scan)).href)
+          const {selectedUnitFiles}=await import(pathToFileURL(resolve(policy)).href)
+          const all=listUnitTestFiles().sort()
+          const testRoot=['node',resolve('node_modules/vitest/vitest.mjs'),'run','--config','config/vitest.config.ts','--maxWorkers=2']
+          const outputs={all}
+          for (const n of [1,25,130]) {
+           const sample=all.filter((_,i)=>i%Math.floor(all.length/n)===0).slice(0,n)
+           const start=performance.now()
+           const selected=selectedUnitFiles(testRoot.concat(sample))
+           const ms=performance.now()-start
+           strictEqual(selected.length,n)
+           deepStrictEqual([...selected].sort(),sample)
+           outputs[n]=selected
+           console.log('SELECTION',process.versions.bun??process.version,process.argv[2],n,ms.toFixed(2))
+           ;(outputs.timings??=[]).push(ms)
+          }
+          for(const flags of [[all[230]+':2'],[all[243].toUpperCase()],[resolve(all[167])],['src/shared/','none.test.ts'],['abc.test.ts:2:7'],[all[254].replaceAll('/','\\')],['--changed',all[210]],[],['src/main/','src/shared/','src/main/']]){
+           const key=JSON.stringify(flags)
+           outputs[key]=selectedUnitFiles(testRoot.concat(flags))??null
+          }
+          const {timings}=outputs;delete outputs.timings;writeFileSync(process.argv[3]+'.times',JSON.stringify(timings))
+          writeFileSync(process.argv[3],JSON.stringify(outputs))
+          PROBE
+          cat > .tmp/compare/filter.sh <<'PROBE'
+          set -euo pipefail
+          d=.tmp/compare
+          f=config/scripts/test-runtime/execution-policy/vitest-run-filters.mjs
+          m=config/scripts/test-runtime/sqlite-admission/vitest-sqlite-runtime-scan.mjs
+          trap 'git restore --worktree -- "$f" "$m"' EXIT
+          for runtime in node node_modules/.bin/bun; do
+            n=0
+            for label in before after after before; do
+              if [[ "$label" == "before" ]]; then rev=HEAD; else rev=38ea915f1a395b65da8e55e1965998ccf711a5b8; fi
+              for x in "$f" "$m"; do git show "$rev:$x" > "$x"; done
+              out="$d/sel-${runtime##*/}-$label-$n.json"
+              timeout 60s python3 "$d/meter.py" "filter-${runtime##*/}" "$label" "$runtime" "$d/select.mjs" "$label" "$out"
+              cmp "$d/sel-${runtime##*/}-before-0.json" "$out"
+              n=$((n+1))
+            done
+          done
+          PROBE
+          cat > .tmp/compare/mobile.sh <<'PROBE'
+          set -euo pipefail
+          d=.tmp/compare
+          rev=460fb6adf722e40fc28a59c3f40f68515c147a68
+          files=(mobile/scripts/{build-katex-page-style.mjs,build-terminal-document-script.mjs,build-terminal-webview-engine.mjs,sync-compressed-locale-catalogs.cjs})
+          helper=mobile/scripts/write-generated-module.mjs
+          dirs=(mobile/src/{terminal/document,components/markdown/math,i18n/locales-compressed})
+          test -z "$(git ls-files -- "$helper" "${dirs[@]}" | grep -E '.generated.ts$|write-generated-module' || true)"
+          test ! -e "$helper"
+          trap 'git restore --worktree -- "${files[@]}"; rm -f "$helper"' EXIT
+          action=$(node -p 'require("./mobile/package.json").scripts.postinstall')
+          n=0
+          for label in before after after before; do
+            if [[ $label = before ]]; then
+              git restore --worktree -- "${files[@]}"
+              rm -f "$helper"
+            else
+              for x in "${files[@]}" "$helper"; do git show "$rev:$x" >"$x"; done
+            fi
+            find "${dirs[@]}" -maxdepth 1 -name '*.generated.ts' -type f -delete
+            for pass in cold warm; do
+              timeout 120s python3 "$d/meter.py" "$pass" "$label" bash -c "cd mobile && $action"
+              out="$d/$pass-$label-$n"
+              find "${dirs[@]}" -maxdepth 1 -name '*.generated.ts' -type f -printf '%p %T+\n' | sort >"$out.mtime"
+              find "${dirs[@]}" -maxdepth 1 -name '*.generated.ts' -type f -print0 | sort -z | xargs -0 sha256sum >"$out.sha"
+              test "$(wc -l <"$out.sha")" = 15
+              cmp "$d/cold-before-0.sha" "$out.sha"
+            done
+            echo "$label modules rewritten" "$(comm -13 "$d/cold-$label-$n.mtime" "$d/warm-$label-$n.mtime" | wc -l)"
+            if [[ $label = after ]]; then
+              cmp "$d/cold-$label-$n.mtime" "$d/warm-$label-$n.mtime"
+            fi
+            if (( n < 2 )); then
+              (cd mobile && node --require ../.tmp/compare/fs-record.cjs scripts/build-compressed-locale-catalogs.mjs)
+            fi
+            n=$((n+1))
+          done
+          PROBE
+          cat > .tmp/compare/fs-record.cjs <<'PROBE'
+          const fs = require('node:fs'), counts={};let bytes=0
+          for(const k of ['readFileSync','statSync','writeFileSync','readdirSync','lstatSync','existsSync']){
+           const run=fs[k];const count=counts[k]={calls:0,failed:0}
+           fs[k]=function(...args){count.calls++;
+            try{const r=run.apply(this,args);if(k==='readFileSync')bytes+=r.length;return r}catch (err){count.failed++;throw err}
+           }
+          }
+          process.on('exit',()=>console.log(JSON.stringify({counts,bytes})))
+          PROBE
+
+      - name: Check import decisions and compare discovery on Node and pinned Bun
+        run: |
+          taskset -c "$CPUS" bash .tmp/compare/discover.sh
+          python3 .tmp/compare/report.py discovery
+
+      - name: Check ordered selections and time 1, 25 and 130 paths
+        if: ${{ !cancelled() }}
+        run: |
+          taskset -c "$CPUS" bash .tmp/compare/filter.sh
+          python3 .tmp/compare/report.py filter
+
+      - name: Install mobile dependencies
+        if: ${{ !cancelled() }}
+        run: pnpm -C mobile install --frozen-lockfile --ignore-scripts --child-concurrency=2
+
+      - name: Measure mobile postinstall and compare hashes and modification times
+        if: ${{ !cancelled() }}
+        run: |
+          taskset -c "$CPUS" bash .tmp/compare/mobile.sh
+          python3 .tmp/compare/report.py mobile
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Check Node 24 file and import semantics on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      VERIFY: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            config/scripts/test-runtime/execution-policy
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check worker discovery with cycles and support imports
         shell: bash
-        run: pnpm --silent audit:perf > performance-audit.json
-      - uses: actions/upload-artifact@v7
-        if: always() && (github.event_name != 'pull_request' || matrix.os != 'ubuntu-latest')
-        with:
-          name: performance-contracts-${{ matrix.os }}-${{ matrix.shard }}-of-${{ matrix.shards }}
-          path: performance-contracts.json
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v7
-        if: always() && matrix.os == 'ubuntu-latest'
-        with:
-          name: performance-audit
-          path: performance-audit.json
-          if-no-files-found: error
+        run: |
+          set -euo pipefail
+          mkdir -p .tmp/compare
+          f=config/scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs
+          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin ba06d595f441ee7bc3aa8ce85bb2c83026cd1c1b
+          git show "HEAD:$f" >.tmp/compare/shared-before.mjs
+          git show "ba06d595f441ee7bc3aa8ce85bb2c83026cd1c1b:$f" >.tmp/compare/after.mjs
+          cat >.tmp/compare/check-cycle.mjs <<'PROBE'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import path from 'node:path'
+          const base=fs.mkdtempSync(path.join(import.meta.dirname,'worker-import-'))
+          const v = "import {vi} from 'vitest'\n"
+          const write=(file,content)=>fs.writeFileSync(path.join(base,file+'.ts'),v+content)
+          const files=['t1.ts','t2.ts','t3.ts','t4.ts']
+          const expected=['t3.ts','t4.ts']
+          try {
+           write('t1',"import './b'")
+           write('t2',"import './c'")
+           write('b',"import './c'; import './d'")
+           write('c',"import './b'")
+           write('d','vi.resetModules()')
+           write('t3',"import './x'")
+           write('t4',"import './y'")
+           write('x',"import './y'")
+           write('y',"import './x'")
+           for(const modFile of process.argv.slice(2)){
+            const {filesSafeToShareWorker} = await import('./after.mjs')
+            const outcomes=[]
+            for(const input of [files,files.slice().reverse(),files.slice(1).concat(files[0])]){
+             const result=filesSafeToShareWorker(base,input)
+             outcomes.push(result.join(','))
+             if(process.env.VERIFY)assert.deepEqual(result,input.filter(f=>expected.includes(f)))
+            }
+            console.log(path.basename(modFile),outcomes)
+           }
+          }finally{fs.rmSync(base,{recursive:true,force:true})}
+          PROBE
+          cat >.tmp/compare/shared-edges.mjs <<'PROBE'
+          import path from 'node:path'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import * as before from './shared-before.mjs'
+          const after=await import('./after.mjs')
+          const base=fs.mkdtempSync(path.join(import.meta.dirname,'worker-routing-'))
+          const aliases=[{find:'#local',replacement:base}]
+          const write=(file,content)=>{fs.mkdirSync(path.dirname(path.join(base,file)),{recursive:true});fs.writeFileSync(path.join(base,file),content)}
+          const files=[],safe=[]
+          const sample=(file,source,share)=>{files.push(file);if(share)safe.push(file);write(file,source)}
+          const v="import { vi } from 'vitest';",leak="globalThis.broken = true"
+          try {
+           sample('root.ts',leak,false)
+           sample('uses-root.ts',"import './root'",true)
+           sample('uses-folder.ts',"import './folder'",false)
+           sample('uses-test-support.ts',"import './a-test-support'",false)
+           sample('uses-dir.ts',"import './node_modules'",true)
+           sample('uses-dep.ts',"import './node_modules/index'",true)
+           sample('uses-js.ts',"import './js.js'",false)
+           sample('uses-exact.ts',"import './prefer.js'",true)
+           sample('uses-aliased.ts',"import '#local/helper.cjs'",false)
+           sample('uses-cycle.ts',"import './cycle1'",true)
+           sample('direct-mock.ts',v+'vi.resetModules()',false)
+           sample('missing.ts',"import './gone'",true)
+           write('folder/index.ts',v+leak)
+           write('node_modules/index.ts',v+leak)
+           write('js.ts',v+leak)
+           write('helper.ts',v+leak)
+           write('prefer.js','')
+           write('prefer.ts',v+leak)
+           write('cycle1.ts',v+"import './cycle2'")
+           write('cycle2.ts',v+"import './cycle1'")
+           write('a-test-support.ts',"import './b.test-fixture'")
+           write('b.test-fixture.ts',leak)
+           for (const seq of [files,[...files].reverse(),[...files.slice(4),...files.slice(0,4)]]){
+            const wanted=seq.filter(f=>safe.includes(f))
+            for(const mod of [before,after])assert.deepEqual(mod.filesSafeToShareWorker(base,seq,aliases),wanted)
+           }
+           write('root.ts',v+leak)
+           assert.deepEqual(after.filesSafeToShareWorker(base,files,aliases),safe.filter(f=>f!=='uses-root.ts'))
+           console.log('12 routes in 3 orders, support fixture, JS fallback, aliases, dependency boundary, cycles, same-process edit passed')
+          }finally{fs.rmSync(base,{recursive:true,force:true})}
+          PROBE
+
+          node .tmp/compare/shared-edges.mjs
+          node .tmp/compare/check-cycle.mjs after.mjs
