@@ -36,7 +36,7 @@ export type PluginRpcResults = {
   'plugins.getLogs': {
     pluginKey: string
     lines: { ts: number; level: 'info' | 'warn' | 'error'; line: string }[]
-    /** Absent on hosts older than the `after` cursor. */
+    /** Every stable release sends it; the log follower still copes without it. */
     cursor?: string
   }
   'plugins.install': PluginCliInstallOutcome & WithListEntry
