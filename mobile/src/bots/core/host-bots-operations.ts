@@ -119,7 +119,8 @@ export const botsListRead = bindDeferredRpcOperation(
         .looseObject({
           bots: roster,
           botsEnabled: z.boolean(),
-          hideBotCreatedWorkspaces: z.boolean(),
+          // A host sharing its agent doesn't send its own setting.
+          hideBotCreatedWorkspaces: z.boolean().optional(),
           // The host's Bot options; a host from before them lists in its saved order.
           botSidebarView: z.unknown().optional(),
           botSidebarFolders: z.unknown().optional(),
@@ -139,7 +140,7 @@ export const botsListRead = bindDeferredRpcOperation(
           enabled: listing.botsEnabled,
           bots: listing.botsEnabled ? listing.bots.kept : [],
           ...(listing.botsEnabled && listing.bots.incomplete ? { incomplete: true as const } : {}),
-          hideBotCreated: listing.hideBotCreatedWorkspaces,
+          hideBotCreated: listing.hideBotCreatedWorkspaces !== false,
           view: normalizeBotSidebarView(listing.botSidebarView),
           folders: normalizeBotFolderMirror(listing.botSidebarFolders),
           waits: botWaitsSchema.catch({}).parse(listing.waits ?? {}),
