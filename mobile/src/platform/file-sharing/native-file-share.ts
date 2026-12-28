@@ -1,3 +1,4 @@
+import { getMediaLibraryPermissionsAsync, PermissionStatus } from 'expo-image-picker'
 import { useMemo } from 'react'
 import { Platform } from 'react-native'
 import { saveImageToPhotos, shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
@@ -40,9 +41,20 @@ export function createNativeFileSharer(
   }
 }
 
-// From Android 10 the gallery takes a video without storage access, which Orca does not ask for.
+// iOS asks for add-only access. From Android 10 the gallery takes a video without storage access, which Orca does not ask for.
 function phoneSavesVideos(): boolean {
-  return Platform.OS === 'android' && Number(Platform.Version) >= 29
+  return Platform.OS === 'ios' || (Platform.OS === 'android' && Number(Platform.Version) >= 29)
+}
+
+// Only reads the setting: asking here would make the app inactive, which cancels the save.
+async function refuseDeniedPhotosAccess(): Promise<void> {
+  const { status } = await getMediaLibraryPermissionsAsync(true)
+  if (status === PermissionStatus.DENIED) {
+    throw new BridgeNativeVerbRefusedError(
+      'native_image_permission_denied',
+      'Orca is not allowed to add to Photos'
+    )
+  }
 }
 
 type ShellGrants = {
@@ -88,6 +100,7 @@ export function createNativeVideoSaver(
     allowEmpty: false,
     readClient,
     isFocused,
+    beforeDownload: Platform.OS === 'ios' ? refuseDeniedPhotosAccess : undefined,
     // The image save's native code picks the video gallery from the type.
     present: (uri, file) => saveImageToPhotos(uri, mobileFileMediaMime(file.name) ?? file.type)
   })

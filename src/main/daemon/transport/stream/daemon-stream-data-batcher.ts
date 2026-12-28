@@ -88,7 +88,7 @@ export class DaemonStreamDataBatcher {
     const batch = this.getOrCreateBatch(clientId)
     const queuedAfter = appendDaemonStreamData(batch, sessionId, data, options)
     const queuedBefore = queuedAfter - data.length
-    evaluateDroppableEnqueue(
+    const mayHaveDropped = evaluateDroppableEnqueue(
       batch,
       sessionId,
       queuedBefore,
@@ -96,7 +96,7 @@ export class DaemonStreamDataBatcher {
       this.isSessionDroppable,
       this.salvageDroppedData
     )
-    this.updateBackpressure(clientId, batch)
+    this.updateBackpressure(clientId, batch, mayHaveDropped ? undefined : sessionId)
 
     if (
       options.flushImmediately === true &&
@@ -279,11 +279,16 @@ export class DaemonStreamDataBatcher {
     }
   }
 
-  private updateBackpressure(clientId: string, batch: PendingStreamDataBatch): void {
+  private updateBackpressure(
+    clientId: string,
+    batch: PendingStreamDataBatch,
+    appended?: string
+  ): void {
     this.backpressure?.setQueued(
       clientId,
       batch.queuedCharsBySession,
-      batch.queuedMetadataBytesBySession
+      batch.queuedMetadataBytesBySession,
+      appended
     )
   }
 

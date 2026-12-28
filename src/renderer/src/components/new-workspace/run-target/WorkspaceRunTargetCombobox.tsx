@@ -27,6 +27,7 @@ export default function WorkspaceRunTargetCombobox({
   ...picker
 }: {
   hostOptions: readonly ProjectHostSetupOption[]
+  heading?: string
   hostValue: string | null
   hostExecutionHostId?: ExecutionHostId | null
   onHostChange?: (setupId: string) => void
