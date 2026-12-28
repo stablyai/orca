@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { requireBotBudgetOwner } from './bots-budget-owner'
+import { BOTS_BUDGET_PHONE_APP_CLIENT_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { InvalidArgumentError } from '../rpc-argument-errors'
 import { resolveRpcCallerIdentity } from '../callers/rpc-caller-identity'
 import { callerScopeOf } from '../server/pairing/device-principal'
@@ -7,6 +8,8 @@ import { authenticateMobileE2EE } from '../mobile/e2ee/mobile-e2ee-auth-validati
 import type { DeviceEntry } from '../server/pairing/device-entry'
 import { findTokenDevice } from '../server/pairing/device-entry'
 import { planDeviceKeyFork } from '../server/pairing/device-key-fork'
+
+const PHONE_APP = [BOTS_BUDGET_PHONE_APP_CLIENT_CAPABILITY]
 
 it('does not turn an authenticated runtime agent into a budget owner by omitting CLI capabilities', () => {
   const device: DeviceEntry & { deviceToken: string } = {
@@ -40,6 +43,7 @@ it('does not turn an authenticated runtime agent into a budget owner by omitting
   expect(() =>
     requireBotBudgetOwner({
       caller: { kind: 'paired-device', deviceId: 'phone' },
+      clientCapabilities: PHONE_APP,
       callerScope: callerScopeOf(phone, false, (id) =>
         id === device.deviceId ? device : undefined
       )
@@ -50,6 +54,7 @@ it('does not turn an authenticated runtime agent into a budget owner by omitting
   expect(() =>
     requireBotBudgetOwner({
       caller: { kind: 'paired-device', deviceId: 'phone' },
+      clientCapabilities: PHONE_APP,
       callerScope: callerScopeOf(phone, false, (id) => (id === owner.deviceId ? owner : undefined))
     })
   ).not.toThrow()
@@ -57,6 +62,7 @@ it('does not turn an authenticated runtime agent into a budget owner by omitting
   expect(() =>
     requireBotBudgetOwner({
       caller: { kind: 'paired-device', deviceId: 'phone' },
+      clientCapabilities: PHONE_APP,
       callerScope: callerScopeOf(
         phone,
         true,
@@ -72,6 +78,7 @@ it('only a proven owner window or authorized paired principal can change a bot b
   expect(() =>
     requireBotBudgetOwner({
       caller: { kind: 'paired-device', deviceId: 'owner-phone' },
+      clientCapabilities: PHONE_APP,
       callerScope: callerScopeOf({
         deviceId: 'owner-phone',
         name: 'Owner phone',
@@ -84,6 +91,7 @@ it('only a proven owner window or authorized paired principal can change a bot b
   expect(() =>
     requireBotBudgetOwner({
       caller: { kind: 'paired-device', deviceId: 'unproven-phone' },
+      clientCapabilities: PHONE_APP,
       callerScope: { kind: 'mobile' }
     })
   ).toThrow(InvalidArgumentError)
@@ -146,6 +154,7 @@ it('keeps an authenticated creator-owned phone and its real key fork within the 
   expect(() =>
     requireBotBudgetOwner({
       caller,
+      clientCapabilities: PHONE_APP,
       callerScope: callerScopeOf(authenticated.device, false, lookup)
     })
   ).toThrow(InvalidArgumentError)
@@ -153,6 +162,7 @@ it('keeps an authenticated creator-owned phone and its real key fork within the 
   expect(() =>
     requireBotBudgetOwner({
       caller: keyedCaller,
+      clientCapabilities: PHONE_APP,
       callerScope: callerScopeOf(fork.entry, false, lookup)
     })
   ).toThrow(InvalidArgumentError)
@@ -161,6 +171,7 @@ it('keeps an authenticated creator-owned phone and its real key fork within the 
   expect(() =>
     requireBotBudgetOwner({
       caller: keyedCaller,
+      clientCapabilities: PHONE_APP,
       callerScope: callerScopeOf(fork.entry, false, approvedLookup)
     })
   ).not.toThrow()
@@ -209,6 +220,7 @@ it('requires every provenance edge while accepting a shared proven ancestor', ()
   const check = (device: DeviceEntry) =>
     requireBotBudgetOwner({
       caller: resolveRpcCallerIdentity({ pairedDeviceId: device.deviceId }),
+      clientCapabilities: PHONE_APP,
       callerScope: callerScopeOf(device, false, lookup)
     })
   expect(() => check(first)).not.toThrow()
@@ -217,4 +229,17 @@ it('requires every provenance edge while accepting a shared proven ancestor', ()
   expect(() => check(missing)).toThrow(InvalidArgumentError)
   expect(() => check(cyclic)).toThrow(InvalidArgumentError)
   expect(() => check(runtimeChild)).toThrow(InvalidArgumentError)
+})
+
+// Relay, or a desktop passing the call on, shows no Origin or User-Agent to tell a browser by.
+it('refuses a phone pairing whose connection does not say it is the installed app', () => {
+  const change = (clientCapabilities?: readonly string[]) =>
+    requireBotBudgetOwner({
+      caller: { kind: 'paired-device', deviceId: 'owner-phone' },
+      callerScope: { kind: 'mobile', budgetOwner: true },
+      clientCapabilities
+    })
+  expect(() => change()).toThrow(InvalidArgumentError)
+  expect(() => change(['bots.items.v1'])).toThrow(InvalidArgumentError)
+  expect(() => change(PHONE_APP)).not.toThrow()
 })

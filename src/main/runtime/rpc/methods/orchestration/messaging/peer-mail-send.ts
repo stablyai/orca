@@ -171,9 +171,7 @@ export async function sendPeerMail(args: {
       'code' in error &&
       (error.code === 'operation_unknown' || error.code === 'agent_session_operation_unknown')
     if (!unknown && (!deliveryStarted || errorData(error)?.effectsApplied === false)) {
-      await settleUnstarted?.().catch((cleanupError: unknown) => {
-        console.warn('[bots] unsent peer mail budget coverage could not be settled', cleanupError)
-      })
+      await settleUnstarted?.()
     }
     if (type === 'question') {
       forgetPeerQuestionOut(db, id)

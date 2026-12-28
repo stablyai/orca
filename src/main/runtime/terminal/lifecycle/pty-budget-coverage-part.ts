@@ -8,7 +8,7 @@ import {
   botBudgetTerminalProcessSource,
   BotBudgetTerminalProcessSources
 } from '../../bot-budget-terminal-source'
-import { BotBudgetTerminalSourceEnds } from '../../bot-budget-terminal-source-ends'
+import { BotBudgetCoverageEnds } from '../../bot-budget-coverage-ends'
 import type { PtyRegistrationClaim } from '../records/runtime-terminal-state-records'
 import type {
   PtyBudgetCoverage,
@@ -20,13 +20,13 @@ import { bindPtyRegistrationToken, certifyPtyRegistrationReplyExit } from './pty
 export class PtyBudgetCoveragePart implements PtyBudgetCoverage {
   private readonly listedProcesses = new WeakMap<RuntimeTerminalSummary, string | null>()
   private readonly processes: BotBudgetTerminalProcessSources
-  private readonly ends: BotBudgetTerminalSourceEnds
+  private readonly ends: BotBudgetCoverageEnds
 
   constructor(private readonly deps: PtyBudgetCoverageDeps) {
     const { host } = deps
     this.processes = new BotBudgetTerminalProcessSources(host.runtimeId)
-    this.ends = new BotBudgetTerminalSourceEnds(
-      async (sourceId, now) => {
+    this.ends = new BotBudgetCoverageEnds(
+      async ({ sourceId, now }) => {
         const store = await host.openAgentSessionRecordStore()
         await store.botBudgets.endUnavailable({ sourceId, now })
       },
@@ -101,12 +101,14 @@ export class PtyBudgetCoveragePart implements PtyBudgetCoverage {
       sources.push(`terminal-token:${exit.launchToken}`)
     }
     // The ledger write retries on its own; a stop or pane restart must not wait for it.
-    void this.ends.record(sources, exit.observedAt)
+    void this.ends.record(sources.map((sourceId) => ({ sourceId, now: exit.observedAt })))
   }
 
   noteRegistrationClaim(claim: PtyRegistrationClaim): void {
     if (claim.launchToken && claim.certifiedExit) {
-      void this.ends.record([`terminal-token:${claim.launchToken}`], claim.certifiedExit.observedAt)
+      void this.ends.record([
+        { sourceId: `terminal-token:${claim.launchToken}`, now: claim.certifiedExit.observedAt }
+      ])
     }
   }
 

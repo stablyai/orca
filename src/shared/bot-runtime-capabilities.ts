@@ -189,6 +189,10 @@ export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1'
 // so clients enable the time picker only where this is advertised.
 export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as const
 
+// Sent only by the installed phone app: Relay and a relaying desktop hide whether a mobile pairing is
+// open in a browser, so the host changes a budget only for a phone connection that sends this.
+export const BOTS_BUDGET_PHONE_APP_CLIENT_CAPABILITY = 'bots.budget.phone-app.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,

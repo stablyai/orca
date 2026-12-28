@@ -1,16 +1,23 @@
-export class BotBudgetTerminalSourceEnds {
-  private readonly pending = new Map<string, number>()
+type CoverageEnd = { sourceId: string; botId?: string; now: number }
+
+/** Keeps each end until the ledger takes it, with the time it was first seen. */
+export class BotBudgetCoverageEnds<End extends CoverageEnd = CoverageEnd> {
+  private readonly pending = new Map<string, End>()
   private flushing: Promise<void> | undefined
   private retry: ReturnType<typeof setTimeout> | undefined
 
   constructor(
-    private readonly write: (sourceId: string, observedAt: number) => Promise<void>,
+    private readonly write: (end: End) => Promise<void>,
     private readonly failed: (error: unknown) => void
   ) {}
 
-  record(sourceIds: readonly string[], observedAt: number): Promise<void> {
-    for (const sourceId of sourceIds) {
-      this.pending.set(sourceId, Math.min(this.pending.get(sourceId) ?? observedAt, observedAt))
+  record(ends: readonly End[]): Promise<void> {
+    for (const end of ends) {
+      const key = JSON.stringify([end.sourceId, end.botId])
+      const known = this.pending.get(key)
+      if (!known || end.now < known.now) {
+        this.pending.set(key, end)
+      }
     }
     return this.flush()
   }
@@ -38,11 +45,11 @@ export class BotBudgetTerminalSourceEnds {
 
   private async drain(): Promise<void> {
     // oxlint-disable-next-line unicorn/no-useless-spread -- Snapshot the batch before awaited writes can enqueue more exits.
-    for (const [sourceId, observedAt] of [...this.pending]) {
+    for (const [key, end] of [...this.pending]) {
       try {
-        await this.write(sourceId, observedAt)
-        if (this.pending.get(sourceId) === observedAt) {
-          this.pending.delete(sourceId)
+        await this.write(end)
+        if (this.pending.get(key) === end) {
+          this.pending.delete(key)
         }
       } catch (error) {
         this.failed(error)

@@ -3,7 +3,7 @@ import Database from '../sqlite/sync-database'
 import { ensureJournalBotBudgetSchema } from '../native-chat/agent-session-journal/database/journal-bot-budget-schema'
 import { recordBotBudgetUnavailable } from '../native-chat/agent-session-journal/bot-budget-policy'
 import { applyJournalBotBudgetMaintenance } from '../native-chat/agent-session-journal/journal-bot-budget-maintenance'
-import { BotBudgetTerminalSourceEnds } from './bot-budget-terminal-source-ends'
+import { BotBudgetCoverageEnds } from './bot-budget-coverage-ends'
 
 it('retains failed certified ends, attempts remaining sources, and retries their original physical time', async () => {
   const db = new Database(':memory:')
@@ -22,8 +22,8 @@ it('retains failed certified ends, attempts remaining sources, and retries their
     db.exec('COMMIT')
     db.exec(`CREATE TRIGGER refuse_first_end BEFORE INSERT ON bot_budget_source_ends
       WHEN NEW.source_id='terminal-token:retry' BEGIN SELECT RAISE(FAIL,'storage temporarily unavailable'); END`)
-    const ends = new BotBudgetTerminalSourceEnds(
-      async (sourceId, now) => {
+    const ends = new BotBudgetCoverageEnds(
+      async ({ sourceId, now }) => {
         db.exec('BEGIN IMMEDIATE')
         try {
           applyJournalBotBudgetMaintenance(db, {
@@ -39,7 +39,10 @@ it('retains failed certified ends, attempts remaining sources, and retries their
       },
       () => {}
     )
-    await ends.record(['terminal-token:retry', 'terminal-token:other'], observedAt)
+    await ends.record([
+      { sourceId: 'terminal-token:retry', now: observedAt },
+      { sourceId: 'terminal-token:other', now: observedAt }
+    ])
     expect(
       db
         .prepare('SELECT source_id,completed_at FROM bot_budget_unavailable ORDER BY source_id')
