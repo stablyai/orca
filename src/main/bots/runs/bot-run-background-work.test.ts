@@ -719,4 +719,33 @@ describe('automation runs with late Claude background work', () => {
       backgroundTimedOut: true
     })
   })
+
+  it.each([{ restarted: false }, { restarted: true }])(
+    'keeps a joined turn failure at the wait cap while other work goes on (Orca restarted: $restarted)',
+    async ({ restarted }) => {
+      vi.useFakeTimers()
+      let awake = 0
+      const options = { power: { awakeNow: () => awake }, backgroundWaitLimitMs: 60_000 }
+      const h = createRunHarness()
+      const send = h.openRunPrompt()
+      const beforeRestart = restarted ? undefined : watchRun(h, send, options)
+      h.launchCommand('other')
+      h.launchSubagentTurn('scan', 'Started alert scan.')
+      h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+      h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+      h.frame(failedResult('r-joined'))
+      h.notifyTurnEnd()
+      if (restarted) {
+        await h.restartOrca(['bash_other'])
+      }
+      const run = beforeRestart ?? watchRun(h, send, options)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(run.ended).toBeUndefined()
+
+      awake = 60_000
+      await vi.advanceTimersByTimeAsync(35_000)
+      expect(run.ended).toMatchObject({ outcome: 'failure', message: '' })
+      expect(run.ended).not.toHaveProperty('backgroundTimedOut')
+    }
+  )
 })

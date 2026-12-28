@@ -148,8 +148,8 @@ export function resolveRunBackgroundWork(
         return joined ?? end
       }
       if (isJoined(entry)) {
-        // At the wait cap, the run still ends as timed out with its own latest text.
-        joined ??= active ? undefined : (failureOf(entry) ?? end)
+        // At the wait cap, unless it failed, the run still times out with its own latest text.
+        joined ??= failureOf(entry) ?? (active ? undefined : end)
         continue
       }
       // Only an earlier wake turn's finished answer outranks a joined turn; "Started..." does not.
@@ -205,5 +205,7 @@ export function resolveRunBackgroundWork(
     return failed
   }
   const ended = success()
-  return active && 'outcome' in ended ? { ...ended, backgroundTimedOut: true as const } : ended
+  return active && 'outcome' in ended && ended.outcome === 'success'
+    ? { ...ended, backgroundTimedOut: true as const }
+    : ended
 }
