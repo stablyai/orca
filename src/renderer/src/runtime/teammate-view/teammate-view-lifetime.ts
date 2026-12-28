@@ -3,7 +3,8 @@
 // off for this account. A stream that only ended resubscribes, and is refused then if access is gone.
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { holdPairedTeammateView } from './paired-teammate-view-holds'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { teammateViewKeyOf } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
@@ -32,6 +33,25 @@ export function useTeammateViewLifetime(): void {
       state.setTeammateViewReturnTarget(null)
     }
   }, [activeWorktreeId])
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.api?.runtimeEnvironments?.releaseTeammateView) {
+      return
+    }
+    let active = useAppStore.getState().activeWorktreeId
+    let release = holdPairedTeammateView(active)
+    const stopSelection = subscribeAppStoreKeys(['activeWorktreeId'], () => {
+      const next = useAppStore.getState().activeWorktreeId
+      if (active !== next) {
+        release?.()
+        active = next
+        release = holdPairedTeammateView(next)
+      }
+    })
+    return () => {
+      stopSelection()
+      release?.()
+    }
+  }, [])
   useEffect(() => {
     const stopRefusals = onSessionTabsStreamRefused((refused) => {
       const view = shownView(refused)
