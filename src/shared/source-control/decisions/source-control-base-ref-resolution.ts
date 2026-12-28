@@ -170,6 +170,14 @@ function rewriteCompareBaseBranchFromCandidate(
   if (trimmed.startsWith(headsRefPrefix)) {
     return `${headsRefPrefix}${branch}`
   }
+  // Tags and other refs/* namespaces have no branch slot to rewrite.
+  if (trimmed.startsWith('refs/')) {
+    return null
+  }
   const slashIndex = trimmed.indexOf('/')
-  return slashIndex > 0 ? `${trimmed.slice(0, slashIndex)}/${branch}` : null
+  if (slashIndex > 0) {
+    return `${trimmed.slice(0, slashIndex)}/${branch}`
+  }
+  // Default-base probes return bare local main/master; a pinned commit lets the next candidate name the remote.
+  return slashIndex === -1 && !isFullGitCommitOid(trimmed) ? `${headsRefPrefix}${branch}` : null
 }
