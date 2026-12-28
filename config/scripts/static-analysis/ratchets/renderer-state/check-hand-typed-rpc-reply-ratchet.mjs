@@ -15,25 +15,34 @@ const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
 const CLI_DOMAINS = new Set([
   'accounts',
+  'agentSession',
+  'artifacts',
   'automation',
   'bots',
   'browser',
   'computer',
   'connector',
+  'files',
   'folderWorkspace',
+  'git',
   'google',
   'jira',
   'linear',
   'orchestration',
+  'pairing',
   'plugins',
+  'project',
   'projectGroup',
+  'projectHostSetup',
   'repo',
+  'ssh',
   'status',
   'terminal',
+  'workspaceCleanup',
   'worktree'
 ])
 const CLI_UNMAPPED_METHODS = new Set([
-  // The host passes on Orca Cloud's `result` without reading it.
+  // Its `result` is a loose object, so a row could not name the fields the CLI reads.
   'connector.act',
   // Its row type requires fields that hosts before v1.4.96 omit.
   'worktree.ps'
@@ -42,10 +51,12 @@ const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
 /** Renderer helpers that take the host, then the method; one name per line, sorted. */
 const RENDERER_CALLS = new Set([
   'callAuthority',
+  'callEnvironmentEnvelope',
   'callHostRoute',
   'callRememberedRuntimeWrite',
   'callRuntimeRpc',
-  'callRuntimeRpcResponse'
+  'callRuntimeRpcResponse',
+  'callStructuredAgentSession'
 ])
 const CLI_MUTATION_CALL = 'callOrchestrationMutation'
 
