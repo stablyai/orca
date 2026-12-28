@@ -175,6 +175,33 @@ describe('agent model catalog off-main persistence', () => {
     return { persistence, store, check }
   }
 
+  it('retires a chat-only default on a changed input even if the app closes before discovery', async () => {
+    const dir = tempDir()
+    const first = await start(dir)
+    try {
+      const { models } = listing(['blue', 'green'])
+      first.store.recordSuccess('list', 'opencode', { models, origin: 'live-session' }, 'live')
+      first.store.recordConfiguredDefault('list', { modelId: 'blue' })
+      expect(first.store.get('list')?.configured?.modelId).toBe('blue')
+    } finally {
+      await first.persistence.close()
+    }
+
+    const restored = new AgentModelCatalogStore()
+    const second = createAgentModelCatalogFilePersistence(dir)
+    restored.observeInputs('list', 'changed')
+    await restored.attachPersistence(second).finally(() => second.close())
+    expect(restored.get('list')?.configured).toBeNull()
+
+    const reopened = createAgentModelCatalogFilePersistence(dir)
+    const [saved] = await reopened.load().finally(() => reopened.close())
+    expect(saved?.configured).toBeNull()
+    expect(saved?.models.map((row) => [row.id, row.isDefault])).toEqual([
+      ['blue', false],
+      ['green', false]
+    ])
+  })
+
   it.each([
     ['nothing else changed', undefined, ['opus', 'gateway']],
     ['the account settings changed', 'expireScopes', ['opus']],
