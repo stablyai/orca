@@ -33,7 +33,7 @@ export type SmartGitHubPrStartPointSelection = {
   pending?: Promise<GitHubPrStartPoint>
   /** The project copy (`getRepoRowIdentity`) it was picked on. */
   pickedRow?: string
-  /** After Reopen only its number is left, which can be another repository's PR on another copy. */
+  /** After Reopen: another copy can hold another PR of that number or another branch of that name. */
   onlyOnPickedRow?: boolean
 }
 

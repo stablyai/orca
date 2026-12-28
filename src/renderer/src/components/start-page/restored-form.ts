@@ -5,13 +5,7 @@ import type {
 import type { ComposerCardProps } from '@/hooks/useComposerState'
 import { useAppStore } from '@/store/index'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
-import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { ComposerModalData, RestoredForm } from '../new-workspace/composer/composer-modal-data'
-
-/** The PR without its branches: they were found on one project copy, and another can hold a namesake. */
-function asLink(item: GitHubWorkItem): GitHubWorkItem {
-  return { ...item, branchName: undefined, baseRefName: undefined, isCrossRepository: undefined }
-}
 
 /** What Reopen brings back beside the opening data, as it was when Create was pressed. */
 export function readRestoredForm({
@@ -27,7 +21,7 @@ export function readRestoredForm({
 }): RestoredForm {
   const { baseBranch, defaultSetupDecision, linkedWorkItem, note, setupDecision } = cardProps
   const { baseBranchStartPoint, choices, repoRow } = form
-  // On another copy its number can be another repository's PR.
+  // Another copy can hold another PR of that number or another branch of that name.
   const pullRequest =
     filled.pullRequest?.repoId === cardProps.repoId && filled.pullRequestRow === repoRow
       ? filled.pullRequest
@@ -38,7 +32,7 @@ export function readRestoredForm({
   const ownsBranch = pickedBranch || !isReview
   return {
     recovery: { ...agent, note },
-    ...(pullRequest ? { initialGitHubWorkItem: asLink(pullRequest) } : {}),
+    ...(pullRequest ? { initialGitHubWorkItem: pullRequest } : {}),
     ...(baseBranch && ownsBranch && baseBranchStartPoint !== 'parent-branch'
       ? { initialBaseBranch: baseBranch, initialBaseBranchStartPoint: baseBranchStartPoint }
       : {}),
