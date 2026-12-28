@@ -184,7 +184,7 @@ function wslRepository(root: string) {
 }
 
 it.skipIf(process.platform === 'win32')(
-  "keeps the user's ignored file on a rewind in a distro folder that Git spells differently",
+  "keeps the user's ignored files on a rewind in a distro folder that Git spells differently",
   async () => {
     const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-wsl-clock-')))
     cleanups.push(() => rm(root, { recursive: true, force: true }))
@@ -194,7 +194,11 @@ it.skipIf(process.platform === 'win32')(
     await writeFile(path.join(uploads, 'photo.txt'), 'photo\n')
     await writeFile(path.join(repo, 'app', 'code.txt'), 'code\n')
     await writeFile(path.join(repo, '.gitignore'), 'uploads/\n')
+    await writeFile(path.join(repo, 'app', 'notes.txt'), 'notes\n')
     git('init', '-q')
+    const exclude = path.join(repo, '.git', 'info', 'exclude')
+    await mkdir(path.dirname(exclude), { recursive: true })
+    await writeFile(exclude, 'notes.txt\n')
     git('add', '.')
     git('commit', '-qm', 'initial')
     await symlink(path.join(repo, 'app'), path.join(root, 'link'))
@@ -202,6 +206,7 @@ it.skipIf(process.platform === 'win32')(
 
     await capture(path.join(root, 'link'))
     await rename(uploads, path.join(repo, 'app', 'storage'))
+    await writeFile(exclude, '')
     await writeFile(path.join(repo, 'app', 'code.txt'), 'agent\n')
 
     await expect(restore()).resolves.toEqual({ ok: true })
@@ -209,6 +214,7 @@ it.skipIf(process.platform === 'win32')(
     await expect(readFile(path.join(repo, 'app', 'storage', 'photo.txt'), 'utf8')).resolves.toBe(
       'photo\n'
     )
+    await expect(readFile(path.join(repo, 'app', 'notes.txt'), 'utf8')).resolves.toBe('notes\n')
   }
 )
 
