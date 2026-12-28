@@ -5,6 +5,7 @@ import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../../shared/wor
 import { defineMethod, defineStreamingMethod } from '../../core'
 import { SessionTabListRead } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { SessionTabsSubscribeAllParams } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-params'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { unreadVerdictClient } from '../../../../bots/team-share/teammate-rules'
 import { SESSION_TAB_CLOSE_METHODS } from './session-tab-close-methods'
 import {
@@ -105,7 +106,7 @@ export const SESSION_TAB_METHODS = [
             closePhoneSession?.()
             signal?.removeEventListener('abort', release)
             stopListening()
-            runtime.forgetClientHostedPageObservation?.(navigationId, observation)
+            runtime.parts.tabs.forgetClientHostedPageObservation(navigationId, observation)
             stopReprojecting()
             if (endOnRelease) {
               emit({ type: 'end' })
@@ -119,7 +120,7 @@ export const SESSION_TAB_METHODS = [
           signal?.addEventListener('abort', release, { once: true })
         }
       }
-      let currentSnapshot: Awaited<ReturnType<typeof runtime.listMobileSessionTabs>> | undefined
+      let currentSnapshot: RuntimeMobileSessionTabsResult | undefined
       const proofDelta = createSessionTabsRetirementProofDelta(clientCapabilities)
       const senderDelta = createSessionTabsSenderDelta(
         clientKind === 'mobile' ? MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES : undefined
@@ -128,7 +129,14 @@ export const SESSION_TAB_METHODS = [
       const projectBase = (
         snapshot: NonNullable<typeof currentSnapshot>,
         capabilities = capabilitySource?.current ?? clientCapabilities
-      ) => projectSessionTabsForClient(snapshot, clientKind, capabilities, runtime, !!watching)
+      ) =>
+        projectSessionTabsForClient(
+          snapshot,
+          clientKind,
+          capabilities,
+          runtime.parts.browser,
+          !!watching
+        )
       const project = (
         snapshot: NonNullable<typeof currentSnapshot>,
         capabilities = capabilitySource?.current ?? clientCapabilities
@@ -159,7 +167,11 @@ export const SESSION_TAB_METHODS = [
             : tabDelta.update(proofDelta(launchAware))
         emit(senderDelta.applyFrame({ type, ...encoded }))
         if (!released && !watching) {
-          runtime.observeClientHostedPageSnapshots?.([projected], pairedDeviceId, observation)
+          runtime.parts.tabs.observeClientHostedPageSnapshots(
+            [projected],
+            pairedDeviceId,
+            observation
+          )
         }
       }
       const stopObservingCapabilities =
@@ -217,10 +229,11 @@ export const SESSION_TAB_METHODS = [
           return
         }
         const viewed = watching
-          ? await runtime.clientTabLists.readViewed(params.worktree, watching)
+          ? await runtime.parts.tabs.clientTabLists.readViewed(params.worktree, watching)
           : null
         const initial =
-          viewed?.frame ?? (await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId))
+          viewed?.frame ??
+          (await runtime.parts.tabs.listMobileSessionTabs(params.worktree, pairedDeviceId))
         if (released) {
           return
         }
@@ -244,8 +257,9 @@ export const SESSION_TAB_METHODS = [
             // Subscribe can precede publication of the host's stored spelling.
             try {
               subscribedWorktree =
-                runtime.getExplicitSessionWorktreeIdSelector(`id:${initial.worktree}`) ??
-                subscribedWorktree
+                runtime.parts.catalog.getExplicitSessionWorktreeIdSelector(
+                  `id:${initial.worktree}`
+                ) ?? subscribedWorktree
             } catch {
               // An ambiguous alias cannot authorize switching to either session.
               return false
@@ -253,7 +267,7 @@ export const SESSION_TAB_METHODS = [
           }
           return worktree === subscribedWorktree
         }
-        stopListening = runtime.onMobileSessionTabsChanged(
+        stopListening = runtime.parts.tabs.onMobileSessionTabsChanged(
           (snapshot) => {
             if (released) {
               return

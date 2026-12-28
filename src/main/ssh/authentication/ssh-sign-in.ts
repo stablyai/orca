@@ -1,5 +1,5 @@
 import type { Prompt } from 'ssh2'
-import type { SshConnectionStatus, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnectAttempts } from '../connection/ssh-connect-attempts'
 import type {
   SshConnectionCallbacks,
@@ -82,7 +82,7 @@ export class SshSignIn {
     }
   }
 
-  /** The user is answering a prompt, or answered one this connection's own retry has yet to use. */
+  /** The user is answering a prompt, Orca's or the agent's, or answered one this connection's own retry has yet to use. */
   isAwaitingCredential(status: SshConnectionStatus): boolean {
     if (this.openPrompts > 0) {
       return true
@@ -90,6 +90,17 @@ export class SshSignIn {
     const retrying = status === 'connecting' || status === 'reconnecting'
     const answered = this.hasCachedCredential || this.challengeState.unprovenNewPassword !== null
     return retrying && !this.verified && answered
+  }
+
+  /** Counts an agent's signature as an open prompt; a newer attempt or Disconnect abandons it. */
+  awaitAgentSignature(onAbandoned: () => void): () => void {
+    const { signal } = this.promptAbortController
+    this.openPrompts += 1
+    signal.addEventListener('abort', onAbandoned, { once: true })
+    return () => {
+      this.openPrompts -= 1
+      signal.removeEventListener('abort', onAbandoned)
+    }
   }
 
   /** Null unless the host accepted it, so a wrong password is asked for again, not replayed. */
@@ -110,6 +121,11 @@ export class SshSignIn {
   resetChallenge(): void {
     this.challengeCancelled = false
     this.challengeState = { passwordAutoAnswered: false, unprovenNewPassword: null }
+  }
+
+  /** The host refused the cached password, so a challenge must ask the user instead of replaying it. */
+  markCachedPasswordRefused(): void {
+    this.challengeState.passwordAutoAnswered = true
   }
 
   dropUnprovenPassword(): void {

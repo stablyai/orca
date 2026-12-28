@@ -3,13 +3,13 @@ import {
   type LaunchScopeRuntimeStore
 } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { terminalShellOverrideRefusal } from './terminal-shell-override-host-support'
-import { listWindowsTerminalShellChoices } from '../../../../shared/shell/launch/windows-terminal-shell-choices'
-import type { BuiltInWindowsTerminalShell } from '../../../../shared/shell/launch/windows-terminal-shell'
+import { listWindowsTerminalShellChoices } from '#shared/shell/launch/windows-terminal-shell-choices'
+import type { BuiltInWindowsTerminalShell } from '#shared/shell/launch/windows-terminal-shell'
 import { isGitBashAvailableAsync } from '../../../pty/shell-startup/git-bash'
 import { isWslAvailableAsync } from '../../../wsl/discovery/wsl-availability'
 import { homedir } from 'node:os'
-import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { isFloatingWorkspaceSelector } from '#shared/workspace/identity/floating-workspace-worktree'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
 function mobileTerminalShellRefusal(

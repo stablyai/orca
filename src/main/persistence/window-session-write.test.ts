@@ -22,27 +22,27 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RemoteServerLayoutManager } from '../runtime/workspace-layout/remote-server-layout-client'
 import type { Store } from './loading-store/store'
 import { windowSessionWrite, withoutTeammateWorkspaces } from './window-session-write'
-import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import {
   OWNER_VIEW_ACCOUNT,
   personWorkspaceKey
-} from '../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import {
   teammateViewHostId,
   teammateViewOwner
-} from '../../shared/workspace/identity/teammate-view-owner-name'
-import { toRemoteRuntimePtyId } from '../../shared/remote-runtime/remote-runtime-pty-id'
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { WorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
-import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
-import { ownedEditorFileId } from '../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/workspace/identity/teammate-view-owner-name'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
-import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../shared/workspace-session/workspace-session-host-field-ownership'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '#shared/workspace-session/workspace-session-host-field-ownership'
 
 const VIEW = personWorkspaceKey({ folderWorkspaceId: 'home-1', botId: 'bot-1', accountId: 'mate' })
 const NOW = 1_700_000_000_000

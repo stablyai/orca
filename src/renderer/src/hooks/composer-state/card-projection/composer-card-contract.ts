@@ -28,7 +28,6 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'parentWorktreeId'
     | 'smartNameMode'
     | 'reuseSelectedBranch'
-    | 'detectedAgentIds'
     | 'baseBranch'
     | 'startFromResetHint'
     | 'forkPushWarning'
@@ -40,9 +39,7 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'setupChoiceRevealRequest'
     | 'creating'
     | 'setupDecision'
-    | 'setupAgentStartupPolicy'
     | 'createError'
-    | 'sparseSelectedPresetId'
   > &
   Pick<
     ComposerGroups['derivedComposerState'],
@@ -50,8 +47,8 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'requiresExplicitSetupChoice'
     | 'shouldWaitForSetupCheck'
     | 'resolvedSetupDecision'
-    | 'sparsePresets'
   > &
+  Pick<ComposerGroups, 'detectedAgentIds'> &
   Pick<ComposerGroups['hostRuntimeEffects'], 'onConnectSelectedRepo'> &
   Pick<ComposerGroups['issueSourceActions'], 'smartNameSelection'>
 
@@ -93,9 +90,12 @@ export type ComposerCardActionProps = {
   branchesEnabled?: boolean
   setupControlsEnabled?: boolean
   defaultSetupDecision?: 'run' | 'skip' | null
-  onSetupDecisionChange: ComposerGroups['asyncComposerState']['setSetupDecision']
-  onSetupAgentStartupPolicyChange: ComposerGroups['providerRuntimeSync']['handleSetupAgentStartupPolicyChange']
+  onSetupDecisionChange: ComposerGroups['asyncComposerState']['chooseSetupDecision']
+  setupAgentStartupPolicy: ComposerGroups['setupAgentStartupPolicy']['policy']
+  onSetupAgentStartupPolicyChange: ComposerGroups['setupAgentStartupPolicy']['changePolicy']
   canUseSparseCheckout: boolean
-  onSparseSelectPreset: ComposerGroups['branchStartPointActions']['handleSparseSelectPreset']
+  sparsePresets: ComposerGroups['sparseCheckout']['presets']
+  sparseSelectedPresetId: ComposerGroups['sparseCheckout']['selectedPresetId']
+  onSparseSelectPreset: ComposerGroups['sparseCheckout']['select']
   sparseControlsEnabled?: boolean
 }

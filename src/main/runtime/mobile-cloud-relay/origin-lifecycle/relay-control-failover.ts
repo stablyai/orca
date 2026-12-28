@@ -1,6 +1,6 @@
 import type { RelayControlClient } from '../control-channel/relay-control-client'
 import type { RelayHostHelloAckMessage } from '../control-channel/relay-control-protocol'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Client two-path failover. Inert unless the director answered
 // alternateCellUrls: only then does a primary-path control arm the stall detector that calls start().

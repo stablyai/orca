@@ -18,17 +18,17 @@ import {
   type MobileWebBundleErrorCode,
   type MobileWebBundleManifestResult,
   type MobileWebBundleRangeResult
-} from '../../../../../shared/mobile-web-bundle/bundle-rpc-contract'
+} from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   mobileWebBundleBrotliPath,
   type MobileWebBundleAsset
-} from '../../../../../shared/mobile-web-bundle/manifest-contract'
+} from '#shared/mobile-web-bundle/manifest-contract'
 import {
   MOBILE_WEB_BUNDLE_LOCALE_CATALOG_METHOD,
   MobileWebBundleLocaleCatalogParamsSchema,
   type MobileWebBundleLocaleCatalogParams,
   type MobileWebBundleLocaleCatalogResult
-} from '../../../../../shared/mobile-web-bundle/locale-catalog-contract'
+} from '#shared/mobile-web-bundle/locale-catalog-contract'
 import {
   loadBundledMobileWebBundle,
   type BundledMobileWebBundle
