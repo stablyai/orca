@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { SOURCE_CONTROL_LAUNCH_ACTION_IDS } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { SOURCE_CONTROL_LAUNCH_ACTION_IDS } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type { RuntimeClientSourceControlAi } from './runtime-client-settings-shape'
 
 export function projectSourceControlLaunchRecipes(

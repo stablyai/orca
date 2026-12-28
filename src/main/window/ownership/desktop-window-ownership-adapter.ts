@@ -1,5 +1,5 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import {
   clearPtyWindowHolder,

@@ -1,9 +1,9 @@
 // Schedules at-rest history refreshes off the open path: settle, cooldown, one flight per chat,
 // and one shared bound on concurrent provider transcript reads.
 
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 const SETTLE_MS = 350

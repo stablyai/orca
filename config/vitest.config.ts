@@ -15,7 +15,7 @@ import {
   filesSafeToShareWorker,
   workerFilePatterns
 } from './scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
-import { gitSigningOffEnv } from './scripts/test-runtime/environment/vitest-git-signing-env.mjs'
+import { gitFixtureConfigEnv } from './scripts/test-runtime/environment/vitest-git-fixture-config-env.mjs'
 import RuntimeSequencer from './scripts/test-runtime/execution-policy/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/test-runtime/sqlite-admission/vitest-node-runtime-files.mjs'
 import { nodeRuntimePool } from './scripts/test-runtime/node-worker/vitest-node-runtime-pool.ts'
@@ -39,7 +39,7 @@ const balancedShards = process.env.ORCA_BALANCE_UNIT_SHARDS === '1'
 // An Orca terminal publishes its WSL hosts gate to children; empty reads as unset, so tests resolve their own.
 // Direct vitest runs must not reveal or focus windows, as `pnpm test` already ensures.
 const testEnv = {
-  ...gitSigningOffEnv(),
+  ...gitFixtureConfigEnv(),
   ORCA_WSL_HOSTS_GATE_STATE: '',
   ORCA_BACKGROUND_LAUNCH: '1'
 }
@@ -244,7 +244,30 @@ export const vitestBaseConfig: ViteUserConfig = {
   }
 }
 
+// Raw runs skip the pinned Bun and the shared transform cache, which doubles their CPU.
+function refuseRawVitest() {
+  const {
+    CI,
+    ORCA_ALLOW_RAW_VITEST,
+    ORCA_TEST_NODE_EXECUTABLE,
+    npm_lifecycle_event,
+    VITEST_VSCODE
+  } = process.env
+  if (
+    !CI &&
+    !ORCA_ALLOW_RAW_VITEST &&
+    !ORCA_TEST_NODE_EXECUTABLE &&
+    !npm_lifecycle_event &&
+    !VITEST_VSCODE
+  ) {
+    throw new Error(
+      'Run tests with `pnpm test <file> --maxWorkers=2`, or without pnpm: `node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts <file>`. ORCA_ALLOW_RAW_VITEST=1 allows raw vitest.'
+    )
+  }
+}
+
 export default defineConfig(() => {
+  refuseRawVitest()
   // Files whose state the per-file reset can undo share one worker's module cache instead of
   // re-importing thousands of modules each. ORCA_VITEST_ISOLATE_EVERY_FILE=1 turns it off.
   // Windows workers that keep native addons (process tree, ConPTY) across files die of heap

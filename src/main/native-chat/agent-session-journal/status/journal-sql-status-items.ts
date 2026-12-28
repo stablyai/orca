@@ -4,15 +4,15 @@ import {
   JOURNAL_PERSON_PROMPT_ROWS
 } from '../database/journal-async-question-index'
 import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
-import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '../../../../shared/agent-session/journal/agent-session-reply-boundary'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import {
   readJournalDomainStopStates,
   resolveJournalDomainDisplay,
   journalDomainDisplayTurnState
 } from '../items/journal-domain-item-display'
-import { parseAgentSessionLaunchedAccountJson } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { parseAgentSessionLaunchedAccountJson } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalStatusItem, JournalStatusItemSelection } from './journal-status-items'
 

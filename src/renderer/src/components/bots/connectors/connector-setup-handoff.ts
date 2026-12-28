@@ -8,7 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import type { Bot } from '../../../../../shared/bot-types'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import type { BotConnectorId } from './AddConnectorDialog'
-import { openBotConnectorsTab } from '../panel/bot-settings-open'
+import { openBotConnectorsTab } from '@/lib/bots/settings/bot-settings-open'
 
 const pending = new Map<string, BotConnectorId>()
 const listeners = createListenerSet()

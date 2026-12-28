@@ -5,9 +5,9 @@ import { spawnProcess } from '@orca/process-host'
 import { relayBundleCandidates } from '../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../wsl/execution/wsl-guest-launcher-revision'
 import {
-  orcadPosixNodeRuntimeGlobs,
-  orcadPosixStandaloneBinaryGlobs
-} from '../../managed-server/install/orcad-node-runtime-globs'
+  buildPosixGuestRelayExecLines,
+  WSL_GUEST_RUN_SCRIPT_PROBE_NAME
+} from '../../wsl/execution/wsl-guest-runtime-exec'
 
 import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-transport-writer'
 import {
@@ -54,37 +54,15 @@ function guestRelayDirExpr(version: string): string {
   return `$HOME/${WSL_HOOK_RELAY_DIR}/${version}`
 }
 
-/** Probe candidate Node versions: noninteractive sh may miss a newer nvm installation. */
+/** Prefer Orca's own runtime (pinned Node or standalone Bun), falling back to system Node >= 18. */
 export function buildGuestLaunchScript(version: string): string {
   const dir = guestRelayDirExpr(version)
-  // A WSL host distro may have no system node; fall back to orcad's pinned Node or standalone Bun binary.
-  const [orcadRuntime, orcadMachineRuntimes] = orcadPosixNodeRuntimeGlobs()
-  const [standaloneSlots, machineStandaloneSlots] = orcadPosixStandaloneBinaryGlobs()
   return [
     '#!/bin/sh',
     `d="${dir}"`,
     `v="$(cat "$d/${WSL_HOOK_RELAY_VERSION_FILE}" 2>/dev/null || true)"`,
-    `[ -n "$${WSL_HOOK_RELAY_VERSION_ENV}" ] && [ "$v" = "$${WSL_HOOK_RELAY_VERSION_ENV}" ] || exit ${WSL_HOOK_RELAY_STALE_EXIT_CODE}`,
-    'n=""',
-    `for c in "$(command -v node 2>/dev/null || true)" "$HOME/.nvm/versions/node"/*/bin/node /usr/local/bin/node /usr/bin/node "$HOME/.local/bin/node" ${orcadRuntime} ${orcadMachineRuntimes}; do`,
-    '  [ -n "$c" ] && [ -x "$c" ] || continue',
-    `  if "$c" -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
-    '    n="$c"',
-    '    break',
-    '  fi',
-    'done',
-    `if [ -n "$n" ]; then exec "$n" "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"; fi`,
-    'unset BUN_OPTIONS BUN_BE_BUN',
-    `for c in ${standaloneSlots} ${machineStandaloneSlots}; do`,
-    '  [ -n "$c" ] && [ -x "$c" ] || continue',
-    `  if [ -f "$(dirname "$c")/.aot" ] && [ "$(cat "$(dirname "$c")/.aot" 2>/dev/null)" = "1" ] && "$c" --version >/dev/null 2>&1; then`,
-    `    exec "$c" --orca-internal-child run-script "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
-    '  fi',
-    `  if BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
-    `    exec env BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
-    '  fi',
-    'done',
-    `exit ${WSL_HOOK_RELAY_NO_NODE_EXIT_CODE}`,
+    `[ -n "$${WSL_HOOK_RELAY_VERSION_ENV}" ] && [ "$v" = "$${WSL_HOOK_RELAY_VERSION_ENV}" ] && [ -f "$d/${WSL_GUEST_RUN_SCRIPT_PROBE_NAME}" ] || exit ${WSL_HOOK_RELAY_STALE_EXIT_CODE}`,
+    ...buildPosixGuestRelayExecLines(WSL_HOOK_RELAY_BUNDLE_NAME, WSL_HOOK_RELAY_NO_NODE_EXIT_CODE),
     ''
   ].join('\n')
 }
@@ -106,6 +84,8 @@ export function buildGuestInstallScript(bundleJs: Buffer, version: string): stri
     'ORCA_EOF_LAUNCH',
     'mv "$d/launch.$$.tmp" "$d/launch.sh"',
     'chmod 700 "$d/launch.sh"',
+    `printf ';\\n' > "$d/probe.$$.tmp"`,
+    `mv "$d/probe.$$.tmp" "$d/${WSL_GUEST_RUN_SCRIPT_PROBE_NAME}"`,
     // Publish the version marker after the bundle and launcher are ready.
     `printf '%s' '${version}' > "$d/${WSL_HOOK_RELAY_VERSION_FILE}"`,
     ''

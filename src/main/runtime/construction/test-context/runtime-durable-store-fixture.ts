@@ -1,6 +1,3 @@
-import { noteRequestWrite } from '../../../persistence/request-write-scope'
-import type { DurableProfileStateMutation } from '../../../persistence/loading-store/store-runtime-state'
-import { profileStateWriterFailureOutcome } from '../../../persistence/profile-state/writer/profile-state-writer-errors'
 import { resolveHostId } from '../../../persistence/loading-store/workspace-sessions/session-host-partitions'
 import {
   admitPaneToSession,
@@ -12,6 +9,7 @@ import type {
   CommandOf,
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { withInMemorySessions } from './in-memory-session-store-fixture'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   clearReplacedPaneBinding,
@@ -28,62 +26,22 @@ type FakeSessions = {
 }
 
 /** Keep runtime fakes on the same reserved, durable-before-ack contract as Store. */
-export function withDurableRuntimeStore<
-  T extends {
-    flushOrThrow?: () => void
-    flushPendingOrThrowAsync?: (options?: { drainToStableGeneration?: boolean }) => Promise<void>
-  }
->(store: T) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fakes carry only the parts their test reaches.
-  const fake = store as { parts?: Record<string, object | undefined> }
-  let pending = Promise.resolve()
-  const durable = Object.assign(store, {
-    runDurableMutation<Value>(mutate: () => DurableProfileStateMutation<Value>): Promise<Value> {
-      const write = pending.then(async () => {
-        const mutation = mutate()
-        if (mutation.persist === false) {
-          return mutation.value
-        }
-        try {
-          if (store.flushPendingOrThrowAsync) {
-            await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-          } else {
-            store.flushOrThrow?.()
-          }
-        } catch (error) {
-          if (profileStateWriterFailureOutcome(error) !== 'indeterminate') {
-            mutation.rollback?.()
-          }
-          throw error
-        }
-        return mutation.value
-      })
-      pending = write.then(
-        () => {},
-        () => {}
-      )
-      // As the Store's: the request that queued it waits for it.
-      noteRequestWrite(write)
-      return write
-    },
+export function withDurableRuntimeStore<T extends object>(fakeStore: T) {
+  const store = withInMemorySessions(fakeStore)
+  return Object.assign(store, {
     parts: {
-      ...fake.parts,
+      ...store.parts,
       ptyBindings: {
-        ...fake.parts?.ptyBindings,
+        ...store.parts.ptyBindings,
         /** The Store's binding-only retirement, over the fake's own session accessors. */
         retirePtyBinding(
           binding: { worktreeId: string; tabId: string; leafId: string; ptyId: string },
           hostId?: string | null,
           fence?: { incarnationId: string | undefined }
         ): Promise<boolean> {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fakes that reach retirement are Store-shaped sessions; the accessors are optional and checked before use.
-          const sessions = store as FakeSessions
-          return durable.runDurableMutation(() => {
+          return store.runDurableMutation(() => {
             const resolved = resolveHostId(hostId)
-            const session = sessions.getWorkspaceSession?.(resolved)
-            if (!session) {
-              return { value: true, persist: 'if-dirty' }
-            }
+            const session = store.getWorkspaceSession(resolved)
             const state = replacedPaneBindingState(session, binding)
             if (state === 'unbound') {
               return { value: true, persist: 'if-dirty' }
@@ -96,40 +54,16 @@ export function withDurableRuntimeStore<
             ) {
               return { value: false, persist: false }
             }
-            sessions.parts?.sessionSnapshots?.setWorkspaceSession?.(
+            store.parts.sessionSnapshots.setWorkspaceSession(
               clearReplacedPaneBinding(session, { ...binding, parentTabId: binding.tabId }),
               resolved
             )
             return { value: true }
           })
         }
-      },
-      sessionSnapshots: {
-        ...fake.parts?.sessionSnapshots,
-        /** The Store's exit retirement, over the fake's own session accessors. */
-        retireTerminalSurfaceRows(
-          retire: (current: WorkspaceSessionState) => WorkspaceSessionState,
-          _written: unknown,
-          hostId?: string | null
-        ): boolean {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fakes that reach retirement are Store-shaped sessions; the accessors are checked before use.
-          const sessions = store as FakeSessions
-          const resolved = resolveHostId(hostId)
-          const current = sessions.getWorkspaceSession?.(resolved)
-          const next = current && retire(current)
-          if (!current || !next || next === current) {
-            return false
-          }
-          if (!sessions.parts?.sessionSnapshots?.setWorkspaceSession) {
-            throw new Error('runtime test store has no setWorkspaceSession for exit retirement')
-          }
-          sessions.parts.sessionSnapshots.setWorkspaceSession(next, resolved)
-          return true
-        }
       }
     }
   })
-  return durable
 }
 
 /** Gives a runtime fake the Store's pane admission, over the fake's own session accessors. */

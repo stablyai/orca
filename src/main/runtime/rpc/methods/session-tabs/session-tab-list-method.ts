@@ -1,5 +1,5 @@
 import { defineMethod } from '../../core'
-import { SessionTabListRead } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
+import { SessionTabListRead } from '#shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { unreadVerdictClient } from '../../../../bots/team-share/teammate-rules'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { budgetMobileSessionTabsReply } from './session-tabs-mobile-sender-budget'
@@ -10,6 +10,7 @@ export const SESSION_TAB_LIST_METHOD = defineMethod({
   name: 'session.tabs.list',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: SessionTabListRead,
   handler: async (
     params,
