@@ -166,7 +166,7 @@ const itemsList = (props: Partial<ListProps>) =>
     })
   )
 const rowsOf = (name: string): number =>
-  screen.getByRole('list', { name }).querySelectorAll('[data-bot-item-row]').length
+  screen.getByRole('list', { name }).querySelectorAll('[data-bot-item-open]').length
 const press = (name: RegExp | string): void =>
   act(() => screen.getByRole('button', { name }).click())
 
@@ -195,4 +195,62 @@ it('gives another person or filter its own open rows', () => {
   press('Show fewer')
   list.rerender(itemsList({ listKey: botItemsListKey(botA, 'own') }))
   expect(rowsOf('In progress')).toBe(13)
+})
+
+const titled = (name: string, folded = false): void =>
+  void screen.getByRole('button', { name, expanded: !folded })
+
+it('counts the whole group beside its title, open or folded, while paging', () => {
+  render(itemsList({}))
+  titled('In progress 20')
+  titled('Planned 20', true)
+  press('Show 8 more')
+  titled('In progress 20')
+  press('Show 7 more')
+  expect(rowsOf('In progress')).toBe(20)
+  titled('In progress 20')
+  press('In progress 20')
+  titled('In progress 20', true)
+})
+
+it('counts matches while searching, and Closed past what is loaded', () => {
+  const searchMatches = new Map([[items[0]!.uid, { titleRanges: [], numberRanges: [] }]])
+  const matched = groupBotItems(items.slice(0, 1), null, NOW, 'e0')
+  const list = render(itemsList({ searchMatches, groups: matched }))
+  expect(screen.getByRole('heading', { name: 'In progress' }).nextSibling?.textContent).toBe('1')
+
+  const closed = Array.from({ length: 8 }, (_, index) =>
+    makeTestBotItem(index + 1, { status: 'done' })
+  )
+  const loaded = groupBotItems(closed, null, NOW, 'e99')
+  list.rerender(itemsList({ groups: loaded, seenEventId: 'e99', closedTotal: 180 }))
+  press('Closed 180')
+  titled('Closed 180')
+})
+
+it('shows no count for a group whose rows or asks are still being read', () => {
+  const asking = groupBotItems([makeTestBotItem(1, { status: 'needs_you' })], null, NOW, 'e0')
+  const list = render(itemsList({ groups: asking, asksRead: false }))
+  titled('Needs you')
+  list.rerender(itemsList({ groups: asking }))
+  titled('Needs you 1')
+  list.rerender(itemsList({ ready: false }))
+  titled('In progress')
+})
+
+it('keeps Needs you as far open as it was while its asks are still being read', () => {
+  const needing = (count: number) =>
+    groupBotItems(
+      Array.from({ length: count }, (_, index) =>
+        makeTestBotItem(index + 1, { status: 'needs_you' })
+      ),
+      null,
+      NOW,
+      'e0'
+    )
+  const list = render(itemsList({ groups: needing(20) }))
+  press('Show 8 more')
+  list.rerender(itemsList({ groups: needing(3), asksRead: false }))
+  list.rerender(itemsList({ groups: needing(20) }))
+  expect(rowsOf('Needs you')).toBe(13)
 })

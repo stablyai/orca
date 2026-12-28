@@ -388,6 +388,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               groups={merged.list.groups}
               listKey={botItemsListKey(group, shownScope, shownFilter)}
               ready={merged.ready}
+              asksRead={merged.asksRead}
               held={isHeld}
               seenEventId=""
               closedTotal={merged.list.closedTotal}

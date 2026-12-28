@@ -55,8 +55,10 @@ type BotItemsListProps = {
   groups: BotItemGroups
   /** `botItemsListKey`: another list starts its groups over, each as far open as it was left. */
   listKey?: string
-  /** The groups and asks are read, not still loading. */
+  /** The groups are read, not still loading. */
   ready?: boolean
+  /** Orca's asks are read, so Needs you's count is whole. */
+  asksRead?: boolean
   /** The list only stays up while another view loads: its own reads are over. */
   held?: boolean
   /** One bot's seen mark; a group's list reads its members'. */
@@ -230,6 +232,7 @@ function BotItemGroup({
   groups,
   listKey = '',
   ready = true,
+  asksRead = true,
   held = false,
   closedTotal,
   onMoreClosed,
@@ -278,6 +281,7 @@ function BotItemGroup({
   const total = !searching && closed ? Math.max(closedTotal, items.length) : items.length
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const activeAsks = searching ? NO_ASKS : asks
+  const counted = ready && (!needsYou || asksRead)
   const askRows = needsYou ? activeAsks.needs.length + activeAsks.stoppedForSignIn.length : 0
   const paging = useBotItemGroupPaging({
     memoryKey: `${listKey}\n${id}`,
@@ -286,7 +290,7 @@ function BotItemGroup({
     loaded: askRows + items.length,
     total: askRows + total,
     held,
-    settled: ready && !offline && !searching,
+    settled: counted && !offline && !searching,
     onReadMore: closed && !searching && !held ? onMoreClosed : null,
     folded: !savedOpen
   })
@@ -352,21 +356,20 @@ function BotItemGroup({
       <BotPanelSectionHeader
         title={botItemGroupName(id, t)}
         fold={searching ? undefined : { open, onOpenChange: setOpen }}
-        // Open, the rows count themselves; folded or searching, the count shows beside the title.
+        // The whole group's count, open or folded, since Show more says only its next step. Open, the
+        // rows mark what is new themselves.
         summary={
-          searching ? (
-            count
-          ) : open ? null : (
+          counted || searching ? (
             <>
               {count}
-              {fresh.length > 0 ? (
+              {!open && fresh.length > 0 ? (
                 <span className="text-foreground">
                   {' · '}
                   {t('bots.items.group.new', '{{count}} new', { count: fresh.length })}
                 </span>
               ) : null}
             </>
-          )
+          ) : null
         }
         actions={
           onCancelAll && !searching && items.length > 0 ? (
