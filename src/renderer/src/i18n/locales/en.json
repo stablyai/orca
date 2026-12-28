@@ -24330,6 +24330,7 @@
         "unavailableFolderChanged": "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in.",
         "unavailableExpired": "The file snapshot for this message is no longer available.",
         "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
+        "filesKeptAfterRewind": "Some files were kept because Orca couldn't tell whether they were there before this message.",
         "filesPartlyRestored": "Chat was rewound, but the files in {{folder}} may be only partly restored. A backup of your previous files was kept in {{backupDir}}.",
         "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
       },

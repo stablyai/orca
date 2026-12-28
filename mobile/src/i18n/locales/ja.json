@@ -1261,6 +1261,7 @@
       "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
       "checkingSnapshot": "ファイルスナップショットを確認中…",
       "filesRestoreFailedAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルを復元できませんでした。ディスク上のファイル変更は保持されています。",
+      "filesKeptAfterRewind": "このメッセージより前から存在していたかを Orca が判断できなかったため、一部のファイルは残されています。",
       "filesPartlyRestored": "チャットは巻き戻されましたが、{{folder}} のファイルは一部しか復元されていない可能性があります。以前のファイルのバックアップは {{backupDir}} に保持されています。",
       "filesRestorePartialAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルの復元とロールバックが正常に完了しませんでした。以前のファイルのバックアップがディスク上に保持されています。"
     },

@@ -25609,6 +25609,7 @@
         "unavailableFolderChanged": "O Orca não consegue confirmar que esta letra de unidade ainda leva à pasta em que o snapshot foi criado.",
         "unavailableExpired": "O snapshot de arquivos desta mensagem não está mais disponível.",
         "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
+        "filesKeptAfterRewind": "Alguns arquivos foram mantidos porque o Orca não conseguiu determinar se eles já existiam antes desta mensagem.",
         "filesPartlyRestored": "O chat foi revertido, mas os arquivos em {{folder}} podem ter sido restaurados apenas em parte. Uma cópia de backup dos seus arquivos anteriores foi mantida em {{backupDir}}.",
         "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco."
       },
