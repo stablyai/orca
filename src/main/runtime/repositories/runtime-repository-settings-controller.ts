@@ -19,7 +19,7 @@ type RuntimeRepositorySettingsDependencies = {
   getStore: () => RuntimeStore | null
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   /** Removal needs the registered path: a link to it finds nothing. */
-  findRegisteredRepo: (selector: string) => Repo
+  findRegisteredRepo: (selector: RuntimeRepoSelector) => Repo
   forgetTerminalTopology: (repoId: string) => void
   /** Optional so test doubles and older wiring keep removing without it. */
   stopProjectTerminals?: (
@@ -198,14 +198,17 @@ export class RuntimeRepositorySettingsController {
 
   /** `repo.rm` names a selector; this desktop's own removal names the exact host row. */
   async remove(
-    target: string | Repo,
+    target: RuntimeRepoSelector | Repo,
     confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
   ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const repo = typeof target === 'string' ? this.deps.findRegisteredRepo(target) : target
+    const repo =
+      typeof target === 'string' || 'selector' in target
+        ? this.deps.findRegisteredRepo(target)
+        : target
     const assertRemovable = () => {
       if (confirmation && !confirmation.isCurrent()) {
         throw new Error('repo_not_found')

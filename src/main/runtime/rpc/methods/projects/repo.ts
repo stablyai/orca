@@ -204,8 +204,9 @@ export const REPO_METHODS = [
     name: 'repo.rm',
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.removeProject(params.repo)
+    params: RepoWithHost,
+    handler: async (params, { runtime }) =>
+      runtime.removeProject(hostQualifiedRepoSelector(params.repo, params.repoHostId))
   }),
   defineMethod({
     name: 'repo.reorder',

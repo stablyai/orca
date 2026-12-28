@@ -67,6 +67,7 @@ export type RepoRpcResults = {
   /** `unchanged` only answers a call that sent `afterSnapshotId`. */
   'repo.list': RepoListReply | { unchanged: true; snapshotId: string }
   'repo.reorder': { status: 'applied' | 'rejected' }
+  'repo.rm': { removed: true }
   'repo.saveSparsePreset': { preset: SparsePreset }
   'repo.searchRefs': RuntimeRepoSearchRefs
   'repo.setBaseRef': { repo: Repo }
