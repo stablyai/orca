@@ -151,6 +151,10 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       import('../chats/bot-recent-chats').then(({ readBotRecentChats }) =>
         readBotRecentChats(runtime, botId, sessionId, agent)
       ),
+    projectWorktrees: (botId, sessionId, agent, activeWork) =>
+      import('../chats/project-active-worktrees-digest').then(({ readProjectActiveWorktrees }) =>
+        readProjectActiveWorktrees(runtime, botId, sessionId, agent, activeWork)
+      ),
     activeWork: (botId, scope, turn) =>
       import('../work/bot-active-work-read').then(({ readBotActiveWork }) =>
         readBotActiveWork(runtime, botId, scope, turn)

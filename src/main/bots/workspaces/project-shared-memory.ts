@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import {
   capProjectSharedMemoryText,
+  formatProjectBotHandoffBridge,
   formatProjectSharedMemoryBlock,
   PROJECT_SHARED_MEMORY_MAX_BYTES,
   PROJECT_SHARED_MEMORY_MAX_LINES
@@ -102,40 +103,47 @@ export type ProjectSharedMemoryStore = {
     | undefined
 }
 
-/** Reads and formats a local Project Bot's MEMORY.md as read-only shared project memory (never SOUL.md). */
+/** Reads and formats a local Project Bot's MEMORY.md (read-only, never SOUL.md) plus its reverse handoff coordination bridge. */
 export async function readProjectBotSharedMemory(args: {
-  bot: Pick<Bot, 'name' | 'folder' | 'projectId' | 'projectOwned' | 'hostId'>
+  bot: Pick<Bot, 'name' | 'folder' | 'projectId' | 'projectOwned' | 'hostId'> &
+    Partial<Pick<Bot, 'paused'>>
   projectName?: string | null
   botsRoot?: string
   maxLines?: number
   maxBytes?: number
 }): Promise<string | null> {
   const { bot } = args
-  if (!isProjectOwnedBot(bot) || bot.hostId !== LOCAL_EXECUTION_HOST_ID || !bot.folder?.trim()) {
+  if (!isProjectOwnedBot(bot) || bot.hostId !== LOCAL_EXECUTION_HOST_ID || !bot.name.trim()) {
     return null
   }
-  const maxBytes = args.maxBytes ?? PROJECT_SHARED_MEMORY_MAX_BYTES
-  const maxLines = args.maxLines ?? PROJECT_SHARED_MEMORY_MAX_LINES
-  const memoryPath = join(botHomeFolder(bot, args.botsRoot), 'MEMORY.md')
-  const read = await readBoundedUtf8File(memoryPath, maxBytes)
-  if (!read) {
-    return null
+  const bridge = bot.paused ? null : formatProjectBotHandoffBridge({ botName: bot.name })
+  let memoryBlock: string | null = null
+  if (bot.folder?.trim()) {
+    const maxBytes = args.maxBytes ?? PROJECT_SHARED_MEMORY_MAX_BYTES
+    const maxLines = args.maxLines ?? PROJECT_SHARED_MEMORY_MAX_LINES
+    const memoryPath = join(botHomeFolder(bot, args.botsRoot), 'MEMORY.md')
+    const read = await readBoundedUtf8File(memoryPath, maxBytes)
+    const capped = read
+      ? capProjectSharedMemoryText(read.text, {
+          maxLines,
+          maxBytes,
+          sourceTruncated: read.sourceTruncated
+        })
+      : null
+    if (capped) {
+      memoryBlock = formatProjectSharedMemoryBlock({
+        projectName: args.projectName,
+        botName: bot.name,
+        content: capped.text,
+        truncated: capped.truncated,
+        omittedLines: capped.omittedLines
+      })
+    }
   }
-  const capped = capProjectSharedMemoryText(read.text, {
-    maxLines,
-    maxBytes,
-    sourceTruncated: read.sourceTruncated
-  })
-  if (!capped) {
-    return null
+  if (memoryBlock && bridge) {
+    return `${memoryBlock}\n\n${bridge}`
   }
-  return formatProjectSharedMemoryBlock({
-    projectName: args.projectName,
-    botName: bot.name,
-    content: capped.text,
-    truncated: capped.truncated,
-    omittedLines: capped.omittedLines
-  })
+  return memoryBlock ?? bridge
 }
 
 /** Resolves read-only shared project MEMORY.md for a local Git worktree or non-bot folder workspace; null elsewhere. */

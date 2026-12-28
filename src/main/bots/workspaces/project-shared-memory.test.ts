@@ -102,7 +102,7 @@ describe('Project Bot decoupled home vs CWD & shared project MEMORY.md', () => {
           : undefined
     }
 
-    // Git worktree belonging to Project receives read-only MEMORY.md and never SOUL.md.
+    // Git worktree belonging to Project receives read-only MEMORY.md + 3-line handoff bridge, never SOUL.md.
     const wtMemory = await resolveWorkspaceProjectSharedMemory({
       workspaceId: `repo-sdk::${join(root, 'wt-feature')}`,
       executionHostId: 'local',
@@ -113,9 +113,14 @@ describe('Project Bot decoupled home vs CWD & shared project MEMORY.md', () => {
     expect(wtMemory).toContain('Shared Project Memory (Read-Only)')
     expect(wtMemory).toContain('Build command is `pnpm build:sdk`')
     expect(wtMemory).toContain('Do NOT edit or write directly to MEMORY.md')
+    expect(wtMemory).toContain('## Project Bot Coordination')
+    expect(wtMemory).toContain('You belong to Project Bot sdk-manager Bot.')
+    expect(wtMemory).toContain(
+      "orca orchestration send --to \"bot:sdk-manager Bot\" --type handoff --subject '<title>' --body '...'"
+    )
     expect(wtMemory).not.toContain('SECRET COORDINATOR SOUL RULE')
 
-    // Non-bot folder workspace bound to Project also receives read-only MEMORY.md.
+    // Non-bot folder workspace bound to Project also receives read-only MEMORY.md + handoff bridge.
     const folderMemory = await resolveWorkspaceProjectSharedMemory({
       workspaceId: folderWorkspaceKey('fw-task'),
       executionHostId: 'local',
@@ -123,6 +128,7 @@ describe('Project Bot decoupled home vs CWD & shared project MEMORY.md', () => {
       botsRoot
     })
     expect(folderMemory).toContain('Build command is `pnpm build:sdk`')
+    expect(folderMemory).toContain('## Project Bot Coordination')
 
     // Bot's own home folder does not double-inject read-only shared memory.
     expect(
@@ -165,23 +171,60 @@ describe('Project Bot decoupled home vs CWD & shared project MEMORY.md', () => {
     expect(cappedDisk).toContain('truncated to 200 lines / 25 KB')
     expect(cappedDisk).not.toContain('\uFFFD')
 
-    // Seed-only or missing MEMORY.md returns null cleanly.
+    // Seed-only or missing MEMORY.md omits shared memory block but still emits the 3-line handoff bridge.
     await writeFile(join(homeDir, 'MEMORY.md'), BOT_MEMORY_SEED)
-    expect(
-      await resolveWorkspaceProjectSharedMemory({
-        workspaceId: `repo-sdk::${join(root, 'wt-feature')}`,
-        executionHostId: 'local',
-        store,
-        botsRoot
-      })
-    ).toBeNull()
+    const seedOnly = await resolveWorkspaceProjectSharedMemory({
+      workspaceId: `repo-sdk::${join(root, 'wt-feature')}`,
+      executionHostId: 'local',
+      store,
+      botsRoot
+    })
+    expect(seedOnly).not.toBeNull()
+    expect(seedOnly).not.toContain('Shared Project Memory (Read-Only)')
+    expect(seedOnly).toContain('## Project Bot Coordination')
+    expect(seedOnly).toContain('You belong to Project Bot sdk-manager Bot.')
+    expect(seedOnly).toContain(
+      "orca orchestration send --to \"bot:sdk-manager Bot\" --type handoff --subject '<title>' --body '...'"
+    )
 
     await rm(join(homeDir, 'MEMORY.md'))
+    const missingMemory = await resolveWorkspaceProjectSharedMemory({
+      workspaceId: `repo-sdk::${join(root, 'wt-feature')}`,
+      executionHostId: 'local',
+      store,
+      botsRoot
+    })
+    expect(missingMemory).not.toBeNull()
+    expect(missingMemory).not.toContain('Shared Project Memory (Read-Only)')
+    expect(missingMemory).toContain('## Project Bot Coordination')
+
+    // Plain bot name renders unquoted `bot:<name>` address; paused Project Bot omits active handoff bridge.
+    const plainNameBot = makeTestBot({
+      id: 'bot-orion',
+      name: 'Orion',
+      folder: 'orion',
+      projectId: 'proj-sdk',
+      projectOwned: true
+    })
+    const plainBridge = await resolveWorkspaceProjectSharedMemory({
+      workspaceId: `repo-sdk::${join(root, 'wt-feature')}`,
+      executionHostId: 'local',
+      store: { ...store, getBots: () => [plainNameBot] },
+      botsRoot
+    })
+    expect(plainBridge).toContain(
+      "orca orchestration send --to bot:Orion --type handoff --subject '<title>' --body '...'"
+    )
+
+    const pausedBot = makeTestBot({
+      ...plainNameBot,
+      paused: true
+    })
     expect(
       await resolveWorkspaceProjectSharedMemory({
         workspaceId: `repo-sdk::${join(root, 'wt-feature')}`,
         executionHostId: 'local',
-        store,
+        store: { ...store, getBots: () => [pausedBot] },
         botsRoot
       })
     ).toBeNull()
