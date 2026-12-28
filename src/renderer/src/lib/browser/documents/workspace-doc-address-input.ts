@@ -86,6 +86,15 @@ function planToTarget(
   return { status: 'not-a-workspace-doc' }
 }
 
+/** For an address the user typed; a path that names a real file goes to resolveWorkspaceDocAddressTarget as is. */
+export function resolveTypedWorkspaceDocAddress(
+  state: AppState,
+  currentWorktreeId: string,
+  typed: string
+): WorkspaceDocAddressTarget {
+  return resolveWorkspaceDocAddressTarget(state, currentWorktreeId, stripDocFragment(typed.trim()))
+}
+
 /** Resolve previewable documents before URL handling turns paths into local file:// that client guests refuse or remote hosts misresolve. Absolute paths try current then known roots; ./ paths use current only. Bare relative text is hostname-ambiguous and stays a URL. */
 export function resolveWorkspaceDocAddressTarget(
   state: AppState,
@@ -93,7 +102,7 @@ export function resolveWorkspaceDocAddressTarget(
   rawInput: string
 ): WorkspaceDocAddressTarget {
   const raw = rawInput.trim()
-  const input = parseLocalFileUrl(raw)?.filePath ?? stripDocFragment(raw)
+  const input = parseLocalFileUrl(raw)?.filePath ?? raw
   if (!PREVIEWABLE_PATH_PATTERN.test(input)) {
     return { status: 'not-a-workspace-doc' }
   }
