@@ -128,6 +128,10 @@ export async function postTelegramPrompt(
   }
 }
 
+/** The choice and where it was made, apart as on a Lark card, so neither reads as part of the other. */
+const answerLine = (where: string, label?: string): string =>
+  label ? `✓ ${label} · ${where}` : `✓ ${where}`
+
 /** Posts an item's question card, or rewrites the one at `ref`; its message id. */
 export async function putTelegramItemCard(
   client: TelegramBotApiClient,
@@ -138,14 +142,15 @@ export async function putTelegramItemCard(
   ref?: string
 ): Promise<string> {
   const asked = `${title}\n\n${body}`
-  const chosen = closed?.label ? `✓ Selected: ${closed.label}` : '✓ Answered'
   const status = {
-    answeredHere: chosen,
-    answeredInOrca: closed?.label ? `${chosen} (answered in Orca)` : '✓ Answered in Orca',
+    answeredHere: answerLine('Answered here', closed?.label),
+    answeredInOrca: answerLine('Answered in Orca', closed?.label),
+    answered: answerLine('Answered'),
     noLongerWaiting: 'No longer waiting for an answer.',
     answerInOrca: 'Answer in Orca to continue.',
+    answerHereOrInOrca: 'Answer here or in Orca.',
     open: null
-  }[closed?.how ?? (options.length > 0 ? 'open' : 'answerInOrca')]
+  }[closed?.how ?? (options.length > 0 ? 'open' : 'answerHereOrInOrca')]
   const message = {
     chatId: target.chatId,
     text: status ? promptWithStatus(asked, status) : escapeTelegramHtml(cutTelegramPrompt(asked)),
@@ -199,12 +204,8 @@ export async function retireTelegramPrompts(
       why.kind === 'closed'
         ? 'This prompt is no longer pending.'
         : why.kind === 'answered_here'
-          ? '✓ Answered here'
-          : `✓ ${
-              why.answeredWith
-                ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in Orca`
-                : 'Answered in Orca'
-            }`
+          ? answerLine('Answered here')
+          : answerLine('Answered in Orca', why.answeredWith)
     await client
       .editMessageText({
         chatId: entry.chatId,

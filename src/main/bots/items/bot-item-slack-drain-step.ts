@@ -74,7 +74,7 @@ async function sendAndSettle(
         i,
         num,
         perm
-          ? (res.error ?? `${rt.deps.local?.name ?? 'Slack'} refused it`)
+          ? (res.error ?? 'Slack refused it')
           : `${rt.deps.local?.name ?? 'Orca Cloud'} couldn't post it`
       )
     }

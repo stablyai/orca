@@ -1,6 +1,6 @@
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 // Bridges TelegramRouter events to ExternalConversationSeam, live status, inline buttons & outbox.
-import { ItemCardRefusal, type BotItemChatCard } from '../bots/items/bot-item-local-cards'
+import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
@@ -16,7 +16,6 @@ import {
   type TelegramRoutedCallback,
   type TelegramRoutedMessage
 } from './telegram-addressing'
-import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   handleTelegramPromptSeamEvent,
@@ -222,13 +221,7 @@ export class TelegramBridge {
     const target = parseTelegramConversationExternalId(externalId)
     const client = target && this.deps.getClient(target.telegramBotId)
     return client
-      ? putTelegramItemCard(client, this.deps.stateStore, target, externalId, card, ref).catch(
-          (error: unknown) => {
-            throw error instanceof TelegramApiError
-              ? new ItemCardRefusal(error, [400, 401, 403, 404].includes(error.httpStatus))
-              : error
-          }
-        )
+      ? putTelegramItemCard(client, this.deps.stateStore, target, externalId, card, ref)
       : null
   }
 

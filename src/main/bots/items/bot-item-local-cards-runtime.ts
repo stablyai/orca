@@ -2,12 +2,13 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { runtimeBotItemAnswerDeps } from './bot-item-answer-admission'
 import { installLocalItemCards, LocalItemCards } from './bot-item-local-cards'
-import { drainDeps } from './bot-item-question-origin-runtime'
+import { runtimeBotItemSlackDrain } from './bot-item-question-origin-runtime'
 import { botWantsNoCards } from './bot-item-slack-drain-confirm'
 
 const runtimeLocalItemCards = (runtime: OrcaRuntimeService): LocalItemCards =>
   new LocalItemCards({
-    ...drainDeps(runtime),
+    queue: (local) => runtimeBotItemSlackDrain(runtime, local),
+    existingStore: () => runtime.botItems.existingStore(false),
     put: async ({ source, externalId }, card, ref) => {
       const host = source === 'lark' ? runtime.larkHost : runtime.telegramHost
       return (await host?.bridge.putItemCard(externalId, card, ref)) ?? null

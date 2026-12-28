@@ -13,12 +13,12 @@ import { buildPromptKeyboard, putTelegramItemCard } from '../../telegram/telegra
 import type { TelegramStateStore } from '../../telegram/telegram-state-store'
 import type { BotItemAnswerDeps } from './bot-item-answer-admission'
 import {
-  ItemCardRefusal,
   LocalItemCards,
   parseBotItemCardKey,
   type BotItemCardTap,
   type BotItemChatCard
 } from './bot-item-local-cards'
+import { BotItemSlackDrain } from './bot-item-slack-drain'
 import { verifyDirectSlackOrigin, type BotItemSlackOrigin } from './bot-item-slack-origin'
 import { callBotItemsOp, isBotItemsOp, type BotItemsRemote } from './bot-items-ops'
 import { BotItemsStore } from './bot-items-store'
@@ -89,11 +89,21 @@ function setUp() {
     const linkOfChat = async () => state.link
     const cards: LocalItemCards = new LocalItemCards({
       existingStore: async () => remote,
-      hostId: () => 'host-1',
-      bot,
-      linkOfChat,
-      replyPending: () => state.pending,
-      note: async (_bot, _chat, _id, text) => state.notes.push(text),
+      queue: (local) =>
+        new BotItemSlackDrain({
+          existingStore: async () => remote,
+          hostId: () => 'host-1',
+          bot,
+          linkOfChat,
+          replyPending: () => state.pending,
+          note: async (_bot, _chat, _id, text) => state.notes.push(text),
+          accountId: () => null,
+          knownAccountId: () => null,
+          cloudFeatures: () => null,
+          sync: () => Promise.reject(new Error('not the cloud')),
+          retryDelaysMs: [],
+          ...local
+        }),
       put: async (intent, card, ref) => {
         state.puts += 1
         if (state.fails) {
@@ -384,19 +394,34 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     cards.connected(ACCOUNT)
     await vi.waitFor(() => expect(state.puts).toBeGreaterThan(waited))
     await settle()
-    expect([chat, state.notes]).toEqual([[], []])
+    expect(chat).toEqual([])
     state.fails = null
     cards.connected(ACCOUNT)
     await vi.waitFor(() => expect(chat).toHaveLength(1))
   })
 
-  it('tells the owner in Orca when the app refuses the card', async () => {
+  it('tells the owner in Orca when a card could not be posted', async () => {
     const { state, start, add, ask } = setUp()
     ask(add('Release notes', CHAT), 'Which day?', 'Tuesday', 'Thursday')
-    state.fails = new ItemCardRefusal(new Error('blocked by the user'), true)
+    state.fails = new Error('blocked by the user')
     start()
     await vi.waitFor(() => expect(state.notes).toHaveLength(1))
-    expect(state.notes[0]).toContain("wasn't posted in the Telegram chat: Telegram refused it")
+    expect(state.notes[0]).toContain("in the Telegram chat: Telegram couldn't post it")
+  })
+
+  it('shows an answer typed in the chat as answered, and a dropped question as not', async () => {
+    const { store, chat, add, ask, asked } = setUp()
+    const { uid, drain } = await asked()
+    const dropped = add('Book a room', CHAT)
+    ask(dropped, 'Which room?', 'Garden', 'Roof')
+    drain.nudge()
+    await vi.waitFor(() => expect(chat).toHaveLength(2))
+    store.set(uid, { status: 'working' }, ASSISTANT)
+    store.set(dropped, { status: 'canceled', reason: 'Not needed' }, ASSISTANT)
+    drain.nudge()
+    await vi.waitFor(() =>
+      expect(chat.map(({ closed }) => closed?.how)).toEqual(['answered', 'noLongerWaiting'])
+    )
   })
 
   it('posts an open card anew only when the app refuses the edit for good', async () => {

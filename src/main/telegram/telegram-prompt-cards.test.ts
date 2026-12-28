@@ -322,7 +322,7 @@ it('never rewrites a settled Telegram card on double tap, two people, or after O
   })
   await vi.waitFor(() => expect(h.edits('Edit summary')).toHaveLength(1))
   await h.tap('Edit summary')
-  expect(h.edits('Edit summary')).toEqual(['Edit\n\nEdit summary\n\n✓ Allow in Orca'])
+  expect(h.edits('Edit summary')).toEqual(['Edit\n\nEdit summary\n\n✓ Allow · Answered in Orca'])
 })
 
 it('takes a typed answer only from someone who may answer the question the chat shows', async () => {

@@ -162,7 +162,7 @@ export async function putLarkItemCard(
           const line = words[closed.how]
           return closed.label
             ? larkAnswerLine(closed.label, line)
-            : closed.how === 'answeredInOrca'
+            : closed.how.startsWith('answered')
               ? larkAnswerLine(line)
               : line
         })
@@ -173,7 +173,9 @@ export async function putLarkItemCard(
         kind: 'question',
         title,
         body,
-        ...(options.length === 0 ? { note: larkCardText((words) => words.answerInOrca) } : {}),
+        ...(options.length === 0
+          ? { note: larkCardText((words) => words.answerHereOrInOrca) }
+          : {}),
         options: options.map(({ label, recommended }, index) => ({
           id: String(index),
           label,

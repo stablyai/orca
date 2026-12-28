@@ -13,7 +13,7 @@ import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   SIGNED_OUT,
-  type ConnectorFailure,
+  UNREADABLE_ANSWER,
   type ConnectorResult
 } from '../../connector-cloud/connector-cloud-request'
 import {
@@ -21,11 +21,12 @@ import {
   optionMeanings
 } from '../../external-conversations/external-conversation-option-meanings'
 import { recordBotItemCardAnswer, type BotItemAnswerDeps } from './bot-item-answer-admission'
-import { BotItemSlackDrain, type BotItemSlackDrainDeps } from './bot-item-slack-drain'
+import type { BotItemSlackDrain, BotItemSlackDrainDeps } from './bot-item-slack-drain'
 import type { BotItemCardSource, BotItemSlackIntentRecord } from './bot-item-slack-origin'
 
 // Longer labels can be cut on a phone's button, so the card also lists them.
 const BUTTON_CLIP_CHARS = 30
+const GOES_ON = new Set<unknown>(['working', 'waiting', 'done'])
 const CARDS = new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE])
 
 const ShownSchema = lazyZodSchema(() =>
@@ -45,7 +46,7 @@ export type BotItemChatCard = z.infer<typeof ShownSchema> & {
   /** Names the item and its question in a button, within Telegram's 64 bytes. */
   key: string
   closed?: {
-    how: 'answeredHere' | 'answeredInOrca' | 'answerInOrca' | 'noLongerWaiting'
+    how: 'answeredHere' | 'answeredInOrca' | 'answered' | 'answerInOrca' | 'noLongerWaiting'
     label?: string
   }
 }
@@ -62,10 +63,10 @@ export type BotItemCardTap = {
   role: 'owner' | 'member'
 }
 
-export type LocalItemCardsDeps = Pick<
-  BotItemSlackDrainDeps,
-  'existingStore' | 'hostId' | 'bot' | 'linkOfChat' | 'replyPending' | 'note'
-> & {
+export type LocalItemCardsDeps = {
+  /** Slack's queue, sending to a local app instead. */
+  queue: (local: Partial<BotItemSlackDrainDeps>) => BotItemSlackDrain
+  existingStore: BotItemSlackDrainDeps['existingStore']
   /** Posts the card, or edits the message `ref`; its message. Null while the app is not connected. */
   put: (
     intent: BotItemSlackIntentRecord,
@@ -122,37 +123,16 @@ function wordsOf(title: string, content: ConnectorItemAskContent): z.infer<typeo
 
 function closedCard(
   { options, tapped }: Saved,
-  { reason, answer }: Extract<ConnectorItemAskSyncRequest, { state: 'terminal' }>
+  { reason, answer }: Extract<ConnectorItemAskSyncRequest, { state: 'terminal' }>,
+  wentOn: boolean
 ): NonNullable<BotItemChatCard['closed']> {
   if (reason !== 'answered') {
-    return { how: reason === 'continue_in_orca' ? 'answerInOrca' : 'noLongerWaiting' }
+    const open = reason === 'continue_in_orca' ? 'answerInOrca' : 'noLongerWaiting'
+    return { how: wentOn ? 'answered' : open }
   }
   const [picks] = answer?.picks.length === 1 ? answer.picks : []
   const label = picks?.length === 1 ? options[picks[0]!]?.label : undefined
   return { how: tapped ? 'answeredHere' : 'answeredInOrca', ...(label ? { label } : {}) }
-}
-
-/** An app's refusal of a card. `lasting`: sending it again won't help. */
-export class ItemCardRefusal extends Error {
-  constructor(
-    cause: Error & { retryAfterSec?: number | null },
-    readonly lasting: boolean
-  ) {
-    super(cause.message, { cause })
-    this.retryAfterMs = (cause.retryAfterSec ?? 0) * 1000 || null
-  }
-  readonly retryAfterMs: number | null
-}
-
-function sendFailure(cause: unknown): ConnectorFailure {
-  console.warn('[bots] item card not sent', cause)
-  const refusal = cause instanceof ItemCardRefusal ? cause : null
-  return {
-    ok: false,
-    status: refusal?.lasting ? 400 : null,
-    error: null,
-    retryAfterMs: refusal?.retryAfterMs ?? null
-  }
 }
 
 export class LocalItemCards {
@@ -165,12 +145,15 @@ export class LocalItemCards {
     let drain = this.drains.get(account)
     if (!drain) {
       const source: BotItemCardSource = account.startsWith('lark:') ? 'lark' : 'telegram'
-      drain = new BotItemSlackDrain({
-        ...this.deps,
+      drain = this.deps.queue({
         accountId: () => account,
         knownAccountId: () => account,
         cloudFeatures: () => CARDS,
-        sync: (request, _signal, intent) => this.show(request, intent).catch(sendFailure),
+        sync: (request, _signal, intent) =>
+          this.show(request, intent).catch((error: unknown) => {
+            console.warn('[bots] item card not sent', error)
+            return UNREADABLE_ANSWER
+          }),
         local: { source, name: CONNECTOR_SOURCE_NAMES[source], mask: redactPostStrings }
       })
       this.drains.set(account, drain)
@@ -197,7 +180,13 @@ export class LocalItemCards {
     const saved = savedCard(intent)
     if (request.state === 'terminal') {
       if (saved) {
-        const card = { ...saved, key: '', options: [], closed: closedCard(saved, request) }
+        const [last] =
+          (await (await this.deps.existingStore())?.events(itemUid, intent.desiredEvent - 1, 1)) ??
+          []
+        // Typed in the chat, an answer shows only by the assistant going back to work.
+        const wentOn =
+          last?.kind === 'status' && last.actor.kind === 'bot' && GOES_ON.has(last.data.to)
+        const card = { ...saved, key: '', options: [], closed: closedCard(saved, request, wentOn) }
         if ((await this.deps.put(intent, card, saved.ref)) === null) {
           return SIGNED_OUT
         }
@@ -219,14 +208,17 @@ export class LocalItemCards {
    *  open question's. */
   async answer(tap: BotItemCardTap): Promise<boolean> {
     const target = parseBotItemCardKey(tap.key)
-    const [store, hostId] = await Promise.all([this.deps.existingStore(), this.deps.hostId()])
-    const open =
-      target && (await store?.slackIntentsForItem(target.uid))?.find((i) => i.state === 'open')
+    const store = target && (await this.deps.existingStore())
+    const open = (await store?.slackIntentsForItem(target!.uid))?.find((i) => i.state === 'open')
     const saved = open ? savedCard(open) : null
-    if (!store || !hostId || !open || !saved || this.deps.bot(tap.botId)?.paused !== false) {
+    if (!store || !open || !saved) {
       return false
     }
+    const deps = this.deps.answerDeps()
+    const hostId = await deps.hostId()
     if (
+      !hostId ||
+      deps.bot(tap.botId)?.paused !== false ||
       open.desiredEvent !== target?.ask ||
       open.accountId !== tap.account ||
       open.botId !== tap.botId ||
@@ -239,7 +231,7 @@ export class LocalItemCards {
       accountId: `${open.source}:${tap.userId}`,
       name: tap.name?.trim() || 'Teammate'
     }
-    const result = await recordBotItemCardAnswer(this.deps.answerDeps(), {
+    const result = await recordBotItemCardAnswer(deps, {
       ...open,
       hostId,
       askEventId: open.desiredEvent,
