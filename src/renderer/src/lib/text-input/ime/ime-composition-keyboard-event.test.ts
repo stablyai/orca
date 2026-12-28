@@ -32,7 +32,6 @@ function keyDownEvent(overrides: {
   repeat?: boolean
   isComposing?: boolean
   timeStamp?: number
-  preventDefault?: () => void
 }) {
   const isComposing = overrides.isComposing ?? false
   const keyCode = overrides.keyCode ?? (isComposing ? 229 : 13)
@@ -46,7 +45,6 @@ function keyDownEvent(overrides: {
     shiftKey: overrides.shiftKey ?? false,
     repeat: overrides.repeat ?? false,
     timeStamp: overrides.timeStamp ?? 1000,
-    preventDefault: overrides.preventDefault,
     nativeEvent: { isComposing, keyCode }
   }
 }
@@ -64,7 +62,7 @@ describe('createImeEnterGestureOwnership', () => {
     const ime = createImeEnterGestureOwnership()
 
     target.addEventListener('keydown', (event) => {
-      if (ime.ownsKeyDown({ ...event, nativeEvent: event })) {
+      if (ime.ownsKeyDown(event)) {
         return
       }
       replayed.push({
@@ -97,7 +95,7 @@ describe('createImeEnterGestureOwnership', () => {
     ])
   })
 
-  it('replays Ctrl+Enter (including Process/229) on non-macOS and ignores Ctrl+Enter on macOS', async () => {
+  it('replays Ctrl+Enter (explicit Enter/NumpadEnter Process/229) on non-macOS and ignores Ctrl+Enter on macOS or unknown Process codes', async () => {
     const target = makeTarget()
     const replayed: { ctrlKey: boolean; metaKey: boolean }[] = []
     target.addEventListener('keydown', (event) => {
@@ -112,6 +110,14 @@ describe('createImeEnterGestureOwnership', () => {
 
     setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
     const winIme = createImeEnterGestureOwnership()
+    winIme.setComposing(true)
+    expect(
+      winIme.ownsKeyDown(
+        keyDownEvent({ key: 'Process', code: 'Unidentified', ctrlKey: true, isComposing: true })
+      )
+    ).toBe(true)
+    expect(winIme.onCompositionEnd({ data: '한', target, timeStamp: 1001 })).toBeUndefined()
+
     winIme.setComposing(true)
     expect(
       winIme.ownsKeyDown(
@@ -142,14 +148,14 @@ describe('createImeEnterGestureOwnership', () => {
     }
   })
 
-  it('absorbs an immediate OS redispatch without blocking a later Cmd+Enter, and cancels stale chords', async () => {
+  it('absorbs an immediate OS redispatch without blocking a later Cmd+Enter, and cancels on blur or another key', async () => {
     setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')
     const target = makeTarget()
     const replayed: string[] = []
     const ime = createImeEnterGestureOwnership()
 
     target.addEventListener('keydown', (event) => {
-      if (!ime.ownsKeyDown({ ...event, nativeEvent: event })) {
+      if (!ime.ownsKeyDown(event)) {
         replayed.push(event.key)
       }
     })
@@ -160,34 +166,33 @@ describe('createImeEnterGestureOwnership', () => {
     await flushMicrotasks()
     expect(replayed).toEqual(['Enter'])
 
-    let prevented = false
-    expect(
-      ime.ownsKeyDown(
-        keyDownEvent({
-          metaKey: true,
-          isComposing: false,
-          timeStamp: 502,
-          preventDefault: () => {
-            prevented = true
-          }
-        })
-      )
-    ).toBe(true)
-    expect(prevented).toBe(true)
+    const redispatch = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      code: 'Enter',
+      metaKey: true,
+      cancelable: true
+    })
+    Object.defineProperty(redispatch, 'timeStamp', { value: 502 })
+    target.dispatchEvent(redispatch)
+    expect(redispatch.defaultPrevented).toBe(true)
+    expect(replayed).toEqual(['Enter'])
 
-    // A genuinely new Cmd+Enter later still passes through.
     expect(
       ime.ownsKeyDown(keyDownEvent({ metaKey: true, isComposing: false, timeStamp: 650 }))
     ).toBe(false)
 
-    // Typing another key or blurring before compositionend cancels the pending chord.
+    // Typing another key before compositionend cancels the pending chord.
     ime.setComposing(true)
     ime.ownsKeyDown(keyDownEvent({ metaKey: true, isComposing: true, timeStamp: 700 }))
     ime.ownsKeyDown(keyDownEvent({ key: 'Backspace', code: 'Backspace', timeStamp: 705 }))
     expect(ime.onCompositionEnd({ data: '화', target, timeStamp: 710 })).toBeUndefined()
 
+    // Resetting (blur) before the microtask runs cancels a scheduled replay.
     ime.setComposing(true)
-    ime.ownsKeyDown(keyDownEvent({ metaKey: true, isComposing: true, timeStamp: 800 }))
-    expect(ime.onCompositionEnd({ data: '화', target, timeStamp: 1200 })).toBeUndefined()
+    ime.ownsKeyDown(keyDownEvent({ metaKey: true, isComposing: true, timeStamp: 750 }))
+    ime.onCompositionEnd({ data: '화', target, timeStamp: 751 })?.()
+    ime.reset()
+    await flushMicrotasks()
+    expect(replayed).toEqual(['Enter'])
   })
 })

@@ -317,9 +317,8 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
                     event.currentTarget.dataset.imeComposing = 'true'
                   }}
                   onCompositionEnd={(event) => {
-                    const replayChord = commentIme.onCompositionEnd(event)
+                    commentIme.setComposing(false)
                     delete event.currentTarget.dataset.imeComposing
-                    replayChord?.()
                   }}
                   onBlur={(event) => {
                     commentIme.reset()

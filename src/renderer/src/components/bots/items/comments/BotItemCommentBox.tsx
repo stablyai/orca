@@ -337,13 +337,13 @@ function BotItemCommentField({
   const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
     const replayChord = ime.onCompositionEnd(event)
     if (input.current) {
-      if (replayChord) {
-        flushSync(() => events.onImeSettled(input.current!))
-      } else {
-        events.onImeSettled(input.current)
-      }
+      events.onImeSettled(input.current)
     }
-    replayChord?.()
+    replayChord?.(() => {
+      if (input.current) {
+        flushSync(() => events.onImeSettled(input.current!))
+      }
+    })
   })
   const editorBlur = useLatestHandler(() => {
     const composing = ime.isComposing()

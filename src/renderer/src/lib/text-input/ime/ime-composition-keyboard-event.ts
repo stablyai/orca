@@ -59,8 +59,11 @@ const CHORD_COMMIT_WINDOW_MS = 100
 const REDISPATCH_ABSORB_WINDOW_MS = 32
 const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
 
-function isEnterKey(event: Pick<ImeEnterGestureEvent, 'key' | 'code'>): boolean {
-  return event.key === 'Enter' || (event.key === 'Process' && isEnterOrUnknownCode(event.code))
+function isExplicitEnterKey(event: Pick<ImeEnterGestureEvent, 'key' | 'code'>): boolean {
+  return (
+    event.key === 'Enter' ||
+    (event.key === 'Process' && (event.code === 'Enter' || event.code === 'NumpadEnter'))
+  )
 }
 
 function sameChordModifiers(
@@ -83,7 +86,9 @@ function withinWindow(later: number, earlier: number, limitMs: number): boolean 
 export type ImeEnterGestureOwnership = {
   isComposing: () => boolean
   ownsKeyDown: (event: ImeEnterGestureEvent) => boolean
-  onCompositionEnd: (event: ImeCompositionEndEvent) => (() => void) | undefined
+  onCompositionEnd: (
+    event: ImeCompositionEndEvent
+  ) => ((beforeReplay?: () => void) => void) | undefined
   reset: () => void
   setComposing: (active: boolean) => void
 }
@@ -110,13 +115,14 @@ export function createImeEnterGestureOwnership(): ImeEnterGestureOwnership {
       if (dispatching) {
         return false
       }
-      const enter = isEnterKey(event)
+      const enter =
+        event.key === 'Enter' || (event.key === 'Process' && isEnterOrUnknownCode(event.code))
       const now = event.timeStamp ?? 0
       if (handledChord) {
         const chord = handledChord
         handledChord = null
         if (
-          enter &&
+          isExplicitEnterKey(event) &&
           !isImeOwnedKeyboardEvent(event) &&
           !composing &&
           sameChordModifiers(event, chord) &&
@@ -130,7 +136,7 @@ export function createImeEnterGestureOwnership(): ImeEnterGestureOwnership {
       if (enter && imeOwned) {
         const mod = isMacPlatform() ? Boolean(event.metaKey) : Boolean(event.ctrlKey)
         pendingChord =
-          mod && !event.repeat
+          mod && !event.repeat && isExplicitEnterKey(event)
             ? {
                 altKey: Boolean(event.altKey),
                 ctrlKey: Boolean(event.ctrlKey),
@@ -147,7 +153,9 @@ export function createImeEnterGestureOwnership(): ImeEnterGestureOwnership {
       }
       return false
     },
-    onCompositionEnd: (event: ImeCompositionEndEvent): (() => void) | undefined => {
+    onCompositionEnd: (
+      event: ImeCompositionEndEvent
+    ): ((beforeReplay?: () => void) => void) | undefined => {
       composing = false
       const chord = pendingChord
       pendingChord = null
@@ -171,11 +179,12 @@ export function createImeEnterGestureOwnership(): ImeEnterGestureOwnership {
       }
       handledChord = { ...chord, timeStamp: now }
       const replayGeneration = generation
-      return () => {
+      return (beforeReplay?: () => void) => {
         queueMicrotask(() => {
           if (replayGeneration !== generation || !target.isConnected) {
             return
           }
+          beforeReplay?.()
           dispatching = true
           try {
             target.dispatchEvent(

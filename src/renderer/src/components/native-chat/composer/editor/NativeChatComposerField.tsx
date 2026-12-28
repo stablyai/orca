@@ -241,15 +241,15 @@ export function NativeChatComposerField({
   const editorCompositionEnd = useLatestHandler((event: React.CompositionEvent<HTMLDivElement>) => {
     const compositionWasActive = imeEnterGesture.isComposing()
     const replayChord = imeEnterGesture.onCompositionEnd(event)
-    if (textareaRef.current) {
-      if (replayChord) {
-        flushSync(() => settleImeValue(textareaRef.current!))
-      } else if (compositionWasActive) {
-        settleImeValue(textareaRef.current)
-      }
+    if (compositionWasActive && textareaRef.current) {
+      settleImeValue(textareaRef.current)
     }
     notifyNativeChatComposerState()
-    replayChord?.()
+    replayChord?.(() => {
+      if (textareaRef.current) {
+        flushSync(() => settleImeValue(textareaRef.current!))
+      }
+    })
   })
   const editorPaste = useLatestHandler(onPaste)
   const attach = useLatestHandler(onAttach)
