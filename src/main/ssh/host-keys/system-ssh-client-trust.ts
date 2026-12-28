@@ -58,9 +58,10 @@ export function projectClientTrust(
       !denied.has(entry) && candidates.some((candidate) => entryMatchesCandidate(entry, candidate))
   )
   const primary = candidates[0]!
-  const knownPrimary = entries.some(
+  const primaryKeys = entries.filter(
     (entry) => !entry.marker && entryMatchesCandidate(entry, primary)
   )
+  const knownPrimary = primaryKeys.length > 0
   // A port-qualified pin would prevent OpenSSH from trying a valid bare-host key.
   const bare = candidates[1]
   const blocked = [...denied].filter((entry) => !entry.marker)
@@ -95,25 +96,19 @@ export function projectClientTrust(
         `@revoked ${candidates.join(',')} ${entry.keyType} ${entry.key.toString('base64')}\n`
     )
     .join('')
-  // A port-qualified entry in the native file blocks OpenSSH's second pass even
-  // when vetoed. Carry the original client's exact bare-host matches to pass one.
+  // A supplemental port entry can block the original bare lookup even when
+  // it repeats just one of several equally valid keys. An original port
+  // entry, on the other hand, already made that fallback inactive.
   const shadowed =
-    bare && !knownPrimary && blocked.some((entry) => entryMatchesCandidate(entry, primary))
+    bare &&
+    !primaryKeys.some((entry) => sources.before.includes(entry)) &&
+    (knownPrimary || blocked.some((entry) => entryMatchesCandidate(entry, primary)))
   const restored = shadowed
-    ? entries
-        .filter(
-          (entry) =>
-            !entry.marker &&
-            matchKnownHosts(entries, {
-              host,
-              port,
-              isHostKeyAlias,
-              key: entry.key,
-              keyType: entry.keyType
-            }) === 'match'
-        )
-        .map((entry) => `${primary} ${entry.keyType} ${entry.key.toString('base64')}\n`)
-        .join('')
+    ? restoreBareKeys(primary, bare, sources.before, [
+        ...primaryKeys,
+        ...blocked,
+        ...entries.filter((entry) => entry.marker === 'revoked')
+      ])
     : ''
   const name =
     bare && !knownPrimary && !shadowed && entries.some((entry) => !entry.marker) ? bare : primary
@@ -135,6 +130,8 @@ export function projectClientTrust(
   const key = createHash('sha256')
     .update(JSON.stringify([candidates, entries]))
     .update(vetoes)
+    // Moving an unchanged port record between files can end the bare fallback.
+    .update(restored)
     .digest('hex')
   // An unrelated literal DNS name cannot match this lookup. Keep unknown
   // records, wildcards, hashes and address checks for OpenSSH to evaluate.
@@ -167,6 +164,28 @@ export function projectClientTrust(
 }
 
 type TrustedRecords = ReturnType<typeof trustedHostKeysForEndpoint>
+
+/** Only an original, active bare grant can be carried to the port lookup. */
+function restoreBareKeys(
+  primary: string,
+  bare: string,
+  original: KnownHostsEntry[],
+  excluded: KnownHostsEntry[]
+): string {
+  const seen = new Set(excluded.map((entry) => entry.key.toString('base64')))
+  let restored = ''
+  for (const entry of original) {
+    if (entry.marker || !entryMatchesCandidate(entry, bare)) {
+      continue
+    }
+    const key = entry.key.toString('base64')
+    if (!seen.has(key)) {
+      restored += `${primary} ${entry.keyType} ${key}\n`
+      seen.add(key)
+    }
+  }
+  return restored
+}
 
 function deniedClientKeys(
   endpoint: TrustEndpoint,

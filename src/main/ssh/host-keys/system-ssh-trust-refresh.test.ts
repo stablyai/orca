@@ -360,6 +360,39 @@ it('checks the private target entry before announcing that an automatic login is
   expect((await loadTrustedHostKeys()).records).toHaveLength(0)
 })
 
+it('drops the first-contact session entry when its stored pin is replaced', async () => {
+  const { original, selected, sessionFile, prepare } = fixture()
+  for (const config of [original.resolved, selected]) {
+    config.userKnownHostsFiles = ['none']
+    config.strictHostKeyChecking = 'ask'
+  }
+  const signal = new AbortController().signal
+  const policy = await prepare()
+  const first = fresh()
+  const replacement = fresh()
+  const blob = (line: string) => Buffer.from(line.split(' ')[1]!, 'base64')
+  writeFileSync(sessionFile, `[fixture]:2222 ${first}\n`)
+  await rememberApprovedHostKey(
+    { ...policy, sessionFile },
+    hostKeyFingerprintOf(blob(first)),
+    signal
+  )
+  await policy.enrollment!.verifySession(sessionFile, signal)
+  expect((await policy.refreshTrust(signal, sessionFile))?.changed).toBe(false)
+  await trustHostKey({
+    host: 'fixture',
+    port: 2222,
+    keyType: 'ecdsa-sha2-nistp256',
+    key: blob(replacement)
+  })
+  const next = await policy.refreshTrust(signal, sessionFile)
+  expect(next?.changed).toBe(true)
+  expect(next?.files).not.toContain(sessionFile)
+  const snapshot = next?.files.map((file) => readFileSync(file, 'utf8')).join('')
+  expect(snapshot).toContain(`[fixture]:2222 ${replacement.trim()}`)
+  expect(snapshot).not.toContain(first.trim())
+})
+
 it('accepts independent bare-host evidence only for the key the login verified', async () => {
   const { original, selected, prior, sessionFile, prepare } = fixture()
   selected.strictHostKeyChecking = 'no'
@@ -460,6 +493,51 @@ it('preserves distinct plain-key vetoes and file revocations when excluding a CA
   expect(vetoes).not.toContain(allowed.split(' ')[1])
   expect(vetoes).toContain(stale.split(' ')[1])
   expect(vetoes).toContain(revoked.split(' ')[1])
+})
+
+it('keeps both original bare keys when only one is repeated under the supplemental port', async () => {
+  const { prior, extra, sessionFile, prepare } = fixture()
+  const first = fresh()
+  const second = fresh()
+  const inactive = fresh()
+  writeFileSync(prior, `fixture ${first}\nfixture ${second}\n`)
+  writeFileSync(extra, `[fixture]:2222 ${first}\nfixture ${inactive}\n`)
+  const policy = await prepare()
+  const snapshot = async () => {
+    const current = await policy.refreshTrust(undefined, sessionFile)
+    return current?.files.map((file) => readFileSync(file, 'utf8')).join('') ?? ''
+  }
+  const initial = await snapshot()
+  expect(initial).toContain(`[fixture]:2222 ${first.trim()}`)
+  expect(initial).toContain(`[fixture]:2222 ${second.trim()}`)
+  expect(initial).not.toContain(`[fixture]:2222 ${inactive.trim()}`)
+  writeFileSync(extra, `[fixture]:2222 ${first}\n@revoked fixture ${second}\n`)
+  const revoked = await snapshot()
+  expect(revoked).toContain(`@revoked fixture ${second.trim()}`)
+  expect(revoked).not.toContain(`[fixture]:2222 ${second.trim()}`)
+  writeFileSync(prior, `[fixture]:2222 ${first}\nfixture ${second}\n`)
+  writeFileSync(extra, `[fixture]:2222 ${first}\n`)
+  expect(await snapshot()).not.toContain(`[fixture]:2222 ${second.trim()}`)
+})
+
+it('refreshes the login when a supplemental port entry becomes original', async () => {
+  const { prior, extra, sessionFile, prepare } = fixture()
+  const first = fresh()
+  const second = fresh()
+  const bare = `fixture ${first}\nfixture ${second}\n`
+  const port = `[fixture]:2222 ${first}\n`
+  writeFileSync(prior, bare)
+  writeFileSync(extra, port)
+  const policy = await prepare()
+  expect((await policy.refreshTrust(undefined, sessionFile))?.changed).toBe(false)
+  // The same lines in the same order now express different precedence.
+  writeFileSync(prior, bare + port)
+  writeFileSync(extra, '')
+  const next = await policy.refreshTrust(undefined, sessionFile)
+  expect(next?.changed).toBe(true)
+  expect(next?.files.map((file) => readFileSync(file, 'utf8')).join('')).not.toContain(
+    `[fixture]:2222 ${second.trim()}`
+  )
 })
 
 it('ignores an inactive bare key when a port-specific host is known', async () => {

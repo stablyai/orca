@@ -15,6 +15,7 @@ import {
   ORCAD_STDIO_BRIDGE_REFUSED
 } from '../../managed-server/lifecycle/orcad-stdio-bridge-script'
 import { spawnLocalBridgeChannel } from '../../managed-server/lifecycle/orcad-stdio-bridge-test-channel'
+import { OrcadStdioBridgeUnavailableError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import type { SshConnection } from '../connection/ssh-connection'
 import { checkForwardChannel } from './ssh-tcp-forwarding-probe'
 import type { StartedPortForward } from './ssh-port-forward-provider'
@@ -544,6 +545,28 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     }
   )
 
+  it('stops rechecking a bridge once it is known to be unavailable', async () => {
+    const checkBridge = vi
+      .fn()
+      .mockResolvedValueOnce('unverifiable')
+      .mockRejectedValue(new OrcadStdioBridgeUnavailableError('Missing runtime'))
+    const bridge = new OrcadStdioBridgePortForwardProvider({
+      ...ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+      checkBridge,
+      resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false })
+    })
+    const candidate = await bridge.prepareFallback(connection(), request)
+    expect(candidate?.ready).toBe(false)
+    try {
+      await expect(candidate?.recheck()).resolves.toBe(false)
+      await expect(candidate?.recheck()).resolves.toBe(false)
+      expect(checkBridge).toHaveBeenCalledTimes(2)
+    } finally {
+      candidate?.dispose()
+    }
+    await expect(bridge.prepareFallback(connection(), request)).resolves.toBeUndefined()
+  })
+
   it('shares a pending bridge destination check and retries after it completes', async () => {
     const result = Promise.withResolvers<string>()
     const checkBridge = vi
@@ -570,7 +593,15 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     }
   })
 
-  it.each(['ready', 'late', 'refused', 'reconnected', 'late-reconnected'])(
+  it.each([
+    'ready',
+    'late',
+    'unverifiable',
+    'resolution-retry',
+    'refused',
+    'reconnected',
+    'late-reconnected'
+  ])(
     'switches after a generic mux refusal only if the bridge reaches orcad (%s)',
     async (outcome) => {
       let ready = outcome === 'ready' || outcome === 'reconnected'
@@ -578,6 +609,9 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       const conn = Object.assign(connection(), {
         getConnectGeneration: () => generation,
         exec: async () => {
+          if (!ready && outcome === 'unverifiable') {
+            throw new Error('Temporary channel interruption')
+          }
           if (outcome === 'reconnected' || (outcome === 'late-reconnected' && ready)) {
             generation++
           }
@@ -594,7 +628,12 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       })
       const bridge = new OrcadStdioBridgePortForwardProvider({
         ...ORCAD_STDIO_BRIDGE_DEPENDENCIES,
-        resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false })
+        resolveBridge: async () => {
+          if (!ready && outcome === 'resolution-retry') {
+            throw new Error('Temporary resolution interruption')
+          }
+          return { command: 'test', mode: 'raw', wrapCommand: false }
+        }
       })
       writeFileSync(`${sshPath}.failure`, muxRefusal)
       let original: StartedPortForward | undefined
@@ -619,7 +658,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
           expect(generation).toBe(2)
           return
         }
-        if (outcome === 'late') {
+        if (outcome === 'late' || outcome === 'unverifiable' || outcome === 'resolution-retry') {
           ready = true
         }
         if (!ready) {

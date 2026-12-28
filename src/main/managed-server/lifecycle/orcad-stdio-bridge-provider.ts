@@ -1,6 +1,9 @@
 // Lost channels drop their sockets but keep the listener; tunnel reconnect logic owns recovery.
 import { access } from 'node:fs/promises'
-import { OrcadStdioBridgeUnavailableError } from '../../orcad/diagnostics/orcad-host-unavailable'
+import {
+  classifyOrcadHostUnavailable,
+  OrcadStdioBridgeUnavailableError
+} from '../../orcad/diagnostics/orcad-host-unavailable'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import {
   checkOrcadStdioBridge,
@@ -60,28 +63,34 @@ export class OrcadStdioBridgePortForwardProvider implements SshPortForwardProvid
     return startOrcadStdioBridge(conn, options, restoringSharedLogin(conn, this.dependencies))
   }
 
-  /** A running bridge may still be waiting for orcad to start listening. */
+  /** Keep transient failures retryable without routing a socket on inconclusive evidence. */
   async prepareFallback(conn: SshConnection, options: PortForwardStartOptions) {
     const candidate = prepareBridge(conn, options, restoringSharedLogin(conn, this.dependencies))
-    const status = await candidate.check('destination')
-    if (status !== 'running' && status !== 'refused') {
+    let unavailable = false
+    const check = async (): Promise<boolean> => {
+      if (unavailable) {
+        return false
+      }
+      try {
+        return (await candidate.check('destination')) === 'running'
+      } catch (error) {
+        unavailable = classifyOrcadHostUnavailable(error) !== null
+        return false
+      }
+    }
+    const ready = await check()
+    if (unavailable) {
       return
     }
     let pending: Promise<boolean> | undefined
     return {
       ...candidate.handler(),
-      ready: status === 'running',
+      ready,
       recheck: () => {
         // Concurrent sockets share one check, including any SSH login it requires.
-        pending ??= candidate
-          .check('destination')
-          .then(
-            (result) => result === 'running',
-            () => false
-          )
-          .finally(() => {
-            pending = undefined
-          })
+        pending ??= check().finally(() => {
+          pending = undefined
+        })
         return pending
       }
     }
