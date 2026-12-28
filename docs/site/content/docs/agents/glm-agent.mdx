@@ -16,9 +16,9 @@ Orca supplies the isolated worktree, terminal panes, browser tab, review flow, a
 </Callout>
 
 <Callout title="Source">
-  This page documents the GLM-5.4 configuration from Z.ai's [model
-  guide](https://docs.z.ai/devpack/latest-model). It may list newer models; verify model names,
-  context limits, and harness compatibility there before substituting one.
+  This page documents the GLM-5.4 configuration. Z.ai's [model
+  guide](https://docs.z.ai/devpack/latest-model) may list newer models; verify model names, context
+  limits, and harness compatibility there before substituting one.
 </Callout>
 
 ## Claude Code
@@ -34,7 +34,7 @@ Claude Code reads model overrides from `~/.claude/settings.json`. To use GLM-5.4
 {
   "env": {
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "1000000",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "glm-4.5-air",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "glm-5.4[1m]",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "glm-5.4[1m]",
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "glm-5.4[1m]"
   }
@@ -43,7 +43,7 @@ Claude Code reads model overrides from `~/.claude/settings.json`. To use GLM-5.4
 
 Use the `[1m]` suffix when you want GLM-5.4's 1M context variant, and keep `CLAUDE_CODE_AUTO_COMPACT_WINDOW` set to `1000000` so Claude Code's compaction window matches that context size. If Claude Code says the `[1m]` model does not exist, update Claude Code and try again.
 
-For coding tasks, Z.ai recommends setting Claude Code effort to `max` with `/effort`. For GLM-5.4, `max` is also the model's default, and according to Z.ai's guide Claude Code's lower effort settings map to GLM's `low` and `high` effort.
+For coding tasks, Z.ai recommends setting Claude Code effort to `max` with `/effort`. Claude Code's lower effort settings map to GLM-5.4 low or high effort, while `xhigh`, `max`, and `ultracode` map to GLM-5.4 max effort.
 
 ## OpenCode, Cline, Kilo Code, Roo Code, and Droid
 
