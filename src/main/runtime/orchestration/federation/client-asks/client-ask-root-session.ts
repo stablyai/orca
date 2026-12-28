@@ -6,7 +6,7 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 
 // Coordinator chains are a few levels deep; the bound only stops a corrupt cycle.
 const MAX_CHAIN = 32
@@ -17,8 +17,8 @@ export function clientAskRootSession(db: OrchestrationDb, address: string): stri
   let current = address
   const seen = new Set<string>([current])
   for (let depth = 0; depth < MAX_CHAIN; depth += 1) {
-    const dispatch = db.getLatestDispatchForTerminal(current)
-    const coordinator = dispatch ? db.getRun(dispatch.run_id)?.coordinator_handle : null
+    const dispatch = db.dispatchLookup.getLatestDispatchForTerminal(current)
+    const coordinator = dispatch ? db.runs.getRun(dispatch.run_id)?.coordinator_handle : null
     if (!coordinator || seen.has(coordinator)) {
       return current
     }

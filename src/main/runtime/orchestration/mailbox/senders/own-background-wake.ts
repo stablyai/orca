@@ -2,8 +2,8 @@
 import {
   parseOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import { isBackgroundWakeSender } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+} from '#shared/agent-session/identity/orca-session-address'
+import { isBackgroundWakeSender } from '#shared/orchestration/mailbox/background-wake-sender'
 import type { OrchestrationSessionCaller } from '../../addressing/orchestration-caller-identity'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -27,11 +27,14 @@ export function isOwnBackgroundWakeSend(
   const isCaller = (sessionId: OrcaSessionId | null) =>
     sessionId !== null && canonicalOrcaSessionId(sessionId) === caller.orcaSessionId
   if (to.startsWith('run:')) {
-    const run = db.getRun(to.slice('run:'.length))
+    const run = db.runs.getRun(to.slice('run:'.length))
     return run !== undefined && isCaller(currentRunCoordinatorOrcaSessionId(run))
   }
   if (to.startsWith('dispatch:')) {
-    const own = db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
+    const own = db.dispatchLookup.getActiveDispatchForIdentity(
+      caller.address,
+      caller.paneKey ?? undefined
+    )
     return own?.id === to.slice('dispatch:'.length)
   }
   return isCaller(parseOrcaSessionAddress(to))

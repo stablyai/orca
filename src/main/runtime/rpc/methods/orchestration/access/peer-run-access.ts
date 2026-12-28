@@ -104,13 +104,13 @@ export function resolveSubjectRunId(
     case 'run':
       return subject
     case 'dispatch':
-      return db.getDispatchContextById(subject)?.run_id
+      return db.dispatches.getDispatchContextById(subject)?.run_id
     case 'task':
-      return db.getTask(subject)?.run_id
+      return db.tasks.getTask(subject)?.run_id
     case 'message':
-      return db.getMessageById(subject)?.run_id
+      return db.inbox.getMessageById(subject)?.run_id
     case 'gate':
-      return db.getGate(subject)?.run_id
+      return db.decisionGates.getGate(subject)?.run_id
     case 'request':
       // Receipts are keyed by the pairing, so they are its own; the same paired Orca may read another of its Runs' receipts.
       return peer.peerRun.run_id
@@ -136,7 +136,7 @@ function partyRunId(
     return address.slice('run:'.length)
   }
   if (address.startsWith('dispatch:')) {
-    return db.getDispatchContextById(address.slice('dispatch:'.length))?.run_id
+    return db.dispatches.getDispatchContextById(address.slice('dispatch:'.length))?.run_id
   }
   // A group spans Runs, so it never resolves into one.
   return address.startsWith('@') ? undefined : assigneeRunId(db, address)
@@ -198,7 +198,7 @@ function peerRunOfCallerWork(
   callerHandle: string | undefined
 ): ReturnType<OrchestrationDb['peerRuns']['getPeerRun']> {
   const creator = resolveDispatchCreator(ctx.runtime, callerHandle, ctx.orchestrationCaller)
-  const dispatchId = db.resolveCreatorDispatchId(creator)
-  const runId = dispatchId ? db.getDispatchContextById(dispatchId)?.run_id : undefined
+  const dispatchId = db.dispatchDepth.resolveCreatorDispatchId(creator)
+  const runId = dispatchId ? db.dispatches.getDispatchContextById(dispatchId)?.run_id : undefined
   return runId ? db.peerRuns.getPeerRun(runId) : undefined
 }

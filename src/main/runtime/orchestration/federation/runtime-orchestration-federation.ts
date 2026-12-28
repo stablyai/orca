@@ -37,10 +37,10 @@ export class RuntimeOrchestrationFederation {
     findNextAfter: (afterRowId) =>
       this.runtime
         .getOrchestrationDb()
-        .findNextTerminalFederatedDispatchPendingAcknowledgment(afterRowId),
+        .federatedDispatches.findNextTerminalFederatedDispatchPendingAcknowledgment(afterRowId),
     sync: (dispatchId) => this.runtime.syncOrchestrationFederatedDispatch(dispatchId),
     acknowledgedThrough: (dispatchId) =>
-      this.runtime.getOrchestrationDb().getFederatedDispatch(dispatchId)
+      this.runtime.getOrchestrationDb().federatedDispatches.getFederatedDispatch(dispatchId)
         ?.to_home_acknowledged_sequence ?? null
   })
   private readonly syncs = new Map<
@@ -198,7 +198,7 @@ export class RuntimeOrchestrationFederation {
           return
         }
         this.syncs.delete(dispatchId)
-        if (!db.isFederatedDispatchRelayEligible(dispatchId)) {
+        if (!db.federatedDispatches.isFederatedDispatchRelayEligible(dispatchId)) {
           releaseFederationAckCheckpoint(this.runtime, dispatchId)
         }
       })
@@ -228,7 +228,9 @@ export class RuntimeOrchestrationFederation {
       this.transport.onEnvironmentVerified?.((environmentId) =>
         this.relays.resetEnvironment(environmentId)
       ) ?? null
-    for (const dispatch of this.runtime.getOrchestrationDb().listActiveFederatedDispatches(runId)) {
+    for (const dispatch of this.runtime
+      .getOrchestrationDb()
+      .federatedDispatches.listActiveFederatedDispatches(runId)) {
       if (options?.keepAwake) {
         this.relays.keepAwake(dispatch.dispatch_id, dispatch.environment_id)
       } else {
@@ -239,7 +241,11 @@ export class RuntimeOrchestrationFederation {
   }
 
   private async relayTick(dispatchId: string): Promise<FederationRelayTickOutcome> {
-    if (!this.runtime.getOrchestrationDb().isFederatedDispatchRelayEligible(dispatchId)) {
+    if (
+      !this.runtime
+        .getOrchestrationDb()
+        .federatedDispatches.isFederatedDispatchRelayEligible(dispatchId)
+    ) {
       this.warnings.delete(dispatchId)
       return 'ended'
     }
@@ -262,7 +268,7 @@ export class RuntimeOrchestrationFederation {
   private async isEnvironmentRemoved(dispatchId: string): Promise<boolean> {
     const environmentId = this.runtime
       .getOrchestrationDb()
-      .getFederatedDispatch(dispatchId)?.environment_id
+      .federatedDispatches.getFederatedDispatch(dispatchId)?.environment_id
     if (environmentId === undefined) {
       return false
     }

@@ -2,8 +2,8 @@ import {
   restoreHistoricalPersonAcceptance,
   restoredJournalPersonAcceptance
 } from './journal-historical-inputs'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { restoreRetainedJournalInputs } from './journal-retained-inputs'
 import { readJournalLegacyCards } from '../queued-messages/journal-queue-import'
 import { journalInputOrder } from '../input-order/journal-input-order'

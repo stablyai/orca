@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
-import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
+import { revealAgentPane } from '@/lib/workspace/activation/reveal-agent-pane'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { activateStructuredAgentSessionById } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
@@ -18,7 +18,7 @@ function showUnavailable(): void {
 
 async function revealSession(args: NotchFocusPaneRequest): Promise<void> {
   if (!args.sessionId) {
-    if (!revealTerminalPane(args)) {
+    if (!revealAgentPane(args)) {
       showUnavailable()
     }
     return

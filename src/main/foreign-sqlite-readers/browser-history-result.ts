@@ -1,5 +1,5 @@
-import type { BrowserHistoryEntry } from '../../shared/browser/workspaces/browser-workspace-types'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type BrowserHistorySqliteFormat = 'chromium' | 'firefox' | 'safari'
 

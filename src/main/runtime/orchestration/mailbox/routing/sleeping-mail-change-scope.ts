@@ -1,5 +1,5 @@
 import type { CrewInvalidation } from '../../crew/crew-changes'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 /** The sleeping-mail scope a crew change names: its mailboxes, its Dispatches' mailboxes, and the
  *  Runs and panes it names as parties. Undefined only when the change names none of these. */

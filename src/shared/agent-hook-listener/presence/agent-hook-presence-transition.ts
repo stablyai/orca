@@ -1,5 +1,8 @@
 import type { AgentHookEventPayload } from '../listener-event'
-import { isSameAgentProcess } from '../../agent-status/process/agent-process-presence'
+import {
+  isSameAgentProcess,
+  type AgentProcessPresence
+} from '../../agent-status/process/agent-process-presence'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import { hasSeparateHookSessionAdmission, readHookSessionContext } from '../pane-provider-session'
 import { resolveAgentStatusIdentity } from '../../agent-status/identity/agent-status-identity'
@@ -164,7 +167,23 @@ function readLiveOwner(
     : undefined
 }
 
-/** A pane has one owning agent; only the owner's own proven process can end it. */
+/** Whether an end hook without a process comes from an owner without one, such as an agent in a sandbox. */
+function endsProcesslessOwner(
+  owner: AgentProcessPresence,
+  incoming: AgentHookEventPayload
+): boolean {
+  const session = incoming.providerSession?.id
+  return (
+    !owner.process &&
+    !incoming.agentPresence?.process &&
+    owner.agent === incoming.agentPresence?.agent &&
+    session !== undefined &&
+    session === owner.session
+  )
+}
+
+/** A pane has one owning agent; only the owner's own proven process, or its session when it has no
+ *  process, can end it. */
 function transitionHookPresence(
   incoming: AgentHookEventPayload,
   previous: AgentHookEventPayload | undefined,
@@ -187,7 +206,7 @@ function transitionHookPresence(
   // Suspension blocks a replacement, never the owner's own process resuming.
   if (owner && (exit || fromOwner || !owner.suspended)) {
     if (exit) {
-      return fromOwner
+      return fromOwner || endsProcesslessOwner(owner, incoming)
         ? {
             ...incoming,
             payload: previous?.payload ?? incoming.payload,
@@ -211,7 +230,7 @@ function transitionHookPresence(
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
       }
     }
-    // Without a recorded process, only an explicit continuation (e.g. Claude /clear)
+    // Without a recorded process, only an explicit continuation (Claude /clear or /resume)
     // replacing the owning session advances it; arbitrary hooks or another Claude clearing do not.
     const replacedSession =
       continuesFromSession ??

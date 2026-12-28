@@ -2,21 +2,21 @@ import type { RuntimeHostStatusSnapshot } from '../../shared/remote-runtime/host
 import { resolveEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getPreferredPairedRuntimeConnection } from '../../shared/remote-runtime/host-catalog/runtime-environments'
 import { subscribeRemoteRuntimeTransport } from '../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   getRuntimeEnvironmentStatusSnapshot,
   getRuntimeEnvironmentStatusSnapshots
-} from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
+} from '../runtime/environments/connections/runtime-environment-request-connections'
 import {
   getRuntimeEnvironmentTransportGeneration,
   onRuntimeEnvironmentTransportGenerationRetired
-} from '../ipc/runtime-environments/connections/runtime-environment-transport-generation'
-import { onRuntimeEnvironmentStatusPublished } from '../ipc/runtime-environments/status/runtime-environment-status-owner'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+} from '../runtime/environments/connections/runtime-environment-transport-generation'
+import { onRuntimeEnvironmentStatusPublished } from '../runtime/environments/status/runtime-environment-status-owner'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import {
   createPassiveSessionStreamOpener,
   type PassiveSessionStreamOpener
-} from '../ipc/runtime-environments/subscriptions/runtime-environment-passive-session-stream'
+} from '../runtime/environments/subscriptions/runtime-environment-passive-session-stream'
 import {
   isNotchSessionRecord,
   notchRemoteSessionRows,

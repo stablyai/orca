@@ -1,20 +1,37 @@
-const MENTION_START = /(^|[^\p{L}\p{N}_.@])@/gu
+const CJK = String.raw`[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\u30FC]`
+// CJK prose runs straight into the `@`; after any other letter it is an email or a handle.
+const MENTION_START = new RegExp(String.raw`(^|[^\p{L}\p{N}_.@]|${CJK})@`, 'gu')
+const CJK_CHAR = new RegExp(CJK, 'u')
 // A link from its first path, query or fragment mark on; a plain `owner=@Alice` has none.
 const LINK_TAIL = /[/?#&]\S*/gu
+// Up to CJK punctuation, which ends an address that runs into prose.
+const WEB_ADDRESS = /https?:\/\/[^\s\u3000-\u303F\uFF00-\uFF0F\uFF1A-\uFF20]*/giu
+
+/** Whether an index is inside a match of `pattern`. Asked in rising order, so a long unbroken line
+ *  stays linear. */
+function matchedAt(text: string, pattern: RegExp): (index: number) => boolean {
+  const matches = text.matchAll(pattern)
+  let match: RegExpExecArray | undefined = matches.next().value
+  return (index) => {
+    while (match && match.index + match[0].length <= index) {
+      match = matches.next().value
+    }
+    return match !== undefined && match.index <= index
+  }
+}
 
 /** Every `@` in `text` that could start a mention, with the end of the word before its separator.
- *  `inLink`: a `/`, `=` or `#` glues it into a link (`example.org/@Alice`, `?to=@x`). */
+ *  `inLink`: a `/`, `=` or `#` glues it into a link (`example.org/@Alice`, `?to=@x`), or it follows
+ *  CJK text in a web address (`https://example.org/目录@Alice`). */
 export function* mentionStarts(
   text: string
 ): Generator<{ start: number; wordEnd: number; inLink: boolean }> {
-  // One forward pass over the links, so a long unbroken line stays linear.
-  const linkTails = text.matchAll(LINK_TAIL)
-  let tail: RegExpExecArray | undefined = linkTails.next().value
+  const inLinkTail = matchedAt(text, LINK_TAIL)
+  const inWebAddress = matchedAt(text, WEB_ADDRESS)
   for (const { index: wordEnd, 1: separator } of text.matchAll(MENTION_START)) {
-    while (tail && tail.index + tail[0].length <= wordEnd) {
-      tail = linkTails.next().value
-    }
-    const inLink = tail !== undefined && tail.index <= wordEnd && /[/=#]/u.test(separator)
+    const inLink =
+      (/[/=#]/u.test(separator) && inLinkTail(wordEnd)) ||
+      (CJK_CHAR.test(separator) && inWebAddress(wordEnd))
     yield { start: wordEnd + separator.length, wordEnd, inLink }
   }
 }

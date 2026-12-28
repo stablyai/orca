@@ -217,6 +217,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   minimumVersions?: AgentCliMinimumVersionPolicy
   /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
   versionArgs?: readonly string[]
+  /** Other tools use this command name too: a file that exits non-zero on `--version` is passed over. */
+  refusedVersionIsAnotherProgram?: true
   /** Searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { BrowserHistoryEntry } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
 import { readForeignBrowserHistory } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type { BrowserHistorySqliteFormat } from '../../foreign-sqlite-readers/browser-history-result'
 import {

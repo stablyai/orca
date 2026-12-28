@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { SkillInstallDestinationSchema } from './skill-install-contract'
+import { KnownSkillDigestsSchema, SkillInstallDestinationSchema } from './skill-install-contract'
 import { SkillInstallFailureSchema } from './skill-install-failure'
 
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/
@@ -67,7 +67,8 @@ export const SkillBundleInstallRequestSchema = lazyZodSchema(() =>
       destination: SkillInstallDestinationSchema,
       /** Agents the user picked; absent means every detected agent. */
       providers: z.array(z.string().min(1).max(64)).max(64).optional(),
-      conflictDecisions: z.array(SkillBundleConflictDecisionSchema).max(512).default([])
+      conflictDecisions: z.array(SkillBundleConflictDecisionSchema).max(512).default([]),
+      knownDigests: KnownSkillDigestsSchema.optional()
     })
     .strict()
     .refine((value) => new Set(value.selectedSkillIds).size === value.selectedSkillIds.length, {

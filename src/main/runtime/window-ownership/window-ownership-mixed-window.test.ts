@@ -3,9 +3,9 @@ import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowClaim
-} from '../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import { lineageEdge } from '../../../shared/window-ownership/window-ownership.test-fixture'
+} from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { lineageEdge } from '#shared/window-ownership/window-ownership.test-fixture'
 import {
   BOT_1_HOME,
   BOT_2_HOME,

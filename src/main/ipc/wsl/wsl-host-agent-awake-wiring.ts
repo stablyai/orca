@@ -6,18 +6,18 @@ import {
   getWslHostService,
   onWslHostStatusesChanged
 } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getPreferredPairedRuntimeConnection } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { classifyRuntimeEnvironmentHost } from '../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 
-export { PASSIVE_SESSION_CLIENT_CAPABILITIES as WSL_HOST_AGENT_AWAKE_CLIENT_CAPABILITIES } from '../runtime-environments/subscriptions/runtime-environment-passive-session-stream'
+export { PASSIVE_SESSION_CLIENT_CAPABILITIES as WSL_HOST_AGENT_AWAKE_CLIENT_CAPABILITIES } from '../../runtime/environments/subscriptions/runtime-environment-passive-session-stream'
 import {
   createPassiveSessionStreamOpener,
   type PassiveSessionTransport
-} from '../runtime-environments/subscriptions/runtime-environment-passive-session-stream'
+} from '../../runtime/environments/subscriptions/runtime-environment-passive-session-stream'
 
 type QuietTransport = PassiveSessionTransport
 

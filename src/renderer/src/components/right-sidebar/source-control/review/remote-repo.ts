@@ -138,7 +138,10 @@ export function parseRemoteRepo(
   remoteUrl: string,
   providerHint?: HostedReviewProvider | null
 ): RemoteRepoRef | null {
-  const trimmed = remoteUrl.trim().replace(/^git\+/, '')
+  const trimmed = remoteUrl
+    .trim()
+    .replace(/^git\+/, '')
+    .replace(/^ssh\+git:/i, 'ssh:')
   if (!trimmed || /^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith('/')) {
     return null
   }

@@ -1,5 +1,5 @@
 import { BOT_NAME_MAX_LENGTH } from '../../../shared/bot-types'
-import { findBotGroupRoom } from '../../../shared/bots/bot-group'
+import { findBotGroupRoom } from '../../../shared/bots/groups/bot-group'
 import { readBotGroups } from './bot-group-catalog-snapshot'
 import { callBotRpc } from './bot-hosts'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'

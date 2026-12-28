@@ -6,7 +6,10 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import {
+  computeVisibleWorktrees,
+  type VisibleWorktreeOptions
+} from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
 import { haveSameVisibleOptions } from './visible-worktree-options-equality'
 import { countRepoStats } from './incremental-stamp-sort-delta'
 
@@ -33,6 +36,7 @@ function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: 
     a.removing === b.removing &&
     a.removalRecorded === b.removalRecorded &&
     a.isMainWorktree === b.isMainWorktree &&
+    a.isBare === b.isBare &&
     a.ephemeralVmCheckoutMode === b.ephemeralVmCheckoutMode &&
     a.automationProvenance === b.automationProvenance &&
     a.cliProvenance === b.cliProvenance &&

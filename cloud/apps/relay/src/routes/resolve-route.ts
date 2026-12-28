@@ -75,7 +75,8 @@ export function registerResolveRoute(
       // A host on the relay edge: the liveness rule below would read its row as no answer.
       const edgeAssignments = operations.edgeAssignments
       const onEdge =
-        edgeAssignments && mayBeOnEdge(edgeAssignments.config, identity.relayHostId, identity.userId)
+        edgeAssignments &&
+        mayBeOnEdge(edgeAssignments.config, identity.relayHostId, identity.userId)
           ? await edgeAssignments.edgeAssignment(identity)
           : null
       if (onEdge) {

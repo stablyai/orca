@@ -137,7 +137,7 @@ export function initializeNotchAgentStatus(): void {
             listener()
           }
         }
-        const titles = state.core.runtime?.onMobileSessionTabsChanged(
+        const titles = state.core.runtime?.parts.tabs.onMobileSessionTabsChanged(
           namesChanged,
           undefined,
           'runtime',

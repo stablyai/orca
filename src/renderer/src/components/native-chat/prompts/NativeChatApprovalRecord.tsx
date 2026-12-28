@@ -6,6 +6,7 @@ import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX, SquareTerminal } fro
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { truncateToolDetail } from '../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
 import {
   NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS,
@@ -23,9 +24,18 @@ const TONE_ICON: Record<NativeChatApprovalRecordTone, typeof ShieldCheck> = {
   closed: ShieldMinus
 }
 
-function ToolChip({ children }: { children?: React.ReactNode }): React.JSX.Element {
+function ToolChip({
+  title,
+  children
+}: {
+  title: string
+  children?: React.ReactNode
+}): React.JSX.Element {
   return (
-    <span className="inline-flex max-w-[16rem] items-center gap-1 rounded-md bg-chat-foreground/5 px-1.5 align-middle text-xs leading-5 text-chat-foreground">
+    <span
+      title={title}
+      className="inline-flex max-w-[min(16rem,100%)] items-center gap-1 rounded-md bg-chat-foreground/5 px-1.5 align-middle text-xs leading-5 text-chat-foreground"
+    >
       <SquareTerminal className="size-3 shrink-0" aria-hidden />
       <span className="min-w-0 truncate">{children}</span>
     </span>
@@ -72,7 +82,7 @@ export function NativeChatApprovalRecord({
             defaults={line.sentence}
             values={line.values}
             components={{
-              tool: <ToolChip />,
+              tool: <ToolChip title={truncateToolDetail(line.values.tool)} />,
               task: onOpenWorker ? <TaskButton onOpen={onOpenWorker} /> : <span />
             }}
           />

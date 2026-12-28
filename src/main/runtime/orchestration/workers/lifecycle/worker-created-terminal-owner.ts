@@ -1,7 +1,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration/orchestration-compatibility-evidence'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import type { RpcCallerIdentity } from '../../../rpc/callers/rpc-caller-identity'
 import {
   isEquivalentPaneKey,
@@ -40,7 +40,9 @@ export function bindTerminalToCallingWorker(
     : evidence.terminalHandle
   // A shell that outlived an Orca restart keeps its old handle; its pane still names the worker.
   const resource =
-    (workerHandle ? db.getWorkerTerminalResourceByHandle(workerHandle) : undefined) ??
+    (workerHandle
+      ? db.workerTerminals.getWorkerTerminalResourceByHandle(workerHandle)
+      : undefined) ??
     (evidence.agentSessionId || !evidence.paneKey
       ? undefined
       : workerResourceForPane(db, evidence.paneKey))

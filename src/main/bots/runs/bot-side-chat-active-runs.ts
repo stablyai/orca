@@ -1,11 +1,11 @@
 // Reads active vs finished Runs bound to a bot side chat and unbinds finished ones cleanly.
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { BOT_ADDRESS_PREFIX, botAddressArgument } from '../../../shared/bot-roster'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { Automation } from '#shared/automations/automation-definition'
+import { BOT_ADDRESS_PREFIX, botAddressArgument } from '#shared/bot-roster'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { scopedCrewChange } from '../../runtime/orchestration/crew/crew-changes'
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../runtime/orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -61,7 +61,7 @@ export function unbindFinishedRuns(
       .all(JSON.stringify(ids), JSON.stringify(from))
       .flatMap((row) => {
         const id = strCol(row, 'id')
-        void (id && db.fenceUnacknowledgedMailboxDeliveries(`run:${id}`))
+        void (id && db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`run:${id}`))
         return id ? [`run:${id}`] : []
       })
     db.db.exec('COMMIT')
@@ -197,7 +197,7 @@ export function readSideChatRuns(
   const bound = [
     ...new Set(
       from.flatMap((orcaSessionId) =>
-        db
+        db.runs
           .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
           .map((r) => r.id)
       )

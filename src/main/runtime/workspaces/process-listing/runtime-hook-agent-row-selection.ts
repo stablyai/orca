@@ -20,6 +20,7 @@ import { publishedSessionFields } from '../../session-lifecycle/projection/publi
 
 /** One hook-server row projected into the shape the runtime's own readers consume. */
 export type RuntimeAgentRowSnapshot = {
+  observation?: AgentStatusIpcPayload['observation']
   paneSleep?: AgentStatusIpcPayload['paneSleep']
   paneKey: string
   worktreeId?: string
@@ -74,11 +75,13 @@ export function isHeldRestoredPermission(
   )
 }
 
-/** The freshest live hook row for a terminal, joined on any of its handles or pane keys.
- *  A caller that confirms the row on screen may accept stale rows through `ignoreStaleness`. */
+/** A caller that confirms the row on screen may accept stale rows. */
+export type HookRowSelectionOptions = { ignoreStaleness?: boolean }
+
+/** The freshest live hook row for a terminal, joined on any of its handles or pane keys. */
 export function selectFreshExplicitAgentStatusRow(
   args: HookRowJoin,
-  options: { ignoreStaleness?: boolean } = {}
+  options: HookRowSelectionOptions = {}
 ): AgentStatusIpcPayload | null {
   const now = Date.now()
   const handles = new Set(args.handles)
@@ -131,7 +134,10 @@ export function selectLatestAgentStatusRow(args: {
 }
 
 /** The freshest explicit state for a terminal, joined on any of its handles or pane keys. */
-export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
+export function selectFreshExplicitAgentStatus(
+  args: HookRowJoin,
+  options?: HookRowSelectionOptions
+): {
   status: NonNullable<RuntimeTerminalAgentStatus['status']>
   updatedAt: number
   stateStartedAt: number
@@ -140,7 +146,7 @@ export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
   /** When the main agent's last turn ended; null while it runs or before its first. */
   mainAgentRestedAt: number | null
 } | null {
-  const row = selectFreshExplicitAgentStatusRow(args)
+  const row = selectFreshExplicitAgentStatusRow(args, options)
   if (!row) {
     return null
   }
@@ -199,6 +205,7 @@ export function selectFreshAgentRowForMobileTab(args: {
     ...(match.worktreeId ? { worktreeId: match.worktreeId } : {}),
     ...(match.tabId ? { tabId: match.tabId } : {}),
     payload: pickParsedAgentStatusPayload(match),
+    ...(match.observation ? { observation: match.observation } : {}),
     stateStartedAt: match.stateStartedAt ?? match.receivedAt,
     ...pickHostTurnEnd(match),
     updatedAt: match.receivedAt,
