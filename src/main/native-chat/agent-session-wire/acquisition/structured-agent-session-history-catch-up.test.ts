@@ -11,7 +11,11 @@ import { readTestJournalItems } from '../../agent-session-journal/chat-reads/jou
 import { createTrackedJournalOpener } from '../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { testEventSinkLogging } from '../host/testing/structured-agent-session-logger.test-fixture'
 import { createDeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
-import { runHistoryCatchUp, StaleHistoryError } from './structured-agent-session-history-catch-up'
+import {
+  captureHistoryCatchUpView,
+  runHistoryCatchUp,
+  StaleHistoryError
+} from './structured-agent-session-history-catch-up'
 import { createHistoryCatchUpBatch } from './structured-agent-session-history-catch-up-batch'
 
 const SESSION = 'session-catch-up-retry'
@@ -147,4 +151,39 @@ it('gives a retry only the time left from the first attempt', async () => {
   expect(outcome).toBe('skipped')
   expect(prepared).toBe(2)
   expect(await c.texts()).toEqual([])
+})
+
+it('marks the view stale when a write lands during the read without losing or doubling rows', async () => {
+  const c = await chat()
+  let reads = 0
+  const seen: { before: boolean; after: boolean }[] = []
+
+  const outcome = await runHistoryCatchUp({
+    ...run,
+    sink: c.sink,
+    timeoutMs: 60_000,
+    readView: (history, signal) =>
+      captureHistoryCatchUpView(
+        history,
+        async () => {
+          const before = await history.reads.hasItems(signal)
+          if (++reads === 1) {
+            await c.writeOutsideImport('outside')
+          }
+          const after = await history.reads.hasItems(signal)
+          return { before, after }
+        },
+        signal
+      ),
+    prepare: async ({ view }) => {
+      const { before, after } = await view()
+      seen.push({ before, after })
+      return importedPlan('imported')
+    }
+  })
+
+  expect(outcome).toBe('committed')
+  expect(reads).toBe(2)
+  expect(seen).toEqual([{ before: true, after: true }])
+  expect(await c.texts()).toEqual(['outside', 'imported'])
 })

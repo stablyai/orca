@@ -259,7 +259,7 @@ export async function carryOpenBotRequests(
       const retryUntil = performance.now() + CARD_RETRY_WINDOW_MS
       for (let pass = 0; pass < 2; pass++) {
         try {
-          await runtime.structuredSessionMail.settleMoved(moved.heldIn)
+          await runtime.parts.mail.structuredSessionMail.settleMoved(moved.heldIn)
         } catch (error) {
           console.warn("[bots] could not check the replaced Home Chat's request cards", error)
         }
@@ -297,6 +297,6 @@ export function deliverCarriedRequests(
     }
   }
   for (const type of carried.unreadTypes) {
-    runtime.notifyMessageArrived(formatOrcaSessionAddress(carried.next), type)
+    runtime.parts.mail.notifyMessageArrived(formatOrcaSessionAddress(carried.next), type)
   }
 }

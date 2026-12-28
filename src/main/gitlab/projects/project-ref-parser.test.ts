@@ -12,16 +12,22 @@ it('treats a Windows drive-path remote as a local path, not an scp-like host', (
 })
 
 it('rejects mirror-proxy paths instead of treating the proxy as GitLab', () => {
-  for (const path of ['https://github.com', 'https%3A%2F%2Fgithub.com']) {
+  for (const path of ['https://github.com', 'https%3A%2F%2Fgithub.com', 'ssh+git://github.com']) {
     const url = `https://proxy.example/${path}/org/repo.git`
     expect(parseGitLabProjectRefCandidate(url), path).toBeNull()
     // Review lookup skips a foreign push URL by its host, so the proxy must still parse here.
     expect(parseRemoteProjectRefCandidate(url)?.host, path).toBe('proxy.example')
   }
+  expect(
+    parseGitLabProjectRefCandidate(
+      'ssh+git://proxy.example/ssh+git://internal.example/org/repo.git'
+    )
+  ).toBeNull()
   for (const [url, path] of [
     ['https://gitlab.example/gitlab/team/repo.git', 'gitlab/team/repo'],
     ['https://gitlab.example/mirrors/github.com/org/repo.git', 'mirrors/github.com/org/repo'],
-    ['git@gitlab.example:github.com/team/repo.git', 'github.com/team/repo']
+    ['git@gitlab.example:github.com/team/repo.git', 'github.com/team/repo'],
+    ['ssh+git://git@gitlab.example:2222/team/repo.git', 'team/repo']
   ]) {
     expect(parseGitLabProjectRefCandidate(url)).toEqual({ host: 'gitlab.example', path })
   }

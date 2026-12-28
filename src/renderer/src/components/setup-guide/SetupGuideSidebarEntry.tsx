@@ -1,4 +1,5 @@
 import React, { Suspense } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { FeatureWallSetupStepId } from '../../../../shared/feature-education/explore/feature-wall-setup-steps'
@@ -82,19 +83,21 @@ export function SetupGuideSidebarEntry(): React.JSX.Element | null {
     setSetupGuideSidebarDismissed(true)
   }, [setSetupGuideSidebarDismissed])
 
-  if (!renderedProgress) {
-    return null
-  }
+  const displayProgress = renderedProgress ?? lastVisibleProgress
 
   return (
-    <Suspense fallback={null}>
-      <LazySetupGuideSidebarEntryBody
-        renderedProgress={renderedProgress}
-        setupActive={setupActive}
-        rowRef={rowRef}
-        onOpenSetupGuide={handleOpenSetupGuide}
-        onHideSetupGuide={handleHideSetupGuide}
-      />
-    </Suspense>
+    <Collapse open={Boolean(renderedProgress)}>
+      {displayProgress ? (
+        <Suspense fallback={null}>
+          <LazySetupGuideSidebarEntryBody
+            renderedProgress={displayProgress}
+            setupActive={setupActive}
+            rowRef={rowRef}
+            onOpenSetupGuide={handleOpenSetupGuide}
+            onHideSetupGuide={handleHideSetupGuide}
+          />
+        </Suspense>
+      ) : null}
+    </Collapse>
   )
 }

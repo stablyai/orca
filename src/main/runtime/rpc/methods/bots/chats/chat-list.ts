@@ -23,7 +23,7 @@ import {
   localSessionParty,
   createStructuredSessionReachContext
 } from '../../../../orchestration/mailbox/routing/structured-session-mail-address'
-import { botChatTakingMailNow } from './chat-reach'
+import { botChatTakingMailNow, type BotChatReadRuntime } from './chat-reach'
 import { refuseUndeliverableSessionRecipientWith } from '../../orchestration/messaging/session-recipient'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
@@ -52,10 +52,7 @@ export function readBotChatsNow(
 
 /** A bot's chats on this host; with `all`, its closed ones too. */
 export async function readBotChats(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
+  runtime: BotChatReadRuntime,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   callerSessionId: string | null,
   all = false,
@@ -63,17 +60,14 @@ export async function readBotChats(
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-    runtime.ensureStructuredAgentSessionHost()
+    runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
   return readBotChatsNow(runtime, bot, callerSessionId, all, view)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
 export async function callerBotChat(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'getOrchestrationDb' | 'lookAround'
-  >,
+  runtime: BotChatReadRuntime,
   bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
   caller: string
 ): Promise<{ id: string; sessionId: string } | null> {
@@ -81,7 +75,7 @@ export async function callerBotChat(
     return null
   }
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-    runtime.ensureStructuredAgentSessionHost()
+    runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
   const root = createCanonicalOrcaSessionResolver(readAgentSessionRecordStore())
   const id = root(caller)

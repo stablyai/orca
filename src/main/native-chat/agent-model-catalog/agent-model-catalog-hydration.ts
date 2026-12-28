@@ -3,6 +3,7 @@ import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
   type AgentModelCatalogFailures
 } from './agent-model-catalog-failures'
+import type { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 
 export const AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS = 6 * 60 * 60_000
@@ -33,8 +34,7 @@ export function hydratePersistedAgentModelCatalogEntries(
     entries: Map<string, AgentModelCatalogEntry>
     dueEntries: Set<string>
     failures: AgentModelCatalogFailures
-    inputStampFor: (fingerprint: string) => string | null | undefined
-    hydrateStamp: (fingerprint: string, stamp: string) => void
+    inputs: AgentModelCatalogInputs
     evict: () => boolean
     now: () => number
     persistenceTtlMs: number
@@ -50,10 +50,12 @@ export function hydratePersistedAgentModelCatalogEntries(
   state.entries.clear()
   let invalidated = false
   for (const saved of loaded) {
-    let entry = state.failures.get(saved.fingerprint)?.unavailable
-      ? withAgentModelCatalogVerification(saved)
-      : saved
-    if (!inProcess.has(entry.fingerprint)) {
+    if (!inProcess.has(saved.fingerprint)) {
+      const observedStamp = state.inputs.stampFor(saved.fingerprint)
+      let entry = state.inputs.reconcileLoaded(saved)
+      if (state.failures.get(saved.fingerprint)?.unavailable) {
+        entry = withAgentModelCatalogVerification(entry)
+      }
       invalidated ||= entry !== saved
       const age = clock - entry.fetchedAt
       const fallback =
@@ -71,7 +73,6 @@ export function hydratePersistedAgentModelCatalogEntries(
         }
       }
       state.entries.set(entry.fingerprint, entry)
-      const observedStamp = state.inputStampFor(entry.fingerprint)
       if (
         (!fallback &&
           !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs)) ||
@@ -89,8 +90,8 @@ export function hydratePersistedAgentModelCatalogEntries(
   }
   const evicted = state.evict()
   for (const [fingerprint, stamp] of hydratedStamps) {
-    if (state.entries.has(fingerprint) && state.inputStampFor(fingerprint) === undefined) {
-      state.hydrateStamp(fingerprint, stamp)
+    if (state.entries.has(fingerprint) && state.inputs.stampFor(fingerprint) === undefined) {
+      state.inputs.hydrateStamp(fingerprint, stamp)
     }
   }
   return evicted || invalidated

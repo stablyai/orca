@@ -1,5 +1,6 @@
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
 import { Fragment } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -326,7 +327,7 @@ export function BotChatTreeGroup({
           </span>
         </div>
       </BotChatContextMenu>
-      {open ? (
+      <Collapse open={open}>
         <div className="mb-1 ml-6 flex flex-col @max-[240px]:ml-3.5">
           {workers.map((worker) => (
             <BotChatTreeWorkerRow key={worker.key} bot={bot} worker={worker} chat={chatName} />
@@ -350,7 +351,7 @@ export function BotChatTreeGroup({
             className="py-1 pl-5 text-xs"
           />
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

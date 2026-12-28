@@ -121,7 +121,7 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
   try {
     const url = new URL(trimmed)
     const protocol = url.protocol.toLowerCase()
-    if (!['http:', 'https:', 'ssh:', 'git+ssh:'].includes(protocol)) {
+    if (!['http:', 'https:', 'ssh:', 'git+ssh:', 'ssh+git:'].includes(protocol)) {
       return null
     }
 

@@ -179,7 +179,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
                 `Terminal ${terminalHandle} is not running a recognized agent.`
               )
             }
-            launch.receipt = reusedWorkerLaunchReceipt(runtime, launch.receipt, {
+            launch.receipt = reusedWorkerLaunchReceipt(runtime.parts.mail, launch.receipt, {
               address: terminalHandle,
               terminalHandle,
               orcaSessionId: null

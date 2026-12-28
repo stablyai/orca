@@ -237,6 +237,6 @@ function workerTaskSource(args: {
     dispatch: { id: args.dispatchId, run_id: args.runId, task_id: args.taskId },
     from: args.coordinatorHandle,
     senderSnapshot: (party, reported) =>
-      args.runtime.orchestrationSenderNames.snapshotOf(party, reported)
+      args.runtime.parts.mail.orchestrationSenderNames.snapshotOf(party, reported)
   })
 }

@@ -31,6 +31,7 @@ import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
+import { nativeChatCatchUp } from './viewport/history/native-chat-catch-up'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
 import { useNativeChatSubagentScope } from './subagents/use-native-chat-subagent-scope'
 import {
@@ -51,6 +52,10 @@ import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from './viewport/navigation/use-native-chat-transcript-navigation'
+import {
+  readerGestureDirection,
+  type ReaderGesture
+} from './viewport/scroll/native-chat-autoscroll'
 import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 
@@ -102,8 +107,10 @@ export function NativeChatMessageList({
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
   const { hasMore, loadingEarlier: paging, loadEarlier } = session
+  const catchUp = nativeChatCatchUp(session)
   const historyRetention = useNativeChatHistoryRetention({
     ...session,
+    catchUp,
     isVisible,
     root: contentRef,
     sourceKey: `${session.agent}:${session.sessionId}`
@@ -127,8 +134,9 @@ export function NativeChatMessageList({
   })
   const { agentId: subagentId, messages, turnRows, working, rowsInOrder } = scope
   useRereadWorkersOnNewRows(journalItems?.length ?? 0)
-  // Pending/failed reads cannot page; recovery remounts the sentinel to recheck its range.
-  const showOlderHistory = hasMore && session.readPhase === 'ready' && scope.pagesHistory
+  // Pending reads cannot page, and failed ones only by hand; recovery remounts the sentinel to recheck its range.
+  const showOlderHistory =
+    hasMore && (session.readPhase === 'ready' || catchUp === 'failed') && scope.pagesHistory
   // Ids never change with a reply's text, so the set holds while one streams.
   const saved = turnRows.structureMessages ?? messages
   const loadedMessageIds = useMemo(() => new Set(saved.map(({ id }) => id)), [saved])
@@ -185,6 +193,7 @@ export function NativeChatMessageList({
   const transcript = useNativeChatTranscriptSlots({
     agentName: session.agent,
     transcriptKey,
+    readCurrent: session.readCurrent,
     journalItems,
     hostClockOffsetMs: hostWork?.hostClockOffsetMs,
     timedRows,
@@ -273,6 +282,7 @@ export function NativeChatMessageList({
     isVisible,
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
+    catchUp: historyRetention.autoLoadCatchUp,
     onManualLoad: readerLeavesEnd,
     loadingEarlier: paging,
     loadEarlier
@@ -295,8 +305,10 @@ export function NativeChatMessageList({
     roster: subagentRoster,
     journalItems,
     subagentId,
+    subagentOpened: subagentView?.opened,
     transcriptKey,
     session,
+    catchUp,
     isVisible,
     loadEarlier: olderHistory.loadEarlier,
     offerManualPaging: olderHistory.offerManualPaging,
@@ -316,10 +328,17 @@ export function NativeChatMessageList({
       return true
     }
   })
-  const onReaderScroll = useCallback(() => {
-    navigation.beginNavigation()
-    transcriptScroll.recordReaderScroll()
-  }, [navigation, transcriptScroll])
+  const { askForOlder } = historyRetention
+  const onReaderScroll = useCallback(
+    (gesture?: ReaderGesture) => {
+      navigation.beginNavigation()
+      transcriptScroll.recordReaderScroll()
+      if (gesture && readerGestureDirection(gesture) !== 1) {
+        askForOlder()
+      }
+    },
+    [navigation, transcriptScroll, askForOlder]
+  )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,

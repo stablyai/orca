@@ -152,6 +152,9 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     }
     const runtime: WorkspaceSleepRuntime = {
       parts: {
+        chatHost: {
+          ensureStructuredAgentSessionHost: async () => {}
+        },
         catalog: {
           listRepos: () => [
             {
@@ -180,8 +183,7 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
             return []
           }
         }
-      },
-      ensureStructuredAgentSessionHost: async () => {}
+      }
     }
     return {
       sleeps: new WorkspaceSleepCoordinator(runtime, {
