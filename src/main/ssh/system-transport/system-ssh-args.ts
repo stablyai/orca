@@ -1,5 +1,5 @@
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
-import type { SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
+import type { CurrentSshTrust, SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
 import { throwIfAborted } from './system-ssh-operation-lifecycle'
 
@@ -25,7 +25,7 @@ export type SystemSshBuildArgsOptions = {
   /** Only for targets that would otherwise have gone through ssh2's host verifier. */
   hostKeyPolicy?: SystemSshHostKeyPolicy
   /** A fresh login must not use the session's earlier projection after trust has changed. */
-  currentKnownHosts?: readonly string[]
+  currentKnownHosts?: CurrentSshTrust
   /** Environment overrides merged onto process.env for interactive system SSH spawns (e.g. SSH_ASKPASS). */
   env?: NodeJS.ProcessEnv
 }
@@ -41,7 +41,7 @@ export async function refreshSystemSshTrust(
   signal?: AbortSignal
 ): Promise<SystemSshBuildArgsOptions | undefined> {
   try {
-    const currentKnownHosts = await options?.hostKeyPolicy?.refreshTrust?.(signal)
+    const currentKnownHosts = await options?.hostKeyPolicy?.refreshTrust(signal)
     return currentKnownHosts ? { ...options, currentKnownHosts } : options
   } finally {
     // The caller can cancel one command without superseding the entire connection.
@@ -70,7 +70,7 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
   if (options?.hostKeyPolicy) {
-    appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts)
+    appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts?.files)
   }
   args.push('-T')
 
@@ -78,6 +78,7 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   const controlPath = getOrcaControlSocketPath(target, options)
   const forceDisableControlMaster =
     options?.disableControlMaster === true ||
+    options?.currentKnownHosts?.pinsChanged === true ||
     target.systemSshConnectionReuse === false ||
     (controlPath === null && (options?.gssapiOnly === true || options?.hostKeyPolicy !== undefined))
   if (forceDisableControlMaster) {
@@ -86,10 +87,13 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
   } else if (controlPath) {
     // An already authenticated master may finish its work. Never start a replacement
     // under its old trust identity if OpenSSH has to fall back to a fresh handshake.
-    args.push('-o', options?.currentKnownHosts ? 'ControlMaster=no' : 'ControlMaster=auto')
+    args.push('-o', options?.currentKnownHosts?.changed ? 'ControlMaster=no' : 'ControlMaster=auto')
     args.push('-o', `ControlPath=${controlPath}`)
     // Retain the idle master for reconnects without keeping a client process open.
-    args.push('-o', options?.currentKnownHosts ? 'ControlPersist=no' : 'ControlPersist=300')
+    args.push(
+      '-o',
+      options?.currentKnownHosts?.changed ? 'ControlPersist=no' : 'ControlPersist=300'
+    )
   }
   if (options?.keepAlive || (!forceDisableControlMaster && controlPath)) {
     args.push('-o', 'ServerAliveInterval=15')
@@ -119,7 +123,7 @@ function appendHostKeyPolicyArgs(
     args.push('-o', 'FingerprintHash=sha256')
   }
   if (currentKnownHosts) {
-    // Use current sources read-only, without either a projected pin or a session copy.
+    // Use only the current read-only sources and any still-applicable pins.
     args.push('-o', 'UserKnownHostsFile=none', '-o', 'UpdateHostKeys=no')
   } else if (policy.sessionFile || policy.ephemeral) {
     const { sessionFile, enrollment } = policy

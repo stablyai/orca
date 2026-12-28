@@ -100,8 +100,15 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const aliasClaimedByConfig = systemSsh.aliasClaimedByConfig
     const args = configFile ? ['-F', configFile, '-G'] : ['-G']
     appendSshTargetDestinationArgs(args, target, { aliasClaimedByConfig })
-    const selected = await runSshG(args, signal, postQuantumSshPath)
+    const ephemeral = hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
+    let selected = await runSshG(args, signal, postQuantumSshPath)
     attempts.assertCurrent(connectGeneration)
+    // An unattended runtime cannot prompt. Retry a transient probe once instead of
+    // assuming an unknown client would allow the runtime's session-only first contact.
+    if (!selected && ephemeral && !signIn.canPrompt && resolved?.strictHostKeyChecking === 'ask') {
+      selected = await runSshG(args, signal, postQuantumSshPath)
+      attempts.assertCurrent(connectGeneration)
+    }
     const effective = selected ?? resolved
     // ssh2 forwards only the configured login agent under an explicit boolean grant.
     // A ForwardAgent socket path is a separate native OpenSSH grant.
@@ -118,7 +125,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
         ...resolveEffectiveSshEndpoint(target, resolved),
         resolved,
         configFile,
-        ephemeral: hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
+        ephemeral
       }
     )
     attempts.assertCurrent(connectGeneration)

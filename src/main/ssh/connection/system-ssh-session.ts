@@ -3,7 +3,7 @@ import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { mayUserSshConfigClaimAlias } from '../config/ssh-config-alias-claim'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import {
-  createEphemeralHostKeyFile,
+  createSessionHostKeyFile,
   rememberApprovedHostKey,
   type SystemSshHostKeyPolicy
 } from '../host-keys/system-ssh-host-key-pin'
@@ -61,7 +61,7 @@ export class SystemSshSession {
   private hostKeyPolicy: SystemSshHostKeyPolicy | null = null
   private sessionFiles:
     | SystemSshAskpassBridge
-    | Awaited<ReturnType<typeof createEphemeralHostKeyFile>>
+    | Awaited<ReturnType<typeof createSessionHostKeyFile>>
     | null = null
 
   private get askpassBridge(): SystemSshAskpassBridge | null {
@@ -192,7 +192,16 @@ export class SystemSshSession {
           })
         : null
     const files =
-      askpassBridge ?? (hostKeyPolicy?.acceptNew ? await createEphemeralHostKeyFile() : null)
+      askpassBridge ??
+      (hostKeyPolicy
+        ? await createSessionHostKeyFile().catch((error: unknown) => {
+            if (hostKeyPolicy.acceptNew) {
+              throw error
+            }
+            // Independently trusted known_hosts can still be used without a pin file.
+            return null
+          })
+        : null)
     if (!attempts.isCurrent(connectGeneration)) {
       void files?.dispose()
       throw createCancelledConnectAttemptError()
@@ -200,10 +209,11 @@ export class SystemSshSession {
     this.sessionFiles = files
     // Let OpenSSH retain exactly the approved key across independent execs and forwards
     // without enabling writes to a user trust file the user explicitly disabled.
-    if (hostKeyPolicy?.enrollment && files) {
+    if (hostKeyPolicy && files) {
       this.hostKeyPolicy = {
         ...hostKeyPolicy,
-        sessionFile: files.sessionKnownHostsFile,
+        refreshTrust: (signal) => hostKeyPolicy.refreshTrust(signal, files.sessionKnownHostsFile),
+        sessionFile: hostKeyPolicy.enrollment ? files.sessionKnownHostsFile : undefined,
         acceptNew: hostKeyPolicy.acceptNew && (!askpassBridge || !hostKeyPolicy.ask)
       }
     }

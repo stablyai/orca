@@ -252,7 +252,7 @@ export async function trustHostKey(
   query: KnownHostsQuery,
   file?: string,
   options?: { onlyIfUnknown: true; signal?: AbortSignal }
-): Promise<TrustedHostKeyRecord> {
+): Promise<TrustedHostKeyRecord | undefined> {
   const storeFile = requireStoreFile(file)
   const record: TrustedHostKeyRecord = {
     host: normalizeHost(query.host),
@@ -263,7 +263,7 @@ export async function trustHostKey(
     acceptedAt: new Date().toISOString()
   }
   // Serialize concurrent first-contact accepts so one snapshot cannot overwrite another host's key.
-  await withSidecarSnapshotQueue(storeFile, async () => {
+  return withSidecarSnapshotQueue(storeFile, async () => {
     options?.signal?.throwIfAborted()
     // Read inside the write queue to keep the full update atomic.
     const snapshot = await readStore(storeFile)
@@ -273,7 +273,7 @@ export async function trustHostKey(
       const outcome =
         snapshot.status === 'ok' ? matchTrustedHostKeys(snapshot.records, query) : 'unknown'
       if (outcome === 'match') {
-        return
+        return record
       }
       if (snapshot.status === 'withheld' || outcome !== 'unknown') {
         throw new Error(
@@ -295,7 +295,7 @@ export async function trustHostKey(
         existing.keyType !== record.keyType
     )
     try {
-      await persist(storeFile, [...kept, record])
+      await persist(storeFile, [...kept, record], options?.signal)
     } catch (error) {
       // The live session still has the exact key approved by the user. Only persistence
       // is optional; a conflicting pin, unreadable store or cancellation remains fatal.
@@ -310,15 +310,23 @@ export async function trustHostKey(
     console.warn(
       `[ssh] Trusted host key for ${record.host}:${record.port} (${record.keyType} ${record.fingerprint})`
     )
+    return record
   })
-  return record
 }
 
 /** Publish atomically with fsync/rename so crashes cannot expose a partial trust list. */
-async function persist(storeFile: string, hostKeys: TrustedHostKeyRecord[]): Promise<void> {
+async function persist(
+  storeFile: string,
+  hostKeys: TrustedHostKeyRecord[],
+  signal?: AbortSignal
+): Promise<void> {
   await mkdir(dirname(storeFile), { recursive: true }).catch(() => {})
-  await writeSidecarSnapshot(storeFile, {
-    version: STORE_VERSION,
-    hostKeys
-  } satisfies HostKeyStoreFile)
+  await writeSidecarSnapshot(
+    storeFile,
+    {
+      version: STORE_VERSION,
+      hostKeys
+    } satisfies HostKeyStoreFile,
+    signal ? async () => signal.throwIfAborted() : undefined
+  )
 }

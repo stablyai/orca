@@ -8,7 +8,6 @@ import * as ssh2 from 'ssh2'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import * as durable from '../../filesystem/durable-file-write'
-import { createOpenSshPrivateKeyFixture } from '../authentication/testing/ssh-security-key-identity.test-fixture'
 import { parseSshGOutput } from '../config/ssh-g-config-resolution'
 import { SshConnection } from '../connection/ssh-connection'
 import { findSystemSsh } from '../system-transport/system-ssh-binary'
@@ -19,6 +18,7 @@ import { initSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ss
 import { hostKeyFingerprintOf } from './ssh-host-key-verifier'
 import * as knownHosts from './ssh-known-hosts-source'
 import { pinSystemSshHostKey, rememberApprovedHostKey } from './system-ssh-host-key-pin'
+import { startPinTestServer, type TestKey } from './system-ssh-host-key-pin.test-fixture'
 
 const realSsh = findSystemSsh()
 const cleanups: (() => void)[] = []
@@ -99,8 +99,6 @@ it('does not store a session key that differs from the approved fingerprint', as
   expect((await loadTrustedHostKeys()).records).toEqual([])
 })
 
-type TestKey = 'server-key' | 'other-key'
-
 it('requires independent known_hosts trust when pin publication times out', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-pins-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
@@ -130,7 +128,9 @@ it('requires independent known_hosts trust when pin publication times out', asyn
       new AbortController().signal
     )
     expect(policy.strict).toBe(true)
-    expect(policy.globalFiles).toBeUndefined()
+    const live = await policy.refreshTrust(undefined, join(dir, 'session'))
+    expect(live?.files).toEqual([known])
+    expect(deadline.signal.aborted).toBe(true)
   } finally {
     blocked.resolve()
   }
@@ -144,18 +144,25 @@ async function connectPinnedTo(
     userMaster?: 'configured' | 'unresolved'
     revoked?: 'configured' | 'default'
     confirm?: (prompt: string) => string | null
-    initial?: 'different-port' | 'pinned-port' | 'different-files' | 'no-globals' | 'user-revoked'
+    initial?:
+      | 'different-port'
+      | 'pinned-port'
+      | 'different-files'
+      | 'no-globals'
+      | 'user-revoked'
+      | 'conflict'
+      | 'same-key'
     pickerAlias?: boolean
     inaccessibleStore?: boolean
     disabledUserFile?: 'none' | '/dev/null /dev/null' | 'disabled-first'
     ephemeral?: boolean
+    selectedProbe?: 'transient' | 'unavailable'
     fingerprintMd5?: boolean
     fidoFallback?: boolean
-    blockPinFile?: boolean
     readOnlyStore?: boolean
     rejectLogin?: boolean
     jumpApproval?: boolean
-    updateTrust?: 'command' | 'transfer' | 'forward' | 'master' | 'alternate'
+    updateTrust?: 'command' | 'transfer' | 'forward' | 'master' | 'alternate' | 'partial' | 'stored'
     forwardAgent?: 'socket' | 'yes'
     strict?: 'ask' | 'yes'
     cancelPassword?: boolean
@@ -167,72 +174,15 @@ async function connectPinnedTo(
   vi.stubEnv('HOME', dir)
   vi.stubEnv('SSH_AUTH_SOCK', '')
   vi.stubEnv('ORCA_SSH_FORCE_SYSTEM_TRANSPORT', undefined)
-  const keys = {
-    'server-key': ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }),
-    'other-key': ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 })
-  }
-  const publicKey = (key: TestKey): string => keys[key].public.split(' ')[1]!
-  writeFileSync(
-    join(dir, 'client-key'),
-    ssh2.utils.generateKeyPairSync('ecdsa', { bits: 256 }).private,
-    {
-      mode: 0o600
-    }
+  const { port, publicKey, postQuantumKey, fidoKey, observed } = await startPinTestServer(
+    dir,
+    options,
+    cleanups
   )
-  const postQuantumKey = join(dir, 'pq-key')
-  writeFileSync(postQuantumKey, createOpenSshPrivateKeyFixture(['ssh-mldsa44-ed25519']), {
-    mode: 0o600
-  })
-
-  const fidoKey = join(dir, 'fallback-key')
-  if (options.fidoFallback) {
-    writeFileSync(fidoKey, createOpenSshPrivateKeyFixture(['sk-ssh-ed25519@openssh.com']), {
-      mode: 0o600
-    })
-  }
-  let forwarded = false
-  let logins = 0
-  const server = new ssh2.Server({ hostKeys: [keys['server-key'].private] }, (client) => {
-    client.on('error', () => {})
-    client.on('authentication', (ctx) => {
-      if (options.cancelPassword) {
-        ctx.reject(['password'])
-      } else if (ctx.method === 'publickey' && !options.rejectLogin) {
-        ctx.accept()
-      } else {
-        ctx.reject(['publickey'])
-      }
-    })
-    client.on('ready', () => logins++)
-    client.on('session', (accept) => {
-      const session = accept()
-      session.on('auth-agent', (allow) => {
-        forwarded = true
-        allow?.()
-      })
-      session.on('exec', (acceptExec) => {
-        const stream = acceptExec()
-        stream.write('ORCA-SYSTEM-SSH-OK\n')
-        stream.exit(0)
-        stream.end()
-      })
-    })
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()))
-  cleanups.push(() => server.close())
-  const address = server.address()
-  if (!address || typeof address === 'string') {
-    throw new Error('Expected a TCP address')
-  }
-  const { port } = address
-
   initSshHostKeyStoreFile(join(dir, 'orca-data.json'))
-  if (options.blockPinFile) {
-    writeFileSync(join(dir, 'ssh-host-keys.json.pins'), 'not a directory')
-  }
   if (options.readOnlyStore) {
     const profile = join(dir, 'read-only')
-    mkdirSync(profile, { mode: 0o500 })
+    mkdirSync(profile)
     cleanups.push(() => chmodSync(profile, 0o700))
     initSshHostKeyStoreFile(join(profile, 'data.json'))
   }
@@ -248,6 +198,18 @@ async function connectPinnedTo(
     })
   }
   const host = `[127.0.0.1]:${port}`
+  if (options.updateTrust === 'partial') {
+    const second = ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public
+    await trustHostKey({
+      host: '127.0.0.1',
+      port,
+      keyType: 'ecdsa-sha2-nistp384',
+      key: Buffer.from(second.split(' ')[1]!, 'base64')
+    })
+  }
+  if (options.readOnlyStore) {
+    chmodSync(join(dir, 'read-only'), 0o500)
+  }
   const keyLine = (key: TestKey, name = host): string =>
     `${name} ecdsa-sha2-nistp256 ${publicKey(key)}\n`
   const knownHosts = join(dir, 'known_hosts')
@@ -324,6 +286,16 @@ ${options.userMaster ? `  ControlMaster auto\n  ControlPath ${socket}\n  Control
   *-G*) exit 1 ;;
 esac\n`
       : ''
+  const transient = options.selectedProbe
+    ? `if [ ! -e "${dir}/first" ]; then
+  : > "${dir}/first"
+elif [ ! -e "${dir}/failed" ] || [ "${options.selectedProbe}" = unavailable ]; then
+  case "$*" in
+    "-F none -G "*) exec "${realSsh}" -F "${config}" -G pinned ;;
+    *-G*) : > "${dir}/failed"; exit 1 ;;
+  esac
+fi\n`
+    : ''
   const otherFile = join(dir, 'original')
   let initialOptions = '-p 1'
   if (options.initial === 'different-files' || options.initial === 'user-revoked') {
@@ -332,6 +304,9 @@ esac\n`
     initialOptions = `-o '${list}KnownHostsFile="${otherFile}"'`
   } else if (options.initial === 'no-globals') {
     initialOptions = '-o GlobalKnownHostsFile=none'
+  } else if (options.initial === 'conflict' || options.initial === 'same-key') {
+    writeFileSync(otherFile, keyLine(options.initial === 'conflict' ? 'other-key' : 'server-key'))
+    initialOptions = `-o 'UserKnownHostsFile="${otherFile}"'`
   }
   const original = options.initial
     ? `if [ ! -e "${dir}/resolved" ]; then
@@ -350,7 +325,7 @@ fi\n`
   writeFileSync(
     wrapper,
     `#!/bin/sh
-${original}${noConfig}${jump}if [ "$1" = "-F" ]; then exec "${realSsh}" "$@"; fi
+${original}${noConfig}${transient}${jump}if [ "$1" = "-F" ]; then exec "${realSsh}" "$@"; fi
 exec "${realSsh}" -F "${config}" "$@"\n`,
     {
       mode: 0o700
@@ -414,16 +389,10 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
     execFileSync(realSsh!, ['-F', config, '-O', 'check', 'pinned'], { stdio: 'ignore' })
   }
   if (options.forwardAgent) {
-    expect(forwarded).toBe(options.forwardAgent === 'yes')
+    expect(observed.forwarded).toBe(options.forwardAgent === 'yes')
   }
   if (options.updateTrust && result === 'system ssh connected') {
     // The existing master stays authenticated. Any new handshake must see the new key.
-    writeFileSync(
-      knownHosts,
-      options.updateTrust === 'alternate'
-        ? `${host} ${ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public}\n`
-        : keyLine('other-key')
-    )
     const run = async (): Promise<void> => {
       if (options.updateTrust === 'transfer') {
         return connection.writeBuffer('/fixture', Buffer.from('fixture'))
@@ -446,6 +415,30 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
       const channel = await connection.execWithClosedStdin('echo ok')
       await waitForChannelClose(channel, 'fixture')
     }
+    if (options.updateTrust === 'stored') {
+      // This session's own enrollment must not invalidate its approval.
+      await run()
+      expect((await loadTrustedHostKeys()).records[0]?.key).toBe(publicKey('server-key'))
+      await trustHostKey({
+        host: '127.0.0.1',
+        port,
+        keyType: 'ecdsa-sha2-nistp256',
+        key: Buffer.from(publicKey('other-key'), 'base64')
+      })
+      await expect(run()).rejects.toThrow('Host key verification failed')
+      expect(observed.logins).toBe(2)
+      return result
+    }
+    if (options.updateTrust === 'alternate' || options.updateTrust === 'partial') {
+      writeFileSync(
+        knownHosts,
+        `${host} ${ssh2.utils.generateKeyPairSync('ecdsa', { bits: 384 }).public}\n`
+      )
+      await run()
+      expect(observed.logins).toBe(2)
+      return result
+    }
+    writeFileSync(knownHosts, keyLine('other-key'))
     if (options.updateTrust === 'master') {
       const master = connection.sharedLoginSocketPath()!
       cleanups.push(() => {
@@ -456,14 +449,10 @@ exec "${realSsh}" -F "${config}" "$@"\n`,
         }
       })
       await run()
-    } else if (options.updateTrust === 'alternate') {
-      await run()
-      expect(logins).toBe(2)
-      return result
     } else {
       await expect(run()).rejects.toThrow('Host key verification failed')
     }
-    expect(logins).toBe(1)
+    expect(observed.logins).toBe(1)
   }
   if (options.ephemeral && !options.known) {
     expect(existsSync(knownHosts)).toBe(false)
@@ -526,6 +515,31 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       expect(await connectPinnedTo(null, { updateTrust: 'command' })).toBe('system ssh connected')
     })
 
+    it('honors a replacement pin after this session approved first contact', async () => {
+      expect(
+        await connectPinnedTo(null, {
+          updateTrust: 'stored',
+          disabledUserFile: 'none',
+          confirm: () => 'yes'
+        })
+      ).toBe('system ssh connected')
+    })
+
+    it('retains a second valid pin when the other key type changes', async () => {
+      expect(await connectPinnedTo('server-key', { updateTrust: 'partial' })).toBe(
+        'system ssh connected'
+      )
+    })
+
+    it('stops when the selected client would override an original known_hosts mismatch', async () => {
+      expect(await connectPinnedTo(null, { initial: 'conflict', known: 'server-key' })).toContain(
+        'Host key verification failed'
+      )
+      expect(await connectPinnedTo(null, { initial: 'same-key', known: 'server-key' })).toBe(
+        'system ssh connected'
+      )
+    })
+
     it.each(['socket', 'yes'] as const)(
       'keeps the existing agent forwarding grant for ForwardAgent %s',
       async (forwardAgent) => {
@@ -538,6 +552,16 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
         'Host key verification failed'
       )
       expect(await connectPinnedTo(null, { strict: 'ask', ephemeral: true })).toBe(
+        'system ssh connected'
+      )
+    })
+
+    it('recovers a transient ephemeral probe failure without overriding unknown policy', async () => {
+      const ephemeral = { ephemeral: true, strict: 'ask' } as const
+      expect(await connectPinnedTo(null, { ...ephemeral, selectedProbe: 'unavailable' })).toContain(
+        'Host key verification failed'
+      )
+      expect(await connectPinnedTo(null, { ...ephemeral, selectedProbe: 'transient' })).toBe(
         'system ssh connected'
       )
     })
@@ -574,19 +598,22 @@ describe.skipIf(process.platform === 'win32' || !realSsh)(
       )
     })
 
-    it('uses a matching known_hosts key with an unwritable pin path', async () => {
-      expect(await connectPinnedTo('server-key', { known: 'server-key', blockPinFile: true })).toBe(
-        'system ssh connected'
-      )
+    it('uses a matching known_hosts key with a read-only profile', async () => {
+      expect(
+        await connectPinnedTo('server-key', { known: 'server-key', readOnlyStore: true })
+      ).toBe('system ssh connected')
     })
 
-    it('requires independent verification if the saved pin cannot be published', async () => {
-      expect(await connectPinnedTo('server-key', { blockPinFile: true })).toContain(
+    it('enforces store-only pins even with a read-only profile', async () => {
+      expect(await connectPinnedTo('other-key', { readOnlyStore: true })).toContain(
         'Host key verification failed'
       )
+      expect(await connectPinnedTo('server-key', { readOnlyStore: true })).toBe(
+        'system ssh connected'
+      )
       expect(
-        await connectPinnedTo('server-key', { known: 'different-type', blockPinFile: true })
-      ).toContain('Host key verification failed')
+        await connectPinnedTo('server-key', { known: 'different-type', readOnlyStore: true })
+      ).toBe('system ssh connected')
     })
 
     it('does not import a jump host confirmation for an independently trusted target', async () => {
