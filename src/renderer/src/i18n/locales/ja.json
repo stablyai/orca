@@ -15657,7 +15657,8 @@
           "uncompared": "Orca はこのバージョンを承認済みのバージョンと比較できませんでした。更新する前にアクセス内容を確認してください。",
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
-          "history": "{{value0}} で変更を見る"
+          "history": "{{value0}} で変更を見る",
+          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が確認します。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",
@@ -15693,7 +15694,8 @@
           "failed": "{{value0}} を更新できませんでした",
           "morePlugins": "ほか {{value0}} 件のプラグイン",
           "uncompared": "Orca は承認済みのバージョンと比較できませんでした。",
-          "held": "{{value0}} は確認後に変更されたため、設定 → プラグイン で確認を待っています。"
+          "held": "{{value0}} は確認後に変更されたため、設定 → プラグイン で確認を待っています。",
+          "chatAppTitle": "{{value0}} {{value1}} には承認が必要です"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "このフォルダーを信頼できることを確認してください",

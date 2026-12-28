@@ -1,6 +1,6 @@
 import {
   pluginUpdateAccessGrowth,
-  pluginUpdateGrowsAccess,
+  pluginUpdateNeedsApproval,
   type PluginUpdateAccessGrowth,
   type PluginVmRecipeIdentities
 } from '../../../shared/plugins/approval/plugin-update-access-growth'
@@ -14,6 +14,7 @@ import type {
   PluginMarketplaceInstallResult
 } from './plugin-marketplace-installer'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import type { PluginService } from '../plugin-service'
 import { enableIfDataPlugin } from './plugin-one-click-enable'
 
 /** The installed plugin an update would replace, when it is running under a user approval. */
@@ -68,7 +69,7 @@ async function carryPluginApprovalAcrossUpdate(input: {
     next: await readPluginVmRecipeIdentities(next.rootDir, next.manifest)
   }
   if (
-    pluginUpdateGrowsAccess(pluginUpdateAccessGrowth(previous.manifest, next.manifest, vmRecipes))
+    pluginUpdateNeedsApproval(pluginUpdateAccessGrowth(previous.manifest, next.manifest, vmRecipes))
   ) {
     return false
   }
@@ -90,6 +91,7 @@ type InstallingPluginService = {
   readonly options: PluginPolicySource
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   refresh: () => Promise<void>
+  replaceVersion: PluginService['replaceVersion']
 }
 
 export type PluginCatalogInstallOutcome = PluginMarketplaceInstallResult & { needsReview?: boolean }
@@ -113,11 +115,16 @@ export async function installCatalogReleaseWithApproval(input: {
   const previousVmRecipes = predecessor
     ? await readPluginVmRecipeIdentities(predecessor.rootDir, predecessor.manifest)
     : null
-  const result = await input.install()
+  const result = await pluginService.replaceVersion(input.pluginKey, async () => {
+    const installed = await input.install()
+    if (installed.ok) {
+      await pluginService.refresh()
+    }
+    return installed
+  })
   if (!result.ok) {
     return result
   }
-  await pluginService.refresh()
   // Why main decides: a repository move must reach review even if the renderer skipped its flag.
   if (result.repositoryMoved) {
     return { ...result, needsReview: true }

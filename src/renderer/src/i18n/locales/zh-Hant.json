@@ -16518,7 +16518,8 @@
           "uncompared": "Orca 無法將此版本與你核准的版本比較。更新前請檢查它可以存取的內容。",
           "newInVersion": "此版本新增：",
           "titleMany": "審查 {{value0}} 個更新",
-          "history": "在 {{value0}} 上查看變更"
+          "history": "在 {{value0}} 上查看變更",
+          "chatApp": "未要求任何新權限。對於連接聊天應用程式的外掛，Orca 在每次更新前都會詢問。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "其發布者",
@@ -16761,7 +16762,8 @@
           "failed": "無法更新 {{value0}}",
           "morePlugins": "以及另外 {{value0}} 個外掛",
           "uncompared": "Orca 無法將其與你核准的版本比較。",
-          "held": "{{value0}} 在你審查後有所變更，因此正在「設定 → 外掛」中等待你審查。"
+          "held": "{{value0}} 在你審查後有所變更，因此正在「設定 → 外掛」中等待你審查。",
+          "chatAppTitle": "{{value0}} {{value1}} 需要你的核准"
         },
         "PluginThemeUseNow": {
           "assignedLight": "已將 {{value0}} 設為淺色主題",

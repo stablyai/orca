@@ -13129,7 +13129,8 @@
           "uncompared": "O Orca não conseguiu comparar esta versão com a que você aprovou. Confira o que ela pode acessar antes de atualizar.",
           "newInVersion": "Novidades nesta versão:",
           "titleMany": "Revisar {{value0}} atualizações",
-          "history": "Ver as alterações no {{value0}}"
+          "history": "Ver as alterações no {{value0}}",
+          "chatApp": "Não pede nada novo. O Orca pergunta antes de cada atualização de um plugin que conecta um app de chat."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "seu editor",
@@ -13246,7 +13247,8 @@
           "failed": "Não foi possível atualizar {{value0}}",
           "morePlugins": "e mais {{value0}} plugins",
           "uncompared": "O Orca não conseguiu compará-la com a versão que você aprovou.",
-          "held": "{{value0}} mudou depois da sua revisão, então aguarda sua revisão em Configurações → Plugins."
+          "held": "{{value0}} mudou depois da sua revisão, então aguarda sua revisão em Configurações → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} precisa da sua aprovação"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Confirme que você confia nesta pasta",

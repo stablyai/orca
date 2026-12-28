@@ -16522,7 +16522,8 @@
           "uncompared": "Orca bu sürümü onayladığınız sürümle karşılaştıramadı. Güncellemeden önce nelere erişebildiğini kontrol edin.",
           "newInVersion": "Bu sürümde yeni:",
           "titleMany": "{{value0}} güncellemeyi incele",
-          "history": "Değişiklikleri {{value0}}’da gör"
+          "history": "Değişiklikleri {{value0}}’da gör",
+          "chatApp": "Yeni bir şey istemiyor. Orca, sohbet uygulaması bağlayan bir eklentinin her güncellemesinden önce sorar."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "yayıncı",
@@ -16765,7 +16766,8 @@
           "failed": "{{value0}} güncellenemedi",
           "morePlugins": "ve {{value0}} eklenti daha",
           "uncompared": "Orca bunu onayladığınız sürümle karşılaştıramadı.",
-          "held": "{{value0}} incelemenizden sonra değişti, bu yüzden Ayarlar → Eklentiler bölümünde incelemenizi bekliyor."
+          "held": "{{value0}} incelemenizden sonra değişti, bu yüzden Ayarlar → Eklentiler bölümünde incelemenizi bekliyor.",
+          "chatAppTitle": "{{value0}} {{value1}} için onayın gerekiyor"
         },
         "PluginThemeUseNow": {
           "assignedLight": "{{value0}} açık temanız olarak ayarlandı",

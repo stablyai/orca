@@ -302,7 +302,9 @@ export async function startPluginWorker(
 
   return {
     commands: ready.commands,
-    ...(chat ? { chat: { apps: ready.chatApps ?? [], connect: chat.connect } } : {}),
+    ...(chat
+      ? { chat: { apps: ready.chatApps ?? [], connect: chat.connect, holdPosts: chat.holdPosts } }
+      : {}),
     invokeCommand(commandId, args) {
       return sendPluginWorkerRequest(
         requests,

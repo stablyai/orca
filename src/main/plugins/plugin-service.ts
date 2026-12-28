@@ -325,6 +325,17 @@ export class PluginService {
   readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
     this.enqueue(() => this.installed.remove(pluginKey, remove))
 
+  /** Runs `replace`, which brings another version, while the plugin has no chat post under way: of one
+   *  that is cut off nobody knows whether it arrived. */
+  async replaceVersion<T>(pluginKey: string, replace: () => Promise<T>): Promise<T> {
+    const resume = await this.runningWorker(pluginKey)?.chat?.holdPosts()
+    try {
+      return await replace()
+    } finally {
+      resume?.()
+    }
+  }
+
   async deactivatePlugin(pluginKey: string): Promise<void> {
     await this.workerController.deactivate(pluginKey)
     this.notifyChanged(false)

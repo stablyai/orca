@@ -91,7 +91,11 @@ export class FakePlugin {
   }
 
   private newProcess(): PluginWorkerChatHandle {
-    return { apps: ['my-app'], connect: (input) => this.connect(input) }
+    return {
+      apps: ['my-app'],
+      connect: (input) => this.connect(input),
+      holdPosts: async () => () => undefined
+    }
   }
 
   private async connect(input: PluginChatConnectInput): Promise<PluginChatConnection> {

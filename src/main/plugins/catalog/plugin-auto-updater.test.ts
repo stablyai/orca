@@ -1,0 +1,80 @@
+import { afterEach, expect, it, vi } from 'vitest'
+
+const KEY = 'samples.chat'
+
+afterEach(() => vi.unstubAllEnvs())
+
+/** One automatic pass over an approved plugin whose official catalog lists 1.1.0. */
+async function pass(contributes: object) {
+  vi.resetModules()
+  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+  const { PluginAutoUpdater } = await import('./plugin-auto-updater')
+  const { testPluginManifest } = await import('../plugin-service.test-fixture')
+  const plugin = (version: string) => ({
+    pluginKey: KEY,
+    rootDir: `/plugins/${KEY}/${version}`,
+    manifest: testPluginManifest({
+      id: 'chat',
+      main: 'worker.js',
+      engines: { orca: '>=1.4.325' },
+      version,
+      contributes
+    }),
+    contentHash: `hash-${version}`,
+    consentFingerprint: `consent-${version}`,
+    isDev: false
+  })
+  const next = plugin('1.1.0')
+  let current = plugin('1.0.0')
+  const release = { version: '1.1.0', commit: 'commit', contentHash: next.contentHash }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pass reads only these members.
+  const installer = {
+    readInstallLockfile: async () => ({ version: 1, plugins: {} }),
+    findInstalledUpdateListing: async () => ({
+      listing: { marketplaceSourceId: 'official', release },
+      officialCatalog: true
+    }),
+    previewInstalledUpdate: async () => ({
+      ...next,
+      marketplaceSourceId: 'official',
+      resolvedCommit: release.commit
+    }),
+    install: async () => {
+      current = next
+      return { ...next, ok: true, version: '1.1.0', resolvedCommit: release.commit }
+    }
+  } as unknown as ConstructorParameters<typeof PluginAutoUpdater>[0]['installer']
+  const updater = new PluginAutoUpdater({
+    pluginService: {
+      options: {
+        userDataPath: '/nowhere',
+        isPluginSystemEnabled: () => true,
+        getDisabledPlugins: () => [],
+        getPluginConsents: () => ({ [KEY]: 'consent-1.0.0' })
+      },
+      getDiscovered: () => [current],
+      findValidPlugin: () => current,
+      refresh: async () => undefined,
+      replaceVersion: (_key, replace) => replace()
+    },
+    installer,
+    firstSeen: { firstSeen: async () => 0 },
+    isEnabled: () => true,
+    refreshCatalogs: async () => undefined,
+    refreshKillList: async () => undefined,
+    approve: async () => undefined,
+    onChanged: () => undefined
+  })
+  await updater.run()
+  return { version: current.manifest.version, held: updater.getHeldForReview() }
+}
+
+// New code that runs unasked could write and approve in the owner's name.
+it('never installs an update of a chat app plugin on its own, also when it wants nothing new', async () => {
+  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 1 }]
+  expect(await pass({ chatApps })).toEqual({
+    version: '1.0.0',
+    held: { [KEY]: { version: '1.1.0', reason: 'chat-app' } }
+  })
+  expect(await pass({})).toEqual({ version: '1.1.0', held: {} })
+})

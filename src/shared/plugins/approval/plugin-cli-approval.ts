@@ -225,6 +225,10 @@ function updateLines(update: PluginApprovalUpdateInfo, version: string): string[
       lines.push(
         `Updating ${update.fromVersion} → ${version} asks for more access: ${asks.join(', ')}.`
       )
+    } else if (growth.chatApp) {
+      lines.push(
+        `Updating ${update.fromVersion} → ${version} asks for nothing new. Orca asks before every update of a plugin that connects a chat app.`
+      )
     }
   }
   if (update.repositoryMoved) {

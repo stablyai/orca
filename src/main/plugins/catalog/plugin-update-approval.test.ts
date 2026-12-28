@@ -69,6 +69,7 @@ async function runUpdate(options: {
   let current = previous
   const consents: Record<string, string> = {}
   const disabled: string[] = []
+  const steps: string[] = []
   if (options.approved !== false) {
     consents[KEY] = previous.consentFingerprint
   }
@@ -85,10 +86,18 @@ async function runUpdate(options: {
       },
       findValidPlugin: () => current,
       refresh: async () => {
+        steps.push('new version runs')
         current = next
+      },
+      replaceVersion: async (_key, replace) => {
+        steps.push('no post under way')
+        const result = await replace()
+        steps.push('posts may go')
+        return result
       }
     },
     install: async () => {
+      steps.push('installed')
       if (options.disabledDuringInstall) {
         disabled.push(KEY)
       }
@@ -97,7 +106,7 @@ async function runUpdate(options: {
     approve,
     ...(options.enableIfData ? { enableIfData: {} } : {})
   })
-  return { outcome, approve, consents, next }
+  return { outcome, approve, consents, next, steps }
 
   function installed() {
     return {
@@ -119,6 +128,13 @@ describe('catalog update approval', () => {
     const { outcome, approve } = await runUpdate({ before, after, disabledDuringInstall: true })
     expect(outcome).toMatchObject({ ok: true, needsReview: true })
     expect(approve).not.toHaveBeenCalled()
+  })
+
+  // Any refresh starts what is installed, so a chat post has to be over before that.
+  it('installs and starts the new version only while no chat post is under way', async () => {
+    const before = SAMPLES['trusted-worker']()
+    const { steps } = await runUpdate({ before, after: { ...before, version: '1.1.0' } })
+    expect(steps).toEqual(['no post under way', 'installed', 'new version runs', 'posts may go'])
   })
 
   for (const [type, sample] of Object.entries(SAMPLES)) {

@@ -6,7 +6,7 @@ import {
   type PluginApprovalUpdateInfo
 } from '../../../shared/plugins/approval/plugin-cli-approval'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
-import { pluginUpdateGrowsAccess } from '../../../shared/plugins/approval/plugin-update-access-growth'
+import { pluginUpdateNeedsApproval } from '../../../shared/plugins/approval/plugin-update-access-growth'
 import {
   isSamePluginSource,
   pluginSourceLabel
@@ -16,6 +16,7 @@ import type { PluginInstallSourceInfo } from '../../../shared/plugins/installati
 import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import type { PluginPolicySource } from '../activation/plugin-activation-policy'
+import type { PluginService } from '../plugin-service'
 import {
   installCatalogReleaseWithApproval,
   readApprovedPredecessor,
@@ -42,6 +43,7 @@ export type PluginCliInstallService = PluginCliApprovalService & {
   readonly options: PluginCliApprovalService['options'] &
     PluginPolicySource & { userDataPath: string; hostVersion: string }
   refresh: () => Promise<void>
+  replaceVersion: PluginService['replaceVersion']
 }
 
 export type PluginCliInstallDeps = {
@@ -176,7 +178,7 @@ export async function settlePluginCliCandidate(
   const repositoryMoved = previous ? pluginInstallMove(previous.source, candidate.location) : null
   const growth = predecessor ? await readPreviewAccessGrowth(predecessor, candidate) : null
   const keepsApproval =
-    growth !== null && repositoryMoved === null && !pluginUpdateGrowsAccess(growth)
+    growth !== null && repositoryMoved === null && !pluginUpdateNeedsApproval(growth)
   // Why: updating a plugin that is not running grants nothing; it stays as the user left it.
   const grants = action === 'install' || predecessor !== null
   // Why a move needs the flag for every kind: a content-only fingerprint does not name its source.

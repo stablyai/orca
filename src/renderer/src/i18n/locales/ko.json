@@ -15659,7 +15659,8 @@
           "uncompared": "Orca가 이 버전을 승인한 버전과 비교하지 못했습니다. 업데이트하기 전에 접근 범위를 확인하세요.",
           "newInVersion": "이 버전의 새로운 점:",
           "titleMany": "업데이트 {{value0}}개 검토",
-          "history": "{{value0}}에서 변경 사항 보기"
+          "history": "{{value0}}에서 변경 사항 보기",
+          "chatApp": "새로 요청하는 권한이 없습니다. 채팅 앱을 연결하는 플러그인은 업데이트할 때마다 Orca가 먼저 확인합니다."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "게시자",
@@ -15695,7 +15696,8 @@
           "failed": "{{value0}}을(를) 업데이트할 수 없습니다",
           "morePlugins": "외 플러그인 {{value0}}개",
           "uncompared": "Orca가 승인한 버전과 비교하지 못했습니다.",
-          "held": "{{value0}}이(가) 검토 후 변경되어 설정 → 플러그인에서 검토를 기다리고 있습니다."
+          "held": "{{value0}}이(가) 검토 후 변경되어 설정 → 플러그인에서 검토를 기다리고 있습니다.",
+          "chatAppTitle": "{{value0}} {{value1}}에 승인이 필요합니다"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "이 폴더를 신뢰하는지 확인하세요",
