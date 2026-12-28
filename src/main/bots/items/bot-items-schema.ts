@@ -331,6 +331,8 @@ export type BotItemMail = {
   chatId: string
   /** The bot's other chat whose question this answers: the mail goes there while it takes mail. */
   askedByChatId?: string | null
+  /** Shared by the review groups of one outbox read, even after reassignment split the write. */
+  reviewIds?: number[]
   changes: { event: BotItemEventRecord; item: BotItemRecord }[]
 }
 

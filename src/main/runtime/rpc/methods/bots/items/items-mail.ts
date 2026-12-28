@@ -175,25 +175,36 @@ function leadActor(botId: string, changes: BotItemMail['changes']): BotItemActor
   )
 }
 
-/** After a crash a snooze may have changed which items share a check-back mail. */
+// A fresh outbox page shares one set of possible receipts across all chats in the same write.
+const reviewReceipts = new WeakMap<number[], Set<string>>()
+
+function recordReviewReceipt(mail: BotItemMail): void {
+  const receipt = mail.reviewIds && reviewReceipts.get(mail.reviewIds)
+  if (receipt) {
+    for (const { item } of mail.changes) {
+      receipt.add(item.uid)
+    }
+  }
+}
+
 function pendingItemMail(runtime: OrcaRuntimeService, batch: BotItemMail): BotItemMail | null {
   const db = runtime.getOrchestrationDb()
-  const first = db.inbox.getMessageById(botItemMailId(batch.id))
-  if (!batch.changes.some(({ event }) => isQuestionCheckBack(event))) {
-    return first ? null : batch
+  const ids = batch.reviewIds
+  if (!ids) {
+    return db.inbox.getMessageById(botItemMailId(batch.id)) ? null : batch
   }
-  // A changed stale window can split a batch without writing any item event.
-  const delivered = new Set<string>()
-  for (const { event, item } of batch.changes) {
-    if (delivered.has(item.uid)) {
-      continue
-    }
-    const sent = event.id === batch.id ? first : db.inbox.getMessageById(botItemMailId(event.id))
-    if (sent) {
-      for (const uid of parseBotItemMailUids(sent.payload)) {
-        delivered.add(uid)
+  let delivered = reviewReceipts.get(ids)
+  if (!delivered) {
+    delivered = new Set<string>()
+    for (const id of ids) {
+      const sent = db.inbox.getMessageById(botItemMailId(id))
+      if (sent) {
+        for (const uid of parseBotItemMailUids(sent.payload)) {
+          delivered.add(uid)
+        }
       }
     }
+    reviewReceipts.set(ids, delivered)
   }
   const changes = batch.changes.filter(({ item }) => !delivered.has(item.uid))
   return changes.length ? { ...batch, id: changes[0].event.id, changes } : null
@@ -225,13 +236,13 @@ async function reviewMail(runtime: OrcaRuntimeService, owed: BotItemMail, sessio
     if (
       row?.questionEvent !== event.data.question ||
       row.status !== 'needs_you' ||
-      row.assigneeKind ||
-      row.ownerBotId !== bot.id ||
-      row.chatId !== owed.chatId
+      row.assigneeKind
     ) {
       return false
     }
     if (
+      row.ownerBotId !== bot.id ||
+      row.chatId !== owed.chatId ||
       bot.paused ||
       staleDays === null ||
       now - event.data.askedAt < staleDays * BOT_ITEM_DAY_MS ||
@@ -262,7 +273,7 @@ export async function sendBotItemMail(
   if (notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
-  const review = owed.changes.some(({ event }) => isQuestionCheckBack(event))
+  const review = owed.reviewIds !== undefined
   const ordinary = review ? null : botItemChangeMail(owed.changes)
   const bot = runtime.bots.list().find((entry) => entry.id === batch.ownerBotId)
   if (!bot || (!review && !ordinary)) {
@@ -379,6 +390,7 @@ export async function sendBotItemMail(
       payload,
       orcaAuthored: 'item-mail'
     })
+    recordReviewReceipt(owed)
     noteQuestionEdge({ kind: 'mail', ids: [id] })
     runtime.notifyMessageArrived(to, 'status')
   }

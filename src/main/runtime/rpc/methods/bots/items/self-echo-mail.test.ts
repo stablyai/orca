@@ -378,6 +378,22 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     return rig
   }
 
+  it('keeps the original review receipt when a transfer splits a batch before acknowledgement', async () => {
+    const rig = await queueReviews(['Release', 'Review'])
+    const batch = rig.items.owedMail(0).mails[0]
+    await sendBotItemMail(rig.runtime, batch)
+    await rig.restart()
+    rig.items.reassign(
+      batch.changes[0].item.uid,
+      { kind: 'bot', botId: BOT_ID, name: 'Repair Bot', chatId: SIBLING },
+      OWNER_ACTOR
+    )
+    for (const mail of rig.items.owedMail(0).mails) {
+      await sendBotItemMail(rig.runtime, mail)
+    }
+    expect(deliveredItems(rig).map((numbers) => numbers.toSorted())).toEqual([[1, 2]])
+  })
+
   it('recovers the younger question when a longer review window split the batch before a crash', async () => {
     const rig = await queueReviews(['Release', 'Review'])
     vi.useFakeTimers({ toFake: ['Date'], now: 432000101 })

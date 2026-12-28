@@ -39,6 +39,7 @@ export class BotItemMailOutbox {
       )
       .all(afterAction, OWED_MAIL_PAGE)
     const mails = new Map<string, BotItemMail>()
+    const reviewIds = new Map<number, number[]>()
     const items = new Map<string, BotItemRecord | null>()
     let through: number | null = null
     for (const row of rows) {
@@ -51,14 +52,28 @@ export class BotItemMailOutbox {
       through = Math.max(through ?? 0, Number(row.action))
       if (item) {
         const { ownerBotId, chatId } = item
-        const key = `${String(row.action)} ${isQuestionCheckBack(event) ? 'review' : 'item'} ${ownerBotId} ${chatId}`
+        const action = Number(row.action)
+        let ids: number[] | undefined
+        if (isQuestionCheckBack(event)) {
+          ids = reviewIds.get(action) ?? []
+          ids.push(event.id)
+          reviewIds.set(action, ids)
+        }
+        const key = `${action} ${ids ? 'review' : 'item'} ${ownerBotId} ${chatId}`
         const mail = mails.get(key)
         if (mail) {
           mail.changes.push({ event, item })
         } else {
           const askedByChatId = askingSiblingChat(this.db, event, item)
           const changes = [{ event, item }]
-          mails.set(key, { id: event.id, ownerBotId, chatId, askedByChatId, changes })
+          mails.set(key, {
+            id: event.id,
+            ownerBotId,
+            chatId,
+            askedByChatId,
+            changes,
+            ...(ids && { reviewIds: ids })
+          })
         }
       }
     }
