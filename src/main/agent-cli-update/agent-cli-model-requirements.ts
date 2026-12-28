@@ -21,18 +21,26 @@ const LIST_TIMEOUT_MS = 10_000
 const LIST_MAX_BYTES = 2 * 1024 * 1024
 const ON_DEMAND_TTL_MS = 5 * 60_000
 
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+
 const versionSchema = lazyZodSchema(() => z.string().regex(/^\d+\.\d+\.\d+$/))
 
-// Released apps ask for `minVersion`; this app reads the maker's own `runsFrom`, null when there is none.
+// Released apps ask for `minVersion`; this app reads the maker's own `runsFrom`, null when there is none,
+// and `listedFrom`, the first CLI that lists the model by itself.
 const modelSchema = lazyZodSchema(() =>
   z.object({
     agent: z.string(),
     id: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/),
     name: z.string().regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u),
     runsFrom: versionSchema.nullable(),
+    listedFrom: versionSchema.optional().catch(undefined),
     family: z.string().default(''),
     section: z.string().optional(),
-    efforts: z.array(z.unknown()).optional().catch(undefined)
+    efforts: z
+      .array(z.unknown())
+      .transform((levels) => EFFORTS.filter((level) => levels.includes(level)))
+      .optional()
+      .catch(undefined)
   })
 )
 export type AgentCliModelRequirementList = { models: z.infer<typeof modelSchema>[] }

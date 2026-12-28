@@ -18,6 +18,8 @@ export type AgentModelCatalogProgress = ((
 export type AgentModelCatalogResolvedProbe = {
   identity: unknown
   inputStamp?: string
+  /** Adds the models this program can run but doesn't list; never saved. */
+  withPublished?: (listed: AgentModelCatalogSuccess['models']) => AgentModelCatalogSuccess['models']
   /** `operation` owns the run; it defaults to the one the invocation was resolved under. */
   run: (
     signal?: AbortSignal,

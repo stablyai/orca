@@ -54,7 +54,8 @@ export function recordAgentModelCatalogProbeFailure(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
     failures: AgentModelCatalogFailures
-  } & Parameters<typeof invalidateAgentModelCatalogVerification>[0],
+    persistence: AgentModelCatalogPersistence | null
+  },
   fingerprint: string,
   agent: string,
   error: unknown
@@ -70,7 +71,6 @@ export function recordAgentModelCatalogListingFailure(
     dueEntries: Set<string>
     partialAttempts: Map<string, { agent: string; at: number }>
     now: () => number
-    awaitsProof: (entry: AgentModelCatalogEntry) => boolean
   },
   fingerprint: string,
   agent: string,
@@ -81,7 +81,7 @@ export function recordAgentModelCatalogListingFailure(
     const now = state.now()
     return (
       entry !== undefined &&
-      (agentModelListingExpired(entry, now) || state.awaitsProof(entry)) &&
+      agentModelListingExpired(entry, now) &&
       agentModelCatalogEntryIsVerified(state, entry, now)
     )
   }
@@ -100,11 +100,9 @@ export function invalidateAgentModelCatalogVerification(
   state: {
     entries: Map<string, AgentModelCatalogEntry>
     persistence: AgentModelCatalogPersistence | null
-    noteProof: (fingerprint: string, proof: undefined) => void
   },
   fingerprint: string
 ): void {
-  state.noteProof(fingerprint, undefined)
   const entry = state.entries.get(fingerprint)
   if (entry?.inputStamp) {
     const unverified = withAgentModelCatalogVerification(entry)

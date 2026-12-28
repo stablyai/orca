@@ -9,8 +9,6 @@ import {
   agentCliManualUpdate,
   isAgentCliUpdateAgent
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
-import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
-import type { AgentSessionModelVersionFloors } from '#shared/agent-session/agent-session-model-catalog-wire'
 import type { SessionOptionsCliUpdate } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatHostSetup } from './native-chat-host-setup'
@@ -50,28 +48,14 @@ export function useNativeChatCliUpdate(
 }
 
 export function sessionOptionsCliUpdateFromView(
-  cliUpdate: AgentCliUpdateView | null,
-  /** From the very list on show; without one, Claude gets no named model. */
-  floors?: AgentSessionModelVersionFloors
+  cliUpdate: AgentCliUpdateView | null
 ): SessionOptionsCliUpdate | undefined {
   if (!cliUpdate) {
     return undefined
   }
-  const { update, run, channelLag: lag } = cliUpdate
-  const { agent: behind, installedVersion } = update ?? lag ?? {}
-  const missing = floors?.cliVersion === installedVersion ? floors?.models : undefined
-  const named = (latest: string | undefined, reached: boolean) => {
-    const needed = (missing ?? []).filter(
-      (m) => latest && compareAppVersions(latest, m.minVersion) >= 0 === reached
-    )
-    // One heading names one version, so only the models that need exactly it are named.
-    return needed.filter(
-      (m) => !needed.some((other) => compareAppVersions(other.minVersion, m.minVersion) > 0)
-    )
-  }
-  const lagged = behind === 'claude' ? named(lag?.channelLatestVersion, false) : lag?.models
-  const channelLag = lag && lagged?.length ? { ...lag, models: lagged } : null
-  const models = behind === 'claude' ? named(update?.latestVersion, true) : (update?.models ?? [])
+  const { update, run } = cliUpdate
+  const channelLag = cliUpdate.channelLag?.models.length ? cliUpdate.channelLag : null
+  const models = update?.models ?? []
   const agent = (models.length ? update?.agent : undefined) ?? channelLag?.agent
   return agent
     ? {

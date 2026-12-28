@@ -4,7 +4,7 @@ import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catal
 export async function claudeModelCatalogInputStamp(
   input: Pick<
     Parameters<typeof agentModelCatalogInputStamp>[0],
-    'command' | 'prefixArgs' | 'cwd' | 'env'
+    'command' | 'prefixArgs' | 'cwd' | 'env' | 'onConfigFileRead'
   > & {
     configDir: string
     settings: string | null | undefined

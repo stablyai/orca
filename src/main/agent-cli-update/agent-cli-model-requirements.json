@@ -6,6 +6,7 @@
       "name": "Opus 5.6",
       "minVersion": "2.1.354",
       "runsFrom": null,
+      "listedFrom": "2.1.354",
       "family": "opus",
       "section": "main",
       "efforts": ["low", "medium", "high", "xhigh", "max"]
@@ -16,6 +17,7 @@
       "name": "Sonnet 5.6",
       "minVersion": "2.1.354",
       "runsFrom": null,
+      "listedFrom": "2.1.354",
       "family": "sonnet",
       "section": "main",
       "efforts": ["low", "medium", "high", "xhigh", "max"]
@@ -26,6 +28,7 @@
       "name": "Fable 5.2",
       "minVersion": "2.1.321",
       "runsFrom": "2.1.290",
+      "listedFrom": "2.1.321",
       "family": "fable",
       "section": "main",
       "efforts": ["low", "medium", "high", "xhigh", "max"]
@@ -36,6 +39,7 @@
       "name": "Haiku 5.5",
       "minVersion": "2.1.293",
       "runsFrom": null,
+      "listedFrom": "2.1.293",
       "family": "haiku",
       "section": "main",
       "efforts": ["low", "medium", "high", "xhigh", "max"]
@@ -46,6 +50,7 @@
       "name": "Sonnet 5.5",
       "minVersion": "2.1.284",
       "runsFrom": null,
+      "listedFrom": "2.1.284",
       "family": "sonnet",
       "section": "main",
       "efforts": ["low", "medium", "high", "xhigh", "max"]
@@ -56,6 +61,7 @@
       "name": "Opus 5.5",
       "minVersion": "2.1.280",
       "runsFrom": "2.1.280",
+      "listedFrom": "2.1.280",
       "family": "opus",
       "section": "main",
       "efforts": ["low", "medium", "high", "xhigh", "max"]
@@ -86,13 +92,6 @@
       "id": "gpt-6.1-terra",
       "name": "GPT-6.1 Terra",
       "minVersion": "0.165.0",
-      "runsFrom": "0.153.0"
-    },
-    {
-      "agent": "codex",
-      "id": "gpt-6.1-sol",
-      "name": "GPT-6.1-Sol",
-      "minVersion": "0.153.0",
       "runsFrom": "0.153.0"
     },
     {

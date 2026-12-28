@@ -1,10 +1,10 @@
+import { basename } from 'node:path'
 import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
 import {
   assertStructuredAgentResolutionCurrent,
-  type StructuredAgentCommand,
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
@@ -14,11 +14,16 @@ import {
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { runClaudeBackgroundAttempts } from '../../../shared/text-generation/launch/claude-background-run-isolation'
 import {
-  claudeAccountAuthOverridden,
-  claudeStartupAccountOverridden
+  claudeLaunchExternalAuth,
+  claudeRoutesElsewhere
 } from '../structured/startup/claude-external-auth'
-import { asPlainRecord } from '#shared/validation/plain-record'
-import { isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
+import { knownCliVersion } from '../../agent-cli-update/agent-cli-installed-version'
+import {
+  installedManagedAgentCommand,
+  installedManagedAgentVersion
+} from '../../managed-agent-cli/managed-agent-cli-registry'
+import { withPublishedClaudeModels } from './claude-published-models'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
 import { readClaudeCatalogObservation } from './claude-model-catalog-observation'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
@@ -66,42 +71,7 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     runListing?: typeof runAgentModelCatalogListing
   }
 
-const RESTRICTS_MODELS = ['availableModels', 'deniedModels', 'modelPicker', 'modelOverrides']
-const PERSONAL_PLAN = /^(?:claude )?(?:pro|max)(?:[ _]\d+x)?$/i
-
-/** Undefined unless a personal plan signs straight in to Anthropic with no model list of its own. */
-function personalLoginProof(
-  replies: ReadonlyMap<string, unknown>,
-  env: Record<string, string>,
-  { configuredProgram, managed }: StructuredAgentCommand
-): AgentModelCatalogSuccess['proof'] {
-  const settings = replies.get('orca-model-settings')
-  const init = asPlainRecord(replies.get('orca-signin-discovery'))
-  const plan = asPlainRecord(init?.account)?.subscriptionType
-  const effective = asPlainRecord(asPlainRecord(settings)?.effective)
-  if (
-    // A Command of the person's own may send Claude where Orca can't see.
-    configuredProgram ||
-    !PERSONAL_PLAN.test(String(plan).trim()) ||
-    !effective ||
-    RESTRICTS_MODELS.some((key) => effective[key] !== undefined) ||
-    claudeStartupAccountOverridden(init, settings, null) ||
-    claudeAccountAuthOverridden(env) ||
-    [env, asPlainRecord(effective.env)].some((vars) => vars?.ANTHROPIC_CUSTOM_HEADERS)
-  ) {
-    return undefined
-  }
-  const rows = asPlainRecord(replies.get('orca-model-discovery'))?.models
-  const disabled = (Array.isArray(rows) ? rows : [])
-    .map(asPlainRecord)
-    .flatMap((row) => (row?.disabled === true ? [String(row.resolvedModel ?? row.value)] : []))
-  const version = String(init?.claude_code_version)
-  return {
-    cliVersion: isValidAppVersion(version) ? version : undefined,
-    ownProgram: !managed,
-    disabled
-  }
-}
+const NAMES_MODELS = ['availableModels', 'deniedModels', 'modelPicker', 'modelOverrides']
 
 function listingFailure(error: unknown) {
   if (error instanceof AgentModelCatalogProbeError) {
@@ -236,21 +206,38 @@ export function createClaudeModelCatalogProbe(
       cwd,
       launchDirectory
     )
-    const observe = (replies: ReadonlyMap<string, unknown>) => ({
-      ...readClaudeCatalogObservation(replies, env, account),
-      proof: personalLoginProof(replies, env, sources)
-    })
     const settingSources = listIn === cwd ? CLAUDE_DEFAULT_SETTING_SOURCES : ['user']
     const args = argsFor(true, settingSources)
+    const read: { settings?: Record<string, unknown> | null } = {}
+    const inputStamp = await claudeModelCatalogInputStamp({
+      command,
+      prefixArgs,
+      cwd: listIn ?? process.cwd(),
+      env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
+      configDir,
+      settings: configuredArgs.extraArgs.settings,
+      onConfigFileRead: (file, bytes) => {
+        if (basename(file) === 'settings.json') {
+          read.settings = parseJsonObject(bytes.toString('utf8'))
+        }
+      }
+    })
+    const ownModels =
+      NAMES_MODELS.some((key) => read.settings?.[key] !== undefined) ||
+      claudeRoutesElsewhere({
+        launch: claudeLaunchExternalAuth(env),
+        settings: { effective: read.settings }
+      })
+    const version = () =>
+      command === installedManagedAgentCommand('claude')
+        ? installedManagedAgentVersion('claude')
+        : knownCliVersion(command)
     return {
-      inputStamp: await claudeModelCatalogInputStamp({
-        command,
-        prefixArgs,
-        cwd: listIn ?? process.cwd(),
-        env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configDir,
-        settings: configuredArgs.extraArgs.settings
-      }),
+      inputStamp,
+      withPublished: ownModels
+        ? undefined
+        : (listed: AgentModelCatalogSuccess['models']) =>
+            withPublishedClaudeModels(listed, version()),
       identity: {
         command,
         prefixArgs,
@@ -323,7 +310,7 @@ export function createClaudeModelCatalogProbe(
                     settled.size > previous &&
                     listedModels(replies.get('orca-model-discovery')).length > 0
                   ) {
-                    const observation = observe(replies)
+                    const observation = readClaudeCatalogObservation(replies, env, account)
                     publish?.(observation, observation.accountKnown)
                   }
                 },
@@ -349,7 +336,7 @@ export function createClaudeModelCatalogProbe(
           holdListingWithoutOwnLogin(deferred.launch)
           throw deferred.error
         }
-        return observe(replies)
+        return readClaudeCatalogObservation(replies, env, account)
       }
     }
   }

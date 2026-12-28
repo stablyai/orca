@@ -14,7 +14,6 @@ import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
   type AgentModelCatalogFailures
 } from './agent-model-catalog-failures'
-import type { ClaudeListingProof } from '../../claude/model-catalog/claude-published-models'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import {
@@ -106,7 +105,6 @@ export function createAgentModelCatalogEntryFactory(
 }
 
 type AgentModelCatalogSuccessState = {
-  noteProof: (fingerprint: string, proof: ClaudeListingProof | undefined) => void
   startedAt?: number
   entries: Map<string, AgentModelCatalogEntry>
   retiredObservations: Set<string>
@@ -219,9 +217,6 @@ function writeAgentModelCatalogSuccess(
   accountKnown = settled,
   unchanged = false
 ): AgentModelCatalogEntry | null {
-  if (source === 'discovery' && (settled || accountKnown)) {
-    state.noteProof(fingerprint, success.proof)
-  }
   const previous = state.entries.get(fingerprint)
   const standing = state.retiredObservations.has(fingerprint) ? undefined : previous
   const independent = independentAgentModelCatalog(agent)

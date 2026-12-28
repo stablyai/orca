@@ -1,8 +1,3 @@
-import { BoundedMap } from '#shared/collections/bounded-map'
-import {
-  lacksPublishedClaudeModel,
-  type ClaudeListingProof
-} from '../../claude/model-catalog/claude-published-models'
 import { AgentModelCatalogInputs } from './agent-model-catalog-inputs'
 import { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import { createAgentModelCatalogFences } from './agent-model-catalog-fences'
@@ -87,10 +82,6 @@ export class AgentModelCatalogStore {
   readonly retirements = createAgentModelCatalogFences<string>()
   private readonly retiredObservations = new Set<string>()
   private persistence: AgentModelCatalogPersistence | null = null
-  private readonly proofs = new BoundedMap<
-    string,
-    { stamp?: string | null; proof?: ClaudeListingProof }
-  >({ maxEntries: AGENT_MODEL_CATALOG_MAX_ENTRIES })
   readonly efforts: ReturnType<typeof createAgentModelEffortDiscovery>
   private readonly now: () => number
   private readonly persistenceTtlMs: number
@@ -160,23 +151,7 @@ export class AgentModelCatalogStore {
 
   /** Live saves must not delay account-level discovery. */
   isStale(entry: AgentModelCatalogEntry): boolean {
-    return (
-      agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now()) ||
-      this.awaitsProof(entry)
-    )
-  }
-
-  /** Saved before this start without its login proof, which its missing models need to show again. */
-  private readonly awaitsProof = ({ agent, fingerprint, models }: AgentModelCatalogEntry) =>
-    agent === 'claude' && !this.proofs.has(fingerprint) && lacksPublishedClaudeModel(models)
-
-  private readonly noteProof = (fingerprint: string, proof?: ClaudeListingProof): void =>
-    void this.proofs.set(fingerprint, { stamp: this.inputs.stampFor(fingerprint), proof })
-
-  /** What the last answer proved of its login, until its account, program or settings change. */
-  proof(fingerprint: string): ClaudeListingProof | undefined {
-    const { stamp, proof } = this.proofs.get(fingerprint) ?? {}
-    return stamp && stamp === this.inputs.stampFor(fingerprint) ? proof : undefined
+    return agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
   }
 
   failureDetail = (fingerprint: string): string | null => this.failures.detail(fingerprint)
@@ -271,8 +246,6 @@ export class AgentModelCatalogStore {
 
   private readonly lifetimeState = (startedAt?: number) => ({
     startedAt,
-    noteProof: this.noteProof,
-    awaitsProof: this.awaitsProof,
     entries: this.entries,
     retiredObservations: this.retiredObservations,
     dueEntries: this.dueEntries,

@@ -1,13 +1,22 @@
 import { afterEach, expect, it } from 'vitest'
 import { setMainHttpClient } from '../../network/http-client'
 import { refreshModelRequirementsOnDemand } from '../../agent-cli-update/agent-cli-model-requirements'
-import type { AgentModelCatalogEntry } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
-import { AgentModelCatalogStore } from '../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { publishedClaudeModels, type ClaudeListingProof } from './claude-published-models'
+import { withPublishedClaudeModels } from './claude-published-models'
 
 afterEach(() => setMainHttpClient(null))
 
-const proof: ClaudeListingProof = { cliVersion: '2.1.300', ownProgram: true, disabled: [] }
+const listed = [
+  { id: 'claude-opus-5-4', label: 'Opus 5.4', isDefault: true, efforts: [] },
+  { id: 'claude-sonnet-5-4', label: 'Sonnet 5.4', isDefault: false, efforts: [] }
+]
+const rows = (version: string | null) =>
+  withPublishedClaudeModels(listed, version).map(({ id }) => id)
+
+it('offers no model the running Claude is too old for', () => {
+  expect(rows('2.1.289')).not.toContain('claude-fable-5-2')
+  expect(rows(null)).not.toContain('claude-fable-5-2')
+  expect(rows('2.1.290')).toContain('claude-fable-5-2')
+})
 
 it('adds a valid model beside malformed ones', async () => {
   const good = {
@@ -23,44 +32,5 @@ it('adds a valid model beside malformed ones', async () => {
     proxySession: () => null
   })
   await refreshModelRequirementsOnDemand()
-
-  const listed = [{ id: 'claude-opus-5-4', label: 'Opus 5.4', isDefault: true, efforts: [] }]
-  const rows = publishedClaudeModels(listed, proof).models.map(({ id }) => id)
-  expect(rows).toEqual(['claude-opus-9', 'claude-opus-5-4'])
-})
-
-it('trusts a personal login only from its own latest answer, never a saved one', async () => {
-  let saved: readonly AgentModelCatalogEntry[] = []
-  const open = async () => {
-    const store = new AgentModelCatalogStore({ now: () => 2000 })
-    await store.attachPersistence({
-      load: async () => [...saved],
-      save: (entries) => void (saved = entries()),
-      flush: async () => {}
-    })
-    store.observeInputs('list', 'setup')
-    const answer = (complete: boolean, now?: ClaudeListingProof) => {
-      const models = [{ id: 'opus', label: 'Opus', isDefault: true, efforts: [] }]
-      const success = { models, origin: 'probe', complete, proof: now } as const
-      store.recordSuccess('list', 'claude', success, 'discovery')
-      return store.proof('list')
-    }
-    return { store, answer }
-  }
-  const first = await open()
-  expect(first.answer(true, proof)).toEqual(proof)
-  first.store.relistScope('list')
-  expect(first.store.proof('list')).toEqual(proof)
-  const restricted = { ...proof, disabled: ['claude-opus-5-6'] }
-  expect(first.answer(true, restricted)).toEqual(restricted)
-  expect(first.answer(false)).toBeUndefined()
-  first.answer(true, proof)
-  first.store.observeInputs('list', 'another account')
-  expect(first.store.proof('list')).toBeUndefined()
-
-  const second = await open()
-  expect(second.store.proof('list')).toBeUndefined()
-  expect(second.answer(false, proof)).toEqual(proof)
-  second.store.expireAgent('claude')
-  expect(second.store.proof('list')).toBeUndefined()
+  expect(rows('2.1.300')).toEqual(['claude-opus-9', 'claude-opus-5-4', 'claude-sonnet-5-4'])
 })

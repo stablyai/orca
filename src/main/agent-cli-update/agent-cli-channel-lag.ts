@@ -52,13 +52,11 @@ export async function buildAgentCliCheck(
         agent,
         installedVersion: version,
         channelLatestVersion: latest,
-        models: agent === 'claude' ? [] : channelLagged,
+        models: channelLagged,
         ...(switchCommand ? { switchCommand } : {})
       }
     : null
-  // Claude's models are named by the listing that lacks them, never by the version alone.
-  const named = agent !== 'claude' && reachable.length ? reachable : undefined
   return behind
-    ? { update: buildUpdate(named), current: false, channelLag }
+    ? { update: buildUpdate(reachable.length ? reachable : undefined), current: false, channelLag }
     : { update: null, current: true, channelLag }
 }

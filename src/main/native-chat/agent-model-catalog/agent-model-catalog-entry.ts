@@ -19,7 +19,6 @@ export {
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
 import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
-import type { ClaudeListingProof } from '../../claude/model-catalog/claude-published-models'
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
 import type {
   AgentSessionFastModeSupport,
@@ -45,8 +44,6 @@ export type AgentModelCatalogSuccess = {
   /** The CLI listed fallback models before its providers were available. Retry after backoff. */
   offlineFallback?: true
   configured?: { model?: string; effort?: string; serviceTier?: string }
-  /** Its own fact, whether or not the list is complete. */
-  proof?: ClaudeListingProof
   /** Launch-injected rows require independent account-catalog membership. */
   launchOnlyModelId?: string
   relisted?: AgentModelCatalogRelisting

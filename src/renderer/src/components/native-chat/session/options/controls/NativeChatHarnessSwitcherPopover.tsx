@@ -217,12 +217,10 @@ function HarnessSwitcherBody({
     }
   }, [activeAgent, displayedAgent, displayedOwnerKey, onActiveCliUpdated, target])
   const paneCliUpdateView = useNativeChatCliUpdate(target, displayedAgent, onDisplayedCliUpdated)
-  const catalog = displayedEntry?.catalog
-  const versionFloors = catalog?.origin === 'unknown' ? undefined : catalog?.versionFloors
   const displayedCliUpdate = useMemo(() => {
-    const resolved = sessionOptionsCliUpdateFromView(paneCliUpdateView, versionFloors)
+    const resolved = sessionOptionsCliUpdateFromView(paneCliUpdateView)
     return displayedAgent === activeAgent ? (resolved ?? cliUpdate) : resolved
-  }, [paneCliUpdateView, versionFloors, displayedAgent, activeAgent, cliUpdate])
+  }, [paneCliUpdateView, displayedAgent, activeAgent, cliUpdate])
   const listedModelIds = useMemo(() => {
     const ids = new Set<string>()
     if (displayedEntry && displayedEntry.catalog.origin !== 'unknown') {

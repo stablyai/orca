@@ -16,6 +16,10 @@ const UNREAD_RETRY_MS = 10 * 60_000
 const versionReads = new PrioritySemaphore(3)
 const versions = new Map<string, { stamp: string; version: string | null; at: number }>()
 
+/** The version last read for this program, without running it. */
+export const knownCliVersion = (program: string): string | null =>
+  versions.get(program)?.version ?? null
+
 export function localHint(agent: LocalAgent) {
   const bin = agent === 'codex' ? '.local' : '.opencode'
   const program = `${homedir()}/${bin}/bin/${agent}`
