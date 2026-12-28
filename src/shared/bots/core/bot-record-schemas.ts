@@ -1,3 +1,4 @@
+import { BotCodeWorkSchema, BotQuestionsSchema } from '../settings/bot-work-choices'
 import * as z from 'zod'
 import { BotImportedFromSchema } from '../create/bot-import'
 import { BotSharedFromSchema } from '../sharing/bot-shared-from'
@@ -275,6 +276,10 @@ export const BotSchema = lazyZodSchema(() =>
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+    /** Its own answers to how it works; absent follows the host's default (`botWorkChoices`).
+     *  Older hosts drop them. */
+    codeWork: BotCodeWorkSchema.optional().catch(undefined),
+    questions: BotQuestionsSchema.optional().catch(undefined),
     /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
     itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
     /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's
