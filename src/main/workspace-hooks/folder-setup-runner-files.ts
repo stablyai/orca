@@ -43,7 +43,8 @@ export async function ignoreFolderSetupRunners(orcaDirFsPath: string): Promise<v
   }).catch(() => undefined)
 }
 
-const RUNNER_FILE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(sh|cmd)$/
+const RUNNER_FILE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(sh|cmd)(\.[0-9a-f-]{36}\.done(\.tmp)?)?$/
 
 /** Drops the runners and ignore file Orca wrote in a Task Folder root's `.orca/`, leaving anything else. */
 export async function removeTaskFolderSetupRunners(orcaDir: string): Promise<void> {
