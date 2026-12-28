@@ -1,31 +1,99 @@
+import { EventEmitter, on } from 'node:events'
 import fs from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { Worker } from 'node:worker_threads'
+import { MAX_FILE_BYTES, readSourceFile } from './tree-snapshot-source.mjs'
 
 const SNAPSHOT_VARIABLE = 'ORCA_RATCHET_TREE_SNAPSHOT'
 // Checks repeatedly scan JS and TS. Read catalogs, docs and other occasional inputs on demand.
 const SNAPSHOT_FILE = /\.[cm]?[jt]sx?$/
-const MAX_FILE_BYTES = 4 * 1024 * 1024
+const BATCH_FILES = 128
+const BUFFER_BYTES = 2 * MAX_FILE_BYTES
 const SIGNAL_EXIT_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }
 
-/** Reads on several threads: opening a file is mostly waiting. */
-async function readBatches(root, files) {
-  const nextFile = new Int32Array(new SharedArrayBuffer(4))
-  const readers = Array.from(
-    { length: Math.min(12, availableParallelism()) },
-    () =>
-      new Promise((resolve, reject) => {
-        const worker = new Worker(new URL('./tree-snapshot-reader.mjs', import.meta.url), {
-          workerData: { root, files, nextFile, maxFileBytes: MAX_FILE_BYTES }
-        })
-        worker.once('message', resolve)
-        worker.once('error', reject)
-        worker.once('exit', () => reject(new Error('A tree snapshot reader stopped early.')))
+// One buffer per reader, plus a spare so the first reader to finish can start the next batch.
+async function* readBatches(root, files) {
+  const readers = []
+  const channel = new EventEmitter()
+  const batches = on(channel, 'batch')
+  try {
+    const count = Math.min(12, availableParallelism(), Math.ceil(files.length / BATCH_FILES))
+    const send = (worker, first, end, buffer) => {
+      worker.postMessage({ first, end, files: files.slice(first, end), buffer }, [buffer])
+    }
+    let next = 0
+    const start = (worker, buffer) => {
+      const end = Math.min(next + BATCH_FILES, files.length)
+      send(worker, next, end, buffer)
+      next = end
+    }
+    for (let i = 0; i < count; i++) {
+      const worker = new Worker(new URL('./tree-snapshot-reader.mjs', import.meta.url), {
+        workerData: { root }
       })
-  )
-  return (await Promise.all(readers)).flat().sort((left, right) => left.first - right.first)
+      readers.push(worker)
+      worker.on('message', (batch) => channel.emit('batch', worker, batch))
+      worker.once('error', (error) => channel.emit('batch', worker, null, error))
+      worker.once('exit', () => channel.emit('batch', worker, null))
+      start(worker, new ArrayBuffer(BUFFER_BYTES))
+    }
+    const ready = new Map()
+    let spare = new ArrayBuffer(BUFFER_BYTES)
+    let first = 0
+    while (first < files.length) {
+      const [worker, result, error] = (await batches.next()).value
+      if (!result) {
+        throw error ?? new Error('A tree snapshot reader stopped early.')
+      }
+      const complete = result.first + result.sizes.length === result.end
+      const ahead = complete && spare !== null && next < files.length
+      if (ahead) {
+        start(worker, spare)
+        spare = null
+      }
+      ready.set(result.first, { worker, result, ahead })
+      // Contents must be contiguous in tracked order even when readers finish out of order.
+      while (ready.has(first)) {
+        const item = ready.get(first)
+        ready.delete(first)
+        const { sizes, used, buffer, end } = item.result
+        yield { first, sizes, bytes: Buffer.from(buffer, 0, used) }
+        first += sizes.length
+        if (item.ahead) {
+          spare = buffer
+        } else if (first < end) {
+          send(item.worker, first, end, buffer)
+        } else if (next < files.length) {
+          start(item.worker, buffer)
+        }
+      }
+    }
+  } finally {
+    await batches.return()
+    await Promise.all(readers.map((worker) => worker.terminate()))
+  }
+}
+
+async function writeContents(directory, root, files) {
+  const entries = []
+  let offset = 0
+  const contents = await fs.promises.open(path.join(directory, 'contents'), 'w', 0o600)
+  try {
+    for await (const { first, sizes, bytes } of readBatches(root, files)) {
+      await contents.writeFile(bytes)
+      sizes.forEach((size, index) => {
+        if (size >= 0) {
+          entries.push([files[first + index], offset, size])
+          offset += size
+        }
+      })
+    }
+  } finally {
+    await contents.close()
+  }
+  return entries
 }
 
 /**
@@ -33,48 +101,48 @@ async function readBatches(root, files) {
  * tens of thousands. Returns the environment that makes `openTreeSnapshot` use it, and removes it when this process ends.
  */
 export async function createTreeSnapshot(root, files) {
-  const wanted = files.filter((file) => SNAPSHOT_FILE.test(file))
-  const batches = await readBatches(root, wanted)
   const directory = fs.mkdtempSync(path.join(tmpdir(), 'orca-tree-snapshot-'))
   const remove = () => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 3 })
-  process.once('exit', remove)
-  for (const [signal, code] of Object.entries(SIGNAL_EXIT_CODES)) {
-    process.once(signal, () => process.exit(code))
-  }
-  const entries = []
-  let offset = 0
-  const contents = fs.openSync(path.join(directory, 'contents'), 'w', 0o600)
-  try {
-    for (const { first, sizes, bytes } of batches) {
-      fs.writeFileSync(contents, bytes)
-      sizes.forEach((size, index) => {
-        if (size >= 0) {
-          entries.push([wanted[first + index], offset, size])
-          offset += size
-        }
-      })
+  const onSignal = (signal) => {
+    remove()
+    if (process.listenerCount(signal) > 0) {
+      return
     }
-  } finally {
-    fs.closeSync(contents)
+    if (process.platform === 'win32') {
+      process.exit(SIGNAL_EXIT_CODES[signal])
+    }
+    // process.exit() waits for workers stuck in native reads.
+    process.kill(process.pid, signal)
   }
-  fs.writeFileSync(
-    path.join(directory, 'index.json'),
-    JSON.stringify({ root: fs.realpathSync(root), entries }),
-    { mode: 0o600 }
-  )
-  return { [SNAPSHOT_VARIABLE]: directory }
-}
-
-function readFileOrNull(file) {
+  process.once('exit', remove)
+  for (const signal of Object.keys(SIGNAL_EXIT_CODES)) {
+    process.once(signal, onSignal)
+  }
   try {
-    return fs.readFileSync(file)
-  } catch {
-    return null
+    const entries = await writeContents(
+      directory,
+      root,
+      files.filter((file) => SNAPSHOT_FILE.test(file))
+    )
+    await fs.promises.writeFile(
+      path.join(directory, 'index.json'),
+      JSON.stringify({ root: fs.realpathSync(root), entries }),
+      { mode: 0o600 }
+    )
+    return { [SNAPSHOT_VARIABLE]: directory }
+  } catch (error) {
+    // Free space before the runner falls back to direct reads.
+    for (const signal of Object.keys(SIGNAL_EXIT_CODES)) {
+      process.off(signal, onSignal)
+    }
+    remove()
+    process.off('exit', remove)
+    throw error
   }
 }
 
 /** The runner's snapshot of `root`, or null when there is none. */
-export function openTreeSnapshot(root, { readMissing = readFileOrNull } = {}) {
+export function openTreeSnapshot(root, { readMissing = readSourceFile } = {}) {
   const directory = process.env[SNAPSHOT_VARIABLE]
   if (!directory) {
     return null
