@@ -17,6 +17,7 @@ import {
 import { chatThatTookIt } from '../../../../../bots/runs/bot-automation-sessions'
 import { forgetPairedReads } from '../../../../../bots/work/bot-paired-handed-agents'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeWorkspacesPart } from '../../../../workspaces/runtime-workspaces-part'
 import { ownerOnly } from '../access/caller-gates'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 
@@ -95,11 +96,8 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
 async function stampHandedOverWorkspace(
   runtime: Pick<
     OrcaRuntimeService,
-    | 'readStoreInstallationId'
-    | 'updateManagedWorktreeMeta'
-    | 'resolveOrchestrationWorkerServer'
-    | 'callOrchestrationWorkerServer'
-  >,
+    'readStoreInstallationId' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+  > & { parts: { workspaces: Pick<RuntimeWorkspacesPart, 'updateManagedWorktreeMeta'> } },
   bot: Bot,
   workspace: BotTakeOver['workspace'],
   originChatSessionId: string | undefined
@@ -129,7 +127,11 @@ async function stampHandedOverWorkspace(
           { worktree: selector, botOwner },
           5_000
         )
-      : runtime.updateManagedWorktreeMeta(selector, { handedOverBotOwner: botOwner }, undefined)
+      : runtime.parts.workspaces.updateManagedWorktreeMeta(
+          selector,
+          { handedOverBotOwner: botOwner },
+          undefined
+        )
   ).catch((error: unknown) => console.warn('[bots] could not stamp handed-over workspace', error))
 }
 

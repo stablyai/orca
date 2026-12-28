@@ -2,6 +2,7 @@
 
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
+  isAbortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
@@ -284,22 +285,26 @@ export class MuseMspSessionApprovalMode {
   ): Promise<void> {
     const seq = ++this.latestSeq
     this.overridden = true
-    return this.enqueueWireOp(seq, async () => {
-      throwIfSignalAborted(signal)
-      const wireMode = await applyMuseMspApprovalMode({
-        connection: this.connection,
-        sessionId,
-        mode,
-        signal
-      })
-      if (wireMode) {
-        this.observedWireMode = wireMode
-        if (this.latestSeq === seq) {
-          this.confirmedWireMode = wireMode
-          this.confirmedChoice = mode
+    return this.enqueueWireOp(
+      seq,
+      async () => {
+        throwIfSignalAborted(signal)
+        const wireMode = await applyMuseMspApprovalMode({
+          connection: this.connection,
+          sessionId,
+          mode,
+          signal
+        })
+        if (wireMode) {
+          this.observedWireMode = wireMode
+          if (this.latestSeq === seq) {
+            this.confirmedWireMode = wireMode
+            this.confirmedChoice = mode
+          }
         }
-      }
-    })
+      },
+      signal
+    )
   }
 
   private sendWireRestore(
@@ -308,36 +313,47 @@ export class MuseMspSessionApprovalMode {
     signal?: AbortSignal
   ): Promise<void> {
     const seq = ++this.latestSeq
-    return this.enqueueWireOp(seq, async () => {
-      throwIfSignalAborted(signal)
-      await setMuseMspApprovalWireMode({
-        connection: this.connection,
-        sessionId,
-        wireMode,
-        signal
-      })
-      this.observedWireMode = wireMode
-      if (this.latestSeq === seq) {
-        this.confirmedWireMode = wireMode
-      }
-    })
+    return this.enqueueWireOp(
+      seq,
+      async () => {
+        throwIfSignalAborted(signal)
+        await setMuseMspApprovalWireMode({
+          connection: this.connection,
+          sessionId,
+          wireMode,
+          signal
+        })
+        this.observedWireMode = wireMode
+        if (this.latestSeq === seq) {
+          this.confirmedWireMode = wireMode
+        }
+      },
+      signal
+    )
   }
 
-  private enqueueWireOp(seq: number, run: () => Promise<void>): Promise<void> {
+  private enqueueWireOp(
+    seq: number,
+    run: () => Promise<void>,
+    signal?: AbortSignal
+  ): Promise<void> {
     this.activeWireOps += 1
     this.confirmedChoice = undefined
     this.confirmedWireMode = undefined
     const op = this.wireChain.then(async () => {
       try {
-        if (this.failed !== null || this.latestSeq !== seq) {
+        if (this.failed !== null) {
+          throw this.failed
+        }
+        if (this.latestSeq !== seq) {
           return
         }
         await run()
       } catch (error: unknown) {
-        if (this.latestSeq === seq) {
+        if (this.latestSeq === seq || !isAbortSignalReason(signal, error)) {
           this.confirmedChoice = undefined
           this.confirmedWireMode = undefined
-          this.failed = error instanceof Error ? error : new Error(String(error))
+          this.failed ??= error instanceof Error ? error : new Error(String(error))
         }
         throw error
       } finally {
