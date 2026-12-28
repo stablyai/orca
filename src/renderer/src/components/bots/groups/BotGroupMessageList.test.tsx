@@ -262,17 +262,20 @@ function renderRestoreHarness({
   rows,
   scroller,
   cancelRestoreRef,
-  followingRef
+  followingRef,
+  leaveEnd = vi.fn(() => {
+    followingRef.current = false
+  }),
+  repinIfFollowing = vi.fn()
 }: {
   rows: readonly BotGroupRoomRow[]
   scroller: ReturnType<typeof makeScroller>
   cancelRestoreRef?: React.RefObject<(() => void) | null>
   followingRef: { current: boolean }
+  leaveEnd?: () => void
+  repinIfFollowing?: () => void
 }) {
-  const leaveEnd = vi.fn(() => {
-    followingRef.current = false
-  })
-  return render(
+  return (
     <BotGroupMessageList
       messages={rows}
       hostId="local"
@@ -287,7 +290,7 @@ function renderRestoreHarness({
       isFollowingEnd={() => followingRef.current}
       leaveEnd={leaveEnd}
       showLatest={null}
-      repinIfFollowing={vi.fn()}
+      repinIfFollowing={repinIfFollowing}
       recordApplicationGeometry={vi.fn()}
       ownerRows={new Map()}
       roomContext={null}
@@ -316,7 +319,7 @@ it('keeps a clamped saved reading position pending until growth reaches the targ
   virtualizerState.virtualItemForOffset = () => ({ index: 0, start: 0 })
 
   const followingRef = { current: true }
-  const view = renderRestoreHarness({ rows, scroller, followingRef })
+  const view = render(renderRestoreHarness({ rows, scroller, followingRef }))
 
   // Unclamped target is 400 + 900 = 1300; initially clamped to 300.
   expect(scroller.getScrollTop()).toBe(300)
@@ -356,7 +359,7 @@ it('uses unclamped row start for completion and preserves the saved anchor if un
   virtualizerState.savedAnchor = saved
   virtualizerState.virtualItemForOffset = () => ({ index: 0, start: 0 })
 
-  const view = renderRestoreHarness({ rows, scroller, followingRef: { current: true } })
+  const view = render(renderRestoreHarness({ rows, scroller, followingRef: { current: true } }))
   expect(scroller.getScrollTop()).toBe(300)
   expect(observer.activeCount()).toBe(1)
 
@@ -379,12 +382,14 @@ it('cancels a pending clamped restore when the reader scrolls so later growth do
   })
 
   const cancelRestoreRef: React.RefObject<(() => void) | null> = { current: null }
-  const view = renderRestoreHarness({
-    rows,
-    scroller,
-    cancelRestoreRef,
-    followingRef: { current: true }
-  })
+  const view = render(
+    renderRestoreHarness({
+      rows,
+      scroller,
+      cancelRestoreRef,
+      followingRef: { current: true }
+    })
+  )
   expect(scroller.getScrollTop()).toBe(300)
   expect(observer.activeCount()).toBe(1)
 
@@ -405,4 +410,69 @@ it('cancels a pending clamped restore when the reader scrolls so later growth do
     row: 'm1@1',
     offsetInRow: 50
   })
+})
+
+it('cancelling a pending restore before jumping to latest keeps following through later growth', () => {
+  const observer = stubResizeObserver()
+  const scroller = makeScroller({ scrollTop: 0, scrollHeight: 900, clientHeight: 600 })
+  const rows = [makeRoomRow('m1', 1), makeRoomRow('m2', 2)]
+  virtualizerState.scrollElement = scroller.element
+  virtualizerState.rowStarts = [0, 400]
+  virtualizerState.savedAnchor = { atEnd: false, row: 'm2@2', offsetInRow: 900 }
+  virtualizerState.virtualItemForOffset = () => ({ index: 0, start: 0 })
+
+  const followingRef = { current: true }
+  const leaveEnd = vi.fn(() => {
+    followingRef.current = false
+  })
+  const repinIfFollowing = vi.fn(() => {
+    if (followingRef.current) {
+      scroller.element.scrollTop = scroller.element.scrollHeight
+    }
+  })
+  const cancelRestoreRef: React.RefObject<(() => void) | null> = { current: null }
+  const view = render(
+    renderRestoreHarness({
+      rows,
+      scroller,
+      cancelRestoreRef,
+      followingRef,
+      leaveEnd,
+      repinIfFollowing
+    })
+  )
+
+  expect(scroller.getScrollTop()).toBe(300)
+  expect(leaveEnd).toHaveBeenCalledTimes(1)
+  expect(observer.activeCount()).toBe(1)
+
+  // Mirror BotGroupChat jumpToLatest: cancel pending restore, then jump and resume following.
+  cancelRestoreRef.current?.()
+  followingRef.current = true
+  scroller.element.scrollTop = scroller.element.scrollHeight
+  scroller.element.dispatchEvent(new Event('scroll'))
+  expect(observer.activeCount()).toBe(0)
+
+  scroller.setScrollHeight(2000)
+  virtualizerState.totalSize = 2000
+  act(() => {
+    observer.fire()
+  })
+  view.rerender(
+    renderRestoreHarness({
+      rows,
+      scroller,
+      cancelRestoreRef,
+      followingRef,
+      leaveEnd,
+      repinIfFollowing
+    })
+  )
+
+  expect(leaveEnd).toHaveBeenCalledTimes(1)
+  expect(followingRef.current).toBe(true)
+  expect(scroller.getScrollTop()).toBe(1400)
+
+  view.unmount()
+  expect(virtualizerState.writeAnchor).toHaveBeenLastCalledWith({ atEnd: true })
 })

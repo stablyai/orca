@@ -245,7 +245,12 @@ export function BotGroupChat({
     [roomScope, group, localBots]
   )
 
-  const { jumpToLatest, scrollMessageToTop } = follow
+  const { jumpToLatest: followJumpToLatest, scrollMessageToTop } = follow
+  const jumpToLatest = useCallback(() => {
+    // Cancel any pending clamped restore so later visual growth does not undo the jump to end.
+    cancelRestore.current?.()
+    followJumpToLatest()
+  }, [followJumpToLatest])
   // This visit takes a notification click's request from the tab, so leaving the room ends it.
   const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
   const [latestAsked, setLatestAsked] = useState<object | null>(null)
@@ -307,7 +312,7 @@ export function BotGroupChat({
               toolRunScroll={follow.toolRunScroll}
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
-              onJump={follow.jumpToLatest}
+              onJump={jumpToLatest}
               deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
               overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
