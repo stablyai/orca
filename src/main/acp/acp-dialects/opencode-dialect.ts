@@ -220,7 +220,13 @@ const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, lis
   ) {
     return null
   }
-  return { ...saved, model: base.id, effort: saved.effort ?? variant }
+  const override = saved.effort
+  const effort =
+    override &&
+    (base.effortsKnown === false || base.efforts.some(({ value }) => value === override))
+      ? override
+      : variant
+  return { ...saved, model: base.id, effort }
 }
 
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
