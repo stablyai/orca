@@ -1,5 +1,4 @@
 import React, { useContext, useId, useRef } from 'react'
-import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotConnectorSection } from './bot-connector-people'
@@ -95,17 +94,17 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
         {/* Passes clicks to the stretched name button, so it folds the row too. */}
         <BotFoldChevron open={open} className="size-4 group-hover/header:text-foreground" />
       </div>
-      <Collapse open={open} keepMounted id={panelId}>
-        <div
-          data-wide={props.widePanel === true}
-          data-narrow-spans={props.narrowSpans === true}
-          // The connectors panel below 300 px (its px-2 aside): the indent past the logo would leave
-          // the body too narrow, so it spans the row from the menu row's own inset.
-          className="pr-4 pb-4 pl-15 data-[wide=true]:pl-4 group-data-[menu=true]:pr-3 group-data-[menu=true]:pb-3 group-data-[menu=true]:pl-13 group-data-[menu=true]:data-[narrow-spans=true]:@max-[284px]/connectors-panel:pl-3"
-        >
-          {props.children}
-        </div>
-      </Collapse>
+      <div
+        id={panelId}
+        hidden={!open}
+        data-wide={props.widePanel === true}
+        data-narrow-spans={props.narrowSpans === true}
+        // The connectors panel below 300 px (its px-2 aside): the indent past the logo would leave
+        // the body too narrow, so it spans the row from the menu row's own inset.
+        className="pr-4 pb-4 pl-15 data-[wide=true]:pl-4 group-data-[menu=true]:pr-3 group-data-[menu=true]:pb-3 group-data-[menu=true]:pl-13 group-data-[menu=true]:data-[narrow-spans=true]:@max-[284px]/connectors-panel:pl-3"
+      >
+        {props.children}
+      </div>
     </div>
   )
 }

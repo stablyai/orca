@@ -199,7 +199,7 @@ export async function collectBotCleanupPreGitContext(args: {
   const orchestrationUnverified = orchestrationSnapshot.status === 'unverified'
   const ownInstallationId =
     knownHostInstallationId(getCanonicalUserDataPath()) ??
-    (await runtime.readStoreInstallationId?.().catch(() => undefined)) ??
+    (await runtime.parts.host.readStoreInstallationId().catch(() => undefined)) ??
     (await readExistingHostInstallationId(getCanonicalUserDataPath()).catch(() => undefined))
   const potentialBotIds = new Set<string>()
   for (const summary of summaries) {

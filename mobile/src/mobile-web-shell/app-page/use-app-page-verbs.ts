@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useNavigation, useRouter } from 'expo-router'
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import { useOpenHostStackRoute } from '../../navigation/use-open-host-stack-route'
@@ -44,6 +44,11 @@ export function useAppPageVerbs(args: {
   const serveDeviceVerb = useNativeDeviceVerbs(sessionId, '', false)
   const serveImageAction = useNativeImageActions(sessionId)
 
+  // One that started over since must not be answered for the page before it.
+  const liveSession = useRef(sessionId)
+  useLayoutEffect(() => {
+    liveSession.current = sessionId
+  }, [sessionId])
   // A page that starts over has not asked for this yet.
   useEffect(
     () => navigation.setOptions({ gestureResponseDistance: undefined }),
@@ -61,7 +66,11 @@ export function useAppPageVerbs(args: {
           args.readFacts().computers?.find(({ id }) => id === hostId)?.removable === true,
         renewComputer: async (hostId) => {
           const host = (await loadHostCatalog()).find(({ id }) => id === hostId)
-          if (host?.openedBy === undefined || !navigation.isFocused()) {
+          if (
+            host?.openedBy === undefined ||
+            liveSession.current !== sessionId ||
+            !navigation.isFocused()
+          ) {
             return false
           }
           router.push({

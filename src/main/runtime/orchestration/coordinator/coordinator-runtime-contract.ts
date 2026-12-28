@@ -11,6 +11,8 @@ export type WorktreeDrift = {
 
 export type CoordinatorRuntime = {
   parts: {
+    // Optional launch-settings store for deciding Windows brief-pointer sandbox hints.
+    host?: { requireStore(): { getSettings(): AgentLaunchProfileSettings } }
     input: {
       sendTerminalAgentPrompt(
         handle: string,
@@ -52,6 +54,4 @@ export type CoordinatorRuntime = {
   }
   // Pane-only fallback retains reservation identity in lightweight fakes.
   getTerminalPaneKey?(handle: string): string | null
-  // Optional launch-settings store for deciding Windows brief-pointer sandbox hints.
-  requireStore?(): { getSettings(): AgentLaunchProfileSettings }
 }
