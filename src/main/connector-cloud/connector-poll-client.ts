@@ -127,7 +127,9 @@ export class ConnectorPollClient {
 
   /** Says hello again although nothing changed here: what the cloud offers did. */
   sayAgain(): void {
-    this.helloSaid = ''
+    // After a hello in flight, which would otherwise mark this one as already said.
+    const forget = () => ((this.helloSaid = ''), null)
+    this.saying = this.saying.then(forget, forget)
     this.sayChanged()
   }
 

@@ -510,6 +510,41 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     ;[old.drain, other, drain, store].forEach((x) => x.dispose())
   })
 
+  it('promises no card for a plain comment while an older question has its card open', async () => {
+    const { store } = openDb()
+    const { drain, requests } = makeDrain(() => store)
+    const uid = askOne(store, 'Page', 2000)
+    expect(await drain.cardComes(uid)).toBe(true)
+    drain.nudge()
+    await flush()
+    store.set(uid, { status: 'needs_you', comment: 'And who signs it off?' }, BOT, 2100)
+    expect(await drain.cardComes(uid)).toBe(false)
+    drain.nudge()
+    await flush()
+    // The older card is neither closed nor reworded.
+    expect(requests.map((r) => r.state)).toEqual(['open'])
+    expect(store.slackIntentsOpen()).toHaveLength(1)
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
+  it('closes a card answered by typing as answered, naming its question and no choice', async () => {
+    const { store } = openDb()
+    const { drain, requests } = makeDrain(() => store)
+    const uid = askOne(store, 'Page', 2000)
+    const askEventId = store.get(uid)!.questionEvent!
+    drain.nudge()
+    await flush()
+    store.set(uid, { status: 'working' }, BOT, 2100)
+    drain.nudge()
+    await flush()
+    expect(requests.at(-1)).toMatchObject({
+      state: 'terminal',
+      reason: 'answered',
+      answer: { askEventId, picks: [] }
+    })
+    ;[drain, store].forEach((x) => x.dispose())
+  })
+
   it('sends the choice for an item answered while it was snoozed', async () => {
     const { store } = openDb()
     const uid = addItem(store, 'Snoozed')
