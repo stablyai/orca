@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
@@ -79,24 +79,7 @@ function resolveBunRuntime(root) {
   if (process.env.ORCA_MAIN_BLOCKING_RATCHET_RUNTIME === 'bun') {
     return 'bun'
   }
-  return resolvePinnedBunExecutable(
-    root,
-    ({ program, args, cwd, env, timeoutMs, maxOutputBytes }) => {
-      const res = spawnSync(program, args, {
-        cwd,
-        env,
-        timeout: timeoutMs,
-        maxBuffer: maxOutputBytes,
-        encoding: 'utf8'
-      })
-      return {
-        code: res.status ?? 1,
-        signal: res.signal,
-        timedOut: res.error?.code === 'ETIMEDOUT',
-        stdout: res.stdout ?? ''
-      }
-    }
-  )
+  return resolvePinnedBunExecutable(root)
 }
 
 /** Below this many ratchets, reading the tree once up front costs more than it saves. */
