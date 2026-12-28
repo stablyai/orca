@@ -189,7 +189,7 @@ export function MobileWhoCanAskPersonRow(props: {
   const row = {
     leading: <MobileWhoCanAskMemberFace member={member} />,
     title: name,
-    wrapTitle: member.kind === 'group',
+    wrapTitle: member.source === 'lark',
     busy: props.busy
   }
   if (!props.onRemove) {
