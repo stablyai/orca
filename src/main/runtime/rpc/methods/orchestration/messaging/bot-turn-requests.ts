@@ -9,7 +9,11 @@ const STILL_MAILED_TO_SQL = `SELECT id FROM messages
   WHERE id IN (SELECT value FROM json_each(?)) AND to_handle IN (SELECT value FROM json_each(?))`
 
 /** The parent request answered by the child whose reply or notice this mail is, when this bot sent it. */
-function parentRequestOf(db: OrchestrationDb, botId: string, messageId: string): string | null {
+export function parentRequestOf(
+  db: OrchestrationDb,
+  botId: string,
+  messageId: string
+): string | null {
   // Select only reply_to and thread_id by PK — avoids hydrating message bodies.
   const row = db.db.prepare('SELECT reply_to, thread_id FROM messages WHERE id = ?').get(messageId)
   const childId =

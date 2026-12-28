@@ -10,7 +10,7 @@ import { exposeUtcTimestamp } from '../db/utc-timestamp'
 import { readAgentSessionRecordStore } from '../addressing/session-lineage/structured-session-lineage'
 import { workerDockSourceOfSession } from './worker-dock-source'
 
-/** A worker counts for a handoff when it was created no later than this long after the newest one. */
+/** How long after its newest handoff a relation keeps the sender's island watching. */
 export const WORKER_DOCK_RELATION_WINDOW_MS = 24 * 60 * 60_000
 /** A relation this old goes, unless a worker it counts still runs. */
 export const WORKER_DOCK_RELATION_RETENTION_MS = 30 * 24 * 60 * 60_000
@@ -18,21 +18,16 @@ const PRUNE_EVERY_MS = 60 * 60_000
 /** Earlier bot requests read per backfill page, newest first; each page commits on its own. */
 export const WORKER_DOCK_BACKFILL_PAGE = 500
 
-/** The newest a relation's worker may have been created to count: a day after its newest handoff,
- *  or when that handoff's work ended (`bot_request_outcomes.ended_at`), whichever is first. */
-export const workerDockRelationCountsUntilSql = (relation: string, endedAt: string) =>
-  `min(${relation}.last_at + ${WORKER_DOCK_RELATION_WINDOW_MS},
-       COALESCE(unixepoch(${endedAt}) * 1000, ${relation}.last_at + ${WORKER_DOCK_RELATION_WINDOW_MS}))`
+/** Whether a Dispatch was started for work the relation's sender handed over (`handed_over_by`). */
+export const workerDockHandedOverSql = (relation: string, dispatch: string) =>
+  `EXISTS (SELECT 1 FROM json_each(${dispatch}.handed_over_by) WHERE value = ${relation}.source)`
 
-/** Running workers of a relation's target that the relation counts (rules 1 and 3; aging is JS's). */
+/** Running workers of a relation's target that the relation counts (before aging, which is JS's). */
 export const workerDockRelationWorkersSql = (relation: string) => `
-  SELECT f.dispatch_id, f.state, f.changed_at FROM worker_dock_facts f INDEXED BY worker_dock_source_state_time
-  JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
+  SELECT f.dispatch_id FROM worker_dock_facts f INDEXED BY worker_dock_source_state_time
+  JOIN dispatch_contexts c ON c.id = f.dispatch_id
   WHERE f.source = ${relation}.target AND f.state IN ('starting', 'ready', 'stopping')
-    AND unixepoch(w.created_at) * 1000 <= ${workerDockRelationCountsUntilSql(
-      relation,
-      `(SELECT o.ended_at FROM bot_request_outcomes o WHERE o.message_id = ${relation}.message_id)`
-    )}`
+    AND ${workerDockHandedOverSql(relation, 'c')}`
 
 export type WorkerDockDelegationMail = {
   from: string

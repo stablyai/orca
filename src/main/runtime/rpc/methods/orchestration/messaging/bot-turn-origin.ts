@@ -30,7 +30,7 @@ import {
 import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
 import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
 
-async function readNewestTurn(
+export async function readNewestTurn(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string,

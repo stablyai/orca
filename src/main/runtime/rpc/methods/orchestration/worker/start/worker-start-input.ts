@@ -46,4 +46,6 @@ export type LocalWorkerStartRequest = {
   helperCreator?: DispatchContextRow
   followUp?: WorkerFollowUp
   itemWaitEvent?: number
+  /** The chats whose handed-over work this worker is for (`readHandedOverBy`). */
+  handedOverBy?: readonly string[]
 }
