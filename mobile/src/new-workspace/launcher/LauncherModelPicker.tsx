@@ -18,7 +18,12 @@ import type { NewWorktreeAgentOption } from '../creation/runtime/new-worktree-ag
 import { LauncherSearchSheet } from './LauncherSearchSheet'
 import { launcherStylesSheet } from './launcher-styles'
 import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
-import { LauncherPickerHome, LauncherPickerOption, launcherListRow } from './LauncherPickerPages'
+import {
+  LauncherPickerHome,
+  LauncherPickerOption,
+  launcherDefaultRow,
+  launcherListRow
+} from './LauncherPickerPages'
 import { useLauncherPickerRows } from './use-launcher-picker-rows'
 import type { LauncherPickerBack } from './launcher-navigation'
 import type { LauncherBot } from './use-launcher-bots'
@@ -186,12 +191,19 @@ export function LauncherModelPicker(props: {
               )}
             </ListGroup>
           ) : !open ? null : searchesModels ? (
-            <MobileNativeChatModelSearchList
-              model={open}
-              disabled={false}
-              moreChoices={moreModels}
-              onSetOption={(value) => setOption(open, String(value))}
-            />
+            <>
+              {open.valueSource === 'default' ? null : (
+                <ListGroup style={styles.aboveSearch}>
+                  {launcherDefaultRow(open, defaultLabel, () => setOption(open, undefined))}
+                </ListGroup>
+              )}
+              <MobileNativeChatModelSearchList
+                model={open}
+                disabled={false}
+                moreChoices={moreModels}
+                onSetOption={(value) => setOption(open, String(value))}
+              />
+            </>
           ) : (
             <LauncherPickerOption
               option={open}

@@ -108,6 +108,20 @@ export function LauncherPickerHome(props: {
   )
 }
 
+/** The way back once a model or effort is picked. */
+export const launcherDefaultRow = (
+  option: SessionOptionDescriptor,
+  label: string,
+  onPress: () => void
+) => (
+  <ListRow
+    key="default"
+    title={label}
+    selected={option.valueSource === 'unknown'}
+    onPress={onPress}
+  />
+)
+
 /** One option's choices: a short model list, or effort. */
 export function LauncherPickerOption(props: {
   option: SessionOptionDescriptor
@@ -122,17 +136,9 @@ export function LauncherPickerOption(props: {
   return (
     <ListGroup>
       {[
-        // Once something is picked, this is the way back.
         ...(option.valueSource === 'default'
           ? []
-          : [
-              <ListRow
-                key="default"
-                title={props.defaultLabel}
-                selected={option.valueSource === 'unknown'}
-                onPress={() => onSetOption(undefined)}
-              />
-            ]),
+          : [launcherDefaultRow(option, props.defaultLabel, () => onSetOption(undefined))]),
         ...descriptorRowElements(
           {
             descriptor: option,

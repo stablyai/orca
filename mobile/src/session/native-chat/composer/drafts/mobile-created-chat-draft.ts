@@ -23,23 +23,25 @@ export type MobileCreatedSessionMessageDraft = {
 
 const queuedSessionDrafts = new Map<string, MobileCreatedSessionMessageDraft>()
 
-/** Prefills a newly created structured chat's composer without overwriting text the user already typed. */
+/** Prefills a newly created structured chat's composer without overwriting text the user already typed. False when that text stayed instead. */
 export async function seedMobileCreatedChatDraft(
   hostId: string | undefined,
   worktreeId: string,
   tabId: string | undefined,
   text: string | undefined
-): Promise<void> {
+): Promise<boolean> {
   const draft = text?.trim()
   if (!hostId || !tabId || !draft) {
-    return
+    return false
   }
   const scope = mobileNativeChatScopeKey(hostId, worktreeId, tabId)
   if (!scope) {
-    return
+    return false
   }
   setMobileNativeChatDraftText(scope, (current) => (current === '' ? draft : current), 'seed')
+  const kept = readMobileNativeChatDraftText(scope) === draft
   await flushMobileNativeChatDraftSave(scope).catch(() => {})
+  return kept
 }
 
 export const mobileCreatedChatDraftBlockedMessage = (): string =>

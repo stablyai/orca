@@ -145,6 +145,7 @@ export const launcherStylesSheet = themedStyleSheet((colors) => ({
   },
   searchButtonText: { ...type.body, color: colors.textMuted },
   pageTop: { height: spacing.sm },
+  aboveSearch: { marginBottom: spacing.sm },
   results: { flex: 1, minHeight: 0 },
   resultsContent: { paddingBottom: spacing.xl },
   sheetRow: { backgroundColor: colors.sheetGroup, overflow: 'hidden' },

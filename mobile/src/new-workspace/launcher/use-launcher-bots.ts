@@ -190,14 +190,12 @@ export async function startLauncherBotChat(args: {
   const worktreeId = botHomeWorktreeId(bot)
   const chatTabId = agentSessionRowId(sessionId, undefined)
   const problem = text ? await sendFirstMessage(client, sessionId, text) : null
-  if (problem !== null) {
-    // Kept in that chat, since it may not have arrived.
-    await seedMobileCreatedChatDraft(hostId, worktreeId, chatTabId, text)
-  }
+  // Kept in that chat, since it may not have arrived; one with its own draft leaves it in the launcher.
+  const handedOver =
+    problem === null || (await seedMobileCreatedChatDraft(hostId, worktreeId, chatTabId, text))
   return {
     kind: 'started',
-    // Sent, or that chat's draft now.
-    promptSent: true,
+    promptSent: handedOver,
     thread: {
       worktreeId,
       name: bot.name,

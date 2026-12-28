@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { useJustUncovered } from '../../components/bottom-drawer/second-tap-guard'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -29,6 +30,7 @@ export function LauncherDetailsSheet(props: {
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
+  const justUncovered = useJustUncovered(!props.interactive)
   const { options, repoSelection, submit } = props
   const showsRepos = repoSelection.available || repoSelection.rows.length > 0
   return (
@@ -36,7 +38,7 @@ export function LauncherDetailsSheet(props: {
       visible={props.visible}
       interactive={props.interactive}
       onClose={props.onClose}
-      dismissible={!submit.busy}
+      dismissible={!submit.busy && !justUncovered}
       zIndex={1050}
     >
       <View style={styles.header}>

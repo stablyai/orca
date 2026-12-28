@@ -78,6 +78,16 @@ export function NewWorktreeFormSheet(props: {
 function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0]) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
+  const messageBot = props.onMessageBot ? (
+    <ListGroup style={styles.field}>
+      <ListRow
+        key="bot"
+        title={t('newWorkspace.launcher.messageABot', 'Message a bot')}
+        navigates
+        onPress={props.onMessageBot}
+      />
+    </ListGroup>
+  ) : null
   return (
     <>
       {props.loading ? (
@@ -88,22 +98,16 @@ function NewWorktreeFormContent(props: Parameters<typeof NewWorktreeFormSheet>[0
           />
         </View>
       ) : props.loadError !== null ? (
-        <View style={styles.formPlaceholder}>
-          <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
-        </View>
+        <>
+          <View style={styles.formPlaceholder}>
+            <MobileLoadErrorState error={props.loadError} onRetry={props.onRetryLoad} />
+          </View>
+          {messageBot}
+        </>
       ) : !props.hasRepos ? (
         <>
           <NoProjects onAddProject={props.onAddProject} />
-          {props.onMessageBot ? (
-            <ListGroup style={styles.field}>
-              <ListRow
-                key="bot"
-                title={t('newWorkspace.launcher.messageABot', 'Message a bot')}
-                navigates
-                onPress={props.onMessageBot}
-              />
-            </ListGroup>
-          ) : null}
+          {messageBot}
         </>
       ) : (
         <>
