@@ -11,8 +11,8 @@ const FROM_COORDINATOR_SQL = `(EXISTS (
   SELECT 1 FROM runs r
   WHERE r.id = messages.run_id AND messages.from_handle IN ${currentRunCoordinatorAddressesSql('r')})
   OR (messages.from_handle = 'run:' || messages.run_id AND EXISTS (
-    SELECT 1 FROM question_threads q
-    WHERE q.message_id = messages.reply_to AND q.answer_message_id IS NOT NULL)))`
+    SELECT 1 FROM question_threads q JOIN messages a ON a.id = q.answer_message_id
+    WHERE q.message_id = messages.reply_to AND messages.sequence >= a.sequence)))`
 
 /** Mailbox ownership is authoritative; payload and sender fields can be absent. Unary + keeps the
  *  planner on the mailbox index, and each candidate's question is looked up by its id, so neither the
