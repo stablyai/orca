@@ -1,0 +1,15 @@
+# SCRATCH, never merged: what a signal leaves behind in a full terminal
+name: scratch ctrlc after
+on:
+  push:
+    branches: [nwparker/scratch-bun-ctrlc-full]
+    paths: ['lab/full/after.py']
+permissions: { contents: read }
+jobs:
+  after:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - run: python3 -I lab/full/after.py
