@@ -79,7 +79,7 @@ export async function createPluginWindowActions(call: PluginDesktopCall, store: 
       }
       scope.assertActive()
       if (opened && remember && rememberHost(store, pluginKey, host)) {
-        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+        await store.flushPendingAsync({ trackedOnly: true })
         scope.assertActive()
       }
       return reason ? { opened, reason } : { opened }
