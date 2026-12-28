@@ -74,15 +74,34 @@ async function readJson(path: string): Promise<unknown> {
   return parseBrowserExtensionJson(await readFile(path, 'utf8'))
 }
 
-/** Why: store manifests name themselves `__MSG_key__`; Settings must show the real name even when unloaded. */
+// Chrome i18n message and placeholder names allow ASCII letters, digits, _, @, and -.
+const MSG_TOKEN_PATTERN = /__MSG_([A-Za-z0-9_@-]+)__/g
+const PLACEHOLDER_OR_DOLLAR_PATTERN = /\$\$|\$([A-Za-z0-9_@-]+)\$/g
+
+function expandLocalizedMessage(record: Record<string, unknown>, message: string): string {
+  const placeholders = new Map(
+    Object.entries(asRecord(record.placeholders) ?? {}).map(([name, placeholder]) => [
+      name.toLowerCase(),
+      asRecord(placeholder)?.content
+    ])
+  )
+  return message.replace(PLACEHOLDER_OR_DOLLAR_PATTERN, (whole, name?: string) => {
+    if (name === undefined) {
+      return '$'
+    }
+    const content = placeholders.get(name.toLowerCase())
+    return typeof content === 'string' ? content : whole
+  })
+}
+
+/** Why: store manifests use `__MSG_key__` tokens; Settings and commands.getAll must show real text. */
 export async function localizeManifestString(
   directory: string,
   manifest: Record<string, unknown>,
   value: string
 ): Promise<string> {
-  const match = /^__MSG_(\w+)__$/.exec(value)
   const locale = manifest.default_locale
-  if (!match || typeof locale !== 'string') {
+  if (typeof locale !== 'string' || !/__MSG_[A-Za-z0-9_@-]+__/.test(value)) {
     return value
   }
   const messagesPath = resolveInsideExtensionDirectory(
@@ -94,27 +113,24 @@ export async function localizeManifestString(
   }
   try {
     const messages = asRecord(await readJson(messagesPath)) ?? {}
-    const wanted = match[1].toLowerCase()
+    const byLowerKey = new Map<string, Record<string, unknown>>()
     for (const [key, entry] of Object.entries(messages)) {
       const record = asRecord(entry)
-      const message = record?.message
-      if (key.toLowerCase() === wanted && typeof message === 'string') {
-        const placeholders = new Map(
-          Object.entries(asRecord(record?.placeholders) ?? {}).map(([name, placeholder]) => [
-            name.toLowerCase(),
-            asRecord(placeholder)?.content
-          ])
-        )
-        return message.replace(/\$([\w@]+)\$/g, (whole, name: string) => {
-          const content = placeholders.get(name.toLowerCase())
-          return typeof content === 'string' ? content : whole
-        })
+      const lower = key.toLowerCase()
+      if (record && typeof record.message === 'string' && !byLowerKey.has(lower)) {
+        byLowerKey.set(lower, record)
       }
     }
+    return value.replace(MSG_TOKEN_PATTERN, (whole, key: string) => {
+      const record = byLowerKey.get(key.toLowerCase())
+      return record && typeof record.message === 'string'
+        ? expandLocalizedMessage(record, record.message)
+        : whole
+    })
   } catch {
-    // Fall back to the raw key.
+    // Fall back to the raw value.
+    return value
   }
-  return value
 }
 
 function pickIconPath(manifest: Record<string, unknown>): string | null {
