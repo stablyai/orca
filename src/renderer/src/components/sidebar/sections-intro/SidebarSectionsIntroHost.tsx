@@ -5,8 +5,10 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from '../sidebar-section-controls'
+import { isSidebarSectionOffered } from '../sidebar-section-visibility'
 
 const SidebarSectionsIntroCard = lazy(() =>
   import('./SidebarSectionsIntroCard').then((module) => ({
@@ -60,6 +62,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
       'activeView',
       'activeContextualTourId',
       'activeModal',
+      'startPages',
       'appRailIntroStage',
       'worktreeCardsIntroChoice',
       'worktreeCardsMinimalDisplayIntroOpen'
@@ -68,6 +71,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
       s.activeView !== 'terminal' ||
       s.activeContextualTourId !== null ||
       s.activeModal !== 'none' ||
+      selectStartPageShown(s) ||
       s.appRailIntroStage !== null ||
       s.worktreeCardsIntroChoice !== null ||
       s.worktreeCardsMinimalDisplayIntroOpen
@@ -81,28 +85,36 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const controls = useSidebarSectionControls(settings, (patch) => {
     save({ ...patch, sidebarSectionsIntro: 'preview' })
   })
+  const unifiedView =
+    settings?.experimentalUnifiedSidebar === true ? (settings.unifiedSidebarView ?? {}) : null
   const offered =
     settings?.sidebarSectionsIntro === 'ready' &&
     settings.showProjectsSection === undefined &&
     settings.showBotsSection === undefined &&
-    settings.showThreadsSection === undefined
+    settings.showThreadsSection === undefined &&
+    unifiedView?.showProjectsSection === undefined
   if (blocked || (!preview && !offered)) {
     return null
   }
 
+  const threadsOffered = isSidebarSectionOffered(settings, 'threads')
   const { projects, bots, threads } = controls
   const rows = [
     { id: 'projects', ...projects },
     // A description means Bots are turned off, so there is nothing to choose.
     ...(bots.description ? [] : [{ id: 'bots', ...bots }]),
-    { id: 'threads', ...threads }
+    ...(threadsOffered ? [{ id: 'threads', ...threads }] : [])
   ]
+  if (!preview && rows.length < 2) {
+    return null
+  }
 
   return (
     <Suspense fallback={null}>
       <SidebarSectionsIntroCard
         stage={preview ? 'preview' : 'intro'}
         rows={rows}
+        threadsOffered={threadsOffered}
         saving={saving}
         onDismiss={() => save({ sidebarSectionsIntro: 'dismissed' }, showLaterToast)}
         onPreview={() => {
@@ -113,7 +125,13 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
         }}
         onGoBack={() =>
           save(
-            { sidebarSectionsIntro: bots.description ? 'restore-without-bots' : 'restore' },
+            {
+              sidebarSectionsIntro: bots.description ? 'restore-without-bots' : 'restore',
+              // The undo record holds today's choices only.
+              ...(unifiedView && {
+                unifiedSidebarView: { ...unifiedView, showProjectsSection: undefined }
+              })
+            },
             showLaterToast
           )
         }
