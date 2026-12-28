@@ -2006,8 +2006,10 @@
         "envTooLarge": "Environment exceeds the MCP inspection field limits.",
         "missingCommandOrUrl": "Missing command or URL.",
         "missingUrl": "Missing URL.",
-        "missingCommand": "Missing command."
-      }
+        "missingCommand": "Missing command.",
+        "invalidCollection": "mcpServers must be an object keyed by server name."
+      },
+      "invalidConfig": "Invalid config"
     },
     "general": {
       "ambiguousCharactersTitle": "Highlight ambiguous characters",
