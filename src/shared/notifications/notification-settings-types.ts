@@ -52,7 +52,8 @@ export type HostNotificationSettings = Pick<
   NotificationSettings,
   'enabled' | 'agentTaskComplete' | 'agentNeedsInput' | 'terminalBell'
 > &
-  Partial<Pick<NotificationSettings, 'userAttention'>>
+  /** Absent from older hosts. */
+  Partial<Pick<NotificationSettings, 'userAttention' | 'unreadOnlyWhenAgentNeedsInput'>>
 
 export function usesCustomNotificationSound(soundId: string | null | undefined): boolean {
   return !!soundId && soundId !== 'system' && soundId !== 'none'

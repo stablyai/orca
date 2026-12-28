@@ -100,12 +100,16 @@ export function applyWebSessionTabsStorePatch(
           const remapped = remapHostAgentStatus(surface, snapshot.worktree)
           const accepted = remapped ? nextAgentStatuses.get(remapped.paneKey) : undefined
           const shown = accepted && state.agentStatusByPaneKey.get(accepted.paneKey)
-          // A pane first seen here only restores its mark; the host already flagged the workspace.
-          if (shown && !userAttentionsEqual(shown.userAttention, accepted.userAttention)) {
+          // A pane first seen here restores its mark in silence, unless the ask is what woke this hidden window.
+          const isAttentionNews = shown
+            ? !userAttentionsEqual(shown.userAttention, accepted.userAttention)
+            : typeof allowCompletionNotification === 'object' &&
+              (accepted?.userAttention?.at ?? 0) > allowCompletionNotification.wakeHiddenSinceMs
+          if (accepted && isAttentionNews) {
             userAttentionChanges.push({
               worktreeId: accepted.worktreeId ?? snapshot.worktree,
               paneKey: accepted.paneKey,
-              previous: shown.userAttention,
+              previous: shown?.userAttention,
               current: accepted.userAttention
             })
           }

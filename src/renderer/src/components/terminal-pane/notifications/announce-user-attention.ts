@@ -1,4 +1,5 @@
 import type { UserAttention } from '#shared/program-status/user-attention'
+import { readQuietTurnEnd } from '@/attention/write-attention-unread'
 import { useAppStore } from '@/store/index'
 import { dispatchTerminalNotification } from './dispatch-terminal-notification'
 
@@ -24,6 +25,12 @@ export function announceUserAttentionChange({
       ownerWindowClosed
     })
   } else if (previous && !current) {
-    useAppStore.getState().withdrawUserAttentionUnread(paneKey)
+    const state = useAppStore.getState()
+    const held = state.unreadAgentCompletionPanes[paneKey] === 'user-attention'
+    state.withdrawUserAttentionUnread(paneKey)
+    // The ask kept its finished turn unread too.
+    if (held && state.agentStatusByPaneKey.get(paneKey)?.state === 'done') {
+      readQuietTurnEnd(state, paneKey)
+    }
   }
 }

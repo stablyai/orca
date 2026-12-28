@@ -57,6 +57,7 @@ export type MobilePaneStatusInputs = {
     | 'providerSession'
     | 'executionHost'
     | 'orcaSessionId'
+    | 'userAttention'
   >
 }
 
@@ -106,6 +107,8 @@ export function readMobilePaneStatusInputs(
     ownerAgent,
     ownerOptions
   )
+  // The ask waits for the person, so it outlives the freshness its row's state needs.
+  const userAttention = (newestHookRow(hookRows) ?? retained)?.userAttention
   return {
     pty,
     leaf,
@@ -131,7 +134,8 @@ export function readMobilePaneStatusInputs(
       tabId: tab.parentTabId,
       terminalTitle,
       stateHistory: [],
-      ...publishedSessionFields(hookRow.providerSession ? hookRow : retained)
+      ...publishedSessionFields(hookRow.providerSession ? hookRow : retained),
+      ...(userAttention ? { userAttention } : {})
     }
   }
 }

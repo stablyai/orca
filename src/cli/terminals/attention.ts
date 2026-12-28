@@ -26,7 +26,7 @@ function setAttention(asks: boolean): CommandHandler {
     if (asks && !result.result.applied) {
       throw new RuntimeClientError(
         'terminal_has_no_agent',
-        `Orca sees no agent in ${terminal}, so there is no row to show this on.`
+        `Orca has no agent row for ${terminal} to show this on. Agents inside tmux are not supported.`
       )
     }
     printResult(result, json, () => (asks ? `Asked for you on ${terminal}` : `Cleared ${terminal}`))

@@ -86,15 +86,16 @@ export function createNotificationDeliveryService(
       return reserveNotificationCooldown(recentDesktopNotifications, workspaceKey, now)
     }
     const paneKey = JSON.stringify([workspaceKey, request.paneKey])
-    const needsInput =
-      request.source === 'user-attention' ||
-      isAgentNeedsInputAlert(request.source, request.agentState)
-    const cooldownKey = needsInput ? paneKey : workspaceKey
+    // A hook asks right after its own turn's banner, so an ask yields only to the pane's last ask.
+    const asksKey =
+      request.source === 'user-attention' ? JSON.stringify([paneKey, request.source]) : null
+    const needsInput = isAgentNeedsInputAlert(request.source, request.agentState)
+    const cooldownKey = asksKey ?? (needsInput ? paneKey : workspaceKey)
     if (!reserveNotificationCooldown(recentDesktopNotifications, cooldownKey, now)) {
       return false
     }
-    // Restart both windows so this pane's bell cannot repeat the alert.
-    for (const key of [workspaceKey, paneKey]) {
+    // Restart both windows so this pane's bell cannot repeat the alert; an ask still lets the agent's own prompt through.
+    for (const key of asksKey ? [workspaceKey] : [workspaceKey, paneKey]) {
       recentDesktopNotifications.delete(key)
       recentDesktopNotifications.set(key, now)
     }

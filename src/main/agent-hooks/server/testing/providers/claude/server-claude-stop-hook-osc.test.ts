@@ -288,4 +288,13 @@ it('keeps what a hook asked beside the agent state until the next prompt', async
   expect(row().userAttention).toBeUndefined()
   await stop()
   expect(row().userAttention).toBeUndefined()
+
+  // Claude reports a prompt typed into the running turn, or overtaken by its turn's first tool call, as a late one.
+  const turn = { prompt_id: '11111111-1111-4111-8111-111111111111' }
+  await hook('UserPromptSubmit', { prompt: 'and then', ...turn })
+  server.setUserAttention(PANE, { at: Date.now() })
+  await hook('PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' }, ...turn })
+  expect(row().userAttention).toBeDefined()
+  await hook('UserPromptSubmit', { prompt: 'keep the old name', ...turn })
+  expect(row().userAttention).toBeUndefined()
 })

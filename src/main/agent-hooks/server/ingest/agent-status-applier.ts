@@ -1,5 +1,6 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import { isNewTurnEvent } from '#shared/agent-hook-listener/provider-event-routing'
+import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
 import { retainHookRootContext } from '#shared/agent-hook-listener/pane-provider-session'
 import {
   needsHookRootEvidence,
@@ -341,20 +342,31 @@ export class AgentStatusApplier {
   }
 }
 
-/** A prompt answers what the person was asked. A wake-up, or a hook repeating the running turn's prompt, does not. */
+/** A prompt answers what the person was asked. A wake-up, a subagent's prompt, or a hook repeating the running turn's does not. */
 function submitsNextPrompt(
   event: AgentHookEventPayload,
   previous: Row | undefined,
   origin: AgentStatusObservationOrigin
 ): boolean {
-  if (event.isReplay === true) {
+  if (event.isReplay === true || event.toolAgentId !== undefined) {
     return false
   }
   const startsFromRest = previous?.payload.state === 'done' && event.payload.state === 'working'
-  // An agent without hooks proves a prompt only by starting work.
-  return origin === 'osc' || origin === 'process'
-    ? startsFromRest
-    : event.hasExplicitPrompt === true &&
-        (startsFromRest ||
-          (event.source !== undefined && isNewTurnEvent(event.source, event.hookEventName)))
+  if (origin === 'osc' || origin === 'process') {
+    // Only an agent without hooks proves a prompt by starting work.
+    return startsFromRest && previous.observation?.origin !== 'hook'
+  }
+  const hasNewText = event.payload.prompt !== previous?.payload.prompt
+  if (event.hookEventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT) {
+    // A wake-up's late prompt restates the last person's text.
+    return hasNewText
+  }
+  return (
+    event.hasExplicitPrompt === true &&
+    (startsFromRest ||
+      (event.source !== undefined &&
+        isNewTurnEvent(event.source, event.hookEventName) &&
+        // Antigravity repeats its turn event within one turn.
+        (event.source !== 'antigravity' || hasNewText)))
+  )
 }

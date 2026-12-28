@@ -1,5 +1,6 @@
 import { normalizeOptionalField } from '../agent-status/contracts/agent-status-field-normalization'
-import type { ProgramStatusFacet } from './facet'
+import { stripTerminalControl } from '../terminal/protocol/escape/terminal-control-stripping'
+import { programStatusDisplayText, type ProgramStatusFacet } from './facet'
 
 /** A hook or script asked for the person on this pane. It sits beside the agent's state and never decides it. */
 export type UserAttention = {
@@ -18,9 +19,13 @@ export function normalizeUserAttention(value: unknown): UserAttention | undefine
   if (typeof value.at !== 'number' || !Number.isFinite(value.at)) {
     return undefined
   }
+  // It is printed to terminals too, so it may carry no escape or invisible formatting.
   const label =
-    'label' in value
-      ? normalizeOptionalField(value.label, USER_ATTENTION_LABEL_MAX_LENGTH)
+    'label' in value && typeof value.label === 'string'
+      ? normalizeOptionalField(
+          programStatusDisplayText(stripTerminalControl(value.label)),
+          USER_ATTENTION_LABEL_MAX_LENGTH
+        )
       : undefined
   return { ...(label ? { label } : {}), at: value.at }
 }

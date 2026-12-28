@@ -2806,7 +2806,7 @@
       },
       "unreadOnlyWhenAgentNeedsInput": {
         "label": "Unread only when you are needed",
-        "description": "A turn that only finished leaves no unread dot. Questions, permission prompts, “orca attention set” and bells still do."
+        "description": "A turn that only finished leaves no unread dot. Failures, questions, permission prompts, “orca attention set” and bells still do."
       }
     },
     "automaticUpdates": {

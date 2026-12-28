@@ -40,7 +40,7 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
     ),
     description: translate(
       'settings.notifications.unreadOnlyWhenAgentNeedsInput.description',
-      'A turn that only finished leaves no unread dot. Questions, permission prompts, “orca attention set” and bells still do.'
+      'A turn that only finished leaves no unread dot. Failures, questions, permission prompts, “orca attention set” and bells still do.'
     ),
     keywords: searchKeywords([
       ['settings.notifications.dockUnreadBadge.search.unread', 'unread'],
