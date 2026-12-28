@@ -14,6 +14,10 @@ import {
   type JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
+import {
+  BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS,
+  lookupWindowRelayChannel
+} from '#shared/backend/backend-window-relay-channels'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
@@ -22,6 +26,8 @@ import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-render
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
+import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
+import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import {
@@ -49,8 +55,31 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'workspaceCleanup:scanProgress',
   'workspaceSpace:progress',
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
-  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS
+  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
+  ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
 ])
+
+function refusedWindowRelaySend(
+  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
+): string | null {
+  if (parsed.senderId === null) {
+    return lookupWindowRelayChannel(parsed.channel)?.kind === 'new-broadcast'
+      ? sendToAllFullWindows(parsed.channel, ...parsed.args) > 0
+        ? null
+        : 'no-full-window'
+      : 'missing-sender'
+  }
+  const target = webContents.fromId(parsed.senderId)
+  return !target
+    ? 'missing-webcontents'
+    : target.isDestroyed()
+      ? 'destroyed-webcontents'
+      : windowOfSender(target)?.trust !== 'full'
+        ? 'non-full-window'
+        : sendToSenderWindow(target, parsed.channel, ...parsed.args)
+          ? null
+          : 'send-failed'
+}
 
 export function setDesktopWindowHostActionHandler(
   handler: DesktopWindowHostActionHandler | null
@@ -151,6 +180,18 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
   }
+  if (parsed.op === 'raiseWindow') {
+    const win = appWindowByKey(parsed.windowKey)?.window
+    if (win && !win.isDestroyed()) {
+      focusExistingMainWindow({
+        app,
+        getWindow: () => win,
+        canOpenWindow: () => false,
+        openWindow: () => win
+      })
+    }
+    return null
+  }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
@@ -229,6 +270,14 @@ export function routeBackendHostSend(
   }
   if (isCatalogBroadcast(parsed.channel)) {
     sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return
+  }
+  const relayKind = lookupWindowRelayChannel(parsed.channel)?.kind
+  if (relayKind === 'new-broadcast' || relayKind === 'window') {
+    const reason = refusedWindowRelaySend(parsed)
+    if (reason) {
+      throw new Error(reason)
+    }
     return
   }
   if (routeAgentStatusHostSend(parsed.channel, parsed.args)) {

@@ -44,14 +44,3 @@ export type SessionTabClosingDeps = {
   stops: Late<TerminalStops, 'coordinatorPanes'>
   workers: Late<AgentWorkers, 'workerExitProof'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const SESSION_TAB_CLOSING_API = [
-  'canSaveMainLayout',
-  'closeChatTabs',
-  'closeMobileSessionTab',
-  'closeTerminal',
-  'closeTerminalSurfaceFromRenderer',
-  'closeTerminalTab',
-  'refuseUnattributedMobileSessionTabClose'
-] as const

@@ -1,6 +1,6 @@
 // Apps Composio has no sign-in of its own for connect once the owner adds a developer app under
 // Composio's Auth Configs; a session signs in through it only when told to.
-import type { ComposioApp, ComposioAppPage } from '../../shared/composio/composio-apps'
+import type { ComposioApp, ComposioAppPage } from '#shared/composio/composio-apps'
 import { ComposioNeedsOwnSignInError, type ComposioApi } from './composio-api'
 
 /** Marks the apps the owner already set up in Auth Configs as ones Composio signs in to. */

@@ -649,6 +649,7 @@ describe('WindowOwnershipService invariants', () => {
     const fakeStore = {
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => [HOST],
+      getAllWorkspaceSessionPartitionIds: () => [HOST],
       onWorkspaceSessionWritten: (
         listener: (hostId: ExecutionHostId | null, workspaces?: ReadonlySet<string>) => void
       ) => {

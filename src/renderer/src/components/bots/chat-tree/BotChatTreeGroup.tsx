@@ -1,10 +1,12 @@
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
 import { Fragment } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useBotUsageLimitStopIndex } from '../core/use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from '../core/BotUsageLimitMark'
 import { usageLimitStopText } from '../../../../../shared/bots/core/bot-usage-limit-stop'
@@ -213,6 +215,9 @@ export function BotChatTreeGroup({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const age = useNowSnapshot(60_000, (now) =>
+    chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale, now) : null
+  )
   const stopIndex = useBotUsageLimitStopIndex()
   const stop = stopIndex.bySession.get(chat.chatId)
   const status =
@@ -300,9 +305,7 @@ export function BotChatTreeGroup({
               ) : null}
               <BotChatRowEnd
                 className="-my-0.5 ml-auto"
-                text={
-                  chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale) : null
-                }
+                text={age}
                 fold={foldable ? { open, name: title, onToggle: toggleFold } : null}
                 menu={
                   botChatHasMenu(chat) ? (
@@ -324,7 +327,7 @@ export function BotChatTreeGroup({
           </span>
         </div>
       </BotChatContextMenu>
-      {open ? (
+      <Collapse open={open}>
         <div className="mb-1 ml-6 flex flex-col @max-[240px]:ml-3.5">
           {workers.map((worker) => (
             <BotChatTreeWorkerRow key={worker.key} bot={bot} worker={worker} chat={chatName} />
@@ -348,7 +351,7 @@ export function BotChatTreeGroup({
             className="py-1 pl-5 text-xs"
           />
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

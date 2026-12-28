@@ -150,7 +150,12 @@ export function MobileBotSettingsTab(props: {
         node: (
           <DrillRow
             label={t('bots.settings.whoCanAsk', 'Who can ask')}
-            value={whoCanAskLine(bot.members, access?.requests.length ?? 0, t)}
+            value={whoCanAskLine(
+              bot.members,
+              access?.requests.length ?? 0,
+              t,
+              Boolean(bot.shareViewer)
+            )}
             detail
             onPress={() => setPage('who-can-ask')}
           />
@@ -344,6 +349,7 @@ export function MobileBotSettingsTab(props: {
         setNotification={(key, on) =>
           void save({ notifications: { ...bot.notifications, [key]: on } })
         }
+        setWorkChoice={(updates) => void save(updates)}
         onDelete={() => setDeleting(true)}
         rows={features.flatMap((feature) => feature.rows)}
         header={

@@ -1,4 +1,4 @@
-import type { AiVaultSessionPreviewMessage } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionPreviewMessage } from '#shared/ai-vault/contracts/ai-vault-types'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { timestampIso } from '../../parsing/session-scanner-accumulator'
 import { parseJsonObject } from '../../parsing/session-json-object'

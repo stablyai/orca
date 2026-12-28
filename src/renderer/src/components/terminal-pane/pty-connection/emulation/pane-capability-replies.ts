@@ -4,7 +4,7 @@ import type { PaneSessionBase } from '../pane-session-field-groups'
 import { useAppStore } from '@/store'
 import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { terminalRendersInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
-import { CONPTY_DA1_RESPONSE } from '../../../../../../shared/terminal/protocol/queries/conpty-device-attributes'
+import { CONPTY_DA1_RESPONSE_WITHOUT_SIXEL } from '../../../../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import {
   createDiscardedPixelSizeQueryResponder,
   installTerminalCapabilityReplyHandlers,
@@ -58,7 +58,7 @@ export function installPaneCapabilityReplies(session: PaneCapabilityRepliesSessi
         session.runtimeEnvironmentId,
         PROGRAM_STATUS_RUNTIME_CAPABILITY
       ) === true,
-    ...(session.isNativeWindowsConpty ? { da1Response: CONPTY_DA1_RESPONSE } : {})
+    ...(session.isNativeWindowsConpty ? { da1Response: CONPTY_DA1_RESPONSE_WITHOUT_SIXEL } : {})
   })
   session.respondToDiscardedPixelSizeQueries = createDiscardedPixelSizeQueryResponder(
     session.pane.terminal,

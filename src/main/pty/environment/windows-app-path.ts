@@ -1,11 +1,11 @@
 import { homedir } from 'node:os'
-import { expandWindowsEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
-import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/command-resolution/windows-append-only-seed-dirs'
+import { expandWindowsEnvironmentVariables } from '#shared/shell/launch/windows-environment-expansion'
+import { getWindowsAppendOnlySeedDirectories } from '#shared/shell/command-resolution/windows-append-only-seed-dirs'
 import {
   boundWindowsPathEnv,
   normalizeWindowsPathSegmentKey,
   WINDOWS_SAFE_PATH_MAX_CHARS
-} from '../../../shared/shell/launch/windows-path-budget'
+} from '#shared/shell/launch/windows-path-budget'
 import { stripLegacyTerminalShimEnv } from '../shell-startup/legacy-terminal-shim-dir'
 import {
   copyWindowsDiscoveryPaths,

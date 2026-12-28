@@ -177,12 +177,12 @@ export async function collectBotCleanupPreGitContext(args: {
 }): Promise<BotCleanupPreGitContext> {
   const { store, runtime, summaries, anyRuleEnabled } = args
   const readBots = () => [
-    ...(store.getBots?.() ?? []),
+    ...store.getBots(),
     ...loadedBotGroupHomeFolderIds(runtime).map((folderWorkspaceId) => ({ folderWorkspaceId }))
   ]
   const orchestrationSnapshot = anyRuleEnabled
     ? await readBotOrchestrationSnapshotOffThread({
-        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
         worktreeIds: summaries.map((summary) => summary.worktreeId),
         readBots,
         signal: args.signal

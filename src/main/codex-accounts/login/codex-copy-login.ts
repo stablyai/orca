@@ -4,19 +4,17 @@ import type { WslUncPathInfo } from '../../../shared/file-access/wsl-paths'
 import { runCodexAppServerSession } from '../../codex/app-server/codex-app-server-session'
 import { readRecord, readString } from '../../codex/app-server/codex-item-field-readers'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../../codex-cli/codex-read-only-app-server-args'
-import {
-  codexSpawnEnoent,
-  isSpawnEnoent,
-  isWindowsOnlyAgentCommand
-} from '../../codex-cli/windows-only-agent-cli'
+import { isSpawnEnoent, isWindowsOnlyAgentCommand } from '../../codex-cli/windows-only-agent-cli'
 import { buildWslCodexAppServerArgs } from '../../codex-cli/wsl-codex-command'
 import {
   providerExecutableMissing,
   providerLaunchFolderMissing
 } from '../../provider-process/provider-executable-missing'
 import { isCodexLoginAuthUrl } from './codex-login-auth-url'
+import { codexLoginSpawnError } from './codex-login-spawn-error'
 import type { LoginCancellation } from './codex-login-types'
-import { hasOAuthDenialText, signInError } from '../../telemetry/account-sign-in-telemetry'
+import { hasOAuthDenialText } from '../../telemetry/account-sign-in-telemetry'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 
 // The app server returns the browser URL to its client. The login CLI can open it even with BROWSER set.
 export async function copyCodexLoginLink(options: {
@@ -68,15 +66,15 @@ export async function copyCodexLoginLink(options: {
         loginId = readString(result, 'loginId')
         const url = readString(result, 'authUrl')
         if (!loginId || !url?.startsWith('https://') || !isCodexLoginAuthUrl(url)) {
-          throw new Error('Codex did not return a sign-in link.')
+          throw new HostCopyError('codexNoSignInLink')
         }
         rpc.signal?.throwIfAborted()
         rpc.signal?.addEventListener('abort', () => completion.resolve(null), { once: true })
         options.onAuthUrl(url)
         const done = await completion.promise
         if (done !== 'ok') {
-          const msg = 'Codex sign-in failed. Please try again.'
-          throw done === 'refused' ? signInError(msg, 'refused') : new Error(msg)
+          const error = new HostCopyError('codexSignInFailed')
+          throw done === 'refused' ? Object.assign(error, { signInOutcome: 'refused' }) : error
         }
       }
     )
@@ -86,10 +84,10 @@ export async function copyCodexLoginLink(options: {
     }
     if (providerExecutableMissing(error)) {
       const missing = isWindowsOnlyAgentCommand(command) ? command : 'codex'
-      throw new Error(codexSpawnEnoent(missing).message)
+      throw codexLoginSpawnError(missing)
     }
     if (error instanceof Error && isInterpreterMissing(error, command)) {
-      throw new Error(codexSpawnEnoent(command).message)
+      throw codexLoginSpawnError(command)
     }
     throw error
   }

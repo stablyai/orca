@@ -5,7 +5,7 @@ import {
   isLocalBotSender,
   senderBotMark,
   resolveSameHostSenderBot
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-sender-bot'
+} from '../../../../../../src/shared/bots/core/agent-message-sender-bot'
 import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { stripInheritedBuildModeEnv } from './build-mode-env'
 import {
   __resetShellStartupEnvCache,
   readBashStartupEnvVar,
@@ -15,6 +16,32 @@ afterEach(() => {
     rmSync(home, { recursive: true, force: true })
   }
   __resetShellStartupEnvCache()
+})
+
+it('strips Windows aliases of inherited NODE_ENV and preserves distinct POSIX keys', () => {
+  const inherited = {
+    NODE_ENV: 'development',
+    node_env: 'production',
+    Node_Env: 'test',
+    NODE_OPTIONS: '--enable-source-maps'
+  }
+  const originalPlatform = process.platform
+
+  try {
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    expect(stripInheritedBuildModeEnv(inherited)).toEqual({
+      NODE_OPTIONS: '--enable-source-maps'
+    })
+
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    expect(stripInheritedBuildModeEnv(inherited)).toEqual({
+      node_env: 'production',
+      Node_Env: 'test',
+      NODE_OPTIONS: '--enable-source-maps'
+    })
+  } finally {
+    Object.defineProperty(process, 'platform', { value: originalPlatform })
+  }
 })
 
 describe('readBashStartupEnvVar', () => {

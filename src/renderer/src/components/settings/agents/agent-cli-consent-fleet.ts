@@ -229,6 +229,8 @@ export function useConsentFleet(scope: SettingsHostScope) {
               () => rpc(machine).catch(() => null)
             )
             remember(machine, updated)
+            // Listed updates say whether Auto-update still has to be chosen.
+            useAppStore.getState().recheckAgentCliUpdates(agentCliUpdateHostTarget(machine.id))
             outcome = !updated
               ? 'unconfirmed'
               : updated.explicit && updated.stored === mode

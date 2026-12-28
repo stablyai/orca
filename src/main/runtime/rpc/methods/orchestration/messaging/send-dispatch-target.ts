@@ -1,3 +1,4 @@
+import type { WorkerFollowUpReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -17,7 +18,7 @@ import {
 import { passHeldWorkerMail } from './settled-worker-follow-through'
 
 export type ResolvedDispatchSendTarget =
-  | { kind: 'started'; receipt: Record<string, unknown> }
+  | { kind: 'started'; receipt: WorkerFollowUpReceipt }
   | { kind: 'deliver'; dispatchId: string }
 
 /** Resolves a local `dispatch:<id>` send: starts a follow-up for a finished worker, or returns the
@@ -28,7 +29,7 @@ export function resolveLocalDispatchSendTarget(args: {
   db: OrchestrationDb
   addressedDispatchId: string
   from: string
-  params: { subject: string; body?: string; forQuestion?: string }
+  params: { subject: string; body?: string; payload?: string; forQuestion?: string }
   forItem: string | undefined
   /** The worker was working on `forItem` when checked: still working, it takes this as plain mail. */
   alreadyOnItem: boolean

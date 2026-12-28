@@ -38,6 +38,8 @@ type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   // The inspected checkout HEAD scopes implicit merged-review visibility.
   currentHeadOid?: string | null
   userRefresh?: boolean
+  /** The selected workspace's own lookup, not one of many background cards. */
+  active?: boolean
 }
 
 type ForgeReviewByNumberInput = ForgeProviderRepositoryContext & {

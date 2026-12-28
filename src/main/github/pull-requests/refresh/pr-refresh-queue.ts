@@ -220,6 +220,9 @@ export class PRRefreshQueue {
         cacheKey: candidate.cacheKey,
         branch: candidate.branch,
         currentHeadOid: candidate.currentHeadOid ?? null,
+        // A follow-up queued before its PR was known must still match the row, or it is dropped.
+        fallbackPRNumber: candidate.fallbackPRNumber,
+        fallbackPRSource: candidate.fallbackPRSource,
         isSelected: candidate.isSelected
       }
     }

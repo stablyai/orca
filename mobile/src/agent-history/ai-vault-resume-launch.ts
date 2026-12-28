@@ -16,11 +16,11 @@ import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agen
 import { parseWslUncPath } from '../../../src/shared/file-access/wsl-paths'
 import { resolveWindowsShellStartupFamily } from '../../../src/shared/shell/launch/windows-terminal-shell'
 import { RESUME_RPC_TIMEOUT_MS } from './ai-vault-resume-preparation'
-import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
 import {
   reviewTerminalCreateRun,
-  reviewTerminalSendRun
+  sendReviewTerminalText
 } from '../source-control/review/terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../source-control/review/terminal-delivery/review-terminal-reply-schema'
 import type { AiVaultResumeTargetStatus } from '../../../src/shared/ai-vault/resume/ai-vault-resume-target'
@@ -78,7 +78,7 @@ export function buildMobileAiVaultResumeLaunch(args: {
 }
 
 export async function resumeAiVaultSessionInTerminal(
-  client: UnvalidatedRpcRequestPort,
+  client: RpcClient,
   worktreeId: string,
   launch: MobileAiVaultResumeLaunch & {
     clientMutationId?: string
@@ -124,19 +124,11 @@ export async function resumeAiVaultSessionInTerminal(
     return terminalTab
   }
   assertCurrentOwner?.()
-  const sent = await reviewTerminalSendRun.request(
+  const accepted = await sendReviewTerminalText(
     client,
-    {
-      terminal: terminalTab.terminal,
-      text: launch.command,
-      enter: true
-    },
+    { terminal: terminalTab.terminal, text: launch.command },
+    translate('session.aiVaultResumeLaunch.sendFailed', 'Failed to send resume command'),
     { timeoutMs: RESUME_RPC_TIMEOUT_MS }
-  )
-  let accepted
-  accepted = interpretOrThrowRefusalMessage(
-    () => reviewTerminalSendRun.interpret(sent),
-    translate('session.aiVaultResumeLaunch.sendFailed', 'Failed to send resume command')
   )
   if (!accepted) {
     throw new Error(

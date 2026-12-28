@@ -1,4 +1,5 @@
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { LocalWorktreeCheckout } from '../worktree-create-checkout'
 import type { MaterializedTaskFolder } from '../worktree-create-task-folder'
@@ -16,7 +17,7 @@ export function buildLocalCreateResult(
     }
     addResult: LocalWorktreeCheckout['addResult']
     baseFallback: LocalCreateBase['baseFallback']
-    staleBaseWarning: string | undefined
+    staleBase: StaleWorktreeBase | undefined
     taskFolder: MaterializedTaskFolder | null
     includeCopyWarning: string | undefined
     preparedSetup: PreparedLocalSetup
@@ -27,7 +28,7 @@ export function buildLocalCreateResult(
   const { lineage, workspaceLineage, crossStoreLineage } = created.lineage
   const { setup, defaultTabs, trustMismatch } = created.preparedSetup
   const warning = [
-    created.staleBaseWarning,
+    created.staleBase?.message,
     created.taskFolder?.staleBaseWarning,
     created.includeCopyWarning,
     ...created.preparedSetup.companionWarnings,
@@ -64,6 +65,7 @@ export function buildLocalCreateResult(
       ? { localBaseRefUpdateSuggestion: addResult.localBaseRefUpdateSuggestion }
       : {}),
     ...(stagedStartup.startupTerminal ? { startupTerminal: stagedStartup.startupTerminal } : {}),
+    ...(created.staleBase ? { staleBase: created.staleBase } : {}),
     ...(baseFallback ? { baseFallback } : {}),
     ...(trustMismatch ? { setupTrustMismatch: trustMismatch } : {}),
     ...(warning ? { warning } : {}),

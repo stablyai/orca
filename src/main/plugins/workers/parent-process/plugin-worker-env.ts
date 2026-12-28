@@ -21,7 +21,8 @@ import {
   PROXY_ENV_KEYS,
   PROXY_ENVIRONMENT_KEYS,
   SYSTEM_PROXY_LOOPBACK_BYPASS,
-  withDefaultHttpProxyScheme
+  withDefaultHttpProxyScheme,
+  withExplicitProxyPort
 } from '../../../../shared/network/network-proxy'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
@@ -123,12 +124,7 @@ function workerProxyUrl(key: string, value: string): string | undefined {
   }
   // Bun throws on a SOCKS URL here, and Node exits on a value without a scheme or with a path.
   const proxyUrl = normalizeProxyUrl(withDefaultHttpProxyScheme(value.trim())).value
-  if (!/^https?:/.test(proxyUrl)) {
-    return undefined
-  }
-  // Normalizing drops a default port, and curl reads an http proxy without one as port 1080.
-  const defaultPort = proxyUrl.startsWith('https:') ? 443 : 80
-  return /:\d+$/.test(proxyUrl) ? proxyUrl : `${proxyUrl}:${defaultPort}`
+  return /^https?:/.test(proxyUrl) ? withExplicitProxyPort(proxyUrl) : undefined
 }
 
 /** Keeps a worker's own localhost servers off the inherited proxy. */

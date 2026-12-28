@@ -99,6 +99,7 @@ export function purgeHydratedWorktrees(
     return
   }
   const coveredOwners = new Set<string>()
+  const keptIds = new Set<string>()
   let hasAnyDetectedWorktree = false
   for (const { repoId, hostId, refresh } of results) {
     if (
@@ -109,6 +110,7 @@ export function purgeHydratedWorktrees(
     }
     coveredOwners.add(worktreeCatalogVersionKey(repoId, hostId))
     hasAnyDetectedWorktree ||= refresh.result.worktrees.length > 0
+    refresh.result.keptWorktreeIds?.forEach((id) => keptIds.add(id))
   }
   if (
     !hasAnyDetectedWorktree ||
@@ -122,7 +124,7 @@ export function purgeHydratedWorktrees(
   if (!unlistedRepoIds) {
     return
   }
-  const validIds = new Set<string>([FLOATING_TERMINAL_WORKTREE_ID])
+  const validIds = new Set<string>([FLOATING_TERMINAL_WORKTREE_ID, ...keptIds])
   for (const workspace of selectFolderWorkspaces(state) ?? []) {
     validIds.add(folderWorkspaceKey(workspace.id))
   }

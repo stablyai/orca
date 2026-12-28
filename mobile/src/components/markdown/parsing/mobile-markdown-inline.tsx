@@ -46,9 +46,12 @@ type SpanStyle = TextProps['style']
 // Send web/mail links to system handler; desktop-compatible file:/scheme-less targets go to onOpenFile.
 export function openMarkdownHref(
   href: string,
-  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink' | 'onOpenAnchor'>
+  ctx: Pick<
+    MarkdownInlineContext,
+    'onOpenFile' | 'onOpenItem' | 'onOpenLink' | 'onOpenAnchor' | 'chatMath'
+  >
 ): void {
-  const route = routeMarkdownHref(href)
+  const route = routeMarkdownHref(href, ctx.chatMath)
   if (route.kind === 'none' && href.startsWith('#')) {
     ctx.onOpenAnchor?.(href.slice(1))
     return

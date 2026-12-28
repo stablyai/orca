@@ -103,6 +103,7 @@ export type MobileSessionTab =
       | 'relativePath'
       | 'mode'
       | 'oldPath'
+      | 'stagedInSubmodule'
       | 'isDirty'
       | 'isActive'
     > & {

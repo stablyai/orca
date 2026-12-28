@@ -1,5 +1,6 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { runAsWslMovedChat } from '../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 
 /** Cheap fingerprint of what a scan reads; undefined when it can't be read in time. */
@@ -48,11 +49,11 @@ export function rescanIfStampChanged(
   }
   // The distro may have stopped since the scan.
   entry.restamping ??= withTimeout(
-    blockedWslDistroForPath(last.cwd)
-      .then((blocked) =>
-        blocked ? undefined : stamp(last.record, last.cwd, new AbortController().signal)
-      )
-      .catch(() => undefined),
+    runAsWslMovedChat(last.record.location, async () =>
+      (await blockedWslDistroForPath(last.cwd))
+        ? undefined
+        : stamp(last.record, last.cwd, new AbortController().signal)
+    ).catch(() => undefined),
     RESTAMP_LIMIT_MS,
     undefined
   )

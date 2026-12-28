@@ -1,13 +1,13 @@
 // Canonical Lark ref parsing/formatting, action dedup UUIDs, mention normalization, and error mapping.
 import { createHash } from 'node:crypto'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import {
   isLarkAuthError,
   isLarkPermissionPendingError,
   isLarkTransientError,
   LarkApiError
 } from './lark-http-transport'
-import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 const enc = encodeURIComponent
 export type ParsedLarkRef =

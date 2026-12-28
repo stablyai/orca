@@ -5,11 +5,14 @@ import { ArrowRight, LoaderCircle, RefreshCw, Save, Send } from 'lucide-react'
 import { JiraIssueMarkdown } from './jira-issue-markdown'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { JiraIcon } from '@/components/icons/JiraIcon'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { jiraSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
+import { useTranslate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 import type { JiraComment, JiraIssue } from '../../../../../../shared/jira/jira-types'
 
 export type JiraIssueWorkspaceAction = {
@@ -23,6 +26,7 @@ export function JiraIssueWorkspaceContent({
   imageTarget,
   titleDraft,
   setTitleDraft,
+  titleSaving,
   labelsDraft,
   setLabelsDraft,
   handleSaveTitle,
@@ -33,12 +37,14 @@ export function JiraIssueWorkspaceContent({
   commentsLoading,
   retryComments,
   onUse,
+  hasReachableBot,
   actionItems
 }: {
   displayed: JiraIssue
   imageTarget: RuntimeClientTarget
   titleDraft: string
   setTitleDraft: (value: string) => void
+  titleSaving: boolean
   labelsDraft: string
   setLabelsDraft: (value: string) => void
   handleSaveTitle: () => void
@@ -49,10 +55,10 @@ export function JiraIssueWorkspaceContent({
   commentsLoading: boolean
   retryComments: () => void
   onUse: (issue: JiraIssue) => void
+  hasReachableBot: boolean
   actionItems: JiraIssueWorkspaceAction[]
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const titleFieldId = useId()
   const labelsFieldId = useId()
   return (
@@ -76,13 +82,8 @@ export function JiraIssueWorkspaceContent({
                 }}
                 className="h-8 text-xs"
               />
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleSaveTitle}
-                disabled={pendingField === 'title'}
-              >
-                {pendingField === 'title' ? (
+              <Button size="sm" variant="outline" onClick={handleSaveTitle} disabled={titleSaving}>
+                {titleSaving ? (
                   <LoaderCircle className="size-4 animate-spin" />
                 ) : (
                   <Save className="size-4" />
@@ -198,7 +199,7 @@ export function JiraIssueWorkspaceContent({
                         t('auto.components.JiraIssueWorkspace.666cfdd835', 'Unknown')}
                     </span>
                     <span className="shrink-0 text-[12px] text-muted-foreground">
-                      {formatUiRelativeTimeFromDate(comment.createdAt, undefined, intlLocale)}
+                      <RelativeTimeLabel at={comment.createdAt} />
                     </span>
                   </div>
                   <div className="px-3 py-2">
@@ -217,13 +218,25 @@ export function JiraIssueWorkspaceContent({
       </div>
 
       <aside className="border-t border-border/50 bg-muted/20 px-3 py-3 xl:border-l xl:border-t-0">
-        <Button
-          onClick={() => onUse(displayed)}
-          className="mb-3 w-full justify-center gap-2 sm:hidden"
+        <TaskStartSplit
+          size="icon"
+          chevronClassName="size-4"
+          groupClassName="mb-3 w-full sm:hidden"
+          menuLabel={t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')}
+          menu={
+            hasReachableBot ? (
+              <SendToBotMenuItem target={jiraSendTarget(displayed, 'detail')} />
+            ) : null
+          }
         >
-          {t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
-          <ArrowRight className="size-4" />
-        </Button>
+          <Button
+            onClick={() => onUse(displayed)}
+            className={cn('mb-3 w-full justify-center sm:hidden', hasReachableBot && 'mb-0 flex-1')}
+          >
+            {t('auto.components.JiraIssueWorkspace.2441be6f9f', 'Start workspace')}
+            <ArrowRight className="size-4" />
+          </Button>
+        </TaskStartSplit>
         <div className="grid gap-1">
           {actionItems.map((item) => {
             const Icon = item.icon

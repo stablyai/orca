@@ -8,6 +8,7 @@ import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-
 import { addFileToSimulator } from '../simulator-file-add'
 import {
   listSimulatorDevices,
+  normalizeSimulatorUdid,
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
@@ -104,9 +105,10 @@ export class IosEmulatorBackend implements EmulatorBackend {
       return false
     }
     try {
+      const udid = normalizeSimulatorUdid(id)
       const needle = id.toLowerCase()
       const devices = await listSimulatorDevices()
-      return devices.some((device) => device.udid === id || device.name.toLowerCase() === needle)
+      return devices.some((device) => device.udid === udid || device.name.toLowerCase() === needle)
     } catch {
       return false
     }
@@ -228,14 +230,18 @@ export class IosEmulatorBackend implements EmulatorBackend {
     return captureSimulatorScreenshot(await this.resolveDeviceId(deviceId))
   }
 
-  async accessibilityTree(_deviceId: string, axUrl?: string): Promise<unknown> {
+  async accessibilityTree(
+    _deviceId: string,
+    axUrl?: string,
+    readTimeoutMs?: number
+  ): Promise<unknown> {
     if (!axUrl) {
       throw new EmulatorError(
         'emulator_no_active',
         'No active iOS emulator AX endpoint — attach the simulator first.'
       )
     }
-    return requestServeSimAccessibilityTree(axUrl)
+    return requestServeSimAccessibilityTree(axUrl, readTimeoutMs)
   }
 
   async startSession(deviceId: string): Promise<EmulatorSessionInfo> {

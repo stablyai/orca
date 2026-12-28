@@ -11,6 +11,7 @@ import {
   workspaceFollowSelectionKey
 } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
+import { createDraftOverlay } from '../../status-transaction/draft-overlay'
 import type { AppState } from '../../types'
 import { terminalLayoutsPatch } from '../../workspace-layout/frames/frame-terminal-rows'
 import { ownsGlobalSelection } from '../../workspaces/selection/global-selection-owner'
@@ -76,7 +77,10 @@ export function buildFrameDrawnTabSelectionPatch(
       )
     }
   }
-  const withGroup: FrameDrawnFollowSelectionState = { ...state, ...selected, ...layoutPatch }
+  const withGroup: FrameDrawnFollowSelectionState = createDraftOverlay(state, {
+    ...selected,
+    ...layoutPatch
+  })
   const surface = ownsGlobalSelection(state, worktreeId)
     ? buildActiveSurfacePatch(withGroup, worktreeId, targetGroup.id)
     : buildWorktreeActiveSurfacePatch(withGroup, worktreeId, targetGroup.id)
@@ -119,7 +123,7 @@ export function withPendingFrameDrawnFollowSelections(
       clearPendingFrameDrawnFollow(worktreeId)
       continue
     }
-    const candidateState: AppState = { ...before, ...next }
+    const candidateState: AppState = createDraftOverlay(before, next)
     const tab = resolveFrameDrawnFollowTab(
       candidateState,
       worktreeId,

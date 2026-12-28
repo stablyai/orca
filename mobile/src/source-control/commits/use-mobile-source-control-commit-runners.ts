@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
@@ -23,7 +24,7 @@ type Params = {
   sendGitRequest: SendGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   cancelGenerateCommitMessage: () => void
-  runGitSyncSteps: () => Promise<void>
+  runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   runGitWorkflow: RunGitWorkflow
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
@@ -172,9 +173,12 @@ export function useMobileSourceControlCommitRunners(params: Params) {
     [runCommitFollowUps, sendGitRequest]
   )
 
-  const runCommitSyncSequence = useCallback(async () => {
-    return await runCommitFollowUps('commit-sync', runGitSyncSteps)
-  }, [runCommitFollowUps, runGitSyncSteps])
+  const runCommitSyncSequence = useCallback(
+    async (pushTarget?: GitPushTarget) => {
+      return await runCommitFollowUps('commit-sync', () => runGitSyncSteps(pushTarget))
+    },
+    [runCommitFollowUps, runGitSyncSteps]
+  )
 
   return { commit, runCommitSequence, runCommitSyncSequence }
 }

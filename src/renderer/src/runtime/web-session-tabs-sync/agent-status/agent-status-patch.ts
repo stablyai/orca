@@ -238,7 +238,17 @@ export function buildMirroredAgentStatusPatch(
     const existing = nextAgentStatusByPaneKey.get(paneKey)
     // The host's retirement of this pane's launch ends the client's copies of its note.
     if (retiresLaunch(existing, entry)) {
-      retirement = { ...retirement, ...retirePaneLaunchNote({ ...state, ...retirement }, paneKey) }
+      retirement = {
+        ...retirement,
+        ...retirePaneLaunchNote(
+          {
+            agentLaunchConfigByPaneKey: state.agentLaunchConfigByPaneKey,
+            sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
+            ...retirement
+          },
+          paneKey
+        )
+      }
     }
     if (
       agentStatusEntryEqual(existing, entry) &&

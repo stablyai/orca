@@ -1,19 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-const dispatched = vi.hoisted((): { paneKey: string; state?: string }[] => [])
+const dispatched = vi.hoisted(
+  (): { paneKey: string; snapshot?: AgentCompletionStatusSnapshot }[] => []
+)
 vi.mock('../../../components/terminal-pane/notifications/dispatch-terminal-notification', () => ({
   dispatchTerminalNotification: (
     _wt: string,
     event: {
       paneKey: string
-      agentStatusSnapshot?: { state?: string }
+      agentStatusSnapshot?: AgentCompletionStatusSnapshot
       onDispatchResult?: (result: { delivered: boolean }) => void
     }
   ) => {
-    dispatched.push({ paneKey: event.paneKey, state: event.agentStatusSnapshot?.state })
+    dispatched.push({ paneKey: event.paneKey, snapshot: event.agentStatusSnapshot })
     event.onDispatchResult?.({ delivered: true })
   }
 }))
 import { useAppStore } from '@/store'
+import type { AgentCompletionStatusSnapshot } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator-types'
+import { isSupersededAgentCompletionSnapshot } from '@/components/terminal-pane/agent-completion/agent-completion-snapshot-staleness'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
@@ -303,6 +307,69 @@ describe('agent-status-ipc-bridge missed panes', () => {
       stale.resolve([makeRow(p4, 'working', T)])
       await flushMicro()
       expect(useAppStore.getState().agentStatusByPaneKey.get(p4)?.state).toBe('done')
+    } finally {
+      env.done()
+    }
+  })
+
+  // A window that reloads inside the hold sees the row again only as a silent replay.
+  it('holds a permission alert for a second unless the pane moves on unanswered or the window goes', () => {
+    const env = setupBridge()
+    const page = new EventTarget()
+    Object.assign(window, {
+      addEventListener: page.addEventListener.bind(page),
+      removeEventListener: page.removeEventListener.bind(page)
+    })
+    const pane = (i: number) => makePaneKey(`ask-${i}`, leaf(i))
+    const panes = [0, 1, 2, 3, 4, 5].map(pane)
+    const [answered, unanswered, joined, open, released, lost] = panes
+    const hostOf = (paneKey: string) => (paneKey === lost ? 'ssh:host-1' : null)
+    const ask = (paneKey: string, tool: string) =>
+      env.push({
+        ...makeRow(paneKey, 'waiting', T + 1),
+        connectionId: hostOf(paneKey),
+        interactivePrompt: JSON.stringify({ approval: { tool } })
+      })
+    // The real dispatcher drops a snapshot that the pane's stored row supersedes.
+    const alerted = () =>
+      dispatched
+        .splice(0)
+        .filter(
+          ({ paneKey, snapshot }) =>
+            !isSupersededAgentCompletionSnapshot(
+              useAppStore.getState().agentStatusByPaneKey.get(paneKey),
+              snapshot
+            )
+        )
+        .map((alert) => alert.paneKey)
+    try {
+      setTabs(panes.map((_, i) => `ask-${i}`))
+      for (const key of panes) {
+        env.push({ ...makeRow(key, 'working'), connectionId: hostOf(key) })
+      }
+      for (const key of [answered, unanswered, joined, released, lost]) {
+        ask(key, 'Read')
+      }
+      vi.advanceTimersByTime(400)
+      expect(alerted()).toEqual([])
+      expect(useAppStore.getState().agentStatusByPaneKey.get(answered)?.state).toBe('waiting')
+
+      env.push({ ...makeRow(answered, 'working', T + 400), permissionSettled: true })
+      ask(joined, 'Bash')
+      env.push(makeRow(released, 'working', T + 400))
+      env.clear({ transient: true, connectionId: 'ssh:host-1', clearedAt: T + 400 })
+      vi.advanceTimersByTime(300)
+      expect(alerted().sort()).toEqual([joined, released, lost])
+
+      ask(open, 'Read')
+      vi.advanceTimersByTime(200)
+      expect(alerted()).toEqual([])
+      vi.advanceTimersByTime(200)
+      expect(alerted()).toEqual([unanswered])
+      page.dispatchEvent(new Event('pagehide'))
+      expect(alerted()).toEqual([open])
+      vi.advanceTimersByTime(5_000)
+      expect(alerted()).toEqual([])
     } finally {
       env.done()
     }

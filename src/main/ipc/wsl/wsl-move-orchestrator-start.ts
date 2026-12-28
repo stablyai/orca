@@ -3,7 +3,7 @@
  * after the move IPC registers (and a first Add may create it later still), so construction waits
  * for it, and a project-opened that arrives before then is replayed right after construction.
  */
-import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
 import {
   getWslHostService,

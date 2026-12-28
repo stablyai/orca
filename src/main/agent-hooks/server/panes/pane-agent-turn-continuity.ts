@@ -10,10 +10,12 @@ export function resumedAcceptedTurn(
   incoming: AgentHookEventPayload,
   origin: AgentStatusObservationOrigin
 ): EnrichedAgentHookEventPayload | null {
+  const previousSession = previous.providerSession
   const continuesTurn =
     (incoming.payload.agentType === 'claude' ||
-      // A live Codex resume restates its session the same way.
+      // A live Codex or Antigravity resume restates its session the same way.
       incoming.payload.agentType === 'codex' ||
+      incoming.payload.agentType === 'antigravity' ||
       previous.observation?.origin === 'launch' ||
       // Replayed starts (local spool or remote envelope) must not replace a saved completion.
       incoming.isReplay === true) &&
@@ -26,15 +28,15 @@ export function resumedAcceptedTurn(
     previous.payload.state === 'done' &&
     previous.payload.sessionBoundary !== true &&
     previous.providerSessionOnly !== true &&
-    previous.providerSession !== undefined &&
+    previousSession !== undefined &&
     previous.payload.agentType === incoming.payload.agentType &&
     sameAgentStatusTerminalOwner(previous, incoming) &&
     agentProviderSessionsEqual(
       incoming.payload.agentType,
-      previous.providerSession,
+      previousSession,
       incoming.providerSession
     )
-  if (!continuesTurn) {
+  if (!continuesTurn || !previousSession) {
     return null
   }
   const {
@@ -44,16 +46,28 @@ export function resumedAcceptedTurn(
     executionHost: previousHost,
     ...accepted
   } = previous
+  const providerSession = incoming.providerSession
+    ? {
+        ...incoming.providerSession,
+        ...(incoming.providerSession.transcriptPath === undefined &&
+        previousSession.transcriptPath !== undefined
+          ? { transcriptPath: previousSession.transcriptPath }
+          : {}),
+        ...(incoming.providerSession.model === undefined && previousSession.model !== undefined
+          ? { model: previousSession.model }
+          : {})
+      }
+    : undefined
   // The host follows the binding: a resuming hook's own binding brings its own host.
   const executionHost =
     incoming.executionHost ??
-    (!incoming.providerSession || incoming.providerSession === previous.providerSession
+    (!incoming.providerSession || incoming.providerSession === previousSession
       ? previousHost
       : undefined)
   return {
     ...accepted,
     connectionId: incoming.connectionId,
-    ...(incoming.providerSession ? { providerSession: incoming.providerSession } : {}),
+    ...(providerSession ? { providerSession } : {}),
     ...(incoming.agentPresence ? { agentPresence: incoming.agentPresence } : {}),
     ...(incoming.terminalHandle ? { terminalHandle: incoming.terminalHandle } : {}),
     ...(executionHost ? { executionHost } : {})

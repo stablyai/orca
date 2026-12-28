@@ -1,9 +1,9 @@
-import type { BaseRefSearchResult } from '../../../../shared/repository/repo-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import {
   clampRepoSearchRefsScanLimit,
   REPO_SEARCH_REFS_DEFAULT_LIMIT,
   isRepoSearchRefsRequestLimit
-} from '../../../../shared/git/refs/repo-search-limits'
+} from '#shared/git/refs/repo-search-limits'
 import { searchBranchRefSnapshot } from '../snapshot/branch-ref-snapshot'
 import { searchLegacyBaseRefDetails } from './repo-legacy-ref-search'
 import type { LocalGitExecOptions } from './repo-default-base-ref'

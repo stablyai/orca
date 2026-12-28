@@ -10,7 +10,10 @@ import { assertCheckoutDeletable } from '../../../filesystem/undeletable-folder'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
-import { assertRemovableSubmodules } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import {
+  WorktreeStatusRefusal,
+  assertRemovableSubmodules
+} from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty } from './task-folder-git'
@@ -88,8 +91,11 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     try {
       await assertCompanionSubmodulesSafe(member, args)
     } catch (error) {
-      if (error instanceof Error && error.message === SUBMODULE_REMOVAL_REFUSAL) {
-        throw new Error(`${member.displayName}: ${SUBMODULE_REMOVAL_REFUSAL}`, { cause: error })
+      if (
+        error instanceof WorktreeStatusRefusal ||
+        (error instanceof Error && error.message === SUBMODULE_REMOVAL_REFUSAL)
+      ) {
+        throw new Error(`${member.displayName}: ${error.message}`, { cause: error })
       }
       throw error
     }

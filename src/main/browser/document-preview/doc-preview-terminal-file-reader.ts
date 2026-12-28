@@ -1,6 +1,6 @@
-import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import type { RuntimeFilePreviewResult } from '#shared/file-content/runtime-file-read'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   resolveCanonicalDocPreviewPath,
   resolveDocPreviewAuthorityPaths,
@@ -10,9 +10,9 @@ import {
 } from './doc-preview-grant-registry'
 import type { DocPreviewReadIntent } from './doc-preview-read-intent'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
-import { remoteFileRequest } from '../../../shared/file-access/remote-file-locator'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { remoteFileRequest } from '#shared/file-access/remote-file-locator'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import type { GrantedRemoteFilePreviewAddress } from '../../media/remote-file-preview-reader'
 
 const TIMEOUT_MS = 15_000
@@ -92,7 +92,11 @@ export async function readDocPreviewTerminalFile(
     return response.result
   }
   const resolve = (pathText: string): Promise<unknown> =>
-    call('files.resolveTerminalPath', { worktree: owner.worktreeSelector, pathText })
+    call('files.resolveTerminalPath', {
+      worktree: owner.worktreeSelector,
+      pathText,
+      forSave: false
+    })
 
   const resolution = await resolve(absolutePath)
   const target =

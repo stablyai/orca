@@ -30,6 +30,8 @@ type WorkerReportSettlementParams = {
   outcome: WorkerReportOutcome
   result: string
   observation?: WorkerReportObservation
+  /** The worker's own report, after which its unread mail continues it. */
+  continuesWorker?: true
   /** Set when the agent never started: counts toward the breaker, as `failWorkerStart` does. */
   startFailure?: { status: 'failed' | 'circuit_broken'; reason: string }
 }
@@ -40,22 +42,15 @@ function recordAcceptedReportFact(db: OrchestrationDb, params: WorkerReportSettl
   if (!params.observation) {
     return
   }
-  const existing = db.db
-    .prepare('SELECT sequence FROM attempt_observation_facts WHERE id = ? AND dispatch_id = ?')
-    .get(params.observation.id, params.dispatchId)
-  const sequence =
-    (typeof existing?.sequence === 'number' ? existing.sequence : undefined) ??
-    ((
-      db.db
-        .prepare(
-          'SELECT MAX(sequence) AS sequence FROM attempt_observation_facts WHERE dispatch_id = ?'
-        )
-        .get(params.dispatchId) as { sequence: number | null }
-    ).sequence ?? -1) + 1
+  const last = db.db
+    .prepare(
+      'SELECT MAX(sequence) AS sequence FROM attempt_observation_facts WHERE dispatch_id = ?'
+    )
+    .get(params.dispatchId) as { sequence: number | null }
   db.attemptObservations.recordAttemptObservation({
     id: params.observation.id,
     dispatchId: params.dispatchId,
-    sequence,
+    sequence: (last.sequence ?? -1) + 1,
     authorityId: params.observation.authorityId,
     authorityClock: 'home',
     facet: 'worker_report',
@@ -101,6 +96,15 @@ export class WorkerReportStore extends OrchestrationStore {
         }
       }
 
+      // This report settled once already; a retry or reopening of the Task since does not make it late.
+      if (
+        params.observation &&
+        this.db
+          .prepare('SELECT 1 FROM attempt_observation_facts WHERE id = ? AND dispatch_id = ?')
+          .get(params.observation.id, params.dispatchId)
+      ) {
+        return { action: 'settled', outcome: params.outcome, duplicate: true }
+      }
       const expectedDispatchStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
       const expectedTaskStatus = params.outcome === 'succeeded' ? 'completed' : 'failed'
       // Check before duplicate detection (#16095).
@@ -267,7 +271,10 @@ export class WorkerReportStore extends OrchestrationStore {
         expectedDispatchStatus,
         params.outcome === 'failed' ? params.result : undefined
       )
-      this.orchestration.questions.closeQuestionsForDispatch(params.dispatchId)
+      this.orchestration.questions.closeQuestionsForDispatch(
+        params.dispatchId,
+        params.continuesWorker === true && reportingWorker !== undefined
+      )
       for (const sibling of siblingDispatchIds) {
         this.orchestration.questions.closeQuestionsForDispatch(sibling)
       }

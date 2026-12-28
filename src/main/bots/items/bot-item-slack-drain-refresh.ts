@@ -2,7 +2,7 @@
 import type {
   ConnectorItemAskContent,
   ConnectorItemAskSyncRequest
-} from '../../../shared/connector-item-ask-contract'
+} from '#shared/connector-item-ask-contract'
 import { sanitizeSlackItemAskPayload } from '../../connector-cloud/connector-slack-text'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import type { DrainPassCtx, DrainRuntime } from './bot-item-slack-drain-confirm'
