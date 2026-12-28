@@ -14,6 +14,7 @@ const RENDERER_ROOT = 'src/renderer/src'
 const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
 const CLI_DOMAINS = new Set([
+  'automation',
   'bots',
   'browser',
   'computer',
