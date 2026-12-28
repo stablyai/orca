@@ -97,6 +97,26 @@ export async function resolveAgyCopySlot(input: {
   return { slot: 'unified', needsFlag: true }
 }
 
+function resolveUnifiedSlotUserHome(
+  effectiveEnv: Readonly<Record<string, string | undefined>>,
+  platform: NodeJS.Platform
+): string {
+  if (platform === 'win32') {
+    const profile = envValue(effectiveEnv, 'USERPROFILE', platform)
+    if (profile?.trim()) {
+      return profile
+    }
+    const drive = envValue(effectiveEnv, 'HOMEDRIVE', platform)
+    const path = envValue(effectiveEnv, 'HOMEPATH', platform)
+    if (drive?.trim() && path?.trim()) {
+      return `${drive}${path}`
+    }
+    return antigravityUserHome({}, platform)
+  }
+  const home = envValue(effectiveEnv, 'HOME', platform)
+  return home?.trim() ? home : antigravityUserHome({}, platform)
+}
+
 /** Sets `AGY_UNIFIED_LOGIN=1` on `targetEnvs` when the launch's effective env resolves to a unified slot. */
 export async function applyActiveAntigravityUnifiedLoginEnv(
   targetEnvs: readonly (NodeJS.ProcessEnv | undefined)[],
@@ -109,11 +129,7 @@ export async function applyActiveAntigravityUnifiedLoginEnv(
   ) {
     return false
   }
-  const userHome =
-    platform === 'win32'
-      ? (envValue(effectiveEnv, 'USERPROFILE', platform) ??
-        antigravityUserHome(effectiveEnv, platform))
-      : antigravityUserHome(effectiveEnv, platform)
+  const userHome = resolveUnifiedSlotUserHome(effectiveEnv, platform)
   const keyringBypassed = await antigravityUsesFileStoreAsync(effectiveEnv, platform)
   const { slot } = await resolveAgyCopySlot({
     userHome,

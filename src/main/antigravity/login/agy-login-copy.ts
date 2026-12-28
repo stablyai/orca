@@ -104,6 +104,11 @@ async function settleCopiedSlot(
   )
 }
 
+export type CopyAgyLoginOptions = {
+  /** Called only when the copy/clear handoff is confirmed (`true`), with the resolved active slot. */
+  onConfirmedSlot?: (slot: AntigravityCredentialSlot | null) => void
+}
+
 /** Keeps an Orca home holding a private copy of agy's own login files for a Google method, and none
  *  for a key or gcloud, which mustn't find one, nor once agy has no login (signed out). Orca's
  *  server never wrote these files, so whatever is there is Orca's copy. False when the home may not
@@ -112,9 +117,16 @@ export function copyAgyLoginIntoOrcaHome(
   chatHome: string,
   userHome: string,
   google: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options?: CopyAgyLoginOptions
 ): Promise<boolean | 'pending'> {
-  return copyAgyLoginIntoAppDataDir(join(chatHome, ANTIGRAVITY_ACP_HOME), userHome, google, env)
+  return copyAgyLoginIntoAppDataDir(
+    join(chatHome, ANTIGRAVITY_ACP_HOME),
+    userHome,
+    google,
+    env,
+    options
+  )
 }
 
 /** Keeps an app-data folder holding a private copy of the login file agy's own home reads for a
@@ -123,7 +135,8 @@ export async function copyAgyLoginIntoAppDataDir(
   folder: string,
   userHome: string,
   google: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  options?: CopyAgyLoginOptions
 ): Promise<boolean | 'pending'> {
   let recoveredFromSwitch = false
   let staleCopyNeedsReplacement = false
@@ -144,11 +157,14 @@ export async function copyAgyLoginIntoAppDataDir(
     const target = join(userHome, '.gemini', 'antigravity-cli', name)
     const entry = await lstat(file).catch(() => null)
     const needsFlag = resolved.needsFlag
-    // A flag or another slot's login left from before may select a stale login.
+    // A flag or another slot's login left from before may select a stale login, and a retained
+    // unified copy in a reused folder cannot be verified against an unreadable host token.
     const own = needsFlag ? [name, ANTIGRAVITY_UNIFIED_SESSION_FILE] : [name]
-    staleCopyNeedsReplacement = (await readdir(folder).catch(() => []))
-      .filter(isAgyLoginArtifactFileName)
-      .some((other) => !own.includes(other))
+    staleCopyNeedsReplacement =
+      (slot === 'unified' && Boolean(entry)) ||
+      (await readdir(folder).catch(() => []))
+        .filter(isAgyLoginArtifactFileName)
+        .some((other) => !own.includes(other))
     const readTarget = () =>
       readFile(target).catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') {
@@ -173,7 +189,7 @@ export async function copyAgyLoginIntoAppDataDir(
       } else if (settlement === 'settled') {
         source = await readTarget()
       } else {
-        return false
+        return staleCopyNeedsReplacement ? 'pending' : false
       }
       if (source === null && (await hasCrossProcessAntigravityCredentialSwitch(target))) {
         return 'pending'
@@ -195,6 +211,7 @@ export async function copyAgyLoginIntoAppDataDir(
       ).catch((error: unknown) => {
         console.warn('[antigravity] chat home not marked as holding no login:', error)
       })
+      options?.onConfirmedSlot?.(slot)
       return true
     }
     // First, so the copy is never taken for a login agy stranded here.
@@ -212,6 +229,7 @@ export async function copyAgyLoginIntoAppDataDir(
       })
     }
     await settleCopiedSlot(folder, slot, needsFlag)
+    options?.onConfirmedSlot?.(slot)
     return true
   } catch (error) {
     console.warn("[antigravity] agy's login not copied into the chat home:", error)

@@ -15,8 +15,12 @@ import {
   savedChatAuthOverridesAgyHost,
   savedChatAuthUsesAgyLogin
 } from '../chat/antigravity-chat-route'
+import { envSelectsAgyAdcAuth } from '../chat/antigravity-chat-credential'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
-import { applyActiveAntigravityUnifiedLoginEnv } from '../login/agy-login-copy-slot'
+import {
+  applyAntigravitySlotUnifiedLoginToEnv,
+  type AntigravityCredentialSlot
+} from '../credentials/native-credential-slot'
 import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
 import { stageAntigravitySessionMigration } from './antigravity-session-migration'
 import {
@@ -73,6 +77,7 @@ export async function prepareAntigravityCopySlot(input: {
 }): Promise<{
   args: string[]
   slotDir: string
+  confirmedLoginSlot?: AntigravityCredentialSlot | null
   finalize: (copiedSessionId: string) => Promise<void>
   cleanup: () => Promise<void>
 }> {
@@ -152,8 +157,9 @@ export async function prepareAntigravityCopySlot(input: {
         )
     )
   }
+  let confirmedLoginSlot: AntigravityCredentialSlot | null | undefined
   try {
-    await prepareAntigravitySessionStore({
+    const prepared = await prepareAntigravitySessionStore({
       dataDirectory: input.dataDirectory,
       sessionId: slotSessionId,
       geminiDir: input.geminiDir,
@@ -169,6 +175,7 @@ export async function prepareAntigravityCopySlot(input: {
       assertCurrent: input.assertCurrent,
       platform: plat
     })
+    confirmedLoginSlot = prepared.confirmedLoginSlot
   } catch (error) {
     await cleanup().catch(() => undefined)
     throw error
@@ -176,6 +183,7 @@ export async function prepareAntigravityCopySlot(input: {
   return {
     args: sessionSlotArgs(input.geminiDir, appDataArg),
     slotDir,
+    confirmedLoginSlot,
     finalize: async (copiedSessionId: string) => {
       if (input.targetSessionId) {
         await removeParentCopy()
@@ -227,12 +235,12 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
   },
   prepareCopyStore: async ({ accountHome, env, antigravityChatAuth, ...rest }) => {
     const ctx = resolveAgyStoreContext(accountHome, env, antigravityChatAuth)
-    const slot = await prepareAntigravityCopySlot({
+    const { confirmedLoginSlot, ...slot } = await prepareAntigravityCopySlot({
       ...ctx,
       ...rest
     })
-    if (ctx.isGoogleLogin) {
-      await applyActiveAntigravityUnifiedLoginEnv([env], ctx.env)
+    if (ctx.isGoogleLogin && !envSelectsAgyAdcAuth(ctx.env)) {
+      applyAntigravitySlotUnifiedLoginToEnv(env, ctx.env, confirmedLoginSlot)
     }
     return slot
   }

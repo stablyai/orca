@@ -90,6 +90,15 @@ describe('antigravity per-chat session store', () => {
       '{"account":"unified"}'
     )
 
+    // A reused slot holding a previous unified login also blocks when the unified token is mid-rewrite.
+    await writeFile(join(canonical, 'antigravity-oauth-token-unified'), '{"account":')
+    await expect(prepare()).rejects.toThrow('switching accounts')
+    await writeFile(join(canonical, 'antigravity-oauth-token-unified'), '{"account":"unified-b"}')
+    await prepare()
+    expect(await readFile(join(slotDir, 'antigravity-oauth-token-unified'), 'utf8')).toBe(
+      '{"account":"unified-b"}'
+    )
+
     await rm(join(canonical, 'antigravity-oauth-token-unified-session'))
     await prepare()
     expect(await slotFiles()).toEqual(['antigravity-oauth-token'])

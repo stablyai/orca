@@ -27,9 +27,12 @@ import {
 } from '#shared/agent-session/failures/agent-session-failure'
 import { errorMessage } from '#shared/errors/error-message'
 import { hasAntigravityChatApiKey } from '../chat/antigravity-chat-api-key-store'
-import { envHasGeminiApiKey } from '../chat/antigravity-chat-credential'
+import { envHasGeminiApiKey, envSelectsAgyAdcAuth } from '../chat/antigravity-chat-credential'
+import {
+  applyAntigravitySlotUnifiedLoginToEnv,
+  type AntigravityCredentialSlot
+} from '../credentials/native-credential-slot'
 import { copyAgyLoginIntoOrcaHome } from '../login/agy-login-copy'
-import { applyActiveAntigravityUnifiedLoginEnv } from '../login/agy-login-copy-slot'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   agyUserConfigPath,
@@ -224,7 +227,12 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
           ? await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
           : undefined
       const childEnv = resolveProviderChildEnv({ env, envToDelete }, process.env)
-      const copied = await copyAgyLoginIntoOrcaHome(home, user, isGoogle(auth.method), childEnv)
+      let confirmedSlot: AntigravityCredentialSlot | null | undefined
+      const copied = await copyAgyLoginIntoOrcaHome(home, user, isGoogle(auth.method), childEnv, {
+        onConfirmedSlot: (slot) => {
+          confirmedSlot = slot
+        }
+      })
       if (copied === 'pending') {
         const error = new Error('Antigravity is switching accounts; try again in a moment.')
         failListingBoundary(purpose, error)
@@ -237,8 +245,8 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
       if (!copied && role === 'naming') {
         throw new Error("agy's login could not be copied into the naming home")
       }
-      if (isGoogle(auth.method)) {
-        await applyActiveAntigravityUnifiedLoginEnv([env], childEnv)
+      if (copied === true && isGoogle(auth.method) && !envSelectsAgyAdcAuth(childEnv)) {
+        applyAntigravitySlotUnifiedLoginToEnv(env, childEnv, confirmedSlot)
       }
       return login
     }

@@ -11,6 +11,7 @@ import { nativeChatScratchFolderName } from '../../native-chat/conversation-file
 import { clearStaleAgyOverrideAuthStateAt } from '../acp/agy-acp-auth-state'
 import { KEYRING_MARKER, keepAgySessionKeyringFallback } from '../login/agy-credential-presence'
 import { KEYRING_FALLBACK_FUTURE_SKEW_MS } from '../credentials/native-credential-backend'
+import type { AntigravityCredentialSlot } from '../credentials/native-credential-slot'
 import { copyAgyLoginIntoAppDataDir } from '../login/agy-login-copy'
 import { antigravitySessionSlotsRoot } from '../login/agy-stranded-login'
 import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
@@ -195,6 +196,7 @@ export async function prepareAntigravitySessionStore(input: {
   isConversationOwnedByOtherChat?: (convId: string) => boolean
 }): Promise<{
   slotDir: string
+  confirmedLoginSlot?: AntigravityCredentialSlot | null
   commitMigration?: () => Promise<void>
   discardMigration?: () => Promise<void>
 }> {
@@ -266,11 +268,17 @@ export async function prepareAntigravitySessionStore(input: {
       linkSharedFile(source, target, plat, false, false)
     )
     await syncCopy(join(canon, 'settings.json'), join(slotDir, 'settings.json'), plat)
+    let confirmedLoginSlot: AntigravityCredentialSlot | null | undefined
     const login = await copyAgyLoginIntoAppDataDir(
       slotDir,
       input.userHome,
       input.isGoogleLogin,
-      input.env
+      input.env,
+      {
+        onConfirmedSlot: (slot) => {
+          confirmedLoginSlot = slot
+        }
+      }
     )
     if (login === 'pending') {
       throw new Error('Antigravity is switching accounts; try again in a moment.')
@@ -312,8 +320,13 @@ export async function prepareAntigravitySessionStore(input: {
         )
       : undefined
     return migration
-      ? { slotDir, commitMigration: migration.commit, discardMigration: migration.discard }
-      : { slotDir }
+      ? {
+          slotDir,
+          confirmedLoginSlot,
+          commitMigration: migration.commit,
+          discardMigration: migration.discard
+        }
+      : { slotDir, confirmedLoginSlot }
   }
   return withAntigravitySlotTurns(preSlotSource ? [preSlotSource, slotDir] : [slotDir], run)
 }

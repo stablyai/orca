@@ -9,6 +9,7 @@ import {
   applyAntigravitySlotUnifiedLoginToEnv,
   envWithAntigravitySlotUnifiedLogin
 } from './native-credential-slot'
+import * as fileCredentials from './native-file-credentials'
 import { applyActiveAntigravityUnifiedLoginEnv } from '../login/agy-login-copy-slot'
 import {
   prepareAntigravityAccountForSpawnOptions,
@@ -16,6 +17,7 @@ import {
 } from '../accounts/native-account-launch'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../acp/antigravity-acp-launch-spec'
 import { antigravityAgyOrcaAccount } from '../orca-home/antigravity-agy-orca-home'
+import { ANTIGRAVITY_SESSION_STORE_HOOKS } from '../sessions/antigravity-session-store-hooks'
 
 const dirs: string[] = []
 
@@ -225,5 +227,178 @@ describe('applyActiveAntigravityUnifiedLoginEnv and terminal launch env', () => 
     }
     await antigravityAgyOrcaAccount.prepare?.(apiKeyEnv, { method: 'gemini-api-key' })
     expect(apiKeyEnv.AGY_UNIFIED_LOGIN).toBeUndefined()
+  })
+
+  it('falls back to HOMEDRIVE+HOMEPATH when USERPROFILE is empty or whitespace on Windows', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-agy-win-home-'))
+    dirs.push(home)
+    const cliDir = join(home, '.gemini', 'antigravity-cli')
+    await mkdir(cliDir, { recursive: true })
+    await writeFile(join(cliDir, ANTIGRAVITY_UNIFIED_SESSION_FILE), '')
+
+    // Split `home` so `${HOMEDRIVE}${HOMEPATH}` reconstructs the real temp dir on any host OS.
+    const splitAt = process.platform === 'win32' ? 2 : 1
+    const homeDrive = home.slice(0, splitAt)
+    const homePath = home.slice(splitAt)
+
+    for (const emptyProfile of ['', '   ']) {
+      const overlay: Record<string, string> = {}
+      expect(
+        await applyActiveAntigravityUnifiedLoginEnv(
+          [overlay],
+          {
+            USERPROFILE: emptyProfile,
+            HOMEDRIVE: homeDrive,
+            HOMEPATH: homePath,
+            AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
+          },
+          'win32'
+        )
+      ).toBe(true)
+      expect(overlay.AGY_UNIFIED_LOGIN).toBe('1')
+    }
+
+    const lowerCaseOverlay: Record<string, string> = {}
+    expect(
+      await applyActiveAntigravityUnifiedLoginEnv(
+        [lowerCaseOverlay],
+        {
+          userprofile: '',
+          homedrive: homeDrive,
+          homepath: homePath,
+          AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
+        },
+        'win32'
+      )
+    ).toBe(true)
+    expect(lowerCaseOverlay.AGY_UNIFIED_LOGIN).toBe('1')
+  })
+
+  it('requires a confirmed handoff before enabling AGY_UNIFIED_LOGIN=1 in Orca private homes and copy slots', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-agy-reused-home-'))
+    dirs.push(home)
+    const userData = join(home, 'user-data')
+    const cliDir = join(home, '.gemini', 'antigravity-cli')
+    const reusedOrcaHome = join(userData, 'antigravity-agy-chat')
+    const freshOrcaHome = join(userData, 'antigravity-agy-chat-fresh')
+    await mkdir(cliDir, { recursive: true })
+    await writeFile(join(cliDir, ANTIGRAVITY_UNIFIED_SESSION_FILE), '')
+    await writeFile(
+      join(cliDir, 'antigravity-oauth-token-unified'),
+      JSON.stringify({ token: { access_token: 'account-a' }, unified: true })
+    )
+
+    const environment: AppEnvironment = {
+      getPath: (name) => (name === 'home' ? home : userData),
+      getAppPath: () => home,
+      getVersion: () => '0.0.0',
+      isPackaged: () => false,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    }
+    setAppEnvironment(environment)
+    vi.stubEnv('AGY_UNIFIED_LOGIN', '')
+
+    const businessAuth = {
+      method: 'oauth-business' as const,
+      gcpProject: 'test-project',
+      gcpLocation: 'us-central1'
+    }
+
+    // Account A populates the reused Orca home.
+    const initialEnv: Record<string, string> = {
+      HOME: home,
+      USERPROFILE: home,
+      GEMINI_HOME: reusedOrcaHome,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
+    }
+    await antigravityAgyOrcaAccount.prepare?.(initialEnv, businessAuth)
+    expect(initialEnv.AGY_UNIFIED_LOGIN).toBe('1')
+
+    // Host switches to Account B and agy is mid-rewrite of the unified token (incomplete JSON).
+    await writeFile(join(cliDir, 'antigravity-oauth-token-unified'), '{"token":{"access_token":')
+
+    // Reused Orca home still holds Account A's unified token -> must defer instead of enabling unified login.
+    const reusedEnv: Record<string, string> = {
+      HOME: home,
+      USERPROFILE: home,
+      GEMINI_HOME: reusedOrcaHome,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
+    }
+    await expect(antigravityAgyOrcaAccount.prepare?.(reusedEnv, businessAuth)).rejects.toThrow(
+      'switching accounts'
+    )
+    expect(reusedEnv.AGY_UNIFIED_LOGIN).toBeUndefined()
+
+    // Fresh Orca home has no confirmed copy -> must not enable AGY_UNIFIED_LOGIN=1.
+    const freshEnv: Record<string, string> = {
+      HOME: home,
+      USERPROFILE: home,
+      GEMINI_HOME: freshOrcaHome,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
+    }
+    await antigravityAgyOrcaAccount.prepare?.(freshEnv, businessAuth)
+    expect(freshEnv.AGY_UNIFIED_LOGIN).toBeUndefined()
+
+    // Copy slot preparation also withholds AGY_UNIFIED_LOGIN=1 on an unconfirmed copy.
+    const copyEnvUnconfirmed: Record<string, string> = {
+      HOME: home,
+      USERPROFILE: home,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
+    }
+    const unconfirmedSlot = await ANTIGRAVITY_SESSION_STORE_HOOKS.prepareCopyStore!({
+      dataDirectory: userData,
+      sourceSessionId: 'chat-src',
+      providerSessionId: 'conv-src',
+      env: copyEnvUnconfirmed,
+      antigravityChatAuth: { method: 'oauth-personal' },
+      assertCurrent: () => {}
+    })
+    expect(copyEnvUnconfirmed.AGY_UNIFIED_LOGIN).toBeUndefined()
+    await unconfirmedSlot.cleanup()
+
+    // Once Account B finishes writing, both Orca home and copy slot confirm the handoff and enable unified login.
+    await writeFile(
+      join(cliDir, 'antigravity-oauth-token-unified'),
+      JSON.stringify({ token: { access_token: 'account-b' }, unified: true })
+    )
+    const refreshedEnv: Record<string, string> = {
+      HOME: home,
+      USERPROFILE: home,
+      GEMINI_HOME: reusedOrcaHome,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
+    }
+    await antigravityAgyOrcaAccount.prepare?.(refreshedEnv, businessAuth)
+    expect(refreshedEnv.AGY_UNIFIED_LOGIN).toBe('1')
+
+    const copyEnvConfirmed: Record<string, string> = {
+      HOME: home,
+      USERPROFILE: home,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
+    }
+    const confirmedSlot = await ANTIGRAVITY_SESSION_STORE_HOOKS.prepareCopyStore!({
+      dataDirectory: userData,
+      sourceSessionId: 'chat-src',
+      providerSessionId: 'conv-src',
+      env: copyEnvConfirmed,
+      antigravityChatAuth: { method: 'oauth-personal' },
+      assertCurrent: () => {}
+    })
+    expect(copyEnvConfirmed.AGY_UNIFIED_LOGIN).toBe('1')
+    await confirmedSlot.cleanup()
+
+    // Keyring host (desktop unified flag, no file-store token on disk) confirms clear and enables unified login.
+    await rm(join(cliDir, 'antigravity-oauth-token-unified'))
+    await rm(join(cliDir, ANTIGRAVITY_UNIFIED_SESSION_FILE))
+    await writeFile(join(home, '.gemini', ANTIGRAVITY_DESKTOP_UNIFIED_SESSION_FILE), '')
+    vi.spyOn(fileCredentials, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
+    const keyringEnv: Record<string, string> = {
+      HOME: home,
+      USERPROFILE: home,
+      GEMINI_HOME: reusedOrcaHome
+    }
+    await antigravityAgyOrcaAccount.prepare?.(keyringEnv, businessAuth)
+    expect(keyringEnv.AGY_UNIFIED_LOGIN).toBe('1')
   })
 })
