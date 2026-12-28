@@ -4,6 +4,11 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 const repeatableReads = new Set<BackendCoreIpcInvokeChannel>([
   'app:getFloatingTerminalCwd',
   'app:getFloatingMarkdownDirectory',
+  'ephemeralVm:listRecipes',
+  'ephemeralVm:listRecipeCatalog',
+  'ephemeralVm:listRuntimes',
+  'ephemeralVm:listPendingCheckouts',
+  'ephemeralVm:listCredentialEnvNames',
   'settings:get',
   'ui:get',
   'onboarding:get',

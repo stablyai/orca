@@ -2,6 +2,8 @@ import { WSL_HOST_HANDLER_CHANNELS } from '#shared/backend/backend-wsl-ipc-chann
 import { STAR_NAG_IPC_CHANNELS } from '#shared/feature-education/star-nag/star-nag-channels'
 import { admitResourceView } from './backend-resource-view'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
+import { BACKEND_EPHEMERAL_VM_WRITES } from '#shared/backend/backend-ephemeral-vm-ipc-channels'
 import {
   BrowserWindow,
   ipcMain,
@@ -57,6 +59,7 @@ export type BackendCoreIpcForwarder = {
 }
 
 const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>([
+  ...BACKEND_EPHEMERAL_VM_WRITES,
   ...BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS,
   ...BACKEND_PLUGIN_WRITES
 ])
@@ -183,6 +186,8 @@ export function createBackendCoreIpcForwarder(
       }
     }
     options.trackSender(event.sender)
+    const provision: BackendRpcDispatch | undefined =
+      channel === 'ephemeralVm:provision' ? {} : undefined
     const controller = new AbortController()
     activeControllers.add(controller)
     // User file mutations must finish once accepted even if the issuing window closes or reloads.
@@ -210,7 +215,8 @@ export function createBackendCoreIpcForwarder(
           senderId: event.sender.id,
           ...(senderWindow && { senderWindow })
         },
-        controller.signal
+        controller.signal,
+        provision && { dispatch: provision }
       )
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
         options.noteAiVaultScanProgress?.(args[0], result !== null && result !== undefined)
@@ -224,7 +230,7 @@ export function createBackendCoreIpcForwarder(
       if (resourceView) {
         return null
       }
-      throw coreIpcError(error)
+      throw provision && !provision.sent ? error : coreIpcError(error)
     } finally {
       activeControllers.delete(controller)
       lifetime?.signal.removeEventListener('abort', abortCall)

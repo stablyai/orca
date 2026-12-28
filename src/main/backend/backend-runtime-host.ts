@@ -4,9 +4,9 @@ import {
   PLUGIN_DESKTOP_METHOD,
   type PluginDesktopRequest
 } from '../plugins/plugin-desktop-snapshot'
-import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { HOSTED_BROWSER } from '#shared/backend/backend-hosted-browser'
 import { createHostedBrowserSockets } from './backend-hosted-browser'
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
@@ -47,11 +47,9 @@ import {
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
-  DesktopMetricsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
-  type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import {
@@ -76,7 +74,7 @@ import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecy
 import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
 import { createBackendStatusBarVisibility } from './backend-limits-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
-import { sendBackendHostPush } from './backend-window-broadcast'
+import { createBackendHostCalls, sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -130,21 +128,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const callHost = (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) =>
-    control.call(
-      BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-      params,
-      signal ? AbortSignal.any([abortSignal, signal]) : abortSignal
-    )
-  const environment = getAppEnvironment()
-  environment.readDesktopMetrics = async (signal) =>
-    DesktopMetricsSchema.parse(await callHost({ op: 'appMetrics' }, signal))
-  registerCleanup(() => {
-    delete environment.readDesktopMetrics
-  })
-  const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
-    await callHost(params).catch(() => {})
-  }
+  const { callHost, notifyHost } = createBackendHostCalls(control, abortSignal, registerCleanup)
   const hostSend = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
@@ -161,15 +145,16 @@ export async function startDesktopBackendRuntimeHost(args: {
   const sendToDocument = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
-    args: unknown[]
+    args: unknown[],
+    dispatch?: BackendRpcDispatch
   ) => {
     const documentId = senderId === null ? undefined : documentLifecycle.current(senderId)
-    return notifyHost({ op: 'send', senderId, channel, args, documentId })
+    return notifyHost({ op: 'send', senderId, channel, args, documentId }, dispatch)
   }
   const coreIpcHost = createBackendCoreIpcHost({
     push: (senderId, channel, args) => documentLifecycle.push(senderId, channel, args),
-    sendToRenderer: (senderId, channel, sendArgs) =>
-      sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
+    sendToRenderer: (senderId, channel, sendArgs, dispatch) =>
+      sendBackendHostPush(sendToDocument, senderId, channel, sendArgs, dispatch)
   })
   registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost(
