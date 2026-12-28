@@ -1,4 +1,5 @@
 import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
+import { parseGitLabProjectRefCandidate } from '../../gitlab/projects/project-ref-parser'
 import type { LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import type { HostedRemote } from './hosted-remote-url'
@@ -25,6 +26,10 @@ async function resolveSelfManagedGitLabRemote(
   remoteUrl: string,
   repoOptions: LocalGitExecOptions
 ): Promise<HostedRemote | null> {
+  // Asking glab can take seconds, so skip remotes that no answer could make a GitLab project.
+  if (!parseGitLabProjectRefCandidate(remoteUrl)) {
+    return null
+  }
   // glab runs where the repository is: a WSL path names its distro even when the options do not.
   const wslDistro = wslDistroForCommand(repoPath) ?? repoOptions.wslDistro
   const options = { ...repoOptions, ...(wslDistro ? { wslDistro } : {}) }
