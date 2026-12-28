@@ -14,11 +14,15 @@ import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/dis
 import { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../shared/status-bar/status-bar-defaults'
 import {
   reconcileQoderStatusBarItemChoice,
-  reconcileQoderUsageFormatChoice
+  reconcileQoderUsageFormatChoice,
+  type QoderUsageFormatChoice
 } from '#shared/status-bar/qoder-status-bar-preferences'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
 import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
-import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
+import {
+  normalizeStatusBarUsageFormat,
+  type StatusBarUsageFormat
+} from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
 import { normalizeSidebarThreadsPosition } from '../../../shared/sidebar-section-order'
@@ -53,6 +57,11 @@ import {
   stripMainOwnedTelemetryMarkerFromUI
 } from './ui-interaction-merge'
 
+export type UIUpdateOptions = {
+  /** Older paired clients cannot represent Qoder choices, so their whole-field writes must preserve them. */
+  clientSupportsQoderStatusBarChoice?: boolean
+}
+
 export type UIUpdateOperations = {
   state: PersistedState
   removeRetainedBlob: (
@@ -64,9 +73,76 @@ export type UIUpdateOperations = {
   notifyUIChanged: () => void
 }
 
+function resolveUpdatedQoderUsageFormat(
+  format: StatusBarUsageFormat,
+  currentBackup: string | undefined,
+  clientSupportsChoice: boolean
+): QoderUsageFormatChoice {
+  const incomingOverride = format.byProvider?.qoder
+  if (clientSupportsChoice || incomingOverride !== undefined || currentBackup === undefined) {
+    return { format, backup: incomingOverride, needsSave: false }
+  }
+  return {
+    format: { ...format, byProvider: { ...format.byProvider, qoder: currentBackup } },
+    backup: currentBackup,
+    needsSave: false
+  }
+}
+
+function resolveQoderStatusBarChoices(
+  currentUI: PersistedState['ui'],
+  updates: Partial<PersistedState['ui']>,
+  clientSupportsChoice: boolean
+): {
+  statusBarItems: PersistedState['ui']['statusBarItems']
+  itemPreference: PersistedState['ui']['_qoderStatusBarItemPreference']
+  usageFormat: PersistedState['ui']['statusBarUsageFormat']
+  formatBackup: PersistedState['ui']['_qoderStatusBarUsageFormatBackup']
+} {
+  const currentItemChoice = reconcileQoderStatusBarItemChoice(
+    currentUI.statusBarItems,
+    currentUI._qoderStatusBarItemPreference
+  )
+  const incomingItems = updates.statusBarItems
+  const itemPreference =
+    incomingItems === undefined
+      ? currentUI._qoderStatusBarItemPreference
+      : clientSupportsChoice
+        ? incomingItems.includes('qoder')
+        : currentItemChoice.preference
+  const preserveQoderItem =
+    !clientSupportsChoice &&
+    incomingItems !== undefined &&
+    itemPreference === true &&
+    !incomingItems.includes('qoder')
+  const itemChoice = reconcileQoderStatusBarItemChoice(
+    preserveQoderItem ? [...incomingItems, 'qoder'] : (incomingItems ?? currentUI.statusBarItems),
+    itemPreference
+  )
+  const currentFormatChoice = reconcileQoderUsageFormatChoice(
+    currentUI.statusBarUsageFormat,
+    currentUI._qoderStatusBarUsageFormatBackup
+  )
+  const formatChoice =
+    updates.statusBarUsageFormat === undefined
+      ? currentFormatChoice
+      : resolveUpdatedQoderUsageFormat(
+          normalizeStatusBarUsageFormat(updates.statusBarUsageFormat),
+          currentFormatChoice.backup,
+          clientSupportsChoice
+        )
+  return {
+    statusBarItems: itemChoice.items,
+    itemPreference,
+    usageFormat: formatChoice.format,
+    formatBackup: formatChoice.backup
+  }
+}
+
 export function updatePersistedUI(
   operations: UIUpdateOperations,
-  updates: Partial<PersistedState['ui']>
+  updates: Partial<PersistedState['ui']>,
+  options?: UIUpdateOptions
 ): void {
   const clearsProtectedSecret =
     'browserKagiSessionLink' in updates && !updates.browserKagiSessionLink
@@ -126,27 +202,11 @@ export function updatePersistedUI(
     sanitizedUpdates.visibleWorkspaceHostIds !== undefined
       ? normalizeVisibleExecutionHostIds(sanitizedUpdates.visibleWorkspaceHostIds)
       : (previousUI.visibleWorkspaceHostIds ?? null)
-  const nextQoderStatusBarItemPreference =
-    durableUpdates.statusBarItems !== undefined
-      ? durableUpdates.statusBarItems.includes('qoder')
-      : currentUI._qoderStatusBarItemPreference
-  const nextStatusBarItemsChoice =
-    durableUpdates.statusBarItems !== undefined
-      ? { items: durableUpdates.statusBarItems }
-      : reconcileQoderStatusBarItemChoice(
-          currentUI.statusBarItems,
-          nextQoderStatusBarItemPreference
-        )
-  const qoderUsageFormatChoice =
-    sanitizedUpdates.statusBarUsageFormat !== undefined
-      ? (() => {
-          const format = normalizeStatusBarUsageFormat(sanitizedUpdates.statusBarUsageFormat)
-          return { format, backup: format.byProvider?.qoder }
-        })()
-      : reconcileQoderUsageFormatChoice(
-          operations.state.ui?.statusBarUsageFormat,
-          operations.state.ui?._qoderStatusBarUsageFormatBackup
-        )
+  const qoderStatusBarChoices = resolveQoderStatusBarChoices(
+    currentUI,
+    durableUpdates,
+    options?.clientSupportsQoderStatusBarChoice !== false
+  )
   const nextUI = {
     ...currentUI,
     ...durableUpdates,
@@ -155,7 +215,7 @@ export function updatePersistedUI(
       currentUI.workspaceCleanup,
       durableUpdates.workspaceCleanup
     ),
-    statusBarItems: nextStatusBarItemsChoice.items,
+    statusBarItems: qoderStatusBarChoices.statusBarItems,
     groupBy: durableUpdates.groupBy
       ? normalizeGroupBy(durableUpdates.groupBy)
       : normalizeGroupBy(operations.state.ui?.groupBy),
@@ -223,7 +283,7 @@ export function updatePersistedUI(
         ? sanitizedUpdates.usageMachine
         : operations.state.ui?.usageMachine
     ),
-    statusBarUsageFormat: qoderUsageFormatChoice.format,
+    statusBarUsageFormat: qoderStatusBarChoices.usageFormat,
     markdownTocPanelWidth: clampMarkdownTocPanelWidth(
       sanitizedUpdates.markdownTocPanelWidth ?? operations.state.ui?.markdownTocPanelWidth
     ),
@@ -302,12 +362,12 @@ export function updatePersistedUI(
         : previousUI.featureInteractions
   }
   delete nextUI._qoderStatusBarItemPreference
-  if (nextQoderStatusBarItemPreference !== undefined) {
-    nextUI._qoderStatusBarItemPreference = nextQoderStatusBarItemPreference
+  if (qoderStatusBarChoices.itemPreference !== undefined) {
+    nextUI._qoderStatusBarItemPreference = qoderStatusBarChoices.itemPreference
   }
   delete nextUI._qoderStatusBarUsageFormatBackup
-  if (qoderUsageFormatChoice.backup !== undefined) {
-    nextUI._qoderStatusBarUsageFormatBackup = qoderUsageFormatChoice.backup
+  if (qoderStatusBarChoices.formatBackup !== undefined) {
+    nextUI._qoderStatusBarUsageFormatBackup = qoderStatusBarChoices.formatBackup
   }
   // A sealed secret looks empty in memory; an explicit clear must still reach disk.
   if (!clearsProtectedSecret && persistedUIValuesEqual(previousUI, nextUI)) {

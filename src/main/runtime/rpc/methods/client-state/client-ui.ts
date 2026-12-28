@@ -14,6 +14,7 @@ import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orca
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
+import { QODER_STATUS_BAR_CLIENT_CAPABILITY } from '#shared/status-bar/qoder-status-bar-preferences'
 import { remembersInteractiveChatPicks } from '#shared/native-chat/input/native-chat-session-options'
 import { keepSessionPicksOnBot } from '../../../../bots/chats/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/access/bot-team-policy'
@@ -286,10 +287,16 @@ export const CLIENT_UI_METHODS = [
         ...(isWorkspaceHostScope(workspaceHostScope) ? { workspaceHostScope } : {}),
         ...ownPhoneFilter
       } as Partial<PersistedUIState>
+      const clientSupportsQoderStatusBarChoice =
+        context.clientCapabilities?.includes(QODER_STATUS_BAR_CLIENT_CAPABILITY) === true
+      const updateOptions = { clientSupportsQoderStatusBarChoice }
       const persisted =
         updates.trustedOrcaHooks !== undefined
-          ? await context.runtime.parts.commands.clientUi.updateWithHookTrust(updates)
-          : context.runtime.parts.commands.updateUIState(updates)
+          ? await context.runtime.parts.commands.clientUi.updateWithHookTrust(
+              updates,
+              updateOptions
+            )
+          : context.runtime.parts.commands.updateUIState(updates, updateOptions)
       return { ui: uiForCaller(persisted, context) }
     }
   }),

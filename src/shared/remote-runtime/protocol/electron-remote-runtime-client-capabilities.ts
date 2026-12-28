@@ -1,5 +1,6 @@
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../git/commands/git-commit-action'
 import { ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY } from '../../agent-usage/rate-limits/rate-limit-usage-updates'
+import { QODER_STATUS_BAR_CLIENT_CAPABILITY } from '../../status-bar/qoder-status-bar-preferences'
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../source-control/runtime/git-graph-capabilities'
 import { STRUCTURED_AGENT_SESSION_RENDERER_CLIENT_CAPABILITIES } from '../../agent-session/capabilities/structured-agent-session-renderer-client-capabilities'
 import { TERMINAL_IMAGE_VIEWER_CAPABILITY } from '../../terminal/images/terminal-image-viewer-capability'
@@ -33,6 +34,7 @@ import {
 // host still requires the separate authenticated browser-client lease.
 export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY,
+  QODER_STATUS_BAR_CLIENT_CAPABILITY,
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_REVERT_CONFLICT_CLIENT_CAPABILITY,
   STRUCTURED_CHAT_START_TELEMETRY_CLIENT_CAPABILITY,

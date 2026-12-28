@@ -357,22 +357,9 @@ export async function fetchQoderRateLimits(
       )
     }
 
+    let raw: string
     try {
-      const raw = await probeQoderUsageViaPty(cli, options.signal)
-      if (options.signal?.aborted) {
-        return cancelled(authProvenance)
-      }
-      const parsed = parseQoderUsageText(raw)
-      if (!parsed) {
-        return makeFailure(
-          'error',
-          'parse',
-          'Qoder CLI did not return recognizable usage statistics.',
-          now(),
-          authProvenance
-        )
-      }
-      return buildQoderRateLimits(parsed, now(), authProvenance ? { authProvenance } : undefined)
+      raw = await probeQoderUsageViaPty(cli, options.signal)
     } catch (error) {
       if (options.signal?.aborted) {
         return cancelled(authProvenance)
@@ -385,5 +372,57 @@ export async function fetchQoderRateLimits(
         authProvenance
       )
     }
+    if (options.signal?.aborted) {
+      return cancelled(authProvenance)
+    }
+
+    // Re-read status after the interactive probe so balances cannot be attributed to a login that changed mid-read.
+    const verifiedAuth = await readQoderAuthStatus({ cli, signal: options.signal })
+    if (options.signal?.aborted) {
+      return cancelled(verifiedAuth.authProvenance ?? authProvenance)
+    }
+    if (verifiedAuth.error) {
+      return makeFailure(
+        'error',
+        verifiedAuth.failureKind ?? 'usage-unavailable',
+        'Could not verify the Qoder account after reading usage.',
+        now(),
+        verifiedAuth.authProvenance ?? 'qoder:unverified'
+      )
+    }
+    if (!verifiedAuth.loggedIn) {
+      return makeFailure(
+        'unavailable',
+        'missing-credentials',
+        'Qoder signed out while reading usage.',
+        now(),
+        verifiedAuth.authProvenance
+      )
+    }
+    const verifiedProvenance = verifiedAuth.authProvenance
+    if (verifiedProvenance !== authProvenance) {
+      return makeFailure(
+        'error',
+        'usage-unavailable',
+        'Qoder account changed while reading usage.',
+        now(),
+        verifiedProvenance
+      )
+    }
+    const parsed = parseQoderUsageText(raw)
+    if (!parsed) {
+      return makeFailure(
+        'error',
+        'parse',
+        'Qoder CLI did not return recognizable usage statistics.',
+        now(),
+        verifiedProvenance
+      )
+    }
+    return buildQoderRateLimits(
+      parsed,
+      now(),
+      verifiedProvenance ? { authProvenance: verifiedProvenance } : undefined
+    )
   })
 }

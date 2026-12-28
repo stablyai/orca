@@ -1,6 +1,9 @@
 import { normalizeStatusBarUsageFormat, type StatusBarUsageFormat } from './status-bar-usage-format'
 import type { StatusBarItem } from '../ui-chrome/ui-chrome-types'
 
+/** New paired clients advertise this so upgraded hosts can tell explicit Qoder choices from older whole-field writes. */
+export const QODER_STATUS_BAR_CLIENT_CAPABILITY = 'ui.qoder-status-bar.v1' as const
+
 export type QoderItemChoice = {
   items: StatusBarItem[]
   preference: boolean

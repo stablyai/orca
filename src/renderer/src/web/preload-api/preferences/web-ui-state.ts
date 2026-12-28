@@ -100,6 +100,36 @@ export function mergeWebUIState(
   return next
 }
 
+function resolveHostQoderBackups(
+  local: PersistedUIState,
+  incoming: PairedUiState
+): { itemPreference?: boolean; formatBackup?: string } {
+  const hostSupportsBackups = incoming._qoderStatusBarItemPreference !== undefined
+  if (!hostSupportsBackups) {
+    // Pre-Qoder hosts never return these fields, so this browser remains the only store of Qoder choices.
+    return {
+      itemPreference: local._qoderStatusBarItemPreference,
+      formatBackup: local._qoderStatusBarUsageFormatBackup
+    }
+  }
+  const incomingItemPreference = incoming._qoderStatusBarItemPreference
+  const hostStrippedQoderItem =
+    incomingItemPreference === true && !incoming.statusBarItems?.includes('qoder')
+  const itemPreference = hostStrippedQoderItem
+    ? (local._qoderStatusBarItemPreference ?? incomingItemPreference)
+    : incomingItemPreference
+  const incomingFormat = normalizeStatusBarUsageFormat(incoming.statusBarUsageFormat)
+  const hostStrippedQoderFormat =
+    typeof incoming._qoderStatusBarUsageFormatBackup === 'string' &&
+    incomingFormat.byProvider?.qoder === undefined
+  const formatBackup = hostStrippedQoderFormat
+    ? local._qoderStatusBarUsageFormatBackup
+    : typeof incoming._qoderStatusBarUsageFormatBackup === 'string'
+      ? incoming._qoderStatusBarUsageFormatBackup
+      : undefined
+  return { itemPreference, formatBackup }
+}
+
 export function mergeHostWebUIState(
   local: PersistedUIState,
   incoming: PairedUiState
@@ -111,6 +141,23 @@ export function mergeHostWebUIState(
   } = local
   void _localQoderItemPreference
   void _localQoderFormatBackup
+  const qoderBackups = resolveHostQoderBackups(local, incoming)
+  const {
+    _qoderStatusBarItemPreference: _incomingQoderItemPreference,
+    _qoderStatusBarUsageFormatBackup: _incomingQoderFormatBackup,
+    ...incomingHostState
+  } = incoming
+  void _incomingQoderItemPreference
+  void _incomingQoderFormatBackup
+  const hostBase: PersistedUIState = {
+    ...localHostState,
+    ...(qoderBackups.itemPreference !== undefined
+      ? { _qoderStatusBarItemPreference: qoderBackups.itemPreference }
+      : {}),
+    ...(qoderBackups.formatBackup !== undefined
+      ? { _qoderStatusBarUsageFormatBackup: qoderBackups.formatBackup }
+      : {})
+  }
   // All PersistedUIState members are optional; satisfies Record catches newly omitted keys that Pick would accept.
   const pinned = {
     automationHostFilter: local.automationHostFilter,
@@ -148,7 +195,7 @@ export function mergeHostWebUIState(
     usageMachine: local.usageMachine
   } satisfies Record<PairingLocalUiField, unknown> & Partial<PersistedUIState>
   return {
-    ...mergeWebUIState(localHostState, incoming),
+    ...mergeWebUIState(hostBase, incomingHostState),
     ...pinned,
     // Old hosts omit these fields; cached false values must not misclassify them or make strict ui.set reject writes.
     statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,

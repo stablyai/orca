@@ -273,6 +273,25 @@ describe('existing-profile default cohorts', () => {
     await closeTestStores()
     expect(readPersistedState().ui.statusBarUsageFormat?.byProvider?.qoder).toBe('{used}/{total}')
 
+    const olderClient = createStore()
+    olderClient.updateUI(
+      {
+        statusBarItems: olderClient.getUI().statusBarItems.filter((item) => item !== 'qoder'),
+        statusBarUsageFormat: { template: 'older-client' }
+      },
+      { clientSupportsQoderStatusBarChoice: false }
+    )
+    await olderClient.flushAsync()
+    await closeTestStores()
+    const savedAfterOlderClient = readPersistedState()
+    expect(savedAfterOlderClient.ui.statusBarItems).toContain('qoder')
+    expect(savedAfterOlderClient.ui.statusBarUsageFormat).toEqual({
+      template: 'older-client',
+      byProvider: { qoder: '{used}/{total}' }
+    })
+    expect(savedAfterOlderClient.ui._qoderStatusBarItemPreference).toBe(true)
+    expect(savedAfterOlderClient.ui._qoderStatusBarUsageFormatBackup).toBe('{used}/{total}')
+
     const hidden = createStore()
     hidden.updateUI({
       statusBarItems: hidden.getUI().statusBarItems.filter((item) => item !== 'qoder'),

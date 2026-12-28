@@ -151,8 +151,11 @@ export class RuntimeCommandsPart implements RuntimeCommands {
     return this.clientUi.read()
   }
 
-  updateUIState(updates: Partial<PersistedUIState>): PersistedUIState {
-    return this.clientUi.update(updates)
+  updateUIState(
+    updates: Partial<PersistedUIState>,
+    options?: Parameters<RuntimeClientUi['update']>[1]
+  ): PersistedUIState {
+    return this.clientUi.update(updates, options)
   }
 
   recordFeatureInteraction(id: FeatureInteractionId): PersistedUIState {
