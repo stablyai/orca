@@ -17,7 +17,7 @@ export function clientReplyConversation(
   conversation: PeerMailConversationRow,
   client: ClientParts
 ): PeerMailConversationRow {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const pairing =
     clientListeningOnDevice(runtime, client.deviceId, client.installationId)?.fingerprint ??
     latestClientPairing(db, client.installationId, conversation.peer_fingerprint)

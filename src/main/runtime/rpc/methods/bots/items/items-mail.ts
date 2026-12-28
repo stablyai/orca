@@ -169,7 +169,7 @@ export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
   owed: BotItemMail
 ): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = botItemMailId(owed.id)
   if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
@@ -186,7 +186,7 @@ export async function sendBotItemMail(
   // await falls between the recipient check and the insert.
   for (const question of answeredChatQuestions(owed.changes)) {
     try {
-      await runtime.ensureStructuredAgentSessionHost()
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       await getStructuredAgentSessionHost()?.mutations.skipAsyncQuestions(
         question.sessionId,
         question.itemId
