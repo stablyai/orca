@@ -36,7 +36,7 @@ import type { StructuredAgentId } from '../../../../../../shared/agent-session/l
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
-import type { AgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { captureDesktopBrowserBridgeSessionCreatePin } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 import type { PreparedStructuredAgentSessionCreate } from './structured-agent-session-create-types'

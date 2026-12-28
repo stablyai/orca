@@ -1,8 +1,8 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { resolveStartupAgentLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
 
 export type WorktreeStartupEnvironment = {
   repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>

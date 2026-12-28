@@ -2,7 +2,7 @@ import {
   applyClaudeEnvPatch,
   CLAUDE_AUTH_ENV_VARS
 } from '../../../claude-accounts/runtime-auth/environment'
-import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_PROFILE_POINTER_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
 import type { TerminalCreateOptions } from './terminal-create-options'
 
 export function terminalAgentAccountRouting(

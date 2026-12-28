@@ -1,8 +1,8 @@
 import { serverSupports } from './remote-owned-capabilities'
-import { ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
+import { ORCHESTRATION_CONTRACT_PREFLIGHT_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationWorkerServer } from '../environment-transport'
-import { ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationError } from '../../orchestration-error'
 import { z } from 'zod'
 

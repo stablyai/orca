@@ -1,8 +1,8 @@
 import { applyStructuredChatWorkspaceTrust } from '../../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { resolveStructuredWorkerIdentityForSession } from './structured-worker-authority'
-import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 export function workerSessionPinnedAccountHome(
