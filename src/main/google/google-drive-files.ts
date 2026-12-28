@@ -166,7 +166,9 @@ export async function resolveFolder(
   )
   url.searchParams.set(
     'fields',
-    purpose === 'search' ? 'files(id,name)' : 'nextPageToken,incompleteSearch,files(id,name)'
+    purpose === 'search'
+      ? 'nextPageToken,files(id,name)'
+      : 'nextPageToken,incompleteSearch,files(id,name)'
   )
   url.searchParams.set('pageSize', String(MAX_FOLDER_CANDIDATES))
   url.searchParams.set('includeItemsFromAllDrives', 'true')
@@ -194,7 +196,7 @@ export async function resolveFolder(
       )
     }
     // A read-only search can show partial results. A write needs an unambiguous target.
-    if (purpose === 'search') {
+    if (purpose === 'search' && matches.size > 0) {
       break
     }
     const token = page.nextPageToken
