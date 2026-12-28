@@ -1,6 +1,9 @@
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getRuntimeSshAccess } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { getSshConnectionManager } from '../../../ssh/targets/ssh-target-registry'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { getRuntimeSshAccess } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getSshConnectionManager,
+  getSshTargetRegistryStore
+} from '../../../ssh/targets/ssh-target-registry'
 import { runOverLiveSshConnection } from '../../../ssh/connection/ssh-connection-reuse-scope'
 import {
   isSshRearmDue,
@@ -38,6 +41,13 @@ export async function reopenSshTunnelBeforeControlDial(
   // Every other state is SSH's own: a dial under way, a sign-in or error left for the user, or a
   // host not connected yet, which its status owner still probes.
   if (!connection || status !== 'reconnection-failed') {
+    return
+  }
+  // With no sign-in to replay, a host that is back would open a prompt nobody asked for.
+  if (
+    getSshTargetRegistryStore()?.getTarget(targetId)?.lastRequiredPassphrase &&
+    !connection.hasCachedCredential()
+  ) {
     return
   }
   const now = Date.now()

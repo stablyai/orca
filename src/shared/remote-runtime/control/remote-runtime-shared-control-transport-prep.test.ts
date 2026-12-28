@@ -47,6 +47,29 @@ describe('shared control transport preparation', () => {
     }
   })
 
+  it('keeps redialling when the request that opened it times out while preparing', async () => {
+    vi.useFakeTimers()
+    const tunnel = Promise.withResolvers<void>()
+    let dials = 0
+    const connection = new RemoteRuntimeSharedControlConnection(pairing, {
+      prepareTransport: () => tunnel.promise,
+      openChannel: () => () => {
+        dials += 1
+        return { ok: false, error: remoteRuntimeUnavailableError('refused') }
+      }
+    })
+    try {
+      const timedOut = expect(connection.request('status.get', undefined, 1_000)).rejects.toThrow()
+      await vi.advanceTimersByTimeAsync(1_000)
+      await timedOut
+      tunnel.resolve()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(dials).toBeGreaterThan(1)
+    } finally {
+      connection.close()
+    }
+  })
+
   it('routes calls made while preparing off the host link that waits on them', async () => {
     vi.useFakeTimers()
     const during: string[] = []

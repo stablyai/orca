@@ -9,10 +9,13 @@ const ssh = vi.hoisted(() => {
   const heldDuringPreparation: unknown[] = []
   const connection = {
     getState: () => ({ status: ssh.status }),
+    hasCachedCredential: () => ssh.signInCached,
     retryAfterNetworkReturn: (nowMs: number) => rearms.push(nowMs) > 0
   }
   const ssh = {
     status: 'reconnection-failed',
+    signInAsks: false,
+    signInCached: false,
     rearms,
     connection,
     heldDuringPreparation
@@ -20,7 +23,7 @@ const ssh = vi.hoisted(() => {
   return ssh
 })
 
-vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: async (_userDataPath: string, id: string) => ({
     id,
     connectionDependency: 'ssh-tunnel',
@@ -28,7 +31,10 @@ vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store'
   })
 }))
 vi.mock('../../../ssh/targets/ssh-target-registry', () => ({
-  getSshConnectionManager: () => ({ getConnection: () => ssh.connection })
+  getSshConnectionManager: () => ({ getConnection: () => ssh.connection }),
+  getSshTargetRegistryStore: () => ({
+    getTarget: () => ({ lastRequiredPassphrase: ssh.signInAsks })
+  })
 }))
 vi.mock('./runtime-environment-managed-tunnel', () => ({
   resolveManagedRuntimeEnvironment: vi.fn(async () => {
@@ -61,6 +67,19 @@ it('re-arms an SSH reconnect ladder that gave up at widening spacing, then hourl
   // SSH connecting between two redials, unseen by either, still gives the next outage re-arms.
   resetSshRearms('box')
   const spent = ssh.rearms.length
+  await redialFor(1)
+  expect(ssh.rearms.length).toBeGreaterThan(spent)
+})
+
+it('re-arms a host that asks for a sign-in only while it can replay one', async () => {
+  vi.useFakeTimers({ now: 0 })
+  resetSshRearms('box')
+  const spent = ssh.rearms.length
+  ssh.signInAsks = true
+  await redialFor(1)
+  expect(ssh.rearms.length).toBe(spent)
+
+  ssh.signInCached = true
   await redialFor(1)
   expect(ssh.rearms.length).toBeGreaterThan(spent)
 })
