@@ -1,0 +1,156 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { parseArgs, validateCommandAndFlags } from '../arguments/args'
+import { dispatch } from '../dispatch/dispatch'
+import { RuntimeClient } from '../runtime/client'
+import { COMMAND_SPECS } from '../specs'
+import { parseBrowserTabColor, parseBrowserTabPinned } from './browser-tab-props'
+
+const PATHS = COMMAND_SPECS.map((spec) => spec.path)
+
+type RpcCall = { method: string; params: unknown }
+
+function reply<T>(result: T): RuntimeRpcSuccess<T> {
+  return { id: '1', ok: true, result, _meta: { runtimeId: 'rt-1' } }
+}
+
+async function runCli(argv: string[], calls: RpcCall[]): Promise<string[]> {
+  const lines: string[] = []
+  const client = new RuntimeClient()
+  vi.spyOn(client, 'call').mockImplementation(async (method: string, params?: unknown) => {
+    calls.push({ method, params })
+    if (method === 'browser.tabCreate') {
+      return reply({ browserPageId: 'page-1' })
+    }
+    if (method === 'browser.tabShow') {
+      return reply({
+        tab: {
+          browserPageId: 'page-1',
+          unifiedTabId: 'tab-1',
+          worktreeId: 'wt-1',
+          index: 0,
+          url: 'https://example.com',
+          title: 'Example',
+          active: true
+        }
+      })
+    }
+    if (method === 'session.tabs.setTabProps') {
+      return reply({ updated: true })
+    }
+    throw new Error(`unexpected RPC ${method}`)
+  })
+  const log = vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+    lines.push(args.map(String).join(' '))
+  })
+  try {
+    const parsed = parseArgs(argv, PATHS, COMMAND_SPECS)
+    validateCommandAndFlags(COMMAND_SPECS, parsed)
+    await dispatch(parsed.commandPath, {
+      flags: parsed.flags,
+      client,
+      cwd: process.cwd(),
+      json: parsed.flags.has('json'),
+      rawArgs: argv
+    })
+  } finally {
+    log.mockRestore()
+  }
+  return lines
+}
+
+describe('browser tab color and pin CLI', () => {
+  it('maps named colors and clears with none', () => {
+    expect(parseBrowserTabColor('red')).toBe('#ef4444')
+    expect(parseBrowserTabColor('BLUE')).toBe('#3b82f6')
+    expect(parseBrowserTabColor('#1F6feb')).toBe('#1f6feb')
+    expect(parseBrowserTabColor('none')).toBeNull()
+    expect(() => parseBrowserTabColor('mauve')).toThrow('--color must be')
+    expect(parseBrowserTabPinned('true')).toBe(true)
+    expect(parseBrowserTabPinned('false')).toBe(false)
+    expect(() => parseBrowserTabPinned('yes')).toThrow('--pinned must be true or false')
+  })
+
+  it('creates a tab and applies color and pin through session.tabs.setTabProps', async () => {
+    const calls: RpcCall[] = []
+    const lines = await runCli(
+      [
+        'browser',
+        'tab',
+        'create',
+        '--url',
+        'https://example.com',
+        '--worktree',
+        'wt-1',
+        '--color',
+        'red',
+        '--pinned',
+        '--json'
+      ],
+      calls
+    )
+
+    expect(calls.map((call) => call.method)).toEqual([
+      'browser.tabCreate',
+      'browser.tabShow',
+      'session.tabs.setTabProps'
+    ])
+    expect(calls[1]?.params).toEqual({ page: 'page-1', worktree: 'wt-1' })
+    expect(calls[2]?.params).toEqual({
+      worktree: 'wt-1',
+      tabId: 'tab-1',
+      color: '#ef4444',
+      isPinned: true
+    })
+    expect(JSON.parse(lines.join('\n')).result).toEqual({ browserPageId: 'page-1' })
+  })
+
+  it('updates an existing page and clears color while unpinning', async () => {
+    const calls: RpcCall[] = []
+    const lines = await runCli(
+      [
+        'browser',
+        'tab',
+        'set',
+        '--page',
+        'page-1',
+        '--color',
+        'none',
+        '--pinned',
+        'false',
+        '--json'
+      ],
+      calls
+    )
+
+    expect(calls.map((call) => call.method)).toEqual([
+      'browser.tabShow',
+      'session.tabs.setTabProps'
+    ])
+    expect(calls[1]?.params).toEqual({
+      worktree: 'wt-1',
+      tabId: 'tab-1',
+      color: null,
+      isPinned: false
+    })
+    expect(JSON.parse(lines.join('\n')).result).toEqual({
+      browserPageId: 'page-1',
+      color: null,
+      isPinned: false
+    })
+  })
+
+  it('rejects an empty tab set and headless tab color before sending RPC', async () => {
+    const calls: RpcCall[] = []
+    await expect(
+      runCli(['browser', 'tab', 'set', '--page', 'page-1'], calls)
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    await expect(
+      runCli(
+        ['browser', 'tab', 'create', '--worktree', 'wt-1', '--color', 'red', '--headless'],
+        calls
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(calls).toEqual([])
+  })
+})

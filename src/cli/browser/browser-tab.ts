@@ -16,6 +16,11 @@ import { escapeTerminalControlCharacters } from '../../shared/terminal/output/te
 import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './browser-command-target'
+import {
+  applyBrowserTabProps,
+  parseBrowserTabColor,
+  parseBrowserTabPinned
+} from './browser-tab-props'
 
 export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   'open-url': async ({ flags, client, cwd, json }) => {
@@ -88,6 +93,15 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     if (split !== undefined && !isBrowserTabSplitDirection(split)) {
       throw new RuntimeClientError('invalid_argument', '--split must be right, left, down, or up')
     }
+    const rawColor = getPresentStringFlag(flags, 'color')
+    const color = rawColor === undefined ? undefined : parseBrowserTabColor(rawColor)
+    const pinned = flags.has('pinned') ? true : undefined
+    if (flags.has('headless') && (color !== undefined || pinned !== undefined)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--headless tabs have no workspace tab color or pin state'
+      )
+    }
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
@@ -105,7 +119,34 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       },
       { timeoutMs: 60_000 }
     )
+    if (color !== undefined || pinned !== undefined) {
+      await applyBrowserTabProps(client, result.result.browserPageId, worktree, {
+        ...(color !== undefined ? { color } : {}),
+        ...(pinned !== undefined ? { isPinned: pinned } : {})
+      })
+    }
     printBrowserResult(result, json, (v) => `Created tab ${v.browserPageId}`)
+  },
+  'tab set': async ({ flags, client, cwd, json }) => {
+    const rawColor = getPresentStringFlag(flags, 'color')
+    const color = rawColor === undefined ? undefined : parseBrowserTabColor(rawColor)
+    const rawPinned = getPresentStringFlag(flags, 'pinned')
+    const pinned = rawPinned === undefined ? undefined : parseBrowserTabPinned(rawPinned)
+    if (color === undefined && pinned === undefined) {
+      throw new RuntimeClientError('invalid_argument', 'Provide --color and/or --pinned')
+    }
+    if (!getPresentStringFlag(flags, 'page')) {
+      throw new RuntimeClientError('invalid_argument', 'Missing required --page')
+    }
+    const target = await getBrowserCommandTarget(flags, cwd, client)
+    if (!target.page) {
+      throw new RuntimeClientError('invalid_argument', 'Missing required --page')
+    }
+    const result = await applyBrowserTabProps(client, target.page, target.worktree, {
+      ...(color !== undefined ? { color } : {}),
+      ...(pinned !== undefined ? { isPinned: pinned } : {})
+    })
+    printBrowserResult(result, json, () => `Updated tab ${target.page}`)
   },
   'tab close': async ({ flags, client, cwd, json }) => {
     const index = getPresentNonNegativeIntegerFlag(flags, 'index')

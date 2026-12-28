@@ -56,6 +56,7 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
     'tab current',
     'tab switch',
     'tab create',
+    'tab set',
     'tab close',
     'exec'
   ],

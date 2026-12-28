@@ -19,6 +19,8 @@ export type BrowserTabBarEntry = {
   certificateFailure: BrowserTabInfo['certificateFailure']
   profileId?: string | null
   profileLabel?: string | null
+  color?: string | null
+  isPinned?: boolean
 }
 
 /** This window renders pages there, even in a workspace another runtime owns (This device in an SSH host's workspace). */
@@ -67,7 +69,9 @@ function extractSnapshotBrowserTabBarEntries(snapshot: RuntimeMobileSessionTabsS
         url: tab.url,
         loadError: tab.loadError ?? null,
         certificateFailure: tab.certificateFailure ?? null,
-        profileId: tab.browserProfileId ?? null
+        profileId: tab.browserProfileId ?? null,
+        ...(tab.color !== undefined ? { color: tab.color } : {}),
+        ...(tab.isPinned !== undefined ? { isPinned: tab.isPinned } : {})
       })
       continue
     }
@@ -89,7 +93,9 @@ function extractSnapshotBrowserTabBarEntries(snapshot: RuntimeMobileSessionTabsS
       url: saved?.url ?? tab.url,
       loadError: saved ? saved.loadError : (tab.loadError ?? null),
       certificateFailure: saved ? saved.certificateFailure : (tab.certificateFailure ?? null),
-      profileId: saved?.profileId ?? null
+      profileId: saved?.profileId ?? null,
+      ...(tab.color !== undefined ? { color: tab.color } : {}),
+      ...(tab.isPinned !== undefined ? { isPinned: tab.isPinned } : {})
     })
   }
   for (const page of inventory ?? []) {
@@ -164,9 +170,13 @@ export function mergeBrowserTabListing(input: {
     listed.add(entry.browserPageId)
     const live = liveById.get(entry.browserPageId)
     const unifiedTabId = entry.unifiedTabId ? { unifiedTabId: entry.unifiedTabId } : {}
+    const tabProps = {
+      ...(entry.color !== undefined ? { color: entry.color } : {}),
+      ...(entry.isPinned !== undefined ? { isPinned: entry.isPinned } : {})
+    }
     fromBar.push(
       live
-        ? { ...live, ...unifiedTabId, loaded: true }
+        ? { ...live, ...unifiedTabId, ...tabProps, loaded: true }
         : {
             browserPageId: entry.browserPageId,
             ...unifiedTabId,
@@ -180,6 +190,7 @@ export function mergeBrowserTabListing(input: {
             worktreeId: entry.worktreeId,
             profileId: entry.profileId ?? null,
             profileLabel: entry.profileLabel ?? null,
+            ...tabProps,
             loaded: false
           }
     )
@@ -191,14 +202,25 @@ export function mergeBrowserTabListing(input: {
     .map((tab) => ({ ...tab, loaded: true }))
   // A client row wins over the tab-bar entry for the same page while preserving its workspace tab id.
   const barTabIds = new Map<string, string>()
+  const barTabsByPage = new Map<string, BrowserTabBarEntry>()
   for (const entry of input.tabBar) {
+    barTabsByPage.set(entry.browserPageId, entry)
     if (entry.unifiedTabId) {
       barTabIds.set(entry.browserPageId, entry.unifiedTabId)
     }
   }
   const clients = input.clientTabs.map((tab) => {
     const unifiedTabId = tab.unifiedTabId ?? barTabIds.get(tab.browserPageId)
-    return { ...tab, ...(unifiedTabId ? { unifiedTabId } : {}), loaded: true }
+    const entry = barTabsByPage.get(tab.browserPageId)
+    return {
+      ...tab,
+      ...(unifiedTabId ? { unifiedTabId } : {}),
+      ...(tab.color === undefined && entry?.color !== undefined ? { color: entry.color } : {}),
+      ...(tab.isPinned === undefined && entry?.isPinned !== undefined
+        ? { isPinned: entry.isPinned }
+        : {}),
+      loaded: true
+    }
   })
   const tabs = [...fromBar, ...unlisted, ...clients]
   const fallbackId = (

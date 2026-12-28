@@ -267,11 +267,31 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     retiredPaths: [['tab', 'create']],
     summary: 'Create a new browser tab in the current worktree',
     usage:
-      'orca browser tab create [--url <url>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--headless] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'url', 'worktree', 'profile', 'split', 'headless', 'focus'],
-    booleanFlags: ['headless'],
+      'orca browser tab create [--url <url>] [--worktree <selector>] [--profile <id>] [--split <right|left|down|up>] [--color <name|#rrggbb|none>] [--pinned] [--headless] [--focus] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'url',
+      'worktree',
+      'profile',
+      'split',
+      'color',
+      'pinned',
+      'headless',
+      'focus'
+    ],
+    booleanFlags: ['headless', 'pinned'],
     notes: [
-      "The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees. On a Linux server, WSL or SSH host, the tab opens on the Orca desktop that shows that host's tabs, and the command fails when none can. --headless opens it in the host's own headless browser instead, which no desktop or phone shows."
+      "The tab opens behind the visible one; --focus shows it in its worktree without switching worktrees. On a Linux server, WSL or SSH host, the tab opens on the Orca desktop that shows that host's tabs, and the command fails when none can. --headless opens it in the host's own headless browser instead, which no desktop or phone shows. --color accepts a named tab bar color (blue, purple, pink, red, orange, yellow, green, teal, gray) or a #rgb/#rrggbb hex color; --pinned pins the workspace tab."
+    ]
+  },
+  {
+    path: ['browser', 'tab', 'set'],
+    summary: 'Set the color or pin state of a browser tab',
+    usage:
+      'orca browser tab set --page <id> [--color <name|#rrggbb|none>] [--pinned <true|false>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'color', 'pinned', 'worktree'],
+    notes: [
+      'At least one of --color or --pinned is required. --color accepts a named tab bar color or a #rgb/#rrggbb hex color; none clears it.'
     ]
   },
   {
