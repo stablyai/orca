@@ -172,7 +172,10 @@ export function readWorkerTerminalListPage(
   }
   const willPinFilteredSnapshot = isFilteredFirstPageSnapshot && rows.length > args.limit
   let inventory: WorkerTerminalInventorySummary | undefined
-  if (args.needsInventory && !willPinFilteredSnapshot) {
+  if (willPinFilteredSnapshot && args.worktreeId && !args.terminalState) {
+    // The reader already selected every pinned row. A later count can see different states.
+    inventory = summarizeRowsInventory(rows)
+  } else if (args.needsInventory && !willPinFilteredSnapshot) {
     inventory =
       !args.hasCursor && !args.terminalState && rows.length <= args.limit
         ? summarizeRowsInventory(rows)

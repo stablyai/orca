@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { readWorkerTerminalListPage } from '../../../../orchestration/db/worker-terminal/worker-terminal-list-page-read'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { ORCHESTRATION_WORKER_LIST_METHOD } from './worker-list-method'
@@ -104,4 +105,32 @@ it('refuses irretrievable paired rows only for workspace-scoped inventories', as
   })
   const complete = await list({ paginate: true, limit: 2, worktreeId: 'wt-b' }, context)
   expect(complete.workers.map((row) => row.dispatchId)).toEqual(['remote2', 'remote1'])
+})
+
+it('counts all workspace rows in the same reader snapshot before cursor paging', async () => {
+  const firstId = addActiveWorker('term_b1', 'wt-b')
+  addActiveWorker('term_a', 'wt-a')
+  const lastId = addActiveWorker('term_b2', 'wt-b')
+  const read = readWorkerTerminalListPage(db, {
+    mode: 'paged',
+    worktreeId: 'wt-b',
+    limit: 1,
+    maxSnapshotRows: 10,
+    hasCursor: false,
+    needsInventory: true
+  })
+  expect(read).toMatchObject({ kind: 'ok', inventory: { total: 2, counts: { active: 2 } } })
+  const runtime = makeRuntimeStub()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: workerList only reads the runtime from this context.
+  const context = { runtime } as Parameters<typeof ORCHESTRATION_WORKER_LIST_METHOD.handler>[1]
+  const list = ORCHESTRATION_WORKER_LIST_METHOD.handler
+  const params = { paginate: true, limit: 1, worktreeId: 'wt-b' }
+  const page = await list(params, context)
+  expect(page.workers.map((row) => row.dispatchId)).toEqual([lastId])
+  expect(page.page.nextCursor).toEqual(expect.any(String))
+  addActiveWorker('term_b3', 'wt-b')
+  const next = await list({ ...params, cursor: page.page.nextCursor ?? undefined }, context)
+  expect(next.workers.map((row) => row.dispatchId)).toEqual([firstId])
+  expect(next.page.total).toBe(2)
+  expect(next.counts).toEqual({ active: 2 })
 })
