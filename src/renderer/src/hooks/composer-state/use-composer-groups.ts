@@ -270,7 +270,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     asyncComposerState,
     derivedComposerState,
     sparseCheckout,
-    setupAgentStartupPolicy,
     githubSubmitResolution,
     branchStartPointActions,
     folderSubmitOrchestration,

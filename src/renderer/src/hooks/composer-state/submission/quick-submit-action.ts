@@ -31,7 +31,6 @@ export function useQuickSubmitAction(
     | 'asyncComposerState'
     | 'derivedComposerState'
     | 'sparseCheckout'
-    | 'setupAgentStartupPolicy'
     | 'githubSubmitResolution'
     | 'branchStartPointActions'
     | 'folderSubmitOrchestration'
@@ -66,7 +65,6 @@ export function useQuickSubmitAction(
     requiresExplicitSetupChoice
   } = groups.derivedComposerState
   const { error: sparseError } = groups.sparseCheckout
-  const { holdPick: holdStartupPolicyPick } = groups.setupAgentStartupPolicy
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { showProjectRequiredError } = groups.branchStartPointActions
   const { submitFolderTarget } = groups.folderSubmitOrchestration
@@ -158,7 +156,6 @@ export function useQuickSubmitAction(
       const memberDraft = getComposerMemberDraft(draftScopeKey, activeProjectId)
 
       setCreating(true)
-      const releaseStartupPolicyPick = holdStartupPolicyPick()
       const startPageDraft = options?.startPageDraft
       const handoff = scheduleComposerCreateHandoff({
         stagingRequest: {
@@ -265,7 +262,6 @@ export function useQuickSubmitAction(
         toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
       } finally {
         handoff.dispose()
-        releaseStartupPolicyPick()
         setCreating(false)
       }
     },
@@ -276,7 +272,6 @@ export function useQuickSubmitAction(
       effectiveLinkedPR,
       executeQuickCreation,
       fallbackCreatureName,
-      holdStartupPolicyPick,
       isInFront,
       isProjectGroupTarget,
       isSubmissionCancelled,
