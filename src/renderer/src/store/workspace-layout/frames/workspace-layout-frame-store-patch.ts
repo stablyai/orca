@@ -10,7 +10,7 @@ import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layou
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
-  draftOfClosedTab,
+  onlyDraftOfClosedTab,
   textOfClosedTab,
   unseenMovedText,
   movedDraft
@@ -96,7 +96,9 @@ export function buildLayoutFrameStorePatch(
   arrivingFileIds: ReadonlySet<string> | false = false,
   /** Its workspace is gone from the frames or marked missing by main, or another window shows the file with its unsaved text. */
   leftThisWindow: (file: OpenFile) => boolean = ({ worktreeId }) =>
-    frameSlices.groupsByWorktree[worktreeId] === undefined
+    frameSlices.groupsByWorktree[worktreeId] === undefined,
+  /** No other window showed the file before or shows it now. */
+  hasOnlyCopy: (file: OpenFile) => boolean = () => false
 ): Partial<LayoutFrameStoreState & DroppedTabRecordsState> {
   advanceFrameOutsideIndexesIfWarm(state)
   const built = withHeldTabsAsDrawn(state, frameSlices, keys, held)
@@ -217,12 +219,13 @@ export function buildLayoutFrameStorePatch(
     const text =
       movedText ??
       (wasShown && !drawn && !isInOtherView(file) ? textOfClosedTab(state, file) : undefined)
-    const recover = text !== undefined && !drawn && !leftThisWindow(file)
+    const isOnlyCopy = text !== undefined && movedText === undefined && !drawn && hasOnlyCopy(file)
+    const recover = text !== undefined && !drawn && (isOnlyCopy || !leftThisWindow(file))
     if (recover) {
       const drafts = (patch.strandedEditorDrafts ??= { ...state.strandedEditorDrafts })
       drafts[file.worktreeId] = [
         ...(drafts[file.worktreeId] ?? []),
-        movedText === undefined ? draftOfClosedTab(file, text) : movedDraft(file, text)
+        isOnlyCopy ? onlyDraftOfClosedTab(file, text) : movedDraft(file, text)
       ]
     }
     if (drawn || (!wasShown && !recover)) {

@@ -19,6 +19,7 @@ import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 import { takeTabRowFields } from '../intents/layout-owner-pane-intents'
 import { isDrawnGroupLayoutHeld, isDrawnTabHeld } from '../intents/layout-owner-drawn-tab-holds'
 import { hostedTabsHiddenBy } from './other-desktop-browser-tabs'
+import type { DrawnFilesElsewhere } from './drawn-files-elsewhere'
 import type { LayoutFrameSource } from './layout-frame-stream'
 import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
@@ -35,14 +36,16 @@ function localFrameHostId(state: AppState, key: string): ExecutionHostId | null 
 export function layoutFrameSourceHolds(
   source: LayoutFrameSource,
   state: AppState,
-  rowFieldsTaken: Map<string, Partial<TerminalTab>>
-): LayoutFrameBuildHolds {
+  rowFieldsTaken: Map<string, Partial<TerminalTab>>,
+  drawnElsewhere?: DrawnFilesElsewhere
+): LayoutFrameBuildHolds & { hostIdOf: (key: string) => ExecutionHostId | null } {
   const environmentId =
     source.target.kind === 'environment'
       ? source.target.environmentId
       : source.subscribeParams?.environmentId
   const isRemote = Boolean(environmentId)
-  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
+  const serverHostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
+  const hostIdOf = (key: string) => serverHostId ?? localFrameHostId(state, key)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
     held: eitherHeld(WINDOW_HELD, source.heldTabs),
@@ -51,7 +54,10 @@ export function layoutFrameSourceHolds(
     draftsOnArrivalOnly: isRemote,
     arrivingFiles: source.arrivingFiles,
     isShownInAnotherWindow: (key, isFileElsewhere) =>
-      isShownInAnotherWindow(key, hostId ?? localFrameHostId(state, key), isFileElsewhere),
+      isShownInAnotherWindow(key, hostIdOf(key), isFileElsewhere),
+    showedFileAlone: (key, filePath) =>
+      drawnElsewhere?.showedAlone(key, hostIdOf(key), filePath) ?? false,
+    hostIdOf,
     newRowFields: (tabId) => {
       const fields = takeTabRowFields(tabId)
       if (fields) {
@@ -68,14 +74,12 @@ export function isShownInAnotherWindow(
   hostId: ExecutionHostId | null,
   isFileElsewhere?: boolean
 ): boolean {
-  // Main's word on the file: a popped-out group's window owns no workspace, and a frame tells of a tab's move first.
-  if (isFileElsewhere !== undefined) {
-    return isFileElsewhere
-  }
   const { splitByWorkspace } = getWindowOwnershipSnapshot()
   return (
     // Until it knows the owners, a second window counts every workspace as not its own.
     (hasWindowOwnershipSnapshotHydrated() && !isWorkspaceOwnedByThisWindow(key, hostId)) ||
-    Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length)
+    // Frames tell of a tab's move to another window before the ownership does.
+    (isFileElsewhere ??
+      Boolean(splitByWorkspace?.[workspaceIdentityForRenderer(key, hostId)]?.length))
   )
 }

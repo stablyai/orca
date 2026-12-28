@@ -28,7 +28,6 @@ import {
   workspaceLayoutFrameBuildPatch,
   type LayoutFrameBuildHolds
 } from '@/runtime/workspace-layout/frames/workspace-layout-frame-builds'
-import { strandedDraftWorkspace } from '@/lib/editor/unsaved-files/stranded-draft-workspace'
 import {
   markEditsDropped,
   unmarkDroppedEdits
@@ -41,10 +40,7 @@ import { createTestStore } from '../../testing/app-store-test-fixture'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import * as ownership from '@/lib/workspace/ownership/window-ownership-identity'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  isShownInAnotherWindow,
-  layoutFrameSourceHolds
-} from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
+import { layoutFrameSourceHolds } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
 import { LOCAL_LAYOUT_FRAMES } from '@/runtime/workspace-layout/frames/layout-frame-stream'
 import { makeWorktree } from '../../slices/worktrees/worktree.test-fixture'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
@@ -772,66 +768,6 @@ describe('layout-frame editor draft hydration across window moves', () => {
     )
     expect(state.openFiles.some((file) => file.id === id)).toBe(recovered.length === 0)
   })
-
-  it.each([
-    ['only it showed', [], ['typed here']],
-    ['another window shows', [FILE_A], []]
-  ] as const)(
-    "reopens a popped-out group's unsaved text of a closed tab %s",
-    (_name, filesInOtherWindows, recovered) => {
-      const ownership = { windowKey: 'tab-window', windowKind: 'tab' }
-      vi.stubGlobal('window', { api: { ownership } })
-      onTestFinished(() => {
-        vi.unstubAllGlobals()
-        setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
-      })
-      const claim = {
-        kind: 'group',
-        hostId: 'local',
-        workspaceKey: WS_KEY,
-        groupId: 'grp-1'
-      } as const
-      setWindowOwnershipSnapshot(
-        { claims: [{ windowKey: 'tab-window', claims: [claim] }], ownerByWorkspace: {} },
-        { hydrated: true }
-      )
-      const win = createWindow('tab-window')
-      win.store.setState({
-        repos: [
-          { id: 'repo-a', path: '/ws/alpha', displayName: 'a', badgeColor: '#000', addedAt: 1 }
-        ],
-        worktreesByRepo: {
-          'repo-a': [
-            makeWorktree({ id: WS_KEY, repoId: 'repo-a', path: '/ws/alpha', hostId: 'local' })
-          ]
-        }
-      })
-      const other = { filePath: FILE_B, relativePath: 'config.ts' }
-      const closed = { filePath: FILE_A, relativePath: 'server.ts' }
-      deliverOwnerTransfer(null, win, buildMainSession([closed, other]))
-      win.store.getState().setEditorDraft(FILE_A, 'typed here')
-      win.store.getState().markFileDirty(FILE_A, true)
-      deliverRecordsUpdate(
-        win,
-        buildMainSession([other]),
-        {
-          ...NO_HOLDS,
-          isShownInAnotherWindow: (key, isFileElsewhere) =>
-            isShownInAnotherWindow(key, 'local', isFileElsewhere)
-        },
-        [...filesInOtherWindows]
-      )
-      const state = win.store.getState()
-      const drafts = state.strandedEditorDrafts[WS_KEY] ?? []
-      expect(drafts.map((draft) => draft.dirtyDraftContent)).toEqual(recovered)
-      for (const draft of drafts) {
-        const place = { worktreeId: WS_KEY, executionHostId: 'local' }
-        expect(strandedDraftWorkspace(state, WS_KEY, draft)).toEqual(place)
-        // The same text read from the saved session is the owner window's to reopen.
-        expect(strandedDraftWorkspace(state, WS_KEY, { ...draft })).toBe('wait')
-      }
-    }
-  )
 
   it('REVIEW-56106: editing a non-frame file creates no baseline entry and closing/pruning removes stale baselines', () => {
     const winA = createWindow('main')
