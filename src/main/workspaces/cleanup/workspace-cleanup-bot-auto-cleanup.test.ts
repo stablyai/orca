@@ -101,13 +101,7 @@ function createRealGitRepoAndWorktree(options?: {
   if (options?.pushToRemote) {
     git(worktreePath, ['push', '-u', 'origin', branch])
   }
-  const repo: Repo = {
-    id: 'repo-1',
-    path: repoPath,
-    displayName: 'app',
-    badgeColor: '#000',
-    addedAt: 0
-  }
+  const repo = { id: 'repo-1', path: repoPath, displayName: 'app', badgeColor: '#000', addedAt: 0 }
   return { repo, worktreePath, worktreeId: `${repo.id}::${worktreePath}` }
 }
 
@@ -399,11 +393,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         now: NOW,
         readPairedFolderChildren: async () => ({ complete: true, children: [] })
       })
-      return evaluateWorkspaceCleanup(
-        { ...workspaces[0]!.input, lastActivityAt: OLD_ACTIVITY },
-        workspaces[0]!.policy,
-        NOW
-      )
+      const { input, policy } = workspaces[0]!
+      return evaluateWorkspaceCleanup({ ...input, lastActivityAt: OLD_ACTIVITY }, policy, NOW)
     }
 
     expect(

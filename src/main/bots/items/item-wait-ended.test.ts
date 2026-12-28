@@ -105,11 +105,7 @@ describe('a linked automation ending', () => {
         }
       },
       inAutomationLane: (_id, operation) => operation(),
-      botItems: {
-        waitEnded: async (ended) => {
-          items.waitEnded(ended)
-        }
-      }
+      botItems: { waitEnded: async (ended) => void items.waitEnded(ended) }
     }
   }
 

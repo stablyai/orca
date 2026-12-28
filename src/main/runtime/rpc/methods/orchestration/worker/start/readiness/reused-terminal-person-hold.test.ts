@@ -235,8 +235,9 @@ async function followUp(
       db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
     /** Orca restarts here: the next runtime settles the start and tells its coordinator. */
     restart: () => {
-      const next = new OrcaRuntimeService()
-      settleRestartCutStart(db, dispatch.id, next, { notifyMessageArrived: () => {} })
+      settleRestartCutStart(db, dispatch.id, new OrcaRuntimeService(), {
+        notifyMessageArrived() {}
+      })
       observeUnconfirmedWorkerStart(
         db,
         dispatch.id,

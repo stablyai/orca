@@ -221,9 +221,7 @@ async function startWorker(options?: { asleep?: boolean }) {
     refreshWorkerDockActivity(database, party, {
       getTerminalProcessIncarnation: () => null,
       parts: {
-        host: {
-          readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' })
-        },
+        host: { readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' }) },
         agents: {
           readAgentStatusOfPanes: () => [],
           getAgentStatusTerminalHandleForPaneKey: () => undefined

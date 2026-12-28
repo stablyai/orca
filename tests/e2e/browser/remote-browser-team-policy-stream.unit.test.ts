@@ -146,10 +146,7 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
       browser: noClientBrowserPages,
       commands: { recordFeatureInteraction: () => {} },
       layout: {
-        answerLayoutWrite: async (request: () => Promise<object>) => ({
-          ...(await request()),
-          frameSeq: 0
-        })
+        answerLayoutWrite: async (run: () => Promise<object>) => ({ ...(await run()), frameSeq: 0 })
       }
     },
     registerSubscriptionCleanup: () => {},

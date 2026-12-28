@@ -76,12 +76,7 @@ async function setupFixture() {
   vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
     const status = runtime.parts.host.getStatus()
     if (method === 'status.get') {
-      return {
-        id: method,
-        ok: true,
-        result: status,
-        _meta: { runtimeId: runtime.parts.host.getRuntimeId() }
-      }
+      return { id: method, ok: true, result: status, _meta: { runtimeId: status.runtimeId } }
     }
     const selection = options?.requestSelection
     const request = selection?.paramsForStatus(status) ?? params

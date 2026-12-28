@@ -72,11 +72,7 @@ function testGitEnv(): NodeJS.ProcessEnv {
 }
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: testGitEnv()
-  }).trim()
+  return execFileSync('git', args, { cwd, encoding: 'utf8', env: testGitEnv() }).trim()
 }
 
 function createFeatureWorktree(branch: string): {
@@ -549,9 +545,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       {
         parts: {
-          host: {
-            getLocalProvider: () => ({ listProcesses: async () => [] })
-          },
+          host: { getLocalProvider: () => ({ listProcesses: async () => [] }) },
           queries: { listTerminals: async () => ({ truncated: false, terminals: [] }) }
         }
       } as unknown as OrcaRuntimeService,
