@@ -240,7 +240,8 @@ function consumeMessageGraphRecordLine(state: MessageGraphParseState, line: stri
 export function createMessageGraphSessionResumeState(
   agent: MessageGraphAgent,
   file: FileWithMtime,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  options: { countOmpSubagents?: boolean } = {}
 ): ResumableSessionParseState {
   const state = createMessageGraphResumeState({
     accumulator: createAccumulator({
@@ -251,7 +252,9 @@ export function createMessageGraphSessionResumeState(
     }),
     persistedTitle: null
   })
-  return withOmpSubagentTranscriptCount(state, file.path)
+  return options.countOmpSubagents === false
+    ? state
+    : withOmpSubagentTranscriptCount(state, file.path)
 }
 
 function createMessageGraphResumeState(state: MessageGraphParseState): ResumableSessionParseState {

@@ -3,6 +3,7 @@ import {
   isAgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { prepareCodexAdoption } from '../../../native-chat/conversation-adoption/codex-adoption-preparation'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   generatedSessionTitle,
   isAiVaultTitleAgent
@@ -194,24 +195,38 @@ async function resolveAdoptedPiConversationName(input: {
   providerSessionId: string
   transcriptPath: string
 }): Promise<string | undefined> {
-  const signal = AbortSignal.timeout(ADOPTED_CONVERSATION_NAME_TIMEOUT_MS)
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ADOPTED_CONVERSATION_NAME_TIMEOUT_MS)
+  timer.unref?.()
+  const { signal } = controller
   try {
-    const fileStat = await wslGatedStat(input.transcriptPath, 'scan', signal)
+    const fileStat = await waitForPromiseWithSignal(
+      wslGatedStat(input.transcriptPath, 'scan', signal),
+      signal
+    )
     if (signal.aborted || !fileStat.isFile()) {
       return undefined
     }
-    const state = createMessageGraphSessionResumeState('pi', {
-      path: input.transcriptPath,
-      mtimeMs: fileStat.mtimeMs,
-      modifiedAt: fileStat.mtime.toISOString(),
-      sizeBytes: fileStat.size
-    })
-    const read = await consumeCompleteJsonlLines({
-      path: input.transcriptPath,
-      start: 0,
-      onLine: (line) => state.consumeLine(line),
+    const state = createMessageGraphSessionResumeState(
+      'pi',
+      {
+        path: input.transcriptPath,
+        mtimeMs: fileStat.mtimeMs,
+        modifiedAt: fileStat.mtime.toISOString(),
+        sizeBytes: fileStat.size
+      },
+      undefined,
+      { countOmpSubagents: false }
+    )
+    const read = await waitForPromiseWithSignal(
+      consumeCompleteJsonlLines({
+        path: input.transcriptPath,
+        start: 0,
+        onLine: (line) => state.consumeLine(line),
+        signal
+      }),
       signal
-    })
+    )
     if (read.trailingPartialLine) {
       state.consumeLine(read.trailingPartialLine)
     }
@@ -230,6 +245,8 @@ async function resolveAdoptedPiConversationName(input: {
     return title
   } catch {
     return undefined
+  } finally {
+    clearTimeout(timer)
   }
 }
 
