@@ -353,6 +353,36 @@ it('moves a bot chat on the refused send its failed-request hook reports', async
   expect(events).toEqual([`begin ${SESSION} codex`])
 })
 
+it('moves a bot chat whose agent crashed mid-turn, once the exit cleanup saved the turn', async () => {
+  const { host, store, journal, events, fence } = await botChat((failure) =>
+    moveBotChatOffUnresponsiveAgent(failure, rig!.host)
+  )
+  await rig!.settleAccepted(await rig!.workingSend(), 'user-item-1')
+  await journal.appendItem(
+    { provider: 'codex', threadId: 'thread-1', turnId: 'working-turn', ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: 'working-turn',
+      state: 'running',
+      startedAt: NOW,
+      userItemId: 'user-item-1'
+    },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const child = host.collaboratorsForTests().sessions.get(SESSION)!.child!
+  await host.handleAdapterEvent({
+    type: 'ended',
+    sessionId: SESSION,
+    fence: child.fence,
+    acquisitionGeneration: child.generation!,
+    cause: 'unexpected-exit',
+    reason: 'agent process exited unexpectedly'
+  })
+
+  await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
+  expect(events).toEqual([`begin ${SESSION} codex`])
+})
+
 it.each([
   [
     'a sign-in failure',
