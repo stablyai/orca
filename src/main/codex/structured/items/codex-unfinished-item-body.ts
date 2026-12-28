@@ -90,9 +90,7 @@ export function interruptedCodexItemBody(
       : { ...body, state: 'failed' }
   }
   if (body.kind === 'message') {
-    const words = streams.snapshot(active.threadId, active.item.id)?.text ?? ''
-    const at = active.cut?.words === words ? active.cut.at : end.at
-    return withJournalReasoningLifecycle(body, endedJournalReasoning(at))
+    return withJournalReasoningLifecycle(body, endedJournalReasoning(end.at))
   }
   if (body.kind === 'diff') {
     return { kind: 'status', text: 'File changes were interrupted before completion.' }
