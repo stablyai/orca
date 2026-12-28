@@ -94,13 +94,9 @@ export class SortStampsProducer {
     this.stamp({ worktreeId, sshHostId }, { kind: 'terminal-started' })
   }
 
-  /** A group reply or a passive chat note uses the same unread and Recent rules as a bell. */
-  noteWorkspaceNews(
-    worktreeId: string,
-    at = this.sources.now(),
-    paneKey: string | null = null
-  ): void {
-    this.stamp({ worktreeId, sshHostId: null }, { kind: 'bell' }, at, paneKey)
+  /** News outside any pane, as a member's reply in a group room: stamped and raised as a bell is. */
+  noteWorkspaceNews(worktreeId: string, at = this.sources.now()): void {
+    this.stamp({ worktreeId, sshHostId: null }, { kind: 'bell' }, at)
   }
 
   /** A record write may have moved an unread flag; a Done beside a Working pane re-tiers on it. */

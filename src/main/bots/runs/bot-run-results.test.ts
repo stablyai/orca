@@ -1,5 +1,6 @@
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { describe, expect, it } from 'vitest'
+import { BotHomeResults } from './bot-home-results'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import type { AutomationResultNote } from '#shared/bots/automations/bot-automation-result-note'
@@ -80,6 +81,24 @@ function makeResult(overrides?: {
     ended: overrides?.ended ?? { outcome: 'success', message: 'All green.' }
   }
 }
+
+it('keeps a newer Home result when a delayed read covers only the previous note', () => {
+  const results = new BotHomeResults()
+  const first = { epoch: 'home', sequence: 3 }
+  const next = { epoch: 'home', sequence: 4 }
+  results.delivered(BOT.id, 'owner-home', { cursor: first, at: 10, outcome: 'finished' })
+  results.delivered(BOT.id, 'owner-home', { cursor: next, at: 11, outcome: 'couldNotFinish' })
+  results.read('side-chat', next)
+  results.read('owner-home', { epoch: 'previous', sequence: 7 })
+  results.read('owner-home', first)
+  expect(results.forOwner(BOT)).toEqual({
+    at: 11,
+    outcome: 'couldNotFinish',
+    cursor: { epoch: 'home', sequence: 4 }
+  })
+  expect(results.read('owner-home', next)).toBe(BOT.id)
+  expect(results.forOwner(BOT)).toBeUndefined()
+})
 
 describe('deliverBotRunResult status table', () => {
   const triggers = [{ id: 'hook-1', source: 'webhook', event: 'call', rev: 0 }]

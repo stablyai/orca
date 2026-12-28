@@ -1,4 +1,5 @@
 import React, { useMemo } from 'react'
+import { sayAutomationRun } from '@/components/native-chat/automation-run/automation-run-wording'
 import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
@@ -215,7 +216,22 @@ export function useBotRowLine(
     itemsNeedingYou: listedItems ?? undefined,
     now
   }
-  const line = selectBotRowLine(input, t)
+  let line = selectBotRowLine(input, t)
+  const result = bot.unreadHomeResult
+  if (
+    result &&
+    !busy &&
+    !stop &&
+    (!line || line.kind === 'wait' || (line.kind === 'activity' && result.at >= (line.at ?? 0)))
+  ) {
+    const automation = t('components.native-chat.queuedMessages.automationSender', 'Automation')
+    line = {
+      kind: 'activity',
+      place: null,
+      at: result.at,
+      text: `${automation} · ${sayAutomationRun(t)(result.outcome)} · ${t('bots.chats.home', 'Home Chat')}`
+    }
+  }
   // What the line says where a badge already counts who needs the owner.
   const quietLine =
     line?.kind === 'needYouElsewhere'

@@ -1,3 +1,7 @@
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { botTarget } from '@/lib/bot-hosts'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { acknowledgeStructuredAgentSessionAttention } from '@/runtime/native-chat/attention/structured-agent-session-attention-acknowledgment'
 import type { StateCreator } from 'zustand'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentAttentionUnreadReason } from '@/attention/agent-attention-contract'
@@ -241,6 +245,14 @@ export const createWorkspaceAttentionSlice: StateCreator<
         return
       }
       noteWorkspaceRead(worktreeId)
+      const bot = findBotByWorkspace(readBots(), worktreeId, executionHostId)
+      if (bot?.chatSessionId && bot.unreadHomeResult) {
+        void acknowledgeStructuredAgentSessionAttention(
+          botTarget(bot),
+          bot.chatSessionId,
+          bot.unreadHomeResult.cursor
+        )
+      }
       const before = get()
       const hostPanes = (keys: Iterable<string>) =>
         workspaceMarkerPaneKeysForHost(before, worktreeId, executionHostId, keys)

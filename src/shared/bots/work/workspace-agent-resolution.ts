@@ -186,6 +186,7 @@ function projectAgentForTeammate(
         ? base
         : {
             ...base,
+            unreadHomeResult: undefined,
             chatSessionId: homeSessionId,
             chatStartedAt: botHomeStartedAt(base, { accountId })
           }

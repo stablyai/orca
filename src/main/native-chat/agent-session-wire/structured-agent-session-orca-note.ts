@@ -1,5 +1,6 @@
 // A note Orca writes into a conversation: its clients show it, its agent is never sent it.
 
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
@@ -34,15 +35,19 @@ export async function writeStructuredAgentSessionOrcaNote(
   sessionId: string,
   clientMessageId: string,
   body: AgentJournalPlainStatusItem,
-  onInserted?: () => void
+  onInserted?: (cursor: AgentJournalCursor) => void
 ): Promise<void> {
   const { journal } = await host.conversation(sessionId)
-  const { revision } = await journal.appendItem({ provider: 'orca', clientMessageId }, body, {
-    fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
-    turnScope: AGENT_JOURNAL_THREAD_SCOPE
-  })
+  const { revision, cursor } = await journal.appendItem(
+    { provider: 'orca', clientMessageId },
+    body,
+    {
+      fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  )
   if (revision === 1) {
-    onInserted?.()
+    onInserted?.(cursor)
   }
 }
 

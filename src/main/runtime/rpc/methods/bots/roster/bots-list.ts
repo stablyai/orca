@@ -48,6 +48,7 @@ export const BOT_LIST_METHOD = defineMethod({
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
       bots: listing.bots.map((bot) => ({
         ...bot,
+        unreadHomeResult: runtime.bots.homeResults.forOwner(bot),
         itemsSeen: itemsSeenForViewer(viewer, bot),
         itemActivityMarks: bot.itemActivityMarks ?? {}
       })),

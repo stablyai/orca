@@ -82,7 +82,6 @@ export function startOnScreenAttentionScan(
   let lastActiveHostId: unknown = undefined
   let lastActiveGroupIds: unknown = undefined
   let lastGroups: unknown = undefined
-  let lastTabs: unknown = undefined
   let lastGroupLayouts: unknown = undefined
   let lastAgentStatus: unknown = undefined
   let lastAcknowledged: unknown = undefined
@@ -129,7 +128,6 @@ export function startOnScreenAttentionScan(
       s.activeWorkspaceExecutionHostId === lastActiveHostId &&
       s.activeGroupIdByWorktree === lastActiveGroupIds &&
       s.groupsByWorktree === lastGroups &&
-      s.unifiedTabsByWorktree === lastTabs &&
       s.layoutByWorktree === lastGroupLayouts &&
       s.agentStatusByPaneKey === lastAgentStatus &&
       s.acknowledgedAgentsByPaneKey === lastAcknowledged &&
@@ -147,7 +145,6 @@ export function startOnScreenAttentionScan(
     lastActiveHostId = s.activeWorkspaceExecutionHostId
     lastActiveGroupIds = s.activeGroupIdByWorktree
     lastGroups = s.groupsByWorktree
-    lastTabs = s.unifiedTabsByWorktree
     lastGroupLayouts = s.layoutByWorktree
     lastAgentStatus = s.agentStatusByPaneKey
     lastAcknowledged = s.acknowledgedAgentsByPaneKey
@@ -167,7 +164,7 @@ export function startOnScreenAttentionScan(
     const screenKey = [
       s.activeWorkspaceExecutionHostId,
       ...workspaceIds,
-      ...targets.map((target) => `${target.worktreeId}:${target.tabId}:${target.sessionId ?? ''}`)
+      ...targets.map((target) => `${target.worktreeId}:${target.tabId}`)
     ].join('\n')
     const arrived = screenKey !== lastReadScreenKey
     const reads =

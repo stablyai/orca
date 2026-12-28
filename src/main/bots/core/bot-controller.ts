@@ -1,5 +1,6 @@
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
+import { BotHomeResults } from '../runs/bot-home-results'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import {
   type BotAllocationCheckpoint,
@@ -96,6 +97,7 @@ export class BotController {
 
   /** Fires when a teammate Home's title changes (bot-share-name-changes.ts). */
   readonly shareNames = new BotShareNameChanges()
+  readonly homeResults = new BotHomeResults()
 
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)

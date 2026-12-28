@@ -38,7 +38,9 @@ export function structuredAttentionReadObservation(state: StructuredAgentSession
     state.fence ?? undefined
   )
   const request = projection.latestRequest
+  const last = rows.at(-1)
   const key = JSON.stringify([
+    last && 'automationResult' in last.body ? last.itemId : null,
     state.cursor?.epoch,
     // The host's answer where it gives one: a prompt an agent that ended raised waits on no one.
     projection.pendingPromptIds.filter((itemId) =>

@@ -144,6 +144,8 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
   const [pages, setPages] = useState<LoadedPages>({ botKey, byChat: {} })
   const byChat = pages.botKey === botKey ? pages.byChat : NO_PAGES
 
+  const homeSessionId = bot?.chatSessionId
+  const homeResultAt = bot?.unreadHomeResult?.at
   const chats = useMemo(() => {
     const ackOf = new Map(turnPanes.map((paneKey, index) => [paneKey, acks[index] ?? 0]))
     const entries = sharedHome
@@ -156,10 +158,17 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
       entries.map((chat) => {
         const loaded = byChat[chat.chatId]
         const { turnDone } = chat
+        const homeResult =
+          chat.origin === 'home' && (chat.liveSessionId ?? chat.chatId) === homeSessionId
+            ? homeResultAt
+            : undefined
         return {
           ...chat,
+          lastActiveAt: Math.max(chat.lastActiveAt, homeResult ?? 0),
           // The host can't see this client's acks, so unread is read against them here.
-          unread: turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread,
+          unread:
+            homeResult !== undefined ||
+            (turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread),
           ...(loaded
             ? {
                 finished: mergeShownFinished(chat.finished, loaded, runningKeys)
@@ -168,7 +177,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
         }
       })
     )
-  }, [read, byChat, turnPanes, acks, sharedHome, localTabs])
+  }, [read, byChat, turnPanes, acks, sharedHome, localTabs, homeSessionId, homeResultAt])
   const loading = useRef(new Set<string>())
 
   const hostId = bot?.hostId ?? null
