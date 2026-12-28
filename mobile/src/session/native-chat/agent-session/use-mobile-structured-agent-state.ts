@@ -17,6 +17,10 @@ import {
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
 } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES,
+  nativeChatUsageLimitCutNeedsOlderRows
+} from '../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { subscribeConnectionRevival } from '../../../diagnostics/connection/connection-revival-signal'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
@@ -34,7 +38,6 @@ import {
   subscribeTranscriptAfterHold
 } from './mobile-structured-transcript-subscription'
 import {
-  mobileRowsNeedOlderPages,
   useMobileOlderPageLoader,
   type OlderPagePhase,
   type OlderPageReader
@@ -281,9 +284,9 @@ export function useMobileStructuredAgentState(
     [apply, client, loadOlderPages, sessionId, sessionKey]
   )
 
-  // Auto-page once per head whose rows can't show what the chat needs.
+  // Auto-page once per invisible head: subagent-only windows cannot scroll to request earlier history, including byte-capped first pages.
   const drawsNothingFrom =
-    state.status === 'ready' && state.hasOlder && mobileRowsNeedOlderPages(state)
+    state.status === 'ready' && state.hasOlder && !state.items.some(isRootAgentJournalItem)
       ? `${sessionKey}:${state.epoch}:${state.items[0]?.sequence}`
       : null
   const readBackFromRef = useRef<string | null>(null)
@@ -299,6 +302,37 @@ export function useMobileStructuredAgentState(
     readBackFromRef.current = drawsNothingFrom
     loadEarlier()
   }, [drawsNothingFrom, loadEarlier, loadingEarlier])
+
+  // Page back past a no-work wake turn to the turn its usage limit ended, one counted page per head.
+  const usageLimitHiddenIn =
+    state.status === 'ready' &&
+    state.hasOlder &&
+    drawsNothingFrom === null &&
+    nativeChatUsageLimitCutNeedsOlderRows(state.items, state.submissions, state.latestTurn)
+      ? `${sessionKey}:${state.epoch}`
+      : null
+  const headSequence = state.items[0]?.sequence
+  const usageLimitLookbackRef = useRef<{ chat: string | null; heads: Set<number> }>({
+    chat: null,
+    heads: new Set()
+  })
+  useEffect(() => {
+    if (usageLimitLookbackRef.current.chat !== usageLimitHiddenIn) {
+      usageLimitLookbackRef.current = { chat: usageLimitHiddenIn, heads: new Set() }
+    }
+    const { heads } = usageLimitLookbackRef.current
+    if (
+      usageLimitHiddenIn === null ||
+      headSequence === undefined ||
+      loadingEarlier ||
+      heads.has(headSequence) ||
+      heads.size >= NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES
+    ) {
+      return
+    }
+    heads.add(headSequence)
+    loadEarlier(1)
+  }, [headSequence, loadEarlier, loadingEarlier, usageLimitHiddenIn])
 
   // A published null is an empty queue; only an absent list is no claim.
   const queuedMessages = state.queuedMessages === undefined ? null : (state.queuedMessages ?? [])

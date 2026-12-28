@@ -14,7 +14,10 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { NATIVE_CHAT_INITIAL_LIMIT } from './native-chat-pagination'
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
-import { nativeChatUsageLimitCutNeedsOlderRows } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES,
+  nativeChatUsageLimitCutNeedsOlderRows
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 export function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
@@ -93,7 +96,8 @@ export function createStructuredAgentSessionReadHydrate({
           return false
         }
         apply({ type: 'older-page', requestedCursor: oldest, page: older.page })
-        return true
+        // An empty page moves nothing, so another read would ask for it again.
+        return oldestStructuredAgentSessionCursor(getState())?.sequence !== oldest.sequence
       }
       const restored = getState().items.filter(countsTowardInitialHistory).length
       if (
@@ -103,13 +107,16 @@ export function createStructuredAgentSessionReadHydrate({
       ) {
         return
       }
-      while (
+      for (
+        let pages = 0;
+        pages < NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES &&
         getState().hasOlder &&
         nativeChatUsageLimitCutNeedsOlderRows(
           getState().items,
           getState().submissions,
           getState().latestTurn
-        )
+        );
+        pages += 1
       ) {
         if (!(await readOlderPage(AGENT_SESSION_HISTORY_MAX_LIMIT))) {
           return

@@ -112,6 +112,8 @@ export function latestUnresolvedNativeChatUsageLimitCut(
 
 /** Rows a client reads back past a no-work wake turn to reach the turn a usage limit ended. */
 const NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_ROWS = 1_000
+/** Bounds the lookback's requests too, since byte-limited pages can be short. */
+export const NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES = 5
 
 /** The loaded rows hold the limit that ended the turn before a no-work wake turn, but not that
  *  turn's own row, so the cut needs older rows. */
