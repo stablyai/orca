@@ -47,7 +47,8 @@ export function ownItemLimitFrom(
 ): number {
   let own = 0
   let total = 0
-  while (total < Math.min(items.length, MAX_RETAINED_ITEMS) && own < MAX_RETAINED_OWN_ITEMS) {
+  // 4 rows round up to one own row, so the last 3 of the cap cannot raise the limit.
+  while (total < Math.min(items.length, MAX_RETAINED_ITEMS - 3) && own < MAX_RETAINED_OWN_ITEMS) {
     const item = items[items.length - 1 - total]!
     if (item.sequence < sequence) {
       break
