@@ -6,6 +6,7 @@ import {
   writeToTerminal
 } from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { isTerminalOnAlternateScreen } from '@/lib/pane-manager/terminal-output/terminal-output-screen'
+import { classifyParkRevealSnapshot } from '@/components/terminal-pane/pty-connection/output-restore/park-reveal-snapshot-verdict'
 import { buildMainModelSnapshotReplayWrites } from './terminal-snapshot-replay-paint'
 
 async function replayInto(
@@ -203,4 +204,19 @@ describe('real TUI shapes survive a replay', () => {
       }
     }
   )
+})
+
+it('does not replace a parked remote screen with only a paste-mode reset', () => {
+  const snapshot = { data: '\x1b[?2004l', cols: 80, rows: 24 }
+  expect(classifyParkRevealSnapshot({ kind: 'snapshot', snapshot }, 'remote:pty')).toEqual({
+    kind: 'unverifiable',
+    ledger: 'host'
+  })
+  expect(classifyParkRevealSnapshot({ kind: 'snapshot', snapshot }, 'local').kind).toBe(
+    'host-snapshot'
+  )
+  const withHistory = { ...snapshot, scrollbackAnsi: 'retained' }
+  expect(
+    classifyParkRevealSnapshot({ kind: 'snapshot', snapshot: withHistory }, 'remote:pty').kind
+  ).toBe('host-snapshot')
 })

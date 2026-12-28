@@ -81,6 +81,26 @@ it.each([true, false])(
   }
 )
 
+it('clears stale bracketed paste even when the host has no screen image', async () => {
+  const runtime = createRuntime()
+  const restored = new HeadlessEmulator(grid)
+  const id = 'pty-paste-blank'
+  try {
+    await restored.write('retained\x1b[?2004h')
+    runtime.parts.ingestion.onPtyData(id, '\x1b[?2004l', 1)
+    const snapshot = await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer(id)
+    assert(snapshot)
+    expect(snapshot.data).toBe('\x1b[?2004l')
+    expect(await runtime.parts.screens.serializeTerminalBuffer(id)).toBeNull()
+    await restored.write(snapshot.data)
+    expect(restored.getSnapshot().modes.bracketedPaste).toBe(false)
+    expect(restored.getVisibleLines()[0].trimEnd()).toBe('retained')
+  } finally {
+    restored.dispose()
+    await runtime.parts.exits.onPtyExit(id, 0)
+  }
+})
+
 it('restores disabled paste mode when replay skips the alternate frame', async () => {
   const runtime = createRuntime()
   const restored = new HeadlessEmulator(grid)

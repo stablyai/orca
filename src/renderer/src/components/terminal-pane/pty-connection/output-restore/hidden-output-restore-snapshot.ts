@@ -30,7 +30,10 @@ import {
 
 import { HIDDEN_OUTPUT_RESTORE_UNAVAILABLE_WARNING } from './hidden-output-restore-limits'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
-import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
+import {
+  restoredSnapshotPaintsPrintableContent,
+  snapshotCarriesNoImage
+} from '../../snapshots/restored-snapshot-coverage'
 import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 
 import type { HiddenOutputRestoreSnapshotSession } from './hidden-output-restore-snapshot-session'
@@ -170,11 +173,9 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
               readProposedTerminalCols(session.pane)
             )
           // Why: an imageless success is not proof the pane is empty; normal replay clears screen and scrollback.
-          const snapshotCarriesNoImage =
-            snapshot.alternateScreen !== true && snapshot.data === '' && !snapshot.scrollbackAnsi
-          if (snapshotCarriesNoImage) {
+          if (snapshotCarriesNoImage(snapshot)) {
             // An imageless result still follows a byte gap; ground its pen with the live profile because no repaint resets it.
-            session.writeReplayData(RESET_AFTER_BYTE_GAP)
+            session.writeReplayData(RESET_AFTER_BYTE_GAP + snapshot.data)
             session.requestRemoteProgramRedraw('restore-imageless')
           } else {
             for (const replayChunk of buildMainModelSnapshotReplayWrites(snapshot, {

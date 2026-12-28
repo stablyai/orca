@@ -56,7 +56,7 @@ const LEAVE_ALTERNATE_SCREEN_KEEPING_NORMAL_CURSOR = `${SAVE_GROUNDED_CURSOR}\x1
 // UTF-8 and urxvt encodings RESET_MOUSE_REPORTING leaves out; xterm ignores them, other hosts may not.
 const RESET_LEGACY_MOUSE_ENCODINGS = '\x1b[?1005l\x1b[?1015l'
 
-const RESET_BRACKETED_PASTE = '\x1b[?2004l'
+export const RESET_BRACKETED_PASTE = '\x1b[?2004l'
 const RESET_APPLICATION_CURSOR_AND_KEYPAD = '\x1b[?1l\x1b[?66l'
 
 /** Ground cold restores and proven process ends without ownership signals (OSC 133 or mode enables). Reset per-screen Kitty stacks around ?1049l.
