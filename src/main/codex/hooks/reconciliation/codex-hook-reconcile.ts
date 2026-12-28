@@ -23,7 +23,7 @@ export type CodexHookAccountHomes = { kind: 'mirrored' | 'in-place'; paths: stri
 type ReconcileConfig = {
   isEnabled: () => boolean
   isAdmitted?: () => boolean
-  resolveAccountHomes?: () => CodexHookAccountHomes
+  resolveAccountHomes?: () => CodexHookAccountHomes | Promise<CodexHookAccountHomes | undefined>
   prepareManagedHome?: (home: string) => Promise<HookStatus>
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
@@ -100,8 +100,8 @@ export function reconcileCodexHooksForLaunch(): Promise<HookResult> {
   )
 }
 
-export function resolveCodexHookAccountHomes(): CodexHookAccountHomes | undefined {
-  return config?.isAdmitted?.() ? config.resolveAccountHomes?.() : undefined
+export async function resolveCodexHookAccountHomes(): Promise<CodexHookAccountHomes | undefined> {
+  return config?.isAdmitted?.() === false ? undefined : config?.resolveAccountHomes?.()
 }
 
 /** Status follows the next native pane's home; CLI processes default to ~/.codex. */

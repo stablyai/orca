@@ -41,11 +41,10 @@ vi.mock('../../../codex/trust/project-trust/codex-project-trust-worker-client', 
     runCodexHookPassRequest(request)
 }))
 
-type Installer = {
-  getStatus: () => AgentHookInstallStatus
-  install: () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
-  remove: () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
-}
+type Installer = Record<
+  'getStatus' | 'install' | 'remove',
+  () => AgentHookInstallStatus | Promise<AgentHookInstallStatus>
+>
 
 const INSTALLERS: [string, Installer][] = [
   ['Antigravity', antigravityHookService],
@@ -94,7 +93,7 @@ afterEach(() => {
 })
 
 type ReaderCases = { parse?: string; read?: string }
-const localServices: [string, Installer | typeof dshHookService, ReaderCases?][] = [
+const localServices: [string, Installer, ReaderCases?][] = [
   ['DSH', dshHookService, {}],
   ['Hermes', hermesHookService, { parse: 'plugins: [', read: '---\na: 1\n---\nb: 2\n' }],
   [
@@ -198,7 +197,7 @@ it.each(localServices)(
 
 /** Installs over the user's settings, so the rolling .bak holds them together with Orca's hooks. */
 async function installedBackup(installer: Installer): Promise<string> {
-  const configPath = installer.getStatus().configPath
+  const configPath = (await installer.getStatus()).configPath
   mkdirSync(dirname(configPath), { recursive: true })
   writeFileSync(configPath, USER_SETTINGS)
   await installer.install()
@@ -211,10 +210,10 @@ it.each(INSTALLERS)(
   '%s rebuilds a NUL-filled config from its .bak without rotating that .bak',
   async (_name, installer) => {
     const backup = await installedBackup(installer)
-    const configPath = installer.getStatus().configPath
+    const configPath = (await installer.getStatus()).configPath
     writeFileSync(configPath, NUL_FILLED)
 
-    expect(installer.getStatus().state).toBe('installed')
+    expect((await installer.getStatus()).state).toBe('installed')
     // The .bak already holds Orca's hooks, so only the blank bytes on disk make this write.
     expect((await installer.install()).state).toBe('installed')
     expect(readFileSync(configPath, 'utf8')).toBe(backup)

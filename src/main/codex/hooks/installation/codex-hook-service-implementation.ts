@@ -309,9 +309,9 @@ export class CodexHookService {
     )
   }
 
-  remove(): Promise<AgentHookInstallStatus> {
+  async remove(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
-    const accounts = resolveCodexHookAccountHomes()
+    const accounts = await resolveCodexHookAccountHomes()
     if (accounts?.paths.length) {
       return removeCodexAccountHooks(accounts, () => this.removeSharedHooks())
     }

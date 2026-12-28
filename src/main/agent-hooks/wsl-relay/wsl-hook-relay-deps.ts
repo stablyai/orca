@@ -104,6 +104,14 @@ export function isWslHookRelayAllowed(deps: WslHookRelayManagerDeps): boolean {
   )
 }
 
+const guestPluginSources: Partial<Record<AgentHookWriteTarget, () => PluginSources>> = {
+  claude: () => ({ claudeAgentViewSource: CLAUDE_AGENT_VIEW_MOD_SOURCE }),
+  opencode: () => ({ opencodePluginSource: getOpenCodePluginSource() }),
+  opencode2: () => ({ opencode2PluginSource: getOpenCode2PluginSource() }),
+  pi: () => ({ piExtensionSource: getPiAgentStatusExtensionSource('pi') }),
+  omp: () => ({ ompExtensionSource: getPiAgentStatusExtensionSource('omp') })
+}
+
 const readBridgePaneRoot = createWslBridgePaneRootReader(
   createLocalPtyInventoryReader({
     getPtyId: getPtyIdForPaneKey,
@@ -164,22 +172,7 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     })
   },
   managedHookSettings: () => null,
-  pluginSources: (agent) => {
-    switch (agent) {
-      case 'claude':
-        return { claudeAgentViewSource: CLAUDE_AGENT_VIEW_MOD_SOURCE }
-      case 'opencode':
-        return { opencodePluginSource: getOpenCodePluginSource() }
-      case 'opencode2':
-        return { opencode2PluginSource: getOpenCode2PluginSource() }
-      case 'pi':
-        return { piExtensionSource: getPiAgentStatusExtensionSource('pi') }
-      case 'omp':
-        return { ompExtensionSource: getPiAgentStatusExtensionSource('omp') }
-      default:
-        return {}
-    }
-  },
+  pluginSources: (agent) => guestPluginSources[agent]?.() ?? {},
   warn: (message) => console.warn(message),
   transientRetryDelayMs: WSL_RELAY_TRANSIENT_RETRY_DELAY_MS,
   reportHookInstall: (outcome) => {

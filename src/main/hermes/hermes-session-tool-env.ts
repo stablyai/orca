@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto'
 import { access, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { withHooksJsonPathLock } from '../agent-hooks/installation/configuration/hooks-json-write-async'
 import type {
   PrepareSharedToolProcessSessionEnv,
   PublishSharedToolProcessSessionEnv,
@@ -109,7 +110,7 @@ export const hermesSessionEnvGap: SharedToolProcessSessionEnvGap = async ({
   if (!home || !plugin) {
     if (home && canPrepare) {
       try {
-        if (chatPluginPlan(home)) {
+        if (await chatPluginPlan(home)) {
           return null
         }
       } catch {
@@ -185,9 +186,9 @@ async function enabledPlugin(home: string): Promise<HermesPlugin | null> {
 }
 
 // Never replace a user plugin, override a disable or repair terminal status from Chat.
-function chatPluginPlan(home: string) {
+async function chatPluginPlan(home: string) {
   const configPath = getConfigPath(home)
-  const parsed = readConfigFile(configPath)
+  const parsed = await readConfigFile(configPath)
   if (!parsed.ok) {
     return null
   }
@@ -198,12 +199,12 @@ function chatPluginPlan(home: string) {
     status.enabled ||
     status.disabled ||
     chat.disabled ||
-    getPluginFilesState(getPluginDir(home)).present
+    (await getPluginFilesState(getPluginDir(home))).present
   ) {
     return null
   }
   const dir = getPluginDir(home, HERMES_CHAT_PLUGIN_NAME)
-  const files = getPluginFilesState(dir)
+  const files = await getPluginFilesState(dir)
   if (files.unmanaged || files.error || (files.managed && !chat.enabled)) {
     return null
   }
@@ -228,11 +229,15 @@ export const prepareHermesChatTools: PrepareSharedToolProcessSessionEnv = async 
     if (!home || (await enabledPlugin(home)) || !canPrepare()) {
       return
     }
-    const plan = chatPluginPlan(home)
-    if (plan) {
-      writePluginFiles(plan.dir, HERMES_CHAT_PLUGIN_NAME)
-      writeConfigFile(plan.configPath, plan.before, plan.after)
-    }
+    await withHooksJsonPathLock(getConfigPath(home), async () => {
+      const plan = await chatPluginPlan(home)
+      if (plan && canPrepare()) {
+        await writePluginFiles(plan.dir, HERMES_CHAT_PLUGIN_NAME)
+        if (canPrepare()) {
+          await writeConfigFile(plan.configPath, plan.before, plan.after)
+        }
+      }
+    })
   } catch (error) {
     // A bot still requires the running gateway's proof before any of its tools can run.
     console.warn('[hermes] could not prepare chat tools:', error)

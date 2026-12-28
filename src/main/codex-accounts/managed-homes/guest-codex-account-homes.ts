@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
@@ -84,6 +85,18 @@ export function listGuestCodexAccountHomes(home: string = homedir()): string[] {
     const accountHome = resolveGuestCodexAccountHome(join(root, accountId, 'home'), home)
     if (accountHome) {
       homes.push(accountHome)
+    }
+  }
+  return homes
+}
+
+export async function listGuestCodexAccountHomesAsync(home: string = homedir()): Promise<string[]> {
+  const root = guestCodexAccountsRoot(home)
+  const homes: string[] = []
+  for (const accountId of await readdir(root).catch(() => [])) {
+    const owned = await resolveGuestCodexAccountHomeAsync(join(root, accountId, 'home'), home)
+    if (owned) {
+      homes.push(owned)
     }
   }
   return homes

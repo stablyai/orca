@@ -1,4 +1,5 @@
-import { existsSync, rmdirSync, rmSync } from 'node:fs'
+import { access, readFile, rmdir, rm } from 'node:fs/promises'
+import { withHooksJsonPathLock } from '../agent-hooks/installation/configuration/hooks-json-write-async'
 import { errorStatus } from '../agent-hooks/installation/managed-agent-hook-status-report'
 import { dirname, join, resolve } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
@@ -18,7 +19,7 @@ import {
   removeOrcaStatusContent
 } from './hermes-config-yaml'
 import { HERMES_CHAT_PLUGIN_NAME } from './hermes-managed-plugin-source'
-import { getHermesHome, resolveHermesActiveProfileHome } from './hermes-default-home'
+import { getHermesHomeAsync, resolveHermesActiveProfileHome } from './hermes-default-home'
 import { hermesSettingsHome, hermesSettingsProfileHome } from './hermes-arguments-profile'
 import { ensureHermesGatewayPluginCurrent } from './hermes-gateway-plugin-currency'
 import {
@@ -35,8 +36,11 @@ import type { ManagedAgentHookInstallOptions } from '../agent-hooks/installation
 import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { hermesProfileRoot } from '../../shared/agent-launch/startup/hermes-profile'
 
-function buildStatus(configPath: string, config: HermesConfig): AgentHookInstallStatus {
-  const pluginFiles = getPluginFilesState()
+function buildStatus(
+  configPath: string,
+  config: HermesConfig,
+  pluginFiles: Awaited<ReturnType<typeof getPluginFilesState>>
+): AgentHookInstallStatus {
   const enablement = getConfigEnablement(config)
   const details = [
     pluginFiles.detail,
@@ -96,7 +100,7 @@ async function launchHomes(homes: HermesHomes, settings: AgentLaunchProfileSetti
 export async function hermesLaunchHookFiles(
   settings: AgentLaunchProfileSettings
 ): Promise<string[]> {
-  const homes = hermesHomesForSettings(settings, getHermesHome())
+  const homes = hermesHomesForSettings(settings, await getHermesHomeAsync())
   const selected = await launchHomes(homes, settings)
   selected.add(homes.processHome)
   return [...selected].flatMap((home) => {
@@ -105,25 +109,31 @@ export async function hermesLaunchHookFiles(
   })
 }
 
-function removePluginFiles(dir: string): void {
-  const files = getPluginFilesState(dir)
+async function removePluginFiles(dir: string): Promise<void> {
+  const files = await getPluginFilesState(dir)
   if (files.error || files.unmanaged) {
     return
   }
-  for (const file of files.contents.keys()) {
-    rmSync(file, { force: true })
+  for (const [file, before] of files.contents) {
+    if ((await readFile(file, 'utf8')) === before) {
+      await rm(file, { force: true })
+    }
   }
   try {
-    rmdirSync(dir)
+    await rmdir(dir)
   } catch {
     // Leave any user files and Python caches in place.
   }
 }
 
 // A terminal plugin also provides Chat identity. Switch providers in one config edit.
-function commitPluginChange(configPath: string, before: string | null, next: string): void {
+async function commitPluginChange(
+  configPath: string,
+  before: string | null,
+  next: string
+): Promise<void> {
   const dir = getPluginDir(dirname(configPath), HERMES_CHAT_PLUGIN_NAME)
-  const session = getPluginFilesState(dir)
+  const session = await getPluginFilesState(dir)
   const ownedChat = session.managed || (!session.present && session.contents.size > 0)
   if (ownedChat || (!session.present && next.includes(HERMES_CHAT_PLUGIN_NAME))) {
     const edit = updateConfigContent(next, (config) =>
@@ -134,42 +144,56 @@ function commitPluginChange(configPath: string, before: string | null, next: str
     }
     next = edit.content
   }
-  writeConfigFile(configPath, before, next)
+  await writeConfigFile(configPath, before, next)
   if (ownedChat) {
-    removePluginFiles(dir)
+    await removePluginFiles(dir)
   }
 }
 
-function installLaunchedProfiles(homes: HermesHomes, launched: ReadonlySet<string>): void {
+async function installLaunchedProfiles(
+  homes: HermesHomes,
+  launched: ReadonlySet<string>,
+  shouldContinue?: () => boolean
+): Promise<void> {
   for (const home of launched) {
-    // Never create a missing HERMES_HOME just because the launch env pins it.
-    if (resolve(home) === resolve(homes.processHome) || !existsSync(home)) {
+    if (resolve(home) === resolve(homes.processHome)) {
       continue
     }
     try {
       const configPath = getConfigPath(home)
-      const parsed = readConfigFile(configPath)
-      if (!parsed.ok) {
-        continue
-      }
-      const next = refreshProfileOrcaStatusContent(parsed.content, true)
-      if (next.content === null) {
-        continue
-      }
-      writePluginFiles(getPluginDir(home))
-      commitPluginChange(configPath, parsed.content, next.content)
-      reloadStaleGateway(home)
+      await withHooksJsonPathLock(configPath, async () => {
+        // Never create a missing HERMES_HOME just because the launch env pins it.
+        if (
+          !(await access(home).then(
+            () => true,
+            () => false
+          ))
+        ) {
+          return
+        }
+        const parsed = await readConfigFile(configPath)
+        if (!parsed.ok) {
+          return
+        }
+        const next = refreshProfileOrcaStatusContent(parsed.content, true)
+        if (next.content === null || shouldContinue?.() === false) {
+          return
+        }
+        await writePluginFiles(getPluginDir(home))
+        await commitPluginChange(configPath, parsed.content, next.content)
+        reloadStaleGateway(home)
+      })
     } catch (error) {
       console.warn(`[hermes] skipped profile ${home}:`, error)
     }
   }
 }
 
-function removeProfilePlugins(home: string): void {
-  const status = getPluginFilesState(getPluginDir(home))
-  const chat = getPluginFilesState(getPluginDir(home, HERMES_CHAT_PLUGIN_NAME))
+async function removeProfilePlugins(home: string): Promise<void> {
+  const status = await getPluginFilesState(getPluginDir(home))
+  const chat = await getPluginFilesState(getPluginDir(home, HERMES_CHAT_PLUGIN_NAME))
   const configPath = getConfigPath(home)
-  const parsed = readConfigFile(configPath)
+  const parsed = await readConfigFile(configPath)
   if (!parsed.ok) {
     if (!status.managed && !chat.managed) {
       return
@@ -195,9 +219,9 @@ function removeProfilePlugins(home: string): void {
   if (next.content === null) {
     throw new Error(`Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`)
   }
-  commitPluginChange(configPath, parsed.content, next.content)
+  await commitPluginChange(configPath, parsed.content, next.content)
   if (removeStatus && status.contents.size > 0) {
-    removePluginFiles(getPluginDir(home))
+    await removePluginFiles(getPluginDir(home))
   }
 }
 
@@ -214,71 +238,67 @@ function reloadStaleGateway(home: string): void {
 }
 
 export class HermesHookService {
-  getStatus(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const parsed = readConfigFile(configPath)
+  async getStatus(): Promise<AgentHookInstallStatus> {
+    const home = await getHermesHomeAsync()
+    const configPath = getConfigPath(home)
+    const parsed = await readConfigFile(configPath)
+    const pluginFiles = await getPluginFilesState(getPluginDir(home))
     if (!parsed.ok) {
       return {
         agent: 'hermes',
         state: 'error',
         configPath,
-        managedHooksPresent: getPluginFilesState().managed,
+        managedHooksPresent: pluginFiles.managed,
         failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
-    return buildStatus(configPath, parsed.config)
+    return buildStatus(configPath, parsed.config, pluginFiles)
   }
 
   async install(options?: ManagedAgentHookInstallOptions): Promise<AgentHookInstallStatus> {
     const settings = options?.launchSettings ?? {}
-    const homes = hermesHomesForSettings(settings, getHermesHome())
+    const homes = hermesHomesForSettings(settings, await getHermesHomeAsync())
     const launchedHomes = await launchHomes(homes, settings)
-    // A disable that removed the hooks during the await must not be undone by this write.
-    if (options?.shouldContinue?.() === false) {
-      return this.getStatus()
-    }
     const configPath = getConfigPath(homes.processHome)
-    const pluginFiles = getPluginFilesState()
-    const parsed = readConfigFile(configPath)
-    if (!parsed.ok) {
-      return {
-        agent: 'hermes',
-        state: 'error',
-        configPath,
-        managedHooksPresent: pluginFiles.managed,
-        failureKind: parsed.failureKind,
-        detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
+    const failure = await withHooksJsonPathLock(
+      configPath,
+      async (): Promise<AgentHookInstallStatus | undefined> => {
+        const dir = getPluginDir(homes.processHome)
+        const pluginFiles = await getPluginFilesState(dir)
+        const parsed = await readConfigFile(configPath)
+        if (!parsed.ok || pluginFiles.unmanaged || options?.shouldContinue?.() === false) {
+          return this.getStatus()
+        }
+        if (pluginFiles.error) {
+          return {
+            agent: 'hermes',
+            state: 'error',
+            configPath,
+            managedHooksPresent: false,
+            detail: pluginFiles.detail
+          }
+        }
+        const next = installOrcaStatusContent(parsed.content)
+        if (next.content === null) {
+          return {
+            agent: 'hermes',
+            state: 'error',
+            configPath,
+            managedHooksPresent: pluginFiles.managed,
+            detail: `Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`
+          }
+        }
+        await writePluginFiles(dir)
+        await commitPluginChange(configPath, parsed.content, next.content)
+        reloadStaleGateway(homes.processHome)
+        return undefined
       }
+    )
+    if (failure) {
+      return failure
     }
-
-    if (pluginFiles.error) {
-      return {
-        agent: 'hermes',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: pluginFiles.detail
-      }
-    }
-    if (pluginFiles.unmanaged) {
-      return buildStatus(configPath, parsed.config)
-    }
-
-    const next = installOrcaStatusContent(parsed.content)
-    if (next.content === null) {
-      return {
-        agent: 'hermes',
-        state: 'error',
-        configPath,
-        managedHooksPresent: pluginFiles.managed,
-        detail: `Could not update Hermes config.yaml: ${next.detail ?? 'unknown error'}`
-      }
-    }
-    writePluginFiles()
-    commitPluginChange(configPath, parsed.content, next.content)
-    reloadStaleGateway(dirname(configPath))
-    installLaunchedProfiles(homes, launchedHomes)
+    await installLaunchedProfiles(homes, launchedHomes, options?.shouldContinue)
     return this.getStatus()
   }
 
@@ -286,12 +306,14 @@ export class HermesHookService {
     return installHermesHooksRemote(sftp, remoteHome)
   }
 
-  remove(options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>): AgentHookInstallStatus {
-    const homes = hermesHomesForSettings(options?.launchSettings ?? {}, getHermesHome())
+  async remove(
+    options?: Pick<ManagedAgentHookInstallOptions, 'launchSettings'>
+  ): Promise<AgentHookInstallStatus> {
+    const homes = hermesHomesForSettings(options?.launchSettings ?? {}, await getHermesHomeAsync())
     let failure: AgentHookInstallStatus | undefined
-    for (const home of listHermesProfileHomes(homes.roots)) {
+    for (const home of await listHermesProfileHomes(homes.roots)) {
       try {
-        removeProfilePlugins(home)
+        await withHooksJsonPathLock(getConfigPath(home), () => removeProfilePlugins(home))
       } catch (error) {
         failure ??= {
           ...errorStatus('hermes', error),

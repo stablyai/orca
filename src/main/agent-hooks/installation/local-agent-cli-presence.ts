@@ -8,11 +8,6 @@ import {
 } from '../../../shared/agent-launch/installation/managed-agent-command-token'
 import type { ManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import {
-  getTuiAgentDetectCommands,
-  TUI_AGENT_CONFIG
-} from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
@@ -281,21 +276,4 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
       : { state: 'missing' }
   }
   return result
-}
-
-/** Probes TUI agents that have no managed hook target by the same PATH and override rule. */
-export function detectLocalTuiAgentCliPresence<K extends TuiAgent>(
-  agents: readonly K[],
-  settings: CommandOverrideSettings,
-  options: DetectOptions = {}
-): Promise<LocalCliPresenceByAgent<K>> {
-  return detectLocalManagedAgentCliPresence(
-    agents.map((agent) => ({
-      agent,
-      tuiAgent: agent,
-      executableCandidates: getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
-    })),
-    settings,
-    options
-  )
 }

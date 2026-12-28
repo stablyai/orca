@@ -1,21 +1,21 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import type * as NodeFs from 'node:fs'
+import type * as NodeFs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const failure = vi.hoisted(() => ({ armed: false }))
 
-vi.mock('node:fs', async (importOriginal) => {
+vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
-  const writeFileSync: typeof actual.writeFileSync = (path, data, options) => {
+  const writeFile: typeof actual.writeFile = async (path, data, options) => {
     if (failure.armed) {
-      actual.writeFileSync(path, 'partial', options)
+      await actual.writeFile(path, 'partial', options)
       throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
     }
-    actual.writeFileSync(path, data, options)
+    await actual.writeFile(path, data, options)
   }
-  return { ...actual, writeFileSync }
+  return { ...actual, writeFile }
 })
 
 import { writePluginFiles } from './hermes-home-filesystem'
@@ -38,14 +38,14 @@ describe('Hermes status plugin files', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
-  it('keeps the installed plugin and no temp file when a write runs out of space', () => {
+  it('keeps the installed plugin and no temp file when a write runs out of space', async () => {
     const previousManifest = `# ${HERMES_PLUGIN_MARKER}\nname: orca-status\nversion: 0.0.0\n`
     const previousInit = `# ${HERMES_PLUGIN_MARKER}\nGENERATION = "old"\n`
     writeFileSync(manifestPath(), previousManifest)
     writeFileSync(initPath(), previousInit)
 
     failure.armed = true
-    expect(() => writePluginFiles(pluginDir)).toThrow('no space left on device')
+    await expect(writePluginFiles(pluginDir)).rejects.toThrow('no space left on device')
     failure.armed = false
 
     expect(readFileSync(manifestPath(), 'utf8')).toBe(previousManifest)

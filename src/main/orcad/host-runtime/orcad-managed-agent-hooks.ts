@@ -1,7 +1,7 @@
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { listGuestCodexAccountHomes } from '../../codex-accounts/managed-homes/guest-codex-account-homes'
-import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { listGuestCodexAccountHomesAsync } from '../../codex-accounts/managed-homes/guest-codex-account-homes'
+import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-home-login-shell'
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
@@ -65,8 +65,10 @@ export function startOrcadManagedAgentHooks(
     startAfter: published.promise,
     isEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex'),
     // A WSL bridge still owns the shared registrations. SSH accounts own independent hook files.
-    isAdmitted: () => !isWslHostOrcadProcess(),
-    resolveAccountHomes: () => ({ kind: 'in-place', paths: listGuestCodexAccountHomes() }),
+    resolveAccountHomes: async () =>
+      (await isWslHostOrcadProcessAsync())
+        ? undefined
+        : { kind: 'in-place', paths: await listGuestCodexAccountHomesAsync() },
     resolveLaunchHome: () => null
   })
   void adoptLoginShellAgentHomes().then(() =>

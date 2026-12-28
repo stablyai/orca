@@ -13487,7 +13487,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agent 状態フック",
-          "a68a642835": "Orca は各エージェントのターミナルを開いたときにフックを設定します。オフにすると Orca のフックが削除されます。"
+          "a68a642835": "Orca はターミナルで起動した CLI のフックだけを設定します。オフにすると Orca のフックが削除されます。"
         },
         "agent-workspace-trust-copy": {
           "title": "Agent 用にフォルダーを自動で信頼",
