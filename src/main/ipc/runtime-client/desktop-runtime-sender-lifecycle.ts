@@ -5,7 +5,6 @@ type SenderState = {
   connectionId: string
   sender: WebContents
   subscriptions: Map<string, AbortController>
-  documentId?: string
 }
 
 type CleanupRuntime = Pick<OrcaRuntimeService, 'cleanupSubscriptionsForConnection'>
@@ -16,23 +15,15 @@ export class DesktopRuntimeSenderLifecycle {
 
   constructor(
     private readonly runtime: CleanupRuntime,
-    private readonly onSenderRetired?: (
-      connectionId: string,
-      senderId: number,
-      documentId?: string
-    ) => void,
-    private readonly getDocumentId?: (senderId: number) => string | undefined
+    private readonly onSenderRetired?: (connectionId: string, senderId: number) => void
   ) {}
-
-  noteDocument(senderId: number, documentId: string): void {
-    const state = this.senders.get(senderId)
-    if (state) {
-      state.documentId = documentId
-    }
-  }
 
   connectionIdFor(sender: WebContents): string {
     return this.stateFor(sender).connectionId
+  }
+
+  currentDocumentId(senderId: number): string | undefined {
+    return this.senders.get(senderId)?.connectionId
   }
 
   subscriptionsFor(sender: WebContents): Map<string, AbortController> {
@@ -55,8 +46,7 @@ export class DesktopRuntimeSenderLifecycle {
     const state: SenderState = {
       connectionId: this.mintConnectionId(sender.id),
       sender,
-      subscriptions: new Map(),
-      documentId: this.getDocumentId?.(sender.id)
+      subscriptions: new Map()
     }
     this.senders.set(sender.id, state)
     const retireDocument = (): void => this.retire(state, false)
@@ -71,19 +61,17 @@ export class DesktopRuntimeSenderLifecycle {
       return
     }
     const retiredConnectionId = state.connectionId
-    const retiredDocumentId = state.documentId ?? this.getDocumentId?.(state.sender.id)
     if (destroyed) {
       this.senders.delete(state.sender.id)
     } else {
       state.connectionId = this.mintConnectionId(state.sender.id)
-      state.documentId = undefined
     }
     for (const controller of state.subscriptions.values()) {
       controller.abort()
     }
     state.subscriptions.clear()
     this.runtime.cleanupSubscriptionsForConnection(retiredConnectionId)
-    this.onSenderRetired?.(retiredConnectionId, state.sender.id, retiredDocumentId)
+    this.onSenderRetired?.(retiredConnectionId, state.sender.id)
   }
 
   private mintConnectionId(senderId: number): string {

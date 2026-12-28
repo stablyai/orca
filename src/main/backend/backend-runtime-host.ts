@@ -1,3 +1,4 @@
+import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -98,9 +99,25 @@ export async function startDesktopBackendRuntimeHost(args: {
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => notifyHost({ op: 'send', senderId, channel, args })
+  const documentLifecycle = new BackendDocumentSenderLifecycle((senderId, port) => {
+    if (port) {
+      terminalDirect.onRetire(port, 'replaced')
+    }
+    terminalIpcHost.cleanupSender(senderId)
+    coreIpcHost.cleanupSender(senderId)
+    onCoreIpcSenderCleanup(senderId)
+  })
+  const sendToDocument = (
+    senderId: number | null,
+    channel: BackendCoreIpcHostSendChannel,
+    args: unknown[]
+  ) => {
+    const documentId = senderId === null ? undefined : documentLifecycle.current(senderId)
+    return notifyHost({ op: 'send', senderId, channel, args, documentId })
+  }
   const coreIpcHost = createBackendCoreIpcHost({
     sendToRenderer: (senderId, channel, sendArgs) =>
-      sendBackendHostPush(hostSend, senderId, channel, sendArgs)
+      sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost()
@@ -190,35 +207,38 @@ export async function startDesktopBackendRuntimeHost(args: {
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
-  const documentLifecycle = new BackendDocumentSenderLifecycle({
-    cleanupConnection: (connectionId) => runtime.cleanupSubscriptionsForConnection(connectionId),
-    cleanupSender: (senderId) => {
-      terminalIpcHost.cleanupSender(senderId)
-      coreIpcHost.cleanupSender(senderId)
-      onCoreIpcSenderCleanup(senderId)
-    }
-  })
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
     terminal: {
       ...terminalDirect,
       onAdmit: (binding, send) => {
-        documentLifecycle.onAdmit(binding)
-        terminalDirect.onAdmit(binding, send)
+        if (documentLifecycle.admit(binding)) {
+          terminalDirect.onAdmit(binding, send)
+        }
       },
       onRetire: (binding, reason) => {
         terminalDirect.onRetire(binding, reason)
-        documentLifecycle.onRetire(binding)
+        documentLifecycle.retire(binding)
       }
     },
     async invokeControl(method, params, signal) {
-      if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
-        documentLifecycle.onControlCleanup(
-          BackendRuntimeCleanupConnectionParamsSchema.parse(params)
-        )
+      if (
+        method === BACKEND_DOCUMENT_OPEN ||
+        method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD
+      ) {
+        const { senderId, connectionId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
+        if (method === BACKEND_DOCUMENT_OPEN && senderId) {
+          documentLifecycle.open(senderId, connectionId)
+        } else {
+          runtime.cleanupSubscriptionsForConnection(connectionId)
+          if (senderId) {
+            documentLifecycle.close(senderId, connectionId)
+          }
+        }
         return null
       }
+      params = documentLifecycle.authorize(params)
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         return coreIpcHost.invoke(invoke, signal)

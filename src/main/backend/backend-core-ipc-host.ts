@@ -169,8 +169,7 @@ const ALLOWED_CORE_IPC_NOTIFY_CHANNELS = new Set<string>(BACKEND_CORE_IPC_NOTIFY
 
 export type BackendCoreIpcHost = {
   readonly registrar: AgentHookIpcRegistrar & RendererReplySource
-  getSender(senderId: number): SyntheticSender
-  getExistingOrEphemeralSender(senderId: number): SyntheticSender
+  windowSenders: BackendSyntheticSenderRegistry
   invoke(params: BackendRuntimeCoreIpcInvokeParams, signal: AbortSignal): Promise<unknown>
   notify(params: BackendRuntimeCoreIpcNotifyParams): void
   cleanupSender(senderId: number): void
@@ -186,6 +185,7 @@ export function createBackendCoreIpcHost(options?: {
   const handlers = new Map<string, IpcHandleListener>()
   const onListeners = new Map<string, AgentStatusNotifyListener[]>()
   const senders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
+  const windowSenders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
   const createEvent = (sender: SyntheticSender): CoreIpcInvokeEvent =>
@@ -223,9 +223,7 @@ export function createBackendCoreIpcHost(options?: {
         onListeners.delete(channel)
       }
     },
-    getSender: (senderId: number): SyntheticSender => senders.get(senderId),
-    getExistingOrEphemeralSender: (senderId: number): SyntheticSender =>
-      senders.getExistingOrEphemeral(senderId),
+    windowSenders,
     async invoke(params, signal): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')
@@ -255,11 +253,13 @@ export function createBackendCoreIpcHost(options?: {
               typeof first.scanId === 'string'
             ? (['workspaceCleanup:cancelScan', first.scanId] as const)
             : null
+      const sender =
+        params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId)
       const onAbort = cancelCall
         ? () => {
             const cancel = handlers.get(cancelCall[0])
             if (cancel) {
-              const ev = createEvent(senders.getExistingOrEphemeral(params.senderId))
+              const ev = createEvent(sender)
               void Promise.resolve(cancel(ev, cancelCall[1])).catch(() => {})
             }
           }
@@ -269,8 +269,6 @@ export function createBackendCoreIpcHost(options?: {
         signal.addEventListener('abort', onAbort, { once: true })
       }
       try {
-        const sender =
-          params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId)
         if (params.senderWindow) {
           senderWindows.set(sender, params.senderWindow)
         }
@@ -308,6 +306,7 @@ export function createBackendCoreIpcHost(options?: {
       disposed = true
       activeCancellations.forEach((cancel) => cancel())
       activeCancellations.clear()
+      windowSenders.dispose()
       senders.dispose()
       handlers.clear()
       onListeners.clear()

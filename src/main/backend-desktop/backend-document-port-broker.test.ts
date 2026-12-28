@@ -3,11 +3,8 @@ import { EventEmitter } from 'node:events'
 import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
 import { describe, expect, it, vi } from 'vitest'
 import { BackendDocumentPeers } from '../backend/backend-document-peers'
-import {
-  BackendDocumentSenderLifecycle,
-  backendDocumentConnectionId
-} from '../backend/backend-document-sender-lifecycle'
-import { DesktopRuntimeSenderLifecycle } from '../ipc/runtime-client/desktop-runtime-sender-lifecycle'
+import { BackendDocumentSenderLifecycle } from '../backend/backend-document-sender-lifecycle'
+import { createBackendSyntheticSenderRegistry } from '../backend/backend-core-ipc-host'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
@@ -364,30 +361,6 @@ function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
   return { port, rpc, received, peers, retired, document }
 }
 
-it('cleans up a disconnected owner before late retirement and spares its successor', () => {
-  const { peers, document, port, retired } = openDocument('main')
-  port.close()
-  expect(retired).toEqual([[document.id, 'replaced']])
-  const successor = { ...document, id: crypto.randomUUID() }
-  const pair = createMockPortPair()
-  expect(
-    peers.admit(
-      { type: 'client', incarnation: 'one', document: successor },
-      pair.backendSide.toBackendPort(),
-      true
-    )
-  ).toBe(true)
-  peers.retire(document.id, 'closed')
-  expect(peers.has(successor.id)).toBe(true)
-  expect(pair.rendererSide.closed).toBe(false)
-  peers.closeAll()
-  peers.retire(successor.id, 'replaced')
-  expect(retired).toEqual([
-    [document.id, 'replaced'],
-    [successor.id, 'closed']
-  ])
-})
-
 it.each(['popout', 'space'] as const)('restricts %s documents on both paths', async (role) => {
   const { port, rpc, received, peers } = openDocument(role)
   await expect(rpc.call('pty:writeAccepted')).rejects.toThrow('not available')
@@ -600,63 +573,44 @@ it('finishes a write posted before retirement once, waits on stop, and bounds mi
   stuck.port2.close()
 })
 
-it('cleans up each document sender once and blocks stale control cleanups from hurting a new page', () => {
-  const cleanedConnections: string[] = []
-  const cleanedSenders: number[] = []
-  const backendLifecycle = new BackendDocumentSenderLifecycle({
-    cleanupConnection: (connectionId) => cleanedConnections.push(connectionId),
-    cleanupSender: (senderId) => cleanedSenders.push(senderId)
-  })
-  const retiredControl: { connectionId: string; senderId: number; documentId?: string }[] = []
-  const docIds = new Map<number, string>()
-  const mainLifecycle = new DesktopRuntimeSenderLifecycle(
-    { cleanupSubscriptionsForConnection: () => {} },
-    (connectionId, senderId, documentId) =>
-      retiredControl.push({ connectionId, senderId, documentId }),
-    (senderId) => docIds.get(senderId)
-  )
-
-  const { contents } = createFakeContents(55, 'frame-1')
-  // Page 1 uses control IPC before its first port admission; admitting doc1 preserves its sender.
-  const page1Conn = mainLifecycle.connectionIdFor(contents)
-  const doc1 = {
-    id: crypto.randomUUID(),
-    role: 'main' as const,
-    kind: 'main' as const,
-    windowId: 1,
-    webContentsId: 55,
+it('preserves a page across port loss and releases its sender in either close order', () => {
+  const senders = createBackendSyntheticSenderRegistry()
+  const pages = new BackendDocumentSenderLifecycle((id) => senders.cleanup(id))
+  const port = {
+    id: 'first',
+    documentId: 'A',
+    webContentsId: 1,
     windowKey: 'main',
-    trust: 'full' as const,
-    incarnation: 'inc-1'
-  }
-  docIds.set(55, doc1.id)
-  mainLifecycle.noteDocument(55, doc1.id)
-  backendLifecycle.onAdmit(doc1)
-  expect(cleanedSenders).toEqual([])
-
-  // Reload: broker retires doc1 first, then mainLifecycle emits stamped control cleanup, then Page 2 admits doc2.
-  docIds.delete(55)
-  backendLifecycle.onRetire(doc1)
-  contents.emit('did-navigate')
-  const doc2 = { ...doc1, id: crypto.randomUUID() }
-  docIds.set(55, doc2.id)
-  mainLifecycle.noteDocument(55, doc2.id)
-  backendLifecycle.onAdmit(doc2)
-  expect(cleanedSenders).toEqual([55])
-  expect(retiredControl).toEqual([{ connectionId: page1Conn, senderId: 55, documentId: doc1.id }])
-
-  // Delayed control cleanup stamped with doc1 AND a delayed senderId-only cleanup both spare Page 2.
-  backendLifecycle.onControlCleanup(retiredControl[0]!)
-  backendLifecycle.onControlCleanup({ connectionId: 'desktop-renderer:55:0', senderId: 55 })
-  expect(cleanedSenders).toEqual([55])
-  expect(cleanedConnections).toEqual([
-    backendDocumentConnectionId(55, doc1.id),
-    page1Conn,
-    'desktop-renderer:55:0'
-  ])
-
-  // Retiring doc2 cleans Page 2's sender once.
-  backendLifecycle.onRetire(doc2)
-  backendLifecycle.onRetire(doc2)
-  expect(cleanedSenders).toEqual([55, 55])
+    role: 'main',
+    kind: 'main',
+    windowId: 1,
+    trust: 'full',
+    incarnation: 'one'
+  } as const
+  const call = { senderId: 1, documentId: 'A', channel: 'nativeChat:subscribe' }
+  pages.open(1, 'A')
+  pages.authorize(call)
+  const original = senders.get(1)
+  expect(pages.admit(port)).toBe(true)
+  pages.retire(port)
+  const replacement = { ...port, id: 'second' }
+  expect(pages.admit(replacement)).toBe(true)
+  expect(senders.get(1)).toBe(original)
+  pages.retire(replacement)
+  pages.authorize(call)
+  pages.close(1, 'A')
+  expect(original.isDestroyed()).toBe(true)
+  pages.open(1, 'B')
+  const next = senders.get(1)
+  expect(() => pages.authorize(call)).toThrow('ended')
+  expect(pages.authorize({ ...call, channel: 'fs:writeFile' })).toMatchObject({ senderId: 0 })
+  expect(pages.admit(port)).toBe(false)
+  expect(next.isDestroyed()).toBe(false)
+  const last = { ...port, id: 'third', documentId: 'B' }
+  expect(pages.admit(last)).toBe(true)
+  pages.close(1, 'B')
+  pages.retire(last)
+  expect(pages.admit(last)).toBe(false)
+  expect(pages.current(1)).toBeUndefined()
+  expect(senders.count()).toBe(0)
 })

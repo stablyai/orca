@@ -71,13 +71,13 @@ function createWindowDirectory(
   const markCrashed = (e: WindowEntry): void => {
     e.row = e.row.crashed ? e.row : { ...e.row, crashed: true }
     e.notifications.onRendererProcessGone()
-    coreIpcHost.cleanupSender(e.row.rendererId)
+    coreIpcHost.windowSenders.cleanup(e.row.rendererId)
   }
   const closeEntry = (e: WindowEntry): void => {
     if (!e.destroyed) {
       e.destroyed = true
       e.notifications.close()
-      coreIpcHost.cleanupSender(e.row.rendererId)
+      coreIpcHost.windowSenders.cleanup(e.row.rendererId)
       e.emitter.emit('closed')
       e.emitter.removeAllListeners()
       byKey.delete(e.row.windowKey)
@@ -114,8 +114,8 @@ function createWindowDirectory(
     const win: RuntimeNotifierWindow = {
       get webContents() {
         return state.destroyed || state.row.crashed
-          ? coreIpcHost.getExistingOrEphemeralSender(state.row.rendererId)
-          : coreIpcHost.getSender(state.row.rendererId)
+          ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId)
+          : coreIpcHost.windowSenders.get(state.row.rendererId)
       },
       isDestroyed: () => state.destroyed,
       isFocused: () => !state.destroyed && state.row.focused,

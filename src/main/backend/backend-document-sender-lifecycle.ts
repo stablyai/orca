@@ -1,90 +1,75 @@
 import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
+import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-filesystem-ipc-channels'
+import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
 
-const MAX_REMEMBERED_CLEANED_DOCUMENTS = 1024
+const durable = new Set<string>([
+  ...BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS,
+  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
+])
 
-export function backendDocumentConnectionId(webContentsId: number, documentId: string): string {
-  return `desktop-renderer:${webContentsId}:${documentId}`
-}
-
-export type BackendDocumentSenderLifecycleDeps = {
-  cleanupConnection: (connectionId: string) => void
-  cleanupSender: (senderId: number) => void
-}
-
-/**
- * Single backend owner for document-scoped sender cleanup: retires each document's sender once
- * and prevents delayed control-pipe cleanups from tearing down a newer page on the same WebContents.
- */
 export class BackendDocumentSenderLifecycle {
-  private readonly currentDocumentBySender = new Map<number, string>()
-  private readonly cleanedDocuments = new Set<string>()
+  private readonly live = new Map<number, { id: string; port?: BackendDocumentBinding }>()
 
-  constructor(private readonly deps: BackendDocumentSenderLifecycleDeps) {}
+  constructor(
+    private readonly cleanup: (senderId: number, port?: BackendDocumentBinding) => void
+  ) {}
 
-  onAdmit(binding: BackendDocumentBinding): void {
-    const previousDocumentId = this.currentDocumentBySender.get(binding.webContentsId)
-    if (previousDocumentId !== undefined && previousDocumentId !== binding.id) {
-      this.cleanupDocument(previousDocumentId, binding.webContentsId)
-    }
-    this.currentDocumentBySender.set(binding.webContentsId, binding.id)
+  current(senderId: number): string | undefined {
+    return this.live.get(senderId)?.id
   }
 
-  onRetire(binding: BackendDocumentBinding): void {
-    this.cleanupDocument(binding.id, binding.webContentsId)
+  open(senderId: number, id: string): void {
+    if (this.current(senderId) !== id) {
+      this.close(senderId)
+      this.live.set(senderId, { id })
+    }
   }
 
-  onControlCleanup(params: { connectionId: string; senderId?: number; documentId?: string }): void {
-    this.deps.cleanupConnection(params.connectionId)
-    const { senderId, documentId } = params
-    if (senderId === undefined) {
-      return
+  admit(port: BackendDocumentBinding): boolean {
+    const owner = this.live.get(port.webContentsId)
+    if (!owner || owner.id !== port.documentId) {
+      return false
     }
-    const current = this.currentDocumentBySender.get(senderId)
-    if (documentId !== undefined) {
-      if (
-        this.cleanedDocuments.has(documentId) ||
-        (current !== undefined && current !== documentId)
-      ) {
-        return
-      }
-      this.recordCleaned(documentId)
-      if (current === documentId) {
-        this.currentDocumentBySender.delete(senderId)
-      }
-      this.deps.cleanupSender(senderId)
-      return
+    owner.port = port
+    return true
+  }
+
+  retire(port: BackendDocumentBinding): void {
+    const owner = this.live.get(port.webContentsId)
+    if (owner?.port === port) {
+      owner.port = undefined
     }
-    // A delayed senderId-only cleanup must never destroy a live admitted document's sender.
-    if (current !== undefined) {
-      return
+  }
+
+  authorize(params: unknown): unknown {
+    if (!params || typeof params !== 'object' || !('senderId' in params) || params.senderId === 0) {
+      return params
     }
-    this.deps.cleanupSender(senderId)
+    if (
+      typeof params.senderId === 'number' &&
+      'documentId' in params &&
+      typeof params.documentId === 'string' &&
+      params.documentId === this.current(params.senderId)
+    ) {
+      return params
+    }
+    if ('channel' in params && typeof params.channel === 'string' && durable.has(params.channel)) {
+      return { ...params, senderId: 0 }
+    }
+    throw new Error('The document has ended.')
+  }
+
+  close(senderId: number, id = this.current(senderId)): void {
+    const owner = this.live.get(senderId)
+    if (owner && owner.id === id) {
+      this.live.delete(senderId)
+      this.cleanup(senderId, owner.port)
+    }
   }
 
   dispose(): void {
-    this.currentDocumentBySender.clear()
-    this.cleanedDocuments.clear()
-  }
-
-  private cleanupDocument(documentId: string, senderId: number): void {
-    this.deps.cleanupConnection(backendDocumentConnectionId(senderId, documentId))
-    if (this.cleanedDocuments.has(documentId)) {
-      return
-    }
-    this.recordCleaned(documentId)
-    if (this.currentDocumentBySender.get(senderId) === documentId) {
-      this.currentDocumentBySender.delete(senderId)
-      this.deps.cleanupSender(senderId)
-    }
-  }
-
-  private recordCleaned(documentId: string): void {
-    this.cleanedDocuments.add(documentId)
-    if (this.cleanedDocuments.size > MAX_REMEMBERED_CLEANED_DOCUMENTS) {
-      const oldest = this.cleanedDocuments.values().next().value
-      if (oldest !== undefined) {
-        this.cleanedDocuments.delete(oldest)
-      }
+    for (const id of this.live.keys()) {
+      this.close(id)
     }
   }
 }

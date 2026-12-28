@@ -50,7 +50,7 @@ export type BackendDocumentPortBrokerDeps = {
   isDesiredRunning: () => boolean
   tracksTerminalWindows?: boolean
   onActivity: () => void
-  onDocumentTracked?: (contentsId: number, documentId: string) => void
+  openDocument?: (sender: WebContents) => Promise<string>
   onDocumentRetired: (documentId: string, reason: RetirementReason) => void
   acquireReady: (purpose: BackendConnectionPurpose) => {
     ready: Promise<void> | null
@@ -84,10 +84,6 @@ export class BackendDocumentPortBroker {
 
   has(contentsId: number): boolean {
     return this.documents.has(contentsId)
-  }
-
-  getDocumentId(contentsId: number): string | undefined {
-    return this.documents.get(contentsId)?.id
   }
 
   retireContents(contentsId: number, reason?: RetirementReason): void {
@@ -159,7 +155,8 @@ export class BackendDocumentPortBroker {
     if (!ready) {
       throw new Error('Usage is unavailable. Try refreshing the usage view.')
     }
-    await ready
+    const [documentId] = await Promise.all([this.deps.openDocument?.(sender), ready])
+    document.identity.documentId = documentId
     const incarnation = this.deps.getIncarnation()
     if (
       this.documents.get(sender.id) !== document ||
@@ -241,7 +238,6 @@ export class BackendDocumentPortBroker {
     }
     document.retire = retire
     this.documents.set(contents.id, document)
-    this.deps.onDocumentTracked?.(contents.id, document.id)
     contents.on('did-frame-navigate', onFrameNavigate)
     contents.on('did-navigate', replaced)
     contents.on('did-fail-load', onReplacementCheck)

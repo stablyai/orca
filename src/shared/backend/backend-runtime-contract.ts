@@ -215,8 +215,7 @@ export const BackendRuntimeCleanupConnectionParamsSchema = lazyZodSchema(() =>
   z
     .object({
       connectionId: z.string().min(1).max(256),
-      senderId: z.number().int().nonnegative().optional(),
-      documentId: z.string().uuid().optional()
+      senderId: z.number().int().nonnegative().optional()
     })
     .strip()
 )
@@ -291,6 +290,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z.object({
       op: z.literal('send'),
+      documentId: z.string().optional(),
       senderId: z.number().int().nonnegative().nullable(),
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)

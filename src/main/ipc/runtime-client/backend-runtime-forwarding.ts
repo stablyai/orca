@@ -28,8 +28,7 @@ export type BackendRuntimeControlClient = {
     signal?: AbortSignal,
     options?: BackendPortRpcCallOptions
   ): Promise<unknown>
-  getDocumentIdForContents?(contentsId: number): string | undefined
-  onDocumentTracked?(listener: (contentsId: number, documentId: string) => void): () => void
+  readonly rendererSenders?: DesktopRuntimeSenderLifecycle
 }
 
 export type BackendRuntimeForwarder = {
@@ -74,22 +73,19 @@ export function createBackendRuntimeForwarder(
       }
     }
   }
-  const senders = new DesktopRuntimeSenderLifecycle(
-    { cleanupSubscriptionsForConnection: () => {} },
-    (connectionId, senderId, documentId) => {
-      void backend
-        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, {
-          connectionId,
-          senderId,
-          ...(documentId ? { documentId } : {})
-        })
-        .catch(() => {})
-    },
-    (senderId) => backend.getDocumentIdForContents?.(senderId)
-  )
-  const unsubscribeDocumentTracked = backend.onDocumentTracked?.((contentsId, documentId) => {
-    senders.noteDocument(contentsId, documentId)
-  })
+  const senders =
+    backend.rendererSenders ??
+    new DesktopRuntimeSenderLifecycle(
+      { cleanupSubscriptionsForConnection: () => {} },
+      (connectionId, senderId) => {
+        void backend
+          .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, {
+            connectionId,
+            senderId
+          })
+          .catch(() => {})
+      }
+    )
 
   const releaseStream = (
     streamKey: string,
@@ -131,6 +127,7 @@ export function createBackendRuntimeForwarder(
               {
                 method: args.method,
                 params: args.params,
+                senderId: event.sender.id,
                 connectionId: senders.connectionIdFor(event.sender),
                 windowKey: windowOfSender(event.sender)?.windowKey,
                 ...(args.orchestration ? { orchestration: args.orchestration } : {})
@@ -187,6 +184,7 @@ export function createBackendRuntimeForwarder(
             .callRuntimeControl(
               BACKEND_RUNTIME_SUBSCRIBE_METHOD,
               {
+                senderId: sender.id,
                 subscriptionId,
                 windowKey,
                 method: args.method,
@@ -223,6 +221,13 @@ export function createBackendRuntimeForwarder(
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
         if (parsed.op !== 'send') {
           return handleDesktopHostAction(parsed, onJiraGrants, signal)
+        }
+        if (
+          parsed.documentId &&
+          (parsed.senderId === null ||
+            senders.currentDocumentId(parsed.senderId) !== parsed.documentId)
+        ) {
+          return null
         }
         routeBackendHostSend(parsed, {
           broadcastToWindows,
@@ -290,7 +295,6 @@ export function createBackendRuntimeForwarder(
     },
 
     dispose(): void {
-      unsubscribeDocumentTracked?.()
       for (const entry of Array.from(activeStreams.values())) {
         entry.controller.abort()
       }

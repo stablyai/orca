@@ -42,6 +42,7 @@ export const BackendDocumentAdmissionSchema = lazyZodSchema(() =>
       document: z
         .object({
           id: z.string().uuid(),
+          documentId: z.string().min(1).max(256).optional(),
           role: BackendDocumentRoleSchema,
           kind: BackendDocumentWindowKindSchema,
           windowId: z.number().int().positive(),

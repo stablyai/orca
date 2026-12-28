@@ -1,3 +1,6 @@
+import { DesktopRuntimeSenderLifecycle } from '../ipc/runtime-client/desktop-runtime-sender-lifecycle'
+import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
+import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
 import type {
   BackendPortRpc,
@@ -50,9 +53,21 @@ export class BackendSupervisor {
   private readonly connectionTracker: ReturnType<typeof createConnectionStateTracker>
   private readonly idleStop = new BackendIdleStopTimer()
   private readonly idleRetired = new WeakSet<UtilityProcess>()
-  private readonly documentTrackedListeners = new Set<
-    (contentsId: number, documentId: string) => void
-  >()
+  private readonly opened = new Map<string, Promise<string>>()
+  readonly rendererSenders = new DesktopRuntimeSenderLifecycle(
+    { cleanupSubscriptionsForConnection: () => {} },
+    (connectionId, senderId) => {
+      if (this.opened.delete(connectionId)) {
+        const control = this.control
+        void this.invokeControl(
+          BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+          { connectionId, senderId },
+          undefined,
+          false
+        ).catch(() => control?.close())
+      }
+    }
+  )
   private unsubscribeWindowRegistry?: () => void
   private activeControlCalls = 0
   private stopping?: Promise<void>
@@ -78,11 +93,10 @@ export class BackendSupervisor {
       tracksTerminalWindows: this.role === 'runtime',
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
-      onDocumentTracked: (contentsId, documentId) => {
-        for (const listener of this.documentTrackedListeners) {
-          listener(contentsId, documentId)
-        }
-      },
+      openDocument:
+        this.role === 'runtime'
+          ? (sender) => this.openDocument(sender.id, this.rendererSenders.connectionIdFor(sender))
+          : undefined,
       onDocumentRetired: (id, reason) => {
         this.child?.postMessage({ type: 'retire', document: id, reason })
         this.scheduleIdleStopIfUnused()
@@ -126,13 +140,27 @@ export class BackendSupervisor {
   getConnectionState = (): BackendConnectionState => this.connectionTracker.current
   onConnectionStateChanged = (listener: (state: BackendConnectionState) => void): (() => void) =>
     this.connectionTracker.onChange(listener)
-  getDocumentIdForContents = (contentsId: number): string | undefined =>
-    this.documents.getDocumentId(contentsId)
-  onDocumentTracked = (
-    listener: (contentsId: number, documentId: string) => void
-  ): (() => void) => {
-    this.documentTrackedListeners.add(listener)
-    return () => this.documentTrackedListeners.delete(listener)
+  // Open and cleanup share FIFO credits. Only the first call or port waits for admission.
+  private openDocument(senderId: number, documentId: string): Promise<string> {
+    const existing = this.opened.get(documentId)
+    if (existing) {
+      return existing
+    }
+    const pending = this.invokeControl(
+      BACKEND_DOCUMENT_OPEN,
+      { senderId, connectionId: documentId },
+      undefined,
+      false
+    )
+      .then(() => documentId)
+      .catch((error) => {
+        if (this.opened.get(documentId) === pending) {
+          this.opened.delete(documentId)
+        }
+        throw error
+      })
+    this.opened.set(documentId, pending)
+    return pending
   }
   restart = (): Promise<void> => this.ensureReady(true)
 
@@ -147,12 +175,32 @@ export class BackendSupervisor {
   }
 
   /** Forwards a runtime call without resetting crash backoff or bypassing the give-up cap. */
-  callRuntimeControl = (
+  callRuntimeControl = async (
     method: string,
     params: unknown,
     signal?: AbortSignal,
     options?: BackendPortRpcCallOptions
-  ): Promise<unknown> => this.invokeControl(method, params, signal, false, options)
+  ): Promise<unknown> => {
+    if (
+      params &&
+      typeof params === 'object' &&
+      'senderId' in params &&
+      typeof params.senderId === 'number' &&
+      params.senderId > 0
+    ) {
+      const senderId = params.senderId
+      const documentId = this.rendererSenders.currentDocumentId(senderId)
+      if (documentId) {
+        const control = this.control
+        await this.openDocument(senderId, documentId)
+        if (this.control !== control) {
+          throw new Error(backendRoleMessages(this.role).disconnected)
+        }
+      }
+      params = { ...params, documentId }
+    }
+    return this.invokeControl(method, params, signal, false, options)
+  }
   callControl = (method: string, params: unknown, signal?: AbortSignal): Promise<unknown> =>
     this.invokeControl(method, params, signal, true)
   private async invokeControl(
@@ -182,6 +230,7 @@ export class BackendSupervisor {
   }
 
   private clearChildState(): void {
+    this.opened.clear()
     this.child = this.control = this.ready = this.stopChild = null
     this.incarnation = this.disposeFailedStartup = undefined
   }
@@ -217,7 +266,7 @@ export class BackendSupervisor {
       app.off('render-process-gone', this.retireRenderer)
       this.unsubscribeWindowRegistry?.()
       this.unsubscribeWindowRegistry = undefined
-      this.documentTrackedListeners.clear()
+      this.opened.clear()
       clearTimeout(this.restartTimer)
       this.restartTimer = undefined
       const stopChild = this.stopChild
