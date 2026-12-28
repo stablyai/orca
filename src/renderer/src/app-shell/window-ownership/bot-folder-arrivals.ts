@@ -9,6 +9,7 @@ import {
 import { readBotFolders } from '@/components/bots/folders/bot-folder-storage'
 import type { BotFolder } from '@/components/bots/folders/bot-sidebar-folders'
 import {
+  botFolderOrigin,
   botFolderMembers,
   deferBotFolderOrigins,
   followBotFolderHandoff,
@@ -75,11 +76,12 @@ export function departureGroups(
 ): string[] {
   if (from !== MAIN_WINDOW_KEY) {
     const groups = new Set(folds.collapsedGroups)
-    for (const [id, transfer] of folds.botFolderOrigins ?? []) {
+    for (const [id, transfer, candidate] of folds.botFolderOrigins ?? []) {
       const folder = folders.find((item) => item.id === id)
       if (folder) {
         const key = botFolderFoldKey(id)
-        if (readBotFolderHandoff(transfer, folders).get(id) ?? folder.folded) {
+        const choice = readBotFolderHandoff(transfer, folders).get(id)
+        if (matchingChoice(choice, candidate) ?? folder.folded) {
           groups.add(key)
         } else {
           groups.delete(key)
@@ -90,12 +92,17 @@ export function departureGroups(
   }
   // Main's native mirror can lag a committed layout write. Only unsaved choices need to travel.
   const pending = readBotFolderHandoff(folds.botFolderHandoffId, folders)
+  const candidates = new Map(folds.pendingBotFolderFolds)
   return [
     ...folds.collapsedGroups.filter((key) => !key.startsWith(BOT_FOLDER_FOLD_PREFIX)),
     ...folders.flatMap(({ id, folded }) =>
-      (pending.get(id) ?? folded) ? [botFolderFoldKey(id)] : []
+      (matchingChoice(pending.get(id), candidates.get(id)) ?? folded) ? [botFolderFoldKey(id)] : []
     )
   ]
+}
+
+function matchingChoice(choice: boolean | undefined, candidate: boolean | undefined) {
+  return candidate === undefined || candidate === choice ? choice : undefined
 }
 
 export function followMainDeparture(
@@ -104,12 +111,15 @@ export function followMainDeparture(
   held: ReadonlyMap<string, readonly string[]>,
   leftFrom: ReadonlyMap<string, string>
 ): void {
-  const originOf = (id: string, ws: string): string | undefined => {
+  const originOf = (id: string, ws: string): BotFolderOrigins[number] | undefined => {
     const from = leftFrom.get(ws)!
     const source = foldsByWindow[from]
-    return from === MAIN_WINDOW_KEY
-      ? source?.botFolderHandoffId
-      : source?.botFolderOrigins?.find(([folder]) => folder === id)?.[1]
+    if (from !== MAIN_WINDOW_KEY) {
+      return source?.botFolderOrigins?.find(([folder]) => folder === id)
+    }
+    const transfer = source?.botFolderHandoffId
+    const candidate = source?.pendingBotFolderFolds?.find(([folder]) => folder === id)?.[1]
+    return transfer ? botFolderOrigin(id, transfer, candidate) : undefined
   }
   // A later arrival shares a visible preview's rollback, never a delayed first choice.
   const groups = useAppStore.getState().collapsedGroups
@@ -117,21 +127,21 @@ export function followMainDeparture(
     const key = botFolderFoldKey(id)
     return displayed !== undefined
       ? groups.has(key) === displayed
-      : !held.get(key)?.some((ws) => leftFrom.has(ws) && originOf(id, ws) !== transfer)
+      : !held.get(key)?.some((ws) => leftFrom.has(ws) && originOf(id, ws)?.[1] !== transfer)
   })
-  const origins: [string, string][] = []
+  const origins: BotFolderOrigins[number][] = []
   for (const { id } of folders) {
     const workspaces = held.get(botFolderFoldKey(id))
     if (!workspaces?.every((ws) => leftFrom.has(ws))) {
       continue
     }
-    const sources = new Set(workspaces.map((ws) => originOf(id, ws)))
-    const [origin] = sources
-    if (origin && sources.size === 1) {
-      origins.push([id, origin])
+    const sources = workspaces.map((ws) => originOf(id, ws))
+    const [first] = sources
+    if (first && sources.every((source) => source?.[1] === first[1])) {
+      origins.push(first)
     }
   }
-  followBotFolderOrigins(origins, folders, foldsByWindow[MAIN_WINDOW_KEY])
+  followBotFolderOrigins(origins, folders)
 }
 
 type BotFolderOrigins = NonNullable<WindowFolds['botFolderOrigins']>
@@ -171,46 +181,25 @@ export function restoreBotFolderOrigins(origins: BotFolderOrigins): void {
   }
 }
 
-// A native preview can outlive its writer. Only a matching change to the saved layout confirms it.
-function nativeConfirmation(
-  main: WindowFolds | undefined,
-  folders: readonly BotFolder[],
-  displayed: ReadonlyMap<string, boolean>
-): (() => Set<string>) | undefined {
-  if (!main?.pendingBotFolderFolds?.length) {
-    return undefined
-  }
-  const targets = new Map(main.pendingBotFolderFolds)
-  for (const { id, folded } of folders) {
-    if (displayed.has(id) || targets.get(id) === folded) {
-      targets.delete(id)
-    }
-  }
-  return targets.size
-    ? () =>
-        new Set(
-          readBotFolders().flatMap(({ id, folded }) => (targets.get(id) === folded ? [id] : []))
-        )
-    : undefined
-}
-
-function followBotFolderOrigins(
-  origins: BotFolderOrigins,
-  folders: readonly BotFolder[],
-  main?: WindowFolds
-): void {
+function followBotFolderOrigins(origins: BotFolderOrigins, folders: readonly BotFolder[]): void {
   if (!origins.length) {
     return
   }
   const members = botFolderMembers(folders)
   const original = indexBotFolders(folders).byKey
   for (const [transfer, entries] of Map.groupBy(origins, ([, source]) => source)) {
-    const ids = new Set(entries.map(([id]) => id))
+    const candidates = new Map(entries.map(([id, , target]) => [id, target]))
+    const ids = new Set(candidates.keys())
     const displayed = readBotFolderHandoff(transfer, folders)
+    for (const [id, target] of candidates) {
+      if (target !== undefined && target !== displayed.get(id)) {
+        displayed.delete(id)
+      }
+    }
     followBotFolderHandoff(
       transfer,
       ids,
-      (active, settled) => {
+      (active, settled, source) => {
         const current = readBotFolders()
         const held = heldByBotFolder(current)
         const unchanged = unchangedBotBranch(current)
@@ -235,9 +224,18 @@ function followBotFolderOrigins(
             changed = true
             continue
           }
-          const target = pending.get(id) ?? folder.folded
-          if (pending.has(id)) {
-            displayed.set(id, target)
+          const candidate = candidates.get(id)
+          const preview = matchingChoice(pending.get(id), candidate)
+          const target =
+            source === 'commit'
+              ? (candidate ?? folder.folded)
+              : source === 'reset'
+                ? folder.folded
+                : (preview ?? folder.folded)
+          if (preview !== undefined) {
+            displayed.set(id, preview)
+          } else {
+            displayed.delete(id)
           }
           if (groups.has(key) !== target) {
             changed = true
@@ -253,9 +251,7 @@ function followBotFolderOrigins(
         }
       },
       displayed,
-      transfer === main?.botFolderHandoffId
-        ? nativeConfirmation(main, folders, displayed)
-        : undefined
+      candidates
     )
   }
 }

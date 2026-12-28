@@ -57,7 +57,7 @@ function read(): Snapshot {
   }
 }
 
-type FoldTarget = { folded: boolean; queue: symbol }
+type FoldTarget = { folded: boolean; queue: symbol; clickedAt: number }
 let pendingToggles = new Map<string, FoldTarget>()
 const readPendingToggles = () => pendingToggles
 
@@ -105,7 +105,7 @@ export function installBotFolderMirror(): () => void {
 let published: string | undefined
 let publishing = false
 let refresh = false
-async function mirrorFolders(layout = read().layout): Promise<void> {
+async function mirrorFolders(layout = read().layout, failedId?: string): Promise<void> {
   const set = window.api?.ui?.set
   if (!set || layout === unavailable.layout || !isMainWindow() || isWebClientLocation()) {
     return
@@ -114,7 +114,8 @@ async function mirrorFolders(layout = read().layout): Promise<void> {
   const pending = shareBotFolderFolds(
     layout.folders,
     pendingToggles,
-    inheritedFolds?.(layout.folders)
+    inheritedFolds?.(layout.folders),
+    failedId
   )
   for (const folder of botSidebarFolders.folders) {
     const target = pending.get(folder.id)
@@ -289,7 +290,11 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   }
   // An earlier arrival may change the saved fold before this click gets the lock.
   const previous = pendingToggles.get(id)
-  const target = { folded: !(previous?.folded ?? folded), queue: previous?.queue ?? Symbol() }
+  const target = {
+    folded: !(previous?.folded ?? folded),
+    queue: previous?.queue ?? Symbol(),
+    clickedAt: Date.now()
+  }
   const clearTarget = (): boolean => {
     if (pendingToggles.get(id) !== target) {
       return false
@@ -317,10 +322,11 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
       advanceBotFolderFoldRevision(id)
     }
   }).then((saved) => {
-    if (!saved && clearTarget()) {
+    const failed = !saved && clearTarget()
+    if (failed) {
       notifyBotFolders()
     }
-    void mirrorFolders()
+    void mirrorFolders(undefined, failed ? id : undefined)
   })
 }
 

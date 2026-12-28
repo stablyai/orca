@@ -36,6 +36,7 @@ import type {
 } from '#shared/window-ownership/window-claims'
 import type { Worktree } from '#shared/worktree/types'
 import { applyOwnershipSnapshot } from './arriving-folds'
+import { restoreBotFolderOrigins } from './bot-folder-arrivals'
 
 const initial = useAppStore.getState()
 
@@ -285,6 +286,7 @@ const foldedBotFolders = () =>
   readBotFolders()
     .filter(({ folded }) => folded)
     .map(({ id }) => id)
+const foldsById = () => Object.fromEntries(readBotFolders().map(({ id, folded }) => [id, folded]))
 
 it.each(['before', 'after', 'both leave', 'reveal'])(
   'shares an inherited fold with a joined member unless still held open for reveal (%s)',
@@ -474,20 +476,27 @@ it('reverts a preview when main restarts before recording the departure', () => 
   expect(receivingBotFolderOrigins()).toEqual([])
 })
 
-it('ignores a malformed departure and accepts its later valid publication', () => {
+it('waits only for the damaged departure when restoring folders from the same session', () => {
   returnCrew()
   const key = `${BOT_FOLDER_KEY}.handoff`
-  localStorage.setItem(key, JSON.stringify({ sent: [{ transfer: 'late', manual: {} }] }))
-  show('win-2', owned([]), [])
-  applyOwnershipSnapshot({ ...owned([HOME]), ...from('main', [], { botFolderHandoffId: 'late' }) })
-  expect(folds()).toEqual([])
+  const transfer = 'session:2'
+  const latest = 'session:3'
+  const sent = [{ transfer, manual: {} }, { transfer: latest }]
+  localStorage.setItem(key, JSON.stringify({ sent, latest }))
+  show('win-2', owned([HOME]), [])
+  restoreBotFolderOrigins([
+    ['backend', 'session:1'],
+    ['team', transfer],
+    ['api', latest]
+  ])
+  expect(receivingBotFolderOrigins()).toEqual([['team', transfer]])
   shareBotFolderFolds(readBotFolders(), new Map(), new Map([['team', true]]))
-  snapshotBotFolderHandoff('late')
+  snapshotBotFolderHandoff(transfer)
   window.dispatchEvent(new StorageEvent('storage', { key }))
   expect(folds()).toEqual(['bot-folder:team'])
 })
 
-it('waits for a committed fold when only the native preview reached the recipient', () => {
+it.each([false, true])('waits for the native fold to commit (reload %s)', (reload) => {
   const { layout } = returnCrew()
   show('win-2', owned([]), [])
   applyOwnershipSnapshot({
@@ -497,11 +506,17 @@ it('waits for a committed fold when only the native preview reached the recipien
       pendingBotFolderFolds: [['team', true]]
     })
   })
+  if (reload) {
+    const pending = receivingBotFolderOrigins()
+    stopReceivingBotFolds()
+    restoreBotFolderOrigins(pending)
+  }
   expect(folds()).toEqual([])
   const oldValue = localStorage.getItem(BOT_FOLDER_KEY)
   layout.folders[0]!.folded = true
   const newValue = JSON.stringify(layout)
-  localStorage.setItem(BOT_FOLDER_KEY, newValue)
+  // After reload, a second click has already reopened the main folder before the first event arrives.
+  localStorage.setItem(BOT_FOLDER_KEY, reload ? oldValue! : newValue)
   window.dispatchEvent(new StorageEvent('storage', { key: BOT_FOLDER_KEY, oldValue, newValue }))
   expect(folds()).toEqual(['bot-folder:team'])
 })
@@ -813,12 +828,7 @@ it.each([
   await vi.waitFor(() => expect(writes).toHaveLength(1))
   writes.shift()!()
   await vi.waitFor(() =>
-    expect(Object.fromEntries(readBotFolders().map(({ id, folded }) => [id, folded]))).toEqual({
-      team: folded,
-      backend: true,
-      api: true,
-      other: false
-    })
+    expect(foldsById()).toEqual({ team: folded, backend: true, api: true, other: false })
   )
 })
 
@@ -844,15 +854,8 @@ it.each(['queued save', 'retry after failure'])(
     await vi.waitFor(() => expect(writes).toHaveLength(1))
     writes.shift()!()
 
-    await vi.waitFor(() =>
-      expect(Object.fromEntries(readBotFolders().map(({ id, folded }) => [id, folded]))).toEqual({
-        team: false,
-        backend: true,
-        api: true,
-        other: false,
-        destination: true
-      })
-    )
+    const byId = foldsById()
+    expect(byId).toEqual({ team: false, backend: true, api: true, other: false, destination: true })
     expect(readBotFolders().find(({ id }) => id === 'destination')?.keys).toEqual([
       'folder:backend'
     ])

@@ -196,7 +196,15 @@ function isFolderPair(entry: unknown): entry is [string, unknown] {
 
 export function parseBotFolderOrigins(raw: unknown): WindowFolds['botFolderOrigins'] {
   return Array.isArray(raw)
-    ? raw.filter((entry) => isFolderPair(entry) && typeof entry[1] === 'string' && !!entry[1])
+    ? raw.filter(
+        (entry) =>
+          Array.isArray(entry) &&
+          (entry.length === 2 || (entry.length === 3 && typeof entry[2] === 'boolean')) &&
+          typeof entry[0] === 'string' &&
+          !!entry[0] &&
+          typeof entry[1] === 'string' &&
+          !!entry[1]
+      )
     : undefined
 }
 

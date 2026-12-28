@@ -286,7 +286,12 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
             : []
         )
       )
-      snapshotBotFolderHandoff(transfer, leaving, departing)
+      snapshotBotFolderHandoff(
+        transfer,
+        leaving,
+        departing,
+        foldsByWindow[here]?.pendingBotFolderFolds
+      )
     }
   }
   setWindowOwnershipSnapshot(next, { hydrated: true })
