@@ -52,7 +52,7 @@ async function streamUntilClosed(
     return
   }
   try {
-    await runtime.openAgentSessionRecordStore()
+    await runtime.parts.host.openAgentSessionRecordStore()
   } catch (error) {
     if (released) {
       return

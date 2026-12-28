@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { assertBotLinkOpenAuthority } from '../../../../../bots/connectors/bot-link-open-authority'
 import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
@@ -26,6 +27,9 @@ import {
   type StructuredSessionSurface
 } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import { RevealParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+
+type RevealRefusal = Extract<RpcResultByMethod['agentSession.reveal'], { ok: false }>['refusal']
 
 export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
   defineLayoutWriteMethod({
@@ -37,7 +41,10 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
     },
     params: RevealParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.reveal'] & { openRefusal?: never }> => {
       const caller = params.navigation === 'caller' ? ctx.caller : undefined
       if (params.navigation === 'caller' && caller?.kind !== 'paired-device') {
         throw new Error('forbidden')
@@ -201,11 +208,11 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
               ? 'This workspace is no longer available.'
               : "Couldn't open this chat.",
             ...(removed && !effects && error.workspaceKind
-              ? {
+              ? ({
                   details: {
                     workspaceKind: error.workspaceKind
                   } satisfies StructuredSessionWorkspaceRemovedDetails
-                }
+                } satisfies AddedReplyField<RevealRefusal, 'details'>)
               : {})
           }
         }

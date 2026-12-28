@@ -121,7 +121,7 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   /** Why no chat resolves a mailbox; read from the database unless a test supplies it. */
   unresolvedCustody?: (mailboxHandle: string) => 'elsewhere' | 'unverifiable'
   /** The CLI name the recipient runs, for the reply line and the oversized-message pointer. */
-  getCliCommand: () => OrchestrationCliCommand
+  getCliCommand: (sessionId: string) => OrchestrationCliCommand
   /** What a chat's mail offers in place of `[Reply:]`; a finished report's follow-up unless the runtime says. */
   replyFollowUp?: StructuredMailFollowUp
   /** The item a finished worker's report names, read at each delivery. */

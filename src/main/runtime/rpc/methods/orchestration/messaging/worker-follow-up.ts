@@ -1,3 +1,7 @@
+import type {
+  WorkerFollowUpReceipt,
+  WorkerStartReceipt
+} from '#shared/orchestration/workers/orchestration-worker-start-result'
 import {
   planSemanticWorkerFollowUp,
   workerFollowUpArguments
@@ -42,7 +46,7 @@ export type WorkerFollowUpPlan =
 
 export type WorkerFollowUpOutcome =
   | { kind: 'steer'; dispatchId: string }
-  | { kind: 'started'; receipt: Record<string, unknown> }
+  | { kind: 'started'; receipt: WorkerFollowUpReceipt }
 
 export type FollowUpContext = Pick<
   RpcContext,
@@ -94,7 +98,7 @@ export async function startWorkerFollowUp(args: {
   let reopening = false
   let freshInstead = false
   let releasedShellOf: string | undefined
-  let receipt: unknown
+  let receipt: WorkerStartReceipt
   try {
     receipt = await startWorker(
       {
@@ -146,8 +150,9 @@ export async function startWorkerFollowUp(args: {
     }
     throw releasedShellOf ? afterShellRelease(error, releasedShellOf) : error
   }
-  const started = {
-    ...(receipt && typeof receipt === 'object' ? receipt : {}),
+  const started: WorkerFollowUpReceipt = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: startWorker always answers a receipt.
+    ...(receipt && typeof receipt === 'object' ? receipt : ({} as WorkerStartReceipt)),
     delivery: freshInstead ? 'started_fresh' : delivery,
     followUpOf: latest.id
   }
