@@ -377,10 +377,11 @@ export default function ActivityInbox({
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
   const statusApplied = !messagesOnly && statusFilter !== 'all'
-  const filtersApplied = statusApplied || searchQuery.trim().length > 0
+  const searchActive = searchQuery.trim().length > 0
+  const filtersApplied = statusApplied || searchActive
   const guide = useActivityInboxGuide({
     view,
-    filtersApplied,
+    searchActive,
     hasRows,
     scrollRef,
     clearSearch: () => setSearchQuery('')

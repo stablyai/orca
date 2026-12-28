@@ -33,7 +33,7 @@ export function ActivityInboxGuide({ onClose }: { onClose: () => void }): React.
         <p>
           {t(
             'activityInbox.guide.what',
-            'You get a note when a task is finished, and a question when a decision is yours. An agent that stops to ask you something shows here too. Open a message to go to its agent.'
+            'You get a note when a task is finished, and a question when a decision is yours. An agent that stops for your answer or permission shows here too. Open a message to go to its agent.'
           )}
         </p>
         <p>

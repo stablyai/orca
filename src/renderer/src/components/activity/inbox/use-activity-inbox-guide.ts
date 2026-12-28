@@ -3,16 +3,16 @@ import type { ActivityInboxView } from '#shared/agent-status/presentation/agents
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-/** Orca's own message in Activity: shown until closed, and again from the "?" beside Messages. */
+/** Orca's own message in Activity, shown until closed or again from "?"; only a typed search hides it. */
 export function useActivityInboxGuide({
   view,
-  filtersApplied,
+  searchActive,
   hasRows,
   scrollRef,
   clearSearch
 }: {
   view: ActivityInboxView
-  filtersApplied: boolean
+  searchActive: boolean
   hasRows: boolean
   scrollRef: RefObject<HTMLDivElement | null>
   clearSearch: () => void
@@ -24,7 +24,7 @@ export function useActivityInboxGuide({
   close: () => void
 } {
   const hidden = useAppStoreKey('activityGuideHidden')
-  const shown = !hidden && view !== 'chats' && !filtersApplied
+  const shown = !hidden && view !== 'chats' && !searchActive
   const show = (): void => {
     appStoreActions.setActivityGuideHidden(false)
     clearSearch()

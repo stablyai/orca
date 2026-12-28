@@ -26,8 +26,6 @@ import {
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
-import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
-import { parseAskFromStatus } from '#shared/native-chat/input/native-chat-ask'
 
 const ASK_STATUSES: ReadonlySet<string> = new Set(['waiting', 'blocked', 'permission'])
 const OUTCOME_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'unconfirmed'])
@@ -68,17 +66,9 @@ export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
   )
 }
 
-/** Whether an ask waits for an answer to a question, not a permission or a restart, even once its agent went quiet. */
-export function isActivityInboxQuestion(thread: AgentPaneThread): boolean {
-  if (activityInboxKind(thread) !== 'ask') {
-    return false
-  }
-  const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
-  // A chat's own agent waits only while questions alone hold it; the row also waits for a child's permission.
-  if (chatPaneKeySessionId(thread.paneKey) !== null) {
-    return entry?.mainAgent?.state === 'waiting'
-  }
-  return parseAskFromStatus(entry?.interactivePrompt, entry?.toolName) !== null
+/** The agent waits on your answer or permission, even once quiet; a pane to restart is Orca's ask, not the agent's. */
+export function activityInboxWaitsForYou(thread: AgentPaneThread): boolean {
+  return thread.migrationUnsupportedPtyId === undefined && activityInboxKind(thread) === 'ask'
 }
 
 /** A dispatched worker reports to its coordinator, not to you; its coordinator's row speaks for it. */
@@ -97,8 +87,8 @@ function isChildWorkerThread(thread: AgentPaneThread): boolean {
 }
 
 /**
- * Whether one pane lights the dot, by the same rules the list's status and `activityInboxKind` use, so the dot
- * never lights for a row the list leaves out (or misses one it lists). Only the current turn counts.
+ * Whether one pane lights the dot, by the list's status and `activityInboxKind` rules, so it never lights for a row
+ * the list leaves out; a read wait whose agent went quiet stays listed but no longer lights it. Only the current turn counts.
  */
 // 'failed' is an outcome the list keeps even for a bot: a failure is something only you can fix.
 function paneAttention(

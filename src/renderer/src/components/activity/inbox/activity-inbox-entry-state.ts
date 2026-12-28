@@ -11,9 +11,14 @@ export function isActivityInboxEntryUnread(entry: ActivityInboxEntry): boolean {
   return entry.kind !== 'access' && !entry.read
 }
 
-/** To-dos have no read control and stay until resolved. */
+/** To-dos have no read control and stay until resolved; so does, read or not, an agent that still waits on you. */
 export function needsActivityInboxAttention(entry: ActivityInboxEntry): boolean {
-  return entry.kind === 'access' || entry.todo === true || !entry.read
+  return (
+    entry.kind === 'access' ||
+    entry.todo === true ||
+    !entry.read ||
+    (entry.kind === 'agent' && entry.waitsForYou === true)
+  )
 }
 
 /** A live agent turn (a failed main agent with subagents still running) keeps its row until it settles. */

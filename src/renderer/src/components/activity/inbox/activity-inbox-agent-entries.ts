@@ -4,7 +4,7 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
-import { activityInboxKind, isActivityInboxQuestion, isActivityInboxToDo } from './activity-inbox'
+import { activityInboxKind, activityInboxWaitsForYou, isActivityInboxToDo } from './activity-inbox'
 import { botOfWorkspace, isBotWorkspace } from './activity-inbox-bot-workspace'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
@@ -41,7 +41,7 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
       ask: kind === 'ask',
       read: !thread.unread,
       ...(todo ? { todo: true as const } : {}),
-      ...(isActivityInboxQuestion(thread) ? { question: true as const } : {}),
+      ...(activityInboxWaitsForYou(thread) ? { waitsForYou: true as const } : {}),
       bot: botOfWorkspace(state, bots, thread.worktree)
     }
   }

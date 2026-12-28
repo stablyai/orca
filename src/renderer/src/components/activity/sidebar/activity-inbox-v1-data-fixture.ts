@@ -8,7 +8,7 @@ import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import type { ActivityInboxEntry } from '../inbox/activity-inbox-entries'
 import {
   activityInboxKind,
-  isActivityInboxQuestion,
+  activityInboxWaitsForYou,
   isActivityInboxToDo
 } from '../inbox/activity-inbox'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -40,7 +40,7 @@ type ThreadSpec = {
   minutesAgo: number
   unread: boolean
   workspace: string
-  /** Stopped on a built-in question prompt, so it shows in Messages too. */
+  /** Stopped on a built-in question prompt: its row reads the question. */
   asks?: string
   repo?: boolean
 }
@@ -242,9 +242,7 @@ const UNSORTED_ENTRIES: ActivityInboxEntry[] = [
         ask: kind === 'ask',
         read: !entry.unread,
         ...(isActivityInboxToDo(entry) ? { todo: true as const } : {}),
-        ...(isActivityInboxToDo(entry) && isActivityInboxQuestion(entry)
-          ? { question: true as const }
-          : {}),
+        ...(activityInboxWaitsForYou(entry) ? { waitsForYou: true as const } : {}),
         bot
       }
     ]

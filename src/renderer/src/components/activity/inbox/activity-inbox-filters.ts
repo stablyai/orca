@@ -62,8 +62,8 @@ export function matchesActivityInboxView(
   if (entry.kind === 'message') {
     return view === 'messages'
   }
-  // A question an agent stopped on is also a message to you; it stays in Notifications too.
-  return view === 'chats' || (entry.kind === 'agent' && entry.question === true && !entry.gone)
+  // An agent waiting on your answer or permission is also a message to you; it stays in Notifications too.
+  return view === 'chats' || (entry.kind === 'agent' && entry.waitsForYou === true && !entry.gone)
 }
 
 export function matchesActivityInboxStatusFilter(
