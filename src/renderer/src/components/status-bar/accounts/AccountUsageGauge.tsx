@@ -37,10 +37,7 @@ import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
 export function AccountUsageReading(): React.JSX.Element {
   const t = useTranslate()
   return (
-    <span
-      data-usage-reading
-      className="flex min-h-8 items-center justify-end text-[11px] text-muted-foreground"
-    >
+    <span data-usage-reading className="flex justify-end text-[11px] text-muted-foreground">
       {t('accounts.usageRead.reading', 'Reading usage…')}
     </span>
   )
@@ -53,7 +50,7 @@ export function AccountUsageUnavailable({ reason }: { reason?: string }): React.
     <span
       data-usage-unavailable
       title={reason ?? t('accounts.usageRead.failed', "Orca couldn't read this account's usage")}
-      className="flex min-h-8 items-center justify-end text-[11px] text-muted-foreground"
+      className="flex justify-end text-[11px] text-muted-foreground"
     >
       {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
     </span>
@@ -78,7 +75,7 @@ export function AccountUsageNotChecked({
     <span
       data-usage-not-checked
       title={description}
-      className="flex min-h-8 items-center justify-end text-[11px] text-muted-foreground"
+      className="flex justify-end text-[11px] text-muted-foreground"
     >
       {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
     </span>
@@ -142,7 +139,7 @@ export function AccountUsageGauge({
     }
     const state = getUsageRosterRowState(limits, false, t)
     return (
-      <span className="flex min-h-8 items-center justify-end text-3xs text-muted-foreground">
+      <span className="flex justify-end text-3xs text-muted-foreground">
         {state.kind === 'sign-in'
           ? t('auto.components.status.bar.StatusBar.f19a63e7cd', 'Sign in to see usage')
           : state.statusLabel}

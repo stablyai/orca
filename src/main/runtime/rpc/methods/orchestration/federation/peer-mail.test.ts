@@ -122,12 +122,12 @@ describe('agent mail between paired Orca servers', () => {
     hasEnvironment: () => hasEnvironment(),
     call: async (_selector, method, params) => {
       if (method === 'status.get') {
-        const status = b.runtime.getStatus()
+        const status = b.runtime.parts.host.getStatus()
         return {
           id: 'status',
           ok: true,
           result: { ...status, capabilities: bCapabilities(status.capabilities ?? []) },
-          _meta: { runtimeId: b.runtime.getRuntimeId() }
+          _meta: { runtimeId: b.runtime.parts.host.getRuntimeId() }
         }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
@@ -164,8 +164,8 @@ describe('agent mail between paired Orca servers', () => {
       await server.stop()
     }
     cliServers.clear()
-    a.runtime.stopOrchestrationFederationRelay()
-    b.runtime.stopOrchestrationFederationRelay()
+    a.runtime.parts.orchestration.stopOrchestrationFederationRelay()
+    b.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     a.db.close()
     b.db.close()
     rmSync(dir, { recursive: true, force: true })
@@ -265,7 +265,7 @@ describe('agent mail between paired Orca servers', () => {
     expect(mailFor(b, 'term_b').map((m) => m.id)).toEqual([first, second])
 
     await cli(b, 'reply', '--id', second, '--body', '5173', '--from', 'term_b')
-    a.runtime.ensureOrchestrationFederationRelay()
+    a.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
     await vi.waitFor(() => expect(mailFor(a, 'term_a')).toHaveLength(1))
 
     expect(mailFor(a, 'term_a')[0]).toMatchObject({ thread_id: first, reply_to: second })
@@ -286,13 +286,13 @@ describe('agent mail between paired Orca servers', () => {
     const [onB] = mailFor(b, 'term_b')
     await mutation(b, 'orchestration.reply', { id: onB!.id, body: 'Done.', from: 'term_b' })
 
-    a.runtime.stopOrchestrationFederationRelay()
+    a.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     a.db.close()
     b.db.close()
     b = openSide('b', 'Build Box')
     a = openSide('a', "Jinwoo's Mac", transport)
 
-    a.runtime.ensureOrchestrationFederationRelay()
+    a.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
     await vi.waitFor(() => expect(mailFor(a, 'term_a')).toHaveLength(1))
     expect(b.db.peerMail.listPeerConversationIdsWithPendingReplies('fingerprint_a')).toEqual([])
   })
@@ -378,13 +378,13 @@ describe('agent mail between paired Orca servers', () => {
       to: 'term_b',
       subject: 'Ask'
     })
-    a.runtime.stopOrchestrationFederationRelay()
+    a.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     const [onB] = mailFor(b, 'term_b')
     await mutation(b, 'orchestration.reply', { id: onB!.id, body: 'Kept.', from: 'term_b' })
 
     b.db.resets.resetTasks()
 
-    a.runtime.ensureOrchestrationFederationRelay()
+    a.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
     await vi.waitFor(() =>
       expect(mailFor(a, 'term_a').map((message) => message.body)).toEqual(['Kept.'])
     )
