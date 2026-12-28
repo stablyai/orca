@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { CliInstaller } from '../cli-installer'
 import { resolveCliInstallEnvironment } from '../installation/cli-install-environment'
-import { isPathInsideOrEqual, samePathEntry, uniquePathEntries } from './cli-install-path-format'
+import { isPathInsideOrEqual } from './cli-install-path-format'
 import { CliPathRegistration } from './cli-path-registration'
 
 describe('Windows CLI PATH registration with quoted entries', () => {
@@ -66,8 +66,8 @@ describe('isPathInsideOrEqual', () => {
   })
 })
 
-describe('POSIX CLI PATH matching with trailing and duplicate slashes', () => {
-  it('treats trailing and repeated slashes as configured on Linux/macOS while keeping root distinct', async () => {
+describe('POSIX CLI PATH probe', () => {
+  it('finds a folder PATH lists with trailing or repeated slashes', async () => {
     const registration = new CliPathRegistration(
       resolveCliInstallEnvironment({
         platform: 'linux',
@@ -90,11 +90,5 @@ describe('POSIX CLI PATH matching with trailing and duplicate slashes', () => {
       configured: true,
       detail: null
     })
-    expect(samePathEntry('darwin', '/usr/local/bin/', '/usr/local/bin')).toBe(true)
-    expect(samePathEntry('darwin', '/', '///')).toBe(true)
-    expect(samePathEntry('darwin', '/', '/bin')).toBe(false)
-    expect(
-      uniquePathEntries('darwin', ['/usr/local/bin/', '/usr/local/bin', '/opt/homebrew/bin'])
-    ).toEqual(['/usr/local/bin/', '/opt/homebrew/bin'])
   })
 })

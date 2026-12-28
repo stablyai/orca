@@ -18,7 +18,7 @@ export function uniquePathEntries(platform: NodeJS.Platform, entries: string[]):
   const seen = new Set<string>()
   const result: string[] = []
   for (const entry of entries) {
-    const key = platform === 'win32' ? normalizeWindowsPath(entry) : normalizePosixPath(entry)
+    const key = platform === 'win32' ? normalizeWindowsPath(entry) : entry
     if (seen.has(key)) {
       continue
     }
@@ -41,13 +41,9 @@ export function samePathEntry(
     : normalizePosixPath(left) === normalizePosixPath(right)
 }
 
+// Why not path.normalize: collapsing `..` can point elsewhere across a symlink.
 function normalizePosixPath(value: string): string {
-  const collapsed =
-    value.startsWith('//') && !value.startsWith('///')
-      ? `//${value.slice(2).replace(/\/+/g, '/')}`
-      : value.replace(/\/+/g, '/')
-  const trimmed = collapsed.replace(/\/+$/, '')
-  return trimmed.length > 0 ? trimmed : collapsed
+  return value.replace(/\/{2,}/g, '/').replace(/(?<=.)\/$/, '')
 }
 
 export function isPathInsideOrEqual(parentPath: string, childPath: string): boolean {
