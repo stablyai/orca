@@ -5,7 +5,6 @@ import {
   type AgentAccountPinUpdates
 } from '#shared/agent-accounts/agent-account-pin'
 import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveWorkspaceAccountPin } from './account-selection'
@@ -35,7 +34,7 @@ export async function readWorkspaceAccountPinFlag(
     )
   }
   // An older host would drop the pin and still answer ok.
-  const status = await ctx.client.call<RuntimeStatus>('status.get')
+  const status = await ctx.client.call('status.get')
   if (!status.result.capabilities?.includes(PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
