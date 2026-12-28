@@ -65,6 +65,7 @@ export function toConnectorEvent(
         ...(event.answered || event.closed
           ? {
               answered: true,
+              ...(event.answered || event.answeredHere ? {} : { closed: true }),
               ...(event.answered && event.answeredWith ? { answeredWith: event.answeredWith } : {})
             }
           : {})

@@ -29,6 +29,7 @@ type AnsweredPromptsDeps = Pick<
   | 'pendingPrompts'
   | 'openAsyncQuestionId'
   | 'resolvedPrompt'
+  | 'answeredByCard'
   | 'now'
 > & {
   news: (news: ChatNews) => void
@@ -175,7 +176,7 @@ export class AnsweredPrompts {
       this.next(paneKey)
       return
     }
-    if (isAsyncQuestionPrompt(shown.prompt)) {
+    if (shown.prompt.kind === 'question' && isAsyncQuestionPrompt(shown.prompt)) {
       const linked = findLinkForPane(this.deps.store, paneKey)
       if (
         linked &&
@@ -191,8 +192,23 @@ export class AnsweredPrompts {
       this.answeredHere.delete(paneKey)
       const next = linked ? this.deps.pendingPrompt(linked.link) : null
       if (!(next && isAsyncQuestionPrompt(next) && next.promptId !== shown.prompt.promptId)) {
-        this.deps.emit({ ...shown, closed: true, ...(answeredHere ? { answeredHere: true } : {}) })
-        this.next(paneKey)
+        const generation = this.generation
+        const close = (how: { answeredHere?: true; answered?: true }) => {
+          if (generation === this.generation) {
+            this.settling.delete(paneKey)
+            this.deps.emit({ ...shown, closed: true, ...how })
+            this.next(paneKey)
+          }
+        }
+        if (answeredHere || !linked || !this.deps.answeredByCard) {
+          close(answeredHere ? { answeredHere: true } : {})
+          return
+        }
+        this.settling.add(paneKey)
+        void this.deps
+          .answeredByCard(linked.link.sessionId, shown.prompt.question)
+          .catch(() => true)
+          .then((answered) => close(answered ? { answered: true } : {}))
       }
       return
     }

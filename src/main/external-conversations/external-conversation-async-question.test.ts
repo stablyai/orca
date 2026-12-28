@@ -12,6 +12,8 @@ import {
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { dispatchDelivery } from '../connector-cloud/connector-deliveries'
+import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
 import { ConnectorPromptCards } from './connector-prompt-cards'
 import { asLocalBridge } from './external-conversation-watch-audiences'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
@@ -276,7 +278,9 @@ function createRig(options?: {
       item: async (id: string) => items.find((i) => i.itemId === id) ?? null,
       canonicalItemIds: async (ids: readonly string[]) =>
         ids.map((itemId) => ({ itemId, canonicalItemId: itemId })),
-      latestTaskList: async () => null
+      latestTaskList: async () => null,
+      promptItem: async () =>
+        items.findLast((i) => i.body.kind === 'message' && i.body.role === 'user') ?? null
     })
   } as unknown as ConversationChat
 
@@ -414,6 +418,7 @@ function createRig(options?: {
       ]
       notifyPane()
     },
+    refresh: notifyPane,
     clearChat: () => {
       clearFloor = items.at(-1)?.sequence ?? 0
       notifyPane()
@@ -536,5 +541,51 @@ describe('non-blocking async question state rule', () => {
     expect(await typed).toEqual({ outcome: 'accepted' })
     expect(await button).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
     expect(r.sentTexts).toEqual(['Ask me a color', 'Actually go with Blue'])
+  })
+
+  const machine = { runTrigger: async () => false }
+  const bareTag = {
+    kind: 'send',
+    deliveryId: 'tag-1',
+    conversation: THREAD,
+    text: '(mentioned you with no message)',
+    bareMention: true,
+    expiresAt: 60_000
+  }
+  const answer = (question: string) => `> ${question}\n\nBlue`
+
+  it.each<[string, (r: ReturnType<typeof createRig>) => unknown, boolean]>([
+    [
+      'a bare tag',
+      (r) => dispatchDelivery(r.seam, r.host, machine, bareTag, () => 60_000)?.done,
+      true
+    ],
+    ['Skip', (r) => r.skip('ask-2'), true],
+    ['/clear', (r) => r.clearChat(), true],
+    ['another message typed in Orca', (r) => r.deliverHumanMessage('Run the tests'), true],
+    ["Orca's question card", (r) => r.deliverHumanMessage(answer('Which color?')), false],
+    [
+      'an answer to it and an earlier question',
+      (r) => r.deliverHumanMessage(`${answer('Which size?')}\n\n${answer('Which color?')}`),
+      false
+    ],
+    ['words in the thread', (r) => r.seam.send(r.host, THREAD, 'w-1', { text: 'Blue' }), false]
+  ])('tells the cloud whether %s only closed the question', async (_, close, closed) => {
+    const r = (active = createRig())
+    await r.startTurn()
+    r.ask('ask-1', [{ title: 'Which size?', options: ['Small', 'Large'] }])
+    r.deliverHumanMessage(answer('Which size?'))
+    r.ask('ask-2', [{ title: 'Which color?', options: ['Red', 'Blue'] }])
+    await r.flush()
+
+    await close(r)
+    r.refresh()
+    await r.flush()
+
+    const told = r.events
+      .flatMap((event) => (event.kind === 'prompt' ? [toConnectorEvent(event, new Set())] : []))
+      .findLast((event) => event?.kind === 'prompt' && event.prompt.promptId === 'ask-2')
+    expect(told).toMatchObject({ answered: true })
+    expect(told && 'closed' in told).toBe(closed)
   })
 })

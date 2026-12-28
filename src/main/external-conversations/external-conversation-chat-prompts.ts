@@ -15,6 +15,8 @@ import {
   agentSessionPromptQuestions
 } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { quotedByQueuedAnswer } from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
 import { cutPromptText } from './cut-prompt-text'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
@@ -285,6 +287,12 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
     turnPlan: async (sessionId: string) => {
       const reads = await currentChat(chats)?.journalReads(sessionId)
       return (await reads?.latestTaskList()) ?? null
+    },
+    answeredByCard: async (sessionId: string, question: string) => {
+      const reads = await currentChat(chats)?.journalReads(sessionId)
+      const body = (await reads?.promptItem('last'))?.body
+      const asked = { question, multiSelect: false, options: [] }
+      return body?.kind === 'message' && quotedByQueuedAnswer(asked, [messageWords(body)])
     },
     resolvedPrompt: async (sessionId: string, itemId: string) => {
       const reads = await currentChat(chats)?.journalReads(sessionId)

@@ -167,6 +167,8 @@ export type ConnectorEvent =
       prompt: ConnectorPrompt
       /** Answered in Orca; a connector that predates it reads the prompt as still shown, as before. */
       answered?: true
+      /** With answered: nobody answered, the question only closed; an older cloud ignores it. */
+      closed?: true
       answeredWith?: string
     })
   // deliveryId: the delivery the turn answers; an older cloud ignores it.

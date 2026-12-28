@@ -241,6 +241,9 @@ export function dispatchDelivery(
         ...(asker ? { asker } : {}),
         ...(choice ? { choice } : {}),
         ...(delivery.resume ? { resume: true as const } : {}),
+        ...(delivery.bareMention && later.length === 0 && !asker?.earlierOwn
+          ? { bareMention: true as const }
+          : {}),
         ...deliveryNote(delivery, later, inTurn),
         ...sentTiming(delivery, msLeft),
         ...together,

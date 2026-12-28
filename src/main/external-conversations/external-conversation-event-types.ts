@@ -34,7 +34,8 @@ export type ConversationEvent =
   // The linked chat was deleted, so its thread is free.
   | (ConversationPane & { kind: 'unlinked'; account?: string })
   // answered: the agent worked past this prompt, so someone answered it in Orca.
-  // closed: closed without a button answer (typed message, Skip, /clear, or superseded).
+  // closed: closed without a button answer (typed message, Skip, /clear, or superseded); with
+  // answered, that message came from Orca's question card.
   | (ConversationPane & {
       kind: 'prompt'
       prompt: ConnectorPrompt
@@ -155,6 +156,8 @@ export type ConversationEventsDeps = {
   planWrite?: ConstructorParameters<typeof ConversationTurnActivity>[0]['planWrite']
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
+  /** Whether the chat's newest message is Orca's question card answering `question`. */
+  answeredByCard?: (sessionId: string, question: string) => Promise<boolean>
   resolvedPrompt?: (
     sessionId: string,
     itemId: string
