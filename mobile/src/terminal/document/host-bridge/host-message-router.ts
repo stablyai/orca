@@ -162,6 +162,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       notify(scope, { type: 'selection-evicted' })
       cancelSelect(scope)
     }
+  } else if (msg.type === 'stop-scroll') {
+    suspendSurfaceTouchGestures(scope)
   } else if (msg.type === 'reset-zoom') {
     applyFitScale(scope, 'reset-zoom-msg')
   } else if (msg.type === 'set-interaction-active') {

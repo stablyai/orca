@@ -3,7 +3,7 @@ import type { TerminalWebViewCommand } from './terminal-webview-messages'
 
 type TerminalViewCommands = Pick<
   TerminalWebViewHandle,
-  'resetZoom' | 'cancelSelect' | 'doSelectAll' | 'find' | 'clearFind'
+  'stopScroll' | 'resetZoom' | 'cancelSelect' | 'doSelectAll' | 'find' | 'clearFind'
 >
 
 // Commands that change what the reader sees, never the PTY bytes, so they need no write ordering.
@@ -11,6 +11,9 @@ export function terminalViewCommands(
   postMessage: (msg: TerminalWebViewCommand) => void
 ): TerminalViewCommands {
   return {
+    stopScroll() {
+      postMessage({ type: 'stop-scroll' })
+    },
     resetZoom() {
       postMessage({ type: 'reset-zoom' })
     },
