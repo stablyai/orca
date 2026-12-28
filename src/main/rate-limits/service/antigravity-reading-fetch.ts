@@ -2,7 +2,10 @@ import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
 } from '../../../shared/agent-accounts/local-account-runtime'
-import { antigravityAccountUnconfirmedUsage } from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+import {
+  antigravityAccountUnconfirmedUsage,
+  UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX
+} from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -73,6 +76,7 @@ export function runWithAntigravityOriginProbeMode<T>(
     : operation()
 }
 
+export { AntigravityAccountsUnreadableError as Unreadable }
 export type AntigravityAccountRead = {
   targetKey: string
   target: RateLimitRuntimeTarget
@@ -144,46 +148,30 @@ export async function finishAccountRead(
     : null
 }
 
-const UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX = ':accounts-unreadable'
 const trackedUnreadableRuntimes = new Set<'host' | 'wsl'>()
-
-export function isUnattributedAntigravityReading(
-  limits: ProviderRateLimits | null | undefined
-): boolean {
-  return (
-    limits?.provider === 'antigravity' &&
-    Boolean(limits.usageMetadata?.authProvenance?.endsWith(UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX))
-  )
-}
 
 export function unattributedAntigravityReading(
   limits: ProviderRateLimits,
-  targetKey: string
+  target: RateLimitRuntimeTarget,
+  unreadable: AntigravityAccountsUnreadableError
 ): ProviderRateLimits {
-  const { readingAccount: _dropped, ...metadata } = limits.usageMetadata ?? {}
+  const { runtime } = target
+  if (!trackedUnreadableRuntimes.has(runtime)) {
+    trackedUnreadableRuntimes.add(runtime)
+    const outcome = limits.status === 'ok' ? 'ok' : (limits.usageMetadata?.failureKind ?? 'unknown')
+    track('antigravity_unreadable_usage_result', { runtime, outcome })
+  }
+  const key = limits.usageMetadata?.authProvenance ?? localAccountRuntimeTargetKey(target)
+  if (unreadable.savedAccounts.loaded) {
+    return antigravityAccountUnconfirmedUsage(key)
+  }
   return {
     ...limits,
     usageMetadata: {
-      ...metadata,
-      authProvenance: `${targetKey}${UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX}`,
+      ...limits.usageMetadata,
+      authProvenance: `${key}${UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX}`,
       account: { id: null, email: null }
     }
-  }
-}
-
-export function trackAntigravityUnreadableUsageResult(
-  runtime: 'host' | 'wsl',
-  limits: ProviderRateLimits
-): void {
-  if (trackedUnreadableRuntimes.has(runtime)) {
-    return
-  }
-  trackedUnreadableRuntimes.add(runtime)
-  const outcome = limits.status === 'ok' ? 'ok' : (limits.usageMetadata?.failureKind ?? 'unknown')
-  try {
-    track('antigravity_unreadable_usage_result', { runtime, outcome })
-  } catch {
-    // Telemetry never breaks the usage read path.
   }
 }
 
@@ -194,20 +182,16 @@ export function _resetAntigravityUnreadableUsageTelemetryForTests(): void {
 export async function readAntigravitySnapshotDecision(
   target: RateLimitRuntimeTarget,
   targetKey: string,
-  readSnapshot: () => Promise<AntigravityRecorderSnapshot | undefined>,
-  options?: { hasLoadedAccounts?: boolean }
+  readSnapshot: () => Promise<AntigravityRecorderSnapshot | undefined>
 ) {
-  let snapshot: AntigravityRecorderSnapshot | null = null
-  let accountsUnreadable = false
-  try {
-    snapshot = (await readSnapshot()) ?? null
-  } catch (error) {
-    if (error instanceof AntigravityAccountsUnreadableError && !options?.hasLoadedAccounts) {
-      accountsUnreadable = true
-    }
-  }
-  if (accountsUnreadable) {
-    return { snapshot: null, unconfirmed: null, accountsUnreadable: true }
+  const snapshot =
+    (await readSnapshot().catch((error: unknown) =>
+      error instanceof AntigravityAccountsUnreadableError && !error.savedAccounts.loaded
+        ? error
+        : null
+    )) ?? null
+  if (snapshot instanceof AntigravityAccountsUnreadableError) {
+    return { snapshot: null, unconfirmed: null, unreadable: snapshot }
   }
   const ok =
     snapshot !== null &&
@@ -217,7 +201,7 @@ export async function readAntigravitySnapshotDecision(
   return {
     snapshot,
     unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey),
-    accountsUnreadable: false
+    unreadable: null
   }
 }
 

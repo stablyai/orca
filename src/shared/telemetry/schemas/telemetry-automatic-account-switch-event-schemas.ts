@@ -355,7 +355,7 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
-export const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
+const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
   'ok',
   'missing-credentials',
   'stale-token',
@@ -374,15 +374,6 @@ export const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
   'usage-not-reported',
   'unknown'
 ] as const satisfies readonly ('ok' | UsageRateLimitFailureKind)[]
-
-export const antigravityUnreadableUsageResultSchema = lazyZodSchema(() =>
-  z
-    .object({
-      runtime: z.enum(['host', 'wsl']),
-      outcome: z.enum(ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES)
-    })
-    .strict()
-)
 
 export const automaticAccountSwitchEventSchemas = {
   automatic_account_switch_attempt: lazyZodSchema(() =>
@@ -412,5 +403,10 @@ export const automaticAccountSwitchEventSchemas = {
   ),
   account_sign_in_result: accountSignInResultSchema,
   codex_restart_result: codexRestartResultSchema,
-  antigravity_unreadable_usage_result: antigravityUnreadableUsageResultSchema
+  antigravity_unreadable_usage_result: lazyZodSchema(() =>
+    z.strictObject({
+      runtime: z.enum(['host', 'wsl']),
+      outcome: z.enum(ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES)
+    })
+  )
 } as const

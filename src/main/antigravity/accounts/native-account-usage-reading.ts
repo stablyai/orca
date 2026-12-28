@@ -1,3 +1,4 @@
+import { errorMessage } from '../../../shared/errors/error-message'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -59,6 +60,7 @@ export type AntigravityUsageRecordResult = {
 }
 
 export type AntigravityUsageReadDeps = {
+  savedAccounts: { loaded: boolean }
   store: AntigravityAccountStore
   withVaultWrite?: <T>(operation: () => Promise<T>) => Promise<T>
   backend: {
@@ -159,12 +161,11 @@ export async function resolvePromptFreeLogin(
 }
 
 export class AntigravityAccountsUnreadableError extends Error {
-  constructor(cause?: unknown) {
-    super(
-      cause instanceof Error ? cause.message : 'Antigravity saved accounts could not be opened.',
-      cause !== undefined ? { cause } : undefined
-    )
-    this.name = 'AntigravityAccountsUnreadableError'
+  constructor(
+    cause: unknown,
+    readonly savedAccounts: { readonly loaded: boolean }
+  ) {
+    super(errorMessage(cause), { cause })
   }
 }
 
@@ -185,21 +186,16 @@ export async function readAntigravityUsageSnapshot(
   }
   // Sample rewrites before reading the vault so a concurrent switch's forget() invalidates this read.
   const rewrites = deps.logins.rewrites
-  let vault: AntigravityAccountVault
-  try {
-    vault = await deps.store.read()
-  } catch (error) {
-    if (signal?.aborted) {
-      return { accounts: [], login: null }
-    }
-    throw error instanceof AntigravityAccountsUnreadableError
+  const vault = await deps.store.read().catch((error: unknown) => {
+    throw signal?.aborted
       ? error
-      : new AntigravityAccountsUnreadableError(error)
-  }
+      : new AntigravityAccountsUnreadableError(error, deps.savedAccounts)
+  })
   if (signal?.aborted) {
     return { accounts: [], login: null }
   }
-  if (savedOnly && !hasSavedAntigravityAccounts(vault)) {
+  deps.savedAccounts.loaded = hasSavedAntigravityAccounts(vault)
+  if (savedOnly && !deps.savedAccounts.loaded) {
     return null
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(

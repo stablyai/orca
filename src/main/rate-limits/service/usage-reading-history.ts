@@ -8,7 +8,7 @@ import {
   type UsageReadingsSnapshot
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
-import { isUnattributedAntigravityReading } from './antigravity-reading-fetch'
+import { isUnattributedAntigravityReading } from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type { InternalRateLimitState } from './service-types'
 
 /** Keeps each reading in the saved per-account history. */

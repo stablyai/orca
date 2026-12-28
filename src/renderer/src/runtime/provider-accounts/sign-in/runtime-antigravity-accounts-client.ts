@@ -34,6 +34,7 @@ import {
 import { callRuntimeRpc, callRuntimeRpcResponse } from '../../rpc/calls/runtime-rpc-call'
 import { renameUnsupportedOnOldHost } from '../observations/runtime-provider-accounts-client'
 import {
+  dropUnattributedWslUsage,
   invalidateWslAntigravityOwnerUsage,
   updateWslAntigravityAccountDisplayName
 } from '../observations/wsl-antigravity-owner-usage-store'
@@ -85,12 +86,13 @@ export async function callAntigravityAccounts(
     // Every action but List may wait on the keychain dialog that reading agy's login can raise.
     { timeoutMs: action === 'List' ? listTimeoutMs : ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
   )
-  if (
-    owner.kind === 'local' &&
-    target.runtime === 'wsl' &&
-    (action === 'Select' || action === 'AddCurrent' || action === 'Remove')
-  ) {
-    invalidateWslAntigravityOwnerUsage(target.wslDistro ?? result.resolvedWslDistro ?? null)
+  if (owner.kind === 'local' && target.runtime === 'wsl') {
+    const distro = target.wslDistro ?? result.resolvedWslDistro ?? null
+    if (action === 'List' && result.accounts.length && distro) {
+      dropUnattributedWslUsage(distro)
+    } else if (action === 'Select' || action === 'AddCurrent' || action === 'Remove') {
+      invalidateWslAntigravityOwnerUsage(distro)
+    }
   }
   return result
 }

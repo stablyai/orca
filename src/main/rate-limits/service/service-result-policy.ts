@@ -12,7 +12,6 @@ import {
   isCodexUsageWaitingForCodex
 } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
-import { isUnattributedAntigravityReading } from './antigravity-reading-fetch'
 import {
   LONG_STALE_THRESHOLD_MS,
   STALE_THRESHOLD_MS,
@@ -30,7 +29,6 @@ export function hasKnownProvenanceChange(
     previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
   const freshSlot = fresh.usageMetadata?.attemptedAccount
   return (
-    isUnattributedAntigravityReading(previous) !== isUnattributedAntigravityReading(fresh) ||
     (previousProvenance !== undefined &&
       freshProvenance !== undefined &&
       previousProvenance !== freshProvenance) ||

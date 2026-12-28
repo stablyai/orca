@@ -22,7 +22,13 @@ import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-sess
 import { eventSchemas } from '../../../shared/telemetry/telemetry-event-registry'
 import { track } from '../../telemetry/client'
 import { UsageReadingsStore } from '../readings/usage-readings-store'
-import { createAntigravityAccountUsageRecorderForService } from '../providers/antigravity/antigravity-account-usage'
+import { sealOrcadSecret, openOrcadSecret } from '../../orcad/credentials/orcad-secret-sealing'
+import * as host from '../../antigravity/accounts/native-account-host'
+import * as probe from '../../antigravity/accounts/native-account-vault-probe'
+import {
+  createAntigravityAccountUsageRecorder,
+  createAntigravityAccountUsageRecorderForService
+} from '../providers/antigravity/antigravity-account-usage'
 import { fetchInactiveAntigravityAccountUsage } from '../providers/antigravity/antigravity-inactive-account-usage'
 import { fetchAntigravityRateLimits } from '../providers/antigravity/antigravity-usage-fetcher'
 import {
@@ -114,15 +120,24 @@ const okRead = (usedPercent: number, refreshedCredentials: string | null = null)
   refreshedCredentials
 })
 
-function createHarness(accounts: StoredAntigravityAccount[], activeCredential: string | null) {
+function createHarness(
+  accounts: StoredAntigravityAccount[],
+  activeCredential: string | null,
+  readError: Error | null = null
+) {
   let vault: AntigravityAccountVault = {
-    selectedAccountId: 'active',
+    selectedAccountId: accounts[0]?.id ?? null,
     accounts: structuredClone(accounts)
   }
   let current = activeCredential
   let writeCount = 0
   const store: AntigravityAccountStore = {
-    read: async () => structuredClone(vault),
+    read: async () => {
+      if (readError) {
+        throw readError
+      }
+      return structuredClone(vault)
+    },
     write: async (next) => {
       writeCount += 1
       vault = structuredClone(next)
@@ -138,13 +153,16 @@ function createHarness(accounts: StoredAntigravityAccount[], activeCredential: s
     }
   }
   const rateLimits = new RateLimitService()
-  rateLimits.setAntigravityAccountUsageRecorder(
-    createAntigravityAccountUsageRecorderForService(
-      new AntigravityAccountService(store, backend, () => Date.now())
-    )
-  )
+  const service = new AntigravityAccountService(store, backend, () => Date.now())
+  const recorder = createAntigravityAccountUsageRecorderForService(service)
+  rateLimits.setAntigravityAccountUsageRecorder(recorder)
   return {
     rateLimits,
+    recorder,
+    service,
+    setReadError: (error: Error | null) => {
+      readError = error
+    },
     getVault: () => vault,
     getWriteCount: () => writeCount,
     setActiveCredential: (n: string | null) => {
@@ -282,6 +300,7 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
   }
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     _resetAntigravityUnreadableUsageTelemetryForTests()
     _resetSecretStoreForTests()
     while (tempDirs.length > 0) {
@@ -290,59 +309,74 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     }
   })
 
-  function createUnreadableHarness(options: {
-    accounts?: StoredAntigravityAccount[]
-    activeCredential?: string | null
-    readError?: Error | null
-  }) {
-    let vault: AntigravityAccountVault = {
-      selectedAccountId: options.accounts?.[0]?.id ?? null,
-      accounts: structuredClone(options.accounts ?? [])
-    }
-    let current = options.activeCredential ?? null
-    let readError = options.readError ?? null
-    let writeCount = 0
-    const store: AntigravityAccountStore = {
-      read: async () => {
-        if (readError) {
-          throw readError
-        }
-        return structuredClone(vault)
-      },
-      write: async (next) => {
-        writeCount += 1
-        vault = structuredClone(next)
-      }
-    }
-    const backend: AntigravityCredentialBackend = {
-      read: async () => (current ? parseAntigravityNativeCredential(current) : null),
-      readWithoutPrompt: async () => ({
-        credential: current ? parseAntigravityNativeCredential(current) : null
-      }),
-      write: async (contents) => {
-        current = contents
-      }
-    }
-    const rateLimits = new RateLimitService()
-    const recorder = createAntigravityAccountUsageRecorderForService(
-      new AntigravityAccountService(store, backend, () => Date.now())
+  const active = makeAccount('active')
+  const target = { runtime: 'host', wslDistro: null } as const
+  const locked = () => createHarness([active], active.credentials, new Error('locked'))
+
+  it('discards a result if the list opens while agy runs', async () => {
+    const h = locked()
+    vi.mocked(fetchAntigravityRateLimits).mockImplementationOnce(async () => {
+      h.setReadError(null)
+      await h.rateLimits.syncAntigravityAccountsSnapshot()
+      return antigravityOk(42)
+    })
+    const state = await h.rateLimits.refreshAntigravity({ allowDisabled: false })
+    expect(state.antigravityAccounts).toHaveLength(1)
+    expect(state.antigravity?.weekly).toBeNull()
+  })
+
+  it('clears settled ownerless usage on publish without another refresh', async () => {
+    const h = locked()
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42))
+    const first = await h.rateLimits.refreshAntigravity({ allowDisabled: false })
+    expect(first.antigravity?.weekly?.usedPercent).toBe(42)
+    h.setReadError(null)
+    await h.rateLimits.syncAntigravityAccountsSnapshot()
+    const state = await h.rateLimits.getState()
+    expect(state.antigravityAccounts).toHaveLength(1)
+    expect(state.antigravity).toBeNull()
+  })
+
+  it('remembers a loaded host after switching to WSL and back', async () => {
+    const h = createHarness([active], active.credentials)
+    await h.rateLimits.syncAntigravityAccountsSnapshot()
+    h.setReadError(new Error('locked'))
+    h.rateLimits.setAntigravityFetchTarget({ runtime: 'wsl', wslDistro: 'Ubuntu' })
+    h.rateLimits.setAntigravityFetchTarget(target)
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42))
+    const state = await h.rateLimits.refreshAntigravity({ allowDisabled: false })
+    expect(state.antigravity?.status).toBe('error')
+  })
+
+  it('shares last-account removal between live and target reads', async () => {
+    const h = createHarness([active], active.credentials)
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42))
+    await h.rateLimits.readAntigravityUsageForTarget(target, true)
+    h.getVault().accounts = []
+    h.getVault().selectedAccountId = null
+    await h.rateLimits.syncAntigravityAccountsSnapshot()
+    h.setReadError(new Error('locked'))
+    const result = await h.rateLimits.readAntigravityUsageForTarget(target, true)
+    expect(result.reading?.usageMetadata?.authProvenance).toBe('host:accounts-unreadable')
+  })
+
+  it('blocks a failed file probe after the live list opened', async () => {
+    const h = createHarness([active], active.credentials)
+    await h.rateLimits.syncAntigravityAccountsSnapshot()
+    vi.spyOn(host, 'getAntigravityAccountVaultPath').mockReturnValue(
+      join(await makeTempDir(), 'vault')
     )
-    rateLimits.setAntigravityAccountUsageRecorder(recorder)
-    return {
-      rateLimits,
-      recorder,
-      getWriteCount: () => writeCount,
-      setReadError: (err: Error | null) => {
-        readError = err
-      },
-      setVaultAccounts: (accounts: StoredAntigravityAccount[]) => {
-        vault = { selectedAccountId: accounts[0]?.id ?? null, accounts: structuredClone(accounts) }
-      },
-      setActiveCredential: (cred: string | null) => {
-        current = cred
-      }
-    }
-  }
+    vi.spyOn(host, 'getAntigravityAccountService').mockResolvedValue(h.service)
+    vi.spyOn(probe, 'probeAntigravityUsageVault').mockResolvedValue({
+      status: 'error',
+      error: new Error('denied')
+    })
+    const service = new RateLimitService()
+    service.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42))
+    const result = await service.readAntigravityUsageForTarget(target, true)
+    expect(result.reading?.status).toBe('error')
+  })
 
   it('asks agy on cold start when store.read rejects, keeps numbers ownerless and out of history and automatic switching', async () => {
     vi.useRealTimers()
@@ -352,11 +386,7 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
       now: () => START,
       debounceMs: 1
     })
-    const harness = createUnreadableHarness({
-      readError: new Error(
-        'Antigravity account snapshots could not be read (failed stage: decryption)'
-      )
-    })
+    const harness = locked()
     harness.rateLimits.setReadingsStore(historyStore)
     vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(42, START))
 
@@ -403,10 +433,7 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
       now: () => START,
       debounceMs: 1
     })
-    const active = makeAccount('active')
-    const harness = createUnreadableHarness({
-      readError: new Error('corrupt vault')
-    })
+    const harness = locked()
     harness.rateLimits.setReadingsStore(historyStore)
     vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce(antigravityOk(42, START))
 
@@ -415,19 +442,22 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     expect(first.antigravity?.weekly?.usedPercent).toBe(42)
 
     harness.setReadError(null)
-    harness.setVaultAccounts([active])
-    harness.setActiveCredential(active.credentials)
-    vi.mocked(fetchAntigravityRateLimits).mockResolvedValueOnce({
-      provider: 'antigravity',
-      session: null,
-      weekly: null,
-      updatedAt: START + 1_000,
-      error: 'network error',
-      status: 'error',
-      usageMetadata: { source: 'cli', failureKind: 'network', authProvenance: 'host' }
+    let fetching: ProviderRateLimits | null = null
+    vi.mocked(fetchAntigravityRateLimits).mockImplementationOnce(async () => {
+      fetching = (await harness.rateLimits.getState()).antigravity
+      return {
+        provider: 'antigravity',
+        session: null,
+        weekly: null,
+        updatedAt: START + 1_000,
+        error: 'network error',
+        status: 'error',
+        usageMetadata: { source: 'cli', failureKind: 'network', authProvenance: 'host' }
+      }
     })
 
     const second = await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
+    expect(fetching).toMatchObject({ status: 'fetching', weekly: null })
     expect(second.antigravity?.status).toBe('error')
     expect(second.antigravity?.weekly).toBeNull()
     expect(second.antigravityAccounts).toHaveLength(1)
@@ -440,9 +470,7 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
 
   it('returns ownerless usage on target and WSL lanes when accounts cannot be opened', async () => {
     vi.useRealTimers()
-    const harness = createUnreadableHarness({
-      readError: new Error('corrupt vault')
-    })
+    const harness = locked()
     vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(67, START))
 
     const hostResult = await harness.rateLimits.readAntigravityUsageForTarget(
@@ -455,6 +483,10 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     expect(hostResult.reading?.usageMetadata?.authProvenance).toBe('host:accounts-unreadable')
     expect(hostResult.accounts).toEqual([])
 
+    vi.mocked(fetchAntigravityRateLimits).mockResolvedValue({
+      ...antigravityOk(67, START),
+      usageMetadata: { authProvenance: 'wsl:ubuntu' }
+    })
     const wslController = new AbortController()
     const wslResult = await executeAntigravityTargetUsageRead(
       {
@@ -483,11 +515,7 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
 
   it('stays unconfirmed with 0 agy runs when vault is readable but login is unreadable', async () => {
     vi.useRealTimers()
-    const active = makeAccount('active')
-    const harness = createUnreadableHarness({
-      accounts: [active],
-      activeCredential: null
-    })
+    const harness = createHarness([active], null)
 
     const state = await harness.rateLimits.refreshAntigravity({ allowDisabled: false })
     expect(fetchAntigravityRateLimits).toHaveBeenCalledTimes(0)
@@ -497,11 +525,7 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
 
   it('stays unconfirmed when a saved list is already loaded in memory and then becomes unreadable on live and WSL/target lanes', async () => {
     vi.useRealTimers()
-    const active = makeAccount('active')
-    const harness = createUnreadableHarness({
-      accounts: [active],
-      activeCredential: active.credentials
-    })
+    const harness = createHarness([active], active.credentials)
     vi.mocked(fetchAntigravityRateLimits).mockResolvedValue(antigravityOk(25, START))
 
     // Live lane loads [active] first, then vault becomes unreadable.
@@ -517,11 +541,7 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     expect(afterLock.antigravityAccounts).toHaveLength(1)
 
     // WSL/target lane loads [active] first, then vault becomes unreadable.
-    const targetHarness = createUnreadableHarness({
-      accounts: [active],
-      activeCredential: active.credentials
-    })
-    let wslHasLoadedAccounts = false
+    const targetHarness = createHarness([active], active.credentials)
     const wslController = new AbortController()
     const makeWslCtx = () => ({
       target: { runtime: 'wsl' as const, wslDistro: 'Ubuntu' },
@@ -536,16 +556,11 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
       shouldRefreshLiveLaneNow: () => false,
       fetchLiveLane: async () => {},
       readLiveLaneSnapshot: () => ({ reading: null, accounts: [] }),
-      hasLoadedAccounts: () => wslHasLoadedAccounts,
-      onAccountsObserved: (hasAccounts: boolean) => {
-        wslHasLoadedAccounts = hasAccounts
-      },
       recorder: targetHarness.recorder
     })
     const wslFirst = await executeAntigravityTargetUsageRead(makeWslCtx(), wslController.signal)
     expect(wslFirst.reading?.status).toBe('ok')
     expect(wslFirst.accounts).toHaveLength(1)
-    expect(wslHasLoadedAccounts).toBe(true)
 
     targetHarness.setReadError(new Error('keychain locked'))
     const callsBefore = vi.mocked(fetchAntigravityRateLimits).mock.calls.length
@@ -576,20 +591,20 @@ describe('Antigravity usage when saved accounts cannot be opened', () => {
     vi.useRealTimers()
     const dir = await makeTempDir()
     const vaultPath = join(dir, 'antigravity-accounts.enc')
+    const key = Buffer.alloc(32, 7)
     setSecretStore({
       isEncryptionAvailable: () => true,
       describeProtectionGap: () => null,
-      describeSealing: () => ({ kind: 'os-keychain', backend: 'test' }),
-      encryptString: (plaintext) => Buffer.from(plaintext, 'utf8'),
-      decryptString: () => {
-        throw new Error('decryption failed')
-      }
+      describeSealing: () => ({ kind: 'host-key', warning: 'fixture' }),
+      encryptString: (plaintext) => sealOrcadSecret(key, plaintext),
+      decryptString: (bytes) => openOrcadSecret(key, bytes)
     })
-    const corruptedBytes = Buffer.from([0xde, 0xad, 0xbe, 0xef, 0x00, 0x11, 0x22, 0x33])
-    await writeFile(vaultPath, corruptedBytes, { mode: 0o600 })
-    const beforeBytes = await readFile(vaultPath)
-
     const store = createEncryptedAntigravityAccountStore(vaultPath)
+    await store.write({ accounts: [active], selectedAccountId: active.id })
+    const beforeBytes = await readFile(vaultPath)
+    beforeBytes[beforeBytes.length - 1] ^= 1
+    await writeFile(vaultPath, beforeBytes)
+
     const backend: AntigravityCredentialBackend = {
       read: async () => null,
       readWithoutPrompt: async () => ({ credential: null }),

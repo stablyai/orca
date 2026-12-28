@@ -16,7 +16,6 @@ import {
   finishAccountRead,
   readAntigravitySnapshotDecision,
   stampAttributedAntigravityReading,
-  trackAntigravityUnreadableUsageResult,
   unattributedAntigravityReading
 } from './antigravity-reading-fetch'
 import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
@@ -45,8 +44,6 @@ export type AntigravityTargetUsageExecutionContext = {
   shouldRefreshLiveLaneNow: () => boolean
   fetchLiveLane: (force: boolean) => Promise<void>
   readLiveLaneSnapshot: () => AntigravityTargetUsageRead
-  hasLoadedAccounts?: () => boolean
-  onAccountsObserved?: (hasAccounts: boolean) => void
   recorder: AntigravityAccountUsageRecorder | null
   networkProxySettings?: AntigravityUsageProxySettings
 }
@@ -88,46 +85,6 @@ export async function resolveNormalizedAntigravityTargetKey(
     : localAccountRuntimeTargetKey(target)
 }
 
-async function tryReuseLiveLane(
-  ctx: AntigravityTargetUsageExecutionContext,
-  combinedSignal: AbortSignal,
-  isAborted: () => boolean
-): Promise<AntigravityTargetUsageRead | null> {
-  if (!(await isSameResolvedWslDistro(ctx.targetKey, ctx.getLiveFetchTarget(), combinedSignal))) {
-    return null
-  }
-  if (isAborted()) {
-    return EMPTY_READ
-  }
-  const beforeSnapshot = ctx.readLiveLaneSnapshot()
-  const beforeConcreteKey = concreteReadingTargetKey(beforeSnapshot.reading)
-  if (beforeConcreteKey !== null && beforeConcreteKey !== ctx.targetKey) {
-    return null
-  }
-  const liveGen = ctx.getLiveGeneration()
-  if (ctx.isLiveLaneFetching()) {
-    const wait = ctx.explicit ? ctx.fetchLiveLane(true) : ctx.waitForLiveLaneIdle()
-    await raceDeadline(wait, combinedSignal).catch(() => {})
-  } else if (ctx.explicit || ctx.shouldRefreshLiveLaneNow()) {
-    await raceDeadline(ctx.fetchLiveLane(ctx.explicit), combinedSignal).catch(() => {})
-  }
-  if (isAborted()) {
-    return EMPTY_READ
-  }
-  const afterSnapshot = ctx.readLiveLaneSnapshot()
-  const afterConcreteKey = concreteReadingTargetKey(afterSnapshot.reading)
-  const stillSameTarget =
-    ctx.getLiveGeneration() === liveGen &&
-    (await isSameResolvedWslDistro(ctx.targetKey, ctx.getLiveFetchTarget(), combinedSignal))
-  if (!stillSameTarget || (afterConcreteKey !== null && afterConcreteKey !== ctx.targetKey)) {
-    return null
-  }
-  if (afterSnapshot.accounts.length > 0) {
-    ctx.onAccountsObserved?.(true)
-  }
-  return afterSnapshot
-}
-
 export async function executeAntigravityTargetUsageRead(
   ctx: AntigravityTargetUsageExecutionContext,
   flightSignal: AbortSignal
@@ -139,17 +96,37 @@ export async function executeAntigravityTargetUsageRead(
     return EMPTY_READ
   }
   // Reuse the desktop's own Antigravity lane only when target, generation, and cached provenance all match.
-  const reused = await tryReuseLiveLane(ctx, combinedSignal, isAborted)
-  if (reused) {
-    return reused
+  if (await isSameResolvedWslDistro(ctx.targetKey, ctx.getLiveFetchTarget(), combinedSignal)) {
+    if (isAborted()) {
+      return EMPTY_READ
+    }
+    const beforeSnapshot = ctx.readLiveLaneSnapshot()
+    const beforeConcreteKey = concreteReadingTargetKey(beforeSnapshot.reading)
+    if (beforeConcreteKey === null || beforeConcreteKey === ctx.targetKey) {
+      const liveGen = ctx.getLiveGeneration()
+      if (ctx.isLiveLaneFetching()) {
+        const wait = ctx.explicit ? ctx.fetchLiveLane(true) : ctx.waitForLiveLaneIdle()
+        await raceDeadline(wait, combinedSignal).catch(() => {})
+      } else if (ctx.explicit || ctx.shouldRefreshLiveLaneNow()) {
+        await raceDeadline(ctx.fetchLiveLane(ctx.explicit), combinedSignal).catch(() => {})
+      }
+      if (isAborted()) {
+        return EMPTY_READ
+      }
+      const afterSnapshot = ctx.readLiveLaneSnapshot()
+      const afterConcreteKey = concreteReadingTargetKey(afterSnapshot.reading)
+      const stillSameTarget =
+        ctx.getLiveGeneration() === liveGen &&
+        (await isSameResolvedWslDistro(ctx.targetKey, ctx.getLiveFetchTarget(), combinedSignal))
+      if (stillSameTarget && (afterConcreteKey === null || afterConcreteKey === ctx.targetKey)) {
+        return afterSnapshot
+      }
+    }
   }
 
   const decision = ctx.recorder
-    ? await readAntigravitySnapshotDecision(
-        ctx.target,
-        ctx.targetKey,
-        () => raceDeadline(ctx.recorder!.readSnapshot(ctx.target, combinedSignal), combinedSignal),
-        { hasLoadedAccounts: ctx.hasLoadedAccounts?.() ?? false }
+    ? await readAntigravitySnapshotDecision(ctx.target, ctx.targetKey, () =>
+        raceDeadline(ctx.recorder!.readSnapshot(ctx.target, combinedSignal), combinedSignal)
       )
     : null
   if (isAborted()) {
@@ -157,9 +134,6 @@ export async function executeAntigravityTargetUsageRead(
   }
   if (timeoutSignal.aborted) {
     return timeoutErrorRead()
-  }
-  if (decision?.snapshot) {
-    ctx.onAccountsObserved?.(decision.snapshot.accounts.length > 0)
   }
   if (decision?.unconfirmed) {
     return { reading: decision.unconfirmed, accounts: decision.snapshot?.accounts ?? [] }
@@ -195,14 +169,13 @@ export async function executeAntigravityTargetUsageRead(
   if (!rawReading) {
     return EMPTY_READ
   }
-  if (!read) {
-    if (ctx.recorder && decision?.accountsUnreadable) {
-      trackAntigravityUnreadableUsageResult(ctx.target.runtime, rawReading)
-      return {
-        reading: unattributedAntigravityReading(rawReading, ctx.targetKey),
-        accounts: []
-      }
+  if (!read && decision?.unreadable) {
+    return {
+      reading: unattributedAntigravityReading(rawReading, ctx.target, decision.unreadable),
+      accounts: []
     }
+  }
+  if (!read) {
     return { reading: rawReading, accounts: decision?.snapshot?.accounts ?? [] }
   }
   let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>>
@@ -232,7 +205,6 @@ export async function executeAntigravityTargetUsageRead(
   if (!finish || finish.switched) {
     return { reading: null, accounts: finish?.accounts ?? [], switched: true }
   }
-  ctx.onAccountsObserved?.(finish.accounts.length > 0)
   return {
     reading: stampAttributedAntigravityReading(rawReading, ctx.target, finish.account),
     accounts: finish.accounts

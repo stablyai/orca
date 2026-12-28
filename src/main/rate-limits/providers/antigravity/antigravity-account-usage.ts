@@ -149,7 +149,8 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
         return { accounts: [], login: null }
       }
       if (vault.status === 'error') {
-        throw new AntigravityAccountsUnreadableError(vault.error)
+        const service = await getAntigravityAccountService(resolved.serviceTarget)
+        throw new AntigravityAccountsUnreadableError(vault.error, service.savedAccounts)
       }
       const { serviceTarget } = resolved
       // Without a verified login, sample it only after the CLI and credentials pass preflight.
