@@ -107,14 +107,17 @@ describe('an owner answer its asking agent never read', () => {
   it('shows the answer to the asking launch alone, never to another reader of its mailbox', async () => {
     const question = answerAskedByThisLaunch()
     const check = ORCHESTRATION_CHECK_METHODS[0]
-    const read = async (evidence?: OrchestrationCompatibilityEvidence) => {
+    const read = async (
+      evidence?: OrchestrationCompatibilityEvidence,
+      modes: Record<string, boolean>[] = [{ peek: true }, { all: true }]
+    ) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a check reads only these context fields.
       const context = {
         runtime,
         orchestrationCompatibilityEvidence: evidence
       } as unknown as RpcContext
       const results = []
-      for (const mode of [{ peek: true }, { all: true }]) {
+      for (const mode of modes) {
         const params = check.params.parse({ terminal: 'term_c', ...mode })
         const receipt = await check.handler(params, context)
         // What the check's durable receipt keeps, and a replay returns, never holds the answer.
@@ -133,8 +136,11 @@ describe('an owner answer its asking agent never read', () => {
       expect(seen).toContain(notice)
       expect(seen).not.toContain('Wait')
     }
-    const asker = await read({ paneKey: PANE, terminalHandle: 'term_c', launchToken: TOKEN })
-    expect(asker).toContain('Wait')
-    expect(asker).not.toContain(notice)
+    const asker = { paneKey: PANE, terminalHandle: 'term_c', launchToken: TOKEN }
+    // Only a consuming check keeps a durable receipt; it takes the mail, so it reads last.
+    for (const seen of [await read(asker), await read(asker, [{}])]) {
+      expect(seen).toContain('Wait')
+      expect(seen).not.toContain(notice)
+    }
   })
 })

@@ -290,7 +290,7 @@ export type RpcTypedMethod<TName extends string, TSchema extends ZodType | null,
   /** Set only by defineLayoutWriteMethod. */
   readonly answersLayoutWrite?: true
   readonly handler: (params: RpcParsedParams<TSchema>, ctx: RpcContext) => TResult
-  /** Adds to a locally handled reply after its durable receipt is kept, so what only this caller may see is
+  /** Rewrites a locally handled reply after its durable receipt is kept, so what only this caller may see is
    *  never replayed. Routed replies (remote, legacy, browser) skip it: never use it to hide anything. */
   readonly presentReply?: (
     result: unknown,
