@@ -43,15 +43,6 @@ const KEPT_REPORT_MAX_CHARS = 1_000_000
 /** Workers kept per turn after a read, so keeping a cold profile's thousands never stalls a frame. */
 const KEEP_SLICE = 256
 
-function emptySnapshot() {
-  return {
-    states: new Map<string, LinkedWorkerState | null>(),
-    keep: () => {},
-    publish: () => false,
-    stale: async () => false
-  }
-}
-
 export class LinkedWorkerStates {
   readonly phases = new LinkedWorkerPhases()
   private readonly kept = new Map<string, Kept>()
@@ -139,7 +130,7 @@ export class LinkedWorkerStates {
     states: Map<string, LinkedWorkerState | null>
     keep: () => void | Promise<void>
     stale: (signal?: AbortSignal) => Promise<boolean>
-    publish: (reads: Map<string, WorkerRead>) => boolean
+    publish: (reads: Map<string, WorkerRead>, install?: boolean) => boolean
   }> {
     const db = this.workRuntime.getOrchestrationDb()
     if (db !== this.source) {
@@ -164,9 +155,7 @@ export class LinkedWorkerStates {
       candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept])),
       signal
     )
-    if (signal?.aborted) {
-      return emptySnapshot()
-    }
+    signal?.throwIfAborted()
     const missing = unique.filter((ref) => !candidateRefs.has(ref))
     const hits: [string, Kept][] = []
     for (const [ref, kept] of candidates) {
@@ -194,14 +183,10 @@ export class LinkedWorkerStates {
       missing.length > 0
         ? await readWorkers(this.workRuntime, missing, lineageOf, signal)
         : new Map()
-    if (signal?.aborted) {
-      return emptySnapshot()
-    }
+    signal?.throwIfAborted()
     let used = hits
     const [changedRefs, checked] = await this.changedSince(db, stamp, hits, signal)
-    if (signal?.aborted) {
-      return emptySnapshot()
-    }
+    signal?.throwIfAborted()
     if (changedRefs.size > 0) {
       const partitioned = partitionChangedHits(hits, changedRefs, workers, lineageOf)
       used = partitioned.used
@@ -214,9 +199,7 @@ export class LinkedWorkerStates {
         workers.set(ref, worker)
       }
     }
-    if (signal?.aborted) {
-      return emptySnapshot()
-    }
+    signal?.throwIfAborted()
     const vals = includeReports ? [...workers.values()] : []
     const needsReport = (kept: Kept) =>
       kept.report === undefined || (includeReportBody && kept.bodyOmitted)
@@ -234,9 +217,7 @@ export class LinkedWorkerStates {
       includeReportBody,
       signal
     )
-    if (signal?.aborted) {
-      return emptySnapshot()
-    }
+    signal?.throwIfAborted()
     if (reports.size > 0) {
       for (const [ref, kept] of used) {
         if (!needsReport(kept) || this.kept.get(ref) !== kept) {
@@ -285,13 +266,14 @@ export class LinkedWorkerStates {
         }
         return undefined
       },
-      publish: (reads) =>
+      publish: (reads, install) =>
         publish(
           reads,
           (ref, latest) =>
             db !== this.source ||
             unscoped !== this.unscopedWrites ||
-            this.dispatchWrites.hasWriteSince(latest ? [ref, latest] : [ref], readStartSeq)
+            this.noticeWrites.hasWriteSince(latest ? [ref, latest] : [ref], noticeStartSeq),
+          install
         ),
       stale: async (signal) =>
         (await this.changedSince(db, checked, used, signal))[0].size > 0 ||
@@ -316,9 +298,7 @@ export class LinkedWorkerStates {
       hits.map(([, kept]) => kept),
       signal
     )
-    if (signal?.aborted) {
-      return [new Set(), now]
-    }
+    signal?.throwIfAborted()
     const changed = new Set<string>()
     for (const [ref, kept] of hits) {
       const print = prints.get(printKey(kept))

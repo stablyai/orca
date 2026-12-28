@@ -28,22 +28,14 @@ export async function ownerViews(
   records: readonly BotItemRecord[],
   summary: boolean | undefined,
   includeLinks = true,
-  onWorkersDeadlineExpired?: ReadLinkedWorkersOptions['onDeadlineExpired']
+  onDeadlineExpired?: ReadLinkedWorkersOptions['onDeadlineExpired']
 ): Promise<BotItem[]> {
   context.signal?.throwIfAborted()
   const includeDescriptionSnippet =
     summary === true && includeLinks && context.clientKind !== 'mobile'
-  const workerOptions: ReadLinkedWorkersOptions | undefined =
-    summary === true && includeLinks
-      ? {
-          ownerList: true,
-          includeReportBody: false,
-          ...(context.signal ? { signal: context.signal } : {}),
-          ...(onWorkersDeadlineExpired ? { onDeadlineExpired: onWorkersDeadlineExpired } : {})
-        }
-      : context.signal
-        ? { signal: context.signal }
-        : undefined
+  const { signal } = context
+  const workerOptions =
+    summary && includeLinks ? { ownerList: true, signal, onDeadlineExpired } : { signal }
   const views = await context.runtime.botItems.views(
     records,
     summary,

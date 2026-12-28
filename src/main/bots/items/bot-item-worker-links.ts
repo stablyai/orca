@@ -133,7 +133,8 @@ export class LinkedWorkerPhases {
     const change = this.changes.current()
     return (
       reads: Map<string, WorkerRead>,
-      invalid: (ref: string, latest?: string) => boolean
+      invalid: (ref: string, latest?: string) => boolean,
+      install = true
     ): boolean => {
       let retry = false
       const updates = new Map<string, string | undefined>()
@@ -153,7 +154,7 @@ export class LinkedWorkerPhases {
         } else if (key && this.edges.hasWriteSince([key], edge)) {
           this.suppressIdle(reads, ref)
           retry = true
-        } else if (changed && !inconclusive) {
+        } else if (install && changed && !inconclusive) {
           updates.set(ref, key)
         }
       }

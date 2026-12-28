@@ -227,14 +227,12 @@ async function drain() {
 function workers(count: number) {
   const db = new OrchestrationDb(':memory:')
   onTestFinished(() => db.close())
-  const options = {
-    creator: { kind: 'system' },
-    maxDepth: 10,
-    startOptions: { agent: 'codex' }
-  } as const
+  const creator = { kind: 'system' } as const
+  const startOptions = { agent: 'codex' } as const
   const start = () => {
     const taskId = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Work' }).id
-    return db.workerStarts.createStartingWorkerDispatch({ ...options, taskId }).dispatch
+    const options = { creator, maxDepth: 10, startOptions, taskId }
+    return db.workerStarts.createStartingWorkerDispatch(options).dispatch
   }
   const settle = (id: string) =>
     db.dispatchCompletion.failDispatch(id, 'exit', { workerProcessExited: true })
@@ -247,7 +245,11 @@ function workers(count: number) {
   db.db.prepare("UPDATE worker_dispatches SET worktree_id = 'repo::/' || dispatch_id").run()
   const join = new BotItemLinkJoin(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these workers have no live terminals.
-    { getOrchestrationDb: () => db, getOrchestrationFleetAgentStatusSnapshot: () => [] } as never,
+    {
+      parts: {},
+      getOrchestrationDb: () => db,
+      getOrchestrationFleetAgentStatusSnapshot: () => []
+    } as never,
     () => ({ pr: {}, issue: {} })
   )
   db.workerStatusListener = (id) => join.workersWritten(id ? [id] : [])
@@ -328,7 +330,7 @@ it.each([10, 100])(
     await drain()
     db.dispatchCompletion.recordHeartbeat(live, new Date().toISOString())
     gate.resolve()
-    await pending
+    expect((await pending).get(live)?.worker?.dispatchId).toBe(live)
     expect(lineage).toEqual([live])
     let running = ''
     for (const id of [other, ids[0]!]) {
@@ -357,6 +359,33 @@ it.each([10, 100])(
     }
   }
 )
+
+it('suppresses stale idle on a turn edge during a stalled PR read', async () => {
+  const { ids, join } = workers(1)
+  const edge = join.phases.notifier(() => null, vi.fn())
+  const held = Promise.withResolvers<null>()
+  spyProbes(join).mockImplementation((worker) => {
+    Object.assign(worker, { state: 'working', phaseKey: 'session', turnEnded: true })
+    edge('session', null, true)
+    return held.promise
+  })
+  const list = join.readLinkedWorkers(ids, { ownerList: true })
+  await vi.advanceTimersByTimeAsync(6000)
+  expect((await list).get(ids[0]!)?.worker?.turnEnded).toBe(false)
+  held.resolve(null)
+})
+
+it('marks dropped rows unresolved past the list retry budget', async () => {
+  const { ids, join } = workers(1)
+  const onDeadlineExpired = vi.fn()
+  spyProbes(join).mockImplementation(async () => {
+    vi.advanceTimersByTime(2500)
+    join.workersWritten(ids)
+    return null
+  })
+  expect((await join.readLinkedWorkers(ids, { ownerList: true, onDeadlineExpired })).size).toBe(0)
+  expect(onDeadlineExpired).toHaveBeenCalledWith({ unresolvedWorkerRefs: ids })
+})
 
 it('reuses finished snapshots through five list timeouts on one checkout', async () => {
   const { ids, join } = workers(100)

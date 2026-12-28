@@ -17,8 +17,8 @@ export async function readWorkers(
   lineageOf?: Map<string, WorkerLineage>,
   signal?: AbortSignal
 ): Promise<Map<string, BotWorkWorker | null>> {
-  const aborted = () => signal?.aborted
-  if (aborted() || dispatchIds.length === 0) {
+  signal?.throwIfAborted()
+  if (dispatchIds.length === 0) {
     return new Map()
   }
   const db = runtime.getOrchestrationDb()
@@ -27,14 +27,10 @@ export async function readWorkers(
   const { lineages, rows: prefetched } = await orchestrationReader().read(
     db,
     'workerLineageRows',
-    {
-      dispatchIds
-    },
+    { dispatchIds },
     signal
   )
-  if (aborted()) {
-    return new Map()
-  }
+  signal?.throwIfAborted()
   for (const [id, lineage] of lineages) {
     lineageOf?.set(id, lineage)
   }
@@ -47,17 +43,13 @@ export async function readWorkers(
   const readable = [...new Set([...latestOf.values()].flatMap((latest) => latest?.id ?? []))]
   const { readDispatchWorkers } =
     await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
-  if (aborted()) {
-    return new Map()
-  }
+  signal?.throwIfAborted()
   const workerReads = await readDispatchWorkers(runtime, readable, {
     lostTerminalsEnded: true,
     prefetched,
     signal
   })
-  if (aborted()) {
-    return new Map()
-  }
+  signal?.throwIfAborted()
   function linkedPhaseKey(read: (typeof workerReads)[number] | undefined): string | undefined {
     if (!lineageOf || read?.state !== 'working' || read.host !== 'local') {
       return undefined

@@ -22,15 +22,9 @@ export async function readLinkedWorkerPrintsOffThread(
   if (signal?.aborted || kept.length === 0) {
     return new Map()
   }
+  const args = { kept: kept.map(({ dispatchId, resourceId }) => ({ dispatchId, resourceId })) }
   return orchestrationReader()
-    .read(
-      db,
-      'linkedWorkerPrints',
-      {
-        kept: kept.map(({ dispatchId, resourceId }) => ({ dispatchId, resourceId }))
-      },
-      signal
-    )
+    .read(db, 'linkedWorkerPrints', args, signal)
     .catch(() => new Map())
 }
 
@@ -50,16 +44,8 @@ export async function readLinkedWorkerReportsAndReasonsOffThread(
       reasons: new Map<string, string>()
     }
   }
-  return orchestrationReader().read(
-    db,
-    'linkedWorkerReportsAndReasons',
-    {
-      reportDispatchIds,
-      reasonDispatchIds,
-      includeReportBody
-    },
-    signal
-  )
+  const args = { reportDispatchIds, reasonDispatchIds, includeReportBody }
+  return orchestrationReader().read(db, 'linkedWorkerReportsAndReasons', args, signal)
 }
 
 export class LinkedWorkerKeepQueue {

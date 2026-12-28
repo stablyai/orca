@@ -41,7 +41,11 @@ type Dependencies = {
 type Snapshot = Awaited<ReturnType<LinkedWorkerStates['readStates']>>
 type Subscribers<T> = Map<PromiseWithResolvers<T | undefined>, Budget>
 type Pr = BotItemPullRequest | null
-type PartialList = { reads: Map<string, WorkerRead>; pending?: Set<string> }
+type PartialList = {
+  reads: Map<string, WorkerRead>
+  pending?: Set<string>
+  publish?: Snapshot['publish']
+}
 type Budget = {
   caller?: AbortSignal
   list?: boolean
@@ -178,22 +182,20 @@ export class OwnerDetailWork {
     if (running) {
       return subscribe(running, budget)
     }
-    const queued = this.queued.get(key)
-    const entry: Probe = queued ?? { start: async () => start(), subscribers: new Map() }
+    let entry = this.queued.get(key)
+    if (!entry) {
+      entry = { start: async () => start(), subscribers: new Map() }
+    }
     if (
       this.probes.size < OWNER_DETAIL_PR_CONCURRENCY &&
       (!budget.list || this.listProbes < OWNER_LIST_PR_CONCURRENCY)
     ) {
-      if (queued) {
-        this.queued.delete(key)
-      }
+      this.queued.delete(key)
       const result = subscribe(entry.subscribers, budget)
       void this.track(key, entry, !!budget.list)
       return result
     }
-    if (!queued) {
-      this.queued.set(key, entry)
-    }
+    this.queued.set(key, entry)
     return subscribe(entry.subscribers, budget, () => {
       if (!entry.subscribers.size && this.queued.get(key) === entry) {
         this.queued.delete(key)
@@ -264,12 +266,6 @@ export async function readLinkedWorkersBounded(
   }
   const partial: PartialList = { reads: new Map() }
   const aborted = Promise.withResolvers<never>()
-  const stop = () => {
-    controller.abort()
-    for (const cancel of budget.cancel) {
-      cancel()
-    }
-  }
   const abort = () => {
     stop()
     aborted.reject(signal?.reason)
@@ -286,21 +282,37 @@ export async function readLinkedWorkersBounded(
     if (settled.ok && !settled.value.ok) {
       throw settled.value.error
     }
-    if (settled.ok && settled.value.ok && !budget.isExpired()) {
-      return settled.value.reads
+    const result =
+      settled.ok && settled.value.ok && !budget.isExpired() ? settled.value.reads : null
+    if (!options.ownerList) {
+      if (!result) {
+        options.onDeadlineExpired?.()
+      }
+      return result ?? new Map()
     }
-    const pending = partial.pending
-    if (options.ownerList && !pending) {
-      options.onDeadlineExpired?.({ unresolvedWorkerRefs: unique })
-    } else if (pending?.size) {
-      options.onDeadlineExpired?.({ unresolvedPrRefs: [...pending] })
-    } else {
-      options.onDeadlineExpired?.()
+    const reads = result ?? new Map(partial.reads)
+    if (!result) {
+      partial.publish?.(reads, false)
     }
-    return options.ownerList ? new Map(partial.reads) : new Map()
+    if (result && reads.size === unique.length) {
+      return reads
+    }
+    const missing = unique.filter((ref) => !reads.has(ref))
+    const pending = [...(partial.pending ?? [])].filter((ref) => reads.has(ref))
+    options.onDeadlineExpired?.({
+      ...(missing.length && { unresolvedWorkerRefs: missing }),
+      ...(pending.length && { unresolvedPrRefs: pending })
+    })
+    return reads
   } finally {
     signal?.removeEventListener('abort', abort)
     stop()
+  }
+  function stop() {
+    controller.abort()
+    for (const cancel of budget.cancel) {
+      cancel()
+    }
   }
 }
 
@@ -359,6 +371,7 @@ async function runAttempt(
     }
     partial.reads = reads
     partial.pending = pending
+    partial.publish = snapshot.publish
   }
   const readWorkspace = workspaceReader(deps.workRuntime)
   const prs = new Map<string, Promise<Pr | undefined>>()
