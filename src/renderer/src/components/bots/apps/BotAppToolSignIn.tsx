@@ -33,6 +33,7 @@ export function ToolSignInFailed({
   phase,
   logo,
   app,
+  onManage,
   onRetry,
   onError,
   onClose
@@ -41,6 +42,7 @@ export function ToolSignInFailed({
   phase: Extract<CustomPhase, { kind: 'failed' }>
   logo: React.ReactNode
   app: string
+  onManage?: () => void
   onRetry: () => void
   onError: (error: string) => void
   onClose: () => void
@@ -85,7 +87,11 @@ export function ToolSignInFailed({
             <Button variant="ghost" size="sm" onClick={onClose}>
               {t('bots.apps.close', 'Close')}
             </Button>
-            {unsupported ? (
+            {unsupported && onManage ? (
+              <Button size="sm" onClick={onManage}>
+                {t('bots.connectors.manage', 'Manage')}
+              </Button>
+            ) : unsupported ? (
               <Button
                 size="sm"
                 onClick={() =>
@@ -182,44 +188,45 @@ export function ToolSignIn({
     agent: bot.agent
   })
   const hasPage = Boolean(regularUrl || routedUrl || phase.url)
-  const openAgainAction = choices ? (
-    phase.owned ? (
-      <ConnectorPageBrowserPicker
-        bot={bot}
-        service={title}
-        label={t('bots.apps.openPageAgain', 'Open page again')}
-        choices={choices}
-        size="sm"
-        className="w-auto"
-        disabled={!hasPage || hosted?.state === 'finishing'}
-        onChoose={(destination) => {
-          if (destination === 'regular' && regularUrl) {
-            openBotToolSignInPage(regularUrl)
-            return
-          }
-          onOpenAgain?.(destination)
-        }}
-      />
-    ) : phase.url ? (
-      <ConnectorPageBrowserPicker
-        bot={bot}
-        service={title}
-        label={t('bots.apps.openPageAgain', 'Open page again')}
-        choices={choices}
-        url={phase.url}
-        size="sm"
-        className="w-auto"
-        onOpened={(destination, page) => {
-          if (destination !== 'regular') {
-            onClose()
-            if (page) {
-              requestAnimationFrame(() => focusOpenedBrowserLink(page))
+  const openAgainAction =
+    choices && (!phase.owned || onOpenAgain) ? (
+      phase.owned ? (
+        <ConnectorPageBrowserPicker
+          bot={bot}
+          service={title}
+          label={t('bots.apps.openPageAgain', 'Open page again')}
+          choices={choices}
+          size="sm"
+          className="w-auto"
+          disabled={!hasPage || hosted?.state === 'finishing'}
+          onChoose={(destination) => {
+            if (destination === 'regular' && regularUrl) {
+              openBotToolSignInPage(regularUrl)
+              return
             }
-          }
-        }}
-      />
+            onOpenAgain?.(destination)
+          }}
+        />
+      ) : phase.url ? (
+        <ConnectorPageBrowserPicker
+          bot={bot}
+          service={title}
+          label={t('bots.apps.openPageAgain', 'Open page again')}
+          choices={choices}
+          url={phase.url}
+          size="sm"
+          className="w-auto"
+          onOpened={(destination, page) => {
+            if (destination !== 'regular') {
+              onClose()
+              if (page) {
+                requestAnimationFrame(() => focusOpenedBrowserLink(page))
+              }
+            }
+          }}
+        />
+      ) : undefined
     ) : undefined
-  ) : undefined
   return (
     <>
       <BotAppStepHeader onClose={onClose} />

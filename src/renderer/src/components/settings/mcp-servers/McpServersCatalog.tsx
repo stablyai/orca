@@ -19,7 +19,7 @@ import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lin
 import { botMcpAppUrlPlace } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import {
   MCP_SERVER_CATALOG_CATEGORIES,
-  catalogEntryForServer,
+  serverMatchesEndpoint,
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
 } from '../../../../../shared/mcp-servers/mcp-server-catalog'
@@ -61,7 +61,7 @@ export function mcpCatalogServer(
   servers: readonly McpServerView[]
 ): McpServerView | undefined {
   if (entry.matchByEndpoint) {
-    return servers.find((server) => catalogEntryForServer(server)?.id === entry.id)
+    return servers.find((server) => serverMatchesEndpoint(entry, server))
   }
   const entryUrl = entry.url.replace(/\/$/, '')
   return servers.find(

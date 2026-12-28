@@ -56,15 +56,17 @@ export const MCP_SERVER_CATALOG: readonly McpServerCatalogEntry[] = [
 
 type SavedServer = { name: string; detail: string; transport?: 'http' | 'command' }
 
+export function serverMatchesEndpoint(entry: McpServerCatalogEntry, server: SavedServer): boolean {
+  return server.transport === 'http' && matchesAppEndpoint(entry, server.detail)
+}
+
 /** An endpoint-bound preset may have been added under a free name such as atomicmail-2. */
 export function catalogEntryForServer(server: SavedServer): McpServerCatalogEntry | undefined {
   return (
+    MCP_SERVER_CATALOG.find((entry) => !entry.matchByEndpoint && entry.id === server.name) ??
     MCP_SERVER_CATALOG.find(
-      (entry) =>
-        entry.matchByEndpoint &&
-        server.transport === 'http' &&
-        matchesAppEndpoint(entry, server.detail)
-    ) ?? MCP_SERVER_CATALOG.find((entry) => !entry.matchByEndpoint && entry.id === server.name)
+      (entry) => entry.matchByEndpoint && serverMatchesEndpoint(entry, server)
+    )
   )
 }
 

@@ -43,7 +43,10 @@ import { BotAppsList } from './BotAppsList'
 import { AppsCatalogFrame } from './AppsCatalogFrame'
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
 import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
-import { botMcpAppUrlTag } from '../../../../../shared/bots/connectors/bot-mcp-apps'
+import {
+  botMcpAppUrlTag,
+  botToolMatchesApp
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { botToolApps } from './bot-tool-apps'
 import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
@@ -106,7 +109,7 @@ export function BotAppsCatalog({
   // A connector shows once it can be added or when the bot already has it.
   const direct: DirectRow[] = DIRECT_APPS.flatMap((app): DirectRow[] => {
     if (app.route === 'mcp') {
-      const tool = toolApps.find((entry) => entry.app?.id === app.id)?.tool
+      const tool = toolApps.find((entry) => botToolMatchesApp(app, entry.tool))?.tool
       const tag = tool && botMcpAppUrlTag(app, tool.detail)
       return [{ app, name: app.name, added: tool !== undefined, tag: tag ?? undefined }]
     }
@@ -205,6 +208,7 @@ export function BotAppsCatalog({
         bot={bot}
         preset={{
           name: step.installName,
+          matchByEndpoint: app.matchByEndpoint,
           title: app.name,
           line: botMcpAppLine(app, t),
           url: app.url,

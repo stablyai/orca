@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
-import { botMcpAppForTool } from '../bots/connectors/bot-mcp-apps'
+import { botMcpAppForTool, botToolMatchesApp, BOT_MCP_APPS } from '../bots/connectors/bot-mcp-apps'
 import {
   catalogEntryForServer,
   catalogInstallName,
+  serverMatchesEndpoint,
   catalogServerTitle,
   MCP_SERVER_CATALOG
 } from './mcp-server-catalog'
@@ -50,5 +51,11 @@ it('keeps the existing Manage route when a named bot app uses the Atomic Mail UR
   const app = MCP_SERVER_CATALOG.find((entry) => entry.id === 'atomicmail')!
   const tool = { name: 'notion', detail: app.url, remote: true }
   expect(botMcpAppForTool(tool)?.id).toBe('notion')
-  expect(catalogInstallName(app, [tool])).toBe('atomicmail')
+  expect(
+    BOT_MCP_APPS.filter((entry) => botToolMatchesApp(entry, tool)).map((entry) => entry.id)
+  ).toEqual(['notion', 'atomicmail'])
+  const server = { ...tool, transport: 'http' as const }
+  expect(catalogEntryForServer(server)?.id).toBe('notion')
+  expect(serverMatchesEndpoint(app, server)).toBe(true)
+  expect(serverMatchesEndpoint(app, { ...server, transport: 'command' })).toBe(false)
 })

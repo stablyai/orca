@@ -329,16 +329,19 @@ export function matchesAppEndpoint(app: Pick<BotMcpApp, 'url'>, detail: string):
   return detail === app.url || detail === `${app.url}/`
 }
 
-export function botMcpAppForTool(tool: {
-  name: string
-  detail: string
-  remote: boolean
-}): BotMcpApp | undefined {
+type SavedAppTool = { name: string; detail: string; remote: boolean }
+
+/** A tool can keep its old named row and also satisfy a preset that matches by URL. */
+export function botToolMatchesApp(app: BotMcpApp, tool: SavedAppTool): boolean {
+  return app.matchByEndpoint
+    ? isBotUrlTool(tool) && matchesAppEndpoint(app, tool.detail)
+    : app.id === tool.name
+}
+
+export function botMcpAppForTool(tool: SavedAppTool): BotMcpApp | undefined {
   return (
     // Keep Manage on an existing named row, even when its URL also matches a new preset.
     BOT_MCP_APPS.find((app) => !app.matchByEndpoint && app.id === tool.name) ??
-    BOT_MCP_APPS.find(
-      (app) => app.matchByEndpoint && isBotUrlTool(tool) && matchesAppEndpoint(app, tool.detail)
-    )
+    BOT_MCP_APPS.find((app) => app.matchByEndpoint && botToolMatchesApp(app, tool))
   )
 }

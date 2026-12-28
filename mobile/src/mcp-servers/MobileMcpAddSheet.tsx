@@ -10,6 +10,7 @@ import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import {
   MCP_SERVER_CATALOG,
   catalogInstallName,
+  serverMatchesEndpoint,
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
@@ -78,7 +79,11 @@ export function MobileMcpAddSheet(props: {
     more: t('mcpServers.category.more', 'More')
   }
   const onHost = (entry: McpServerCatalogEntry) =>
-    props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id)
+    props.servers.find((server) =>
+      entry.matchByEndpoint
+        ? serverMatchesEndpoint(entry, server)
+        : mcpCatalogEntryOf(server)?.id === entry.id
+    )
   const needle = foldSearchText(query.trim())
   const shown = MCP_SERVER_CATALOG_CATEGORIES.flatMap((category) =>
     MCP_SERVER_CATALOG.filter((entry) => entry.category === category)
