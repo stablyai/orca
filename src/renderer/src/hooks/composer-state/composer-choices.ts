@@ -20,6 +20,8 @@ export type ComposerChoices = {
   setupDecision?: 'run' | 'skip'
   /** The project copy (`getRepoRowIdentity`) that answer is for. */
   setupDecisionRow?: string
+  /** After Reopen: the only project copy whose PR lookup counts. */
+  pullRequestRow?: string
   sparse?: { presetId: string; directories: string }
   compareBaseRef?: string
   branchNameOverride?: string
@@ -56,6 +58,8 @@ export type ComposerFilled = {
   autoFills: ComposerAutoFills
   /** The picked PR, whose start point Create looks up again. */
   pullRequest: GitHubWorkItem | null
+  /** The project copy it was picked on. */
+  pullRequestRow: string | undefined
 }
 
 export function composerSnapshotSource(
@@ -125,7 +129,8 @@ export function readComposerFilled(
       autoNote: (note !== '' && note === lastAutoNoteRef.current) || undefined,
       branchAutoName: branchAutoNameRef.current || undefined
     },
-    pullRequest: source?.kind === 'github-pr' ? withoutListDetails(source.item) : null
+    pullRequest: source?.kind === 'github-pr' ? withoutListDetails(source.item) : null,
+    pullRequestRow: source?.kind === 'github-pr' ? source.pickedRow : undefined
   }
 }
 

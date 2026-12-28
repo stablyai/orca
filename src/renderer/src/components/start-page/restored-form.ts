@@ -27,19 +27,25 @@ export function readRestoredForm({
 }): RestoredForm {
   const { baseBranch, defaultSetupDecision, linkedWorkItem, note, setupDecision } = cardProps
   const { baseBranchStartPoint, choices, repoRow } = form
+  // On another copy its number can be another repository's PR.
+  const pullRequest =
+    filled.pullRequest?.repoId === cardProps.repoId && filled.pullRequestRow === repoRow
+      ? filled.pullRequest
+      : null
   const isReview = linkedWorkItem?.type === 'pr' || linkedWorkItem?.type === 'mr'
   const pickedBranch = baseBranchStartPoint === 'chosen' || choices.branchIntent !== undefined
   // Create looks a review's branches up again, on the copy it runs on.
   const ownsBranch = pickedBranch || !isReview
   return {
     recovery: { ...agent, note },
-    ...(filled.pullRequest ? { initialGitHubWorkItem: asLink(filled.pullRequest) } : {}),
+    ...(pullRequest ? { initialGitHubWorkItem: asLink(pullRequest) } : {}),
     ...(baseBranch && ownsBranch && baseBranchStartPoint !== 'parent-branch'
       ? { initialBaseBranch: baseBranch, initialBaseBranchStartPoint: baseBranchStartPoint }
       : {}),
     choices: {
       ...filled.autoFills,
       namesBranch: choices.namesBranch,
+      pullRequestRow: repoRow,
       ...(setupDecision && setupDecision !== defaultSetupDecision
         ? { setupDecision, setupDecisionRow: repoRow }
         : {}),

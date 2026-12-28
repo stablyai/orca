@@ -1,3 +1,4 @@
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -109,7 +110,8 @@ export function useGitHubProviderSelection(
       const startPointSelection: SmartGitHubPrStartPointSelection = {
         kind: 'github-pr',
         repoId: runRepo.id,
-        item: normalizedItem
+        item: normalizedItem,
+        pickedRow: getRepoRowIdentity(runRepo)
       }
       smartSourceSelectionRef.current = startPointSelection
       const resolvePrBase = resolveGitHubPrStartPointForRepo({

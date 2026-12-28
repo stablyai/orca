@@ -231,24 +231,43 @@ it('creates from the pull request, with its note, after Reopen', async () => {
   ])
 })
 
-it('looks a pull request up by its number alone, on the host picked after Reopen', async () => {
+it('looks a pull request up after Reopen by its number alone, and only on the copy it was picked on', async () => {
   addTwinCopies()
-  store().openModal('new-workspace-composer', onThisComputer)
-  const form = openForm()
-  await pass(10)
-  act(() => form.card().onQuickAgentChange(null))
-  act(() => form.card().onSmartGitHubItemSelect(pullRequest))
-  const reopened = await reopenAfterFailedCreate(form)
-  act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
-  await pass(10)
-  act(() => reopened.card().onCreate())
-  await pass(10)
-  // With a branch name the host would take its own remote's branch of that name.
-  expect(lookups[0]?.asked).toEqual({ repoId: 'shop', prNumber: 7, wakeWslDistro: true })
-  lookups.shift()!.fail()
-  await pass(100)
-  expect(requests()).toEqual([])
-  expect(reopened.card().createError).toMatchObject({ message: 'timed out' })
+  // The other copy can take its pull requests from a fork, which has its own #7.
+  for (const [listedFor, before, after, asks] of [
+    ['shop', [], [], true],
+    ['shop', [], ['ssh:box'], false],
+    ['shop', [], ['ssh:box', 'local'], true],
+    ['shop', ['ssh:box'], [], false],
+    ['other', [], [], false]
+  ] as const) {
+    useAppStore.setState({ pendingWorktreeCreations: {} })
+    store().openModal('new-workspace-composer', onThisComputer)
+    const form = openForm()
+    await pass(10)
+    const runOn = async (card: () => Card, hosts: readonly string[]) => {
+      for (const host of hosts) {
+        act(() => card().onProjectHostSetupChange?.(`setup-${host}`))
+        await pass(10)
+      }
+    }
+    act(() => form.card().onQuickAgentChange(null))
+    act(() => form.card().onSmartGitHubItemSelect({ ...pullRequest, repoId: listedFor }))
+    await runOn(form.card, before)
+    const reopened = await reopenAfterFailedCreate(form)
+    await runOn(reopened.card, after)
+    act(() => reopened.card().onCreate())
+    await pass(10)
+    // With a branch name the host would take its own remote's branch of that name.
+    expect(lookups.map(({ asked }) => asked)).toEqual(
+      asks ? [{ repoId: 'shop', prNumber: 7, wakeWslDistro: true }] : []
+    )
+    lookups.splice(0).forEach(({ fail }) => fail())
+    await pass(100)
+    expect(requests()).toMatchObject(asks ? [] : [{ linkedPR: 7, baseBranch: undefined }])
+    expect(reopened.card().createError?.message).toBe(asks ? 'timed out' : undefined)
+    reopened.close()
+  }
 })
 
 it('leaves a form alone that is already open when Reopen is clicked', async () => {
