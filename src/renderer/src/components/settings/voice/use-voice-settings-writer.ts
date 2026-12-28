@@ -9,7 +9,7 @@ import type { VoiceSettings } from '#shared/speech/speech-types'
 export function useVoiceSettingsWriter(
   voiceSettings: VoiceSettings,
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
-): (updates: Partial<VoiceSettings>) => void {
+): (updates: Partial<VoiceSettings>) => Promise<void> {
   // Render snapshots could undo toggles changed during IPC and disable the microphone picker.
   const committed = useRef(voiceSettings)
   useEffect(() => {
@@ -28,9 +28,12 @@ export function useVoiceSettingsWriter(
           unsaved.current = {}
         }
       }
-      void Promise.resolve(
+      const write = Promise.resolve(
         updateSettings({ voice: { ...committed.current, ...unsaved.current } })
-      ).then(settle, settle)
+      )
+      void write.then(settle, settle)
+      // Fields flushed at quit wait for their save.
+      return write
     },
     [updateSettings]
   )

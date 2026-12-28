@@ -6,8 +6,19 @@ import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { WslDriveProjectBlocker } from '#shared/wsl-move/wsl-drive-project-types'
 
-// Only a guess where the distro mounts drives; a running distro gives the real answer.
-export const looksInDistro = (path: string): boolean => !/^\/mnt\/[a-z](\/|$)/i.test(path)
+const leftByRepair = new Set<string>()
+const leftKey = (projectId: string, path: string): string => `${projectId}\n${path}`
+
+/** Main found these inside the distro, whatever they look like; Repair must not be offered again. */
+export function noteLeftByRepair(projectId: string, paths: readonly string[]): void {
+  paths.forEach((path) => leftByRepair.add(leftKey(projectId, path)))
+}
+
+// Only a guess where the distro mounts drives; Repair and a running distro give the real answer.
+export const looksInDistro =
+  (projectId: string) =>
+  (path: string): boolean =>
+    !/^\/mnt\/[a-z](\/|$)/i.test(path) || leftByRepair.has(leftKey(projectId, path))
 
 /** Blockers without the worktrees `isInDistro` names. */
 export function withoutWorktrees(
@@ -34,11 +45,14 @@ export const withoutRepair = (
 export type WorktreesInDistro = { repoId: string; paths: string[] }
 
 export function worktreesInDistro(
+  projectId: string,
   blockers: readonly WslDriveProjectBlocker[]
 ): WorktreesInDistro | null {
   const found = blockers.flatMap((blocker) => {
     const paths =
-      blocker.kind === 'wsl-authored-worktrees' ? blocker.paths.filter(looksInDistro) : []
+      blocker.kind === 'wsl-authored-worktrees'
+        ? blocker.paths.filter(looksInDistro(projectId))
+        : []
     return blocker.kind === 'wsl-authored-worktrees' && paths.length > 0
       ? [{ repoId: blocker.repoId, paths }]
       : []

@@ -2,6 +2,11 @@ import type { Session } from 'electron'
 import type { BrowserTabIdentity } from '../browser-tab-identity'
 import { getBrowserProcessUserAgentIdentity } from '../browser-process-user-agent'
 import { decideBrowserSessionRequestHeaders } from '../../sessions/requests/browser-session-request-decisions'
+import {
+  hasBrowserSessionFilePageCors,
+  sanitizeFilePageCorsRequestHeaders,
+  watchBrowserSessionFilePageCors
+} from '../../sessions/requests/browser-session-file-page-cors'
 import { reportBrowserSessionWebRequest } from '../../sessions/requests/browser-session-web-request-observer'
 import { holdBrowserSessionWebRequest } from '../../sessions/requests/browser-session-web-request-owner'
 import {
@@ -91,19 +96,23 @@ export function installBrowserSessionUserAgentPolicy(
       (details, callback) => {
         reportBrowserSessionWebRequest(sess, 'onBeforeSendHeaders', details)
         applyUserAgentPolicy(details)
-        // Why after the policy: Chrome sets its own user agent before extensions modify headers.
+        // Why after the policy: Chrome sets its own user agent before extensions modify headers;
+        // file:// CORS sanitization runs last so extensions cannot re-attach ambient cookies.
+        const headers = decideBrowserSessionRequestHeaders(sess, details, details.requestHeaders)
         callback({
-          requestHeaders: decideBrowserSessionRequestHeaders(sess, details, details.requestHeaders)
+          requestHeaders: sanitizeFilePageCorsRequestHeaders(details, headers)
         })
       },
       { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }
     )
   // Any listener makes every request wait on main, so listen only while a header can change:
-  // clean mode (Google sign-in restores Electron's UA), extensions, or a tab whose identity differs.
+  // clean mode (Google sign-in restores Electron's UA), extensions, file:// CORS, or a tab whose identity differs.
   let release: (() => void) | null = null
   const refresh = (): void => {
     const needed =
-      browserSessionHeaderListenerIgnoresDemand(sess) || hasBrowserSessionUserAgentDemand(sess)
+      browserSessionHeaderListenerIgnoresDemand(sess) ||
+      hasBrowserSessionUserAgentDemand(sess) ||
+      hasBrowserSessionFilePageCors(sess)
     if (needed && !release) {
       release = listen()
     } else if (!needed && release) {
@@ -112,11 +121,13 @@ export function installBrowserSessionUserAgentPolicy(
     }
   }
   const stopDemand = watchBrowserSessionUserAgentDemand(sess, refresh)
+  const stopFileCors = watchBrowserSessionFilePageCors(sess, refresh)
   sess.extensions?.on('extension-loaded', refresh)
   sess.extensions?.on('extension-unloaded', refresh)
   refresh()
   return () => {
     stopDemand()
+    stopFileCors()
     sess.extensions?.off('extension-loaded', refresh)
     sess.extensions?.off('extension-unloaded', refresh)
     release?.()

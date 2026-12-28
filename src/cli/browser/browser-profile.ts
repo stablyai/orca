@@ -6,7 +6,7 @@ import {
   formatTabProfileClone,
   formatTabProfileShow
 } from './browser-format'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
 
@@ -30,7 +30,7 @@ const DEFAULT_LIST_FALLBACK = new Set([
 export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   'tab profile list': async ({ client, json }) => {
     const result = await client.call('browser.profileList')
-    printResult(result, json, formatBrowserProfileList)
+    printBrowserResult(result, json, formatBrowserProfileList)
   },
   'tab profile create': async ({ flags, client, json }) => {
     const label = getRequiredStringFlag(flags, 'label')
@@ -46,7 +46,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
         `Failed to create browser profile (label=${label}, scope=${scope})`
       )
     }
-    printResult(
+    printBrowserResult(
       result,
       json,
       (value) =>
@@ -58,7 +58,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call('browser.profileDelete', {
       profileId
     })
-    printResult(result, json, (value) =>
+    printBrowserResult(result, json, (value) =>
       value.deleted
         ? `Deleted profile ${value.profileId}`
         : `Profile ${value.profileId} was not deleted`
@@ -72,7 +72,11 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
     const r = await client.call('browser.profileSetDefault', {
       profileId
     })
-    printResult(r, json, (v) => `Default browser profile set to ${v.profileLabel} (${v.profileId})`)
+    printBrowserResult(
+      r,
+      json,
+      (v) => `Default browser profile set to ${v.profileLabel} (${v.profileId})`
+    )
   },
   'tab profile set': async ({ flags, client, cwd, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')
@@ -81,7 +85,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
       ...target,
       profileId
     })
-    printResult(
+    printBrowserResult(
       result,
       json,
       (value) =>
@@ -94,7 +98,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
       'browser.tabProfileShow',
       target
     )
-    printResult(result, json, formatTabProfileShow)
+    printBrowserResult(result, json, formatTabProfileShow)
   },
   'tab profile use-default': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
@@ -120,7 +124,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
       }
       throw e
     })
-    printResult(
+    printBrowserResult(
       result,
       json,
       (v) => `Switched ${v.browserPageId} to ${v.profileLabel ?? v.profileId ?? 'Default'}`
@@ -133,6 +137,6 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
       ...target,
       profileId
     })
-    printResult(result, json, formatTabProfileClone)
+    printBrowserResult(result, json, formatTabProfileClone)
   }
 }

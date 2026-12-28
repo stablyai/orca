@@ -6,28 +6,31 @@ import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
+import { removePromptImages } from './native-chat-image-history'
+import { closeImageReferenceGaps } from './native-chat-attachment-removal'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import {
   attachmentOrder,
   attachmentPointsTouch,
   type AttachmentPoint
 } from './native-chat-prompt-text-position'
-import { imageReferenceInsertion } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+import { insertPromptPills } from './native-chat-prompt-pill-move'
 import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
+import { positionPromptFileDrop } from './native-chat-prompt-pill-drag'
 import {
   applyPromptTextChanges,
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
-  NativeChatImageReference,
   pastePromptContent,
   promptText,
   promptTextOffset,
   promptTextPosition
 } from './native-chat-prompt-document'
 import {
+  IMAGE_REFERENCE_NODE,
   openingPromptContent,
   promptTextContent
 } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
@@ -36,6 +39,7 @@ import {
   sideChatEnabled,
   syncSideChatPill
 } from './native-chat-side-chat-node'
+import { resyncSourcePill } from './native-chat-source-node'
 import type { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 
 type TextPositions = ReturnType<typeof useNativeChatPromptOpeningState>['textPositions']
@@ -95,15 +99,9 @@ export function createNativeChatPromptInput({
         if (!active()) {
           return false
         }
-        const { doc, tr } = editor.state
+        const { tr } = editor.state
         const at = inlinePosition(point.position)
-        const text = imageReferenceInsertion(
-          doc.textBetween(Math.max(0, at - 1), at, ' ', 'x'),
-          doc.textBetween(at, Math.min(doc.content.size, at + 1), ' ', 'x'),
-          [id]
-        )
-        const content = editor.schema.nodeFromJSON(promptTextContent(text)).firstChild!.content
-        tr.insert(at, content)
+        insertPromptPills(tr, at, [editor.schema.node(IMAGE_REFERENCE_NODE, { attachmentId: id })])
         editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
         return true
       },
@@ -123,15 +121,12 @@ export function createNativeChatPromptInput({
             runs.push(run)
           }
           run.last = at
-          run.nodes.push(
-            editor.schema.nodeFromJSON(fileReferenceContent(path, staged)),
-            editor.schema.text(' ')
-          )
+          run.nodes.push(editor.schema.nodeFromJSON(fileReferenceContent(path, staged)))
         }
         // Insert right to left so every point still addresses the original document.
         runs.reverse()
         for (const { last, nodes } of runs) {
-          tr.insert(inlinePosition(last.position), nodes)
+          insertPromptPills(tr, inlinePosition(last.position), nodes)
         }
         // Close both sides of this undo group without a second dispatch.
         editor.view.dispatch(
@@ -148,6 +143,10 @@ export function createNativeChatPromptInput({
     return insertion
   }
   const input: NativeChatComposerInput = {
+    positionFileDrop: (event, cursor) => {
+      const view = mountedEditorView(editor)
+      return view ? positionPromptFileDrop(view, event, cursor) : undefined
+    },
     captureInsertion: () =>
       isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>
@@ -187,6 +186,7 @@ export function createNativeChatPromptInput({
       if (stored || !value) {
         editor.commands.setContent(openingPromptContent(stored, ''), { emitUpdate: false })
         syncSideChatPill(editor, sideChatEnabled(editor))
+        resyncSourcePill(editor)
         applyPosition(previousRange)
         return
       }
@@ -215,6 +215,7 @@ export function createNativeChatPromptInput({
         tr.setMeta('preventUpdate', true)
         return true
       })
+      resyncSourcePill(editor)
       applyPosition(previousRange)
     },
     get disabled() {
@@ -273,21 +274,10 @@ export function createNativeChatPromptInput({
       }
     }),
     removeImageReferences: whenLive((attachmentId) => {
-      const { tr } = editor.state
-      editor.state.doc.descendants((node, position) => {
-        if (
-          node.type.name === NativeChatImageReference.name &&
-          node.attrs.attachmentId === attachmentId
-        ) {
-          // With the space inserted after it, so no gap is left where it sat.
-          const from = tr.mapping.map(position)
-          const to = from + node.nodeSize
-          tr.delete(from, tr.doc.textBetween(to, to + 1) === ' ' ? to + 1 : to)
-        }
-      })
-      // Undo must not bring back a chip whose image is gone.
-      if (tr.docChanged) {
-        editor.view.dispatch(tr.setMeta('addToHistory', false))
+      const tr = removePromptImages(editor.state, (id) => id === attachmentId)
+      if (tr) {
+        closeImageReferenceGaps(mountedEditorView(editor), tr)
+        editor.view.dispatch(tr)
       }
     }),
     stagePastedText: whenLive((token) => {

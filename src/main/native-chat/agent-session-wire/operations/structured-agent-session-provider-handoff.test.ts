@@ -1,5 +1,5 @@
 import { expect, it, onTestFinished } from 'vitest'
-import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
 import { structuredAgentSessionOptionOverridesRefusal } from '../options/structured-agent-session-option-intent'
 import { createConfiguredPermissionMode } from '../../../bots/chats/bot-provider-switch-sync'

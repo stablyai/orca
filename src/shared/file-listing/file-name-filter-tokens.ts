@@ -1,4 +1,5 @@
 import { isClipboardTextByteLengthOverLimit } from '../clipboard/clipboard-text'
+import { foldSearchText } from '../locale-lowercase-index'
 import { composeQuickOpenText, NON_ASCII } from '../quick-open/quick-open-path-search'
 import { isWhitespaceCode } from '../text/whitespace-code'
 
@@ -39,8 +40,9 @@ export function foldFinalSigma(text: string): string {
   return text.includes('\u03c2') ? text.replaceAll('\u03c2', '\u03c3') : text
 }
 
+// Why: Turkish İ/ı, dotted I and final sigma must fold like other searches so query and path agree.
 export function lowerFileNameFilterText(text: string): string {
-  return foldFinalSigma(text.toLowerCase())
+  return foldSearchText(text)
 }
 
 export function prepareFileNameFilterPaths(paths: readonly string[]): {

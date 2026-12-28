@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 // @orca-isolated-worker -- Isolates installed Claude profile router, fake app paths, and AGY_HOST_SELECTION.
@@ -40,6 +41,8 @@ import { offHostLimitRecorder } from './terminal-usage-limit-cooldown'
 import * as detect from './terminal-usage-limit-detect'
 import type * as telemetryClient from '../../../telemetry/client'
 import { makePty, makeRow, movedToDone, PANE_KEY } from './terminal-usage-limit.test-fixture'
+import { PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
+import { createClaudeHookGate } from './terminal-usage-limit-gate.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
@@ -178,7 +181,7 @@ async function setup(o: PaneRestartOptions) {
   const panes: AutomaticSwitchTerminalPane[] = Array.from({ length: n }, (_, i) => {
     const acct = o.accounts?.[i] ?? order[0] ?? 'a'
     const paneKey = n === 1 ? PANE_KEY : `tab-1:leaf-${i + 1}`
-    const pty = makePty(`pty-${i}`)
+    const pty = { ...makePty(`pty-${i}`), launchToken: `launch-${i}` }
     const session = isAgy
       ? { key: 'conversation_id' as const, id: `conv-${i}` }
       : {
@@ -347,9 +350,29 @@ async function setup(o: PaneRestartOptions) {
     paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
     stop: (i = 0, turn = 0, signedOut = false) => {
       const row = rows.get(panes[i]!.paneKey)!
+      if (signedOut && provider === 'claude') {
+        const pane = panes[i]!
+        row.providerSession = pane.session!
+        row.launchToken = pane.pty.launchToken ?? undefined
+        row.turnStartedAt = at(i) + turn - 1
+        row.prompt = CONTINUE_PROMPT
+        row.observation = {
+          origin: 'hook',
+          authorityId: 'test',
+          incarnation: 1,
+          revision: 1,
+          observedAt: NOW
+        }
+        rows.set(pane.paneKey, {
+          ...row,
+          mainAgent: { state: 'working', stateStartedAt: row.turnStartedAt }
+        })
+        trigger.observe(movedToDone({ paneKey: pane.paneKey, from: 'done', to: 'working' }))
+        rows.set(pane.paneKey, row)
+      }
       if (signedOut) {
         const error = provider === 'claude' ? 'authentication_failed' : 'unauthorized'
-        row.mainAgent!.failure = { error, message: 'Signed out' }
+        row.mainAgent!.failure = { error, message: 'Login expired · Please run /login' }
       }
       row.stateStartedAt = row.mainAgent!.stateStartedAt = at(i) + turn
       trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
@@ -387,6 +410,60 @@ const staggerTwo = async (
   gate.resolve()
   return Promise.all([p1, p2])
 }
+
+describe('Claude terminal limit delivery', () => {
+  it.each(['prompt first', 'limit first', 'replacement before prompt'])(
+    'counts a live Claude limit once with %s',
+    async (order) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.post(PANE, { hook_event_name: 'SessionStart', source: 'startup' })
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'first' })
+        await g.post(PANE, { hook_event_name: 'Stop' })
+        const prior = g.detector.latestRow(PANE)!
+        const promptId = '11111111-1111-4111-8111-111111111112'
+        const prompt = () =>
+          g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'next' }, { promptId })
+        const limit = () =>
+          g.post(
+            PANE,
+            {
+              hook_event_name: 'StopFailure',
+              error: 'rate_limit',
+              last_assistant_message: "You've hit your limit · resets 8pm (UTC)"
+            },
+            { promptId }
+          )
+        if (order === 'prompt first') {
+          await prompt()
+        }
+        await limit()
+        const stopped = g.detector.latestRow(PANE)!
+        if (order === 'replacement before prompt') {
+          g.launchReplacement(PANE)
+          g.trigger.reconcileHydratedPane(PANE)
+          await g.accept(PANE)
+          expect(g.moves).toEqual(['1:acc-b'])
+          return
+        }
+        if (order === 'limit first') {
+          expect(stopped.stateStartedAt).toBe(prior.stateStartedAt)
+          expect(stopped.turnEndedAt).toBeGreaterThan(prior.turnEndedAt!)
+          await prompt()
+        }
+        await limit()
+        expect(g.moves).toEqual(['1:acc-b'])
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'new input' })
+        await limit()
+        expect(g.detector.latestRow(PANE)?.prompt).toBe('new input')
+        expect(g.switches).toHaveLength(1)
+        await g.accept(PANE)
+      } finally {
+        g.cleanup()
+      }
+    }
+  )
+})
 
 describe('terminal limit when host is already on a spent account', () => {
   it.each(['claude', 'codex', 'antigravity'] as const)(
@@ -435,6 +512,61 @@ describe('terminal limit when host is already on a spent account', () => {
     }
   })
 })
+
+it.each(['stop', 'tool work'])(
+  'keeps the opened turn after foreign %s and consumes its own end once',
+  async (event) => {
+    const g = await createClaudeHookGate([PANE], { processless: true })
+    try {
+      await g.triggerQuotaOnA(PANE)
+      await g.followupAndAccept(PANE)
+      const expired = 'Login expired · Please run /login'
+      const foreign = { oldProcess: true, promptId: '' }
+      if (event === 'stop') {
+        await g.stopAuth(PANE, expired, foreign)
+      } else {
+        for (const hook_event_name of ['PreToolUse', 'PostToolUse']) {
+          await g.post(
+            PANE,
+            { hook_event_name, tool_name: 'Read', tool_input: {}, tool_use_id: 'late' },
+            foreign
+          )
+        }
+      }
+      expect(g.moves).toEqual(['1:acc-b'])
+      await g.stopAuth(PANE, expired)
+      await g.stopAuth(PANE, expired)
+      expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+    } finally {
+      g.cleanup()
+    }
+  }
+)
+
+it.each(['normal end', 'new prompt', 'retired launch', 'restart'])(
+  'drops a pending continuation on %s before a late sign-out',
+  async (scenario) => {
+    const g = await createClaudeHookGate()
+    try {
+      await g.triggerQuotaOnA(PANE)
+      await g.followupAndAccept(PANE)
+      if (scenario === 'normal end') {
+        await g.post(PANE, { hook_event_name: 'Stop' })
+      } else if (scenario === 'new prompt') {
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'my own work' })
+      } else if (scenario === 'retired launch') {
+        g.trigger.notePtyExited(g.panes.get(PANE)!.pty.ptyId)
+      } else {
+        g.trigger.clearPendingOnward()
+      }
+      expect(g.trigger['pendingOnwardByPane'].size).toBe(0)
+      await g.stopAuth(PANE, 'Login expired · Please run /login')
+      expect(g.moves).toEqual(['1:acc-b'])
+    } finally {
+      g.cleanup()
+    }
+  }
+)
 
 it.each([
   ['both refuse', 'b', 1, 'codex'],
@@ -533,3 +665,71 @@ it.each([
     expect(h.paneAccount()).toBe(expected)
   }
 )
+
+it('remembers who refused when a title came before the resumed row and someone typed', async () => {
+  const g = await createClaudeHookGate()
+  try {
+    await g.triggerQuotaOnA(PANE)
+    g.clear(PANE)
+    const title = { kind: 'seeded', phase: 'working', fromTitle: true } as const
+    g.trigger.observe({ ...movedToDone(), ...title, paneKey: PANE })
+    await g.followupAndAccept(PANE)
+    g.type(PANE)
+    await g.post(PANE, {
+      hook_event_name: 'StopFailure',
+      error: 'rate_limit',
+      last_assistant_message: "You've hit your limit · resets 8pm (UTC)"
+    })
+    expect(g.refusedBefore).toEqual([[], ['acc-a']])
+  } finally {
+    g.cleanup()
+  }
+})
+
+describe('Claude continuation ownership', () => {
+  const LOGIN_EXPIRED = 'Login expired · Please run /login'
+  it('never moves on a newer prompt before or after acceptance, even with identical words', async () => {
+    for (const variant of ['person-before-ack', 'same-words-after-ack'] as const) {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        if (variant === 'person-before-ack') {
+          await g.clearAndResume(PANE)
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'different work' })
+          await g.accept(PANE, 0)
+        } else {
+          await g.followupAndAccept(PANE, 0)
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+        }
+        await g.stopAuth(PANE, LOGIN_EXPIRED)
+        expect(g.host()).toBe('acc-b')
+        expect(g.moves).toEqual(['1:acc-b'])
+      } finally {
+        g.cleanup()
+      }
+    }
+  })
+
+  it.each(['other token', 'missing token', 'no tokens', 'other session'])(
+    'ignores an unowned failure with %s',
+    async (variant) => {
+      const g = await createClaudeHookGate([PANE], {
+        processless: true,
+        tokenless: variant === 'no tokens',
+        otherFailureSession: variant === 'other session'
+      })
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE)
+        await g.stopAuth(PANE, LOGIN_EXPIRED, {
+          oldProcess: variant !== 'other session',
+          promptId: '',
+          omitToken: variant === 'missing token'
+        })
+        expect(g.moves).toEqual(['1:acc-b'])
+      } finally {
+        g.cleanup()
+      }
+    }
+  )
+})

@@ -22,7 +22,8 @@ export async function checkWslDriveProject(
 ): Promise<WslDriveProjectCheck> {
   const preview = await window.api.wslDriveProject.preview(projectId, target)
   const isAsked = preview.blockers.some(
-    (blocker) => blocker.kind === 'wsl-authored-worktrees' && blocker.paths.some(looksInDistro)
+    (blocker) =>
+      blocker.kind === 'wsl-authored-worktrees' && blocker.paths.some(looksInDistro(projectId))
   )
   const plan = isAsked
     ? await window.api.wslDriveProject.checkWorktreeMoves({ projectId, startDistro })
@@ -37,7 +38,7 @@ export async function checkWslDriveProject(
   const inDistro =
     plan.outcome === 'checked'
       ? (path: string) => plan.worktrees.some((worktree) => worktree.path === path)
-      : looksInDistro
+      : looksInDistro(projectId)
   return {
     preview,
     // The card says its own outcome. On WSL Git, the move also takes those on a drive.

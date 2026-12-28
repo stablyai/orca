@@ -1,4 +1,6 @@
 import type {
+  AutomaticAccountSwitchAttemptProps,
+  TerminalHoldReason,
   AutomaticAccountSwitchCooldownRoom,
   AutomaticAccountSwitchReason
 } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
@@ -203,6 +205,7 @@ export type AutomaticAccountSwitchSkip = {
 
 export type AutomaticAccountSwitchResult =
   | (AutomaticAccountSwitchCut & {
+      reread?: AutomaticAccountSwitchAttemptProps['reread']
       movedFrom?: string
       movedTo?: string
       onwardCause?: AutomaticSwitchOnwardCause
@@ -212,12 +215,14 @@ export type AutomaticAccountSwitchResult =
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
   | {
+      reread?: AutomaticAccountSwitchAttemptProps['reread']
       reasons: readonly AutomaticAccountSwitchSkip[]
       cooldownRoom?: AutomaticAccountSwitchCooldownRoom
       /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
       deferred?: readonly AutomaticAccountSwitchCut[]
     }
 
+export type ForegroundRefusal = Extract<TerminalHoldReason, `foreground_${string}` | 'team_lead'>
 export type AutomaticSwitchTerminalPane = {
   agent: TuiAgent
   pty: RuntimePtyWorktreeRecord
@@ -225,6 +230,7 @@ export type AutomaticSwitchTerminalPane = {
   paneKey: string
   session: AgentProviderSessionMetadata | null
   cannotFollow?: boolean
+  cannotFollowReason?: 'shared_session' | 'team_lead' | 'missing_session'
 }
 
 export type AutomaticSwitchTerminalLimit = AgentSessionUsageLimit & {
@@ -266,7 +272,7 @@ export type AutomaticSwitchTerminalAdapter = {
   paneStillMoves?(
     pane: AutomaticSwitchTerminalPane,
     move?: 'initial' | 'retry'
-  ): boolean | Promise<boolean | 'foreground_unknown' | 'foreground_other'>
+  ): boolean | Promise<boolean | ForegroundRefusal>
   noteRestarted?(
     ptyId: string,
     accountId: string | null | undefined,

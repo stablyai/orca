@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { normalizeRepoSourceControlAiOverrides } from '../../../shared/source-control/ai/settings/source-control-ai-repo-settings'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { normalizeRepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-repo-settings'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   PREFLIGHT_CONFIRM_FAILED_MSG,
   RELAY_ANTIGRAVITY_PREFLIGHT_TIMEOUT_MS,

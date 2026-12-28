@@ -3,6 +3,7 @@
 // computer, which the Resource Manager names from them.
 import type { Bot } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import { publishBotSidebarViewChanges } from '../../runtime/client/settings/runtime-workspace-view-change-events'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -18,13 +19,12 @@ type BotViewRuntime = Pick<
   | 'bots'
   | 'botShareDevices'
   | 'notifyBotsChanged'
-  | 'refreshStructuredConversationTabTitle'
   | 'getOrchestrationDb'
   | 'getExistingOrchestrationDb'
   | 'listAutomationRuns'
   | 'showAutomation'
   | 'ptyRecordOf'
->
+> & { parts: { chats: Pick<ChatTabsPart, 'refreshStructuredConversationTabTitle'> } }
 
 export function publishBotViewChanges(
   store:
@@ -35,7 +35,7 @@ export function publishBotViewChanges(
   runtime: BotViewRuntime
 ): void {
   publishBotSidebarViewChanges(store, () => runtime.notifyBotsChanged({ kinds: ['bot'] }))
-  runtime.bots.shareNames.listen((change) => retitleTeammateHomes(runtime, change))
+  runtime.bots.shareNames.listen((change) => retitleTeammateHomes(runtime.parts.chats, change))
   installTeammateResourceReader(runtime, () => store?.getBots() ?? [])
 }
 
@@ -43,7 +43,7 @@ export function publishBotViewChanges(
  *  (the chats-tree index keys on the titles itself). Nothing is written for the title itself, and
  *  a closed chat host is never opened for it. */
 export function retitleTeammateHomes(
-  runtime: Pick<BotViewRuntime, 'refreshStructuredConversationTabTitle'>,
+  chats: Pick<ChatTabsPart, 'refreshStructuredConversationTabTitle'>,
   { bot, sessionIds }: ShareNamesChange
 ): void {
   const host = getStructuredAgentSessionHost()
@@ -52,7 +52,7 @@ export function retitleTeammateHomes(
     for (const sessionId of sessionIds) {
       const live = lineageLiveSession(records, sessionId)?.sessionId ?? sessionId
       host.publishConversationName(live)
-      runtime.refreshStructuredConversationTabTitle(folderWorkspaceKey(bot.folderWorkspaceId), live)
+      chats.refreshStructuredConversationTabTitle(folderWorkspaceKey(bot.folderWorkspaceId), live)
     }
   }
 }

@@ -62,7 +62,8 @@ it('lists a worktree an agent step made, without a window and before the scan ca
       }
     })
   )
-  const listed = async () => (await runtime.repoScans.list(repo)).worktrees.map((row) => row.path)
+  const listed = async () =>
+    (await runtime.parts.catalog.repoScans.list(repo)).worktrees.map((row) => row.path)
   expect(await listed()).toEqual([repoPath])
 
   git('-C', repoPath, 'worktree', 'add', '-q', '-b', 'feature', join(root, 'feature'))
