@@ -9,3 +9,4 @@ export type WorkerGoneFact =
   | 'restartsOnMail'
   | 'midTurn'
   | 'agentUnresponsive'
+  | 'startFailureKind'

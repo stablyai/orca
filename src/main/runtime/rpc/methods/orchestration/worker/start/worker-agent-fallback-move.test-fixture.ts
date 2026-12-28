@@ -1,9 +1,8 @@
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import {
-  isStartReceipt,
-  type createWorkerReleaseFixture
-} from '../release/worker-release.test-fixture'
+import { stopReportId } from '../../../../../orchestration/workers/turn-stops/worker-turn-stop-report'
+import { workerAgentFallbackHandOff } from '../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 
 export function workerHandles(fixture: ReturnType<typeof createWorkerReleaseFixture>) {
   const { runtime } = fixture
@@ -64,4 +63,32 @@ export async function startWithFallback(
 
 export function startOptions(db: OrchestrationDb, dispatchId: string): Record<string, unknown> {
   return JSON.parse(db.workerDispatches.getWorkerDispatch(dispatchId)?.start_options ?? '{}')
+}
+
+/** A started fixture whose workers fall back to `fallbackAgents`, with report deps that move them. */
+export function listedFallbackWorker(fallbackAgents: string[] = ['claude', 'gemini']) {
+  const fixture = createWorkerReleaseFixture()
+  workerHandles(fixture)
+  const deps = {
+    getDb: () => fixture.db,
+    isWaitingForMail: () => false,
+    notify: () => {},
+    agentFallback: workerAgentFallbackHandOff(fixture.runtime)
+  }
+  return { fixture, deps, start: () => startWithFallback(fixture, { fallbackAgents }) }
+}
+
+/** The start options of the Dispatch a move started in place of `first`. */
+export async function movedTo(
+  fixture: ReturnType<typeof createWorkerReleaseFixture>,
+  first: { taskId: string; dispatchId: string }
+) {
+  await vi.waitFor(() =>
+    expect(
+      fixture.db.inbox.getMessageById(stopReportId(first.dispatchId, 'agent-fallback'))
+    ).toBeDefined()
+  )
+  const next = fixture.db.dispatches.getDispatchContext(first.taskId)!
+  expect(next.retry_of_dispatch_id).toBe(first.dispatchId)
+  return startOptions(fixture.db, next.id)
 }

@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { ChatModelWaitJournal } from '../runtime/orchestration/workers/turn-stops/chat-model-wait-journal'
+import {
+  hostJournal,
+  type ChatModelWaitJournal
+} from '../runtime/orchestration/workers/turn-stops/chat-model-wait-journal'
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { BotChatStallWatch, type HungBotTurn } from './bot-chat-stall-watch'
 
 const MIN = 60_000
@@ -66,6 +70,80 @@ function rig() {
 }
 
 describe('a bot chat stall watch', () => {
+  afterEach(() => setStructuredAgentSessionHost(null))
+
+  it('never cuts a child agent’s tool that was running when the journal reattached', async () => {
+    const turn: AgentJournalRenderItem = {
+      itemId: 'turn',
+      revision: 1,
+      sequence: 1,
+      observedAt: 0,
+      body: { kind: 'turn', turnId: 't1', state: 'running', startedAt: 0 },
+      turnScope: { kind: 'thread' }
+    }
+    const childTool: AgentJournalRenderItem = {
+      itemId: 'child-tool',
+      revision: 1,
+      sequence: 2,
+      observedAt: 0,
+      agentId: 'child-1',
+      body: { kind: 'tool-call', name: 'bash', state: 'running', input: {} },
+      turnScope: { kind: 'turn', turnItemId: 'child-turn' }
+    }
+    const journal = {
+      reads: {
+        runningTurn: async () => ({ item: turn }),
+        visitItems: async (
+          _options: unknown,
+          visit: (
+            id: string,
+            sequence: number,
+            body: unknown,
+            attribution: unknown,
+            item: unknown
+          ) => void
+        ) => visit(childTool.itemId, childTool.sequence, childTool.body, undefined, childTool),
+        item: async () => undefined
+      }
+    }
+    let publish: (event: unknown) => void = () => {}
+    setStructuredAgentSessionHost(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the journal watch reads only this host call.
+      {
+        observeConversationPublications: (
+          _id: string,
+          sink: { next: (event: unknown) => void }
+        ) => {
+          publish = sink.next
+          return () => {}
+        }
+      } as never
+    )
+    let now = 0
+    const timers: { at: number; run: () => void; live: boolean }[] = []
+    const hung: HungBotTurn[] = []
+    const watch = new BotChatStallWatch(
+      { watches: () => true, hung: (_id, stalled) => hung.push(stalled) },
+      hostJournal,
+      (run, delayMs) => {
+        const timer = { at: now + delayMs, run, live: true }
+        timers.push(timer)
+        return () => (timer.live = false)
+      },
+      () => now
+    )
+    watch.observe(SESSION, 'working')
+    publish({ kind: 'reset', journal })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    now = 60 * MIN
+    for (const timer of timers.filter((t) => t.live && t.at <= now)) {
+      timer.live = false
+      timer.run()
+    }
+    expect(hung).toEqual([])
+    watch.dispose()
+  })
+
   it('reports a turn silent for 10 minutes with no tool running, once', () => {
     const { hung, advance, start } = rig()
     start()

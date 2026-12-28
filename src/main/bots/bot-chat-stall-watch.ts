@@ -87,7 +87,9 @@ export class BotChatStallWatch {
           watch.seeding = false
           this.schedule(sessionId, watch)
         }
-      }
+      },
+      // A child agent's running tool is work too, also after a reset or reattach.
+      'any'
     )
     if (this.watches.get(sessionId) !== watch) {
       unsubscribe()

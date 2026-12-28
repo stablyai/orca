@@ -64,6 +64,8 @@ export type WorkerTurnStop = {
   midTurn?: true
   /** For `never-ready`: no screen only a person answers was up when time ran out. */
   agentUnresponsive?: true
+  /** For `start-failed`: the typed failure that kept the agent from starting. */
+  startFailureKind?: string
   /** The turn made no progress, with no tool running, past the model-wait limit; it still runs. */
   hung?: true
   /** What the worker left behind, such as the workspace of a start that failed. */

@@ -17,12 +17,19 @@ export type ChatModelWaitJournal = {
       items: readonly AgentJournalRenderItem[] | null,
       removedIds?: readonly string[]
     ) => void,
-    onSeed: (state: 'ready' | 'ended') => void
+    onSeed: (state: 'ready' | 'ended') => void,
+    /** `any`: seeds running tools of every agent and scope, not only the root turn's own. */
+    tools?: 'root' | 'any'
   ) => () => void
 }
 
 export const hostJournal: ChatModelWaitJournal = {
-  observe: (sessionId, onItems, onSeed) => {
+  observe: (sessionId, onItems, onSeed, tools = 'root') => {
+    const seeds = (item: AgentJournalRenderItem, turnItemId: string) =>
+      tools === 'any' ||
+      (isRootAgentJournalItem(item) &&
+        item.turnScope?.kind === 'turn' &&
+        item.turnScope.turnItemId === turnItemId)
     const warn = (error: unknown) =>
       console.warn('[orchestration] chat model-wait watch failed', sessionId, error)
     let seed: JournalSeed | undefined
@@ -47,13 +54,7 @@ export const hostJournal: ChatModelWaitJournal = {
           await journal.reads.visitItems(
             { kinds: ['tool-call'], running: true, outputs: 'preview', signal },
             (id, _sequence, body, _attribution, item) => {
-              if (
-                !signal.aborted &&
-                !current.changed.has(id) &&
-                isRootAgentJournalItem(item) &&
-                item.turnScope?.kind === 'turn' &&
-                item.turnScope.turnItemId === running.item.itemId
-              ) {
+              if (!signal.aborted && !current.changed.has(id) && seeds(item, running.item.itemId)) {
                 if (item.shortened && body.kind === 'tool-call' && body.name === 'wait_agent') {
                   shortenedWaits.push(id)
                 } else {
@@ -121,7 +122,8 @@ export const hostJournal: ChatModelWaitJournal = {
             for (const item of items) {
               if (
                 item.revision > 1 &&
-                isRootAgentJournalItem(item) &&
+                (isRootAgentJournalItem(item) ||
+                  (tools === 'any' && item.body.kind === 'tool-call')) &&
                 (item.body.kind === 'tool-call' ||
                   item.body.kind === 'turn' ||
                   item.body.kind === 'status')
