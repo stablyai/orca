@@ -8,10 +8,18 @@ export function viewStateAfterLineEdits(
   viewState: editor.ICodeEditorViewState,
   hunks: LinesHunk[]
 ): editor.ICodeEditorViewState {
-  const followText = ({ lineNumber, column }: IPosition): IPosition => ({
-    lineNumber: lineAfterEdits(lineNumber, hunks),
-    column
-  })
+  const followText = (position: IPosition, other: IPosition): IPosition => {
+    const { lineNumber, column } = position
+    const line = lineAfterEdits(lineNumber, hunks)
+    // A selection ending at column 1 ends with the line above, so text added between stays outside.
+    const endsWithLineAbove = column === 1 && lineNumber > other.lineNumber
+    return {
+      lineNumber: endsWithLineAbove
+        ? Math.min(line, lineAfterEdits(lineNumber - 1, hunks) + 1)
+        : line,
+      column
+    }
+  }
   const { firstPosition, firstPositionDeltaTop } = viewState.viewState
   // As browsers do, a view scrolled to the very top stays there and shows lines added above.
   const atTop =
@@ -20,8 +28,8 @@ export function viewStateAfterLineEdits(
     ...viewState,
     cursorState: viewState.cursorState.map((cursor) => ({
       ...cursor,
-      selectionStart: followText(cursor.selectionStart),
-      position: followText(cursor.position)
+      selectionStart: followText(cursor.selectionStart, cursor.position),
+      position: followText(cursor.position, cursor.selectionStart)
     })),
     viewState: {
       ...viewState.viewState,

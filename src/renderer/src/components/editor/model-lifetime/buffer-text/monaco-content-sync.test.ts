@@ -60,6 +60,16 @@ it('keeps typed text on its line when lines are added to the file above and belo
   expect(model.getValue()).toBe('new\none\ntwo\nthree is mine\nend')
 })
 
+it('does not type over a line added right below a selected line', () => {
+  const { model, editorInstance } = createEditor('a\nb\nSEL\nd')
+  editorInstance.setSelection(new monaco.Range(3, 1, 4, 1))
+
+  syncContentUpdate(editorInstance, 'a\nb\nSEL\nAGENT\nd')
+  editorInstance.trigger('keyboard', 'type', { text: 'Z' })
+
+  expect(model.getValue()).toBe('a\nb\nZAGENT\nd')
+})
+
 it.each([
   { name: 'LF over CRLF', model: 'one\r\ntwo\r\n', disk: 'one\nTWO\n', eol: '\n' },
   { name: 'CRLF over LF', model: 'one\ntwo\n', disk: 'one\r\nTWO\r\n', eol: '\r\n' },
