@@ -1,7 +1,4 @@
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -17,7 +14,9 @@ import {
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
+import type { SessionTabListsPart } from '../session-tabs/publication/session-tab-lists-part'
 import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-contract'
+import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
 import type { WindowOwnershipService } from './window-ownership'
 
 export type BrowserTargetWindowOwnerStore = {
@@ -31,11 +30,10 @@ export type BrowserTargetWindowOwnerRuntime = {
     'hasNonMainOwners' | 'onStateChanged' | 'groups'
   >
   readonly parts: {
+    readonly catalog: Pick<WorkspaceLookups, 'resolveWorkspaceIdentity'>
     readonly layout: Pick<WorkspaceLayouts, 'remoteServerLayouts' | 'workspaceLayoutReads'>
+    readonly tabs: Pick<SessionTabListsPart, 'findWorkspaceForBrowserPage' | 'findWorkspaceForTab'>
   }
-  resolveWorkspaceIdentity(worktreeId: string, hostHint?: ExecutionHostId | null): WorkspaceIdentity
-  findWorkspaceForBrowserPage(browserPageId: string): WorkspaceIdentity | null
-  findWorkspaceForTab(tabId: string): WorkspaceIdentity | null
 }
 
 type OwnershipRef = BrowserTargetWindowOwnerRuntime['windowOwnership']
@@ -140,7 +138,9 @@ export function resolveBrowserTargetOwnerWindowKey(
   }
   const { groups } = windowOwnership
   const nonMainForWt = worktreeId ? nonMainClaimsForWorktree(windowOwnership, worktreeId) : []
-  const resolved = worktreeId ? runtime.resolveWorkspaceIdentity(worktreeId, hostId) : null
+  const resolved = worktreeId
+    ? runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, hostId)
+    : null
   const direct =
     resolved && worktreeId
       ? hostId || groups.hasNonMainClaim(resolved) || isKnownStoreWorkspace(store, worktreeId)
@@ -170,7 +170,7 @@ export function resolveBrowserTargetOwnerWindowKey(
   if (pageId) {
     const ws = resolveScoped(
       (l) => l.browserTabs?.some((t) => t.id === pageId || t.pageIds?.includes(pageId)) === true,
-      () => runtime.findWorkspaceForBrowserPage(pageId)
+      () => runtime.parts.tabs.findWorkspaceForBrowserPage(pageId)
     )
     if (ws) {
       return groups.ownerOfBrowserPage(ws, pageId)
@@ -179,7 +179,7 @@ export function resolveBrowserTargetOwnerWindowKey(
   if (tabId) {
     const ws = resolveScoped(
       (l) => l.tabs.some((t) => t.id === tabId),
-      () => runtime.findWorkspaceForTab(tabId)
+      () => runtime.parts.tabs.findWorkspaceForTab(tabId)
     )
     if (ws) {
       return groups.ownerOfTab(ws, tabId)

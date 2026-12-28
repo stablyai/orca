@@ -120,7 +120,7 @@ const row = mountFixture<Worktree>({
 })
 
 let fake: FakeRpcClient
-let rowTaken: boolean[]
+let rowTaken: (boolean | 'deleted')[]
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let screen: ReactTestRenderer
 

@@ -20,6 +20,8 @@ import {
 } from './repo-removal-save-scope'
 import { pruneWorktreeStateForRepo } from '../../tracking-repos/repo-worktree-pruning'
 import { collectDeregisteredRepoIds } from '../../tracking-repos/deregistered-repo-residue'
+import type { ProjectRemovalCaller } from '../../tracking-repos/project-removal-caller'
+import { startSpan } from '../../../observability/tracer'
 import { retireLocalWorktreeMetadataPruneStateForRepo } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { releaseWslStoppedWorktreeRescan } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
 import type { RepoUpdatePersistenceOperations } from '../../tracking-repos/repo-update-operations'
@@ -112,7 +114,7 @@ export class RepoLifecycleOperations {
     return this.catalog.reorderReposForHost(orderedIds, hostId)
   }
 
-  removeProjectForHost(target: RepoHostTarget): void {
+  removeProjectForHost(target: RepoHostTarget, caller?: ProjectRemovalCaller): void {
     const id = target.id
     const hostId = getRepoExecutionHostId(target)
     const { runtime, scheduling } = this
@@ -127,6 +129,9 @@ export class RepoLifecycleOperations {
     )
     state.repos = state.repos.filter((r) => !(r.id === id && getRepoExecutionHostId(r) === hostId))
     if (repoRemoved) {
+      startSpan('project.removed', {
+        attributes: { caller, projectsLeft: state.repos.length }
+      }).end()
       bumpLocalWorktreeScanGeneration(id)
     }
     const idStillPresent = state.repos.some((r) => r.id === id)
