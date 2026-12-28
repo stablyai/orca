@@ -241,10 +241,13 @@ export function useAiReview(worktreeId: string | null, hostId?: ExecutionHostId)
     if (!target || !worktreeId || run?.state !== 'running') {
       return
     }
-    cancelAiReviewRun(target, worktreeId, run.runId).catch((failure: unknown) =>
-      setError(aiReviewErrorMessage(failure))
-    )
-  }, [run, target, worktreeId])
+    const requestedBy = owner
+    cancelAiReviewRun(target, worktreeId, run.runId).catch((failure: unknown) => {
+      if (currentOwner.current === requestedBy) {
+        setError(aiReviewErrorMessage(failure))
+      }
+    })
+  }, [owner, run, target, worktreeId])
 
   return {
     target,
