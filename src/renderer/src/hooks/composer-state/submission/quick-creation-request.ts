@@ -132,8 +132,6 @@ export type QuickSubmitOptions = {
   startPageDraft?: WorktreeCreationRequest['startPageDraft']
   /** Shows the form a failed create kept; false where it is gone and has to be opened anew. */
   onReopen?: () => boolean
-  /** What Reopen brings back beside its opening data, for the project it opens on. */
-  readRestored?: (repoId: string, namesHost: boolean) => { restored: object }
   launchChoice?: AgentLaunchChoice
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']

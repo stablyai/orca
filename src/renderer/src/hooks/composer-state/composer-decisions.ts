@@ -110,16 +110,12 @@ export function resolveInitialWorkspaceRunSeed({
 export function getInitialGitHubPrStartPointSelection({
   item,
   linkedWorkItem,
-  repoId,
-  ...picked
+  repoId
 }: {
   item: GitHubWorkItem | null | undefined
   linkedWorkItem: LinkedWorkItemSummary | null | undefined
   repoId: string | null | undefined
-} & Pick<
-  SmartGitHubPrStartPointSelection,
-  'pickedRow' | 'onlyOnPickedRow'
->): SmartGitHubPrStartPointSelection | null {
+}): SmartGitHubPrStartPointSelection | null {
   if (!item || !repoId) {
     return null
   }
@@ -135,8 +131,7 @@ export function getInitialGitHubPrStartPointSelection({
   return {
     kind: 'github-pr',
     repoId,
-    item: { ...item, type: itemIdentity.type, number: itemIdentity.number },
-    ...picked
+    item: { ...item, type: itemIdentity.type, number: itemIdentity.number }
   }
 }
 
@@ -144,7 +139,7 @@ export function retargetGitHubPrStartPointSelection(
   selection: SmartGitHubPrStartPointSelection | null,
   repoId: string
 ): SmartGitHubPrStartPointSelection | null {
-  return selection ? { ...selection, repoId, resolved: undefined, pending: undefined } : null
+  return selection ? { kind: 'github-pr', repoId, item: selection.item } : null
 }
 
 export function getMatchingLinkedTaskSourceContext(

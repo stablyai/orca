@@ -13,16 +13,10 @@ import {
   getComposerSetupInspectionCommit,
   readWorkspaceSetupInspection
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
-import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 
 type CheckPhase = 'background' | 'submit'
-type KeptChoice = {
-  repoId: string
-  decision: 'run' | 'skip'
-  /** After Reopen: the only project copy (`getRepoRowIdentity`) it counts on, which no draft can say. */
-  onlyOnRow?: string
-}
+type KeptChoice = { repoId: string; decision: 'run' | 'skip' }
 
 /** The selected repo's setup script: what its host answered, and whether this workspace runs it. */
 export function useSetupScript({
@@ -51,11 +45,7 @@ export function useSetupScript({
   const [answer, setAnswer] = useState<{ repoKey: string; hooks: OrcaHooks | null } | null>(null)
   const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
   const [keptChoice, setKeptChoice] = useState(initialChoice)
-  const rowKey = selectedRepo && getRepoRowIdentity(selectedRepo)
-  const keptDecision =
-    keptChoice?.repoId === repoId && (!keptChoice.onlyOnRow || keptChoice.onlyOnRow === rowKey)
-      ? keptChoice.decision
-      : null
+  const keptDecision = keptChoice?.repoId === repoId ? keptChoice.decision : null
   const pendingCheckRef = useRef<{ key: string; promise: Promise<HookCheckResult> } | null>(null)
 
   const repoKey = enabled && executionHostId ? JSON.stringify([executionHostId, repoId]) : null
@@ -142,16 +132,11 @@ export function useSetupScript({
   const chooseDecision = useCallback(
     (choice: 'run' | 'skip'): void => {
       setDecision(choice)
-      // A dialog keeps an answer only over a restored one, which would come back otherwise.
-      if (keepsChoice || keptChoice) {
-        setKeptChoice({
-          repoId,
-          decision: choice,
-          onlyOnRow: keepsChoice ? undefined : rowKey
-        })
+      if (keepsChoice) {
+        setKeptChoice({ repoId, decision: choice })
       }
     },
-    [keepsChoice, keptChoice, repoId, rowKey]
+    [keepsChoice, repoId]
   )
 
   const needsChoice = requiresExplicitSetupChoice && !decision
@@ -189,7 +174,7 @@ export function useSetupScript({
     setupConfig,
     decision,
     setDecision: chooseDecision,
-    keptDecision: keptChoice?.onlyOnRow ? null : keptDecision,
+    keptDecision,
     defaultDecision,
     resolvedSetupDecision,
     requiresExplicitSetupChoice,

@@ -26,18 +26,7 @@ export type ComposerAgentPick = {
   launch?: ReturnType<typeof quickWorkspacePickerInputs>
 }
 
-/** A failed create's form, for Reopen. Read once, when a form mounts: the toast can be clicked over another open form. */
-export type RestoredForm = Pick<
-  ComposerModalData,
-  'recovery' | 'initialGitHubWorkItem' | 'initialBaseBranch' | 'initialBaseBranchStartPoint'
-> & {
-  choices?: ComposerChoices
-  /** `getRepoRowIdentity` of the project copy it was filled in for. */
-  repoRow?: string
-}
-
 export type ComposerModalData = {
-  restored?: RestoredForm
   recovery?: {
     note: string
     agent: TuiAgent | null
@@ -47,6 +36,7 @@ export type ComposerModalData = {
     contextKey?: string
   }
   directSetup?: DirectWorkItemSetupRequest
+  initialNote?: string
   prefilledName?: string
   /** Unified sidebar only: the task typed for the agent. */
   initialPrompt?: string
@@ -133,7 +123,7 @@ export function hasComposerModalUnsavedDraft(
 ): boolean {
   return (
     cardProps.name.trim() !== (modalData.prefilledName ?? '').trim() ||
-    cardProps.note.trim() !== (modalData.recovery?.note ?? '').trim() ||
+    cardProps.note.trim() !== (modalData.recovery?.note ?? modalData.initialNote ?? '').trim() ||
     Boolean(cardProps.branchNameOverride?.trim()) ||
     (cardProps.linkedWorkItem?.url ?? null) !== (modalData.linkedWorkItem?.url ?? null) ||
     cardProps.smartNameSelection !== null ||

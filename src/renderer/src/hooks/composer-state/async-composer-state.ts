@@ -1,4 +1,3 @@
-import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
@@ -19,14 +18,8 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const {
-    initialChoices,
-    initialGitHubWorkItem,
-    initialName,
-    initialNote,
-    initialRepoId,
-    restoredRow
-  } = groups.composerTargetStore
+  const { initialChoices, initialGitHubWorkItem, initialName, initialNote, initialRepoId } =
+    groups.composerTargetStore
   const { selectedRepo } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
 
@@ -81,9 +74,7 @@ export function useComposerAsyncState(
       getInitialGitHubPrStartPointSelection({
         item: initialGitHubWorkItem,
         linkedWorkItem: initialLinkedWorkItemSeed,
-        repoId: selectedRepo?.id ?? initialRepoId,
-        pickedRow: restoredRow ?? (selectedRepo && getRepoRowIdentity(selectedRepo)),
-        onlyOnPickedRow: restoredRow !== undefined
+        repoId: selectedRepo?.id ?? initialRepoId
       })
     )
   const smartSourceSelectionRef = useRef<SmartSourceSelection | null>(
