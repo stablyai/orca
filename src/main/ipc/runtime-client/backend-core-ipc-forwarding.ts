@@ -1,3 +1,4 @@
+import { STAR_NAG_IPC_CHANNELS } from '#shared/feature-education/star-nag/star-nag-channels'
 import {
   BrowserWindow,
   ipcMain,
@@ -54,6 +55,7 @@ const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
   BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
 )
 const FULL_TRUST_ACCOUNT_IPC_CHANNELS = new Set<string>([
+  ...STAR_NAG_IPC_CHANNELS,
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
   'slackHandOff:redeem'
