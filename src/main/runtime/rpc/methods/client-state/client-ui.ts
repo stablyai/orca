@@ -179,6 +179,9 @@ export const CLIENT_UI_METHODS = [
       if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
         throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
       }
+      if (params.botWorkIntro !== undefined && isAgentRpcCaller(caller)) {
+        throw new InvalidArgumentError('Orca keeps what it told your owner itself.')
+      }
       if (params.botCodeWork !== undefined || params.botQuestions !== undefined) {
         await ownersRequestOnly(context, BOT_WORK_DEFAULTS_REFUSAL)
       }
