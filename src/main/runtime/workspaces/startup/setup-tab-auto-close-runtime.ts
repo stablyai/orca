@@ -101,6 +101,11 @@ export class RuntimeSetupTabAutoClose {
   private closeSetupTabAfterSuccess(ptyId: string): Promise<unknown> {
     const { mainSurfaces, window, records, ptyHost, sessions, layout, tabs, tabClose } = this.deps
     const started = mainSurfaces.started
+    const { explicitCloseStops } = tabClose
+    // A restarted terminal keeps its PTY id: never close or stop a process that replaced the Setup's.
+    const owed = explicitCloseStops.captureOwed([ptyId])
+    const isTaken = (): boolean =>
+      this.hasSetupTabUserDrivenInput(ptyId) || explicitCloseStops.isReplaced(ptyId, owed)
     return closeFinishedSetupTab(
       {
         locate: (id) => {
@@ -149,11 +154,11 @@ export class RuntimeSetupTabAutoClose {
                 panesOfTab: (id) => started.panesOfTab(id),
                 applyLayoutCommand: (command) =>
                   layout.applyLayoutCommand(command, {
-                    admit: () => !this.hasSetupTabUserDrivenInput(ptyId)
+                    admit: () => !isTaken()
                   }),
-                stop: (ptyIds, addressed) => tabClose.explicitCloseStops.stop(ptyIds, addressed),
+                stop: (ptyIds, addressed) => explicitCloseStops.stop(ptyIds, addressed, owed),
                 whileClosing: (ptyIds, close) =>
-                  ptyHost.closingPtys.hold(tabClose.explicitCloseStops.captureOwed(ptyIds), close),
+                  ptyHost.closingPtys.hold(explicitCloseStops.captureOwed(ptyIds), close),
                 remoteSessionIdOf: (id) =>
                   sessions.getWorkspaceSessionForWorktree(at.worktreeId)?.remoteSessionIdsByTabId?.[
                     id
@@ -178,7 +183,7 @@ export class RuntimeSetupTabAutoClose {
                 reason: 'user',
                 autoCloseSetup: {
                   isPinned: (tabId) => this.isSetupTabPinned(at.worktreeId, tabId),
-                  hasUserDrivenInput: () => this.hasSetupTabUserDrivenInput(ptyId),
+                  hasUserDrivenInput: isTaken,
                   leafId: at.leafId,
                   ptyId
                 }
