@@ -3,7 +3,6 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { LocalConnectorHostService } from '../../connector-cloud/local-connector-host-lifecycle'
 import { onSystemResume } from '../../power/system-power-lifecycle'
-import { onPluginRemoved } from '../installation/plugin-removal-events'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import type { ChatAppAccount } from './chat-app-account-store'
 import {
@@ -35,20 +34,15 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   constructor(private readonly deps: ChatAppConnectionKeeperDeps) {}
 
   async start(): Promise<void> {
-    const { store, botExists } = this.deps
+    const { store } = this.deps
     this.stops = [
       onChatAppPluginsChanged(() => this.lines.forEach((line) => line.pluginsChanged())),
-      onSystemResume(() => this.lines.forEach((line) => line.computerWokeUp())),
-      onPluginRemoved((pluginKey) =>
-        this.remove((row) => row.pluginKey === pluginKey && botExists(row.botId)).catch(
-          (error: unknown) => logChatApp(pluginKey, `not removed: ${errorMessage(error)}`)
-        )
-      )
+      onSystemResume(() => this.lines.forEach((line) => line.computerWokeUp()))
     ]
     await store.change((rows) => rows)
     for (const row of Object.values(store.rows)) {
       // The file is shared by profiles: a bot unknown here may be another profile's.
-      if (row.leaving || botExists(row.botId)) {
+      if (row.leaving || this.deps.botExists(row.botId)) {
         this.follow(row)
       }
     }
@@ -131,13 +125,23 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     return this.remove((row) => row.botId === botId)
   }
 
+  forgetPlugin(pluginKey: string): Promise<void> {
+    return this.remove((row) => row.pluginKey === pluginKey && this.deps.botExists(row.botId))
+  }
+
   private async remove(matches: (row: ChatAppAccount) => boolean): Promise<void> {
     const { store } = this.deps
     await store.change((rows) => {
       const left = Object.values(rows).filter(matches)
       const next = { ...rows }
       for (const row of left) {
-        next[row.account] = { halted: { state: 'signed-out' }, ...row, leaving: 'removed' }
+        next[row.account] = {
+          halted: { state: 'signed-out' },
+          ...row,
+          leaving: 'removed',
+          // At once: an older Orca may drop `leaving` when it writes the file.
+          login: {}
+        }
       }
       return left.length > 0 ? next : rows
     })
@@ -197,7 +201,6 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     const line = new ChatAppLine(row, {
       ...this.deps,
       plugin: runningChatApp,
-      thrownOut: (account, since) => this.lines.get(account)?.excuse(since),
       log: logChatApp,
       onStatus: () => this.deps.onStateChanged?.()
     })

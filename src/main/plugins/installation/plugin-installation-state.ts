@@ -50,7 +50,7 @@ export class PluginInstallationState {
       await remove()
       this.logs.clear(pluginKey)
       this.discovered = this.discovered.filter((entry) => entry !== plugin)
-      await notifyPluginRemoved(pluginKey)
+      notifyPluginRemoved(pluginKey)
       this.options.notifyChanged()
     } finally {
       this.removing = null

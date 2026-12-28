@@ -60,6 +60,11 @@ class FakePlugin {
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
+  stop(): void {
+    this.chat = null
+    this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
+  }
+
   startAgain(): void {
     this.chat = this.newProcess()
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
@@ -140,7 +145,6 @@ describe('ChatAppConnectionKeeper', () => {
     const { ChatAppAccountStore } = await import('./chat-app-account-store')
     const { bindChatAppPlugins } = await import('./chat-app-plugin-slot')
     const { publishSystemResume } = await import('../../power/system-power-lifecycle')
-    const { notifyPluginRemoved } = await import('../installation/plugin-removal-events')
     bindChatAppPlugins(plugin.service)
     const store = new ChatAppAccountStore(join(folder, 'accounts.enc'))
     const keeper = new ChatAppConnectionKeeper({
@@ -160,7 +164,7 @@ describe('ChatAppConnectionKeeper', () => {
       // Reads after every write that is still under way.
       return store.change((rows) => rows).catch(() => undefined)
     }
-    return { keeper, store, wakeUp: publishSystemResume, uninstall: notifyPluginRemoved }
+    return { keeper, store, wakeUp: publishSystemResume }
   }
 
   /** A connect that ignores its signal: Orca ends the plugin, also for its other accounts. */
@@ -344,7 +348,7 @@ describe('ChatAppConnectionKeeper', () => {
   it.each(['disconnect', 'delete the bot', 'uninstall'])(
     'leaves no login behind: %s',
     async (way) => {
-      const { keeper, account, uninstall } = await connected({ token: 'xoxo-secret' })
+      const { keeper, account } = await connected({ token: 'xoxo-secret' })
       const file = join(folder, 'accounts.enc')
       expect(readFileSync(file, 'utf8')).not.toContain('xoxo-secret')
       if (way === 'disconnect') {
@@ -352,7 +356,7 @@ describe('ChatAppConnectionKeeper', () => {
       } else if (way === 'delete the bot') {
         await keeper.forgetBot('bot-1')
       } else {
-        uninstall('acme.my-app')
+        await keeper.forgetPlugin('acme.my-app')
         await vi.waitFor(() => expect(keeper.list()).toEqual([]))
       }
       await vi.waitFor(() => expect(keeper.list()).toEqual([]))
@@ -385,43 +389,30 @@ describe('ChatAppConnectionKeeper', () => {
   })
 
   // Its text differs, so only the account it connects as tells. Two would answer everything twice.
-  it('refuses a second login of an account that is connected, and brings that one back', async () => {
-    const { keeper, account } = await connected()
-    const running = plugin.last
-    const started = plugin.started
-    plugin.onConnect = ({ login }) => {
-      if (login.token === 'second') {
-        running.input.listener.status({ state: 'blocked', text: 'Signed in elsewhere' })
-        running.closed = true
+  // `blocked` is the app's word that Orca must stay out, whatever the reason.
+  it.each([
+    ['disconnected', 'connected'],
+    ['blocked', 'blocked']
+  ] as const)(
+    'refuses a second login of an account; the first is %s by it and then %s',
+    async (thrownOut, then) => {
+      const { keeper, account } = await connected()
+      const running = plugin.last
+      const { started } = plugin
+      plugin.onConnect = ({ login }) => {
+        if (login.token === 'second') {
+          running.input.listener.status({ state: thrownOut })
+          running.closed = true
+        }
       }
+      const second = { ...APP, botId: 'bot-1', login: { token: 'second' } }
+      expect(await keeper.connect(second)).toEqual({ ok: false, reason: 'in-use' })
+      expect(plugin.tries[1]).toMatchObject({ input: { login: second.login }, closed: true })
+      await passed(60_000)
+      expect(keeper.list()).toMatchObject([{ account, state: then }])
+      expect(plugin.started).toBe(then === 'connected' ? started + 1 : started)
     }
-    const second = { ...APP, botId: 'bot-1', login: { token: 'second' } }
-    expect(await keeper.connect(second)).toEqual({ ok: false, reason: 'in-use' })
-    expect(keeper.list()).toHaveLength(1)
-    await vi.waitFor(() => expect(keeper.list()).toMatchObject([{ account, state: 'connected' }]))
-    expect(plugin.tries.map(({ input, closed }) => [input.login.token, closed])).toEqual([
-      ['first', true],
-      ['second', true],
-      ['first', false]
-    ])
-    expect(plugin.started).toBe(started + 1)
-    // An app may also be slow to throw it out.
-    plugin.last.input.listener.status({ state: 'blocked' })
-    await passed(1_000)
-    expect(keeper.list()).toMatchObject([{ state: 'connected' }])
-  })
-
-  it('stays out where the app said so before another login was refused', async () => {
-    const { keeper, store } = await connected()
-    plugin.last.input.listener.status({ state: 'blocked' })
-    await passed(1_000)
-    const second = { ...APP, botId: 'bot-1', login: { token: 'second' } }
-    expect(await keeper.connect(second)).toMatchObject({ reason: 'in-use' })
-    await store.change((rows) => rows)
-    await passed(60_000)
-    expect(plugin.tries).toHaveLength(2)
-    expect(keeper.list()).toMatchObject([{ state: 'blocked' }])
-  })
+  )
 
   it('takes one of two logins of the same account that are tried together', async () => {
     const { keeper, store } = await startOrca()
@@ -471,7 +462,7 @@ describe('ChatAppConnectionKeeper', () => {
   it.each(['uninstalled while connecting', 'uninstalled while saving', 'quit while connecting'])(
     'keeps no login when %s',
     async (what) => {
-      const { keeper, store, uninstall } = await startOrca()
+      const { keeper, store } = await startOrca()
       const held = Promise.withResolvers<void>()
       const reached = Promise.withResolvers<void>()
       const hold = () => {
@@ -489,7 +480,7 @@ describe('ChatAppConnectionKeeper', () => {
         keeper.stop()
         held.resolve()
       } else {
-        const uninstalled = uninstall('acme.my-app')
+        const uninstalled = keeper.forgetPlugin('acme.my-app')
         if (what.endsWith('saving')) {
           held.resolve()
         }
@@ -539,6 +530,61 @@ describe('ChatAppConnectionKeeper', () => {
     expect(plugin.last.closed).toBe(false)
   })
 
+  it('does not take a login again while its removed connection still closes', async () => {
+    const { keeper, account } = await connected()
+    const closing = Promise.withResolvers<void>()
+    plugin.onClose = () => closing.promise
+    await keeper.disconnect(account)
+    const again = { ...APP, botId: 'bot-1', login: { token: 'first' } }
+    expect(await keeper.connect(again)).toEqual({ ok: false, reason: 'in-use' })
+    closing.resolve()
+    await vi.waitFor(() => expect(keeper.list()).toEqual([]))
+    expect(await keeper.connect(again)).toMatchObject({ ok: true })
+    expect(plugin.mostOpen).toBe(1)
+  })
+
+  it('leaves no row of a first login when the plugin stops meanwhile', async () => {
+    const { keeper, store } = await startOrca()
+    const result = keeper.connect({ ...APP, botId: 'bot-1', login: { token: 'first' } })
+    plugin.stop()
+    expect(await result).toMatchObject({ ok: false, reason: 'plugin-stopped' })
+    await vi.waitFor(() => expect(store.rows).toEqual({}))
+    expect(existsSync(join(folder, 'accounts.enc'))).toBe(false)
+  })
+
+  // Else the login stays behind with nobody left to delete it, and connects when it is installed again.
+  it('uninstalls no plugin whose logins cannot be deleted', async () => {
+    const { uninstallInstalledPlugin } = await import('../installation/plugin-uninstall')
+    const { chatAppAccountsPath } = await import('./chat-app-account-store')
+    const { installChatAppHost } = await import('./chat-app-host-install')
+    const file = chatAppAccountsPath(folder)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `sealed:${Buffer.from('{').toString('hex')}`)
+    await setTestSecrets()
+    const host = installChatAppHost({
+      userDataPath: folder,
+      deps: { botExists: () => true, received: async () => undefined }
+    })
+    const removePlugin = vi.fn()
+    const manifest = { main: 'main.ts', contributes: { chatApps: [] } }
+    const uninstalling = uninstallInstalledPlugin({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uninstalling reads only these members before it removes.
+      pluginService: {
+        options: { userDataPath: folder },
+        getDiscovered: () => [{ pluginKey: 'acme.my-app', isDev: false, manifest }],
+        removePlugin,
+        refresh: vi.fn()
+      } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settings are touched only after the removal began.
+      store: {} as never,
+      pluginKey: 'acme.my-app'
+    })
+    await expect(uninstalling).rejects.toThrow('nothing was removed')
+    expect(removePlugin).not.toHaveBeenCalled()
+    await expect(host.forgetBot('bot-1')).rejects.toThrow('nothing was removed')
+    host.stop()
+  })
+
   it('finishes a removal at the next start of the app, and does not connect meanwhile', async () => {
     const { keeper, store, account, wakeUp } = await connected()
     clearFails = true
@@ -549,7 +595,10 @@ describe('ChatAppConnectionKeeper', () => {
     await passed(60_000)
     expect(keeper.list()).toMatchObject([{ account, state: 'removing', text: 'disk is full' }])
     await store.update(account, { halted: undefined })
-    expect(Object.values(store.rows)).toMatchObject([{ halted: { state: 'signed-out' } }])
+    // An older Orca may write this back without `leaving`.
+    const [left] = Object.values(store.rows)
+    expect(left).toMatchObject({ halted: { state: 'signed-out' } })
+    expect(left?.login).toEqual({})
     await quitOrca()
 
     vi.resetModules()
@@ -648,7 +697,7 @@ describe('ChatAppConnectionKeeper', () => {
     let faults = true
     plugin = new FakePlugin()
     rmSync(join(folder, 'accounts.enc'), { force: true })
-    const { keeper, store, wakeUp, uninstall } = await startOrca()
+    const { keeper, store, wakeUp } = await startOrca()
     const change = store.change.bind(store)
     const disk = vi.spyOn(store, 'change').mockImplementation(async (edit) => {
       await later()
@@ -694,7 +743,8 @@ describe('ChatAppConnectionKeeper', () => {
         return keeper.disconnect(gone).then(() => wanted.delete(gone))
       },
       forget: () => random(4) === 0 && keeper.forgetBot('bot-1').then(() => wanted.clear()),
-      uninstall: () => random(4) === 0 && uninstall('acme.my-app'),
+      uninstall: () =>
+        random(4) === 0 && keeper.forgetPlugin('acme.my-app').then(() => wanted.clear()),
       wake: wakeUp,
       crash: () => plugin.tries.length > 0 && plugin.crash(),
       start: () => plugin.startAgain(),
@@ -739,9 +789,7 @@ describe('ChatAppConnectionKeeper', () => {
         rows.filter((row) => !wanted.has(row.account)),
         when
       ).toEqual([])
-      if (!steps.includes('uninstall')) {
-        expect(rows, when).toHaveLength(wanted.size)
-      }
+      expect(rows, when).toHaveLength(wanted.size)
       expect(list.map((entry) => entry.account).sort(), when).toEqual(
         rows.map((row) => row.account).sort()
       )

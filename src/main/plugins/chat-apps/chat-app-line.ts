@@ -18,8 +18,6 @@ import type { RunningChatApp } from './chat-app-plugin-slot'
 const PAUSES_MS = [0, ...ALWAYS_RESTART_BACKOFF_MS]
 /** After a connect that hung until Orca had to end the plugin, and with it its other accounts. */
 const HANG_PAUSES_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
-/** How long an app may take to throw out a connection because of another one. */
-const THROWN_OUT_MS = 10_000
 
 export type ChatAppLineStatus = {
   state:
@@ -56,11 +54,8 @@ const LOST: ChatAppEnd = { state: 'disconnected' }
 /** A login that nobody has proven yet. */
 type Attempt = {
   login: ChatLogin
-  since: number
   settle: (result: ChatAppConnectResult) => void
   refusal?: ChatAppRefusal
-  /** The other account that is the same one in the chat app. */
-  twin?: string
 }
 
 export type ChatAppLineDeps = {
@@ -69,8 +64,6 @@ export type ChatAppLineDeps = {
   botExists: (botId: string) => boolean
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
   clearPluginData: (pluginKey: string, account: string) => void
-  /** An app may throw out the connection of `account` because the same one connected again. */
-  thrownOut: (account: string, since: number) => void
   log: (pluginKey: string, line: string) => void
   onStatus: () => void
 }
@@ -84,10 +77,10 @@ export class ChatAppLine {
   /** The open connection. */
   live: PluginChatConnection | null = null
   attempt: Attempt | null = null
+  /** What is open or opening; the row may have lost its login already. */
+  private using: ChatLogin | null = null
   /** As in the file, but also when it could not be saved. */
   private halted: ChatAppHalt | null
-  private haltedAt = -Infinity
-  private excusedUntil = -Infinity
   private stopped = false
   private failures = 0
   /** Connects in a row that took the whole plugin down. */
@@ -111,12 +104,14 @@ export class ChatAppLine {
   }
 
   uses(login: ChatLogin): boolean {
-    return [this.record?.login, this.attempt?.login].some((used) => isDeepStrictEqual(used, login))
+    return [this.record?.login, this.attempt?.login, this.using].some((used) =>
+      isDeepStrictEqual(used, login)
+    )
   }
 
   try(login: ChatLogin): Promise<ChatAppConnectResult> {
     const { promise, resolve } = Promise.withResolvers<ChatAppConnectResult>()
-    this.attempt = { login, since: performance.now(), settle: resolve }
+    this.attempt = { login, settle: resolve }
     this.interrupt()
     return promise
   }
@@ -146,14 +141,6 @@ export class ChatAppLine {
     }
   }
 
-  /** Another login of the same account connected at `since` and was refused. */
-  excuse(since: number): void {
-    this.excusedUntil = performance.now() + THROWN_OUT_MS
-    if (this.halted?.state === 'blocked' && this.haltedAt >= since) {
-      void this.retry().catch((error: unknown) => this.log(errorMessage(error)))
-    }
-  }
-
   interrupt(): void {
     this.turn.abort()
   }
@@ -174,8 +161,9 @@ export class ChatAppLine {
         await this.erase(record)
       } else if (this.halted && !attempt) {
         await this.wait(this.halted)
-      } else if (!plugin) {
+      } else if (!plugin && attempt) {
         this.refuse({ state: 'plugin-stopped' })
+      } else if (!plugin) {
         await this.wait({ state: 'plugin-stopped' })
       } else {
         const end = await this.connect(plugin, record, attempt)
@@ -206,6 +194,7 @@ export class ChatAppLine {
     }
     signal.addEventListener('abort', () => finish(LOST), { once: true })
     this.show({ state: 'connecting' })
+    this.using = login
     const opening = plugin.chat
       .connect({
         app: record.app,
@@ -256,10 +245,7 @@ export class ChatAppLine {
     }
     await over.promise
     this.live = null
-    let end = said.end ?? LOST
-    if (end.state === 'blocked' && performance.now() < this.excusedUntil) {
-      end = { state: 'disconnected', text: end.text }
-    }
+    const end = said.end ?? LOST
     if (end.state === 'disconnected') {
       this.show({ state: 'connecting' })
     } else if (!attempt || attempt !== this.attempt) {
@@ -271,6 +257,7 @@ export class ChatAppLine {
     }
     // Also one that came up after its end.
     await (await opening)?.close()
+    this.using = null
     return end
   }
 
@@ -327,7 +314,7 @@ export class ChatAppLine {
           attempt.refusal = { ok: false, reason: 'gone' }
           return rows
         }
-        const twin = Object.values(rows).find(
+        const twin = Object.values(rows).some(
           (other) =>
             other.account !== account &&
             other.pluginKey === pluginKey &&
@@ -338,7 +325,6 @@ export class ChatAppLine {
         )
         if (twin) {
           attempt.refusal = { ok: false, reason: 'in-use' }
-          attempt.twin = twin.account
           return rows
         }
         const { halted: _halted, leaving: _leaving, ...rest } = row
@@ -363,9 +349,6 @@ export class ChatAppLine {
       return
     }
     this.attempt = null
-    if (attempt.twin) {
-      this.deps.thrownOut(attempt.twin, attempt.since)
-    }
     const gone = this.stopped || !record || record.leaving === 'removed'
     const reason = gone ? 'gone' : end.state === 'disconnected' ? 'failed' : end.state
     attempt.settle(attempt.refusal ?? { ok: false, reason, text: end.text })
@@ -373,7 +356,6 @@ export class ChatAppLine {
 
   private async halt(end: ChatAppHalt): Promise<void> {
     this.halted = end
-    this.haltedAt = performance.now()
     this.show(end)
     this.log(`${end.state}, waiting for the owner`)
     await this.save({ halted: end })

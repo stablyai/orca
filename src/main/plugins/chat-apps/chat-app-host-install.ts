@@ -3,13 +3,17 @@ import {
   installLocalConnectorHost,
   type InstalledLocalConnectorHost
 } from '../../connector-cloud/local-connector-host-lifecycle'
+import { onPluginRemoving } from '../installation/plugin-removal-events'
 import { ChatAppAccountStore, chatAppAccountsPath } from './chat-app-account-store'
 import type {
   ChatAppConnectionKeeper,
   ChatAppConnectionKeeperDeps
 } from './chat-app-connection-keeper'
 
-export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnectionKeeper>
+export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnectionKeeper> & {
+  /** Rejects when it could not be written down that the bot's accounts go; then nothing changed. */
+  forgetBot: (botId: string) => Promise<void>
+}
 
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
 export function installChatAppHost(options: {
@@ -18,7 +22,7 @@ export function installChatAppHost(options: {
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
   const credentialFilePath = () => chatAppAccountsPath(userDataPath)
-  return installLocalConnectorHost<ChatAppConnectionKeeper>({
+  const installed = installLocalConnectorHost<ChatAppConnectionKeeper>({
     tag: 'chat-apps',
     isEnabled: () => PLUGIN_CHAT_APPS_ENABLED,
     hasConfiguredRecords: () => false,
@@ -45,4 +49,32 @@ export function installChatAppHost(options: {
     onInstance: () => undefined,
     onStateChanged: deps.onStateChanged
   })
+  const forget = async (write: (keeper: ChatAppConnectionKeeper) => Promise<void>) => {
+    try {
+      const started = await installed.ensureStarted({ ifConfigured: true })
+      if (started.status === 'failed') {
+        throw new Error(started.reason)
+      }
+      if (started.status === 'ready') {
+        await write(started.host)
+      }
+    } catch (error) {
+      console.warn('[chat-apps] could not remove accounts', error)
+      throw new Error(
+        'The logins of connected chat apps could not be deleted, so nothing was removed. Try again.',
+        { cause: error }
+      )
+    }
+  }
+  const stopRemoving = onPluginRemoving((pluginKey) =>
+    forget((keeper) => keeper.forgetPlugin(pluginKey))
+  )
+  return {
+    ...installed,
+    forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
+    stop: () => {
+      stopRemoving()
+      installed.stop()
+    }
+  }
 }

@@ -138,6 +138,8 @@ export async function deleteBotHandler(
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
     refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
+    // First: if it fails, the bot is still there and the owner can try again.
+    await runtime.parts.bots.chatAppHostLifecycle?.forgetBot(bot.id)
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)
   }

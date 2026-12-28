@@ -1,15 +1,29 @@
-type Listener = (pluginKey: string) => void | Promise<void>
-const listeners = new Set<Listener>()
+const listeners = new Set<(pluginKey: string) => void>()
 
 /** Hears each plugin the person uninstalls, as it is removed; returns an unsubscribe. */
-export function onPluginRemoved(listener: Listener): () => void {
+export function onPluginRemoved(listener: (pluginKey: string) => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
 /** Told only by the uninstall path: a plugin missing from a discovery is not removed. */
-export async function notifyPluginRemoved(pluginKey: string): Promise<void> {
+export function notifyPluginRemoved(pluginKey: string): void {
   for (const listener of listeners) {
+    listener(pluginKey)
+  }
+}
+
+type RemovingListener = (pluginKey: string) => Promise<void>
+const removingListeners = new Set<RemovingListener>()
+
+/** Runs before anything of a plugin is uninstalled; a rejection stops the uninstall. */
+export function onPluginRemoving(listener: RemovingListener): () => void {
+  removingListeners.add(listener)
+  return () => removingListeners.delete(listener)
+}
+
+export async function preparePluginRemoval(pluginKey: string): Promise<void> {
+  for (const listener of removingListeners) {
     await listener(pluginKey)
   }
 }
