@@ -18,7 +18,6 @@ import { translate } from '@/i18n/i18n'
 import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
-import { reportChecksCreateFailure } from './checks-panel-create-failure'
 import { useChecksPanelCreatedReview } from './use-checks-panel-created-review'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
@@ -221,18 +220,18 @@ export function useChecksPanelCreateReview(
             return
           }
         }
-        await reportChecksCreateFailure({
-          createdReview: 'createdReview' in result ? result.createdReview : undefined,
-          panelShowsReview,
-          linkReview: (number, url) =>
-            handlePullRequestCreated(
+        if ('createdReview' in result && result.createdReview?.url) {
+          toast.error(localizedCreateFailure(result, hostedReviewCreateProvider))
+          const { number, url } = result.createdReview
+          if (number) {
+            await handlePullRequestCreated(
               { provider: hostedReviewCreateProvider, number, url },
               panelShowsReview
-            ),
-          showInline: () =>
-            showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider)),
-          showToast: () => toast.error(localizedCreateFailure(result, hostedReviewCreateProvider))
-        })
+            )
+          }
+          return
+        }
+        showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider))
       } catch (error) {
         showCreateError(localizedCreateException(error, hostedReviewCreateCopy.reviewLabel))
       } finally {
