@@ -234,7 +234,7 @@ export async function launchAgentSessionContinuation({
       console.warn('[native-chat] Failed to cancel usage-limit auto-continue after handoff:', error)
     })
   }
-  const cancelAfterTerminalDelivery = (): void => {
+  const cancelSourceAfterDelivery = (): void => {
     if (result.promptDeliveryResult) {
       void result.promptDeliveryResult
         .then((delivered) => {
@@ -271,20 +271,20 @@ export async function launchAgentSessionContinuation({
       return false
     }
     if (settled.kind === 'structured') {
-      cancelSourceUsageLimitContinue()
+      cancelSourceAfterDelivery()
       adoptContinuedHome(settled.sessionId)
     } else if (settled.kind === 'terminal') {
-      cancelAfterTerminalDelivery()
+      cancelSourceAfterDelivery()
     }
   } else if (result.structuredSettlement) {
     // Local chat tabs open synchronously; settle bot Home adoption and source cancel once the host confirms.
     void result.structuredSettlement
       .then((settled) => {
         if (settled.kind === 'structured') {
-          cancelSourceUsageLimitContinue()
+          cancelSourceAfterDelivery()
           adoptContinuedHome(settled.sessionId)
         } else if (settled.kind === 'terminal') {
-          cancelAfterTerminalDelivery()
+          cancelSourceAfterDelivery()
         }
       })
       .catch((error) => {
@@ -294,14 +294,14 @@ export async function launchAgentSessionContinuation({
     void result.terminalCompletion
       .then((completed) => {
         if (completed.outcome.status === 'created') {
-          cancelSourceUsageLimitContinue()
+          cancelSourceAfterDelivery()
         }
       })
       .catch((error) => {
         console.warn('[native-chat] Failed to settle continued terminal session:', error)
       })
   } else if (result.surface.kind === 'local-terminal') {
-    cancelAfterTerminalDelivery()
+    cancelSourceAfterDelivery()
   }
 
   if (result.promptDeliveryResult) {
