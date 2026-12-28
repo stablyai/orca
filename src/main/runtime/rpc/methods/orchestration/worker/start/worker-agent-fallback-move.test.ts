@@ -512,6 +512,42 @@ describe('worker fallback agents', () => {
     }
   })
 
+  it('keeps owed mail queued when a retry’s database read throws', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const first = await startWithFallback(fixture, { fallbackAgents: ['claude'] })
+    const dispatch = fixture.db.dispatches.getDispatchContextById(first.dispatchId)!
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const locked = () => {
+        throw new Error('database is locked')
+      }
+      const write = vi
+        .fn<() => boolean>()
+        .mockReturnValueOnce(false)
+        .mockImplementationOnce(locked)
+        .mockReturnValue(true)
+      const stored = vi.fn().mockImplementationOnce(locked)
+      const handoffs = new WorkerAgentFallbackHandoffs(async (move) => {
+        move.deliver(write)
+      })
+      expect(handoffs.handOff(fixture.db, dispatch, limitedStop(), () => true, stored)).toBe(true)
+      await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(1))
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(write).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(stored).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(stored).toHaveBeenCalledTimes(2)
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(write).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('drops the mail of a move still running when a reset clears the mailbox', async () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
