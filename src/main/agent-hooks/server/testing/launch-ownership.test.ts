@@ -32,7 +32,8 @@ it('a child without a session keeps the root launch with the root ID', () => {
     ...next,
     agentPresence: { agent: 'antigravity' as const, process: { ...proc, pid: 6002 } }
   }
-  expect(retain(next, endedPrev, 'old')).toBeUndefined()
+  expect(retain(next, endedPrev)).toBeUndefined()
+  expect(retain(next, endedPrev, 'old')?.id).toBe('old')
   expect(retain(next, agy, 'new')).toBeUndefined()
   expect(retain(otherProc, agy)).toBeUndefined()
   expect(retain(next, agy, 'old')?.id).toBe('old')

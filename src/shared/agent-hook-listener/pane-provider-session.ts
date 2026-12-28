@@ -290,14 +290,15 @@ function keepsAntigravityPreviousRoot(
   previous: AgentHookEventPayload,
   incomingSession: string | undefined
 ): boolean {
+  const previousSession = previous.providerSession?.id
+  if (incomingSession && previousSession) {
+    return incomingSession === previousSession
+  }
   const prevProc = previous.agentPresence?.process
   const nextProc = incoming.agentPresence?.process
   return (
     previous.agentPresence?.ended !== true &&
-    (!prevProc || !nextProc || isSameAgentProcess(prevProc, nextProc)) &&
-    (!incomingSession ||
-      !previous.providerSession?.id ||
-      incomingSession === previous.providerSession.id)
+    (!prevProc || !nextProc || isSameAgentProcess(prevProc, nextProc))
   )
 }
 
