@@ -13,6 +13,8 @@ type PendingReplayData = PtyReplayDataMeta & {
   ptyId: string | null
   generation: number
   streamGeneration: number
+  /** The repaint request that was newest when this image arrived. */
+  restoreRequest: number
 }
 
 export type DeferredColdRestoreAndSnapshot = {

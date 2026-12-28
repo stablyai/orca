@@ -33,6 +33,43 @@ export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() 
   }
 ])
 
+export const getTerminalEqualizeSplitsEntry = createLocalizedCatalog(() => ({
+  title: translate(
+    'components.settings.TerminalInteraction.equalizeSplits',
+    'Equalize terminal splits'
+  ),
+  description: translate(
+    'components.settings.TerminalInteraction.equalizeSplitsDescription',
+    'Share space evenly in a row or column when you split or close a pane.'
+  ),
+  keywords: searchKeywords([
+    [
+      'components.settings.TerminalInteraction.balance',
+      'balance',
+      { aliases: ['rebalance', 'even', 'equalise'] }
+    ],
+    ['auto.components.settings.terminal.search.846a7a1204', 'pane']
+  ])
+}))
+
+export const getTerminalAnimateSplitsEntry = createLocalizedCatalog(() => ({
+  title: translate(
+    'components.settings.TerminalInteraction.animateSplits',
+    'Animate terminal splits'
+  ),
+  description: translate(
+    'components.settings.TerminalInteraction.animateSplitsDescription',
+    'Smoothly resize panes when you split or close a terminal.'
+  ),
+  keywords: searchKeywords([
+    [
+      'auto.components.settings.terminal.search.846a7a1204',
+      'pane',
+      { aliases: ['animation', 'motion', 'transition'] }
+    ]
+  ])
+}))
+
 export const getTerminalScrollOnUserInputSearchEntry = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -79,6 +116,8 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       ['auto.components.settings.terminal.search.tui', 'tui']
     ])
   },
+  getTerminalEqualizeSplitsEntry(),
+  getTerminalAnimateSplitsEntry(),
   ...getTerminalScrollOnUserInputSearchEntry(),
   {
     title: translate(

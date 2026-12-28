@@ -1,6 +1,7 @@
 import { type ComponentProps, Fragment, memo, useCallback, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
 import { arrangeByFolders } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { Presence } from '../../components/motion/AutoHeight'
@@ -15,6 +16,7 @@ import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 import { MobileHomeBotListRow, NESTED_INSET, type HomeBotAskLine } from './MobileHomeBotListRow'
 import { sameNameKeys } from './MobileHomeBotRow'
 import type { HomeBotPlaces } from './home-bot-pins'
+import { type ListOrderHold, useHeldListOrder } from '../tabs/use-list-order-hold'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
 
 type Entry =
@@ -26,6 +28,8 @@ type Entry =
     }
 
 const newestFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityAt
+const botRowKey = (row: HomeBotRow) => row.key
+const botEntryKey = (entry: Entry) => (entry.kind === 'bot' ? entry.row.key : entry.folder.id)
 
 /**
  * The Bots tab's list, as Sessions: pins, then "Needs you", one line per asking bot saying what it
@@ -51,6 +55,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   askingBotIds: ReadonlySet<string>
   /** Invites sit above the list. */
   underInvites: boolean
+  holdOrder: ListOrderHold
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const t = useMobileTranslation()
@@ -133,17 +138,22 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   }, [listedRows, folders, asks, titles, places])
   const named = useMemo(() => {
     const keys = sameNameKeys(narrowed ? rows : listedRows)
-    const words = props.query.trim().toLowerCase()
-    if (narrowed && words) {
+    if (narrowed) {
+      const found = botSearchTextMatcher(props.query, new Map())
       // A row its computer's name found says which computer that is.
       for (const { key, title, hostLabel } of rows) {
-        if (!title.toLowerCase().includes(words) && hostLabel.toLowerCase().includes(words)) {
+        if (!found(title) && found(hostLabel)) {
           keys.add(key)
         }
       }
     }
     return keys
   }, [narrowed, rows, listedRows, props.query])
+  // Hold within each section so a new ask appears even when its folder is collapsed.
+  const { holdOrder } = props
+  const heldNarrowedRows = useHeldListOrder(rows, botRowKey, narrowed ? holdOrder : null)
+  const asking = useHeldListOrder(arranged.asking, botRowKey, narrowed ? null : holdOrder)
+  const entries = useHeldListOrder(arranged.entries, botEntryKey, narrowed ? null : holdOrder)
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const setFolded = useCallback((id: string, folded: boolean) => {
     setFolds((prev) => new Map(prev).set(id, folded))
@@ -179,9 +189,9 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     />
   )
   if (narrowed) {
-    return rows.map((row) => botRow(row))
+    return heldNarrowedRows.map((row) => botRow(row))
   }
-  const { asking, pinned, pinnedAsks, entries } = arranged
+  const { pinned, pinnedAsks } = arranged
   const shownPins = pinsFolded ? [] : pinned
   const askCount = props.askCount - pinnedAsks
   const fresh = (row: HomeBotRow) => row.unread && botFaceState(row, props.askingBotIds) !== 'ask'
@@ -281,7 +291,12 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
               t={t}
               onFoldChange={setFolded}
             />
-            <FolderMembers items={items} onPin={onPin} onOpen={props.onOpen} />
+            <FolderMembers
+              items={items}
+              holdOrder={holdOrder}
+              onPin={onPin}
+              onOpen={props.onOpen}
+            />
             <Presence>
               {items && folder.elsewhere.length > 0 ? (
                 <Text accessibilityLabel={elsewhereLine(folder.elsewhere)} style={styles.elsewhere}>
@@ -298,15 +313,20 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
 })
 
 type RowProps = ComponentProps<typeof MobileHomeBotListRow>
+type FolderMemberItem = Pick<RowProps, 'row' | 'state' | 'nameComputer'>
+const EMPTY_FOLDER_ITEMS: readonly FolderMemberItem[] = []
+const folderMemberKey = (item: FolderMemberItem) => item.row.key
+
 type FolderMembersProps = {
-  items: readonly Pick<RowProps, 'row' | 'state' | 'nameComputer'>[] | null
+  items: readonly FolderMemberItem[] | null
+  holdOrder: ListOrderHold
   onPin: HomeBotPinHandlers
   onOpen: RowProps['onOpen']
 }
 
 // Home keeps unchanged rows by reference. Leave deep comparisons to the individual rows.
 function sameFolderMembers(a: FolderMembersProps, b: FolderMembersProps): boolean {
-  if (a.onOpen !== b.onOpen || a.onPin !== b.onPin) {
+  if (a.holdOrder !== b.holdOrder || a.onOpen !== b.onOpen || a.onPin !== b.onPin) {
     return false
   }
   const next = b.items
@@ -326,16 +346,22 @@ function sameFolderMembers(a: FolderMembersProps, b: FolderMembersProps): boolea
   )
 }
 
-function FolderMembersComponent({ items, onPin, onOpen }: FolderMembersProps) {
+function FolderMembersComponent({ items, holdOrder, onPin, onOpen }: FolderMembersProps) {
+  const heldItems = useHeldListOrder(
+    items ?? EMPTY_FOLDER_ITEMS,
+    folderMemberKey,
+    items ? holdOrder : null
+  )
+  const visible = items === null ? null : heldItems
   return (
     <Presence>
-      {items?.map(({ row, state, nameComputer }, at) => (
+      {visible?.map(({ row, state, nameComputer }, at) => (
         <MobileHomeBotListRow
           key={row.key}
           row={row}
           state={state}
           nameComputer={nameComputer}
-          nested={at === items.length - 1 ? 'last' : 'middle'}
+          nested={at === visible.length - 1 ? 'last' : 'middle'}
           onPin={onPin}
           onOpen={onOpen}
         />

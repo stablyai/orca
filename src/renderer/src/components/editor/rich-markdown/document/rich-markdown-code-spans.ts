@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core'
 
-function prepareCodeText(text: string): string {
+export function prepareCodeText(text: string): string {
   const runs = text.match(/`+/g)
   const edge = /^`|`$/.test(text)
   if (!edge && !/^\s|\s$/.test(text) && !runs?.includes('`')) {

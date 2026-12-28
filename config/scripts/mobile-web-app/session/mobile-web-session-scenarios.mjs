@@ -1,5 +1,7 @@
 import { once } from 'node:events'
 import { MOBILE_WEB_PAGE_ROUTES } from '../../build/mobile-web-app/mobile-web-page-routes.mjs'
+import { GROUP_ROOM_SCENARIOS } from './mobile-web-group-room-scenarios.mjs'
+import { outageReasonScenario } from './mobile-web-session-outage-scenario.mjs'
 
 const DEFAULT_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/manta-1'
 const FORKED_WORKTREE_ID = 'repo-1::/tmp/orca-mobile-repro/orca/worktrees/forks'
@@ -14,13 +16,73 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ['/h/[hostId]/automations', 'No dev mock RPC handler for automations yet'],
   ['/h/[hostId]/mcp', 'No dev mock RPC handler for MCP servers yet'],
   ['/h/[hostId]/review/[worktreeId]', 'No dev mock RPC handler for PR/MR review yet'],
-  ['/h/[hostId]/group/[groupId]', 'No dev mock RPC handler for bot group rooms yet'],
   ['/h/[hostId]/shared/[environmentId]', 'No dev mock RPC handler for shared agents yet'],
   [
     '/h/[hostId]/shared/[environmentId]/[sessionId]',
     'No dev mock RPC handler for shared agent chats yet'
   ]
 ])
+
+/** Quoting a reply, whole or in part, must never lose what is already typed. */
+async function quoteIntoDraft({ page, post, settle }, reply) {
+  const visible = (locator) => locator.locator('visible=true').first()
+  const button = (name) => visible(page.getByRole('button', { name, exact: true }))
+  const field = visible(page.locator('.ProseMirror'))
+  const draftHolds = async (text) => {
+    await settle()
+    // The field draws each line of the draft as one paragraph, blank lines included.
+    const held = (await field.locator(':scope > p').allTextContents()).join('\n')
+    if (held !== text) {
+      throw new Error(`Draft holds ${JSON.stringify(held)}, not ${JSON.stringify(text)}`)
+    }
+  }
+  const openSheet = async (text) => {
+    await visible(page.getByText(text)).click({ delay: 800 })
+    await button('Select text').waitFor()
+    await settle()
+  }
+  const selectWords = async (words) => {
+    await openSheet(reply)
+    await button('Select text').click()
+    await button('Close').waitFor()
+    await settle()
+    // The Select text screen is the last drawn copy of the reply.
+    await page
+      .getByText(reply)
+      .last()
+      .evaluate((node, wanted) => {
+        const text = node.firstChild
+        const start = text.data.indexOf(wanted)
+        getSelection().setBaseAndExtent(text, start, text, start + wanted.length)
+      }, words)
+    await button('Quote').waitFor()
+  }
+
+  const bothQuoted = `typed first\n\n> ${reply}\n\n> 请调高内存上限\n\n`
+  await field.click()
+  await field.pressSequentially('typed first')
+  await openSheet(reply)
+  await button('Quote').click()
+  await button('Select text').waitFor({ state: 'detached' })
+  await draftHolds(`typed first\n\n> ${reply}\n\n`)
+
+  await selectWords('请调高内存上限')
+  await button('Quote').click()
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds(bothQuoted)
+
+  await selectWords('OOMKilled')
+  await post({ type: 'back' })
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds(bothQuoted)
+
+  await openSheet('why is my deploy failing?')
+  if (await button('Quote').count()) {
+    throw new Error('Your own message offers Quote')
+  }
+  await post({ type: 'back' })
+  await button('Select text').waitFor({ state: 'detached' })
+}
 
 async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.post({
@@ -39,7 +101,13 @@ async function cycleReconnect(ctx, waitForAfterReconnect) {
   await ctx.settle()
 }
 
+export const MOBILE_WEB_DEFAULT_SESSION_ROUTE = {
+  pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
+  params: { name: 'manta-1' }
+}
+
 export const MOBILE_WEB_SESSION_SCENARIOS = [
+  ...GROUP_ROOM_SCENARIOS,
   {
     id: 'home-session-terminal',
     routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],
@@ -84,10 +152,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
   {
     id: 'session-native-chat',
     routes: ['/h/[hostId]/session/[worktreeId]'],
-    initialRoute: {
-      pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
-      params: { name: 'manta-1' }
-    },
+    initialRoute: MOBILE_WEB_DEFAULT_SESSION_ROUTE,
     initialStorage: { 'orca:defaultSessionView': 'chat' },
     mockOptions: { nativeChat: { enabled: true, chatAgent: 'omp' } },
     async run(ctx) {
@@ -98,6 +163,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         .waitFor()
 
       const chat = subscriptions.get('nativeChat.subscribe')
+      const reply = 'Confirmed OOMKilled in pod describe output. 请调高内存上限。'
       if (!chat) {
         throw new Error('nativeChat.subscribe did not open')
       }
@@ -111,19 +177,21 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
             {
               id: 'omp-5',
               role: 'assistant',
-              blocks: [{ type: 'text', text: 'Confirmed OOMKilled in pod describe output.' }],
+              blocks: [{ type: 'text', text: reply }],
               timestamp: Date.now(),
               source: 'transcript'
             }
           ]
         }
       })
-      await page.getByText('Confirmed OOMKilled in pod describe output.').waitFor()
+      await page.getByText(reply).waitFor()
+      await quoteIntoDraft(ctx, reply)
 
       await cycleReconnect(ctx, () => once(calls, 'nativeChat.subscribe'))
       await page.getByText('why is my deploy failing?').waitFor()
     }
   },
+  outageReasonScenario(encodedDefaultWorktree),
   {
     // A document replacing a lost one rebuilds the stack its shell held.
     id: 'session-stack-restore',

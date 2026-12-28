@@ -1,5 +1,4 @@
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { SessionReadTerminalScrollbackResult } from '../../../../../shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
 import { SESSION_TERMINAL_SCROLLBACK_READ_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { useAppStore } from '@/store/index'
 import {
@@ -83,7 +82,7 @@ export const defaultDeps: HostTerminalScrollbackHydrationDeps = {
     ),
   readHostSnapshot: async (environmentId, worktreeId, ref, signal) =>
     (
-      await callRuntimeRpc<SessionReadTerminalScrollbackResult>(
+      await callRuntimeRpc(
         { kind: 'environment', environmentId },
         'session.readTerminalScrollback',
         { worktree: toRuntimeWorktreeSelector(worktreeId), ref },

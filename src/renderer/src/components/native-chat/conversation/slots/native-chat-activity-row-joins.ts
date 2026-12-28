@@ -96,8 +96,11 @@ export function markNativeChatTurnContinuations(
       next.kind === 'message' &&
       slot.turnKey !== undefined &&
       next.turnKey === slot.turnKey &&
-      // The agent's own next step, not a notice or task row that trails its answer.
-      (next.message.role === 'assistant' || next.message.role === 'reasoning') &&
+      // The agent's own next step, or its item row right under work; not a notice or task row that trails its answer.
+      (next.message.role === 'assistant' ||
+        next.message.role === 'reasoning' ||
+        (next.message.botItemNote !== undefined &&
+          nativeChatMetricsEndOnWork(nativeChatRowContentMetrics(slot.message, typography)))) &&
       next.drawsMessage
     ) {
       const endsBlock =
@@ -110,6 +113,9 @@ export function markNativeChatTurnContinuations(
         continue
       }
       slot.continuesTurn = true
+      if (next.message.botItemNote !== undefined) {
+        slot.continuesIntoItem = true
+      }
       if (endsBlock) {
         slot.endsBlock = true
       }

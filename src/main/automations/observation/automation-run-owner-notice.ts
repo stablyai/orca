@@ -12,6 +12,7 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import type { Bot } from '../../../shared/bot-types'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { AgentMailPart } from '../../runtime/orchestration/mailbox/agent-mail-part'
 import {
   orchestrationDbClassLoading,
   whenOrchestrationDbClassLoads
@@ -21,6 +22,7 @@ import {
   stringifyRedactedPayload
 } from '../../runtime/orchestration/terminal-authority/views/worker-terminal-redaction'
 import { WORKER_MODEL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 export { AUTOMATION_RUN_OWNER_NOTICE_SENDER }
 export const AUTOMATION_RUN_QUIET_MS = WORKER_MODEL_WAIT_MS
@@ -233,25 +235,29 @@ export function notifyAutomationRunTerminalBlocked(
 }
 
 export function runtimeNoticeDeps(runtime: {
-  getOrchestrationDb?: () => OrchestrationDb
-  notifyMessageArrived?: (handle: string, type: string) => void
+  parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+  }
 }): AutomationRunOwnerNoticeDeps {
   return {
     getDb: () => {
       try {
-        return runtime.getOrchestrationDb?.() ?? null
+        return runtime.parts.orchestration.getOrchestrationDb()
       } catch {
         return null
       }
     },
-    notify: (handle, type) => runtime.notifyMessageArrived?.(handle, type)
+    notify: (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type)
   }
 }
 
 export function createRuntimeTerminalBlockedNotifier(
   runtime: {
-    getOrchestrationDb?: () => OrchestrationDb
-    notifyMessageArrived?: (handle: string, type: string) => void
+    parts: {
+      orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+      mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+    }
     bots?: { list: () => readonly Pick<Bot, 'id' | 'chatSessionId'>[] }
   },
   listAutomations: () => readonly Pick<Automation, 'id' | 'name' | 'bot'>[]

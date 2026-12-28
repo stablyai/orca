@@ -25,6 +25,7 @@ export function createGitStatusActions(
 ): Pick<
   EditorSlice,
   | 'gitStatusByWorktree'
+  | 'gitStatusHostByWorktree'
   | 'gitStatusHeadByWorktree'
   | 'gitStatusIgnoreCaseByWorktree'
   | 'gitRebaseIndexObservationByWorktree'
@@ -41,6 +42,7 @@ export function createGitStatusActions(
 > {
   return {
     gitStatusByWorktree: {},
+    gitStatusHostByWorktree: {},
     gitStatusHeadByWorktree: {},
     gitStatusIgnoreCaseByWorktree: {},
     gitRebaseIndexObservationByWorktree: {},
@@ -65,7 +67,7 @@ export function createGitStatusActions(
         }
       }),
     // Why: session-local conflict tracking (Resolved-locally) lives only in the renderer; main returns raw git status, so the renderer owns conflictStatusSource.
-    setGitStatus: (worktreeId, status) => {
+    setGitStatus: (worktreeId, status, ownerHostId = null) => {
       const { readError } = status
       if (readError !== undefined) {
         // A failed read proves nothing about the tree, so keep the last known state and flag it.
@@ -150,6 +152,7 @@ export function createGitStatusActions(
           nextEntries,
           statusIsComplete
         )
+        const ownerUnchanged = s.gitStatusHostByWorktree[worktreeId] === ownerHostId
         const statusUnchanged = hadStatusEntry && areGitStatusEntriesEqual(prevEntries, nextEntries)
         const trackedUnchanged = areTrackedConflictMapsEqual(
           s.trackedConflictPathsByWorktree[worktreeId] ?? {},
@@ -214,6 +217,7 @@ export function createGitStatusActions(
 
         if (
           statusUnchanged &&
+          ownerUnchanged &&
           trackedUnchanged &&
           openFilesUnchanged &&
           operationUnchanged &&
@@ -266,6 +270,9 @@ export function createGitStatusActions(
           gitBranchLineTotalByWorktree: nextBranchLineTotalMap,
           gitStatusHeadByWorktree: nextStatusHeadMap,
           ...nextMarkerMaps,
+          gitStatusHostByWorktree: ownerUnchanged
+            ? s.gitStatusHostByWorktree
+            : { ...s.gitStatusHostByWorktree, [worktreeId]: ownerHostId },
           gitStatusByWorktree: statusUnchanged
             ? s.gitStatusByWorktree
             : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },
