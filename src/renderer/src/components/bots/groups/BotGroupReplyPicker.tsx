@@ -45,8 +45,12 @@ export function BotGroupReplyPicker({
     useNativeChatPickerFocusReturn(focusComposer)
   const mode = group.replyMode
   const choose = async (replyMode: BotGroupReplyMode) => {
+    if (saving) {
+      return
+    }
     notePick()
-    if (saving || replyModeValue(replyMode) === replyModeValue(mode)) {
+    if (replyModeValue(replyMode) === replyModeValue(mode)) {
+      setOpen(false)
       return
     }
     setSaving(true)
@@ -62,6 +66,12 @@ export function BotGroupReplyPicker({
       toast.error(botErrorText(error))
     }
     setSaving(false)
+    // Only now does focus go to the message box: an earlier Enter would still send for the old choice.
+    setOpen(false)
+  }
+  const pick = (replyMode: BotGroupReplyMode) => (event: Event) => {
+    event.preventDefault()
+    void choose(replyMode)
   }
   return (
     <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !saving)}>
@@ -104,18 +114,14 @@ export function BotGroupReplyPicker({
           {t('bots.groups.whoAnswers', 'Who replies by default')}
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup value={replyModeValue(mode)}>
-          <DropdownMenuRadioItem
-            value="all"
-            indicator="check"
-            onSelect={() => void choose({ kind: 'all' })}
-          >
+          <DropdownMenuRadioItem value="all" indicator="check" onSelect={pick({ kind: 'all' })}>
             <Users className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.allBots', 'All bots')}
           </DropdownMenuRadioItem>
           <DropdownMenuRadioItem
             value="mentions"
             indicator="check"
-            onSelect={() => void choose({ kind: 'mentions' })}
+            onSelect={pick({ kind: 'mentions' })}
           >
             <AtSign className="size-5 p-0.5 text-muted-foreground" />
             {t('bots.groups.onlyWhenMentioned', 'Only when mentioned')}
@@ -127,7 +133,7 @@ export function BotGroupReplyPicker({
               value={`bot:${bot.id}`}
               textValue={bot.name}
               indicator="check"
-              onSelect={() => void choose({ kind: 'bot', botId: bot.id })}
+              onSelect={pick({ kind: 'bot', botId: bot.id })}
             >
               <BotAvatar bot={bot} className="size-5" />
               <span className="truncate" title={bot.name}>
