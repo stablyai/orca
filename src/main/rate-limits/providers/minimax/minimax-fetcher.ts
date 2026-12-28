@@ -5,8 +5,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import {
   extractMiniMaxCookieValue,
   fetchMiniMaxWithApiKey,
-  fetchMiniMaxWithManualCookieHeader,
-  fetchMiniMaxWithSessionCookieJar,
+  fetchMiniMaxWithCookie,
   getMiniMaxCookieEndpointUrls,
   getMiniMaxEndpointUrl,
   getUniqueMiniMaxCookieNames,
@@ -47,7 +46,7 @@ async function fetchMiniMaxResponseWithCookie(args: {
   partition?: string
 }): Promise<MiniMaxFetchResponse> {
   try {
-    return await fetchMiniMaxWithSessionCookieJar(args)
+    return await fetchMiniMaxWithCookie(args, 'session-cookie-jar')
   } catch (sessionFetchError) {
     if (args.signal.aborted) {
       throw sessionFetchError
@@ -61,7 +60,7 @@ async function fetchMiniMaxResponseWithCookie(args: {
         requestHeaderNames: Object.keys(makeMiniMaxRequestHeaders(args.groupId, args.endpoint))
       }
     )
-    return await fetchMiniMaxWithManualCookieHeader(args)
+    return await fetchMiniMaxWithCookie(args, 'manual-cookie-header')
   }
 }
 
@@ -146,11 +145,11 @@ export async function fetchMiniMaxRateLimits(
     return cookieLimitReader(
       { provider: 'minimax', cookie: options.cookie ?? '', groupId, models, endpointMode },
       signal
-    ).catch(() =>
-      signal?.aborted
-        ? makeMiniMaxUnavailable('MiniMax usage request cancelled')
-        : makeMiniMaxError('MiniMax usage request failed', 'network')
-    )
+    ).catch(() => {
+      const message =
+        signal?.reason instanceof Error ? signal.reason.message : 'MiniMax usage request failed'
+      return makeMiniMaxError(redactMiniMaxSecret(message, cookie), 'network')
+    })
   }
   const groupId =
     options.groupId?.trim() || extractMiniMaxCookieValue(cookie, 'minimax_group_id_v2')

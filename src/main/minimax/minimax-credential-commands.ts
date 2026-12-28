@@ -1,5 +1,5 @@
-import { cookieLimitReader } from '../rate-limits/cookie-limit-reader'
 // Share host-local credential commands across IPC/RPC so paired saves reach the usage poller.
+import { cookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import {
   clearMiniMaxSessionCookie,
   getMiniMaxSessionCookieProtection,

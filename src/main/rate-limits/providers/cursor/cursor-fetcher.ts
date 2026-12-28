@@ -260,7 +260,12 @@ export async function fetchCursorSessionLimits(
   if (outcome.kind === 'result') {
     return { result: outcome.result, summary: outcome.httpStatus === 401 ? 'rejected' : 'failed' }
   }
-  return { result: await mapSummary(outcome.data), summary: 'accepted' }
+  const result = await mapSummary(outcome.data)
+  if (activeSession.maxBytes && result.planType?.includes(activeSession.token.raw)) {
+    throw new Error('Invalid Cursor plan')
+  }
+  return { result, summary: 'accepted' }
+
   async function mapSummary(data: unknown): Promise<ProviderRateLimits> {
     const source = cursorUsageSource(activeSession)
     const metadata = {

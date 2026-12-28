@@ -189,77 +189,34 @@ export async function clearMiniMaxSessionCookieJar(partition?: string): Promise<
   )
 }
 
-export async function fetchMiniMaxWithSessionCookieJar(args: {
-  cookie: string
-  endpoint: string
-  groupId: string | null
-  signal: AbortSignal
-  partition?: string
-}): Promise<MiniMaxFetchResponse> {
+export async function fetchMiniMaxWithCookie(
+  args: {
+    cookie: string
+    endpoint: string
+    groupId: string | null
+    signal: AbortSignal
+    partition?: string
+  },
+  transport: 'session-cookie-jar' | 'manual-cookie-header'
+): Promise<MiniMaxFetchResponse> {
   const miniMaxSession = requirePartitionSession(
     args.partition ?? MINIMAX_SESSION_PARTITION,
     'MiniMax'
   )
-  const cookiePairs = parseCookiePairs(args.cookie)
   const origin = getMiniMaxOrigin(args.endpoint)
   try {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin)
     if (args.partition) {
       args.signal.throwIfAborted()
     }
-    await settleCookieOperations(
-      cookiePairs.map((pair) =>
-        miniMaxSession.cookies.set({
-          url: origin,
-          name: pair.name,
-          value: pair.value,
-          secure: true,
-          path: '/'
-        })
-      ),
-      args.partition
-    )
     const headers = makeMiniMaxRequestHeaders(args.groupId, args.endpoint)
-    return {
-      response: await miniMaxSession.fetch(args.endpoint, {
-        method: 'GET',
-        headers,
-        signal: args.signal
-      }),
-      requestHeaderNames: Object.keys(headers),
-      cookieNames: getUniqueMiniMaxCookieNames(args.cookie),
-      transport: 'session-cookie-jar'
-    }
-  } finally {
-    await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin).catch((error: unknown) => {
-      console.warn(
-        '[minimax] failed to clear session cookie jar after fetch',
-        args.partition ? undefined : error
+    if (transport === 'manual-cookie-header') {
+      headers.Cookie = normalizeMiniMaxCookieHeader(args.cookie)
+    } else {
+      const writes = parseCookiePairs(args.cookie).map(({ name, value }) =>
+        miniMaxSession.cookies.set({ url: origin, name, value, secure: true, path: '/' })
       )
-    })
-  }
-}
-
-export async function fetchMiniMaxWithManualCookieHeader(args: {
-  cookie: string
-  endpoint: string
-  groupId: string | null
-  signal: AbortSignal
-  partition?: string
-}): Promise<MiniMaxFetchResponse> {
-  const miniMaxSession = requirePartitionSession(
-    args.partition ?? MINIMAX_SESSION_PARTITION,
-    'MiniMax'
-  )
-  const origin = getMiniMaxOrigin(args.endpoint)
-  try {
-    await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin)
-    if (args.partition) {
-      args.signal.throwIfAborted()
-    }
-    const headers = {
-      ...makeMiniMaxRequestHeaders(args.groupId, args.endpoint),
-      Cookie: normalizeMiniMaxCookieHeader(args.cookie)
+      await settleCookieOperations(writes, args.partition)
     }
     return {
       response: await miniMaxSession.fetch(args.endpoint, {
@@ -269,7 +226,7 @@ export async function fetchMiniMaxWithManualCookieHeader(args: {
       }),
       requestHeaderNames: Object.keys(headers),
       cookieNames: getUniqueMiniMaxCookieNames(args.cookie),
-      transport: 'manual-cookie-header'
+      transport
     }
   } finally {
     await clearMiniMaxSessionCookieJarForSession(miniMaxSession, origin).catch((error: unknown) => {

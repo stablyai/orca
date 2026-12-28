@@ -66,11 +66,7 @@ function handleMiniMaxPayloadError(
     transport: fetchResult.transport,
     responseStatus: fetchResult.response.status,
     statusCode: !cookie || typeof statusCode === 'number' ? statusCode : undefined,
-    statusMsg: !cookie
-      ? payload.base_resp?.status_msg
-      : typeof payload.base_resp?.status_msg === 'string'
-        ? redactMiniMaxSecret(payload.base_resp.status_msg, cookie)
-        : undefined,
+    statusMsg: cookie ? undefined : payload.base_resp?.status_msg,
     cookieNames: fetchResult.cookieNames,
     requestHeaderNames: fetchResult.requestHeaderNames
   })

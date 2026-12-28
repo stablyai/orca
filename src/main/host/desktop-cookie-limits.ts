@@ -6,7 +6,7 @@ import {
 } from '../rate-limits/providers/minimax/minimax-request-context'
 import { OPENCODE_SESSION_PARTITION } from '../rate-limits/providers/opencode-go/opencode-go-request-session'
 
-const maxBytes = 2 * 1024 * 1024
+const MAX_REPLY_BYTES = 2 * 1024 * 1024
 const busy = new Set<string>()
 const miniMaxJars = new Set([MINIMAX_SESSION_PARTITION])
 
@@ -50,6 +50,7 @@ export async function readCookieLimits(params: unknown, signal: AbortSignal): Pr
     throw new Error('Invalid usage reading')
   }
   const reading = parsed.data
+  const maxBytes = MAX_REPLY_BYTES
   signal.throwIfAborted()
   if (reading.provider === 'minimax-clear') {
     await Promise.all(
@@ -57,15 +58,9 @@ export async function readCookieLimits(params: unknown, signal: AbortSignal): Pr
         if (busy.has(partition)) {
           return
         }
-        busy.add(partition)
-        try {
-          await waitForPromiseWithSignal(
-            clearMiniMaxSessionCookieJar(partition).finally(() => busy.delete(partition)),
-            AbortSignal.any([signal, AbortSignal.timeout(2_000)])
-          )
-        } catch {
+        await withPartition(partition, signal, 2_000, clearMiniMaxSessionCookieJar).catch(() => {
           throw new Error('MiniMax session cleanup failed')
-        }
+        })
       })
     )
     return
@@ -78,6 +73,7 @@ export async function readCookieLimits(params: unknown, signal: AbortSignal): Pr
     )
   }
   if (reading.provider === 'opencode-go') {
+    const { cookie, workspaceIdOverride, proxy } = reading
     const { fetchOpenCodeGoRateLimits } =
       await import('../rate-limits/providers/opencode-go/opencode-go-usage-fetcher')
     return withPartition(
@@ -85,13 +81,11 @@ export async function readCookieLimits(params: unknown, signal: AbortSignal): Pr
       signal,
       15_000,
       (partition, signal, setDeadline) =>
-        fetchOpenCodeGoRateLimits(
-          reading.cookie,
-          reading.workspaceIdOverride,
-          reading.proxy,
-          signal,
-          { partition, setDeadline, maxBytes }
-        )
+        fetchOpenCodeGoRateLimits(cookie, workspaceIdOverride, proxy, signal, {
+          partition,
+          setDeadline,
+          maxBytes
+        })
     )
   }
   const { fetchCursorSessionLimits } =
