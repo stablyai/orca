@@ -76,7 +76,10 @@ export async function closeBotChatOnRequest(
       return 'It is a Home Chat.'
     }
     if (
-      resolveStructuredWorkerIdentityForSession(sessionId, runtime.getExistingOrchestrationDb())
+      resolveStructuredWorkerIdentityForSession(
+        sessionId,
+        runtime.parts.orchestration.getExistingOrchestrationDb()
+      )
     ) {
       return 'It is a worker.'
     }

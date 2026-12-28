@@ -61,7 +61,7 @@ export class LinkedWorkerStates {
 
   constructor(private readonly workRuntime: BotWorkRuntime) {
     this.keepQueue = new LinkedWorkerKeepQueue({
-      getDb: () => this.workRuntime.getOrchestrationDb(),
+      getDb: () => this.workRuntime.parts.orchestration.getOrchestrationDb(),
       barrierOf: (db) => this.barrierOf(db),
       stampOf: (db) => this.stampOf(db),
       hasWriteSince: (ids, sinceSeq) => this.dispatchWrites.hasWriteSince(ids, sinceSeq),
@@ -108,7 +108,7 @@ export class LinkedWorkerStates {
     stale: () => Promise<boolean>
     publish: (reads: Map<string, WorkerRead>) => boolean
   }> {
-    const db = this.workRuntime.getOrchestrationDb()
+    const db = this.workRuntime.parts.orchestration.getOrchestrationDb()
     if (db !== this.source) {
       this.forgetAll()
       this.source = db
