@@ -10,6 +10,8 @@ export type SymbolDefinitionSite = {
   endLine: number
   /** 1-based end column. */
   endColumn: number
+  /** The line as parsed, to find it again under unsaved edits. */
+  lineContent?: string
 }
 
 export const MAX_PARSE_BYTES = 512 * 1024
@@ -222,7 +224,8 @@ const QUERY_TIMEOUT_MS = 500
 export function collectSymbolCaptures(
   tree: Tree,
   grammar: LoadedGrammar,
-  symbolName: string
+  symbolName: string,
+  cursorLine?: number
 ): { definitionNodes: Node[]; importNodes: Node[] } | null {
   const seenDefinitions = new Set<number>()
   const seenImports = new Set<number>()
@@ -259,12 +262,50 @@ export function collectSymbolCaptures(
       }
     }
   }
+  // `try: from fast import load` / `except ImportError: load = None`: the import leads to the definition, the fallback hides it.
+  const unconditional = definitionNodes.filter((node) => !isPythonConditionalAssignment(node))
+  if (
+    unconditional.length < definitionNodes.length &&
+    importNodes.some(
+      (node) => bindsPythonName(node, symbolName) && isVisibleImport(node, cursorLine)
+    )
+  ) {
+    return { definitionNodes: unconditional, importNodes }
+  }
   // An export of a module-level name (`exports.save = wrap(save)`) is not a second definition of it.
   const declarations = definitionNodes.filter((node) => !isCommonJsExportName(node))
   return {
     definitionNodes: declarations.some(isModuleLevelDefinition) ? declarations : definitionNodes,
     importNodes
   }
+}
+
+/** `import a.b` binds `a`, `import X as Y` binds `Y`, and `import *` may bind any name. */
+function bindsPythonName(statement: Node, symbolName: string): boolean {
+  return (
+    statement.namedChildren.some((child) => child?.type === 'wildcard_import') ||
+    statement
+      .childrenForFieldName('name')
+      .some((name) => (name?.childForFieldName('alias') ?? name?.firstChild)?.text === symbolName)
+  )
+}
+
+/** An import inside a function binds its name only there; one in a class body is not visible even in its methods. */
+function isVisibleImport(statement: Node, cursorLine = 0): boolean {
+  for (let node = statement.parent; node; node = node.parent) {
+    if (node.type === 'class_definition') {
+      return false
+    }
+    if (node.type === 'function_definition') {
+      return cursorLine > node.startPosition.row + 1 && cursorLine <= node.endPosition.row + 1
+    }
+  }
+  return true
+}
+
+function isPythonConditionalAssignment(name: Node): boolean {
+  const assignment = name.parent?.type === 'assignment' ? name.parent : name.parent?.parent
+  return assignment?.type === 'assignment' && assignment.parent?.parent?.type === 'block'
 }
 
 /** Definition captures under these parents are only CommonJS exports: `exports.find = ...` and `module.exports = { find: ... }`. */
