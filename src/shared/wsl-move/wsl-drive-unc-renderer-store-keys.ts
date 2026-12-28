@@ -7,6 +7,7 @@ import { normalizeRuntimePathForComparison } from '../file-access/cross-platform
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
 import type { PythonEnvironment } from '../editor/notebooks/notebook-kernel-types'
 import { wslUncDrivePathToWindows } from '../file-access/wsl-paths'
+import { folderWorkspaceKey, parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { movedFolderPath, type MovedFolders } from './moved-folder-path'
 
 /** A converted conversion's renderer half, as main lists it. */
@@ -35,8 +36,18 @@ export function wslDriveUncRendererKeys(
   >
 ): WslDriveUncRendererKeys {
   const ids = new Map(conversion.worktreeIds)
-  const worktreeId = (value: string): string | null => ids.get(value) ?? null
   const { distro, movedFolders } = conversion
+  // A folder workspace's id names no path, so it stays as it is; `path` still gates its folder.
+  const movedFolderIds = new Set<string>(
+    movedFolders?.moved.flatMap(({ folderWorkspaceId }) =>
+      folderWorkspaceId ? [folderWorkspaceKey(folderWorkspaceId)] : []
+    )
+  )
+  const worktreeId = (value: string): string | null =>
+    ids.get(value) ??
+    (parseWorkspaceKey(value)?.type === 'folder' && (!movedFolders || movedFolderIds.has(value))
+      ? value
+      : null)
   if (movedFolders) {
     return { worktreeId, path: (value) => movedFolderPath(value, movedFolders) }
   }
