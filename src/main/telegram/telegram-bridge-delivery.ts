@@ -1,6 +1,6 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'

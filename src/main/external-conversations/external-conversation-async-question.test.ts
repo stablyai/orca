@@ -11,7 +11,7 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { deliverLarkTopicTurn } from '../lark/lark-topic-turn'
 import type { TelegramRoutedMessage } from '../telegram/telegram-addressing'
 import { buildTelegramStartInput } from '../telegram/telegram-media'
