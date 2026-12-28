@@ -429,10 +429,10 @@ async function findImportedJavaTypes(
       ),
       javaImport.isDeclaredIn
     )
-  const imported = await findImported(mentions)
-  if (reachedCap && !request.signal?.aborted) {
+  let imported = await findImported(mentions)
+  if (imported.length === 0 && reachedCap && !request.signal?.aborted) {
     const declarations = await searchDeclarations()
-    imported.push(...(await findImported(declarations?.files ?? [])))
+    imported = await findImported(declarations?.files ?? [])
   }
   return request.signal?.aborted ? [] : imported
 }
