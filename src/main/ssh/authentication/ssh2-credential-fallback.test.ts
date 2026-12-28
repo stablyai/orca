@@ -46,8 +46,8 @@ const encryptedKey = utils.generateKeyPairSync('ecdsa', {
 }).private
 const unencryptedKey = utils.generateKeyPairSync('ecdsa', { bits: 256 }).private
 
-function parseUserKey(privateKey: string, passphrase?: string): ParsedKey {
-  const parsed = utils.parseKey(privateKey, passphrase)
+function parseUserKey(privateKey: string): ParsedKey {
+  const parsed = utils.parseKey(privateKey)
   if (parsed instanceof Error) {
     throw parsed
   }
@@ -446,50 +446,31 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     }
   })
 
-  describe('with keys held back behind a refused unencrypted key', () => {
-    const importedTarget: SshTarget = { ...baseTarget, configHost: 'prod', source: 'ssh-config' }
-    const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }
-    const resolveKeys = (heldBackKey: string): SshResolvedConfig =>
-      parseSshGOutput(
-        [
-          'hostname 127.0.0.1',
-          `port ${port}`,
-          'user dev',
-          `identityagent ${withAgent.identityAgent}`,
-          `identityfile ${join(fakeHome, 'plain_key')}`,
-          `identityfile ${heldBackKey}`
-        ].join('\n')
+  it('signs in with an unencrypted default-path key after another key and the agent fail', async () => {
+    const defaultKey = utils.generateKeyPairSync('ecdsa', { bits: 256 }).private
+    const defaultKeyPath = join(fakeHome, '.ssh', 'id_ed25519')
+    acceptedPublicKey = parseUserKey(defaultKey).getPublicSSH()
+    writeFileSync(defaultKeyPath, defaultKey, { mode: 0o600 })
+    try {
+      const { prompts, accepted } = await connectWithPrompts(
+        { ...baseTarget, configHost: 'prod', source: 'ssh-config' },
+        {
+          resolved: parseSshGOutput(
+            [
+              'hostname 127.0.0.1',
+              `port ${port}`,
+              'user dev',
+              `identityagent ${withAgent.identityAgent}`,
+              `identityfile ${join(fakeHome, 'plain_key')}`,
+              `identityfile ${defaultKeyPath}`
+            ].join('\n')
+          )
+        }
       )
-
-    it('signs in with an unencrypted key on a default path', async () => {
-      const defaultKey = utils.generateKeyPairSync('ecdsa', { bits: 256 }).private
-      const defaultKeyPath = join(fakeHome, '.ssh', 'id_ed25519')
-      acceptedPublicKey = parseUserKey(defaultKey).getPublicSSH()
-      writeFileSync(defaultKeyPath, defaultKey, { mode: 0o600 })
-      try {
-        const { prompts, accepted } = await connectWithPrompts(importedTarget, {
-          resolved: resolveKeys(defaultKeyPath),
-          answers
-        })
-        expect(accepted).toHaveLength(1)
-        expect(prompts).toEqual([])
-      } finally {
-        rmSync(defaultKeyPath, { force: true })
-      }
-    })
-
-    it.each<[string, AuthenticationType[], SshCredentialKind[]]>([
-      ['unlocks an encrypted key on a key-only host', ['publickey'], ['passphrase']],
-      ['asks only for the password a host accepts', ['publickey', 'password'], ['password']]
-    ])('%s', async (_name, methods, expectedPrompts) => {
-      listedMethods = methods
-      acceptedPublicKey = parseUserKey(encryptedKey, 'key-passphrase').getPublicSSH()
-      const { prompts, accepted } = await connectWithPrompts(importedTarget, {
-        resolved: resolveKeys(join(fakeHome, 'work_key')),
-        answers
-      })
       expect(accepted).toHaveLength(1)
-      expect(prompts).toEqual(expectedPrompts)
-    })
+      expect(prompts).toEqual([])
+    } finally {
+      rmSync(defaultKeyPath, { force: true })
+    }
   })
 })

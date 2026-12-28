@@ -1,12 +1,7 @@
 import type { ConnectConfig } from 'ssh2'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
-import {
-  findEncryptedPrivateKeyPath,
-  isUnencryptedPrivateKey,
-  readHeldBackPrivateKeys,
-  type SkippedIdentityFiles
-} from './ssh-auth-resolution'
+import { readHeldBackUnencryptedKeys, type SkippedIdentityFiles } from './ssh-auth-resolution'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import { buildConnectConfig } from '../connection/ssh-connect-config'
 import type { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
@@ -301,7 +296,7 @@ async function connectOrRejectGssapiOnlyHost(
   return false
 }
 
-/** True once connected with a key the agent dial held back; false leaves the sign-in where it was. */
+/** True once connected with an unencrypted key the agent dial held back; false leaves the sign-in where it was. */
 async function connectWithHeldBackKeys(
   host: Ssh2CredentialFallbackHost,
   { config, resolved, effectiveProxy }: FailedSsh2Attempt,
@@ -316,40 +311,17 @@ async function connectWithHeldBackKeys(
   ) {
     return false
   }
-  const heldBackKeys = await readHeldBackPrivateKeys(host.target, resolved)
-  const unencryptedKeys = heldBackKeys.filter((key) => isUnencryptedPrivateKey(key.contents))
-  // Someone who signs in with a password or challenge must not get a new passphrase prompt.
-  const encryptedKeys = mayHostAcceptPasswordOrChallenge(config)
-    ? []
-    : heldBackKeys.filter((key) => findEncryptedPrivateKeyPath([key]))
-  const cachedPassphrase = host.cachedPassphrase()
-  const typedPassphrase =
-    encryptedKeys.length > 0 && !cachedPassphrase && host.hasCredentialPrompter()
-      ? await host.requestCredential('passphrase', encryptedKeys[0].path)
-      : null
+  const keys = await readHeldBackUnencryptedKeys(host.target, resolved)
   if (!host.isCurrentAttempt()) {
     throw createCancelledConnectAttemptError()
   }
-  if (typedPassphrase) {
-    host.setCachedPassphrase(typedPassphrase)
-  }
-  const passphrase = cachedPassphrase || typedPassphrase
-  // ssh2 checks the passphrase on the first key only, so an encrypted one leads.
-  const keys = passphrase ? [...encryptedKeys, ...unencryptedKeys] : unencryptedKeys
   if (keys.length === 0) {
     return false
   }
   const keyConfig = buildKeylessConfig(host, resolved)
   keyConfig.tryKeyboard = false
-  if (passphrase) {
-    keyConfig.passphrase = passphrase
-  }
   configurePrivateKeyAuthentication(keyConfig, keys)
-  const keyError = await connectOrContinue(host, keyConfig, effectiveProxy)
-  if (keyError && isPassphraseError(keyError)) {
-    host.setCachedPassphrase(null)
-  }
-  return !keyError
+  return !(await connectOrContinue(host, keyConfig, effectiveProxy))
 }
 
 /** Walks the transport and credential fallbacks after the first ssh2 attempt fails; resolves once one connects. */

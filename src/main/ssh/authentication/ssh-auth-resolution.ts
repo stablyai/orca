@@ -227,16 +227,19 @@ export function resolveUnencryptedExplicitPrivateKeys(
   )
 }
 
-/** Usable identity files an agent dial leaves out: encrypted ones and those on a default path. */
-export async function readHeldBackPrivateKeys(
+/** Unencrypted identity files an agent dial leaves out because they are on a default path. */
+export async function readHeldBackUnencryptedKeys(
   target: SshTarget,
   resolved: SshResolvedConfig | null
 ): Promise<PrivateKeyFile[]> {
   const explicitPaths = resolveExplicitPrivateKeyPaths(target, resolved)
   const keys: PrivateKeyFile[] = []
   for (const path of resolveIdentityFilePaths(target, resolved)) {
+    if (explicitPaths.includes(path)) {
+      continue
+    }
     const { contents } = await readSshIdentityFile(resolveSshConfigHomePath(path))
-    if (contents && !(explicitPaths.includes(path) && isUnencryptedPrivateKey(contents))) {
+    if (contents && isUnencryptedPrivateKey(contents)) {
       keys.push({ path, contents })
     }
   }
