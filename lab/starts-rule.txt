@@ -1,0 +1,33 @@
+RULE for check (a): is the new Bun server's start-up check of the saved data slow more often with #85932?
+Written before any start was timed. Not changed afterwards. Linux x64 only.
+
+WHY. In 4 of 624 real switches with the PRs that check took 1.6 to 2.0 s instead of 0.5 s, in 0 of 624 without (52219975013). All 4 were
+on 2 of 12 machines.
+
+BUILDS. The two Bun server files of 52211829481: main a205e51792b without (old) and with (new) #85932 and #85934. The server file holds only
+the server's part. Every job proves that the two programs differ.
+
+SETTING. The switch test up to the point where the real switch would begin: real app, real SSH host, the old Node server running with a
+project, a plain folder, two live terminals (one counting) and an unsaved edit. The app stays connected. Then, on that host:
+  cycle = for both builds: remove the slot, unpack it afresh, run the check once as the installer does; wait 4 s; then time each build's
+  check twice, in the order x y y x. x alternates from cycle to cycle, and starts with the other build in even jobs.
+A timed start is the exact command of the switch, from starting the program until it has ended. It counts only if its answer names this
+nonce, Bun and this slot's version. A start that fails, or gives no valid answer in 90 s, counts as slow for its build.
+
+SIZE. 24 jobs of 110 cycles: 2,640 cycles, 5,280 timed starts per build, half of them the first one after the installer's. 24 machines
+because the slow ones came from few machines. If 1 machine in 12 is of that kind, 24 jobs miss all of them 12% of the time.
+
+JUDGED, once, by starts.py. A cycle is slow for a build if one of its two timed starts took over 1 s, so that one bad moment counts once.
+  PROBLEM  more slow cycles with than without, and that chance is 5% or less (one-sided sign test over the cycles that differ).
+  CLEAR    no problem, and the upper end of the 95% interval of "with minus without" is at most 0.4 cycles in 100. The switches showed 0.64.
+  Anything else: NOT ANSWERED.
+  If neither build has a slow cycle, the result is CLEAR for this check, but the slow ones of the switches were then not reproduced: their
+  cause stays open, and the report must say so.
+False alarm if the builds are equal: at most 5%. If 0.64% of the cycles are slow with and none without: found over 99% of the time.
+If both are slow in 0.64% of the cycles, the run ends unanswered about 4 times in 10. Such a result would still speak against the PRs as cause.
+
+REPORTED, NOT JUDGED. Counts by job and by first or second start; medians, 95th and 99th percentile and maximum; for slow starts: processor
+time, bytes read from disk, page faults; the installer's own starts.
+
+VOID. A job without all 110 cycles is run again as a whole, once, and only if the runner or the setup failed. Its timed starts are then not
+used and not read. A dry run with the same build on both sides comes first; its times are not used.

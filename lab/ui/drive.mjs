@@ -36,7 +36,7 @@ import {
   results
 } from './lib.mjs'
 import * as ui from './ui.mjs'
-import { spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 const ON = { killSwitch: false, rolloutPercent: 0 }
 const policies = {
   ...(bunMode ? { 'linux-server': ON } : {}),
@@ -281,6 +281,25 @@ await step(
   },
   { fatal: true }
 )
+if (process.env.STARTS) {
+  await step('start-up checks of both servers in turns', async (n) => {
+    const before = hostState('h1')
+    must(before.server === 'node' && before.daemon === 'node', JSON.stringify(brief(before)))
+    execFileSync('docker', ['exec', 'h1', 'mkdir', '-p', '/var/lab'])
+    for (const f of ['old.tar', 'new.tar', 'starts.py'])
+      execFileSync('docker', ['cp', f === 'starts.py' ? f : `${process.env.TARS}/${f}`, `h1:/var/lab/${f}`])
+    execFileSync('docker', ['exec', 'h1', 'chmod', '-R', 'a+rX', '/var/lab'])
+    const fd = fs.openSync(`${OUT}/starts.jsonl`, 'w')
+    const r = spawnSync('docker', ['exec', '-u', 'tester', 'h1', 'python3', '/var/lab/starts.py', process.env.STARTS, String((process.env.PART % 2) ^ 1)], { stdio: ['ignore', fd, 'inherit'] })
+    n.lines = fs.readFileSync(`${OUT}/starts.jsonl`, 'utf8').trim().split('\n').length
+    const after = hostState('h1')
+    n.sameServer = before.serverPid === after.serverPid
+    must(r.status === 0 && n.lines === +process.env.STARTS, `ended with ${r.status}, ${n.lines} cycles`)
+    must(n.sameServer, 'the old server was replaced meanwhile')
+  })
+  await quit()
+  process.exit(0)
+}
 if (MODE.endsWith('-chat')) {
   const chat = () => p().locator('[data-native-chat-root="true"]:visible').first()
   const say = async (t) => {

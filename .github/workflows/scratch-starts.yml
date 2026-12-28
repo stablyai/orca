@@ -1,0 +1,72 @@
+# SCRATCH, never merged: times the Bun server's start-up check with and without the freeze fix (lab/starts-rule.txt)
+name: scratch start-up check
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/starts.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { parts: '${{ steps.m.outputs.parts }}', dry: '${{ steps.m.outputs.dry }}', cycles: '${{ steps.m.outputs.cycles }}', at: '${{ steps.m.outputs.at }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: jq -r '"parts=\(.parts|tojson)", "dry=\(.dry)", "cycles=\(.cycles)", "at=\(.atOnce)"' lab/starts.json >> "$GITHUB_OUTPUT"
+  starts:
+    needs: plan
+    strategy: { fail-fast: false, max-parallel: '${{ fromJSON(needs.plan.outputs.at) }}', matrix: { part: '${{ fromJSON(needs.plan.outputs.parts) }}' } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env: { GH_TOKEN: '${{ github.token }}', MODE: bun-ab, PART: '${{ matrix.part }}', DRY: '${{ needs.plan.outputs.dry }}', STARTS: '${{ needs.plan.outputs.cycles }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Get the app and both servers
+        run: |
+          set -euo pipefail
+          echo "VERSION=$(jq -r .version lab/sides.json)" >> "$GITHUB_ENV"; R="$GITHUB_REPOSITORY"; mkdir -p ~/{old,rel-old,rel-new,tars,out}
+          gh run download 52211829485 -R "$R" -n app-base -D ~/old
+          gh run download 52211829481 -R "$R" -n bun-server-base -D ~/rel-old
+          other=patched; [ "$DRY" = true ] && other=base
+          gh run download 52211829481 -R "$R" -n "bun-server-$other" -D ~/rel-new
+          for b in old new; do (cd ~/rel-$b; head -n 1 *.sha256 | sha256sum --check --strict; zstd -dq *.zst -o ~/tars/$b.tar); done
+          sha256sum ~/rel-*/*.zst | tee ~/out/builds.txt
+          if [ "$DRY" != true ]; then
+            [ "$(cut -c1-8 ~/out/builds.txt | sort | tr '\n' ' ')" = "6382400e d903d834 " ]
+            for b in old new; do mkdir ~/x-$b; tar -xf ~/tars/$b.tar -C ~/x-$b; echo "$b $(cat ~/x-$b/*/orcad/.version) $(grep -c ackRecoveryImageOutdated ~/x-$b/*/orcad/orcad || true)"; done | tee -a ~/out/builds.txt
+            grep -qE '^old .* 0$' ~/out/builds.txt; ! grep -qE '^new .* 0$' ~/out/builds.txt; rm -rf ~/x-old ~/x-new
+          fi
+      - name: Prepare the runner
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox "$HOME"/old/*.deb > "$HOME/out/apt.log" 2>&1
+          dpkg -L orca-ide | grep -E 'orca-ide$|apparmor' | tee "$HOME/out/pkg.txt"
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p "$HOME/lab/run"; chmod 700 "$HOME/lab/run"; ssh-keygen -q -t ed25519 -N '' -f "$HOME/lab/key"
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Set the host up like the switch test, then time the checks
+        run: |
+          set -euo pipefail
+          { lscpu | grep -E 'Model name|^CPU\(s\)'; df -h /; free -m; } | tee ~/out/machine.txt
+          cd lab/ui
+          for try in 1 2; do
+            L="$HOME/lab-$try"; O="$HOME/out/session"; mkdir -p "$L/run" "$O"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
+            PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 LABHOME="$L" OUT="$O" TARS="$HOME/tars" REL="$HOME/rel-old" APPBIN=/opt/Orca/orca-ide timeout 3600 node drive.mjs || echo "try $try ended with $?"
+            pkill -f orca-ide || true; sleep 3; rm -rf "$L"
+            # Once more only if the setup stopped before the first timed start.
+            if [ -s "$O/starts.jsonl" ]; then break; fi
+            mv "$O" "$HOME/out/setup-failed-$try"
+          done
+          cp "$HOME/out/session/starts.jsonl" "$HOME/out/starts.jsonl"
+          test "$(wc -l < "$HOME/out/starts.jsonl")" = "$STARTS"
+          jq -e '.results|all(.ok)' "$HOME/out/session/results.json"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "${{ needs.plan.outputs.dry == 'true' && 'dry-starts' || 'starts' }}-${{ matrix.part }}", path: ~/out, retention-days: 14 }
