@@ -31,16 +31,29 @@ function codexActiveItemBody(
   return held && body?.kind === 'tool-call' ? { ...body, output: held } : body
 }
 
-/** An empty reasoning or reply completion still closes the row its streamed or first text built. */
+/** A blank reasoning or reply completion still closes the row its streamed or first text built. */
 export function codexCompletedItem(
   completed: CodexJournalItem,
   open: CodexActiveJournalItem | undefined,
   streams: Pick<CodexStructuredItemStreams, 'snapshot' | 'heldOutput'>
 ): CodexJournalItem {
-  if (completed.body || (open?.item.type !== 'reasoning' && open?.item.type !== 'agentMessage')) {
+  if (
+    hasWords(completed.body) ||
+    (open?.item.type !== 'reasoning' && open?.item.type !== 'agentMessage')
+  ) {
     return completed
   }
-  return { body: codexActiveItemBody(open, streams), handled: true }
+  const body = codexActiveItemBody(open, streams)
+  return { body: hasWords(body) ? body : null, handled: true }
+}
+
+/** A blank message has none, and would replace the words its row already shows. */
+function hasWords(body: AgentJournalItemBody | null): boolean {
+  return (
+    body !== null &&
+    (body.kind !== 'message' ||
+      body.blocks.some((block) => block.type !== 'text' || block.text.trim() !== ''))
+  )
 }
 
 export function withCodexItemLifecycle(

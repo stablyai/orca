@@ -279,6 +279,7 @@ export class ProviderTimelineTextStreams {
       plan.onAdmitted(() => this.coalescer.markFlushed(stream.id))
       return
     }
+    stream.startedAt ??= Date.now()
     const resolution = providerTimelineTextResolution(stream, text, final)
     if (endedAt !== undefined && stream.channel === 'assistant') {
       Object.assign(resolution.body, endedJournalReasoning(endedAt))
@@ -290,7 +291,7 @@ export class ProviderTimelineTextStreams {
           resolution.body
         ),
         resolution,
-        options: { ...stream.producer, turnScope: stream.scope }
+        options: { ...stream.producer, turnScope: stream.scope, observedAt: stream.startedAt }
       },
       false,
       (outcome, committed) => {
