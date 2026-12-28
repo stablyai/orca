@@ -77,8 +77,7 @@ export function installChatAppHost(options: {
       const outbox = new ChatAppOutbox({
         ...deps,
         state,
-        answered: (externalId, deliveryIds) => working.answered(externalId, deliveryIds),
-        drained: (account) => working.sweep(account)
+        drained: (account) => working.clean(account)
       })
       const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
       const questions = new ChatAppQuestions({ ...deps, state, outbox, working })

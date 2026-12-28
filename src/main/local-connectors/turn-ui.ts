@@ -213,22 +213,6 @@ export class LocalTurnUi<M, R = string> {
     return slot
   }
 
-  /** Takes these messages off the statuses that show them, closing each left with none; the first one
-   *  they were on. A message with no status (closed, or from before a restart) touches no other's. */
-  async finishDeliveries(
-    extId: string,
-    deliveryIds: readonly string[]
-  ): Promise<ActiveTurnSlot<M, R> | undefined> {
-    const ids = new Set(deliveryIds)
-    const matched = (this.turns.get(extId) ?? []).filter((slot) =>
-      slot.deliveryIds.some((id) => ids.has(id))
-    )
-    for (const slot of matched) {
-      await (this.trimSlotDeliveries(slot, ids) ? this.persist(slot) : this.finishSlot(extId, slot))
-    }
-    return matched[0]
-  }
-
   shiftTurn(extId: string, only?: ActiveTurnSlot<M, R>): ActiveTurnSlot<M, R> | undefined {
     const ended = this.pop(extId, only)
     if (ended) {

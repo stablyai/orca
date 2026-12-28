@@ -55,7 +55,6 @@ function startOrca(max = 4_000) {
     bot: () => undefined,
     journal: async () => saved.journal,
     tellOwner: (notice) => told.push(notice),
-    answered: () => undefined,
     drained: async () => undefined,
     now: () => clock
   })
@@ -231,6 +230,8 @@ it('posts every part in the chat itself when the question was deleted meanwhile'
   await expect.poll(waiting).toBe(0)
   const posted = asked.filter(({ thread, replyTo }) => !thread && !replyTo)
   expect(posted.map(({ text }) => text).toSorted()).toEqual([...PARTS, 'later one'].toSorted())
+  // Only the first post of each answer tries the question.
+  expect(asked).toHaveLength(6)
   expect(told).toEqual([])
 })
 
