@@ -18,7 +18,7 @@ import {
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 import { boundSshHostKeyStoreFile, loadTrustedHostKeys, trustHostKey } from './ssh-host-key-store'
 import { hostKeyFingerprintOf } from './ssh-host-key-verifier'
-import { entryMatchesCandidate } from './ssh-known-hosts'
+import { entryMatchesCandidate, requiresNativePortLookup } from './ssh-known-hosts'
 import {
   projectClientTrust,
   type TrustEndpoint,
@@ -45,9 +45,11 @@ export type SystemSshHostKeyPolicy = {
   ask?: boolean
   /** Only forward the concrete socket authorized by both client configurations. */
   forwardAgent?: string | false
+  legacyAgentPath?: boolean
   /** Only the original sources and pins may grant access under strict checking. */
   knownHostsCommand?: string
   supportsKnownHostsCommand?: boolean
+  legacyHostKeyAlias?: string
   globalFiles?: readonly string[]
   refreshTrust: (signal?: AbortSignal, sessionFile?: string) => Promise<CurrentSshTrust | undefined>
   configFile?: string | null
@@ -253,6 +255,17 @@ async function readTrustFiles(
   if (before.unreadableFileCount || added.unreadableFileCount) {
     throw new Error('Host key verification failed: could not read SSH trust sources.')
   }
+  if (
+    original?.bindImplicitAlias &&
+    selected.port !== 22 &&
+    [before, added].some(({ text }) =>
+      requiresNativePortLookup(text, selected.hostname, selected.port)
+    )
+  ) {
+    throw new Error(
+      'Host key verification failed: this SSH client cannot preserve bare host or certificate checks. Use a client with KnownHostsCommand support.'
+    )
+  }
   // Ephemeral runtimes retain user entries as read-only inputs.
   const globalFiles = files.filter(
     (path) => original?.ephemeral || !userFiles.includes(path) || selectedGlobalFiles.includes(path)
@@ -379,11 +392,16 @@ export async function pinSystemSshHostKey(
   original?: OriginalTrust
 ): Promise<SystemSshHostKeyPolicy> {
   const storeFile = boundSshHostKeyStoreFile()
-  const read = (signal: AbortSignal) =>
-    readTrust(endpoint, selected, sshPath, signal, storeFile, original)
-  const [initial, siteMayRestrict] = await withTrustDeadline(session, (signal) =>
-    Promise.all([read(signal), original?.configFile ? siteConfigMayRestrictHostKeys() : false])
-  )
+  // A picker -F suppresses the site configuration. Resolve its restrictions
+  // before projecting any grants, and keep them for every subsequent refresh.
+  const { initial, read, siteMayRestrict } = await withTrustDeadline(session, async (signal) => {
+    const siteMayRestrict = original?.configFile ? await siteConfigMayRestrictHostKeys() : false
+    signal.throwIfAborted()
+    const admitted = original && { ...original, siteMayRestrict }
+    const read = (operation: AbortSignal) =>
+      readTrust(endpoint, selected, sshPath, operation, storeFile, admitted)
+    return { initial: await read(signal), read, siteMayRestrict }
+  })
   const checks = [original?.resolved?.strictHostKeyChecking, selected.strictHostKeyChecking]
   const strict =
     siteMayRestrict ||
@@ -407,6 +425,7 @@ export async function pinSystemSshHostKey(
   const policy: SystemSshHostKeyPolicy = {
     strict,
     knownHostsCommand,
+    legacyHostKeyAlias: original?.bindImplicitAlias ? initial.primary : undefined,
     ephemeral: original?.ephemeral,
     acceptNew: Boolean(original?.ephemeral && !strict),
     ask: !strict && (checks.includes('ask') || privateEnrollment),

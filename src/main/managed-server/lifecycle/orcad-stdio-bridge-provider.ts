@@ -1,5 +1,6 @@
 // Lost channels drop their sockets but keep the listener; tunnel reconnect logic owns recovery.
 import { access } from 'node:fs/promises'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   classifyOrcadHostUnavailable,
   OrcadStdioBridgeUnavailableError
@@ -30,7 +31,8 @@ export type OrcadStdioBridgeDependencies = {
   checkBridge: (
     conn: OrcadHostTransport,
     bridge: OrcadStdioBridge,
-    requirement?: 'bridge' | 'destination'
+    requirement?: 'bridge' | 'destination',
+    signal?: AbortSignal
   ) => Promise<unknown>
   openChannel: (conn: OrcadHostTransport, bridge: OrcadStdioBridge) => Promise<RemoteCommandChannel>
   /** The host answered that nothing listens on orcad's port. */
@@ -40,8 +42,8 @@ export type OrcadStdioBridgeDependencies = {
 
 export const ORCAD_STDIO_BRIDGE_DEPENDENCIES: OrcadStdioBridgeDependencies = {
   resolveBridge: resolveOrcadStdioBridge,
-  checkBridge: (host, bridge, requirement) =>
-    checkOrcadStdioBridge(host, bridge, undefined, requirement),
+  checkBridge: (host, bridge, requirement, signal) =>
+    checkOrcadStdioBridge(host, bridge, undefined, requirement, signal),
   openChannel: openOrcadStdioBridgeChannel,
   controlSocketExists: (path) =>
     access(path).then(
@@ -70,13 +72,19 @@ export class OrcadStdioBridgePortForwardProvider implements SshPortForwardProvid
     onOpenFailure?: () => void
   ) {
     const candidate = prepareBridge(conn, options, restoringSharedLogin(conn, this.dependencies))
+    const lifetime = new AbortController()
+    const { signal } = lifetime
     let unavailable = false
     const check = async (): Promise<boolean> => {
-      if (unavailable) {
+      if (unavailable || signal.aborted) {
         return false
       }
       try {
-        return (await candidate.check('destination')) === 'running'
+        const verdict = await waitForPromiseWithSignal(
+          candidate.check('destination', signal),
+          signal
+        )
+        return !signal.aborted && verdict === 'running'
       } catch (error) {
         unavailable = classifyOrcadHostUnavailable(error) !== null
         return false
@@ -87,8 +95,13 @@ export class OrcadStdioBridgePortForwardProvider implements SshPortForwardProvid
       return
     }
     let pending: Promise<boolean> | undefined
+    const handler = candidate.handler(onOpenFailure)
     return {
-      ...candidate.handler(onOpenFailure),
+      accept: handler.accept,
+      dispose: () => {
+        lifetime.abort()
+        handler.dispose()
+      },
       ready,
       recheck: () => {
         // Concurrent sockets share one check, including any SSH login it requires.
@@ -121,8 +134,9 @@ function restoringSharedLogin(
   }
   return {
     ...deps,
-    checkBridge: async (host, bridge, requirement) => {
-      const verdict = await deps.checkBridge(host, bridge, requirement)
+    checkBridge: async (host, bridge, requirement, signal) => {
+      const verdict = await deps.checkBridge(host, bridge, requirement, signal)
+      signal?.throwIfAborted()
       // Notes a login that may end before the first socket needs it.
       await hasEnded()
       return verdict
@@ -183,8 +197,11 @@ function prepareBridge(
     return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
   }
   return {
-    check: async (requirement: 'bridge' | 'destination') =>
-      deps.checkBridge(host, await resolveBridge(), requirement),
+    check: async (requirement: 'bridge' | 'destination', signal?: AbortSignal) => {
+      const resolved = await resolveBridge()
+      signal?.throwIfAborted()
+      return deps.checkBridge(host, resolved, requirement, signal)
+    },
     handler: (onOpenFailure?: () => void) =>
       createOrcadBridgeSocketHandler(
         options,

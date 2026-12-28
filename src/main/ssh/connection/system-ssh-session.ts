@@ -153,6 +153,7 @@ export class SystemSshSession {
     }
     if (this.hostKeyPolicy) {
       options.hostKeyPolicy = this.hostKeyPolicy
+      options.lookupFile = this.sessionFiles?.sessionKnownHostsFile
       options.sessionSignal = this.operationSignal
       if (this.loginSocket && !this.controlMasterDisabled) {
         options.loginSocket = this.loginSocket
@@ -165,7 +166,11 @@ export class SystemSshSession {
       options.env = this.askpassBridge.env
       options.createCredentialWait = this.askpassBridge.createCredentialWait
     }
-    if (options.hostKeyPolicy?.knownHostsCommand && process.versions.electron) {
+    if (
+      process.versions.electron &&
+      (options.hostKeyPolicy?.knownHostsCommand ||
+        (options.hostKeyPolicy?.supportsKnownHostsCommand && !this.resolvedConfig?.hostKeyAlias))
+    ) {
       options.env = { ...options.env, ELECTRON_RUN_AS_NODE: '1' }
     }
     return options

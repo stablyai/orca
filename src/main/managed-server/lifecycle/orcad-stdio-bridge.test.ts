@@ -9,13 +9,14 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { connect, type Server } from 'node:net'
+import { connect, Socket, type Server } from 'node:net'
+import { once } from 'node:events'
 
 import { PassThrough } from 'node:stream'
 import { Server as SshServer, utils } from 'ssh2'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { OrcadStdioBridgeUnavailableError } from '../../orcad/diagnostics/orcad-host-unavailable'
-import './orcad-stdio-bridge'
+import { createOrcadBridgeSocketHandler } from './orcad-stdio-bridge-listener'
 import {
   ORCAD_STDIO_BRIDGE_READY,
   orcadPosixStdioBridgeCommand,
@@ -514,6 +515,126 @@ describe('the Windows host script’s stdio-bridge op', () => {
     ])
     expect((await roundTrip(channel, 'base64')).equals(PAYLOAD)).toBe(true)
   })
+})
+
+describe('managed bridge fallback', () => {
+  const options = {
+    id: 'tunnel',
+    connectionId: 'box',
+    localHost: '127.0.0.1' as const,
+    localPort: 0,
+    remoteHost: '127.0.0.1',
+    remotePort: 1
+  }
+  function testChannel() {
+    return Object.assign(new PassThrough({ autoDestroy: false }), {
+      stdin: new PassThrough(),
+      stderr: new PassThrough(),
+      close: vi.fn()
+    })
+  }
+
+  it('reports pre-ready EOF once before either socket closes', async () => {
+    const channel = testChannel()
+    const socket = new Socket()
+    const failure = vi.fn(() => expect(socket.destroyed).toBe(false))
+    const handler = createOrcadBridgeSocketHandler(
+      options,
+      async () => ({ channel, mode: 'raw' }),
+      1,
+      undefined,
+      failure
+    )
+    try {
+      const piping = once(channel, 'pipe')
+      void handler.accept(socket)
+      await piping
+      const eof = once(channel, 'end')
+      channel.end()
+      await eof
+      expect(failure).toHaveBeenCalledTimes(1)
+      channel.emit('close')
+      expect(failure).toHaveBeenCalledTimes(1)
+    } finally {
+      handler.dispose()
+    }
+  })
+
+  it.each(['open', 'close'])(
+    'returns only untouched queued sockets to direct on %s failure',
+    async (failure) => {
+      const first = new Socket()
+      const queued = new Socket()
+      const channel = testChannel()
+      const start = Promise.withResolvers<{ channel: RemoteCommandChannel; mode: 'raw' }>()
+      const open = vi.fn(() => start.promise)
+      const failed = Promise.withResolvers<void>()
+      const handler = createOrcadBridgeSocketHandler(options, open, 1, undefined, failed.resolve)
+      try {
+        const active = handler.accept(first)
+        const pending = handler.accept(queued)
+        if (failure === 'open') {
+          start.reject(new Error('Unavailable'))
+        } else {
+          const piping = once(channel, 'pipe')
+          start.resolve({ channel, mode: 'raw' })
+          await piping
+          channel.emit('close')
+        }
+        await failed.promise
+        expect(open).toHaveBeenCalledTimes(1)
+        expect(await active).toBe(true)
+        expect(await pending).toBe(false)
+        expect(first.destroyed).toBe(true)
+        handler.dispose()
+        expect(queued.destroyed).toBe(false)
+      } finally {
+        handler.dispose()
+        queued.destroy()
+      }
+    }
+  )
+
+  it.each(['active', 'opening'])(
+    'closes an %s destination check when its candidate is disposed',
+    async (state) => {
+      const channel = testChannel()
+      const started = Promise.withResolvers<void>()
+      const opening = Promise.withResolvers<RemoteCommandChannel>()
+      const exec = vi.fn(async () => {
+        started.resolve()
+        return state === 'active' ? channel : opening.promise
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the checker only needs exec and the shared socket path.
+      const conn = { sharedLoginSocketPath: () => null, exec } as unknown as SshConnection
+      const provider = new OrcadStdioBridgePortForwardProvider({
+        ...ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+        resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false }),
+        checkBridge: vi
+          .fn(ORCAD_STDIO_BRIDGE_DEPENDENCIES.checkBridge)
+          .mockResolvedValueOnce('refused')
+      })
+      const candidate = await provider.prepareFallback(conn, options)
+      expect(candidate?.ready).toBe(false)
+      try {
+        const piping = state === 'active' ? once(channel, 'resume') : started.promise
+        const result = candidate?.recheck()
+        await piping
+        candidate?.dispose()
+        expect(await result).toBe(false)
+        if (state === 'opening') {
+          opening.resolve(channel)
+          await new Promise<void>((resolve) => setImmediate(resolve))
+        }
+        expect(channel.close).toHaveBeenCalledTimes(1)
+        expect(await candidate?.recheck()).toBe(false)
+        expect(exec).toHaveBeenCalledTimes(1)
+      } finally {
+        channel.emit('close')
+        candidate?.dispose()
+      }
+    }
+  )
 })
 
 describe('reading a bridge channel', () => {

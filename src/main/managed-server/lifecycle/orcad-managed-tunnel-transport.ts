@@ -50,7 +50,7 @@ function managedTunnelForwardOptions(conn: SshConnection): SystemSshBuildArgsOpt
     : silentSystemSshForwardBuildArgsOptions(conn)
 }
 
-type ForwardFailure = { failure: string; loginFailed: boolean }
+type ForwardFailure = { failure: string; loginFailed: boolean; inconclusive?: boolean }
 
 export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvider {
   // Reconnect may change sshd or authentication; scope fallback by transport generation.
@@ -99,7 +99,13 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     }
     console.warn(`[ssh] Managed Orca server tunnel takes the stdio bridge: ${outcome.failure}`)
     try {
-      return await this.startBridge(conn, options, generation, outcome.failure)
+      return await this.startBridge(
+        conn,
+        options,
+        generation,
+        outcome.failure,
+        outcome.inconclusive
+      )
     } catch (error) {
       if (silent && outcome.loginFailed && error instanceof OrcadStdioBridgeUnavailableError) {
         return this.startAskingForward(conn, options, generation, error)
@@ -199,7 +205,8 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
           verdict === 'login-failed'
             ? 'the SSH forward login failed'
             : 'the SSH forward channel did not answer',
-        loginFailed: verdict === 'login-failed'
+        loginFailed: verdict === 'login-failed',
+        inconclusive: unverifiedLogin
       }
     }
     // Prefer ssh's exit reason over a generic listener failure before handing off a dead forward.
@@ -237,7 +244,7 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
       conn.getConnectGeneration() === generation && forward.isLive?.(conn) === true
     let route: 'pending' | 'bridge' | 'retry-direct' | 'direct' = 'pending'
     const onOpenFailure = (): void => {
-      // The failed socket may already have sent data. Only switch future sockets.
+      // Only future sockets and unopened entries in the bridge queue may retry.
       if (route === 'bridge' && current()) {
         route = 'retry-direct'
         rememberOrcadTunnelTransport(options.connectionId, 'tcp_forward')
@@ -284,8 +291,15 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
           route = 'bridge'
           rememberOrcadTunnelTransport(options.connectionId, 'stdio_bridge')
         }
-        candidate.accept(socket)
-        return true
+        if (await candidate.accept(socket)) {
+          return true
+        }
+        if (!current() || socket.destroyed) {
+          socket.destroy()
+          return true
+        }
+        route = 'direct'
+        return false
       }
     })
     return candidate.ready
@@ -295,10 +309,14 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     conn: SshConnection,
     options: PortForwardStartOptions,
     generation: number,
-    forwardFailure = 'this SSH host refuses TCP forwarding'
+    forwardFailure = 'this SSH host refuses TCP forwarding',
+    inconclusive = false
   ): Promise<StartedPortForward> {
-    // Failed standalone authentication remains unavailable until reconnect.
-    this.bridgedGenerations.set(conn, generation)
+    // An inconclusive probe rules out handing off this listener, but not
+    // trying a fresh verified forward if the bridge never came up.
+    if (!inconclusive) {
+      this.bridgedGenerations.set(conn, generation)
+    }
     if (!this.dependencies.stdio.canHandle(conn)) {
       throw new Error(
         `The tunnel to this host’s Orca server has no route: ${forwardFailure}, and there is no stdio bridge.`
@@ -307,6 +325,9 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
     // Closed/orphaned ssh -L processes may still hold the persisted port.
     await this.reserveFixedLocalPort(conn, options)
     const started = await this.dependencies.stdio.start(conn, options)
+    if (inconclusive && conn.getConnectGeneration() === generation) {
+      this.bridgedGenerations.set(conn, generation)
+    }
     rememberOrcadTunnelTransport(options.connectionId, 'stdio_bridge')
     return started
   }

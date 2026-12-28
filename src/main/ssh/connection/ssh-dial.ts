@@ -5,6 +5,7 @@ import {
   explicitSshUsername,
   isOpenSshConfigBackedTarget
 } from '../system-transport/system-ssh-args'
+import { forwardedAgentOption } from '../system-transport/system-ssh-host-key-args'
 import { buildConnectConfig, resolveEffectiveSshEndpoint } from './ssh-connect-config'
 import {
   resolveAgentSocket,
@@ -72,6 +73,42 @@ type SshDialHost = {
   publishStatus: (status: SshConnectionStatus) => void
 }
 
+/** Check the selected client's actual parser when backslashes could be unescaped. */
+async function admittedForwarding(
+  target: SshTarget,
+  original: SshResolvedConfig | null,
+  selected: SshResolvedConfig,
+  sshPath: string,
+  signal: AbortSignal
+): Promise<Pick<SystemSshHostKeyPolicy, 'forwardAgent' | 'legacyAgentPath'>> {
+  // A ForwardAgent socket path is a separate native OpenSSH grant.
+  const agent =
+    original?.forwardAgent && selected.forwardAgent && resolveAgentSocket(target, original)
+  if (
+    !agent ||
+    !isAbsolute(agent) ||
+    /[\r\n\0]|\$\{/.test(agent) ||
+    agent !== resolveAgentSocket(target, selected)
+  ) {
+    return { forwardAgent: false }
+  }
+  if (!agent.includes('\\')) {
+    return { forwardAgent: agent }
+  }
+  for (const legacy of [false, true]) {
+    if (legacy && agent.includes('"')) {
+      break
+    }
+    const args = ['-F', 'none', '-G', '-o', forwardedAgentOption(agent, legacy), '--', 'localhost']
+    const parsed = await resolveSelectedSshConfig(args, signal, sshPath)
+    signal.throwIfAborted()
+    if (parsed?.identityAgent === agent) {
+      return { forwardAgent: agent, legacyAgentPath: legacy }
+    }
+  }
+  return { forwardAgent: false }
+}
+
 // HostKeyAlias has no "unset" option. Supplying the hostname as an alias
 // would remove native port fallback and change certificate verification.
 function preserveImplicitLookup(
@@ -81,7 +118,7 @@ function preserveImplicitLookup(
   session: AbortSignal,
   policy: SystemSshHostKeyPolicy
 ): SystemSshHostKeyPolicy {
-  if (selected.hostKeyAlias) {
+  if (selected.hostKeyAlias || policy.legacyHostKeyAlias) {
     return policy
   }
   const args = policy.configFile ? ['-F', policy.configFile, '-G'] : ['-G']
@@ -173,10 +210,8 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const providerSupported =
       !!selected.knownHostsCommand || (await supportsKnownHostsCommand(identitySshPath, signal))
     attempts.assertCurrent(connectGeneration)
-    // ssh2 forwards only the configured login agent under an explicit boolean grant.
-    // A ForwardAgent socket path is a separate native OpenSSH grant.
-    const agent =
-      resolved?.forwardAgent && selected.forwardAgent && resolveAgentSocket(target, resolved)
+    const forwarding = await admittedForwarding(target, resolved, selected, identitySshPath, signal)
+    attempts.assertCurrent(connectGeneration)
     const hostKeyPolicy = await pinSystemSshHostKey(
       { host: selected.hostname, port: selected.port },
       selected,
@@ -185,6 +220,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       {
         ...resolveEffectiveSshEndpoint(target, resolved),
         resolved,
+        bindImplicitAlias: !providerSupported && !selected.hostKeyAlias,
         configFile,
         ephemeral
       }
@@ -193,13 +229,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     const policy = preserveImplicitLookup(target, selected, identitySshPath, signal, {
       ...hostKeyPolicy,
       supportsKnownHostsCommand: providerSupported,
-      forwardAgent:
-        agent &&
-        isAbsolute(agent) &&
-        !/[\r\n\0]|\$\{/.test(agent) &&
-        agent === resolveAgentSocket(target, selected)
-          ? agent
-          : false,
+      ...forwarding,
       configFile,
       aliasClaimedByConfig
     })

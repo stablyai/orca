@@ -1,4 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   OrcadHostUnsupportedError,
   OrcadStdioBridgeUnavailableError
@@ -54,9 +55,10 @@ export async function resolveOrcadStdioBridge(
 
 export function openOrcadStdioBridgeChannel(
   conn: OrcadHostTransport,
-  bridge: OrcadStdioBridge
+  bridge: OrcadStdioBridge,
+  signal?: AbortSignal
 ): Promise<RemoteCommandChannel> {
-  return conn.exec(bridge.command, { wrapCommand: bridge.wrapCommand })
+  return conn.exec(bridge.command, { wrapCommand: bridge.wrapCommand, signal })
 }
 
 function closeQuietly(channel: RemoteCommandChannel): void {
@@ -70,12 +72,18 @@ export async function checkOrcadStdioBridge(
   conn: OrcadHostTransport,
   bridge: OrcadStdioBridge,
   timeoutMs = ORCAD_STDIO_BRIDGE_CHECK_TIMEOUT_MS,
-  requirement: 'bridge' | 'destination' = 'bridge'
+  requirement: 'bridge' | 'destination' = 'bridge',
+  signal?: AbortSignal
 ): Promise<'running' | 'refused' | 'unverifiable'> {
+  let opening: Promise<RemoteCommandChannel> | undefined
   let channel: RemoteCommandChannel
   try {
-    channel = await openOrcadStdioBridgeChannel(conn, bridge)
+    signal?.throwIfAborted()
+    opening = openOrcadStdioBridgeChannel(conn, bridge, signal)
+    channel = await waitForPromiseWithSignal(opening, signal)
   } catch {
+    // Some transports can still deliver a channel after cancellation.
+    void opening?.then(closeQuietly, () => undefined)
     return 'unverifiable'
   }
   const decoder = new OrcadStdioBridgeDecoder(bridge.mode)
@@ -85,12 +93,14 @@ export async function checkOrcadStdioBridge(
   return new Promise((resolve, reject) => {
     let settled = false
     const timer = setTimeout(() => settle('unverifiable'), timeoutMs)
+    const onAbort = () => settle('unverifiable')
     function settle(verdict: 'running' | 'refused' | 'unverifiable' | Error): void {
       if (settled) {
         return
       }
       settled = true
       clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
       closeQuietly(channel)
       decoder.destroy()
       if (verdict instanceof Error) {
@@ -112,7 +122,6 @@ export async function checkOrcadStdioBridge(
     })
     decoder.on('error', () => settle('unverifiable'))
     decoder.resume()
-    channel.pipe(decoder)
     channel.stderr.on('data', (chunk: Buffer) => {
       stderr = (stderr + stderrDecoder.write(chunk)).slice(-MAX_STDERR_TAIL_CHARS)
     })
@@ -129,5 +138,11 @@ export async function checkOrcadStdioBridge(
       )
     })
     channel.on('error', () => settle('unverifiable'))
+    if (signal?.aborted) {
+      onAbort()
+      return
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    channel.pipe(decoder)
   })
 }

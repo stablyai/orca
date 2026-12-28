@@ -1,7 +1,7 @@
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { CurrentSshTrust, SystemSshHostKeyPolicy } from '../host-keys/system-ssh-host-key-pin'
 import type { SystemSshCredentialWait } from './system-ssh-askpass'
-import { splitOpenSshArguments } from '../config/ssh-config-arguments'
+import { appendSshHostKeyArgs } from './system-ssh-host-key-args'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
 import { throwIfAborted } from './system-ssh-operation-lifecycle'
 
@@ -26,6 +26,8 @@ export type SystemSshBuildArgsOptions = {
   sshPath?: string
   /** Only for targets that would otherwise have gone through ssh2's host verifier. */
   hostKeyPolicy?: SystemSshHostKeyPolicy
+  /** Private prefix for a per-launch lookup, independent of the shared socket key. */
+  lookupFile?: string
   /** The policy-scoped Orca path selected at sign-in, never a user control socket. */
   loginSocket?: string
   /** Cancel direct forwarding children along with their command session. */
@@ -124,16 +126,7 @@ export function buildSshArgsForSocket(
     // The previous ssh2 connection did not start the user's configured tunnels.
     // The actual process enforces this even if ssh_config changed after -G.
     args.push('-o', 'ForwardX11=no', '-o', 'Tunnel=no', '-o', 'ClearAllForwardings=yes')
-    appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts)
-    if (options.probeObservation === 'diagnostics') {
-      args.push('-o', 'LogLevel=DEBUG1')
-    }
-    appendHostKeyProvider(
-      args,
-      options.hostKeyPolicy,
-      options.currentKnownHosts,
-      options.probeObservation
-    )
+    appendSshHostKeyArgs(args, options.hostKeyPolicy, options)
   }
   args.push('-T')
 
@@ -158,117 +151,6 @@ export function buildSshArgsForSocket(
 
   appendSshTargetDestinationArgs(args, target, options)
   return args
-}
-
-function appendHostKeyProvider(
-  args: string[],
-  policy: SystemSshHostKeyPolicy,
-  current: CurrentSshTrust | undefined,
-  observation: SystemSshBuildArgsOptions['probeObservation']
-): void {
-  const provider = policy.knownHostsCommand
-  if (!provider && policy.supportsKnownHostsCommand === false) {
-    return
-  }
-  if (provider) {
-    const restricted =
-      policy.strict || (current && !current.includeSessionFile && !current.useNativeProvider)
-    args.push(
-      '-o',
-      restricted ? restrictKnownHostsCommand(provider) : `KnownHostsCommand=${provider}`
-    )
-  } else if (observation && observation !== 'diagnostics' && !current && !policy.strict) {
-    // Observe the target handshake without supplying any host keys.
-    const capture = 'if test "$1" = HOSTNAME; then echo "$2" > "$3" || :; fi'
-    args.push(
-      '-o',
-      `KnownHostsCommand=/bin/sh -c '${capture}' orca %I %f ${quoteResolvedTokenPath(observation.file)}`
-    )
-  } else {
-    // Do not let a later ssh_config edit grant trust without reconnecting.
-    args.push('-o', 'KnownHostsCommand=none')
-  }
-}
-
-function appendHostKeyPolicyArgs(
-  args: string[],
-  policy: SystemSshHostKeyPolicy,
-  current?: CurrentSshTrust
-): void {
-  args.push('-o', `ForwardAgent=${policy.forwardAgent ? 'yes' : 'no'}`)
-  if (policy.forwardAgent) {
-    // A later IdentityAgent or SSH_AUTH_SOCK change must not select a different agent.
-    appendIdentityAgent(args, policy.forwardAgent.replaceAll('%', '%%'))
-  }
-  const readOnly = current && !current.includeSessionFile
-  if (readOnly || policy.strict) {
-    // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
-    args.push('-o', 'StrictHostKeyChecking=yes')
-  } else {
-    if (policy.acceptNew && policy.sessionFile) {
-      args.push('-o', 'StrictHostKeyChecking=accept-new')
-    } else if (policy.ask) {
-      args.push('-o', 'StrictHostKeyChecking=ask')
-    }
-    // Askpass returns the exact SHA256 fingerprint the user confirmed.
-    args.push('-o', 'FingerprintHash=sha256')
-  }
-  if (readOnly) {
-    // Use only the current read-only sources and any still-applicable pins.
-    args.push('-o', 'UserKnownHostsFile=none', '-o', 'UpdateHostKeys=no')
-  } else if (policy.sessionFile || policy.ephemeral) {
-    const { sessionFile, enrollment } = policy
-    const files = [...(sessionFile ? [sessionFile] : []), ...(enrollment?.secondaryFiles ?? [])]
-    args.push(
-      '-o',
-      `UserKnownHostsFile=${files.map(quoteResolvedTokenPath).join(' ') || 'none'}`,
-      '-o',
-      'UpdateHostKeys=no'
-    )
-  }
-  const globalFiles = current?.files ?? policy.globalFiles
-  if (globalFiles) {
-    // OpenSSH may write to the user list, so the pin goes in the global one.
-    args.push(
-      '-o',
-      `GlobalKnownHostsFile=${globalFiles.map(quoteSshConfigPath).join(' ') || 'none'}`
-    )
-  }
-}
-
-// OpenSSH still splits the provider arguments and expands its lookup tokens.
-// Keep the program separate from the fixed filter. Neither the hostname nor
-// any other argument is interpolated into script text or evaluated by a shell.
-const REVOCATIONS_ONLY = [
-  'const [program, ...args] = process.argv.slice(1)',
-  'const child = require("node:child_process").spawn(program, args, { stdio: ["ignore", "pipe", "inherit"], windowsHide: true })',
-  'const lines = require("node:readline").createInterface({ input: child.stdout })',
-  'lines.on("line", line => { if (/^[ \\t]*@revoked[ \\t]/.test(line)) console.log(line) })',
-  'child.on("error", () => { process.exitCode = 1 })',
-  'child.on("close", code => { if (code !== 0) process.exitCode = 1 })'
-].join('; ')
-
-function restrictKnownHostsCommand(command: string): string {
-  const [program] = splitOpenSshArguments(command)
-  // OpenSSH never expands the original executable. Moving a token-bearing
-  // executable into an argument could change which program would run.
-  if (!program || /[%$]/.test(program) || /[\r\n\0]/.test(command)) {
-    throw new Error(
-      'Host key verification failed: cannot preserve the configured host key command.'
-    )
-  }
-  return `KnownHostsCommand=${quoteSshConfigPath(process.execPath)} -e '${REVOCATIONS_ONLY}' -- ${command}`
-}
-
-// UserKnownHostsFile and KnownHostsCommand arguments expand tokens even
-// inside quotes. GlobalKnownHostsFile consumes the literal path instead.
-function quoteResolvedTokenPath(path: string): string {
-  return quoteSshConfigPath(path.replaceAll('%', '%%'))
-}
-
-function quoteSshConfigPath(path: string): string {
-  const portable = process.platform === 'win32' ? path.replaceAll('\\', '/') : path
-  return `"${portable.replace(/["\\]/g, '\\$&')}"`
 }
 
 type SshDestinationOptions = Pick<
@@ -313,8 +195,9 @@ function appendAdmittedLogin(
     )
   }
   args.push('-o', `Hostname=${admitted.hostname.replaceAll('%', '%%')}`)
-  if (admitted.hostKeyAlias && !options.loopbackRoute) {
-    const alias = admitted.hostKeyAlias.replace(/["\\]/g, '\\$&')
+  const hostKeyAlias = admitted.hostKeyAlias ?? options.hostKeyPolicy.legacyHostKeyAlias
+  if (hostKeyAlias && !options.loopbackRoute) {
+    const alias = hostKeyAlias.replace(/["\\]/g, '\\$&')
     args.push('-o', `HostKeyAlias="${alias}"`)
   }
   args.push('-p', String(admitted.port), '-l', user)

@@ -161,15 +161,44 @@ function parseHostPatterns(hostField: string): HostPatterns | undefined {
   return { patterns, negations }
 }
 
+/** An explicit port alias suppresses bare-host lookups and changes a certificate's principal. */
+export function requiresNativePortLookup(contents: string, host: string, port: number): boolean {
+  const bare = host.toLowerCase()
+  const primary = `[${bare}]:${port}`
+  return contents.split(/\r?\n/).some((line) => {
+    const [first, second, third] = line.trim().split(/\s+/, 3)
+    if (!first || first.startsWith('#')) {
+      return false
+    }
+    const marked = first.startsWith('@')
+    const field = marked ? second : first
+    const type = marked ? third : second
+    const names = field && parseHostPatterns(field)
+    return (
+      !names ||
+      entryMatchesCandidate(names, bare) ||
+      (entryMatchesCandidate(names, primary) &&
+        (first === '@cert-authority' || type?.endsWith('-cert-v01@openssh.com') === true))
+    )
+  })
+}
+
 /** A native unmarked certificate can decide a lookup without granting a plain key. */
 export function originalCertificateLines(contents: string, candidate: string): string[] {
   if (!contents.includes('-cert-v01@openssh.com')) {
     return []
   }
   return contents.split(/\r?\n/).filter((line) => {
-    const match = /^\s*([^@#\s]\S*)\s+\S+-cert-v01@openssh\.com\s+\S+/.exec(line)
-    const names = match && parseHostPatterns(match[1]!)
-    return names && entryMatchesCandidate(names, candidate)
+    const [field, type, encoded] = line.trim().split(/\s+/, 3)
+    if (!field || /^[#@]/.test(field) || !type?.endsWith('-cert-v01@openssh.com') || !encoded) {
+      return false
+    }
+    const names = parseHostPatterns(field)
+    if (!names || !entryMatchesCandidate(names, candidate)) {
+      return false
+    }
+    const key = decodeCanonicalBase64(encoded)
+    return key && key.length > 4 + type.length && readHostKeyType(key) === type
   })
 }
 

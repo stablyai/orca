@@ -21,6 +21,8 @@ type ClientSources = {
 }
 export type OriginalTrust = TrustEndpoint & {
   resolved: SshResolvedConfig | null
+  siteMayRestrict?: boolean
+  bindImplicitAlias?: boolean
   configFile: string | null
   ephemeral: boolean
 }
@@ -49,6 +51,7 @@ export function projectClientTrust(
   const pinned = trustedHostKeysForEndpoint(records, host, port)
   const originalStrict =
     nativeOnly ||
+    original?.siteMayRestrict === true ||
     ['yes', 'true', 'always'].includes(original?.resolved?.strictHostKeyChecking ?? '')
   // A strict original lookup must succeed on its own. The selected client's
   // additional files can revoke that grant, never supply it (even via a CA).

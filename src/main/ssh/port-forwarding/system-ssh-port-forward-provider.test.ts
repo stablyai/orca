@@ -710,7 +710,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     expect(masterRequests()).toEqual([])
   })
 
-  it('does not hand off a managed listener if trust checks prevent the channel from starting', async () => {
+  it('allows a new direct attempt after an inconclusive check and unavailable bridge', async () => {
     const conn = connection()
     const refreshTrust = vi
       .fn(async () => undefined)
@@ -721,9 +721,17 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       loginSocket: join(folder, 'private'),
       hostKeyPolicy: { strict: true, knownHostsKey: 'key', refreshTrust }
     })
-    await expect(managedProvider().start(conn, request)).rejects.toThrow('no route')
+    const provider = managedProvider()
+    await expect(provider.start(conn, request)).rejects.toThrow('no route')
     expect(refreshTrust).toHaveBeenCalledTimes(2)
     expect(existsSync(`${sshPath}.log`)).toBe(false)
+    const retry = await provider.start(conn, request)
+    try {
+      expect(retry.isLive?.(conn)).toBe(true)
+      await expect(checkForwardChannel(retry)).resolves.toBe('allowed')
+    } finally {
+      await retry.close()
+    }
   })
 
   it('isolates rerouted forwards at launch even when configuration changes after admission', async () => {

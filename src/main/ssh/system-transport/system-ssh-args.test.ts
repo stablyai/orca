@@ -53,6 +53,92 @@ it('binds the admitted account, host and port while retaining the alias for iden
 
 const client = findSystemSsh()
 
+it('checks the admitted implicit lookup in the child, including port fallback and SFTP', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca lookup guard '))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const resolvedConfig = parseSshGOutput('hostname fixture\nport 2222\nuser test')
+  const target = { id: 'fixture', host: 'fixture', label: 'fixture', port: 2222, username: 'test' }
+  const hostKeyPolicy = {
+    strict: true,
+    knownHostsKey: 'test',
+    supportsKnownHostsCommand: true,
+    refreshTrust: async () => undefined
+  }
+  const login = () =>
+    buildSshArgsForSocket(
+      target,
+      { hostKeyPolicy, resolvedConfig, lookupFile: join(dir, 'known_hosts') },
+      null
+    )
+  const check = async (args: string[], reason: string, lookup: string, alias = 'fixture') => {
+    const option = args.find((arg) => arg.startsWith('KnownHostsCommand='))
+    const [program, ...argv] = splitOpenSshArguments(option!.slice('KnownHostsCommand='.length))
+    expect(program).toBe(process.execPath.replaceAll('\\', '/'))
+    const tokens = new Map([
+      ['%I', reason],
+      ['%H', lookup],
+      ['%k', alias],
+      ['%n', 'fixture'],
+      ['%h', 'fixture'],
+      ['%p', '2222']
+    ])
+    return promisify(execFile)(
+      process.execPath,
+      argv.map((arg) => tokens.get(arg) ?? arg),
+      { timeout: 5000 }
+    )
+  }
+  const primary = '[fixture]:2222'
+  const ssh = login()
+  const sftp = translateSshArgsToSftpArgs(login())
+  await expect(check(ssh, 'ORDER', primary)).resolves.toMatchObject({ stdout: '' })
+  await expect(check(ssh, 'HOSTNAME', 'other', 'other')).rejects.toMatchObject({ code: 1 })
+  await expect(check(ssh, 'HOSTNAME', primary)).resolves.toMatchObject({ stdout: '' })
+  // The bare lookup is valid only as a secondary pass for this same login.
+  await expect(check(sftp, 'HOSTNAME', 'fixture')).rejects.toMatchObject({ code: 1 })
+  await expect(check(ssh, 'HOSTNAME', 'fixture')).resolves.toMatchObject({ stdout: '' })
+  await expect(check(sftp, 'ADDRESS', '[127.0.0.1]:2222')).resolves.toMatchObject({ stdout: '' })
+})
+
+it('retains literal backslashes for a legacy agent path parser', () => {
+  const agent = String.raw`\\.\pipe\fixture`
+  const args = buildSshArgsForSocket(
+    { id: 'fixture', label: 'fixture', host: 'fixture', port: 22, username: 'test' },
+    {
+      hostKeyPolicy: {
+        strict: true,
+        knownHostsKey: 'fixture',
+        forwardAgent: agent,
+        legacyAgentPath: true,
+        refreshTrust: async () => undefined
+      }
+    },
+    null
+  )
+  expect(args).toContain(`IdentityAgent="${agent}"`)
+})
+
+it.runIf(client)('preserves repeated backslashes in an admitted forwarding socket', async () => {
+  const agent = String.raw`/tmp/fixture\\agent/socket`
+  const args = buildSshArgsForSocket(
+    { id: 'fixture', label: 'fixture', host: '127.0.0.1', port: 22, username: 'test' },
+    {
+      hostKeyPolicy: {
+        strict: true,
+        knownHostsKey: 'test',
+        forwardAgent: agent,
+        refreshTrust: async () => undefined
+      }
+    },
+    null
+  )
+  const result = await promisify(execFile)(client!, ['-F', 'none', '-G', ...args], {
+    timeout: 5000,
+    windowsHide: true
+  })
+  expect(parseSshGOutput(result.stdout).identityAgent).toBe(agent)
+})
+
 it.runIf(client).each([true, false])(
   'keeps the admitted host key alias and agent socket for SSH and SFTP with reuse %s',
   async (reuse) => {

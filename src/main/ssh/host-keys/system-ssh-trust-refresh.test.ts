@@ -223,6 +223,63 @@ it('keeps the selected client defaults and pins when the original lookup failed'
   expect(refreshed).toContain(`[fixture]:2222 ${alternate.trim()}`)
 })
 
+it('restricts supplemental files to revocations when a picker may hide strict site policy', async () => {
+  const { prior, extra, selected, original, sessionFile } = fixture()
+  const site = vi.spyOn(sshConfig, 'siteConfigMayRestrictHostKeys').mockResolvedValue(true)
+  const supplied = fresh()
+  const revoked = fresh()
+  const originalKey = fresh()
+  writeFileSync(prior, '')
+  writeFileSync(extra, `[fixture]:2222 ${supplied}\n@revoked [fixture]:2222 ${revoked}\n`)
+  const policy = await pinSystemSshHostKey(
+    original,
+    selected,
+    'fixture-ssh',
+    new AbortController().signal,
+    { ...original, configFile: 'picker-config' }
+  )
+  expect(policy.strict).toBe(true)
+  // The scope of grants stays fixed even if the site file is edited after admission.
+  site.mockResolvedValue(false)
+  const read = async () => {
+    const current = await policy.refreshTrust(undefined, sessionFile)
+    const files = current?.files ?? [extra]
+    return files.map((file) => readFileSync(file, 'utf8')).join('')
+  }
+  const initial = await read()
+  expect(initial).toContain(`@revoked [fixture]:2222 ${revoked.trim()}`)
+  expect(initial).not.toContain(supplied.trim())
+  writeFileSync(prior, `[fixture]:2222 ${originalKey}\n`)
+  const next = await read()
+  expect(next).toContain(originalKey.trim())
+  expect(next).toContain(revoked.trim())
+  expect(next).not.toContain(supplied.trim())
+})
+
+it('binds an unsupported client to its port and refuses to drop a bare lookup on refresh', async () => {
+  const { prior, extra, selected, original, sessionFile } = fixture()
+  const endpoint = { host: 'fixture', port: 2222 }
+  const key = fresh()
+  writeFileSync(prior, `[fixture]:2222 ${key}\n`)
+  Object.assign(selected, endpoint, { hostname: 'fixture', user: 'test' })
+  const prepare = () =>
+    pinSystemSshHostKey(endpoint, selected, 'fixture-ssh', new AbortController().signal, {
+      ...original,
+      bindImplicitAlias: true
+    })
+  const policy = await prepare()
+  const args = buildSshArgsForSocket(
+    { id: 'fixture', label: 'fixture', username: 'test', ...endpoint },
+    { hostKeyPolicy: policy, resolvedConfig: selected },
+    null
+  )
+  expect(args).toContain('HostKeyAlias="[fixture]:2222"')
+  writeFileSync(extra, `@revoked fixture ${key}\n`)
+  await expect(policy.refreshTrust(undefined, sessionFile)).rejects.toThrow('bare host')
+  writeFileSync(extra, `fixture ${fresh()}\n`)
+  await expect(prepare()).rejects.toThrow('bare host')
+})
+
 it('preserves command revocations without letting a provider extend original strict trust', async () => {
   const { prior, selected, original, sessionFile, prepare } = fixture()
   original.resolved.strictHostKeyChecking = 'true'
@@ -556,6 +613,24 @@ it('ignores an inactive bare key when a port-specific host is known', async () =
 // Public test data. The unmarked certificate is deliberately not a plain-key grant.
 const certificate =
   'ssh-ed25519-cert-v01@openssh.com AAAAIHNzaC1lZDI1NTE5LWNlcnQtdjAxQG9wZW5zc2guY29tAAAAIDpZV3gc4vu9peGJ5JPUOzSooHw1ptDAS5gmrDbGEmMtAAAAIPzyN5jHh4tolsbIusoLYABRviH1i9UyL4Tc7RSSUtCXAAAAAAAAAAAAAAACAAAAB2ZpeHR1cmUAAAANAAAACTEyNy4wLjAuMQAAAABrMftuAAAAAGszFdoAAAAAAAAAAAAAAAAAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIDvMSVmRljZBRRzVtc6rrY5gFhaJQx2LuExeTiOJG/zjAAAAUwAAAAtzc2gtZWQyNTUxOQAAAEC0ZOroYRSlJ6Pnqe0/qQOgl1O6YM9+k0U2a93GWWA+2OzxL9y5w75A4E4ilwxxBQ6AC8y5qEiGKGG726R2UfAM'
+
+it('keeps an independent pin despite malformed certificate fields', async () => {
+  const { prior, sessionFile, prepare } = fixture()
+  const key = fresh()
+  await trustHostKey({
+    host: 'fixture',
+    port: 2222,
+    keyType: 'ecdsa-sha2-nistp256',
+    key: Buffer.from(key.split(' ')[1]!, 'base64')
+  })
+  const type = certificate.split(' ')[0]!
+  for (const invalid of ['!!!', key.split(' ')[1]!, `${certificate.split(' ')[1]}=`]) {
+    writeFileSync(prior, `[fixture]:2222 ${type} ${invalid}\n`)
+    const live = await (await prepare()).refreshTrust(undefined, sessionFile)
+    const projected = live?.files.map((file) => readFileSync(file, 'utf8')).join('')
+    expect(projected).toContain(`[fixture]:2222 ${key.trim()}`)
+  }
+})
 
 it('leaves an opaque original port record to OpenSSH without promoting bare keys', async () => {
   const { prior, extra, sessionFile, prepare } = fixture()
