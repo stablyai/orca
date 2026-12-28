@@ -1,4 +1,5 @@
 import type { Bot } from '../../bot-types'
+import { foldSearchText } from '../../locale-lowercase-index'
 import { HEADING_OR_BREAK_LINE } from '../../markdown/markdown-code-span-scanner'
 import {
   createMarkdownFenceTracker,
@@ -23,8 +24,8 @@ export function addressBotReply(name: string, draft: string, room: readonly Name
     return `@${name}\n\n${words}`
   }
   const continues = (mark: string) => {
-    const opening = `${name}${mark}`.toLocaleLowerCase()
-    return room.some((member) => member.name.toLocaleLowerCase().startsWith(opening))
+    const opening = foldSearchText(`${name}${mark}`)
+    return room.some((member) => foldSearchText(member.name).startsWith(opening))
   }
   if (!continues(' ')) {
     return `@${name} ${draft}`
