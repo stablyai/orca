@@ -71,7 +71,7 @@ export function downgradeWorkerStartModeForHost(
 }
 
 export function readWorkerStartModeSettings(
-  runtime: Parameters<typeof readAgentLaunchModeSettings>[0]
+  host: Parameters<typeof readAgentLaunchModeSettings>[0]
 ): AgentLaunchModeSettings | null {
-  return readAgentLaunchModeSettings(runtime)
+  return readAgentLaunchModeSettings(host)
 }

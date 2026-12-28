@@ -11,13 +11,11 @@ function makeRequest(method: string, params?: unknown): RpcRequest {
   return { id: 'req-1', authToken: 'tok', method, params }
 }
 
-function repoDispatcher(
-  runtime: Pick<OrcaRuntimeService, 'getRuntimeId'> & Partial<OrcaRuntimeService>
-) {
+function repoDispatcher(runtime: Partial<OrcaRuntimeService>) {
   return new RpcDispatcher({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These RPC cases supply every runtime method their handlers and envelope access.
     runtime: Object.assign(runtime, {
-      parts: { browser: noClientBrowserPages }
+      parts: { host: { getRuntimeId: () => 'test-runtime' }, browser: noClientBrowserPages }
     }) as OrcaRuntimeService,
     methods: REPO_METHODS
   })
@@ -33,7 +31,7 @@ describe('repo.update agentAccounts', () => {
       addedAt: 0,
       agentAccounts: { claude: { mode: 'account', accountId: 'acct-1' } }
     })
-    const dispatcher = repoDispatcher({ getRuntimeId: () => 'test-runtime', updateRepo })
+    const dispatcher = repoDispatcher({ updateRepo })
 
     const response = await dispatcher.dispatch(
       makeRequest('repo.update', {

@@ -84,12 +84,28 @@ export const JS_DEFINITIONS = `
   (import_statement) @import
 `
 
+const PYTHON_ASSIGNED_NAMES = `(expression_statement (assignment left: [
+  (identifier) @name
+  (pattern_list (identifier) @name)
+  (tuple_pattern (identifier) @name)
+]))`
+
+// Names in an `if __name__ == "__main__":` block cannot be imported.
+const NOT_SCRIPT_ONLY = '(#not-match? @_condition "__name__(?! *!=)")'
+
 export const PYTHON_DEFINITIONS = `
   (function_definition name: (identifier) @name)
   (class_definition name: (identifier) @name)
   (type_alias_statement left: (type (identifier) @name))
   (type_alias_statement left: (type (generic_type (identifier) @name)))
-  (module (expression_statement (assignment left: (identifier) @name)))
+  (module ${PYTHON_ASSIGNED_NAMES})
+  (module (if_statement condition: (_) @_condition consequence: (block ${PYTHON_ASSIGNED_NAMES}))
+    ${NOT_SCRIPT_ONLY})
+  (module (if_statement alternative: (elif_clause condition: (_) @_condition consequence: (block ${PYTHON_ASSIGNED_NAMES})))
+    ${NOT_SCRIPT_ONLY})
+  (module (if_statement alternative: (else_clause body: (block ${PYTHON_ASSIGNED_NAMES}))))
+  (module (try_statement body: (block ${PYTHON_ASSIGNED_NAMES})))
+  (module (try_statement (_ (block ${PYTHON_ASSIGNED_NAMES}))))
   (class_definition body: (block (expression_statement (assignment left: (identifier) @outline_name))))
   (import_statement) @import (import_from_statement) @import
 `
@@ -161,6 +177,16 @@ export const CPP_DEFINITIONS = `
   (enumerator name: (identifier) @outline_name)
   (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
+  (type_definition declarator: (pointer_declarator declarator: (type_identifier) @name))
+  (type_definition declarator: (pointer_declarator declarator: (pointer_declarator declarator: (type_identifier) @name)))
+  (type_definition declarator: (array_declarator declarator: (type_identifier) @name))
+  (type_definition declarator: (array_declarator declarator: (array_declarator declarator: (type_identifier) @name)))
+  (type_definition declarator: (reference_declarator (type_identifier) @name))
+  ; What follows must end the name: in "typedef int __aligned(8) reg_t;" the macro parses as the function.
+  (type_definition declarator: (function_declarator declarator: (type_identifier) @name) . [";" "," (attribute_specifier) (comment)])
+  (type_definition declarator: (function_declarator declarator: (parenthesized_declarator (pointer_declarator declarator: (type_identifier) @name))))
+  (type_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (type_identifier) @name)) . [";" "," (attribute_specifier) (comment)])
+  (type_definition declarator: (pointer_declarator declarator: (function_declarator declarator: (parenthesized_declarator (pointer_declarator declarator: (type_identifier) @name)))))
   (alias_declaration name: (type_identifier) @name)
   (namespace_definition name: (namespace_identifier) @name)
   (namespace_definition name: (nested_namespace_specifier) @outline_name)

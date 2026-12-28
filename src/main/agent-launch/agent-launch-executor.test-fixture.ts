@@ -97,10 +97,13 @@ export function harness(options: {
     return options.terminalPromptDelivered ?? true
   })
   const runtime = {
-    requireStore: () => ({
-      getSettings: () => (options.settings === undefined ? STRUCTURED_PREFERENCE : options.settings)
-    }),
     parts: {
+      host: {
+        requireStore: () => ({
+          getSettings: () =>
+            options.settings === undefined ? STRUCTURED_PREFERENCE : options.settings
+        })
+      },
       chatHost: { getStructuredAgentSessionCreateSupport },
       catalog: { listRepos: () => options.repos ?? [] }
     }

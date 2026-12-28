@@ -17,8 +17,9 @@ type AgentLaunchPublishedSurface = AgentLaunchResult
 
 type AgentLaunchExecutionBase = {
   runtime: RuntimeKey &
-    AgentLaunchModeHostRuntime &
-    Parameters<typeof readAgentLaunchModeSettings>[0]
+    AgentLaunchModeHostRuntime & {
+      parts: { host: Parameters<typeof readAgentLaunchModeSettings>[0] }
+    }
   vocabulary?: AgentLaunchModeVocabulary
   /** False if the client cannot display this chat; host callers may omit it. */
   callerRendersStructured?: boolean
