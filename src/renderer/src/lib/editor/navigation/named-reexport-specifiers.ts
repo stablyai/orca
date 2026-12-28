@@ -10,8 +10,7 @@ const MAX_REEXPORT_STATEMENT_CHARS = 4096
 
 /** Strips an inline TypeScript `type` modifier without consuming an identifier literally named `type`. */
 export function stripInlineTypeModifier(rawItem: string): string {
-  const trimmed = rawItem.trim()
-  return /^type\s+(?!as\s+[$\w]+$)/.test(trimmed) ? trimmed.replace(/^type\s+/, '') : trimmed
+  return rawItem.trim().replace(/^type\s(?!\s*as\s+[$\w]+$)\s*/, '')
 }
 
 /** Parses one comment-free `export { ... } from` item: `name`, `type name`, or `source as exported`. */

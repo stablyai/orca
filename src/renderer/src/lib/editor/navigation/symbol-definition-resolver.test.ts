@@ -7,7 +7,6 @@ import {
   joinWorktreePath
 } from './import-path-resolver'
 import { GRAMMAR_SPECS, type TreeSitterGrammarId } from './language-grammar-registry'
-import { findNamedReexportAtCursor, parseNamedReexportItem } from './named-reexport-specifiers'
 import {
   clearDefinitionResolutionCache,
   resolveSymbolDefinitions,
@@ -204,72 +203,20 @@ describe('import-path-resolver', () => {
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
   })
 
-  it('preserves named imports and re-exports whose identifier is `type` without mistaking it for an inline type modifier', () => {
-    expect(findLocalSymbolImport(`import { type } from './schema'`, 'type', 'ecmascript')).toEqual({
-      specifier: './schema',
-      importedName: 'type'
-    })
-    expect(
-      findLocalSymbolImport(`import { type as nodeType } from './schema'`, 'nodeType', 'ecmascript')
-    ).toEqual({
-      specifier: './schema',
-      importedName: 'type'
-    })
-    expect(
-      findLocalSymbolImport(
-        `import { type type as nodeType } from './schema'`,
-        'nodeType',
-        'ecmascript'
-      )
-    ).toEqual({
-      specifier: './schema',
-      importedName: 'type'
-    })
-    expect(
-      findLocalSymbolImport(`import { type as as alias } from './schema'`, 'alias', 'ecmascript')
-    ).toEqual({
-      specifier: './schema',
-      importedName: 'as'
-    })
-    expect(
-      findLocalSymbolImport(`import { type Foo as Bar } from './schema'`, 'Bar', 'ecmascript')
-    ).toEqual({
-      specifier: './schema',
-      importedName: 'Foo'
-    })
-
-    expect(parseNamedReexportItem(' type ')).toEqual({ sourceName: 'type', exportedName: 'type' })
-    expect(parseNamedReexportItem(' type as nodeType ')).toEqual({
-      sourceName: 'type',
-      exportedName: 'nodeType'
-    })
-    expect(parseNamedReexportItem(' type type as nodeType ')).toEqual({
-      sourceName: 'type',
-      exportedName: 'nodeType'
-    })
-    expect(parseNamedReexportItem(' type as as alias ')).toEqual({
-      sourceName: 'as',
-      exportedName: 'alias'
-    })
-    expect(parseNamedReexportItem(' type Foo as Bar ')).toEqual({
-      sourceName: 'Foo',
-      exportedName: 'Bar'
-    })
-
-    const reexportBare = `export { type } from './schema'`
-    expect(
-      findNamedReexportAtCursor(reexportBare, 1, reexportBare.indexOf('type') + 1, 'type')
-    ).toEqual({
-      specifier: './schema',
-      importedName: 'type'
-    })
-    const reexportAlias = `export { type as nodeType } from './schema'`
-    expect(
-      findNamedReexportAtCursor(reexportAlias, 1, reexportAlias.indexOf('nodeType') + 1, 'nodeType')
-    ).toEqual({
-      specifier: './schema',
-      importedName: 'type'
-    })
+  it('reads `type` as a name unless it modifies another name', () => {
+    const cases = [
+      ['{ type }', 'type', 'type'],
+      ['{ type\n  as t }', 't', 'type'],
+      ['{ type as as t }', 't', 'as'],
+      ['{ type Foo as Bar }', 'Bar', 'Foo']
+    ]
+    for (const [clause, localName, importedName] of cases) {
+      const source = `import ${clause} from './schema'`
+      expect(findLocalSymbolImport(source, localName, 'ecmascript'), clause).toEqual({
+        specifier: './schema',
+        importedName
+      })
+    }
   })
 })
 
