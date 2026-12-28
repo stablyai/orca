@@ -1,3 +1,4 @@
+import { KnownRuntimeEnvironmentSchema } from '../remote-runtime/host-catalog/runtime-environment-schemas'
 import { MOBILE_RELAY_STATUSES } from '../remote-runtime/relay/mobile-relay-status'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
 import {
@@ -371,6 +372,32 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       action: BackendWindowHostActionSchema
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
+    z.object({
+      op: z.literal('wslMoveBrowser'),
+      action: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('sessionsReady') }),
+        z.object({ kind: z.literal('orcaProfileId') }),
+        z.object({ kind: z.literal('listBrowserProfiles') }),
+        z.object({
+          kind: z.literal('resolveHostStorage'),
+          args: z.tuple([z.string(), KnownRuntimeEnvironmentSchema])
+        }),
+        z.object({
+          kind: z.literal('bindHostPartition'),
+          args: z.tuple([
+            z.object({
+              orcaProfileId: z.string(),
+              storageScope: z.string(),
+              authorityConnectionIdentity: z.string(),
+              pairingAuthorityConnectionIdentity: z.string()
+            }),
+            z.string()
+          ])
+        }),
+        z.object({ kind: z.literal('copyCookies'), args: z.tuple([z.string(), z.string()]) }),
+        z.object({ kind: z.literal('flushCookies'), args: z.tuple([z.string()]) })
+      ])
+    }),
     z.object({ op: z.literal('shownVisibleWindow') }),
     z.object({ op: z.literal('confirmElevatedRestart') }),
     z.object({
@@ -386,3 +413,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>
+
+export type BackendWslMoveBrowserAction = Extract<
+  BackendRuntimeCoreIpcHostParams,
+  { op: 'wslMoveBrowser' }
+>['action']
