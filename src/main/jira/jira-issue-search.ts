@@ -92,8 +92,7 @@ async function readIssuesForClient(
         `project in (${ids.join(', ')}) AND ${jql}`,
         limit,
         agileFields,
-        signal,
-        true
+        signal
       ))
     )
   }
@@ -136,7 +135,7 @@ async function searchBoundedToVisibleProjects(
     return null
   }
   const boundedJql = restrictJiraQueryToProjectIds(jql, projectIds)
-  return searchIssuesForClient(entry, boundedJql, limit, agileFields, signal, true)
+  return searchIssuesForClient(entry, boundedJql, limit, agileFields, signal)
 }
 
 async function searchIssuesForClient(
@@ -144,14 +143,11 @@ async function searchIssuesForClient(
   jql: string,
   limit: number,
   agileFields: JiraAgileFieldIds,
-  signal?: AbortSignal,
-  collectPages = false
+  signal: AbortSignal
 ): Promise<JiraIssue[]> {
   // Server/DC only has the classic /search resource; /search/jql is Cloud-only.
-  const searchPath =
-    entry.site.authType === 'server'
-      ? `${apiBasePath(entry.site)}/search`
-      : '/rest/api/3/search/jql'
+  const collectPages = entry.site.authType !== 'server'
+  const searchPath = collectPages ? '/rest/api/3/search/jql' : `${apiBasePath(entry.site)}/search`
   const issues: JiraIssue[] = []
   const seenTokens = new Set<string>()
   let nextPageToken: string | undefined
@@ -229,7 +225,7 @@ async function runIssueSearch(
   const surfaceSiteFailure = shouldSurfaceSiteFailure(siteId, entries.length)
   const results = await withJiraDeadline(signal, ISSUE_SEARCH_TIMEOUT_MS, (requestSignal) =>
     Promise.all(
-      entries.map(async (entry, index) => {
+      entries.map(async (entry, index): Promise<JiraIssue[]> => {
         // Discovery owns a slot, so finish it before acquiring the search slot.
         const agileFields = await getAgileFieldIds(entry, requestSignal)
         // Pass cancellation through queue admission so abandoned searches do not occupy the shared pool.
@@ -250,7 +246,7 @@ async function runIssueSearch(
           }
           console.warn('[jira] searchIssues failed:', error)
           failures[index] = { error: toIssueSearchFailureError(error), auth: authFailure }
-          return [] as JiraIssue[]
+          return []
         } finally {
           release()
         }

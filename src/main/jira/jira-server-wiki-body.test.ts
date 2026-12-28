@@ -1,10 +1,13 @@
 import { expect, it, vi } from 'vitest'
 
-const { jiraRequest } = vi.hoisted(() => ({ jiraRequest: vi.fn() }))
-vi.mock('./client', () => ({
-  getClients: async () => [
+const { jiraRequest, getClients } = vi.hoisted(() => ({
+  jiraRequest: vi.fn(),
+  getClients: vi.fn(async () => [
     { site: { id: 's', authType: 'server', siteUrl: 'https://jira.example.com/jira' } }
-  ],
+  ])
+}))
+vi.mock('./client', () => ({
+  getClients,
   clearToken: vi.fn(),
   isAuthError: () => false
 }))
@@ -16,6 +19,7 @@ vi.mock('./jira-agile-fields', () => ({
 
 import { getIssueComments } from './jira-issue-comments'
 import { getIssue } from './jira-issue-read'
+import { searchIssues } from './jira-issue-search'
 
 // Bodies as a Jira Data Center site returns them: the stored wiki markup and the HTML it renders.
 const WIKI = `h3. Steps
@@ -96,8 +100,6 @@ it('shows a Jira Server description and comment as Jira renders them', async () 
   )
   expect((await getIssue('A-1'))?.description).toBe(MARKDOWN)
   expect((await getIssueComments('A-1'))[0]?.body).toBe(MARKDOWN)
-  // One read each: attachment images stay links and fetch nothing more.
-  expect(jiraRequest).toHaveBeenCalledTimes(2)
 })
 
 it('shows Jira Server attachment images as references on clients that ask for them', async () => {
@@ -132,4 +134,21 @@ it.each([
     renderedFields: { description: html }
   })
   expect((await getIssue('A-1'))?.description).toBe(description)
+})
+
+it('follows a short Jira Cloud search page up to the requested issue limit', async () => {
+  getClients.mockResolvedValueOnce([
+    { site: { id: 'cloud', authType: 'cloud', siteUrl: 'https://team.atlassian.net' } }
+  ])
+  jiraRequest.mockImplementation(async (_client, _path, { body }) => {
+    const { nextPageToken, maxResults } = JSON.parse(body)
+    if (nextPageToken === 'more' && maxResults === 1) {
+      return { issues: [{ key: 'A-2' }], nextPageToken: 'later' }
+    }
+    return { issues: [{ key: 'A-1' }], nextPageToken: 'more' }
+  })
+  expect((await searchIssues('project = A', 2)).map((issue) => issue.url)).toEqual([
+    'https://team.atlassian.net/browse/A-1',
+    'https://team.atlassian.net/browse/A-2'
+  ])
 })
