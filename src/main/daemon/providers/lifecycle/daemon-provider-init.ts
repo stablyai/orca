@@ -34,6 +34,8 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 import { discoverRoutedSessions, type DaemonProvider } from './daemon-provider-routing'
 import { installDaemonProvider } from './daemon-provider-state'
 import { getFullDaemonShutdownSeq, registerActiveStartupSpawner } from './daemon-provider-lazy-init'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fallback-shutdown'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { reportAdoptedDaemonRuntimes } from '../../observability/daemon-runtime-health'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
@@ -51,6 +53,7 @@ import {
   releaseUninstalledDaemons,
   startErrorBehind
 } from './daemon-failed-init'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { requireDaemonLaunchNonce } from './daemon-restart-teardown'
 import { DaemonSpawner, getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon, installSeveredDaemonController } from './daemon-host-image-state'
@@ -71,6 +74,7 @@ function logDaemonMilestone(event: string, details: Record<string, unknown> = {}
 
 export type InitDaemonPtyProviderOptions = DaemonLaunchPolicy & {
   manualRestart?: boolean
+  restartOwner?: DaemonEndpointIdentity
   shouldInstall?: () => boolean
   shouldKillOnAbort?: () => boolean
   onCommitted?: () => void
@@ -124,7 +128,10 @@ export async function initDaemonPtyProvider(
     const historyDir = getHistoryDir()
     let handle: DaemonProcessHandle | null = null
     try {
-      await newSpawner.ensureRunning(signal, options.manualRestart ? null : undefined)
+      await newSpawner.ensureRunning(
+        signal,
+        options.manualRestart ? (options.restartOwner ?? null) : undefined
+      )
       // Reclaim superseded hosts after every adoption or spawn, retaining current and live-pinned versions.
       void pruneOldDaemonHosts(collectPinnedDaemonVersions(runtimeDir), () =>
         recheckPinnedDaemonVersions(runtimeDir)
@@ -188,9 +195,11 @@ export async function initDaemonPtyProvider(
     }
     const onLegacyRetainedForChats = (adapter: DaemonPtyAdapter) =>
       adoptRetainedRelay(runtimeDir, retained, adapter)
-    // An elevated restart must adopt the incumbent for teardown without routing new shells to it.
+    // An elevated or confirmed restart must adopt the incumbent for teardown without routing new shells to it.
     const replacingIncumbent =
-      options.manualRestart && handle?.adopted && isElevatedDaemonRestartInFlight()
+      options.manualRestart &&
+      handle?.adopted &&
+      (options.restartOwner !== undefined || isElevatedDaemonRestartInFlight())
     // A severed daemon can pass health checks; require a new incarnation before routing fresh terminals.
     const requiresNewIncarnation =
       startFailure !== null || handle?.quarantine === 'host-image-severed'
@@ -230,6 +239,13 @@ export async function initDaemonPtyProvider(
     }
     if (options.manualRestart && !(routedAdapter instanceof DegradedDaemonPtyProvider)) {
       await newAdapter.assertRestartHealth(requireDaemonLaunchNonce(handle, newAdapter))
+      if (isInstallCanceled()) {
+        return
+      }
+      const local = getLocalPtyProvider()
+      if (local instanceof LocalPtyProvider) {
+        await shutdownDegradedFallbackSessions(new Map(), local, isInstallCanceled)
+      }
       if (isInstallCanceled()) {
         return
       }
