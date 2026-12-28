@@ -22,6 +22,8 @@ export type ActiveOrcadTunnel = {
   sshTargetGeneration: number
   targetId: string
   transportGeneration: number
+  /** Its server proved itself for a request and no control dial has used it yet. */
+  provenUndialed?: boolean
 }
 
 type ManagedTunnelExpectation = {

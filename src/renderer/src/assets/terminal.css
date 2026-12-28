@@ -626,6 +626,11 @@
   pointer-events: auto;
 }
 
+/* Keep the transcript scrollbar outside the actions' hit area even when the thumb is hidden. */
+.pane-title-bar[data-chromeless] .pane-title-actions:has(> [data-chat-settings]) {
+  margin-right: 12px;
+}
+
 .pane-title-bar[data-chromeless] .pane-title-split-trigger,
 .pane-title-bar[data-chromeless] .pane-title-close {
   position: relative;

@@ -81,6 +81,7 @@ export const FILE_METHODS = [
         {
           includeIgnored: params.includeIgnored,
           followSymlinks: params.followSymlinks,
+          scopePath: params.scopePath,
           ...(params.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {})
         }
       )
