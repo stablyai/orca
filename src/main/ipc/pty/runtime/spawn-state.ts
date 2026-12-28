@@ -49,6 +49,7 @@ export type RuntimePtySpawnState = {
   codexHomeLaunchStartedSequence: number | undefined
   spawnRequestedAt: number
   preAdoptedStablePane: AdoptStablePaneResult | null
+  savedCodexAccountId?: string
   reattachedCodexHomeRoutes: Map<string, CodexPaneHomeRoute | null>
   cwd: string | undefined
   requestedCwd: string | undefined

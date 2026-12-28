@@ -127,6 +127,27 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const saved = location && isPerAccountManagedCodexHome(location.home) ? location : undefined
     const systemPath = saved && join(systemHomePath, saved.tail)
     const untrusted = saved && !trustedHomes.some((home) => codexHomePathsEqual(home, saved.home))
+    if (args.savedCodexAccountId) {
+      transcriptPath = await repairSystemPath(transcriptPath, args.savedCodexAccountId)
+    }
+    async function repairSystemPath(path: string | undefined, id: string) {
+      if (automaticSwitching || args.accountRestart || args.useSelectedAccount) {
+        return path
+      }
+      if (!path || !location || !codexHomePathsEqual(location.home, systemHomePath)) {
+        return path
+      }
+      const home = initialSettings?.codexManagedAccounts.find((a) => a.id === id)?.managedHomePath
+      if (!home || !trustedHomes.some((trusted) => codexHomePathsEqual(trusted, home))) {
+        throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+      }
+      const candidate = join(home, location.tail)
+      const [account, system] = await Promise.all([
+        lstatIfPresent(candidate).catch(() => null),
+        lstatIfPresent(path).catch(() => null)
+      ])
+      return account?.isFile() && system?.isFile() && sameFile(account, system) ? candidate : path
+    }
     // Unsharing can restore an older private copy while Codex keeps appending to the shared one.
     if (transcriptPath && systemPath && !untrusted) {
       const [account, system] = await Promise.all([

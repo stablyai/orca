@@ -18,6 +18,7 @@ export type PtySpawnOperationState = Pick<
   | 'result'
   | 'codexHomeLaunchStartedAt'
   | 'codexHomeLaunchStartedSequence'
+  | 'savedCodexAccountId'
   | 'reattachedCodexHomeRoutes'
   | 'preAdoptedStablePane'
   | 'stablePaneOwner'
