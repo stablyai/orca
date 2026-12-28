@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check ordered reads under uneven I/O, cancellation and memory
+run-name: Check background update cost in disposable Electron profiles
 on:
   workflow_dispatch:
 
@@ -9,8 +9,8 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare integrated snapshots, CLI typechecking and shutdown
-    runs-on: ubuntu-24.04-arm
+    name: Electron agent detection, idle CLI probes and shell journey
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -25,24 +25,41 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: bac81009054e67385b60cdb304c269b6b8d66fac
-      - name: Fetch exact revisions
+          ref: 109461deea30b8d900d72bcb469aa05f9e75e048
+          fetch-depth: 2
+      - name: Ensure Xvfb and the shell journey tools
         run: |
-          git -c fetch.parallel=1 -c pack.threads=2 fetch --no-tags --depth=1 origin 6890a73c02792c9d8d3aa006a85a5cab3198e58e
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          echo "CPUS=$cpus" >> "$GITHUB_ENV"
+          if ! command -v xvfb-run || ! command -v xauth || ! command -v zsh; then
+            bash .github/scripts/install-ubuntu-apt-packages.sh xvfb xauth zsh
+          fi
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: none
+          native-runtime: node
+          persist-native-cache: 'false'
+          cache-electron-package: 'true'
           node-version: '24'
-
-      - name: Prepare comparison probes
+      - name: Build the Electron and CLI outputs once
+        shell: bash
+        env:
+          VITE_EXPOSE_STORE: 'true'
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
         run: |
-          test "$(git rev-parse HEAD)" = bac81009054e67385b60cdb304c269b6b8d66fac
-          timeout 100s taskset -c "$CPUS" pnpm run build:packages
-          mkdir -p .tmp/compare
-          cat > .tmp/compare/meter.py <<'PROBE'
+          set -euo pipefail
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          echo "cpus=$cpus" >> "$GITHUB_ENV"
+          timeout 415s taskset -c "$cpus" pnpm run build:electron-vite --mode e2e >"$RUNNER_TEMP/build.log" 2>&1 || { tail -30 "$RUNNER_TEMP/build.log"; exit 1; }
+          timeout 150s taskset -c "$cpus" pnpm run build:cli
+          timeout 210s taskset -c "$cpus" pnpm run ensure:electron-runtime
+      - name: Compare idle Electron profiles with identical controlled agent CLIs
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset DISPLAY WAYLAND_DISPLAY XDG_SESSION_TYPE ELECTRON_RUN_AS_NODE ELECTRON_OZONE_PLATFORM_HINT ORCA_E2E_FOREGROUND ORCA_E2E_FORCE_HEADFUL ORCA_CLI_COMMAND
+          export TSX_DISABLE_CACHE=1
+          RUNDIR=$(mktemp -d "$RUNNER_TEMP/q.XXXXXX")
+          export RUNDIR
+          cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
           from pathlib import Path
           def tree_pss(pid):
@@ -63,642 +80,145 @@ jobs:
                   except OSError:pass
               return result/1024
 
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
           kind,label=sys.argv[1:3]
-          peak=0
+          peak=0;syscr=0
           t=time.monotonic()
           proc=subprocess.Popen(sys.argv[3:])
           while proc.poll() is None:
               peak=max(peak,tree_pss(proc.pid))
-              time.sleep(.015)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
           elapsed=time.monotonic()-t
           if proc.returncode:sys.exit(proc.returncode)
           r=resource.getrusage(resource.RUSAGE_CHILDREN)
           assert peak>0
-          row=dict(kind=kind,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024)
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
           print(row,flush=True)
-          with open('.tmp/compare/metrics','a') as f:f.write(json.dumps(row)+'\n')
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > .tmp/compare/report.py <<'PROBE'
-          import os, json, sys
-          from pathlib import Path
-          from statistics import mean
-          d=Path('.tmp/compare')
-          def rows(file):
-              return [json.loads(l) for l in (d/file).read_text().splitlines()]
-          topic=sys.argv[1]
-          results=rows('metrics')
-          if topic=='cli':
-              kinds=['cli']
-              title='PR #88083 · Successful CLI typecheck'
-              note='Real typecheck of the CLI using pinned Bun on Node 24 with warm incremental data.'
-          else:
-              digests=rows('snapshot-digests')
-              assert len(digests)==2 and len({r['digest'] for r in digests})==1 and digests[0]['count']>1000
-              kinds=['setup','read']
-              title='PR #88083 · Snapshot with the lazy reader'
-              note=f"All {digests[0]['count']:,} files matched in order and contents. Read includes setup and hashing. Setup measured separately twice per version."
-          lines=['### '+title,'',note,'','| Stage | Runs | Wall s | CPU s | Tree peak MiB | Max process RSS MiB |','|---|---:|---:|---:|---:|---:|']
-          for kind in kinds:
-              for label in ['before','after']:
-                  data=[r for r in results if r['kind']==kind and r['label']==label]
-                  assert len(data)==(1 if kind=='read' else 2)
-                  t,c,m,rss=[mean(r[k] for r in data) for k in ['wall','cpu','pss','rss']]
-                  lines.append(f'| {kind} {label} | {len(data)} | {t:.3f} | {c:.3f} | {m:.1f} | {rss:.1f} |')
-          lines+=['','Averages on the same two CPUs. Tree peak sums proportional anonymous memory, swap and shared memory across the command and descendants every 15 ms. Max process RSS is the largest single process.','']
-          text='\n'.join(lines)
-          print(text)
-          if 'GITHUB_STEP_SUMMARY' in os.environ:
-              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out: out.write(text+'\n')
-          PROBE
-          cat > .tmp/compare/snapshot.mjs <<'PROBE'
-          import { execFileSync } from 'node:child_process'
-          import { createHash } from 'node:crypto'
-          import { appendFileSync } from 'node:fs'
-          import { resolve } from 'node:path'
-          const [, , variant, mode] = process.argv
-          const { createTreeSnapshot, openTreeSnapshot } = await import(resolve('.tmp/compare',variant,'tree-snapshot.mjs'))
-          const files = execFileSync('git', ['ls-files','-z'], {encoding:'utf8',maxBuffer:64000000}).split('\0').filter(Boolean)
-          const env=await createTreeSnapshot(process.cwd(), files)
-          if (mode==='verify') {
-            Object.assign(process.env, env)
-            const snap=openTreeSnapshot(process.cwd())
-            const wanted = files.filter(f=>/\.(?:[cm]?[jt]sx?|json|css|ya?ml|md)$/.test(f))
-            const hash=createHash('sha256')
-            let count=0
-            for(let i=0;i<wanted.length;i+=2000) {
-              for(const [file,text] of snap.entries(wanted.slice(i,i+2000))) {
-                count++
-                hash.update(file).update('\0').update(text).update('\0')
-              }
-            }
-            appendFileSync('.tmp/compare/snapshot-digests',JSON.stringify({count,digest:hash.digest('hex')})+'\n')
-          }
-          PROBE
-          cat > .tmp/compare/snap.sh <<'PROBE'
-          set -euo pipefail
-          d=.tmp/compare
-          f=config/scripts/static-analysis/tree-snapshot
-          mkdir -p "$d"/{before,after}
-          revision=6890a73c02792c9d8d3aa006a85a5cab3198e58e
-          git show "HEAD:$f/tree-snapshot-reader.mjs" > "$d/before/tree-snapshot-reader.mjs"
-          git show "HEAD:$f/tree-snapshot.mjs" > "$d/before/tree-snapshot.mjs"
-          git show "$revision:$f/tree-snapshot-reader.mjs" > "$d/after/tree-snapshot-reader.mjs"
-          git show "$revision:$f/tree-snapshot-source.mjs" > "$d/after/tree-snapshot-source.mjs"
-          git show "$revision:$f/tree-snapshot.mjs" > "$d/after/tree-snapshot.mjs"
-          for label in before after; do
-            timeout 90s python3 "$d/meter.py" read "$label" node "$d/snapshot.mjs" "$label" verify
-          done
-          for label in after before before after; do
-            timeout 80s python3 "$d/meter.py" setup "$label" node "$d/snapshot.mjs" "$label"
-          done
-          PROBE
-          cat > .tmp/compare/fifo.cjs <<'PROBE'
-          const {isMainThread}=require('node:worker_threads')
-          if (!isMainThread) {
-           const fs=require('node:fs')
-           const read=fs.readSync
-           const open=fs.openSync
-           const name=process.env.STUCK_FILE
-           let watchedFd=null
-           fs.openSync=function(file, ...args){
-             const fd=open.call(this,file,...args)
-             if(file===name) watchedFd=fd
-             return fd
-           }
-           fs.readSync=function(fd,...args){
-             if(fd===watchedFd){
-               const pipe=open(process.env.STUCK_PIPE,fs.constants.O_RDWR)
-               fs.writeFileSync(process.env.STUCK_MARKER,'ready')
-               read(pipe,Buffer.alloc(2),0,1,null)
-               fs.closeSync(pipe)
-             }
-             return read(fd,...args)
-           }
-          }
-          PROBE
-          cat > .tmp/compare/async-errors.cjs <<'PROBE'
-          const { isMainThread, parentPort } = require('node:worker_threads')
-          const fs=require('node:fs')
-          const write=fs.writeFileSync, read=fs.readSync
-          if(isMainThread) {
-            fs.writeFileSync=function(fn,...args) {
-              if(process.env.FAIL_SNAPSHOT==='contents' ? typeof fn==='number' : process.env.FAIL_SNAPSHOT==='index'&&String(fn).endsWith('/index.json')){
-                throw Object.assign(Error('disk full'),{ code:'ENOSPC' })
-              }
-              return write.call(this,fn,...args)
-            }
-          } else {
-           if(process.env.FAIL_SNAPSHOT==='startup')throw new Error('no worker')
-           if(process.env.FAIL_SNAPSHOT==='exit')process.exit(0)
-           if(process.env.FAIL_SNAPSHOT==='read-error'){
-            const on=parentPort.on
-            parentPort.on=function(event,cb) {
-             return on.call(this,event,event==='message'?()=>{throw new Error('message failure')}:cb)
-            }
-           }
-           if(process.env.FAIL_SNAPSHOT==='short')fs.readSync=function(fd,buf,off,len,pos){
-              return read.call(this,fd,buf,off,Math.min(len,93),pos)
-           }
-           if(process.env.FAIL_SNAPSHOT==='write')parentPort.postMessage=function(){throw Error('worker transfer failed')}
-          }
-          if (isMainThread) {
-           const create=fs.promises.open, save=fs.promises.writeFile
-           function diskFull(){throw Object.assign(Error('disk full'),{code:'ENOSPC'})}
-           fs.promises.open=async function(name,...args){
-             const handle=await create(name,...args)
-             if(process.env.FAIL_SNAPSHOT==='contents'&&String(name).endsWith('/contents'))handle.writeFile=async()=>diskFull()
-             return handle
-           }
-           fs.promises.writeFile=async function(name,...args){
-             if(process.env.FAIL_SNAPSHOT==='index'&&String(name).endsWith('/index.json'))diskFull()
-             return save(name,...args)
-           }
-          }
-          PROBE
-          cat > .tmp/compare/errors.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
+          cat > "$RUNDIR/smoke.mts" <<'PROBE'
+          import {createRequire} from 'node:module'
+          import {pathToFileURL} from 'node:url'
           import fs from 'node:fs'
-          import path from 'node:path'
-          import { spawnSync } from 'node:child_process'
-          import {tmpdir} from 'node:os'
-          import {pathToFileURL} from 'node:url'
-          const {createTreeSnapshot,openTreeSnapshot}=await import(pathToFileURL(path.resolve(process.argv[2])).href)
-          const fixture=fs.mkdtempSync(path.join(tmpdir(),'blocked-'))
-          process.on('exit',()=>fs.rmSync(fixture,{recursive:true,force:true}))
-          process.env.TMPDIR=fixture
-          const signals=['exit','SIGINT','SIGTERM','SIGHUP']
-          const listeners=()=>signals.map(s=>process.listenerCount(s))
-          const before=listeners()
-          for(const [fail,expected] of Object.entries({ startup:/no worker/,exit:/stopped early/,'read-error':/message failure/,write:/worker transfer failed/, contents:/disk full/, index:/disk full/})){
-           process.env.FAIL_SNAPSHOT=fail
-           try {await assert.rejects(createTreeSnapshot(process.cwd(),Array(140).fill('config/vitest.config.ts')),expected)}finally{delete process.env.FAIL_SNAPSHOT}
-           assert.deepEqual(fs.readdirSync(fixture),[])
-           assert.deepEqual(listeners(),before)
-           console.log('PASS cleanup',fail)
-          }
-          const root=path.join(fixture,'root')
-          fs.mkdirSync(root)
-          const pipe=path.join(root,'pipe')
-          assert.equal(spawnSync('mkfifo',[pipe],{timeout:2000}).status,0)
-          for (const [name,file] of Object.entries({'linked.ts':pipe,'empty.ts':'/dev/null','endless.ts':'/dev/zero','empty.txt':'/dev/null','invalid.ts':'missing','dir.ts':'.'}))fs.symlinkSync(file,path.join(root,name))
-          const testFiles=['linked.ts','empty.ts','invalid.ts','endless.ts','empty.txt','dir.ts']
-          const expected=[['empty.ts',''],['empty.txt','']]
-          for (let i=0;i<285;i++) {
-           const file='item'+i+'.ts'
-           const src='北京 á'.repeat(i%73===0 ? 430000 : (i%34+1)*15)
-           fs.writeFileSync(path.join(root,file),src)
-           testFiles.push(file)
-           expected.push([file,src])
-          }
-          process.env.FAIL_SNAPSHOT='short'
-          const env=await createTreeSnapshot(root,testFiles)
-          const index=JSON.parse(fs.readFileSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'index.json')))
-          assert.deepEqual(index.entries.map(row=>row[0]),expected.map(row=>row[0]).filter(f=>f!=='empty.txt'))
-          Object.assign(process.env,env)
-          const read=openTreeSnapshot(root).read(testFiles)
-          assert.deepEqual([...read.keys()],expected.map(([f])=>f))
-          for(const [name,value] of expected)assert(read.get(name)===value,name)
-          assert.deepEqual([...openTreeSnapshot(root).read(testFiles,['nothing here'])],[])
-          console.log('PASS FIFO and broken link skipped, empty /dev/null preserved in both paths, bounded /dev/zero, short reads, partial batches, UTF-8 & file order.')
-          PROBE
-          cat > .tmp/compare/signal.mjs <<'PROBE'
-          import {join,resolve} from 'node:path'
-          const {createTreeSnapshot}=await import(resolve(process.argv[2]))
-          const {acquireHostTypecheckLease}=await import(resolve('config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs'))
-          const root=process.argv[3]
-          const getLease=async()=>{await acquireHostTypecheckLease({heapGib:1,budgetGib:1,leaseDir:join(root,'lease')})}
-          if(process.argv[4]==='early')await getLease()
-          const job=createTreeSnapshot(root,['linked.ts'])
-          if(process.argv[4]==='late')await getLease()
-          await job
-          PROBE
-          cat > .tmp/compare/lease-child.mjs <<'PROBE'
-          import { spawn } from 'node:child_process'
-          import { promises as fs } from 'node:fs'
-          import { join,resolve } from 'node:path'
-          const root=process.argv[2]
-          const { acquireHostTypecheckLease }=await import(resolve('config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs'))
-          const lease=await acquireHostTypecheckLease({heapGib:1,budgetGib:1,leaseDir:join(root,'lease')})
-          const child=spawn(process.execPath,['-e',`
-          const fs=require('node:fs'), path=require('node:path'), root=process.argv[1]
-          for (const signal of ['SIGHUP','SIGINT','SIGTERM'])process.once(signal,()=>{
-           fs.writeFileSync(path.join(root,'received'),signal)
-           process.exit(0)
-          })
-          fs.writeFileSync(path.join(root,'ready'),String(process.pid))
-          setTimeout(()=>process.exit(19),6000)
-          `,root],{stdio:'ignore',timeout:7500})
-          lease.attachChild(child)
-          await fs.writeFile(join(root,'attached'),'1')
-          PROBE
-          cat > .tmp/compare/lease-child.py <<'PROBE'
-          from pathlib import Path
-          import os,time,tempfile,subprocess,signal
-          d=Path(__file__).parent
-          for sig in [signal.SIGHUP,signal.SIGTERM,signal.SIGINT]:
-           with tempfile.TemporaryDirectory(dir=d) as base:
-            root=Path(base)
-            with subprocess.Popen(['node',str(d/'lease-child.mjs'),base],env=dict(os.environ,TMPDIR=base)) as proc:
-             start=time.monotonic()
-             while not all((root/p).exists() for p in ['ready','attached']):
-              assert time.monotonic()-start<5 and proc.poll()==None
-              time.sleep(.01)
-             pid=int((root/'ready').read_text())
-             mark=time.monotonic();proc.send_signal(sig)
-             rc=proc.wait(timeout=4)
-             assert rc==-sig and not list((root/'lease').iterdir()) and (root/'received').read_text()==sig.name and not Path('/proc',str(pid)).exists(),rc
-             print('PASS child + lease',sig.name,rc,round((time.monotonic()-mark)*1000),'ms')
-          PROBE
-          cat > .tmp/compare/native-hup.py <<'PROBE'
-          import tempfile,time,subprocess,sys,os,signal
-          from pathlib import Path
-          d=Path(__file__).parent
-          def run(test,when,sig):
-           with tempfile.TemporaryDirectory(dir=d) as base:
-            root=Path(base);marker=root/'waiting';pipe=root/'pipe';file=root/'linked.ts'
-            file.write_text('real file');os.mkfifo(pipe)
-            fd=os.open(pipe,os.O_RDWR|os.O_NONBLOCK)
-            env=dict(os.environ,TMPDIR=base,STUCK_FILE=str(file),STUCK_PIPE=str(pipe),STUCK_MARKER=str(marker))
-            proc=subprocess.Popen(['node','--require',str(d/'fifo.cjs'),str(d/'signal.mjs'),str(d/test/'tree-snapshot.mjs'),base,when],env=env)
-            try:
-             start=time.monotonic()
-             while not marker.exists():
-              assert time.monotonic()-start<5 and proc.poll()==None, 'could not reach native read'
-              time.sleep(.005)
-             time.sleep(.025)
-             mark=time.monotonic();proc.send_signal(sig)
-             try:rc=proc.wait(timeout=2.5)
-             except subprocess.TimeoutExpired:rc=None
-             files=list(root.glob('orca-tree-snapshot-*'))
-             lease=list((root/'lease').glob('*'))
-             print(test,when,sig.name,'blocked' if rc is None else rc,round((time.monotonic()-mark)*1000),'ms','snapshot',len(files),'lease',len(lease),flush=True)
-             assert rc==-sig and not files and not lease
-            finally:
-             os.write(fd,b'aa')
-             os.close(fd)
-             try:proc.wait(timeout=2)
-             except subprocess.TimeoutExpired:proc.kill();proc.wait()
-          for name in sys.argv[1:]:
-           for when in (['skip'] if name=='base' else ['skip','early','late']):
-            for sig in ([signal.SIGTERM] if name=='base' else [signal.SIGTERM,signal.SIGINT,signal.SIGHUP]):
-             run(name,when,sig)
-          PROBE
-          cat > .tmp/compare/proofs.sh <<'PROBE'
-          set -euo pipefail
-          d=.tmp/compare
-          l=config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs
-          p=config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
-          trap 'git restore --worktree -- "$l" "$p"' EXIT
-          for file in "$l" "$p"; do git show "6890a73c02792c9d8d3aa006a85a5cab3198e58e:$file" >"$file"; done
-          timeout -k 3s 48s node --require "$PWD/$d/async-errors.cjs" "$d/errors.mjs" "$d/after/tree-snapshot.mjs"
-          timeout -k 3s 56s python3 "$d/native-hup.py" after
-          timeout -k 3s 54s python3 "$d/writes.py" after
-          timeout -k 3s 43s python3 "$d/lease-child.py"
-          timeout -k 3s 46s python3 "$d/cli.py" verify
-          PROBE
-          cat > .tmp/compare/cold.mjs <<'PROBE'
-          import {performance} from 'node:perf_hooks'
-          import {readFileSync,readdirSync,statSync} from 'node:fs'
-          import assert from 'node:assert/strict'
-          import {join,resolve} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          const [code,root]=process.argv.slice(2)
-          const {createTreeSnapshot}=await import(pathToFileURL(resolve(code)).href)
-          const names=readdirSync(root).sort()
-          const start=performance.now()
-          const env=await createTreeSnapshot(root,names)
-          const elapsed=performance.now()-start
-          const dir=env.ORCA_RATCHET_TREE_SNAPSHOT
-          const idx=JSON.parse(readFileSync(join(dir,'index.json')))
-          assert.deepEqual(idx.entries.map(e=>e[0]),names)
-          assert.equal(statSync(join(dir,'contents')).size,names.length*4096)
-          console.log(elapsed.toFixed(3))
-          PROBE
-          cat > .tmp/compare/skew.cjs <<'PROBE'
-          const {isMainThread}=require('node:worker_threads')
-          const fs=require('node:fs')
-          const path=require('node:path')
-          if (!isMainThread && process.env.ORDER_PROBE){
-           const open=fs.openSync
-           const marker=path.join(process.env.ORDER_PROBE,'ready')
-           fs.openSync=function(file,...args){
-             const name=path.basename(String(file))
-             if(name==='0.ts'){
-              const max=Date.now()+6000
-              const buffer=new Int32Array(new SharedArrayBuffer(4))
-              while(!fs.existsSync(marker)&&Date.now()<max)Atomics.wait(buffer,0,0,8)
-              fs.writeFileSync(path.join(process.env.ORDER_PROBE,'status'),fs.existsSync(marker)?'advanced':'blocked')
-             }
-             if(name==='256.ts')fs.writeFileSync(marker,'dispatched')
-             return open.call(this,file,...args)
-           }
-          }
-          PROBE
-          cat > .tmp/compare/order.mjs <<'PROBE'
+          import {join,resolve,dirname} from 'node:path'
           import {strict as assert} from 'node:assert'
-          import {availableParallelism,tmpdir} from 'node:os'
-          import {join,resolve} from 'node:path'
-          import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
-          import {hash} from 'node:crypto'
-          const {createTreeSnapshot,openTreeSnapshot}=await import(resolve(process.argv[2]))
-          assert.equal(availableParallelism(),2)
-          const dir=mkdtempSync(join(tmpdir(),'order-'))
-          try{
-           const names=Array.from({length:647},(_,i)=>i+'.ts')
-           const sizes=new Map([[1,4194304],[2,4194304],[3,3700000],[257,4194304],[259,4040000],[647-1,4194304]])
-           const expected=[]
-           for(let i=0;i<names.length;i++){
-            const name=names[i],s=String.fromCharCode(65+i%26).repeat(sizes.get(i)??i%87)
-            writeFileSync(join(dir,name),s)
-            expected.push([name,hash('sha256',s)])
+          const root=process.cwd()
+          const req=createRequire(resolve('package.json'))
+          const {_electron}=req('@stablyai/playwright-test')
+          const fixture=(name:string)=>import(pathToFileURL(resolve('tests/e2e/desktop/electron-fixtures',name+'.ts')).href)
+          const {createElectronHomeIsolation}=await fixture('electron-home-isolation')
+          const {getElectronProcessForE2E}=await fixture('electron-process-handle')
+          const {closeElectronAppForE2E}=await fixture('electron-process-shutdown')
+          const {getE2ECompletedOnboardingProfile}=await fixture('e2e-completed-onboarding-profile')
+          const {getOrcaElectronLaunchArgs}=await fixture('electron-launch-args')
+          const [label]=process.argv.slice(2)
+          const d=process.env.RUNDIR!
+          assert.equal(process.env.ORCA_BACKGROUND_LAUNCH,'1')
+          assert(process.env.DISPLAY && process.env.DISPLAY.startsWith(':'))
+          assert(!process.env.WAYLAND_DISPLAY)
+          const output=fs.mkdtempSync(join(d,'profile-'))
+          const bin=join(output,'tools'), probes=join(bin,'observed')
+          fs.mkdirSync(bin,{recursive:true})
+          fs.writeFileSync(probes,'')
+          for(const name of ['claude','codex','grok','opencode','opencode2','omp','copilot','kimi','agent','hermes','goose','auggie','kilo','mimo','qwen','devin','codebuddy','agy','dsh']){
+           fs.writeFileSync(join(bin,name),'#!/bin/sh\ncase "$*" in *--version*|version|-v) echo '+name+' >> "$(dirname "$0")/observed";; esac\nexit 1\n',{mode:0o755})
+          }
+          const logs=()=>fs.readFileSync(probes,'utf8').trim().split('\n').filter(Boolean)
+          const profile=getE2ECompletedOnboardingProfile()
+          profile.settings.telemetry.optedIn=false
+          profile.settings.agentStatusHooksEnabled=false
+          profile.settings.sidebarSectionsIntro='dismissed'
+          if (label==='after') {
+           assert.equal(profile.settings.agentCliUpdateMode,'off')
+           assert.equal(profile.settings.checkAgentCliUpdates,false)
+          }else assert.equal(profile.settings.checkAgentCliUpdates,undefined)
+          fs.writeFileSync(join(output,'orca-data.json'),JSON.stringify(profile))
+          const clean={
+           DISPLAY:process.env.DISPLAY,XAUTHORITY:process.env.XAUTHORITY!,XDG_SESSION_TYPE:'x11',PATH:bin+':'+dirname(process.execPath)+':/usr/bin:/bin',LANG:'C.UTF-8',TERM:'xterm-256color',SHELL:'/bin/bash',NODE_ENV:'development',ORCA_BACKGROUND_LAUNCH:'1',ORCA_E2E_HEADLESS:'1',TMPDIR:join(output,'tmp'),RAYON_NUM_THREADS:'2',UV_THREADPOOL_SIZE:'2',GOMAXPROCS:'2',ROLLDOWN_WORKER_THREADS:'2'
+          }
+          const isolation=createElectronHomeIsolation({userDataDir:output,inheritedEnv:clean,launchEnv:{},extraEnv:{}})
+          const home=isolation.isolatedHome
+          const extra={XDG_CONFIG_HOME:join(home,'.config'),XDG_CACHE_HOME:join(home,'.cache'),XDG_DATA_HOME:join(home,'.local/share'),XDG_STATE_HOME:join(home,'.local/state'),XDG_RUNTIME_DIR:join(output,'rt'),CLAUDE_CONFIG_DIR:join(home,'.claude'),CODEX_HOME:join(home,'.codex')}
+          for(const dir of [clean.TMPDIR,...Object.values(extra)])fs.mkdirSync(dir,{recursive:true,mode:0o700})
+          const args=['--ozone-platform=x11','--force-device-scale-factor=1','--window-size=1280,800','--password-store=basic','--use-mock-keychain', ...getOrcaElectronLaunchArgs(resolve('out/main/index.js'),false)]
+          const start=performance.now()
+          let app
+          try {
+           app=await _electron.launch({executablePath:req('electron'),args,cwd:root,env:{...isolation.env,...extra},timeout:65000})
+           getElectronProcessForE2E(app).stderr?.on('data',(chunk)=>fs.appendFileSync(join(d,label+'.err'),chunk))
+           const [base,appHome,userData]=await app.evaluate(({app})=>[app.getAppPath(),app.getPath('home'),app.getPath('userData')])
+           assert.equal(base,root)
+           assert.equal(appHome,home)
+           assert.equal(userData,output)
+           const page=await app.firstWindow({timeout:70000})
+           const cdp=await page.context().newCDPSession(page)
+           await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false})
+           await page.waitForFunction(()=> !!window.api?.app && window.__store?.getState().persistedUIReady && document.body.innerText.includes('No workspaces found'),null,{timeout:68000})
+           async function sample(){
+             const visible=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().filter(w=>w.isVisible()||w.isFocused()).length)
+             assert.equal(visible,0)
+             return await page.evaluate(()=>{
+              const {settings,detectedAgentIds}=window.__store.getState()
+              return {mode:settings?.agentCliUpdateMode??null,check:settings?.checkAgentCliUpdates??null,agents:[...(detectedAgentIds??[])].sort(),loaded:document.body.innerText.includes('No workspaces found')}
+             })
            }
-           process.env.ORDER_PROBE=dir
-           const env=await createTreeSnapshot(dir,names)
-           delete process.env.ORDER_PROBE
-           assert.equal(readFileSync(join(dir,'status'),'utf8'),'advanced')
-           const index=JSON.parse(readFileSync(join(env.ORCA_RATCHET_TREE_SNAPSHOT,'index.json')))
-           let pos=0
-           for(const [name,start,size] of index.entries){
-              assert.equal(start,pos,name);pos+=size
-           }
-           assert.deepEqual(index.entries.map(x=>x[0]),names)
-           Object.assign(process.env,env)
-           const snap=openTreeSnapshot(dir)
-           for(const input of [names,names.slice().reverse()]){
-             const actual=[]
-             for(const [name,source]of snap.entries(input))actual.push([name,hash('sha256',source)])
-             assert.deepEqual(actual,input===names?expected:expected.slice().reverse())
-           }
-           console.log('PASS forced third batch to start before the first finished, 647 files, partial chunks, contiguous offsets, forward and reverse hashes')
-          }finally{rmSync(dir,{recursive:true,force:true})}
-          PROBE
-          cat > .tmp/compare/band.py <<'PROBE'
-          from pathlib import Path
-          import random,json
-          random.seed(1734)
-          import os,tempfile,time,sys,subprocess,resource,statistics,mmap,ctypes
-          d=Path(__file__).parent
-          seq=sys.argv[1:]
-          lib=ctypes.CDLL(None,use_errno=True)
-          def evict(p):
-           with p.open("rb") as file:
-            os.posix_fadvise(file.fileno(),0,0,os.POSIX_FADV_DONTNEED)
-            with mmap.mmap(file.fileno(),4096,access=mmap.ACCESS_COPY) as data:
-             vec=ctypes.c_ubyte()
-             start=ctypes.c_char.from_buffer(data)
-             try:
-              assert lib.mincore(ctypes.byref(start),ctypes.c_size_t(4096),ctypes.byref(vec))==0
-              return vec.value&1
-             finally:del start
-          with tempfile.TemporaryDirectory(dir=d) as root:
-           paths=[Path(root,('%04d'%i)+'.ts') for i in range(2048)]
-           for i,p in enumerate(paths):
-            with p.open('wb') as fd:
-             fd.write(random.randbytes(4096))
-             fd.flush();os.fdatasync(fd.fileno())
-           for band in [0,128,64,32]:
-            for name in seq:
-             selected=[p for i,p in enumerate(paths) if band==0 or i//band%2==0]
-             hot=sum(map(evict,selected))
-             assert hot<len(selected)//5,(hot,len(selected))
-             initial=resource.getrusage(resource.RUSAGE_CHILDREN)
-             t=time.monotonic()
-             elapsed=float(subprocess.check_output(['node',str(d/'cold.mjs'),d/name/'tree-snapshot.mjs',root],text=True,timeout=36))
-             r=resource.getrusage(resource.RUSAGE_CHILDREN)
-             cpu=round((r.ru_utime+r.ru_stime-initial.ru_utime-initial.ru_stime)*1000,1)
-             print(band,name,len(selected)-hot,'pages cold, setup_ms',elapsed,'totalCPU_ms',cpu,'KiB_read',(r.ru_inblock-initial.ru_inblock)//2,flush=True)
-             row=dict(band=band,name=name,cold=len(selected)-hot,cpu=cpu,wall=elapsed,read=(r.ru_inblock-initial.ru_inblock)//2)
-             with (d/'bands').open('a') as f:f.write(json.dumps(row)+'\n')
-          def report(*rows):
-           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
-            for row in rows:print(row,flush=True);print(row,file=f)
-          rows=[json.loads(line) for line in (d/'bands').read_text().splitlines()]
-          report('### Private cold reads','Only the 2,048 private test pages were eligible for eviction. Group 0 is entirely cold. Other groups alternate cold and warm files by the specified number of files per group. Wall measures setup and CPU includes startup and checks. Values are means of two trials in reverse order.','','| Group | Revision | Cold pages | Wall ms | CPU ms | KiB read |','|---:|---|---:|---:|---:|---:|')
-          for group in [0,128,64,32]:
-           for name in ['before','after']:
-            sample=[r for r in rows if r['band']==group and r['name']==name]
-            assert len(sample)==2
-            report(f"| {group} | {name} | "+' | '.join(f"{statistics.mean(r[k] for r in sample):.1f}"for k in ('cold','wall','cpu','read'))+' |')
-          PROBE
-          cat > .tmp/compare/writes.py <<'PROBE'
-          import tempfile, subprocess, sys, signal, os, time, fcntl, termios, array
-          from pathlib import Path
-          d=Path(__file__).parent
-          def run(test,name,sig):
-           with tempfile.TemporaryDirectory(dir=d) as base:
-            root=Path(base); pipe=root/'pipe'; marker=root/'writing'
-            (root/'test.ts').write_bytes(b'a'*131072);(root/'test.mjs').write_text('1')
-            os.mkfifo(pipe)
-            fd=os.open(pipe, os.O_RDONLY|os.O_NONBLOCK)
-            cap=fcntl.fcntl(fd,fcntl.F_SETPIPE_SZ,4096)
-            proc=subprocess.Popen(['node','--require',str(d/'slow-write.cjs'),str(d/'writes.mjs'),str(d/test/'tree-snapshot.mjs'),base],env=dict(os.environ,TMPDIR=base,DRAIN_PIPE=str(pipe),MARKER=str(marker),TARGET=name))
-            try:
-             start=time.monotonic()
-             size=array.array('i',[0])
-             while not marker.is_file() or size[0]==0:
-              assert time.monotonic()-start<7 and proc.poll()==None
-              fcntl.ioctl(fd,termios.FIONREAD,size)
-              time.sleep(.005)
-             mark=time.monotonic();proc.send_signal(sig)
-             try:rc=proc.wait(timeout=2.5)
-             except subprocess.TimeoutExpired:rc=None
-             ms=round((time.monotonic()-mark)*1000)
-             files=list(root.glob('orca-tree-snapshot-*'))
-             print(test,name,sig.name,'in pipe',size[0],'exit',rc,ms,'ms','residual',len(files),flush=True)
-             if test!='work':assert rc==-sig and not files
-            finally:
-             until=time.monotonic()+2
-             while proc.poll()==None and time.monotonic()<until:
-              try:os.read(fd,65536)
-              except BlockingIOError:pass
-              time.sleep(.002)
-             os.close(fd)
-             if proc.poll()==None:proc.kill();proc.wait()
-          for test in sys.argv[1:]:
-           for name in ['contents','index.json']:
-            for sig in ([signal.SIGTERM] if test=='work' else [signal.SIGTERM,signal.SIGINT,signal.SIGHUP]):
-             run(test,name,sig)
-          PROBE
-          cat > .tmp/compare/writes.mjs <<'PROBE'
-          import {resolve} from 'node:path'
-          const {createTreeSnapshot}=await import(resolve(process.argv[2]))
-          const n=process.env.TARGET==='contents'?1:1700
-          const name=process.env.TARGET==='contents'?'test.ts':'test.mjs'
-          await createTreeSnapshot(process.argv[3],Array(n).fill(name))
-          PROBE
-          cat > .tmp/compare/slow-write.cjs <<'PROBE'
-          const {isMainThread}=require('node:worker_threads')
-          if (isMainThread && process.env.DRAIN_PIPE) {
-           const fs=require('node:fs')
-           const create=fs.promises.open
-           const open=fs.openSync
-           const write=fs.writeFileSync
-           const writeFile=fs.promises.writeFile
-           const target=file=>typeof file==='string'&&file.endsWith('/'+process.env.TARGET)
-           const marker=()=>write(process.env.MARKER,'at write')
-           fs.openSync=function(path,...args){
-             if(target(path)){const fd=open(process.env.DRAIN_PIPE,'w');marker();return fd}
-             return open(path,...args)
-           }
-           fs.promises.open=async function(path, ...args){
-             if(target(path)){
-               const fd=await create(process.env.DRAIN_PIPE,'w')
-               marker()
-               return fd
-             }
-             return create(path,...args)
-           }
-           fs.writeFileSync=function(fn, ...args){
-            if(target(fn)){marker();return write(process.env.DRAIN_PIPE,...args)}
-            return write(fn,...args)
-           }
-           fs.promises.writeFile=async function(fn,...args){
-            if(target(fn)){marker();return writeFile(process.env.DRAIN_PIPE,...args)}
-            return writeFile(fn,...args)
-           }
+           const initial=await sample(),early=logs(),ready=performance.now()-start
+           await page.waitForTimeout(21800)
+           const final=await sample(),all=logs()
+           assert(final.loaded)
+           const row={label,initial,final,ready:Math.round(ready),early,all,late:all.slice(early.length)}
+           fs.writeFileSync(join(d,label+'.json'),JSON.stringify(row))
+           console.log('PROFILE',JSON.stringify({label,mode:final.mode,check:final.check,agents:final.agents.length,ready:row.ready,versionChecksAtStart:early.length,versionChecksDuringIdle:row.late.length,visible:0}))
+           await cdp.detach()
+          }finally{
+           if(app)await closeElectronAppForE2E(app,{cleanupDaemonsForUserDataDir:output})
+           fs.rmSync(output,{recursive:true,force:true,maxRetries:3,retryDelay:120})
           }
           PROBE
-          cat > .tmp/compare/cli-pre.cjs <<'PROBE'
-          const cp=require('node:child_process')
-          const {syncBuiltinESMExports}=require('node:module')
-          const original=cp.spawn
-          cp.spawn=function(exe,args,opts){
-           if (args?.includes('check') && args?.includes('config/tsconfig.cli.json')){
-            return original(process.execPath,['-e',`
-             const fs=require('node:fs')
-             if (process.env.FINISH==='bad')process.exit(7)
-             if (process.env.FINISH==='ok')process.exit(0)
-             fs.writeFileSync(process.env.READY,String(process.pid))
-             setTimeout(()=>process.exit(19),5000)
-            `],{...opts,env:process.env,timeout:6500})
-           }
-           return original.apply(this,arguments)
-          }
-          syncBuiltinESMExports()
-          PROBE
-          cat > .tmp/compare/cli.py <<'PROBE'
-          import os,sys,subprocess,tempfile,time,signal
+          cat > "$RUNDIR/compare.py" <<'PROBE'
           from pathlib import Path
-          d=Path(__file__).parent
-          program='config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
-          for how in ['ok','bad',signal.SIGHUP,signal.SIGTERM,signal.SIGINT]:
-           with tempfile.TemporaryDirectory(dir=d) as base:
-            ready=Path(base,'ready');leases=Path(base,'lease')
-            env=dict(os.environ,READY=str(ready),ORCA_TYPECHECK_LEASE_DIR=str(leases),ORCA_TYPECHECK_SHARED_CACHE='0',FINISH=str(how),ORCA_TYPECHECK_HOST_COORDINATION='1',TMPDIR=base)
-            env.pop('CI',None)
-            with subprocess.Popen(['node','--require',str(d/'cli-pre.cjs'),program,'--compiler=bun','--project=config/tsconfig.cli.json','--bun-threads=2'],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT) as proc:
-             start=time.monotonic()
-             if not isinstance(how,str):
-              while not ready.exists() and proc.poll()==None and time.monotonic()-start<7:time.sleep(.007)
-              if not ready.exists():print('spawn did not hook',proc.communicate(timeout=8)[0][:220]);sys.exit(2)
-              time.sleep(.016)
-              proc.send_signal(how)
-              expect=-how
-             else: expect=0 if how=='ok' else 1
-             out=proc.communicate(timeout=8)[0]
-             left=list(leases.glob('*'))
-             print(str(how) if isinstance(how,str) else how.name,'exit',proc.returncode,'expected',expect,'remaining',len(left),'diagnostic',out[:85],flush=True)
-             if len(sys.argv)>1:assert proc.returncode==expect and not left
+          import os,json
+          d=Path(os.environ['RUNDIR'])
+          a,b=[json.loads((d/(label+'.json')).read_text()) for label in ('before','after')]
+          assert a['final']['agents'] and a['final']['agents']==b['final']['agents']
+          assert b['final']['mode']=='off' and b['final']['check'] is False
+          assert len(b['late'])<len(a['late'])
+          m=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
+          assert len(m)==2
+          lines=['### Electron, 21.8 s idle per fresh test home', '| Profile | Agents | Idle version calls | Elapsed s | CPU s | Peak anon + shared + swap MiB | Writes MiB |', '|---|---:|---:|---:|---:|---:|---:|']
+          for p,r in zip((a,b),m):
+           assert p['label']==r['label']
+           lines.append('| %s | %d | %d | %.3f | %.3f | %.1f | %.2f |' % (r['label'],len(p['final']['agents']),len(p['late']),r['wall'],r['cpu'],r['pss'],r['writes']))
+          print(*lines,sep='\n')
+          if os.environ.get('GITHUB_STEP_SUMMARY'):
+           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:print(*lines,sep='\n',file=f)
+          print('PASS identical agent list, fewer idle version commands, hidden windows and fresh homes')
           PROBE
-          cat > .tmp/compare/cli.sh <<'PROBE'
-          set -euo pipefail
-          d=.tmp/compare
-          l=config/scripts/typecheck/project-execution/typecheck-host-memory-lease.mjs
-          p=config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs
-          trap 'git restore --worktree -- "$l" "$p"' EXIT
-          cmd=(node "$p" --compiler=bun --project=config/tsconfig.cli.json --bun-threads=2)
-          timeout 135s "${cmd[@]}"
-          for label in before after after before; do
-            if [ "$label" = before ]; then rev=HEAD; else rev=6890a73c02792c9d8d3aa006a85a5cab3198e58e; fi
-            for file in "$l" "$p"; do git show "$rev:$file" >"$file"; done
-            timeout 135s python3 "$d/meter.py" cli "$label" "${cmd[@]}"
+
+          file=tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile.ts
+          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          trap 'git restore --worktree -- "$file"' EXIT
+          for label in before after; do
+            if [[ "$label" == before ]]; then
+              git restore --source=HEAD^ --worktree -- "$file"
+            else
+              git restore --worktree -- "$file"
+            fi
+            timeout -k 8s 180s taskset -c "$cpus" xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" python3 "$RUNDIR/meter.py" profile "$label" node --import tsx "$RUNDIR/smoke.mts" "$label"
           done
-          PROBE
-
-      - name: Compare ordered snapshot contents and memory
-        run: |
-          taskset -c "$CPUS" bash .tmp/compare/snap.sh
-          python3 .tmp/compare/report.py snapshot
-
-      - name: Compare the CLI typecheck on both revisions
-        if: ${{ !cancelled() }}
-        run: |
-          taskset -c "$CPUS" bash .tmp/compare/cli.sh
-          python3 .tmp/compare/report.py cli
-
-      - name: Test failed and blocked writes, blocked reads, worker exit and active child cleanup
-        if: ${{ !cancelled() }}
-        run: |
-          taskset -c "$CPUS" bash .tmp/compare/proofs.sh
-          taskset -c "$CPUS" timeout 45s node --require "$PWD/.tmp/compare/skew.cjs" .tmp/compare/order.mjs .tmp/compare/after/tree-snapshot.mjs
-
-      - name: Compare reads of 2048 private synthetic files after per-file eviction
-        if: ${{ !cancelled() }}
-        run: |
-          d=.tmp/compare
-          taskset -c "$CPUS" timeout 200s python3 "$d/band.py" before after after before
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Check Node 24 file semantics on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 6
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      VERIFY: '1'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          ref: 6890a73c02792c9d8d3aa006a85a5cab3198e58e
-          sparse-checkout: |
-            config/scripts/static-analysis/tree-snapshot
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - name: Check snapshot boundaries, order and truncation
+          git diff --exit-code -- "$file"
+          python3 "$RUNDIR/compare.py"
+      - name: Validate the shell journey with the new profile
         shell: bash
+        env:
+          SKIP_BUILD: '1'
         run: |
-          set -euo pipefail
-          mkdir -p .tmp/compare
-          for name in tree-snapshot.mjs tree-snapshot-reader.mjs tree-snapshot-source.mjs; do
-            git show "6890a73c02792c9d8d3aa006a85a5cab3198e58e:config/scripts/static-analysis/tree-snapshot/$name" >".tmp/compare/$name"
-          done
-          cat >.tmp/compare/snap-edge.mjs <<'PROBE'
-          import assert from 'node:assert/strict'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          const {createTreeSnapshot,openTreeSnapshot}=await import('./tree-snapshot.mjs')
-          const fixture=fs.mkdtempSync(path.join(import.meta.dirname,'snap-edge-'))
-          process.on('exit',()=>fs.rmSync(fixture,{recursive:true,force:true}))
-          const records=new Map([['oversize.js','a'.repeat(4*1024*1024)+'x'],['空.ts',''],['missing.ts',null],['exact.mjs','z'.repeat(4*1024*1024)],['a b.md','çîד'],['short.txt','hello'],['one.js','z'],['three.ts','hello'.repeat(720000)],['four.json','k'.repeat(3999999)],['another.ts','HELLO']])
-          for(const [n,v] of records) if(v!==null) fs.writeFileSync(path.join(fixture,n),v)
-          const names=[...records.keys()]
-          const env=await createTreeSnapshot(fixture,names)
-          Object.assign(process.env,env)
-          const index=JSON.parse(fs.readFileSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'index.json')))
-          assert.deepEqual(index.entries.map(([f])=>f),names.filter(f=>!['oversize.js','missing.ts','short.txt'].includes(f)))
-          const snap=openTreeSnapshot(fixture)
-          assert.equal(openTreeSnapshot(process.cwd()),null)
-          for(const files of [names,names.toReversed(),[...names.slice(-3),...names.slice(0,-3)]]) {
-           for(const needles of [undefined,['çîד','HELLO','x'],['z'],['no-such']]) {
-            const read=snap.read(files,needles)
-            assert.deepEqual([...snap.entries(files,needles)],[...read])
-            const expected=files.filter(f=>records.get(f)!==null && (!needles||needles.some(x=>records.get(f).includes(x))))
-            assert.deepEqual([...read.keys()],expected)
-            for(const [n,v] of read) assert(v===records.get(n),n)
-           }
-          }
-          const cursor=snap.entries(names)
-          assert.equal(cursor.next().value[0],names[0])
-          cursor.return()
-          fs.truncateSync(path.join(env.ORCA_RATCHET_TREE_SNAPSHOT,'contents'),20)
-          assert.throws(()=>snap.read(['exact.mjs']),/Incomplete source snapshot/)
-          console.log('PASS boundary, order, fallback, exact, missing, size, truncated')
-          PROBE
-          node .tmp/compare/snap-edge.mjs
+          timeout -k 9s 195s taskset -c "$cpus" xvfb-run -a -s "-screen 0 1280x800x24 -nolisten tcp" pnpm run test:e2e tests/e2e/golden-journeys/golden-shell-command.spec.ts --workers=1 --reporter=list
