@@ -309,6 +309,8 @@ export function createConnectorHostState<View>({
   return {
     read,
     refresh,
+    /** The answer still out or kept, else a new ask. */
+    readOnShow,
     subscribe,
     readAwait,
     isWaitRunning,

@@ -285,6 +285,41 @@ describe('RewindCheckpointService', () => {
     }
   )
 
+  it("keeps the user's files when it is unknown which files are older than the checkpoint", async () => {
+    isolateProcessGitConfig()
+    const repo = await createRepo()
+    await mkdir(path.join(repo, 'uploads'))
+    await writeFile(path.join(repo, 'uploads', 'photo.txt'), 'photo\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), 'uploads/\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'ignore uploads'])
+    const { storage, db } = createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+    await service.captureTurnBaseline({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      cwd: repo,
+      wslDistro: null
+    })
+    db.exec('UPDATE journal_rewind_checkpoints SET workspace_clock_ms = NULL')
+
+    await rename(path.join(repo, 'uploads'), path.join(repo, 'storage'))
+    await rename(path.join(repo, 'keep.txt'), path.join(repo, 'renamed.txt'))
+    await writeFile(path.join(repo, 'tracked.txt'), 'agent\n', 'utf8')
+
+    const restored = await service.restoreForRewind({
+      sessionId: 'sess-1',
+      itemId: 'orca:send:m1',
+      operationId: 'op-1',
+      isWorkspaceBusy: notBusy
+    })
+    expect(await readFile(path.join(repo, 'storage', 'photo.txt'), 'utf8')).toBe('photo\n')
+    expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('v1\n')
+    expect(await readFile(path.join(repo, 'keep.txt'), 'utf8')).toBe('keep\n')
+    expect(await fileExists(path.join(repo, 'renamed.txt'))).toBe(false)
+    expect(restored).toEqual({ ok: true, keptFilesOfUnknownAge: true })
+  })
+
   it('keeps a renamed ignored file that equals a checkpoint file only after a clean filter', async () => {
     isolateProcessGitConfig()
     const repo = await createRepo()
