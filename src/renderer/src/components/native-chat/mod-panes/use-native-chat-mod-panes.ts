@@ -101,7 +101,7 @@ export function useNativeChatModPanes({
     (operation: AgentSessionModPaneOperation): Promise<AgentSessionModPaneResult> =>
       sessionId === null
         ? Promise.resolve({ status: 'not-running' })
-        : callStructuredAgentSession<AgentSessionModPaneResult>(host, 'agentSession.modPane', {
+        : callStructuredAgentSession(host, 'agentSession.modPane', {
             sessionId,
             operation: operation.action === 'press' ? { ...operation, reader } : operation
           }).catch((error: unknown): AgentSessionModPaneResult => ({
