@@ -1,15 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, Filter, X, XIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { XIcon } from 'lucide-react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -18,8 +8,6 @@ import {
   DashboardSearchField,
   useDashboardSearchShortcut
 } from '@/components/dashboard/board/DashboardSearchField'
-import { FilterOptionCount } from '@/components/dashboard/board/FilterOptionCount'
-import { toggleDashboardFilter } from '@/components/dashboard/board/agent-board-filtering'
 import type { BotBoardCard, BotBoardSnapshot } from '#shared/bots/bot-board-snapshot'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
@@ -28,10 +16,14 @@ import {
   type BotDashboardLane
 } from '#shared/bots/bot-dashboard-lanes'
 import { BotDashboardCard } from './BotDashboardCard'
-
-export type BotDashboardFilters = { hosts: string[]; groups: string[] }
-
-const NO_FILTERS: BotDashboardFilters = { hosts: [], groups: [] }
+import {
+  BotDashboardFilterChips,
+  BotDashboardFilterMenu,
+  botDashboardFilterCount,
+  NO_BOT_DASHBOARD_FILTERS,
+  type BotDashboardFilterOption,
+  type BotDashboardFilters
+} from './BotDashboardFilterControls'
 
 function laneLabel(lane: BotDashboardLane, t: Translate): string {
   switch (lane) {
@@ -43,8 +35,6 @@ function laneLabel(lane: BotDashboardLane, t: Translate): string {
       return t('botDashboard.lane.waiting', 'Waiting')
   }
 }
-
-type FilterOption<T extends string = string> = { id: T; label: string; count: number }
 
 /** The Bots board: every bot by what it needs from its owner. It draws a snapshot alone, so the
  *  in-window sheet and the pop-out window share it. */
@@ -67,7 +57,7 @@ export function BotDashboardBoard({
   const allCards = snapshot.cards
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState<BotDashboardFilters>(NO_FILTERS)
+  const [filters, setFilters] = useState<BotDashboardFilters>(NO_BOT_DASHBOARD_FILTERS)
   const searchInputRef = useRef<HTMLInputElement>(null)
   useDashboardSearchShortcut(searchInputRef)
   const [now, setNow] = useState(() => Date.now())
@@ -86,12 +76,12 @@ export function BotDashboardBoard({
     () => new Map(snapshot.groups.map((group) => [group.key, group.name])),
     [snapshot.groups]
   )
-  const hostOptions: FilterOption[] = [...hostLabelById.keys()].map((id) => ({
+  const hostOptions: BotDashboardFilterOption[] = [...hostLabelById.keys()].map((id) => ({
     id,
     label: hostLabel(id),
     count: allCards.filter((card) => card.hostId === id).length
   }))
-  const groupOptions: FilterOption[] = [...groupNames].map(([id, label]) => ({
+  const groupOptions: BotDashboardFilterOption[] = [...groupNames].map(([id, label]) => ({
     id,
     label,
     count: allCards.filter((card) => card.groupKeys.includes(id)).length
@@ -113,23 +103,7 @@ export function BotDashboardBoard({
   // Unread replies lead the quiet bots; paused ones trail.
   lanes.get('waiting')!.sort((a, b) => rank(a) - rank(b))
 
-  const activeCount = filters.hosts.length + filters.groups.length
-  const filterLabels = [
-    ...filters.hosts.map((id) => ({
-      key: `h:${id}`,
-      label: hostLabel(id),
-      remove: () => toggleHost(id)
-    })),
-    ...filters.groups.map((id) => ({
-      key: `g:${id}`,
-      label: groupNames.get(id) ?? id,
-      remove: () => toggleGroup(id)
-    }))
-  ]
-  const toggleHost = (id: string): void =>
-    setFilters({ ...filters, hosts: toggleDashboardFilter(filters.hosts, id) })
-  const toggleGroup = (id: string): void =>
-    setFilters({ ...filters, groups: toggleDashboardFilter(filters.groups, id) })
+  const activeCount = botDashboardFilterCount(filters)
 
   return (
     <TooltipProvider>
@@ -173,78 +147,20 @@ export function BotDashboardBoard({
               })}
             </span>
           ) : null}
-          <DropdownMenu onOpenChange={onMenuOpenChange}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                size="xs"
-                className={cn(
-                  'h-7 gap-1.5 px-2 text-xs',
-                  activeCount > 0 && 'border-foreground/25'
-                )}
-              >
-                <Filter className="size-3" />
-                {t('dashboardPopout.filters.label', 'Filter')}
-                {activeCount > 0 ? (
-                  <span className="rounded-full bg-foreground px-1.5 py-px text-[10px] leading-none text-background">
-                    {activeCount}
-                  </span>
-                ) : null}
-                <ChevronDown className="size-3" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64" sideOffset={6}>
-              <BotDashboardFilterFacet
-                label={t('botDashboard.filters.computer', 'Computer')}
-                options={hostOptions}
-                selected={filters.hosts}
-                onToggle={toggleHost}
-              />
-              {groupOptions.length > 0 ? (
-                <>
-                  <DropdownMenuSeparator />
-                  <BotDashboardFilterFacet
-                    label={t('botDashboard.filters.group', 'Group')}
-                    options={groupOptions}
-                    selected={filters.groups}
-                    onToggle={toggleGroup}
-                  />
-                </>
-              ) : null}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={activeCount === 0}
-                onSelect={() => setFilters(NO_FILTERS)}
-                className="text-muted-foreground"
-              >
-                <X className="size-3.5" />
-                {t('dashboardPopout.filters.clearAll', 'Clear all filters')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <BotDashboardFilterMenu
+            hostOptions={hostOptions}
+            groupOptions={groupOptions}
+            filters={filters}
+            onFiltersChange={setFilters}
+            onOpenChange={onMenuOpenChange}
+          />
         </div>
-        {filterLabels.length > 0 ? (
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border px-3 py-1.5">
-            {filterLabels.map((chip) => (
-              <span
-                key={chip.key}
-                className="inline-flex h-[22px] items-center gap-1 rounded-full border border-border bg-muted/55 pr-1 pl-2 text-[11px]"
-              >
-                {chip.label}
-                <button
-                  type="button"
-                  onClick={chip.remove}
-                  aria-label={t('dashboardPopout.filters.remove', 'Remove {{label}} filter', {
-                    label: chip.label
-                  })}
-                  className="rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : null}
+        <BotDashboardFilterChips
+          filters={filters}
+          onFiltersChange={setFilters}
+          hostLabel={hostLabel}
+          groupLabel={(id) => groupNames.get(id) ?? id}
+        />
         <div className="scrollbar-sleek flex min-h-0 flex-1 overflow-x-auto p-3">
           <div className="mx-auto flex w-full max-w-[1280px] gap-3">
             {BOT_DASHBOARD_LANES.map((lane) => {
@@ -269,36 +185,6 @@ export function BotDashboardBoard({
         </div>
       </div>
     </TooltipProvider>
-  )
-}
-
-/** One facet of the Filter menu: a label and its checkable options with counts. */
-function BotDashboardFilterFacet<T extends string>({
-  label,
-  options,
-  selected,
-  onToggle
-}: {
-  label: string
-  options: readonly FilterOption<T>[]
-  selected: readonly T[]
-  onToggle: (id: T) => void
-}): React.JSX.Element {
-  return (
-    <>
-      <DropdownMenuLabel>{label}</DropdownMenuLabel>
-      {options.map((option) => (
-        <DropdownMenuCheckboxItem
-          key={option.id}
-          checked={selected.includes(option.id)}
-          onCheckedChange={() => onToggle(option.id)}
-          onSelect={(event) => event.preventDefault()}
-        >
-          <span className="truncate">{option.label}</span>
-          <FilterOptionCount count={option.count} />
-        </DropdownMenuCheckboxItem>
-      ))}
-    </>
   )
 }
 
