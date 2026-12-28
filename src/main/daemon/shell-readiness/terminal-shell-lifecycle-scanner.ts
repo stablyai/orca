@@ -41,10 +41,10 @@ const SEQUENCE_RE = lifecyclePattern(PRIVATE_MODE, 'g')
 const MAY_CHANGE_STATE = lifecyclePattern(/(?:\x1b\[|\x9b)\?(?!2026[hl]|25[hl])/)
 
 export type ShellLifecycleScanEvents = {
-  /** Chunk index after a suspected-death OSC 133;D; the caller must refeed the unconsumed remainder. */
+  /** Chunk index after a suspected-death OSC marker; the caller must refeed the unconsumed remainder. */
   uncleanDeathTriggerEnd?: number
   inheritedScreenAtShell?: () => boolean
-  /** Where that OSC 133;D begins in the chunk; 0 when it began in an earlier one. */
+  /** Where that marker begins in the chunk; 0 when it began in an earlier one. */
   uncleanDeathTriggerStart?: number
   /** An OSC 133;D closed a command that had entered the alternate screen and left it cleanly. */
   cleanExitCandidate?: { generation: number }
@@ -61,11 +61,17 @@ export class TerminalShellLifecycleScanner {
   private adjacentMarkers = ''
   private readonly promptPhase = new TerminalShellPromptPhase()
   private readonly inputModes = new TerminalArmedInputModes()
+  private inheritedPrompt?: { atShell: () => boolean; until: number }
 
   constructor(
     private readonly shellHistoryUnknown = false,
-    private inheritedScreenAtShell?: () => boolean
+    private inheritedScreenAtShell?: () => boolean,
+    private readonly promptWindowMs = 0
   ) {}
+
+  cancelInheritedPrompt(): void {
+    this.inheritedPrompt = undefined
+  }
 
   get canRecoverScreenAfterHandover(): boolean {
     return (
@@ -142,6 +148,14 @@ export class TerminalShellLifecycleScanner {
 
   scan(chunk: string): ShellLifecycleScanEvents {
     const events: ShellLifecycleScanEvents = {}
+    if (
+      this.inheritedPrompt &&
+      (!this.adjacentMarkers.endsWith('D') ||
+        performance.now() >= this.inheritedPrompt.until ||
+        !this.inheritedPrompt.atShell())
+    ) {
+      this.inheritedPrompt = undefined
+    }
     // Skip regex work on plain output; an incomplete escape already leaves scanTail nonempty.
     if (this.scanTail.length === 0 && !chunk.includes('\x1b') && !chunk.includes('\x9b')) {
       if (chunk.length > 0) {
@@ -185,6 +199,7 @@ export class TerminalShellLifecycleScanner {
         if (marker === 'C') {
           this.revoke()
           this.inheritedScreenAtShell = undefined
+          this.inheritedPrompt = undefined
           this.inputModes.markCommandStart()
           this.commandEnteredAlternateScreen = false
           continue
@@ -192,11 +207,7 @@ export class TerminalShellLifecycleScanner {
         if (marker === 'A') {
           this.inputModes.markPrompt()
         }
-        // An app closing its own OSC zone is still running; its D does not prove exit (#10923).
-        if (marker !== 'D' || closesAppOsc133Zone(markersBefore, oscPayload)) {
-          continue
-        }
-        if (this.needsExitCheck(oscPayload, events)) {
+        if (this.needsExitCheck(oscPayload, markersBefore, events)) {
           this.scanTail = ''
           // Clamp the chunk-relative boundary defensively; carried tails contain only incomplete sequences.
           events.uncleanDeathTriggerEnd = Math.max(
@@ -265,7 +276,23 @@ export class TerminalShellLifecycleScanner {
     return events
   }
 
-  private needsExitCheck(payload: string, events: ShellLifecycleScanEvents): boolean {
+  private needsExitCheck(
+    payload: string,
+    markersBefore: string,
+    events: ShellLifecycleScanEvents
+  ): boolean {
+    if (this.inheritedPrompt) {
+      const prompt = this.inheritedPrompt
+      this.inheritedPrompt = undefined
+      if (payload === 'A' && markersBefore.endsWith('D') && prompt.atShell()) {
+        events.inheritedScreenAtShell = prompt.atShell
+        return true
+      }
+    }
+    // An app closing its own OSC zone is still running; its D does not prove exit (#10923).
+    if (payload[0] !== 'D' || closesAppOsc133Zone(markersBefore, payload)) {
+      return false
+    }
     const uncleanDeath = this.inputModes.markCommandEnd() || this.altActive
     const cleanExit = !uncleanDeath && this.commandEnteredAlternateScreen && !this.altActive
     this.revoke()
@@ -279,9 +306,12 @@ export class TerminalShellLifecycleScanner {
       /^D;[0-9]{1,3}$/.test(payload) &&
       this.inheritedScreenAtShell()
     ) {
-      events.inheritedScreenAtShell = this.inheritedScreenAtShell
+      // Forward D immediately. Only a complete adjacent A can hold output for an inherited exit.
+      this.inheritedPrompt = {
+        atShell: this.inheritedScreenAtShell,
+        until: performance.now() + this.promptWindowMs
+      }
       this.inheritedScreenAtShell = undefined
-      return true
     }
     if (cleanExit) {
       events.cleanExitCandidate = { generation: this.generationState }

@@ -214,11 +214,13 @@ export class RustPtyHandle implements pty.IPty {
   }
 
   /** Live kernel `tcgetpgrp(master_fd)` query over the stdio bridge for coherent idle checks. */
-  async getForegroundProcessGroupAsync(): Promise<number | null> {
+  async getForegroundProcessGroupAsync(options?: {
+    updateCache?: boolean
+  }): Promise<number | null> {
     if (process.platform === 'win32' || this.exited || this.disposed) {
       return null
     }
-    const info = await this.inspectProcess()
+    const info = await this.inspectProcess(options)
     if (!info || !info.alive) {
       return null
     }
@@ -250,15 +252,15 @@ export class RustPtyHandle implements pty.IPty {
     })
   }
 
-  async inspectProcess(): Promise<RustPtyInspectResult | null> {
+  async inspectProcess(options?: { updateCache?: boolean }): Promise<RustPtyInspectResult | null> {
     const result = await inspectRustPtyProcess({
       handleId: this.handleId,
       exited: this.exited,
       disposed: this.disposed,
       transport: this.transport
     })
-    if (!result) {
-      return null
+    if (!result || options?.updateCache === false) {
+      return result
     }
     if (result.foregroundProcess) {
       this.processName = result.foregroundProcess

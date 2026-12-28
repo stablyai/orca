@@ -9,29 +9,15 @@ const MAX_PENDING_MS = 750
 // Keep the reset’s indivisible source span small enough for relay delivery.
 const MAX_HELD_MARK_CHARS = 4096
 
-// Bash and zsh emit D then A. A nested program's D alone is insufficient after handover.
-const PROMPT_BEL = '\x1b]133;A\x07'
-const PROMPT_ST = '\x1b]133;A\x1b\\'
-
 class InheritedScreenGuard {
   private readonly scanner = new TerminalShellLifecycleScanner()
-  private prefix = ''
 
-  constructor(private readonly atShell: () => boolean) {
+  constructor(readonly atShell: () => boolean) {
     this.scanner.seedOwner(undefined, { alternateScreen: true })
   }
 
-  get canRecover(): boolean {
-    return this.promptComplete && this.atShell()
-  }
-
-  private get promptComplete(): boolean {
-    return this.prefix.startsWith(PROMPT_BEL) || this.prefix === PROMPT_ST
-  }
-
   accepts(data: string): boolean {
-    this.prefix += data.slice(0, PROMPT_ST.length - this.prefix.length)
-    if (!this.atShell() || (!this.promptComplete && !PROMPT_ST.startsWith(this.prefix))) {
+    if (!this.atShell()) {
       return false
     }
     // A new command, screen switch or focus enable must take effect without waiting for proof.
@@ -74,15 +60,16 @@ export class TerminalShellRecoveryBarrier {
   private disposed = false
 
   constructor(opts: TerminalShellRecoveryBarrierOptions) {
+    this.maxPendingMs = opts.maxPendingMs ?? MAX_PENDING_MS
     this.scanner = new TerminalShellLifecycleScanner(
       opts.shellMarkHistoryUnknown,
-      opts.inheritedScreenAtShell
+      opts.inheritedScreenAtShell,
+      this.maxPendingMs
     )
     this.confirmShellForeground = opts.confirmShellForeground
     this.releaseDownstream = opts.release
     this.isAlive = opts.isAlive
     this.maxQueuedBytes = opts.maxQueuedBytes ?? MAX_QUEUED_BYTES
-    this.maxPendingMs = opts.maxPendingMs ?? MAX_PENDING_MS
     this.cleanExit = new TerminalShellCleanExitConfirmation({
       scanner: this.scanner,
       confirmShellForeground: opts.confirmShellForeground,
@@ -129,6 +116,10 @@ export class TerminalShellRecoveryBarrier {
   }
 
   forgetIdlePromptOnInput(): void {
+    this.scanner.cancelInheritedPrompt()
+    if (this.inheritedScreenGuard) {
+      this.finishPending(this.pendingEpisode, false)
+    }
     if (this.scanner.isIdleAtPrompt) {
       this.scanner.forgetIdlePrompt()
     }
@@ -372,7 +363,7 @@ export class TerminalShellRecoveryBarrier {
     confirmed: boolean,
     guard?: InheritedScreenGuard
   ): void {
-    const grounded = confirmed && (!guard || guard.canRecover)
+    const grounded = confirmed && (!guard || guard.atShell())
     try {
       this.releaseDownstream(
         grounded

@@ -31,8 +31,16 @@ export function createSessionOutputPipeline(
     ...(opts.handoverOutput ? { handoverState: opts.handoverOutput } : {})
   })
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
-    confirmShellForeground: async (context) =>
-      (await subprocess.confirmShellForeground?.(context)) ?? false,
+    confirmShellForeground: async (context) => {
+      if (!(await subprocess.confirmShellForeground?.(context))) {
+        return false
+      }
+      // A silent job can take the PTY without updating the last frame's group.
+      return (
+        context !== 'idle' ||
+        (await subprocess.readForegroundGroupAsync?.({ updateCache: false })) === subprocess.pid
+      )
+    },
     inheritedScreenAtShell:
       opts.handoverOutput?.recoverAlternateScreen === true &&
       opts.handoverOutput.checkpoint.visibleProjection?.modes?.alternateScreen === true &&

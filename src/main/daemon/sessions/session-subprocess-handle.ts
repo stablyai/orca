@@ -74,7 +74,9 @@ export type SubprocessHandle = {
   /** The PTY's foreground process group (tcgetpgrp); absent for ConPTY. */
   readForegroundGroup?: PtyForegroundGroupReader
   /** Async live tcgetpgrp query for Rust-backed POSIX PTYs. */
-  readForegroundGroupAsync?: () => Promise<number | null | undefined>
+  readForegroundGroupAsync?: (options?: {
+    updateCache?: boolean
+  }) => Promise<number | null | undefined>
   /** POSIX slave path for reading line discipline; absent for ConPTY. */
   slavePath?: string
   write(data: string): void
