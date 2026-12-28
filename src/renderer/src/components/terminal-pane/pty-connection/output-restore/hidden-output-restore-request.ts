@@ -174,6 +174,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         const paintedSeq = newerImageSeq ?? snapshot.seq
         if (
           session.disposed ||
+          isTerminalWritePipelineCertifiedDead(session.pane.terminal) ||
           session.hiddenRestore.generation !== restoreGeneration ||
           session.hiddenRestore.ptyId !== currentPtyId ||
           session.transport.getPtyId() !== currentPtyId

@@ -1,7 +1,7 @@
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
-import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { Repo } from '#shared/repository/repo-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
@@ -68,8 +68,8 @@ async function readFolderWorkspaceRepos(
   }
   const [folders, groups, repos] = await Promise.all([
     client.call('folderWorkspace.list'),
-    client.call<{ groups: ProjectGroup[] }>('projectGroup.list'),
-    client.call<{ repos: Repo[] }>('repo.list', {})
+    client.call('projectGroup.list'),
+    client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list', {})
   ])
   const folderWorkspace = folders.result.folderWorkspaces.find(
     (workspace) => workspace.id === parsed.folderWorkspaceId

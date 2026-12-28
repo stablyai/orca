@@ -1,7 +1,7 @@
 import { CANCELED_GENERATION_RESULT } from '../../text-generation/execution/source-control-generation-lanes'
 import { relayedSourceControlGenerationOperation } from './relayed-phone-frames'
 import type { RelayedPhoneReplies } from './relayed-phone-replies'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const CANCEL_GENERATION_OPERATIONS_BY_METHOD = new Map<string, 'commitMessage' | 'pullRequest'>([
   ['git.cancelGenerateCommitMessage', 'commitMessage'],

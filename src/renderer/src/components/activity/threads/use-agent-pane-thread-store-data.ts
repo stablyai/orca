@@ -2,7 +2,10 @@ import {
   SEAM_TAB_MAP_FIELDS,
   SEAM_SCOPED_TAB_RECORD_FIELDS
 } from '@/store/workspace-layout/seam-record-fields'
-import { selectVisibleAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import {
+  reportingAgentOrchestration,
+  selectVisibleAgentOrchestration
+} from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getStructuredAgentSessionTabs,
@@ -187,7 +190,9 @@ export function subscribeActivityProjectionStore(
 export function selectAllAgentPaneThreadStoreData(s: AppState): AllAgentPaneThreadsStoreData {
   return {
     agentStatusByPaneKey: s.agentStatusByPaneKey,
-    runtimeAgentOrchestrationByPaneKey: selectVisibleAgentOrchestration(s),
+    runtimeAgentOrchestrationByPaneKey: reportingAgentOrchestration(
+      selectVisibleAgentOrchestration(s)
+    ),
     migrationUnsupportedByPtyId: s.migrationUnsupportedByPtyId,
     tabsByWorktree: s.tabsByWorktree,
     ptyIdsByTabId: s.ptyIdsByTabId,
