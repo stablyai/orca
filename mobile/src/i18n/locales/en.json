@@ -1080,7 +1080,8 @@
       "pinsNotSaved": "Couldn’t save pins",
       "unpinnedOne": "Unpinned {{name}}",
       "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
-      "allBots": "All bots"
+      "allBots": "All bots",
+      "showPaused": "Show paused bots"
     },
     "computers": {
       "pairComputer": "Pair a computer"
