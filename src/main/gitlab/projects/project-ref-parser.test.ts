@@ -1,10 +1,24 @@
 import { expect, it } from 'vitest'
 
-import { parseRemoteProjectRefCandidate, stripGitLabSubfolder } from './project-ref-parser'
+import {
+  parseGitLabProjectRefCandidate,
+  parseRemoteProjectRefCandidate,
+  stripGitLabSubfolder
+} from './project-ref-parser'
 
 it('treats a Windows drive-path remote as a local path, not an scp-like host', () => {
   expect(parseRemoteProjectRefCandidate('C:/Users/me/repos/team/app.git')).toBeNull()
   expect(parseRemoteProjectRefCandidate('gitlab.example:team/app.git')?.host).toBe('gitlab.example')
+})
+
+it('rejects mirror-proxy paths instead of treating the proxy as GitLab', () => {
+  for (const path of ['https://github.com', 'https%3A%2F%2Fgithub.com', 'github.com']) {
+    expect(parseGitLabProjectRefCandidate(`https://proxy.example/${path}/org/repo.git`)).toBeNull()
+  }
+  expect(parseGitLabProjectRefCandidate('https://gitlab.example/gitlab/team/repo.git')).toEqual({
+    host: 'gitlab.example',
+    path: 'gitlab/team/repo'
+  })
 })
 
 it('strips one complete subfolder prefix and leaves other paths unchanged', () => {

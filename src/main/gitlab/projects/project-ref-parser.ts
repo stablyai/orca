@@ -2,6 +2,7 @@ import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import { normalizeGitLabRemoteHost } from '#shared/git/remotes/git-remote-host-alias'
 import { isLocalFilesystemRemote } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export type ProjectRef = GitLabProjectRef
 
@@ -30,6 +31,18 @@ function stripGitSuffix(path: string): string {
   return path.replace(/\/+$/, '').replace(/\.git$/i, '')
 }
 
+function isMirrorProxyProjectPath(path: string): boolean {
+  const parts = stripGitSuffix(path).replace(/^\/+/, '').split('/').filter(Boolean)
+  const basePath = parts.slice(0, -2).join('/')
+  return decodeURIComponentOrOriginal(basePath)
+    .toLowerCase()
+    .split('/')
+    .some(
+      (segment) =>
+        /^(?:https?|ssh|git):$/.test(segment) || getPublicForgeProviderForHost(segment) !== null
+    )
+}
+
 // HTTP ports identify API endpoints; SSH/git ports are transport-only.
 function hostIdentityFromUrl(url: URL): string {
   const protocol = url.protocol.toLowerCase()
@@ -42,7 +55,7 @@ function hostIdentityFromUrl(url: URL): string {
 function makeProjectRefForTrustedHost(host: string, path: string): ProjectRef | null {
   const normalizedHost = normalizeGitLabRemoteHost(host)
   const normalizedPath = stripGitSuffix(path.replace(/^\/+/, '')).trim()
-  if (!normalizedPath.includes('/')) {
+  if (!normalizedPath.includes('/') || isMirrorProxyProjectPath(normalizedPath)) {
     return null
   }
   return { host: normalizedHost, path: normalizedPath }
