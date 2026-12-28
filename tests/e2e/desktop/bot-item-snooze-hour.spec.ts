@@ -68,45 +68,62 @@ test('In 1 hour snoozes for an hour from the choice, by mouse, by keyboard and i
     const header = page.locator('[data-bot-item-title]').locator('..')
     await expect(header).toContainText('Snooze this for an hour', SLOW)
 
+    // The new bot's first turn moves focus when it lands, which would close an open submenu.
+    await expect(page.getByText('Stub reply.').first()).toBeVisible(SLOW)
+
     const status = header.getByRole('button', { name: 'In progress' })
     const snooze = page.getByRole('menuitem', { name: 'Snooze', exact: true })
     const hour = page.getByRole('menuitem', { name: /^In 1 hour/ })
-    const submenu = page.getByRole('menu').filter({ has: hour })
     const pickerHour = page.getByRole('dialog').getByRole('button', { name: /^In 1 hour/ })
+    const focused = (): Promise<string> =>
+      page.evaluate(() => document.activeElement?.textContent ?? '')
 
-    // The hidden window paints about once a second, so an unforced click outlasts the open submenu.
-    const openByMouse = async (): Promise<void> => {
-      await status.click()
-      await snooze.click({ force: true })
-      await expect(submenu.getByRole('menuitem').first()).toHaveText(/^In 1 hour/)
+    // First in the submenu: ArrowRight lands on it.
+    const openByKeyboard = async (): Promise<void> => {
+      await status.focus()
+      await page.keyboard.press('Enter')
+      await expect(snooze).toBeVisible()
+      await page.keyboard.press('End')
+      await expect.poll(focused).toBe('Snooze')
+      await page.keyboard.press('ArrowRight')
+      await expect.poll(focused).toMatch(/^In 1 hour/)
     }
     const ways = [
-      {
-        name: 'mouse',
-        open: openByMouse,
-        choose: () => hour.click({ force: true })
-      },
-      {
-        name: 'keyboard',
-        open: async () => {
-          await status.focus()
-          await page.keyboard.press('Enter')
-          await expect(snooze).toBeVisible()
-          await page.keyboard.press('End')
-          await expect(snooze).toBeFocused()
-          await page.keyboard.press('ArrowRight')
-          await expect(hour).toBeFocused()
-        },
-        choose: () => page.keyboard.press('Enter')
-      },
+      { name: 'keyboard', open: openByKeyboard, choose: () => page.keyboard.press('Enter') },
       {
         name: 'Pick a time',
         open: async () => {
-          await openByMouse()
-          await submenu.getByRole('menuitem', { name: 'Pick a time…' }).click({ force: true })
+          await openByKeyboard()
+          await page.keyboard.press('End')
+          await expect.poll(focused).toBe('Pick a time…')
+          await page.keyboard.press('Enter')
           await expect(pickerHour).toBeVisible()
         },
         choose: () => pickerHour.click()
+      },
+      {
+        name: 'mouse',
+        open: async () => {
+          await status.click()
+          await snooze.click()
+          // A submenu stays open only while the pointer travels to it, so glide once it is in place.
+          let last = ''
+          await expect
+            .poll(async () => {
+              const box = JSON.stringify(await hour.boundingBox())
+              const still = box === last
+              last = box
+              return still
+            })
+            .toBe(true)
+          const box = (await hour.boundingBox())!
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 })
+          await expect.poll(focused).toMatch(/^In 1 hour/)
+        },
+        choose: async () => {
+          await page.mouse.down()
+          await page.mouse.up()
+        }
       }
     ]
     for (const { name, open, choose } of ways) {
