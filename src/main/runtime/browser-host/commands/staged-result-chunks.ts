@@ -1,4 +1,4 @@
-import { BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import { BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { BrowserError } from '../../../browser/browser-error'
 
 type StagedResult = { chunks: Buffer[]; bytes: number }

@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as z from 'zod'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import type { Bot } from '#shared/bot-types'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
   botItemRefreshCursor,
   BotItemShowEventsReadSchema,
   BotItemShowReadSchema
-} from '../../../../../../shared/bots/items/bot-item-schema'
-import { makeTestBotItem } from '../../../../../../shared/bots/items/bot-item.test-fixture'
+} from '#shared/bots/items/bot-item-schema'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import type { BotItemBotActor } from '../../../../../bots/items/bot-items-input'
 import { BotItemsHost } from '../../../../../bots/items/bot-items-runtime'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
@@ -17,6 +17,7 @@ import { setActiveSink } from '../../../../../observability/tracer'
 import { defineMethod, type RpcContext, type RpcResponse } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
 import { BOT_ITEMS_OWNER_METHODS } from './owner-methods'
+import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
 
 const AGENT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
 const BOT: Bot = makeTestBot({ id: 'bot-1' })
@@ -263,7 +264,7 @@ describe('bots.items.owner.show', () => {
     })
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime fake for unary dispatch trace test.
-      runtime: { getRuntimeId: () => 'rt-1' } as never,
+      runtime: { getRuntimeId: () => 'rt-1', parts: { browser: noClientBrowserPages } } as never,
       methods: [slowMethod]
     })
     const replies: RpcResponse[] = []

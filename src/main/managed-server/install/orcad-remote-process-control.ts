@@ -2,9 +2,9 @@
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -22,7 +22,7 @@ import { posixSlotServerArgsMatchShellFunction } from './orcad-remote-pid-marker
 import {
   ORCAD_STOP_REQUEST_FILENAME,
   ORCAD_STOP_REQUESTS_CAPABILITY
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
 

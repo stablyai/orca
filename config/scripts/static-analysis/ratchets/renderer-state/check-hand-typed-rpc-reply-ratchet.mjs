@@ -13,9 +13,32 @@ import {
 const RENDERER_ROOT = 'src/renderer/src'
 const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
-const CLI_DOMAINS = new Set(['browser', 'computer'])
+const CLI_DOMAINS = new Set([
+  'bots',
+  'browser',
+  'computer',
+  'folderWorkspace',
+  'google',
+  'jira',
+  'linear',
+  'orchestration',
+  'projectGroup',
+  'repo',
+  'terminal',
+  'worktree'
+])
+const CLI_UNMAPPED_METHODS = new Set([
+  // Their handlers are declared to answer `unknown`.
+  'orchestration.send',
+  'orchestration.workerStart',
+  // Its params are checked outside src/shared.
+  'orchestration.taskUpdate',
+  // Its row type requires fields that hosts before v1.4.96 omit.
+  'worktree.ps'
+])
 const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
 const RENDERER_CALL = /^callRuntimeRpc(?:Response)?$/
+const CLI_MUTATION_CALL = 'callOrchestrationMutation'
 
 /** Domains (`git`, `jira`…) with at least one reply in RpcResultByMethod. */
 export function collectTypedReplyDomains(root) {
@@ -23,10 +46,16 @@ export function collectTypedReplyDomains(root) {
   return new Set([...replyMapMethods(maps)].map((method) => method.split('.')[0]))
 }
 
-/** The method argument of `callRuntimeRpc(target, method)` or the CLI's `client.call(method)`. */
+/**
+ * The method argument of `callRuntimeRpc(target, method)`, or of the CLI's `client.call(method)`
+ * and `callOrchestrationMutation(client, flags, method)`.
+ */
 function calledMethod(node) {
-  if (ts.isIdentifier(node.expression) && RENDERER_CALL.test(node.expression.text)) {
-    return node.arguments[1]
+  if (ts.isIdentifier(node.expression)) {
+    if (RENDERER_CALL.test(node.expression.text)) {
+      return node.arguments[1]
+    }
+    return node.expression.text === CLI_MUTATION_CALL ? node.arguments[2] : undefined
   }
   return ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'call'
     ? node.arguments[0]
@@ -79,7 +108,7 @@ function takesReplyFromMap(type, method) {
 }
 
 /** Calls with a hand-written reply type; `<unknown>` claims nothing about the reply. */
-export function countHandTypedReplies(text, file, domains) {
+export function countHandTypedReplies(text, file, domains, unmappedMethods = new Set()) {
   const kind = file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind)
   let count = 0
@@ -94,8 +123,8 @@ export function countHandTypedReplies(text, file, domains) {
         method &&
         !takesReplyFromMap(node.typeArguments[0], method) &&
         !namesCalledMethod(node.typeArguments[0], method) &&
-        [...method.getText(source).matchAll(/['"`](\w+)\./g)].some(([, domain]) =>
-          domains.has(domain)
+        [...method.getText(source).matchAll(/['"`]((\w+)\.[\w.]*)/g)].some(
+          ([, name, domain]) => domains.has(domain) && !unmappedMethods.has(name)
         )
       ) {
         count += 1
@@ -120,10 +149,17 @@ function collect(root) {
         ['callRuntimeRpc'],
         isProductTypeScriptPath
       ),
-      ...readTrackedSourcesMatching(root, [CLI_ROOT], ['.call'], isProductTypeScriptPath)
+      ...readTrackedSourcesMatching(
+        root,
+        [CLI_ROOT],
+        ['.call', CLI_MUTATION_CALL],
+        isProductTypeScriptPath
+      )
     ]),
     (text, file) =>
-      countHandTypedReplies(text, file, file.startsWith(`${CLI_ROOT}/`) ? CLI_DOMAINS : domains)
+      file.startsWith(`${CLI_ROOT}/`)
+        ? countHandTypedReplies(text, file, CLI_DOMAINS, CLI_UNMAPPED_METHODS)
+        : countHandTypedReplies(text, file, domains)
   )
 }
 
@@ -133,7 +169,7 @@ export function main(root = process.cwd(), arg = undefined) {
       name: 'hand-typed-rpc-reply',
       baselinePath: 'config/hand-typed-rpc-reply-baseline.txt',
       header: [
-        '# callRuntimeRpc<Reply> and CLI client.call<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.',
+        '# callRuntimeRpc<Reply> and CLI client.call<Reply> or callOrchestrationMutation<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.',
         '# Counts may only go DOWN. Prune: pnpm check:ratchets hand-typed-rpc-reply --prune'
       ],
       collect,

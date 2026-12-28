@@ -107,6 +107,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seam captures start/send deliveries.
     const seam = {
       watch: () => () => {},
+      receipts: { known: () => false },
       linkedChat: (key: { externalId: string }) =>
         linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
       start: async (

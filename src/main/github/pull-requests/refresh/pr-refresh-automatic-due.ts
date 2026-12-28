@@ -1,6 +1,6 @@
-import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { prEventListener } from './pr-event-listener'
-import { QUIET_PR_REFRESH_INTERVAL_MS } from '../../../../shared/github/pull-requests/refresh/pr-quiet-refresh'
+import { QUIET_PR_REFRESH_INTERVAL_MS } from '#shared/github/pull-requests/refresh/pr-quiet-refresh'
 import {
   hasStaleHead,
   refreshKey,

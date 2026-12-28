@@ -1,17 +1,17 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import {
   COMMIT_ID_SET_RETENTION,
   type MergedReviewCommitMembership as MergedPRCommitMembership,
   MergedReviewMembershipMemo
 } from '../../../source-control/merged-review-membership-memo'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 
 const COMMIT_PULLS_PAGE_SIZE = 100
 const COMMIT_PULLS_MAX_PAGES = 5

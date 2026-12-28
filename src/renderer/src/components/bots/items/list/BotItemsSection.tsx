@@ -34,6 +34,7 @@ export function BotItemsSection({
   bot,
   list,
   held,
+  listKey,
   seenEventId,
   filter,
   onFilter,
@@ -53,6 +54,7 @@ export function BotItemsSection({
   list: BotItemsShownList
   /** The previous person's list stays visible while the new one loads. Its read may be closed. */
   held: boolean
+  listKey: string
   /** Null until the first read says where the seen mark was. */
   seenEventId: string | null
   filter: BotItemFilter
@@ -178,6 +180,7 @@ export function BotItemsSection({
         allClear={allClear ? <BotItemsAllClear /> : null}
         bot={bot}
         groups={groups}
+        listKey={listKey}
         seenEventId={seenEventId ?? ''}
         closedTotal={list.closedTotal}
         onMoreClosed={held ? null : list.loadMoreClosed}

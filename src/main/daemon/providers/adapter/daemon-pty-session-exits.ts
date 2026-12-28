@@ -3,7 +3,7 @@ import {
   resolveUnreportedExitCause,
   UNVERIFIED_PROCESS_EXIT_CODE,
   type TerminalExitCause
-} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'

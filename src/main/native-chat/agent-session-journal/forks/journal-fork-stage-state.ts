@@ -1,4 +1,4 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalForkStageBegin, JournalForkStages } from './journal-fork-stages'
 import type Database from '../../../sqlite/sync-database'
 type Auxiliary = {

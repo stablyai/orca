@@ -1,13 +1,13 @@
 import {
   BrowserClientHostCommandResultAck,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BrowserClientAutomationResult as BrowserClientHostCommandResult,
   type BrowserClientAutomationResult as BrowserClientHostCommandResultType
-} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import type { RemoteRuntimeTransportSubscription } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 
 export async function submitBrowserHostCommandResult(
   sendRequest: NonNullable<RemoteRuntimeTransportSubscription['sendRequest']>,

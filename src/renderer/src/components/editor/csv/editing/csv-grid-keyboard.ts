@@ -18,6 +18,7 @@ export function csvGridKeyDown(
     clear,
     cancel,
     select,
+    scrollToTop,
     selectAll
   }: {
     selection: CsvCellSelection | null
@@ -30,6 +31,7 @@ export function csvGridKeyDown(
     clear: () => void
     cancel: () => void
     select: (row: number, column: number, extend: boolean) => boolean
+    scrollToTop: () => void
     selectAll: (selection: CsvCellSelection) => void
   }
 ): void {
@@ -123,10 +125,13 @@ export function csvGridKeyDown(
       }
     }
     event.preventDefault()
-    select(
+    const selected = select(
       Math.max(0, Math.min(count, row)),
       Math.max(0, Math.min(columns - 1, column)),
       event.shiftKey && event.key !== 'Tab'
     )
+    if (selected && modifier && event.key === 'Home') {
+      scrollToTop()
+    }
   }
 }

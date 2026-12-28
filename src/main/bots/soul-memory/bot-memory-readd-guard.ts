@@ -2,10 +2,10 @@
 // since. At its turn end such a line is kept out of MEMORY.md and filed in memory/archive.md instead,
 // unless its owner's own words in that turn ask for it.
 import { join } from 'node:path'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { botMemoryLineFact } from '../../../shared/bot-memory-line-fact'
-import { botMemoryDate, botMemoryLineKey } from '../../../shared/bot-memory-lines'
-import type { BotMemoryHistoryRow } from '../../../shared/bots/soul-memory/bot-memory-history'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { botMemoryLineFact } from '#shared/bot-memory-line-fact'
+import { botMemoryDate, botMemoryLineKey } from '#shared/bot-memory-lines'
+import type { BotMemoryHistoryRow } from '#shared/bots/soul-memory/bot-memory-history'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
 import { keyWords, lineCoverage, lineWords, wordSimilarity } from './bot-memory-line-words'

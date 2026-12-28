@@ -2,17 +2,17 @@ import { win32 } from 'node:path'
 import {
   InFlightPromiseDedupe,
   stableInFlightKey
-} from '../../shared/concurrency/in-flight-promise-dedupe'
+} from '#shared/concurrency/in-flight-promise-dedupe'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   type AiVaultCopyCommandRequest,
   type AiVaultPrepareSessionResumeArgs,
   type AiVaultPrepareSessionResumeResult
-} from '../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { AiVaultSearchResponse } from '../../shared/ai-vault/search/ai-vault-search-types'
-import { buildAiVaultResumeCommand } from '../../shared/ai-vault/resume/ai-vault-resume-command'
-import { stripWindowsPathQuotes } from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { AiVaultSearchResponse } from '#shared/ai-vault/search/ai-vault-search-types'
+import { buildAiVaultResumeCommand } from '#shared/ai-vault/resume/ai-vault-resume-command'
+import { stripWindowsPathQuotes } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import {
   copyWindowsDiscoveryPaths,
   readWindowsDiscoveryPath

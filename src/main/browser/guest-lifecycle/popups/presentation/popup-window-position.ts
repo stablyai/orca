@@ -1,5 +1,5 @@
 import { BrowserWindow } from 'electron'
-import type { WindowBoundsRect } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type { WindowBoundsRect } from '#shared/window-ownership/window-ownership-contracts'
 import { resolveDisplayWorkAreaForBounds } from '../../../../window/ownership/secondary-window-initial-bounds'
 
 type PopupOpenerPlacement = { openerBounds: WindowBoundsRect; workArea: WindowBoundsRect }

@@ -18,9 +18,9 @@ import {
   testState
 } from '../../persistence-test-harness'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../../restoring-sessions/invalid-workspace-layout-purge'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION as TEAM } from '#shared/workspace-session/teammate-homes-session-partition'
 
 const K = personWorkspaceKey({ folderWorkspaceId: 'home-1', botId: 'bot-1', accountId: 'usr_mate' })
 

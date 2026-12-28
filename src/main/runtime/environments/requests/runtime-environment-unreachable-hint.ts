@@ -1,9 +1,11 @@
 import {
   REMOTE_RUNTIME_UNREACHABLE_RE,
   withRemoteRuntimeConnectionHint
-} from '../../../../shared/remote-runtime/remote-runtime-connection-hint'
-import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/remote-runtime-connection-hint'
+import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+
+const WSL_CONNECT_PLACE = 'Settings → Remote Orca Servers'
 
 export function withRuntimeUnreachableHint(
   environment: Pick<KnownRuntimeEnvironment, 'orcadDeployment' | 'sshAccess'>,
@@ -19,8 +21,9 @@ export function withRuntimeUnreachableHint(
       return message
     case 'wsl':
       // WSL is reached locally through wsl.exe; a Tailscale hint cannot help.
-      return REMOTE_RUNTIME_UNREACHABLE_RE.test(message)
-        ? `${message} The Orca server in the WSL distro ${host.deployment.distro} isn’t answering; connect it again in Settings → Remote Orca Servers → WSL hosts.`
+      // A message that already says where to connect needs no second advice.
+      return REMOTE_RUNTIME_UNREACHABLE_RE.test(message) && !message.includes(WSL_CONNECT_PLACE)
+        ? `${message} The Orca server in the WSL distro ${host.deployment.distro} isn’t answering; connect it again in ${WSL_CONNECT_PLACE} → WSL hosts.`
         : message
   }
 }
