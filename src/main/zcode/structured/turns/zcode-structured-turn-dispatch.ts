@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   agentSessionFailureFact,
@@ -51,7 +52,8 @@ async function applyDispatchExecutionOptions(
   connection: ZcodeAppServerConnection,
   providerSessionId: string,
   options: ZcodeStructuredOptions,
-  dispatch: StructuredAgentSessionDispatchInput
+  dispatch: StructuredAgentSessionDispatchInput,
+  writeInteractionMode?: (mode: string, signal?: AbortSignal) => Promise<Record<string, string>>
 ): Promise<void> {
   const execOpts = dispatch.executionOptions
   if (!execOpts) {
@@ -77,13 +79,15 @@ async function applyDispatchExecutionOptions(
     )
   }
   if (execOpts.interactionMode) {
-    await options.writeOption(
-      connection,
-      providerSessionId,
-      'interactionMode',
-      execOpts.interactionMode,
-      OPTION_TIMEOUT_MS
-    )
+    await (writeInteractionMode
+      ? writeInteractionMode(execOpts.interactionMode, dispatch.signal)
+      : options.writeOption(
+          connection,
+          providerSessionId,
+          'interactionMode',
+          execOpts.interactionMode,
+          OPTION_TIMEOUT_MS
+        ))
   }
   dispatch.onExecutionSnapshot?.()
 }
@@ -212,12 +216,53 @@ export async function dispatchZcodeTurn(input: {
   options: ZcodeStructuredOptions
   lane: ZcodeStructuredLane
   dispatch: StructuredAgentSessionDispatchInput
+  awaitPermissionMode?: (signal?: AbortSignal) => Promise<void>
+  writeInteractionMode?: (mode: string, signal?: AbortSignal) => Promise<Record<string, string>>
 }): Promise<AgentSessionDispatchOutcome> {
-  const { connection, providerSessionId, workspacePath, options, lane, dispatch } = input
-  await applyDispatchExecutionOptions(connection, providerSessionId, options, dispatch)
+  const {
+    connection,
+    providerSessionId,
+    workspacePath,
+    options,
+    lane,
+    dispatch,
+    awaitPermissionMode,
+    writeInteractionMode
+  } = input
+  const waitPermission = async (): Promise<AgentSessionDispatchOutcome | null> => {
+    if (!awaitPermissionMode) {
+      return null
+    }
+    try {
+      await awaitPermissionMode(dispatch.signal)
+      return null
+    } catch (error) {
+      if (isAbortSignalReason(dispatch.signal, error)) {
+        throw error
+      }
+      return rejectedZcodeDispatch(errorMessage(error))
+    }
+  }
+
+  const preWaitRejected = await waitPermission()
+  if (preWaitRejected) {
+    return preWaitRejected
+  }
+
+  await applyDispatchExecutionOptions(
+    connection,
+    providerSessionId,
+    options,
+    dispatch,
+    writeInteractionMode
+  )
 
   if (dispatch.beforeDispatch) {
     await dispatch.beforeDispatch()
+  }
+  const postWaitRejected = await waitPermission()
+  if (postWaitRejected) {
+    return postWaitRejected
   }
   if (dispatch.isCurrent && !dispatch.isCurrent()) {
     return rejectedZcodeDispatch('Session superseded before dispatch')
