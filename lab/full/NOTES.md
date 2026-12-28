@@ -35,3 +35,18 @@ longer write, there is no foreground group, or the input is not full. Windows st
 
 To prove first: how to tell "full" on Linux, where the byte is often taken, and each row of "must not fire" on both systems.
 Running daemons would get it only when they are replaced.
+
+## Ten old-round jobs, judged once on 28 December after all had ended (runs 52203464849 and 52216878161)
+
+All ten jobs ended normally, with a start and an end line in every file and no error or failed round. Build `f5a9a96daee` (main `3b3a0382dbf`), macOS 15 on Apple chips.
+Presses with a live flood in the foreground, ignored presses:
+
+| Server/daemon                          | Old round | Ignored | First press after typing | Ignored | Bound (95%) |
+| -------------------------------------- | --------- | ------- | ------------------------ | ------- | ----------- |
+| Node/Node                              | 46,260    | 0       | 257                      | 0       | 1 in 15,420 |
+| Bun/Node, the pairing of the old event | 46,260    | 0       | 257                      | 0       | 1 in 15,420 |
+| Node/Bun                               | 23,580    | 0       | 131                      | 0       | 1 in 7,860  |
+| Bun/Bun                                | 22,680    | 0       | 126                      | 0       | 1 in 7,560  |
+
+The target was 27,000 for Bun/Node and Node/Node. By the rule: no event, so only a bound, and the cause of the old event stays unknown.
+A true rate of 1 in 9,055 would give no event here with a chance of 0.6%; 1 in 40,000 still 31%. v1.4.324, Intel, macOS 26/27 and Linux had no old rounds.
