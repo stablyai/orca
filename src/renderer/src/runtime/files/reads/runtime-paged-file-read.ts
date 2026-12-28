@@ -51,6 +51,15 @@ export type PagedRemoteFileRead =
   | { kind: 'unsupported' }
   | { kind: 'too_large'; size: number }
 
+/** Why the host's file could not be paged, worded as the editor's load errors localize it. */
+export function pagedReadFailure(paged: Exclude<PagedRemoteFileRead, { kind: 'ok' }>): Error {
+  return new Error(
+    paged.kind === 'unsupported'
+      ? REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE
+      : `Remote file is too large to open in the editor (${paged.size} bytes)`
+  )
+}
+
 /** Captures the pairing once, before the first call, so a re-pair cannot switch hosts mid-read. */
 export function pinRemoteFileAddress(address: RuntimeRemoteFileAddress): RuntimeRemoteFileAddress {
   return {

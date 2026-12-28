@@ -5,7 +5,7 @@ import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
 import type { RuntimeRemoteFileAddress } from './runtime-file-range-client'
 import { readRemoteRangePreview } from './runtime-file-range-preview'
 import {
-  REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE,
+  pagedReadFailure,
   pagedTextFileResult,
   pinRemoteFileAddress,
   readRemoteBinaryFile,
@@ -58,11 +58,7 @@ export async function readRemoteFileContent(
     if (paged.kind === 'ok') {
       return pagedTextFileResult(paged.bytes)
     }
-    throw new Error(
-      paged.kind === 'unsupported'
-        ? REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE
-        : `Remote file is too large to open in the editor (${paged.size} bytes)`
-    )
+    throw pagedReadFailure(paged)
   }
   return { content: result.content, isBinary: false }
 }
