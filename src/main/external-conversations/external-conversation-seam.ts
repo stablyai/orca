@@ -66,6 +66,9 @@ export class ExternalConversationSeam {
   readonly queued = (key: ConversationKey, work?: QueuedWork): Promise<Delivery> =>
     this.chain.after(conversationId(key), work)
   private readonly linked = new Map<string, { key: ConversationKey; worktreeId: string }>()
+  private readonly sessionOwnership = new ConversationSessionOwnership((id) =>
+    findLinksForSession(this.deps.store, id)
+  )
   private readonly chatDeliveries = new ChatDeliveries(
     (...link) => this.linkChat(...link),
     (sessionId) => this.events?.noteConversationReply(chatHost.chatPaneKey(sessionId))
@@ -322,6 +325,7 @@ export class ExternalConversationSeam {
       return false
     }
     try {
+      this.sessionOwnership.assertLink(key, chat)
       this.chatDeliveries.adopt(key, chat, text)
     } catch (error) {
       console.warn('[connectors] could not link an automation run to its thread', error)
@@ -333,6 +337,7 @@ export class ExternalConversationSeam {
 
   /** Links a conversation to an existing native chat, which runs only on this host. */
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
+    this.sessionOwnership.assertLink(key, chat)
     const fresh = findLink(this.deps.store, key) === null
     const dropped = unlinkedByRelink(this.deps.store, key, chat)
     const written = writeChatLink(this.deps.store, key, chat, text)
@@ -374,30 +379,39 @@ export class ExternalConversationSeam {
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery> {
-    this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
-    // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
-    const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
-    const linked = findLink(this.deps.store, key)
-    // Before the send: the turn it starts may begin, and is told, before it returns.
-    if (host.account && linked && linked.link.account !== host.account) {
-      labelLink(this.deps.store, linked, host.account)
-    }
-    const delivered = await this.chatDeliveries.deliver(
-      host.chat,
-      key,
-      { ...chat, account: host.account },
-      payload
-    )
-    if (message.reply) {
-      this.deps.replyAdmitted?.(chat.sessionId)
-    }
-    if (delivered.outcome !== 'refused') {
-      const loc = { worktreeId: chat.worktreeId, sshHostId: null }
-      recordLastTurn(this.deps, key, 'conversation', loc)
-    }
-    return delivered
+    return this.sessionOwnership.run(key, chat, signal, async () => {
+      this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
+      // A bot's request (and any carried follow-ups) may list images; they go with its words.
+      const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
+      const images = await fetchAskerImages(
+        this.deps.askerImages,
+        chat,
+        key,
+        message,
+        signal,
+        agent
+      )
+      const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
+      const linked = findLink(this.deps.store, key)
+      // Before the send: the turn it starts may begin, and is told, before it returns.
+      if (host.account && linked && linked.link.account !== host.account) {
+        labelLink(this.deps.store, linked, host.account)
+      }
+      const delivered = await this.chatDeliveries.deliver(
+        host.chat,
+        key,
+        { ...chat, account: host.account },
+        payload
+      )
+      if (message.reply) {
+        this.deps.replyAdmitted?.(chat.sessionId)
+      }
+      if (delivered.outcome !== 'refused') {
+        const loc = { worktreeId: chat.worktreeId, sshHostId: null }
+        recordLastTurn(this.deps, key, 'conversation', loc)
+      }
+      return delivered
+    })
   }
 
   private async deliver(
@@ -414,5 +428,56 @@ export class ExternalConversationSeam {
       ? chat
       : ((await resumeRefusal(message, host.chat, chat.sessionId, { workspace, link })) ??
           this.deliverToChat(host, key, chat, message, signal))
+  }
+}
+
+// Bot threads have one recipient; only legacy bot-chat/Home links retain their shared-chat policy.
+class ConversationSessionOwnership {
+  private readonly pending = new Map<string, Set<{ key: ConversationKey; exclusive: boolean }>>()
+
+  constructor(private readonly links: (sessionId: string) => readonly LinkedConversation[]) {}
+
+  private available(key: ConversationKey, chat: LinkableChat): boolean {
+    const exclusive = chat.bot?.kind === 'bot'
+    const foreign = (other: ConversationKey) =>
+      other.source !== key.source || other.externalId !== key.externalId
+    return (
+      ![...(this.pending.get(chat.sessionId) ?? [])].some(
+        (claim) => foreign(claim.key) && (exclusive || claim.exclusive)
+      ) &&
+      !this.links(chat.sessionId).some(
+        ({ link }) => foreign(link) && (exclusive || link.bot?.kind === 'bot')
+      )
+    )
+  }
+
+  assertLink(key: ConversationKey, chat: LinkableChat): void {
+    if (!this.available(key, chat)) {
+      throw new Error('external_conversation_session_owned')
+    }
+  }
+
+  async run(
+    key: ConversationKey,
+    chat: LinkableChat,
+    signal: AbortSignal,
+    work: () => Promise<Delivery>
+  ): Promise<Delivery> {
+    if (signal.aborted || !this.available(key, chat)) {
+      return refused('conversation_cancelled')
+    }
+    const claims =
+      this.pending.get(chat.sessionId) ?? new Set<{ key: ConversationKey; exclusive: boolean }>()
+    const claim = { key: { ...key }, exclusive: chat.bot?.kind === 'bot' }
+    claims.add(claim)
+    this.pending.set(chat.sessionId, claims)
+    try {
+      return await work()
+    } finally {
+      claims.delete(claim)
+      if (claims.size === 0) {
+        this.pending.delete(chat.sessionId)
+      }
+    }
   }
 }
