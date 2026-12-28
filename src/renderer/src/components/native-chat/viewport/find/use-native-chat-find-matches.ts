@@ -272,6 +272,42 @@ export function useNativeChatFindMatches({
 
   useEffect(() => () => chatFindHighlights.clear(instance), [instance])
 
+  // Reflow can move a hit inside a long row. Keep it visible unless the reader scrolled away.
+  useEffect(() => {
+    if (!isVisible || !query || activeIndex < 0 || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const root = rootRef.current
+    const bar = barRef.current
+    const transcript = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR)
+    if (!root || !bar || !transcript) {
+      return
+    }
+    let wasVisible = false
+    const rememberVisibility = (): void => {
+      const match = matchesRef.current[activeIndex]
+      wasVisible =
+        !!match &&
+        !match.collapsed &&
+        nativeChatFindGeometry(transcript).inView(match, bar.getBoundingClientRect())
+    }
+    const resize = new ResizeObserver(() => {
+      const match = matchesRef.current[activeIndex]
+      if (wasVisible && match && !match.collapsed) {
+        revealMatch(match)
+      }
+      rememberVisibility()
+    })
+    resize.observe(root)
+    // The input scales with chat text even when the pane's size stays fixed.
+    resize.observe(bar.querySelector('input') ?? bar)
+    transcript.addEventListener('scrollend', rememberVisibility, true)
+    return () => {
+      resize.disconnect()
+      transcript.removeEventListener('scrollend', rememberVisibility, true)
+    }
+  }, [activeIndex, barRef, isVisible, query, revealMatch, rootRef])
+
   const step = useCallback(
     (direction: 1 | -1) => {
       // A row that unmounted since the last search leaves collapsed ranges: refresh first.
