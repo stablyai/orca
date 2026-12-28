@@ -157,6 +157,14 @@ export type SkillRemoveInput = {
 
 export type SkillRemoveOperation =
   | { status: 'ok'; value: SkillInstallResult }
+  /** Its WSL distro's host has the skill, or couldn't be asked: nothing was deleted. */
+  | {
+      status: 'kept-for-host'
+      distro: string
+      reason: 'host-owns' | 'stopped' | 'unknown'
+      /** Path of an install record that is there but can't be read. */
+      unreadableRecord?: string
+    }
   | { status: 'unsupported'; message: string }
 
 export type SkillInstallCancelInput = {

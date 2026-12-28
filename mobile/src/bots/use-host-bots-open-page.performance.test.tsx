@@ -17,7 +17,7 @@ import {
   rpcSuccess,
   type FakeRpcClient
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
-import type { PhoneBot } from './host-bots-operations'
+import type { PhoneBot } from './core/host-bots-operations'
 import { useHostBots } from './use-host-bots'
 
 vi.mock('react-native', () => ({

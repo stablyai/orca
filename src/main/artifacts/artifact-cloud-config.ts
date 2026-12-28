@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 
 const PRODUCTION_ARTIFACTS_API_URL = 'https://share.onorca.dev'
 

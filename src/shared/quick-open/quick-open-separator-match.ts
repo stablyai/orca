@@ -39,7 +39,15 @@ export function matchQuickOpenSeparatorAlternatives(
 
 /** Whether `filename` contains `query` with any of -, _ or space standing in for each separator. */
 export function filenameContainsSeparatorVariant(filename: string, query: string): boolean {
-  for (let start = 0; start <= filename.length - query.length; start++) {
+  const startsWithSeparator = query[0] === '-' || query[0] === '_'
+  const lastStart = filename.length - query.length
+  for (let start = 0; start <= lastStart; start++) {
+    if (!startsWithSeparator) {
+      start = filename.indexOf(query[0], start)
+      if (start === -1 || start > lastStart) {
+        return false
+      }
+    }
     let offset = 0
     while (offset < query.length) {
       const expected = query[offset]
@@ -67,11 +75,7 @@ export function filenameContainsSeparatorVariant(filename: string, query: string
  * matched character are skipped, past any trailing separators; -1 when it is not a prefix.
  * Walks indexes so no stripped copy is made.
  */
-export function separatorEquivalentPrefixEnd(
-  filename: string,
-  query: string,
-  start: number
-): number {
+function separatorEquivalentPrefixEnd(filename: string, query: string, start: number): number {
   let qi = 0
   for (let fi = start; fi <= filename.length; fi++) {
     // charCodeAt is NaN at the end, so the last step always returns.
@@ -88,4 +92,88 @@ export function separatorEquivalentPrefixEnd(
     qi++
   }
   return -1
+}
+
+/** Skips one leading `.` unless the query starts with one, so `env` is exact for `.env`. */
+function prefixStart(filename: string, query: string): number {
+  return filename.charCodeAt(0) === 46 && query.charCodeAt(0) !== 46 ? 1 : 0
+}
+
+/** An exact filename or `query.ext` scores 100, any other filename prefix 50. */
+function prefixBonusAt(filename: string, prefixEnd: number): number {
+  return prefixEnd === filename.length ||
+    (filename.charCodeAt(prefixEnd) === 46 && !filename.includes('.', prefixEnd + 1))
+    ? 100
+    : 50
+}
+
+export function filenamePrefixBonus(
+  filename: string,
+  query: string,
+  queryWithoutSeparators: string | undefined
+): number {
+  const nameStart = prefixStart(filename, query)
+  let prefixEnd = -1
+  if (queryWithoutSeparators === undefined) {
+    prefixEnd = filename.startsWith(query, nameStart) ? nameStart + query.length : -1
+  } else if (queryWithoutSeparators !== '') {
+    // A separator-only query gets no bonus, so literal separators rank above their substitutes.
+    prefixEnd = separatorEquivalentPrefixEnd(filename, queryWithoutSeparators, nameStart)
+  }
+  return prefixEnd === -1 ? 0 : prefixBonusAt(filename, prefixEnd)
+}
+
+/** Ranks `default.ini` above `default.ini.example`, which tie on every other rule. */
+export function pathEndBonus(query: string, lowerPath: string): number {
+  const start = lowerPath.length - query.length
+  const startsSegment = start === 0 || lowerPath.charCodeAt(start - 1) === 47
+  return startsSegment && lowerPath.endsWith(query) ? 50 : 0
+}
+
+const isSeparator = (code: number): boolean => code === 45 || code === 95 || code === 32
+
+/**
+ * The prefix bonus of a filename that contains `query` with every `-` or `_` on a separator or a
+ * camel-case boundary; null when it does not, so `set-` earns nothing from `setup`.
+ */
+export function separatorAlignedPrefixBonus(
+  lowerPath: string,
+  filename: string,
+  query: string,
+  boundaries: ReadonlySet<number> | undefined
+): number | null {
+  if (!boundaries && !filename.includes('_') && !filename.includes(' ') && !query.includes('_')) {
+    return null
+  }
+  const pathOffset = lowerPath.length - filename.length - (lowerPath.endsWith('/') ? 1 : 0)
+  const startsWithSeparator = isSeparator(query.charCodeAt(0))
+  for (let start = 0; start < filename.length; start++) {
+    if (!startsWithSeparator) {
+      start = filename.indexOf(query[0], start)
+      if (start === -1) {
+        return null
+      }
+    }
+    let end = start
+    let qi = 0
+    for (; qi < query.length; qi++) {
+      const expected = query.charCodeAt(qi)
+      const actual = filename.charCodeAt(end)
+      if (actual === expected || (isSeparator(expected) && isSeparator(actual))) {
+        end++
+      } else if (!isSeparator(expected) || end === start || !boundaries?.has(pathOffset + end)) {
+        break
+      }
+    }
+    if (qi === query.length) {
+      if (startsWithSeparator || start !== prefixStart(filename, query)) {
+        return 0
+      }
+      while (isSeparator(filename.charCodeAt(end))) {
+        end++
+      }
+      return prefixBonusAt(filename, end)
+    }
+  }
+  return null
 }

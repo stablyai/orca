@@ -33,7 +33,7 @@ export type MobileHostedReviewEligibilityInput = {
   behind?: number
   linkedGitHubPR?: number | null
   linkedGitLabMR?: number | null
-  /** Opening or submitting Create PR may start a stopped WSL distro (E9). */
+  /** Opening or submitting Create PR may start a stopped WSL distro. */
   wakeWslDistro?: boolean
 }
 
@@ -86,13 +86,13 @@ export async function resolveMobileHostedReviewPrefill(
     hasUpstream?: boolean
     ahead?: number
     behind?: number
-    /** Opening Create PR or submitting it, once per act; a reconnect's re-read stays passive (E9). */
+    /** Opening Create PR or submitting it, once per act; a reconnect's re-read stays passive. */
     wakeWslDistro: boolean
   }
 ): Promise<MobileHostedReviewPrefill> {
   const fallback: MobileHostedReviewPrefill = {
     provider: 'github',
-    base: 'main',
+    base: args.base || '',
     title: args.title,
     body: ''
   }
@@ -120,7 +120,7 @@ export async function resolveMobileHostedReviewPrefill(
     }
     return {
       provider: eligibility.provider,
-      base: eligibility.defaultBaseRef || 'main',
+      base: eligibility.defaultBaseRef || fallback.base,
       title: eligibility.title || args.title,
       body: eligibility.body || '',
       canCreate: eligibility.canCreate,

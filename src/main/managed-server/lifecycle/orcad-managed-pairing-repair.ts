@@ -1,15 +1,15 @@
 // Repair over trusted host access, but accept only offers matching the desktop's pinned server key.
-import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { refreshManagedOrcadPairing } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import { assertRuntimeEnvironmentNotReconciling } from '../../../shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { errorMessage } from '#shared/errors/error-message'
+import { getManagedOrcadFenceEnvironmentId } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { refreshManagedOrcadPairing } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { assertRuntimeEnvironmentNotReconciling } from '#shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
   getPreferredPairingOffer,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadHostTarget, OrcadHostTransport } from '../install/orcad-host-transport'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AcpAgentTaskKill } from './acp-background-task-kill-dialect'
 
 // agy ends a run_command the agent killed with manage_task(Action: kill) exactly as a user's cancel:

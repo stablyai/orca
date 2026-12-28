@@ -1,10 +1,11 @@
-import { dedupeInFlightRun } from '../../runtime/concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import type {
   HostProjectSecretBinding,
   ProjectSecretCheckEntry,
   ProjectSecretReadinessResult
 } from '../../../shared/project/secrets/project-secret-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   resolveAwsSecretsBatch,
   type AwsSecretFetchFn,
@@ -195,7 +196,7 @@ export class ProjectSecretResolver {
             required,
             status: 'resolution-failed',
             providerKind: value.kind,
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           })
         }
       } else if (value.kind === 'host-env') {

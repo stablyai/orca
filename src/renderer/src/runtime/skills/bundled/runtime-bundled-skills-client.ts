@@ -73,12 +73,9 @@ export async function planBundledSkillsOnTarget(
   ) {
     return { kind: 'unsupported', reason: 'update-server' }
   }
-  const plan = await callRuntimeRpc<BundledSkillPlan>(
-    pairing.target,
-    'skills.planBundledOrca',
-    request,
-    { timeoutMs: BUNDLED_SKILL_PLAN_TIMEOUT_MS }
-  )
+  const plan = await callRuntimeRpc(pairing.target, 'skills.planBundledOrca', request, {
+    timeoutMs: BUNDLED_SKILL_PLAN_TIMEOUT_MS
+  })
   return { kind: 'plan', plan }
 }
 
@@ -103,7 +100,7 @@ export async function executeBundledSkillsOnTarget(
   if (!(await supportsSelectedNames(target.environmentId, request.names))) {
     throw new Error('Update Orca on the server to install renamed Orca skills.')
   }
-  return callRuntimeRpc<BundledSkillInstallResult>(
+  return callRuntimeRpc(
     pairing.target,
     'skills.executeBundledOrca',
     { planDigest, request },
@@ -135,7 +132,7 @@ export async function autoUpdateBundledSkillsOnTarget(
   if (!proof.supported || !(await supportsSelectedNames(target.environmentId, names))) {
     return null
   }
-  return callRuntimeRpc<BundledSkillInstallResult>(
+  return callRuntimeRpc(
     { kind: 'environment', environmentId: target.environmentId },
     'skills.autoUpdateBundledOrca',
     request,

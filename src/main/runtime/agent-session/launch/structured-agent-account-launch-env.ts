@@ -1,6 +1,6 @@
 // The environment and OpenCode release an agent's new chat launches with on its current account,
 // as far as they decide which MCP config files the agent reads.
-import type { BotToolsLaunchContext } from '../../../bots/bot-tools-home'
+import type { BotToolsLaunchContext } from '../../../bots/tools/bot-tools-home'
 import { agentAccountHomeEnv } from '../../../mcp-servers/agent-account-home-env'
 import { hasAgentOwnMcpConfig } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { probeOpenCodeCliVersion } from '../../../opencode/model-launch/opencode-cli-version'

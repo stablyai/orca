@@ -2,14 +2,16 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
 
 const watchers = vi.hoisted(() => new Map<string, (event: BrowserScreencastResult) => void>())
 vi.mock('../../../browser/guest-lifecycle/manager/browser-manager', () => ({
   browserManager: {
-    watchDownloads: (pageId: string, listener: (event: BrowserScreencastResult) => void) => {
-      watchers.set(pageId, listener)
-      return () => watchers.delete(pageId)
+    downloads: {
+      watch: (pageId: string, listener: (event: BrowserScreencastResult) => void) => {
+        watchers.set(pageId, listener)
+        return () => watchers.delete(pageId)
+      }
     }
   }
 }))

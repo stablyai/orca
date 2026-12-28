@@ -10,12 +10,6 @@ export function normalizeExternalWorktreeInboxPath(path: string): string {
   return normalizeRuntimePathForComparison(path)
 }
 
-export function areExternalWorktreeInboxPathsEqual(leftPath: string, rightPath: string): boolean {
-  return (
-    normalizeExternalWorktreeInboxPath(leftPath) === normalizeExternalWorktreeInboxPath(rightPath)
-  )
-}
-
 export function mergeExternalWorktreeInboxPaths(
   existing: readonly string[] | undefined,
   additions: readonly string[]
@@ -114,17 +108,6 @@ export function getHiddenExternalWorktrees(
   }
   return detected.worktrees.filter(
     (worktree) => !worktree.visible && isUserFacingExternalWorktree(worktree)
-  )
-}
-
-export function getVisibleExternalWorktrees(
-  detected: DetectedWorktreeListResult | undefined
-): DetectedWorktree[] {
-  if (detected?.authoritative !== true) {
-    return []
-  }
-  return detected.worktrees.filter(
-    (worktree) => worktree.visible && isUserFacingExternalWorktree(worktree)
   )
 }
 

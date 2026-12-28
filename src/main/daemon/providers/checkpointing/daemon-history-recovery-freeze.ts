@@ -1,4 +1,4 @@
-import type { HistoryRecoveryContext } from '../adapter/daemon-pty-runtime-state'
+import type { HistoryRecoveryContext } from '../adapter/daemon-pty-adapter-options'
 import type { HistoryRecoveryFreeze } from '../../history/storage/terminal-history-recovery-quarantine'
 
 // Taking and clearing together prevents any recovery branch from retaining a consumed freeze.

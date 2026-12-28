@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import {
   getSpawnArgsForWindows,
   wrapWindowsStartWait
-} from '../../../../shared/shell/launch/windows-batch-spawn'
+} from '#shared/shell/launch/windows-batch-spawn'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 
 export type WindowsHostInteractiveLoginSpawn = {

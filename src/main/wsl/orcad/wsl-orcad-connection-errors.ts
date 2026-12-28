@@ -2,6 +2,7 @@ import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-g
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { confirmsRunning } from './wsl-orcad-liveness-evidence'
+import { offersSetAsideLeftovers, WslSetAsideRefusedError } from './wsl-orcad-set-aside-leftovers'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   wslConnectFailedStatus,
@@ -25,8 +26,14 @@ export class WslOrcadLaunchDeferredError extends Error {
 export function wslConnectFailureStatus(
   error: unknown
 ): Extract<WslOrcadConnectionStatus, { state: 'failed' }> {
-  const deferral = error instanceof WslOrcadLaunchDeferredError ? error.launch : null
-  return wslConnectFailedStatus(errorMessage(error), deferral)
+  const refused = error instanceof WslSetAsideRefusedError ? error : null
+  const failure = refused ? refused.cause : error
+  const deferral = failure instanceof WslOrcadLaunchDeferredError ? failure.launch : null
+  return {
+    ...wslConnectFailedStatus(errorMessage(error), deferral),
+    ...(refused ? { reasonCode: refused.coded.code, reasonParams: refused.coded.params } : {}),
+    ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true as const } : {})
+  }
 }
 
 /** A no-boot reconnect found the distro not confirmed running, so nothing was started. */
@@ -53,6 +60,15 @@ export class WslDistroConfirmedStoppedError extends WslDistroNotRunningError {
   constructor(distro: string) {
     super(distro)
     this.name = 'WslDistroConfirmedStoppedError'
+  }
+}
+
+/** The distro stopped while a set-up the user clicked ran in it; only another click starts it again. */
+export class WslDistroStoppedInSetUpError extends WslDistroConfirmedStoppedError {
+  constructor(distro: string) {
+    super(distro)
+    this.message = `${distro} stopped while Orca was setting it up. Orca starts it again only when you ask it to.`
+    this.name = 'WslDistroStoppedInSetUpError'
   }
 }
 

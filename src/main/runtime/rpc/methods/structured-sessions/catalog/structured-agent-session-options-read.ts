@@ -1,3 +1,4 @@
+import { runAsWslMovedChat } from '../../../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import {
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
   AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY
@@ -6,7 +7,7 @@ import {
 // Older hosts return method_not_found (mobile may see forbidden); clients retain static seeds.
 
 import { defineMethod } from '../../../core'
-import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-listing-waiters'
@@ -20,11 +21,9 @@ import {
   ModelCatalogParams,
   OptionsParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { ContinuationContextParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-identifiers'
 import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
+import { blockedWslDistroForPath } from '../../../../../wsl/filesystem/wsl-path-blocked-distro'
 import { optionCatalogAgent } from '../../../../../../shared/agent-session/options/option-catalog-agent'
 import {
   clientRequestsCommands,
@@ -38,21 +37,26 @@ import type {
 } from '../../../../../../shared/agent-session/agent-session-wire'
 import {
   boundPickerText,
-  PICKER_ARGUMENT_HINT_MAX_CHARS
+  PICKER_ARGUMENT_HINT_MAX_CHARS,
+  PICKER_DISPLAY_NAME_MAX_CHARS
 } from '../../../../../../shared/native-chat/input/composer/bound-picker-text'
 import { structuredAgentSessionOptionModels } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { readPickedAgentCommands } from './structured-agent-session-picked-commands'
+import { refreshModelRequirementsInBackground } from '../../../../../agent-cli-update/agent-cli-model-requirements'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 
 function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
   const {
     description: rawDescription,
+    displayName: rawDisplayName,
     argumentHint: rawHint,
     unavailableReason: rawUnavailable,
     path,
     ...rest
   } = command
   const description = boundPickerText(rawDescription)
+  const displayName = boundPickerText(rawDisplayName, PICKER_DISPLAY_NAME_MAX_CHARS)
   const argumentHint = boundPickerText(rawHint, PICKER_ARGUMENT_HINT_MAX_CHARS)
   const unavailableReason = boundPickerText(rawUnavailable)
   const keepPath =
@@ -61,6 +65,7 @@ function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessio
   return {
     ...rest,
     ...(description ? { description } : {}),
+    ...(displayName ? { displayName } : {}),
     ...(argumentHint ? { argumentHint } : {}),
     ...(keepPath && path ? { path } : {}),
     ...(unavailableReason ? { unavailableReason } : {})
@@ -80,6 +85,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.continuationContext',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ContinuationContextParams,
     handler: async (params, ctx) =>
       (await requireInstalledStructuredHost(ctx, params.sessionId)).continuationContext(params)
@@ -88,6 +94,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.handoffStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: HandoffStatusParams,
     handler: async (params, ctx) =>
       (await requireInstalledStructuredHost(ctx, params.sessionId)).handoffStatus(params.sessionId)
@@ -96,6 +103,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.commands',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CommandsParams,
     handler: async ({ sessionId, pickedAgent }, ctx) => {
       // A pick this client can't run gets no list; a refusal would only be retried.
@@ -105,7 +113,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       const reply =
         pickedAgent === undefined
-          ? await host.readCommands(sessionId, clientRequestsCommands(ctx))
+          ? await host.reads.readCommands(sessionId, clientRequestsCommands(ctx))
           : await readPickedAgentCommands(host, ctx.runtime, sessionId, pickedAgent)
       return ctx.clientKind === 'mobile' ? projectCommandsReplyForMobile(reply) : reply
     }
@@ -114,11 +122,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.options',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async (params, ctx) => {
       const readsWithoutModel = clientReadsOptionsWithoutModel(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      const options = await host.readOptions(params.sessionId, { readsWithoutModel })
+      const options = await host.mutations.readOptions(params.sessionId, { readsWithoutModel })
       const conversation = host.deps.store.getConversation(params.sessionId)
       const result = { ...options, sessionNeverStarted: conversation?.neverStarted }
       if (result.current.model === undefined && !readsWithoutModel) {
@@ -138,10 +147,14 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     name: 'agentSession.modelCatalog',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ModelCatalogParams,
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
     handler: async ({ worktree, ...params }, ctx) => {
       requireStructuredAgentAudience(ctx, params.agent)
+      if (!params.savedOnly && independentAgentModelCatalog(optionCatalogAgent(params.agent))) {
+        refreshModelRequirementsInBackground()
+      }
       const host =
         params.sessionId === undefined
           ? null
@@ -168,7 +181,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const resolving =
           launchDirectory || worktree === undefined
             ? undefined
-            : ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(worktree)
+            : ctx.runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(worktree)
+        // Showing models must not boot a stopped distro; null reads as uninspectable.
+        const readable = async (folder: string | null): Promise<string | null> =>
+          folder && (await blockedWslDistroForPath(folder)) ? null : folder
+        const inTime = (folder: Promise<string | null>): Promise<string | null> =>
+          withTimeout(folder.then(readable), Math.max(0, deadline - Date.now()), null)
         const later = !waits && isFloatingWorkspaceSelector(worktree)
         const request = {
           ...params,
@@ -178,17 +196,15 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
             ctx.clientKind === undefined ||
             ctx.clientCapabilities?.includes(AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY) ===
               true,
-          ...(waits && resolving ? { deadline } : {}),
+          ...(waits && (resolving || launchDirectory) ? { deadline } : {}),
           ...(launchDirectory
-            ? { workspacePath: launchDirectory }
+            ? { workspacePath: await inTime(Promise.resolve(launchDirectory)) }
             : !resolving
               ? {}
               : {
                   // Past the read's own budget, a stalled mount reads as a workspace this host
                   // can't inspect: no default and no exact listing.
-                  workspacePath: later
-                    ? null
-                    : await withTimeout(resolving, Math.max(0, deadline - Date.now()), null)
+                  workspacePath: later ? null : await inTime(resolving)
                 })
         }
         const follows = later && resolving && !params.savedOnly
@@ -196,24 +212,22 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
           // The listing for the folder it resolves to starts once it does, inside this read's own
           // budget and retirement; the answer says so, so the picker follows with a waiting read.
           const operation = catalog.captureRead({ ...request, deadline })
-          void withTimeout(resolving, Math.max(0, deadline - Date.now()), null).then(
-            (workspacePath) => {
-              if (workspacePath && operation.current()) {
-                void catalog.demand({ ...request, workspacePath, deadline, operation })
-              }
+          void inTime(resolving).then((workspacePath) => {
+            if (workspacePath && operation.current()) {
+              void catalog.demand({ ...request, workspacePath, deadline, operation })
             }
-          )
+          })
         }
         // A floating read lists the folder it resolves to (above), never the unresolved one.
         const demands = !waits && !params.savedOnly && !follows
         const result = host
-          ? await host.readModelCatalog(request)
+          ? await host.reads.readModelCatalog(request)
           : demands
             ? await catalog.demandAndRead(request)
             : await catalog.read(request)
         return follows ? { ...result, listingInProgress: true } : result
       }
-      const listing = await read()
+      const listing = await runAsWslMovedChat(record?.location, read)
       const own = record?.provider === params.agent ? record : null
       // Preserve a reopened chat's own model even if unlisted; new-chat reads instead seed the next picker.
       return !coherent &&

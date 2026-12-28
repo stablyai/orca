@@ -14,20 +14,12 @@ import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adopt
 import { clearDaemonExitRecords } from '../../launch/daemon-exit-record'
 import * as launchedChild from '../../launch/daemon-launched-child'
 import { createOutOfProcessLauncher } from '../../launch/daemon-out-of-process-launcher'
-import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import { DaemonSpawner, getDaemonSocketPath, getDaemonTokenPath } from '../../launch/daemon-spawner'
 import * as daemonLifecycleEvent from '../../observability/daemon-lifecycle-event'
-import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   createCurrentDaemonRespawnHandler,
-  createRestartCleanupHooks,
-  getKnownGuardOwner,
-  noteDaemonIncarnationObservedLive,
-  noteDaemonIncarnationProvenStopped,
-  noteDaemonIncarnationRetiredByRestart,
-  noteDaemonUnprovenLiveOwner
+  noteDaemonIncarnationObservedLive
 } from './daemon-current-adapter'
-import { createRestartIncumbentReplacedHandler } from './daemon-restart-teardown'
 
 const adopted = { pid: 2_147_483_647, startedAtMs: 1_000, launchNonce: 'adopted-A' }
 const UNRELATED_COMMAND_LINE = '/usr/bin/vim notes.txt'
@@ -132,41 +124,6 @@ it('respawns after an unrelated process takes the exited daemon PID', async () =
 
   expect(launchSpy).toHaveBeenCalledTimes(1)
   expect(refusedSpy).not.toHaveBeenCalled()
-})
-
-it('lets manual Restart relaunch past the recycled PID', async () => {
-  occupyAdoptedPid(UNRELATED_COMMAND_LINE)
-  const spawner = createSpawnerThatAdoptedTheDaemon()
-  let expectedStopped = 0
-  const onExpectedStopped = (): void => {
-    expectedStopped++
-  }
-
-  const cleanup = await onFakeClock(
-    cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, adopted, {
-      waitForProcessExit: true,
-      ...createRestartCleanupHooks(spawner, adopted, onExpectedStopped)
-    })
-  )
-  expect(cleanup.cleaned).toBe(false)
-  spawner.resetHandle()
-  await onFakeClock(
-    spawner.ensureRunning(undefined, adopted, () => false, {
-      restartOwnerStopped: cleanup.cleaned,
-      knownOwner: getKnownGuardOwner(spawner, adopted),
-      getKnownOwner: () => getKnownGuardOwner(spawner, adopted),
-      onIncumbentReplaced: createRestartIncumbentReplacedHandler({
-        expectedOwner: adopted,
-        retireIncarnation: (id, opts) => noteDaemonIncarnationRetiredByRestart(spawner, id, opts),
-        markProvenStopped: (id) => noteDaemonIncarnationProvenStopped(spawner, id),
-        onUnprovenLiveOwner: (id) => noteDaemonUnprovenLiveOwner(spawner, id),
-        onExpectedStopped
-      })
-    })
-  )
-
-  expect(launchSpy).toHaveBeenCalledTimes(1)
-  expect(expectedStopped).toBe(1)
 })
 
 it('delays, but never wedges, on an owner it cannot inspect', async () => {

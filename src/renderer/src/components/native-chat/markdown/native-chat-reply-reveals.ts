@@ -2,7 +2,7 @@ import { createContext, useCallback, useState, useSyncExternalStore } from 'reac
 import {
   documentHeldDrawnCount,
   subscribeDocumentHeldDrawn
-} from '../session/structured/read/document-viewer-visibility'
+} from '@/runtime/native-chat/session-read/document-viewer-visibility'
 import {
   createScopedNativeChatReplyRevealTracker,
   keepOnlyNativeChatReveal,

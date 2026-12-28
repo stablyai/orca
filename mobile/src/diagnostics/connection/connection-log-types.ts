@@ -20,6 +20,8 @@ export type ConnectionDiagnosticCode =
   | 'relay-session-failed'
   | 'relay-connected'
   | 'direct-connected'
+  // A direct connection took over from Relay; 'direct-connected' alone may be a speed check.
+  | 'direct-adopted'
   | 'relay-credential-unavailable'
   | 'relay-hedge-fired'
   | 'relay-hedge-aborted'
@@ -37,6 +39,7 @@ export type ConnectionLogEntry = {
   message: string
   detail?: string
   code?: ConnectionDiagnosticCode
+  verificationProbe?: boolean
   path?: MobileConnectionDiagnosticPath
   // Carry the relay close code separately so diagnostics need not parse detail.
   relayCloseCode?: number

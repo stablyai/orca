@@ -61,7 +61,7 @@ export type WorkspaceCleanupPreflightResult =
 
 type WorkspaceCleanupRemovalTargetState = Pick<
   AppState,
-  'worktreesByRepo' | 'detectedWorktreesByRepo'
+  'repos' | 'worktreesByRepo' | 'detectedWorktreesByRepo'
 >
 
 function ambiguousHostFailure(
@@ -291,16 +291,14 @@ export function evaluateWorkspaceCleanupPreflight(
     )
   }
   const approvedCandidate = target.approvedCandidate
-  if (approvedCandidate) {
-    if (hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate)) {
-      return failure(
-        translate(
-          'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
-          'Workspace changed after confirmation. Refresh to review it before removing.'
-        ),
-        'changed-since-confirmation'
-      )
-    }
+  if (approvedCandidate && hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate)) {
+    return failure(
+      translate(
+        'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
+        'Workspace changed after confirmation. Refresh to review it before removing.'
+      ),
+      'changed-since-confirmation'
+    )
   }
   const sameIdSurvivingHostId = [...(identitiesByWorktreeId.get(target.worktreeId) ?? [])]
     .filter((identity) => identity !== candidateIdentity)

@@ -11,6 +11,7 @@ import { useElementSize } from '@/hooks/use-element-size'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { shallow } from '@/store/shallow'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
 import { NativeChatRailSearch, type RailSearch } from './NativeChatRailSearch'
@@ -37,6 +38,8 @@ export function railSearchCenter(total: number, count: number): string {
   const center = SEARCH_HEIGHT + INSET + MAX_HALF_FOCUS + (searchRows(count) * SEARCH_ROW) / 2
   return `min(50%, calc(${searchTop(total)} + var(--spacing) * ${center}))`
 }
+
+type BoxExtent = { textHeight: number; above: number; below: number }
 
 export function NativeChatRailPreview({
   items,
@@ -70,11 +73,24 @@ export function NativeChatRailPreview({
   const below = search ? count - above : Math.min(after, NEIGHBORS)
   const { ref: measure, size } = useElementSize<HTMLSpanElement>()
   // Measure the text independently of the animated frame so wrapping never feeds back into its height.
-  const half = size?.height ? `${size.height / 2}px` : `calc(var(--spacing) * ${MAX_HALF_FOCUS})`
+  const halfOf = (height: number): string =>
+    height ? `${height / 2}px` : `calc(var(--spacing) * ${MAX_HALF_FOCUS})`
+  const textHeight = size?.height ?? 0
+  const half = halfOf(textHeight)
+  // Shrinking under a wheeling pointer would hand the wheel to the transcript behind.
+  const [held, setHeld] = useState<BoxExtent | null>(null)
+  if (held && !open) {
+    setHeld(null)
+  }
+  const box: BoxExtent = {
+    textHeight: Math.max(textHeight, held?.textHeight ?? 0),
+    above: search ? above : Math.max(above, held?.above ?? 0),
+    below: search ? below : Math.max(below, held?.below ?? 0)
+  }
   const extent = (rows: number): string =>
-    `calc(${half} + var(--spacing) * ${INSET + rows * rowHeight})`
-  const center = extent(above)
-  const tail = extent(below)
+    `calc(${halfOf(box.textHeight)} + var(--spacing) * ${INSET + rows * rowHeight})`
+  const center = extent(box.above)
+  const tail = extent(box.below)
   const height = `calc(${center} + ${tail} + var(--spacing) * ${search ? SEARCH_HEIGHT : 0})`
   // Keep the input still while filtering and clip the outer rows first in short panes.
   const top = search
@@ -98,6 +114,8 @@ export function NativeChatRailPreview({
             : 'pointer-events-none animate-out fade-out-0 motion-safe:slide-out-to-right-1'
         )}
         style={{ top, height: `min(100%, ${height})` }}
+        onWheel={() => setHeld((current) => (shallow(current, box) ? current : box))}
+        onPointerLeave={() => setHeld(null)}
         onPointerDown={(event) => {
           if (!(event.target instanceof HTMLInputElement)) {
             event.preventDefault()
@@ -219,6 +237,7 @@ function PreviewReel({
   const item = items[index]!
   const date = item.timestamp == null ? null : new Date(item.timestamp)
   const t = useTranslate()
+  const [hovered, setHovered] = useState(false)
   const [slides, setSlides] = useState<Slide[]>(() => [{ item, index, reply, position: 0 }])
   const current = slides.at(-1)!
   if (current.item.id !== item.id) {
@@ -313,7 +332,12 @@ function PreviewReel({
           </div>
         )
       })}
-      <Tooltip delayDuration={450}>
+      {/* Focus stays in the search input, so keys can't open this by focusing the row. */}
+      <Tooltip
+        delayDuration={450}
+        open={hovered || search?.keyboard === true}
+        onOpenChange={setHovered}
+      >
         <TooltipTrigger asChild>
           <button
             type="button"

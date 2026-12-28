@@ -7,6 +7,7 @@ import { nativeChatToolRunViewedImages } from '../../../../../../src/shared/nati
 import { selectActiveToolCall } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import { isNativeChatThought } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-narration'
 import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatReasoningRow } from '../message-content/MobileNativeChatReasoningRow'
 import { useMobileNativeChatRunAsides } from '../use-mobile-native-chat-run-asides'
@@ -36,7 +37,7 @@ import {
   mobileNativeChatRowIsBarOnly,
   type MobileNativeChatMessageProps
 } from './mobile-native-chat-message-props'
-import { stylesSheet } from './mobile-native-chat-message-styles'
+import { chatMetaType, stylesSheet } from './mobile-native-chat-message-styles'
 import {
   mobileNativeChatGap,
   mobileNativeChatRowParts
@@ -48,13 +49,16 @@ import { useMobileNativeChatFullMessage } from '../message-content/MobileNativeC
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChatAnswerProse'
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
+import { mobileNativeChatViewedImages } from './mobile-native-chat-viewed-images'
 import * as Marks from './MobileNativeChatUserMessageMarks'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { slackMirrorPostMarked } from '../../slack-mirror/MobileSlackMirrorPost'
 
 const ASK_PROMPT_TARGET = { kind: 'ask' } as const
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
+  groupPostText,
   rowKey,
   runOwner,
   mayStillGrow = false,
@@ -68,6 +72,8 @@ function MobileNativeChatMessageImpl({
   turnStatusGap = 0,
   turnSummary,
   beforeActions,
+  turnEffects,
+  effectPlace,
   turnExpanded,
   turnKey,
   rewindable,
@@ -93,14 +99,18 @@ function MobileNativeChatMessageImpl({
 }: MobileNativeChatMessageProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
+  const {
+    shown: message,
+    showFull,
+    recovery
+  } = useMobileNativeChatFullMessage(rowMessage, fontScale)
   const agentFrom = message.role === 'user' || message.agentStart ? message.from : undefined
   const foldedFromStore = useMobileFoldedIntoBotRequest(
     foldedIntoRequestProp === undefined ? agentFrom : undefined
   )
   const foldedIntoRequest = foldedIntoRequestProp ?? foldedFromStore
   const isUser = message.role === 'user' && !agentFrom
-  const isReasoning = message.role === 'reasoning'
+  const isReasoning = isNativeChatThought(message)
   const { prose, tools: blocksOfTools } = splitNativeChatBlocks(message.blocks)
   const { asks, unansweredAsks, work: ownTools } = nativeChatAskRunBlocks(blocksOfTools)
   const { openActions: openSheet } = useContext(MobileNativeChatRowOverlaysContext)
@@ -153,6 +163,7 @@ function MobileNativeChatMessageImpl({
   // Long-press opens the message's actions everywhere; Select text is one of them.
   const onLongPress = openActions
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
+  const around = isUser ? slackMirrorPostMarked(message) : undefined
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const growingBlock =
     message.role === 'assistant' && mayStillGrow && activeTurnIsWorking === true
@@ -183,6 +194,9 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? null : statusRow}
     </>
   )
+  if (effectPlace === 'row' && !receipt) {
+    return withStatus(null)
+  }
   const botRow = mobileNativeChatBotCardRow(message, rowId, fontScale, foldedIntoRequest, styles)
   if (botRow) {
     return botRow
@@ -200,7 +214,9 @@ function MobileNativeChatMessageImpl({
   if (automationRow) {
     return automationRow
   }
-  const botItemRow = receipt ? null : mobileNativeChatBotItemRow(message, rowId, fontScale)
+  const botItemRow = receipt
+    ? null
+    : mobileNativeChatBotItemRow(message, rowId, fontScale, effectPlace === 'items')
   // Keep answered receipts visible even when their tool run folds away; turn marks draw only their bar.
   const barOnly = mobileNativeChatRowIsBarOnly({ message, joinsWorkRun, foldedAway, receipt })
   if (barOnly || botItemRow) {
@@ -257,7 +273,7 @@ function MobileNativeChatMessageImpl({
           userMessage
           fontScale={fontScale}
           onLongPress={onLongPress}
-          {...userProseText(message, text)}
+          {...userProseText(message, groupPostText ?? text)}
         />
         <TextAttachmentActions
           text={text}
@@ -273,7 +289,7 @@ function MobileNativeChatMessageImpl({
           fontScale={fontScale}
           onLongPress={onLongPress}
           renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-          text={text}
+          text={groupPostText ?? text}
           growing={block === growingBlock}
           revealing={revealing}
         />
@@ -289,8 +305,13 @@ function MobileNativeChatMessageImpl({
       ) : null}
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
-        <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
-        <Content onLongPress={onLongPress} style={bubbleStyle}>
+        <Marks.MobileNativeChatConnectorMarks
+          message={message}
+          tagged={!agentFrom}
+          end={isUser}
+          fontScale={fontScale}
+        />
+        <Content {...{ onLongPress, around }} style={bubbleStyle}>
           <View style={parts.lead ? (isUser ? styles.leadUser : styles.lead) : undefined}>
             {agentFrom ? (
               <MobileNativeChatAgentMessageCard
@@ -369,34 +390,32 @@ function MobileNativeChatMessageImpl({
                   previousTodoWrite={previousTodoWrite}
                   previousUpdatePlan={previousUpdatePlan}
                   fontScale={fontScale}
-                  viewedImages={
-                    viewedImages.length > 0
-                      ? // Keyed by path: a read finishing late inserts above images already loaded.
-                        viewedImages.map((image) => (
-                          <Prose
-                            key={image.path}
-                            block={image}
-                            text=""
-                            fontScale={fontScale}
-                            onLongPress={onLongPress}
-                          />
-                        ))
-                      : undefined
-                  }
+                  viewedImages={mobileNativeChatViewedImages(viewedImages, {
+                    fontScale,
+                    onLongPress
+                  })}
                 />
               ) : null}
             </View>
           ) : null}
         </Content>
-        {isUser ? <Marks.MobileNativeChatUserMessageNotes message={message} /> : null}
-        {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
-        {unsentNotice && unsentHostUpdate ? <MobileNativeChatUnsentNoticeUpdate /> : null}
+        {isUser ? (
+          <Marks.MobileNativeChatUserMessageNotes message={message} fontScale={fontScale} />
+        ) : null}
+        {unsentNotice ? (
+          <Text style={[styles.unsentNotice, chatMetaType(fontScale)]}>{unsentNotice}</Text>
+        ) : null}
+        {unsentNotice && unsentHostUpdate ? (
+          <MobileNativeChatUnsentNoticeUpdate fontScale={fontScale} />
+        ) : null}
         {beforeActions}
         {isChatTurn && !agentFrom ? (
           <MobileNativeChatMessageMeta
             message={message}
             rewindable={rewindable}
             screenReaderOnly={withoutMeta}
+            effects={turnEffects}
+            fontScale={fontScale}
           />
         ) : null}
       </View>

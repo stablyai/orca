@@ -10,6 +10,7 @@ import {
   isProcessQueryStalledError,
   isProcessQueryUnavailableError
 } from './process-query-protocol'
+import { errorMessage } from '../../errors/error-message'
 
 /** One `kinfo_proc` from macOS `orca-process-query` (or legacy `pty.node` fallback during bake). */
 export type LibprocProcessRow = {
@@ -54,7 +55,7 @@ export type LibprocAddon = {
   hasEverStarted?: () => boolean
   /** True when the table lane has an active scan quarantine or unreaped abandoned worker. */
   isTableStalled?: () => boolean
-  /** True when the path lane has an unreaped abandoned worker. */
+  /** True when the path lane has an active pid quarantine or unreaped abandoned worker. */
   isPathStalled?: () => boolean
   /** True while the table lane is performing its initial startup handshake. */
   isTableWarmingUp?: () => boolean
@@ -150,7 +151,7 @@ function createHelperBackedAddon(): LibprocAddon {
       helperUnavailable = true
       console.warn(
         '[process-table] orca-process-query unavailable; falling back to legacy reader / ps',
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
     return loadLegacyPtyAddon()

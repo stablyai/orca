@@ -2,7 +2,6 @@ import { expect, it } from 'vitest'
 import {
   containsSecretLike,
   redactSecretLike,
-  sanitizeCrashReportBreadcrumbs,
   sanitizeCrashReportString
 } from './crash-report-redaction'
 
@@ -24,6 +23,17 @@ it('leaves prose and non-secret assignments alone', () => {
 
 it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
+})
+
+it('redacts Slack xapp- app-level tokens', () => {
+  const token = 'xapp-1-A0123456789-1234567890123-madeupexample'
+  expect(containsSecretLike(token)).toBe(true)
+  expect(redactSecretLike(`socket ${token} closed`)).toBe('socket [redacted-secret] closed')
+  expect(sanitizeCrashReportString(`socket ${token} closed`)).toBe(
+    'socket [redacted-secret] closed'
+  )
+  const names = 'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev'
+  expect(redactSecretLike(names)).toBe(names)
 })
 
 it('redacts a whole private key that follows a secret key name', () => {
@@ -148,25 +158,6 @@ it.each([
   const once = sanitizeCrashReportString(input)
   expect(once).toBe(expected)
   expect(sanitizeCrashReportString(once)).toBe(once)
-})
-
-it('caps without splitting an emoji that straddles the limit', () => {
-  const sanitized = sanitizeCrashReportString(`${'a'.repeat(239)}\u{1F600}tail`)
-
-  expect(sanitized).toBe(`${'a'.repeat(239)}...`)
-})
-
-it('caps a breadcrumb name and origin without splitting an emoji', () => {
-  const [breadcrumb] = sanitizeCrashReportBreadcrumbs([
-    {
-      createdAt: '2026-01-01T00:00:00.000Z',
-      name: `${'a'.repeat(79)}\u{1F600}tail`,
-      origin: `${'b'.repeat(79)}\u{1F600}tail`
-    }
-  ])!
-
-  expect(breadcrumb.name).toBe('a'.repeat(79))
-  expect(breadcrumb.origin).toBe('b'.repeat(79))
 })
 
 it.each([

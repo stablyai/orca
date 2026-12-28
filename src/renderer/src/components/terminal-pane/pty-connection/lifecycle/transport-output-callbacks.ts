@@ -1,21 +1,71 @@
 import {
   applyTerminalLaunchResult,
-  captureTerminalLaunchContext
+  captureTerminalLaunchContext,
+  type TerminalLaunchContext,
+  type TerminalLaunchResultPolicySession
 } from '../startup/terminal-launch-result-policy'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { TerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
+import { withdrawStartRetry } from '../../render-health/recovery/manual-recovery-offer'
 import { isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { createTerminalStartupTiming } from '../../diagnostics/startup/terminal-startup-timing'
+import {
+  createTerminalStartupTiming,
+  type TerminalStartupTiming
+} from '../../diagnostics/startup/terminal-startup-timing'
 import type {
   PtyReplayDataMeta,
-  PtyTransportRecoveryState
+  PtyTransportRecoveryState,
+  PtyCallbacks
 } from '../../pty-transport/pty-transport-types'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import type { PtyPaneStartup } from '../startup/pty-pane-startup'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, PanePtyIdentity } from '../pane-session-field-groups'
 
-export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySession): void {
+export type TransportOutputCallbacks = {
+  captureTransportOutputCallbacks: (
+    onError: (message: string) => void,
+    startup: PtyPaneStartup,
+    savedStartup?: ColdRestoreAgentResumeStartup | PtyPaneStartup
+  ) => {
+    generation: number
+    launchContext: TerminalLaunchContext
+    callbacks: Required<Omit<PtyCallbacks, 'onStatus' | 'onExit'>>
+  }
+  startupTiming?: TerminalStartupTiming
+}
+
+export type TransportOutputCallbacksSession = PaneSessionBase &
+  TransportOutputCallbacks &
+  TerminalLaunchResultPolicySession &
+  PanePtyIdentity &
+  Pick<
+    ConnectPanePtySession,
+    | 'pendingHiddenSnapshotFit'
+    | 'pendingReattachFit'
+    | 'transportStreamGeneration'
+    | 'createProcessExitState'
+    | 'currentProcessExitState'
+    | 'reattachDeferral'
+    | 'predictiveEcho'
+    | 'reportRemoteRendererSerializerReady'
+    | 'syncHiddenRendererPtyDelivery'
+    | 'catchUpMode2031'
+    | 'restoreMode2031Subscription'
+    | 'markHiddenOutputRestoreNeeded'
+    | 'dataCallback'
+    | 'replayDataCallback'
+    | 'requestRecoveryForUndeliverableInput'
+    | 'handleRemoteOutputPauseChanged'
+    | 'handleRemotePausedOutputDropped'
+    | 'revokeHiddenGraphicsAfterGap'
+    | 'pendingSpawnDeferral'
+  >
+
+export function bindCaptureTransportOutputCallbacks(
+  session: TransportOutputCallbacksSession
+): void {
   const ownerErrors = new Set<string>()
   session.captureTransportOutputCallbacks = (
     onError: (message: string) => void,
@@ -23,6 +73,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
     savedStartup: ColdRestoreAgentResumeStartup | PtyPaneStartup = session.paneStartup
   ) => {
     const launchContext = captureTerminalLaunchContext(session, savedStartup)
+    withdrawStartRetry(session.deps.tabId)
     // New stream generations drop old replay fit continuations and release live-data waiters.
     session.pendingHiddenSnapshotFit?.cancel()
     session.pendingHiddenSnapshotFit = null
@@ -62,7 +113,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         },
         onReattachDetermined: (): void => {
           if (isCurrent()) {
-            session.beginReattachLiveDataDeferralIfUnowned(generation)
+            session.reattachDeferral.beginIfUnowned(generation)
           }
         },
         onConnect: (): void => {
@@ -122,9 +173,19 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
             session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, message)
           }
         },
-        onWriteUnavailable: (): void => {
+        onWriteUnavailable: (inputClosed): void => {
           if (isCurrent()) {
             session.predictiveEcho?.reset()
+            const ptyId = session.transport.getPtyId()
+            if (inputClosed && ptyId) {
+              session.deps.onPaneProcessDied?.({
+                paneId: session.pane.id,
+                reason: 'input-closed',
+                startup: null,
+                ptyId
+              })
+              return
+            }
             session.requestRecoveryForUndeliverableInput(true)
           }
         },
@@ -157,6 +218,11 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
           if (ptyId && isCurrent()) {
             session.predictiveEcho?.reset()
             session.revokeHiddenGraphicsAfterGap(ptyId)
+          }
+        },
+        onMode2031Subscribed: (): void => {
+          if (isCurrent()) {
+            session.restoreMode2031Subscription()
           }
         },
         onSpawnDeferred: (reason: SpawnDeferralReason): void => {

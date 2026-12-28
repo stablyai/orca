@@ -4,7 +4,7 @@ import type { useFileExplorerSelection } from '../selection/useFileExplorerSelec
 
 type PaneState = ReturnType<typeof useFileExplorerTreePaneState>
 
-/** Clears transient interactions when scope changes within a worktree, preserving directory caches and undo state; a workspace switch closes only the inline input. */
+/** Clears transient interactions when scope changes within a worktree, preserving directory caches and undo state; a workspace switch only returns to the top and closes the inline input. */
 export function useFileExplorerScopeTransition({
   displayRootPath,
   activeWorktreeId,
@@ -32,6 +32,12 @@ export function useFileExplorerScopeTransition({
     if (!switchedWorkspace && !changedRoot) {
       return
     }
+    const viewport = paneState.scrollRef.current
+    if (viewport && viewport.scrollTop > 0) {
+      viewport.scrollTop = 0
+      // The native event lands after paint; the row list must see the top now or paints no rows there.
+      viewport.dispatchEvent(new Event('scroll'))
+    }
     const { inlineInput, clearInlineInput, dismissInlineInput } = paneState.inlineInputState
     if (switchedWorkspace) {
       // Local workspaces share one mounted explorer, so an open input must not carry into the next one.
@@ -46,8 +52,5 @@ export function useFileExplorerScopeTransition({
     }
     paneState.rowScrolling.cancelRevealTimers()
     setBgMenuOpen(false)
-    if (paneState.scrollRef.current) {
-      paneState.scrollRef.current.scrollTop = 0
-    }
   }, [displayRootPath, activeWorktreeId, paneState, selection, setBgMenuOpen])
 }

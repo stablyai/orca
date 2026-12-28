@@ -1,4 +1,4 @@
-// Layout-owner build: a window tab's agent launch and startup draft, run by main as its pane would.
+// A window tab's agent launch and startup draft, run by main as its pane would.
 import {
   beginPaneAgentLaunch,
   endPaneAgentLaunch,
@@ -26,6 +26,8 @@ import type {
   WindowTabCreateRefusal,
   WindowTabCreateReply
 } from '../../../../shared/rpc-contract/terminal/window-tab-start-params'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { toError } from '#shared/errors/to-error'
 
 export type WindowTabStartInputs = {
   /** The pane's own `agent.launch` request, as its pty:spawn carries it. */
@@ -82,7 +84,7 @@ export async function windowTabCreateReply(
     if (error instanceof WindowTabCreateRefusedError) {
       return { refused: error.code }
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (message === 'host_not_owned') {
       throw error
     }
@@ -241,7 +243,7 @@ async function startPaneAgentLaunch(
     if (began.worktree !== pane.worktreeId) {
       throw new Error('agent_launch_request_invalid')
     }
-    const plan = await host.runtime.planAgentPaneLaunch(
+    const plan = await host.runtime.parts.launches.planAgentPaneLaunch(
       pane.worktreeId,
       { ...paneOpts, ...began.options, cwd: began.options.cwd ?? paneOpts.cwd },
       began.sessionOptions
@@ -268,7 +270,11 @@ async function startPaneAgentLaunch(
       ...planned,
       startFailureShown: (error) => failure(error).shown
     })
-    endPaneAgentLaunch(launch, { started: true })
+    endPaneAgentLaunch(launch, {
+      started: true,
+      ptyId: terminal.ptyId,
+      incarnationId: terminal.incarnationId
+    })
     return terminal
   } catch (error) {
     throw failure(error).thrown
@@ -312,8 +318,4 @@ function refusedUntracked(
   })
   const thrown = new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
   return { thrown, shown: thrown }
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

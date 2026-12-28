@@ -15,7 +15,9 @@ export function agentRowToolInput(
   entry: ToolPreviewEntry,
   state: AgentRowState | null | undefined
 ): string {
-  return showsAgentToolPreview(state) ? agentToolPreviewInput(entry, isProgramStatusRow(entry)) : ''
+  return showsAgentToolPreview(state)
+    ? agentToolPreviewInput(entry, isProgramStatusRow(entry), state === 'working')
+    : ''
 }
 
 export function formatAgentToolPreview(
@@ -23,6 +25,6 @@ export function formatAgentToolPreview(
   state: AgentRowState | null | undefined
 ): string {
   return showsAgentToolPreview(state)
-    ? formatAgentToolPreviewLine(entry, isProgramStatusRow(entry))
+    ? formatAgentToolPreviewLine(entry, isProgramStatusRow(entry), state === 'working')
     : ''
 }

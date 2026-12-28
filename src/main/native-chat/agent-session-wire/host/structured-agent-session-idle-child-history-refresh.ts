@@ -25,7 +25,9 @@ export type StructuredAgentSessionTurnCommit = {
 
 export type DispatchWorkCheck = (
   record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>,
-  settlement?: StructuredAgentSessionTurnCommit
+  settlement?: StructuredAgentSessionTurnCommit,
+  /** Skip tasks whose worker rests and whose coordinator was told. */
+  pastDecidedRests?: boolean
 ) => boolean
 
 /** Read-only check for whether an idle child's external transcript provably advanced. */
@@ -142,7 +144,7 @@ export async function releaseStaleChild(
     settlement.journalIdle?.() === false ||
     settlement.dispatchBlocked?.() ||
     !current() ||
-    !(await retireIdleChild(context.tasks, id, current, revalidate, initialCheck)) ||
+    !(await retireIdleChild(context.tasks, id, current, { revalidate, initialCheck })) ||
     !quiet()
   ) {
     return null

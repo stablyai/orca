@@ -1,7 +1,7 @@
 // Whether an agent question's asker is owed a notice now: its taker stopped without answering, no
-// delivery would wake that taker, and no worker started `--for` the question still runs. Each fact
-// that can't be read counts toward telling; at worst the asker hears once and the answer still lands
-// later.
+// delivery would wake that taker, no worker started `--for` the question still runs, and no request
+// it sent on to answer it is still worked on. Each fact that can't be read counts toward telling; at
+// worst the asker hears once and the answer still lands later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   selectOrchestrationPointerMessageIds,
@@ -16,6 +16,9 @@ import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinato
 export type QuestionPartyFacts = {
   /** Its lead turn runs, or owes a queued send, with no person asked. Unreadable → false. */
   running(party: string): boolean
+  /** Its turn waits on a person while it still reads this Run or Dispatch mailbox, so it may still
+   *  answer what was asked there. Unreadable → false. */
+  awaitsPerson(party: string, mailbox: string): boolean
   /** The mailboxes a delivery pass would hand this party mail from now; none when it can't attach. */
   mailboxes(party: string): readonly string[]
   /** A delivery pass is handing this mailbox's mail to the party right now (in memory, ended in a
@@ -23,6 +26,8 @@ export type QuestionPartyFacts = {
   handingOver(party: string, mailbox: string): boolean
   /** The taker key of a Dispatch's worker; null while it has none yet. */
   dispatchParty(dispatchId: string): string | null
+  /** Its bot is gone from this Orca, so no answer it waits on can be passed on. */
+  botDeleted(botId: string): boolean
 }
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
@@ -68,7 +73,7 @@ export function hasDeliverableFollowUpMail(
     if (ids.length === 0) {
       continue
     }
-    if (ids.some((id) => db.getBotRequest(id) !== undefined)) {
+    if (ids.some((id) => db.botRequests.getBotRequest(id) !== undefined)) {
       return false
     }
     hasFollowUp = true
@@ -129,10 +134,10 @@ export function linkedDispatches(db: OrchestrationDb, messageId: string): string
 function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId: string): boolean {
   return linkedDispatches(db, messageId).some((dispatchId) => {
     const party = facts.dispatchParty(dispatchId)
-    // A worker still starting has no turn to observe yet; its start settles through E5.
-    return (
-      !party || db.getWorkerDispatch(dispatchId)?.state === 'starting' || busy(db, facts, party)
-    )
+    const state = db.workerDispatches.getWorkerDispatch(dispatchId)?.state
+    // A worker still starting has no turn to observe yet; its start settles through E5. One whose
+    // start ended unknown with nothing attached may never report, so it holds nothing.
+    return state === 'starting' || (party ? busy(db, facts, party) : state !== 'start_unknown')
   })
 }
 
@@ -142,42 +147,53 @@ function mailboxChatParty(db: OrchestrationDb, toHandle: string): string | null 
     return sessionId ? mailTakerKey(sessionMailTaker(sessionId)) : null
   }
   if (toHandle.startsWith('run:')) {
-    const run = db.getRun(toHandle.slice('run:'.length))
+    const run = db.runs.getRun(toHandle.slice('run:'.length))
     const sessionId = run ? currentRunCoordinatorOrcaSessionId(run) : null
     return sessionId ? mailTakerKey(sessionMailTaker(sessionId)) : null
   }
   return null
 }
 
-function openPassedOn(db: OrchestrationDb, messageId: string): { id: string; toHandle: string }[] {
+type PassedOnRequest = { id: string; toHandle: string; sameBot: boolean; undecided: boolean }
+
+/** The taker's open requests, to any local bot, whose `answersRequest` names this question. */
+function openPassedOn(db: OrchestrationDb, messageId: string): PassedOnRequest[] {
   return db.db
     .prepare(
-      `SELECT f.message_id, m.to_handle
+      `SELECT f.message_id, m.to_handle, f.to_bot_id = q.to_bot_id AS same_bot,
+         f.awaiting = 1 AND NOT EXISTS (
+           SELECT 1 FROM bot_request_pending_notices p WHERE p.message_id = f.message_id
+         ) AS undecided
        FROM bot_requests q
        CROSS JOIN open_bot_requests ob
        CROSS JOIN bot_requests f ON f.message_id = ob.message_id
        CROSS JOIN messages m ON m.id = f.message_id
        WHERE q.message_id = ?
          AND f.from_bot_id = q.to_bot_id
-         AND f.to_bot_id = q.to_bot_id
-         AND (f.taken_by IS NULL OR f.taken_by NOT LIKE 'dropped:%')
          AND json_valid(f.record)
          AND json_extract(f.record, '$.answersRequest') = q.message_id`
     )
     .all(messageId)
-    .flatMap(({ message_id, to_handle }) =>
+    .flatMap(({ message_id, to_handle, undecided, same_bot }) =>
       typeof message_id === 'string' && typeof to_handle === 'string'
-        ? [{ id: message_id, toHandle: to_handle }]
+        ? [
+            {
+              id: message_id,
+              toHandle: to_handle,
+              sameBot: same_bot === 1,
+              undecided: undecided === 1
+            }
+          ]
         : []
     )
 }
 
 /** Open same-agent requests whose `answersRequest` names this question. */
 export function passedOnRequestIds(db: OrchestrationDb, messageId: string): string[] {
-  return openPassedOn(db, messageId).map((row) => row.id)
+  return openPassedOn(db, messageId).flatMap((row) => (row.sameBot ? [row.id] : []))
 }
 
-/** Other chats of the same agent this question was passed on to (`answersRequest`), still open. */
+/** The chats, of any local bot, this question was passed on to (`answersRequest`), still open. */
 export function passedOnParties(db: OrchestrationDb, messageId: string): string[] {
   const parties = new Set<string>()
   for (const { toHandle } of openPassedOn(db, messageId)) {
@@ -194,7 +210,18 @@ function passedOnWorking(
   facts: QuestionPartyFacts,
   messageId: string
 ): boolean {
-  return passedOnParties(db, messageId).some((party) => busy(db, facts, party))
+  const takerBotId = db.botRequests.getBotRequest(messageId)?.to_bot_id
+  if (takerBotId && facts.botDeleted(takerBotId)) {
+    return false
+  }
+  return openPassedOn(db, messageId).some(({ undecided, toHandle }) => {
+    // Its own decision ends it or tells this taker it waits on its owner; either decides again.
+    if (undecided) {
+      return true
+    }
+    const party = mailboxChatParty(db, toHandle)
+    return party !== null && busy(db, facts, party)
+  })
 }
 
 /** Questions this taker holds whose asker may still be owed a notice, worker asks first. */
@@ -235,12 +262,18 @@ export function remoteAskTakers(db: OrchestrationDb, environmentId: string): str
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
-/** The takers whose questions this Dispatch, or a Dispatch above it, was started for. */
-export function takersLinkedTo(db: OrchestrationDb, dispatchId: string): string[] {
+/** The takers whose questions this Dispatch, or a Dispatch above it, was started for, and the taker
+ *  of the question it just left. */
+export function takersLinkedTo(
+  db: OrchestrationDb,
+  dispatchId: string,
+  leftQuestion: string | null = null
+): string[] {
   return db.db
     .prepare(
       `WITH RECURSIVE up(id, creator, for_id) AS (
          SELECT id, creator_dispatch_id, for_message_id FROM dispatch_contexts WHERE id = ?
+         UNION SELECT NULL, NULL, ?
          UNION SELECT d.id, d.creator_dispatch_id, d.for_message_id
          FROM dispatch_contexts d JOIN up ON d.id = up.creator
        )
@@ -251,7 +284,20 @@ export function takersLinkedTo(db: OrchestrationDb, dispatchId: string): string[
        UNION SELECT r.taken_by FROM up JOIN remote_owned_questions r ON r.message_id = up.for_id
        WHERE r.awaiting = 1`
     )
-    .all(dispatchId)
+    .all(dispatchId, leftQuestion)
+    .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
+}
+
+/** The taker of the still-awaiting question this request was sent on to answer. */
+export function parentQuestionTakers(db: OrchestrationDb, messageId: string): string[] {
+  return db.db
+    .prepare(
+      `SELECT q.taken_by FROM bot_requests f
+       CROSS JOIN bot_requests q ON q.message_id =
+         CASE WHEN json_valid(f.record) THEN json_extract(f.record, '$.answersRequest') END
+       WHERE f.message_id = ? AND q.awaiting = 1`
+    )
+    .all(messageId)
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
 
@@ -275,6 +321,9 @@ export function reconcileQuestions(
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
+        // A bot's asker is told its question is held; a worker just stays waiting.
+        (kind !== 'bot' &&
+          facts.awaitsPerson(taker, db.inbox.getMessageById(messageId)?.to_handle ?? '')) ||
         (kind === 'bot' && passedOnWorking(db, facts, messageId))
       ) {
         return null
