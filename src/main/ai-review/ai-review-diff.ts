@@ -80,12 +80,17 @@ async function hashUntracked(
   }
 }
 
+// Hashed rather than hardcoded: SHA-256 repositories name the empty tree differently.
+async function emptyTree(cwd: string, options: GitRuntimeOptions): Promise<string> {
+  return (await git(cwd, ['hash-object', '-t', 'tree', '--stdin'], options, '')).trim()
+}
+
 async function uncommittedDiff(cwd: string, options: GitRuntimeOptions): Promise<AiReviewDiff> {
-  // An unborn branch has no HEAD; its staged index is the whole change.
-  const base = (await hasHead(cwd, options)) ? ['HEAD'] : ['--cached']
+  // An unborn branch has no HEAD; the working tree against an empty tree is the whole change.
+  const base = (await hasHead(cwd, options)) ? 'HEAD' : await emptyTree(cwd, options)
   const [patch, names, untrackedList] = await Promise.all([
-    git(cwd, ['diff', ...DIFF_FLAGS, ...base], options),
-    git(cwd, ['diff', '--name-only', '-z', ...DIFF_FLAGS, ...base], options),
+    git(cwd, ['diff', ...DIFF_FLAGS, base, '--'], options),
+    git(cwd, ['diff', '--name-only', '-z', ...DIFF_FLAGS, base, '--'], options),
     git(cwd, ['ls-files', '-z', '--others', '--exclude-standard'], options)
   ])
   const untracked = paths(untrackedList)
@@ -139,8 +144,8 @@ async function branchDiff(
     )
   }
   const [patch, names] = await Promise.all([
-    git(cwd, ['diff', ...DIFF_FLAGS, mergeBase, 'HEAD'], options),
-    git(cwd, ['diff', '--name-only', '-z', ...DIFF_FLAGS, mergeBase, 'HEAD'], options)
+    git(cwd, ['diff', ...DIFF_FLAGS, mergeBase, 'HEAD', '--'], options),
+    git(cwd, ['diff', '--name-only', '-z', ...DIFF_FLAGS, mergeBase, 'HEAD', '--'], options)
   ])
   return {
     files: paths(names),
@@ -149,6 +154,15 @@ async function branchDiff(
     scope: 'branch',
     liveState: await branchLiveState(cwd, options)
   }
+}
+
+async function commitParent(
+  cwd: string,
+  commit: string,
+  options: GitRuntimeOptions
+): Promise<string> {
+  const parents = await git(cwd, ['rev-list', '--parents', '-n', '1', commit, '--'], options)
+  return parents.trim().split(' ')[1] ?? (await emptyTree(cwd, options))
 }
 
 async function snapshotDiff(
@@ -171,11 +185,11 @@ async function snapshotDiff(
   )
     .then((out) => out.trim())
     .catch(() => '')
-  // A commit is reviewed against its parent; a captured tree against the checked-out HEAD.
-  const from = base ?? (commit ? `${commit}^` : 'HEAD')
+  // A commit is reviewed against its parent (a root commit against an empty tree); a captured tree against HEAD.
+  const from = base ?? (commit ? await commitParent(cwd, commit, options) : 'HEAD')
   const [patch, names] = await Promise.all([
-    git(cwd, ['diff', ...DIFF_FLAGS, from, treeOid], options),
-    git(cwd, ['diff', '--name-only', '-z', ...DIFF_FLAGS, from, treeOid], options)
+    git(cwd, ['diff', ...DIFF_FLAGS, from, treeOid, '--'], options),
+    git(cwd, ['diff', '--name-only', '-z', ...DIFF_FLAGS, from, treeOid, '--'], options)
   ])
   return { files: paths(names), untracked: [], patch, treeOid }
 }
