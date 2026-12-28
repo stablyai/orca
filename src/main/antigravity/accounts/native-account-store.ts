@@ -113,6 +113,9 @@ function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   )
 }
 
+/** Saved accounts exist but cannot be opened, so another read alone will not help. */
+export class AntigravityVaultUnreadableError extends Error {}
+
 const PROTECTION_UNAVAILABLE_ERROR =
   'Protected secret storage is unavailable; Antigravity accounts were not changed.'
 
@@ -305,9 +308,11 @@ export function createEncryptedAntigravityAccountStore(
             const hint = canRoundTripSyncSecret(secrets)
               ? 'Orca can decrypt new data. Check that you are using the original Windows account and Orca profile.'
               : 'Windows also failed a test with new data. Restart Orca under your original Windows account and try again.'
-            throw new Error(`${message} ${hint} Keep the vault and Local State files intact.`)
+            throw new AntigravityVaultUnreadableError(
+              `${message} ${hint} Keep the vault and Local State files intact.`
+            )
           }
-          throw new Error(message)
+          throw new AntigravityVaultUnreadableError(message)
         }
       })
     },

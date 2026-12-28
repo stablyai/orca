@@ -1,3 +1,4 @@
+import { readAntigravitySnapshotDecision } from '../../rate-limits/service/antigravity-reading-fetch'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -415,5 +416,19 @@ describe('protected Antigravity account snapshots', () => {
 
     await expect(store.read()).rejects.toThrow('failed stage: decryption')
     expect(readFileSync(path).equals(corrupted)).toBe(true)
+
+    // Usage names the unreadable accounts, since refreshing cannot fix them.
+    const usageError = async (read: () => Promise<never>) =>
+      (await readAntigravitySnapshotDecision({ runtime: 'host', wslDistro: null }, 'host', read))
+        .unconfirmed?.error
+    expect(
+      await usageError(async () => {
+        await store.read()
+        throw new Error('unreachable')
+      })
+    ).toContain('could not read your saved Antigravity accounts')
+    expect(await usageError(() => Promise.reject(new Error('busy')))).toContain(
+      'Refresh usage to try again'
+    )
   })
 })
