@@ -10,6 +10,7 @@ import { resolveAuthorizedGlabHost, resolveAuthorizedGlabProjectRef } from './gl
 import { glabRepoFlag, stopNamingGitLabCom } from './ssh-aliased-glab-hosts'
 import { glabHostnameArgs, glabProjectExecOptions } from './gitlab-project-ref-resolution'
 import { getWorkItemByProjectRef } from '../work-items/work-item-queries'
+import { fetchAllGitLabPages } from '../requests/gitlab-paginated-list'
 
 describe('glab host trust', () => {
   const originalGitLabHost = process.env.GITLAB_HOST
@@ -237,5 +238,69 @@ describe('glab host trust', () => {
     nativeHost = 'native-updated.example'
     expect(await resolveAuthorizedGlabHost('native-updated.example')).toBe('native-updated.example')
     expect(configHostCalls()).toBe(4)
+  })
+
+  it('re-evaluates glabHostnameArgs on later pages when stopNamingGitLabCom fires mid-list', async () => {
+    let envToken = ''
+    const localGitOptions = { wslDistro: 'Ubuntu' }
+    const project = { host: 'gitlab.com', path: 'team/repo' }
+    const apiCalls: string[][] = []
+
+    glabMock.mockImplementation(async (args: string[]) => {
+      const command = args.join(' ')
+      if (command === 'auth status') {
+        return { stdout: 'gitlab.corp\n', stderr: '' }
+      }
+      if (command === 'config get host') {
+        return { stdout: 'gitlab.corp\n', stderr: '' }
+      }
+      if (command.startsWith('config get token')) {
+        return { stdout: `${envToken}\n`, stderr: '' }
+      }
+      if (command === 'auth status --hostname=gitlab.com') {
+        return { stdout: 'gitlab.com\n  ✓ Logged in to gitlab.com as alice (config)\n', stderr: '' }
+      }
+      if (args[0] === 'api') {
+        apiCalls.push(args)
+        const endpoint = args.at(-1) ?? ''
+        if (endpoint.endsWith('&page=1')) {
+          envToken = 'corp-token'
+          _resetKnownHostsCache()
+          expect(await resolveAuthorizedGlabHost('gitlab.com', null, localGitOptions)).toBeNull()
+          return {
+            stdout: 'HTTP/1.1 200 OK\r\nX-Next-Page: 2\r\n\r\n[{"id":1}]',
+            stderr: ''
+          }
+        }
+        if (endpoint.endsWith('&page=2')) {
+          return {
+            stdout: 'HTTP/1.1 200 OK\r\nX-Next-Page: 3\r\n\r\n[{"id":2}]',
+            stderr: ''
+          }
+        }
+        return {
+          stdout: 'HTTP/1.1 200 OK\r\nX-Next-Page: \r\n\r\n[{"id":3}]',
+          stderr: ''
+        }
+      }
+      throw new Error(`unexpected glab call: ${command}`)
+    })
+
+    expect(await resolveAuthorizedGlabHost('gitlab.com', null, localGitOptions)).toBe('gitlab.com')
+
+    const items = await fetchAllGitLabPages<{ id: number }>(
+      '/repo',
+      project,
+      'projects/team%2Frepo/labels',
+      null,
+      localGitOptions
+    )
+
+    expect(items).toEqual([{ id: 1 }, { id: 2 }, { id: 3 }])
+    expect(apiCalls).toHaveLength(3)
+    expect(apiCalls[0]).toContain('--hostname')
+    expect(apiCalls[0]).toContain('gitlab.com')
+    expect(apiCalls[1]).not.toContain('--hostname')
+    expect(apiCalls[2]).not.toContain('--hostname')
   })
 })

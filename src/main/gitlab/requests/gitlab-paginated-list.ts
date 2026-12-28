@@ -52,7 +52,6 @@ export async function consumeGitLabPages<T>(
   options?: PageOptions
 ): Promise<void> {
   const maxPages = options?.maxPages
-  const hostArgs = glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
   let probedPages = 0
   let page: number | undefined = 1
   while (page !== undefined) {
@@ -62,7 +61,7 @@ export async function consumeGitLabPages<T>(
     try {
       const { body, headers } = await glabApiWithHeaders(
         [
-          ...hostArgs,
+          ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
           `${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`
         ],
         glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
