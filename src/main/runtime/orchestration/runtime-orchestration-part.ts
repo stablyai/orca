@@ -1,3 +1,6 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { createHash } from 'node:crypto'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -189,6 +192,22 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     return this.orchestrationFederation.listWorkerServers()
   }
 
+  callOrchestrationWorkerServer<Method extends TypedReplyMethod>(
+    selector: string,
+    method: Method,
+    params: RpcSendParams<Method>,
+    timeoutMs?: number,
+    envelope?: RuntimeOrchestrationEnvelope,
+    internal?: OrchestrationEnvironmentCallOptions
+  ): Promise<RpcResultByMethod[Method]>
+  callOrchestrationWorkerServer(
+    selector: string,
+    method: string,
+    params: unknown,
+    timeoutMs?: number,
+    envelope?: RuntimeOrchestrationEnvelope,
+    internal?: OrchestrationEnvironmentCallOptions
+  ): Promise<unknown>
   callOrchestrationWorkerServer(
     selector: string,
     method: string,

@@ -70,7 +70,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
         recordMutationReceipt
       }
     ) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const handle = params.terminal ?? 'unknown'
       const typeFilter = parseMessageTypes(params.types)
 
@@ -98,7 +98,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
       // The item line is read for this answer only; the check's recorded receipt never holds it.
       const releasing = <T>(result: T): Promise<T> => {
         if (consumingCheck && params.ack && !params.wait) {
-          runtime.withdrawStaleChatMail(checkedMailboxes(result))
+          runtime.parts.mail.withdrawStaleChatMail(checkedMailboxes(result))
         }
         return withReportItems(
           runtime,

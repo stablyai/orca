@@ -20,10 +20,16 @@ import {
   SOURCE_ICON_VIEW_BOX
 } from '../connectors/MobileConnectorSourceIcon'
 
-type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live'>
+type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>
 
 /** The chat's icon always, its state on the icon's corner (as the desktop sidebar's badge). */
-export const ChatBadgedIcon = memo(function ChatBadgedIcon(chat: LeadingChat) {
+export const ChatBadgedIcon = memo(function ChatBadgedIcon({
+  homeOf,
+  live,
+  origin: from
+}: LeadingChat) {
+  // Another person's Home Chat draws a house, as the viewer's own does.
+  const chat = { origin: homeOf ? 'home' : from, live } as const
   const badgeSize = chat.live === 'needs-you' ? AGENT_STATE_DOT_SIZE : WORKING_BADGE_SIZE
   const size = isConnectorChatOrigin(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE
   return (
@@ -115,8 +121,9 @@ function ChatIcon({ chat, badgeSize }: { chat: LeadingChat; badgeSize?: number }
 /** A chat row's spoken name: title, kind, state; the kind skipped when the title already says it. */
 export function useMobileBotChatLabel(chat: LeadingChat, title: string): string {
   const t = useMobileTranslation()
-  const kind =
-    chat.origin === 'home'
+  const kind = chat.homeOf
+    ? t('bots.chats.personHome', '{{name}}’s Home', { name: chat.homeOf })
+    : chat.origin === 'home'
       ? t('bots.chats.home', 'Home Chat')
       : chat.origin === 'slack'
         ? t('bots.chats.kindSlack', 'Slack thread')

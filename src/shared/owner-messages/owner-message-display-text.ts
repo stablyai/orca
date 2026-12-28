@@ -9,14 +9,74 @@ const STRUCTURE = [
   /^\s{0,3}#{1,6}\s/m, // ATX heading
   /^\s{0,3}(?:=+|-{2,})\s*$/m, // setext underline or rule
   /^\s{0,3}>/m, // quote
-  /\*\*\S(?:.{0,4000}?\S)?\*\*|__\S(?:.{0,4000}?\S)?__/, // bold
+  /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$|^ {0,3}\|[ \t]*:?-+:?[ \t]*\|[ \t]*$/m, // table delimiter row
   /`[^`\n]+`|^\s{0,3}(?:```|~~~)/m, // code
-  /\[[^[\]\n]+\]\([^)\s]{1,2000}\)|<https?:\/\/[^<>\s]+>/, // link
+  /<https?:\/\/[^<>\s]+>/, // autolink
   /\r?\n[ \t]*\r?\n/ // paragraphs
 ]
 
+const BOLD_OPEN = { '**': /\*\*\S/g, __: /__\S/g }
+const BOLD_CLOSE = { '**': /\S\*\*/g, __: /\S__/g }
+
+// A span of any length on one line. Only a line's first opening mark is tried, as a later one closes no sooner,
+// and the next close found is kept while it still lies ahead, so the text is read about once.
+function hasBold(text: string, mark: '**' | '__'): boolean {
+  const open = BOLD_OPEN[mark]
+  const close = BOLD_CLOSE[mark]
+  open.lastIndex = 0
+  let closeAt = -1
+  for (let found = open.exec(text); found; found = open.exec(text)) {
+    const start = found.index + 2
+    if (closeAt < start) {
+      close.lastIndex = start
+      const closed = close.exec(text)
+      if (!closed) {
+        return false
+      }
+      closeAt = closed.index
+    }
+    const lineEnd = text.indexOf('\n', found.index)
+    if (lineEnd === -1 || closeAt + 3 <= lineEnd) {
+      return true
+    }
+    open.lastIndex = lineEnd + 1
+  }
+  return false
+}
+
+const LINK_LABEL = /\[[^[\]\n]+\]\(/g
+const LINK_URL_END = /[)\s]/g
+
+// [label](url) with a URL of any length. Labels hold no bracket, so their scans never overlap; a URL ends at the
+// first ")" or space, which later candidates that start before it share, so it is searched for once.
+function hasLink(text: string): boolean {
+  LINK_LABEL.lastIndex = 0
+  let urlEnd = -1
+  for (let label = LINK_LABEL.exec(text); label; label = LINK_LABEL.exec(text)) {
+    const urlStart = label.index + label[0].length
+    if (urlEnd < urlStart) {
+      LINK_URL_END.lastIndex = urlStart
+      const end = LINK_URL_END.exec(text)
+      if (!end) {
+        return false
+      }
+      urlEnd = end.index
+    }
+    if (urlEnd > urlStart && text[urlEnd] === ')') {
+      return true
+    }
+    LINK_LABEL.lastIndex = label.index + 1
+  }
+  return false
+}
+
 function hasMarkdownStructure(text: string): boolean {
-  return STRUCTURE.some((pattern) => pattern.test(text))
+  return (
+    STRUCTURE.some((pattern) => pattern.test(text)) ||
+    hasBold(text, '**') ||
+    hasBold(text, '__') ||
+    hasLink(text)
+  )
 }
 
 // A sentence may end at a run of . ! ? … (and any closing quote); it does when whitespace and then an uppercase

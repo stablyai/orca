@@ -58,7 +58,8 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { buildMessageEntries } from './activity-inbox-message-entries'
-import { useOwnerMessageReadFailures, useOwnerMessages } from './owner-messages'
+import { useOwnerMessages } from './owner-messages'
+import { useActivityInboxView } from './use-activity-inbox-view'
 import { ActivityInboxMessagesReadFailed } from './ActivityInboxMessagesReadFailed'
 import { ActivityInboxViewBar } from './ActivityInboxViewBar'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
@@ -202,13 +203,9 @@ export default function ActivityInbox({
   // Kept in the store, like Unreads: the inbox unmounts whenever Activity closes, and reopening it keeps the filter.
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
-  const view = useAppStoreKey('activityInboxView')
-  const messagesOnly = view === 'messages'
+  const { view, messagesOnly, messageReadFailures, messagesUnknown } = useActivityInboxView()
   const [archiveOpen, setArchiveOpen] = useState(false)
   const archiveShown = archiveOpen && messagesOnly
-  // A computer whose messages could not be read says so; an empty list would claim there are none.
-  const messageReadFailures = useOwnerMessageReadFailures()
-  const messagesUnknown = view !== 'chats' && messageReadFailures.length > 0
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -322,6 +319,7 @@ export default function ActivityInbox({
 
   // A bot whose items are still being read may hold the only rows: say nothing rather than "all caught up".
   const itemsPending = sources.bots.some(({ bot }) => !itemsByBot.get(botRefKey(bot))?.items)
+  const listPending = itemsPending && !messagesOnly
   const hasRows = entries.some((entry) => matchesActivityInboxView(entry, view))
   const headerActions = actionsTarget
     ? createPortal(
@@ -398,7 +396,7 @@ export default function ActivityInbox({
         rows={shownEntries}
         unreadsOnly={unreadsOnly}
         target={countTarget}
-        pending={itemsPending && !messagesOnly}
+        pending={listPending}
       />
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
@@ -466,7 +464,7 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : (itemsPending && !messagesOnly) || messagesUnknown ? null : (
+        ) : listPending || messagesUnknown ? null : (
           <ActivityInboxEmpty
             messagesOnly={messagesOnly}
             onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}

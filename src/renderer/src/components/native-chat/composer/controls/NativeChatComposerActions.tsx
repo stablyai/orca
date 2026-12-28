@@ -258,20 +258,33 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }
 
+  // A pick puts the caret back in the box, so Enter sends instead of opening the list again.
+  const permissions = (afterPick?: () => void) => (
+    <NativeChatComposerPermissionPicker
+      surface={sessionOptionsSurface}
+      snapshot={sessionOptionsSnapshot}
+      {...(agent ? { agent } : {})}
+      switchAgent={harnessSwitch?.pendingSwitch?.agent}
+      focusComposer={afterPick}
+    />
+  )
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
-    ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
+    ...(roomReplies
+      ? [
+          {
+            id: 'room-replies',
+            priority: 6,
+            content: roomReplies(focusComposer),
+            overflow: roomReplies
+          }
+        ]
+      : []),
     {
       id: 'permissions',
       priority: 5,
-      content: (
-        <NativeChatComposerPermissionPicker
-          surface={sessionOptionsSurface}
-          snapshot={sessionOptionsSnapshot}
-          {...(agent ? { agent } : {})}
-          switchAgent={harnessSwitch?.pendingSwitch?.agent}
-        />
-      )
+      content: permissions(focusComposer),
+      overflow: permissions
     },
     ...(mode
       ? [

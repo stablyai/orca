@@ -217,6 +217,7 @@ export type RuntimeStore = {
     botFollowUps?: GlobalSettings['botFollowUps']
     botCodeWork?: GlobalSettings['botCodeWork']
     botQuestions?: GlobalSettings['botQuestions']
+    botWorkIntro?: GlobalSettings['botWorkIntro']
     nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
