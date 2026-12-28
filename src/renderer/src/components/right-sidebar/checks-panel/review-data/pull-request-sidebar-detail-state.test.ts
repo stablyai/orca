@@ -39,6 +39,17 @@ const baseInput: SidebarDetailDerivationInput = {
   commentsError: null
 }
 
+const settledInput: SidebarDetailDerivationInput = {
+  ...baseInput,
+  detailsLoading: false,
+  checksLoaded: true,
+  checksLoading: false,
+  coldChecks: false,
+  commentsLoaded: true,
+  commentsLoading: false,
+  coldComments: false
+}
+
 const sampleDetails: GitHubWorkItemDetails = {
   body: 'Adds backoff',
   comments: [],
@@ -66,11 +77,13 @@ const sampleDetails: GitHubWorkItemDetails = {
 describe('derivePullRequestSidebarDetailsState', () => {
   it('marks every detail loading while fetches are in flight, never empty', () => {
     const res = derivePullRequestSidebarDetailsState(baseInput)
-    expect(res.changes.status).toBe('loading')
-    expect(res.reviewers.status).toBe('loading')
-    expect(res.description.status).toBe('loading')
-    expect(res.checks.status).toBe('loading')
-    expect(res.activity.status).toBe('loading')
+    expect([
+      res.changes.status,
+      res.reviewers.status,
+      res.description.status,
+      res.checks.status,
+      res.activity.status
+    ]).toEqual(['loading', 'loading', 'loading', 'loading', 'loading'])
   })
 
   it('derives empty states only after real loads complete with no data', () => {
@@ -87,17 +100,7 @@ describe('derivePullRequestSidebarDetailsState', () => {
         reviewRequests: []
       }
     }
-    const res = derivePullRequestSidebarDetailsState({
-      ...baseInput,
-      details: emptyDetails,
-      detailsLoading: false,
-      checksLoaded: true,
-      checksLoading: false,
-      coldChecks: false,
-      commentsLoaded: true,
-      commentsLoading: false,
-      coldComments: false
-    })
+    const res = derivePullRequestSidebarDetailsState({ ...settledInput, details: emptyDetails })
     expect(res.changes).toEqual({
       status: 'loaded',
       data: { changedFiles: null, additions: null, deletions: null },
@@ -118,25 +121,17 @@ describe('derivePullRequestSidebarDetailsState', () => {
   })
 
   it('derives loaded non-empty data and error states independently per detail', () => {
+    const check = {
+      name: 'lint',
+      status: 'completed' as const,
+      conclusion: 'success' as const,
+      url: 'https://github.com/acme/app/runs/1'
+    }
     const loaded = derivePullRequestSidebarDetailsState({
-      ...baseInput,
+      ...settledInput,
       details: sampleDetails,
-      detailsLoading: false,
-      checks: [
-        {
-          name: 'lint',
-          status: 'completed',
-          conclusion: 'success',
-          url: 'https://github.com/acme/app/runs/1'
-        }
-      ],
-      checksLoaded: true,
-      checksLoading: false,
-      coldChecks: false,
-      commentsCount: 2,
-      commentsLoaded: true,
-      commentsLoading: false,
-      coldComments: false
+      checks: [check],
+      commentsCount: 2
     })
     expect(loaded.changes).toEqual({
       status: 'loaded',
@@ -153,23 +148,24 @@ describe('derivePullRequestSidebarDetailsState', () => {
     })
 
     const errored = derivePullRequestSidebarDetailsState({
-      ...baseInput,
-      detailsLoading: false,
+      ...settledInput,
       detailsError: 'network down',
-      checksLoaded: true,
-      checksLoading: false,
-      coldChecks: false,
       checksError: 'checks failed',
-      commentsLoaded: true,
-      commentsLoading: false,
-      coldComments: false,
       commentsError: 'comments failed'
     })
-    expect(errored.changes).toEqual({ status: 'error', message: 'network down' })
-    expect(errored.reviewers).toEqual({ status: 'error', message: 'network down' })
-    expect(errored.description).toEqual({ status: 'error', message: 'network down' })
-    expect(errored.checks).toEqual({ status: 'error', message: 'checks failed' })
-    expect(errored.activity).toEqual({ status: 'error', message: 'comments failed' })
+    expect([
+      errored.changes,
+      errored.reviewers,
+      errored.description,
+      errored.checks,
+      errored.activity
+    ]).toEqual([
+      { status: 'error', message: 'network down' },
+      { status: 'error', message: 'network down' },
+      { status: 'error', message: 'network down' },
+      { status: 'error', message: 'checks failed' },
+      { status: 'error', message: 'comments failed' }
+    ])
   })
 })
 
@@ -259,6 +255,17 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     })
   }
   const tick = (ms = 10) => act(async () => vi.advanceTimersByTimeAsync(ms))
+  const stubGhDetails = (
+    fn: (args: { number: number; wakeWslDistro?: boolean }) => Promise<GitHubWorkItemDetails | null>
+  ) =>
+    vi.stubGlobal('api', { ...window.api, gh: { ...window.api?.gh, workItemDetails: vi.fn(fn) } })
+  const pumpUpdates = async (pr: PRInfo, snap: HookSnap, count = 3, stepMs = 5_000) => {
+    for (let i = 0; i < count; i += 1) {
+      await tick(stepMs)
+      renderHook(REPO, pr, snap, true, Date.now())
+      await tick()
+    }
+  }
 
   beforeEach(() => {
     vi.useFakeTimers()
@@ -337,24 +344,19 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
 
   it('binds setBody to its originating PR so a late save after switching A -> B patches A and leaves B untouched', async () => {
     let pendingBReload: PromiseWithResolvers<GitHubWorkItemDetails | null> | null = null
-    vi.stubGlobal('api', {
-      ...window.api,
-      gh: {
-        ...window.api?.gh,
-        workItemDetails: vi.fn(async ({ number }: { number: number }) => {
-          if (number === 99 && pendingBReload) {
-            const p = pendingBReload
-            pendingBReload = null
-            return p.promise
-          }
-          return makeDetails(makePR(number), `PR #${number} initial body`)
-        })
+    stubGhDetails(async ({ number }) => {
+      if (number === 99 && pendingBReload) {
+        const p = pendingBReload
+        pendingBReload = null
+        return p.promise
       }
+      return makeDetails(makePR(number), `PR #${number} initial body`)
     })
-    const prA = makePR(42)
-    const prB = makePR(99)
-    const keyA = getSidebarWorkItemDetailsCacheKey(REPO, prA)
-    const keyB = getSidebarWorkItemDetailsCacheKey(REPO, prB)
+    const [prA, prB] = [makePR(42), makePR(99)]
+    const [keyA, keyB] = [
+      getSidebarWorkItemDetailsCacheKey(REPO, prA),
+      getSidebarWorkItemDetailsCacheKey(REPO, prB)
+    ]
     const snap: HookSnap = { current: null }
 
     renderHook(REPO, prA, snap, true, Date.now())
@@ -366,8 +368,7 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     await tick()
     expect(snap.current?.details?.body).toBe('PR #99 initial body')
 
-    pendingBReload = Promise.withResolvers<GitHubWorkItemDetails | null>()
-    const activeBReload = pendingBReload
+    const activeBReload = (pendingBReload = Promise.withResolvers<GitHubWorkItemDetails | null>())
     await act(async () => {
       snap.current?.reloadDetails()
       await Promise.resolve()
@@ -376,9 +377,11 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     expect(bPendingBefore).toBeDefined()
 
     act(() => setBodyA('PR #42 saved late'))
-    expect(snap.current?.details?.body).toBe('PR #99 initial body')
-    expect(workItemDetailsCache.get(keyB)?.pending).toBe(bPendingBefore)
-    expect(workItemDetailsCache.get(keyA)?.details?.body).toBe('PR #42 saved late')
+    expect([
+      snap.current?.details?.body,
+      workItemDetailsCache.get(keyB)?.pending,
+      workItemDetailsCache.get(keyA)?.details?.body
+    ]).toEqual(['PR #99 initial body', bPendingBefore, 'PR #42 saved late'])
 
     await act(async () => {
       activeBReload.resolve(makeDetails(prB, 'PR #99 refreshed body'))
@@ -396,16 +399,9 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     const prB = makePR(42, { headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' })
     const inFlightA = Promise.withResolvers<GitHubWorkItemDetails | null>()
     let calls = 0
-    vi.stubGlobal('api', {
-      ...window.api,
-      gh: {
-        ...window.api?.gh,
-        workItemDetails: vi.fn(async () => {
-          calls += 1
-          return calls === 1 ? inFlightA.promise : makeDetails(prB, 'body for SHA B')
-        })
-      }
-    })
+    stubGhDetails(async () =>
+      ++calls === 1 ? inFlightA.promise : makeDetails(prB, 'body for SHA B')
+    )
     const snap: HookSnap = { current: null }
 
     renderHook(REPO, prA, snap, true, Date.now())
@@ -421,9 +417,11 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
       inFlightA.resolve(makeDetails(prA, 'stale body for SHA A'))
       await vi.advanceTimersByTimeAsync(10)
     })
-    expect(calls).toBe(2)
-    expect(snap.current?.details?.body).toBe('body for SHA B')
-    expect(snap.current?.details?.headSha).toBe('sha-42-v2')
+    expect([calls, snap.current?.details?.body, snap.current?.details?.headSha]).toEqual([
+      2,
+      'body for SHA B',
+      'sha-42-v2'
+    ])
   })
 
   it('fences failed warm revalidations across mounted prFetchedAt updates, preserves errors on null, and retires stale reads on setBody', async () => {
@@ -432,95 +430,64 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
     let held: PromiseWithResolvers<GitHubWorkItemDetails | null> | null = null
     const wakeFlags: (boolean | undefined)[] = []
     let calls = 0
-    vi.stubGlobal('api', {
-      ...window.api,
-      gh: {
-        ...window.api?.gh,
-        workItemDetails: vi.fn(
-          async ({ number, wakeWslDistro }: { number: number; wakeWslDistro?: boolean }) => {
-            calls += 1
-            wakeFlags.push(wakeWslDistro)
-            if (held) {
-              const p = held
-              held = null
-              return p.promise
-            }
-            if (mode === 'reject') {
-              throw new Error('transient details failure')
-            }
-            if (mode === 'null') {
-              return null
-            }
-            return makeDetails(makePR(number), bodyVersion)
-          }
-        )
+    stubGhDetails(async ({ number, wakeWslDistro }) => {
+      calls += 1
+      wakeFlags.push(wakeWslDistro)
+      if (held) {
+        const p = held
+        held = null
+        return p.promise
       }
+      if (mode === 'reject') {
+        throw new Error('transient details failure')
+      }
+      return mode === 'null' ? null : makeDetails(makePR(number), bodyVersion)
     })
     const prA = makePR(42)
     const keyA = getSidebarWorkItemDetailsCacheKey(REPO, prA)
     const snap: HookSnap = { current: null }
 
-    // Warm A -> 301s -> rejected revalidation -> 3 prFetchedAt updates -> 0 extra retries.
     renderHook(REPO, prA, snap, true, Date.now())
     await tick()
-    expect([calls, wakeFlags]).toEqual([1, [undefined]])
-    expect(snap.current?.details?.body).toBe('warm A')
+    expect([calls, wakeFlags, snap.current?.details?.body]).toEqual([1, [undefined], 'warm A'])
 
     await tick(301_000)
     mode = 'reject'
     renderHook(REPO, prA, snap, true, Date.now())
     await tick()
-    expect(calls).toBe(2)
-    expect(snap.current?.details?.body).toBe('warm A')
+    expect([calls, snap.current?.details?.body]).toEqual([2, 'warm A'])
     expect(workItemDetailsCache.get(keyA)?.error).toContain('transient details failure')
-
-    for (let i = 0; i < 3; i += 1) {
-      await tick(5_000)
-      renderHook(REPO, prA, snap, true, Date.now())
-      await tick()
-    }
+    await pumpUpdates(prA, snap)
     expect(calls).toBe(2)
 
-    // Null result with retained details preserves the existing error and stays fenced.
     mode = 'null'
     act(() => snap.current?.reloadDetails())
     await tick()
-    expect([calls, wakeFlags.at(-1)]).toEqual([3, true])
-    expect(snap.current?.details?.body).toBe('warm A')
+    expect([calls, wakeFlags.at(-1), snap.current?.details?.body]).toEqual([3, true, 'warm A'])
     expect(workItemDetailsCache.get(keyA)?.error).toContain('transient details failure')
-    for (let i = 0; i < 3; i += 1) {
-      await tick(5_000)
-      renderHook(REPO, prA, snap, true, Date.now())
-      await tick()
-    }
+    await pumpUpdates(prA, snap)
     expect(calls).toBe(3)
 
-    // Re-entry recovers warm A once.
     mode = 'ok'
     bodyVersion = 'recovered warm A'
     renderHook(REPO, null, snap, false)
     await tick(50)
     renderHook(REPO, prA, snap, true, Date.now())
     await tick()
-    expect(calls).toBe(4)
-    expect(snap.current?.details?.body).toBe('recovered warm A')
-    expect(workItemDetailsCache.get(keyA)?.error).toBeUndefined()
+    expect([calls, snap.current?.details?.body, workItemDetailsCache.get(keyA)?.error]).toEqual([
+      4,
+      'recovered warm A',
+      undefined
+    ])
 
-    // Moved card with stale retained details also fences repeated prFetchedAt updates on failure.
     mode = 'reject'
     const movedPR = makePR(42, { headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' })
-    for (let i = 0; i < 4; i += 1) {
-      await tick(1_000)
-      renderHook(REPO, movedPR, snap, true, Date.now())
-      await tick()
-    }
+    await pumpUpdates(movedPR, snap, 4, 1_000)
     expect(calls).toBe(5)
 
-    // Body save during an in-flight read retires the stale read and runs one replacement read.
     mode = 'ok'
     bodyVersion = 'fresh body after save'
-    held = Promise.withResolvers<GitHubWorkItemDetails | null>()
-    const staleInFlight = held
+    const staleInFlight = (held = Promise.withResolvers<GitHubWorkItemDetails | null>())
     await act(async () => {
       snap.current?.reloadDetails()
       await Promise.resolve()
@@ -532,7 +499,63 @@ describe('usePullRequestSidebarDetails target validation, save isolation, and ra
       staleInFlight.resolve(makeDetails(movedPR, 'stale body before save'))
       await vi.advanceTimersByTimeAsync(10)
     })
-    expect(calls).toBe(beforeSave + 1)
-    expect(snap.current?.details?.body).toBe('fresh body after save')
+    expect([calls, snap.current?.details?.body]).toEqual([beforeSave + 1, 'fresh body after save'])
   })
+
+  it.each(['reject', 'null'] as const)(
+    'does not suppress the first read of newer SHA B when an in-flight read of A settles as %s (warm and cold)',
+    async (failureMode) => {
+      const prA = makePR(42, { headSha: 'sha-42-v1', updatedAt: '2026-12-16T10:00:00Z' })
+      const prB = makePR(42, { headSha: 'sha-42-v2', updatedAt: '2026-12-16T10:05:00Z' })
+      let mode: 'ok' | 'reject' | 'null' = 'ok'
+      let held: PromiseWithResolvers<GitHubWorkItemDetails | null> | null = null
+      let calls = 0
+      stubGhDetails(async () => {
+        calls += 1
+        if (held) {
+          const p = held
+          held = null
+          return p.promise
+        }
+        if (mode === 'reject') {
+          throw new Error('transient details failure')
+        }
+        return mode === 'null' ? null : makeDetails(prA, 'warm body A')
+      })
+      const snap: HookSnap = { current: null }
+      const runAdvanceAndFail = async (expectedAfterA: number) => {
+        const inflightA = (held = Promise.withResolvers<GitHubWorkItemDetails | null>())
+        renderHook(REPO, prA, snap, true, Date.now())
+        await tick()
+        expect(calls).toBe(expectedAfterA)
+        await tick(1_000)
+        renderHook(REPO, prB, snap, true, Date.now())
+        await tick()
+        expect(calls).toBe(expectedAfterA)
+        mode = failureMode
+        await act(async () => {
+          if (failureMode === 'reject') {
+            inflightA.reject(new Error('failed A'))
+          } else {
+            inflightA.resolve(null)
+          }
+          await vi.advanceTimersByTimeAsync(10)
+        })
+        expect(calls).toBe(expectedAfterA + 1)
+        await pumpUpdates(prB, snap)
+        expect(calls).toBe(expectedAfterA + 1)
+      }
+
+      renderHook(REPO, prA, snap, true, Date.now())
+      await tick()
+      expect([calls, snap.current?.details?.body]).toEqual([1, 'warm body A'])
+      await tick(301_000)
+      await runAdvanceAndFail(2)
+
+      renderHook(REPO, null, snap, false)
+      workItemDetailsCache.clear()
+      calls = 0
+      await runAdvanceAndFail(1)
+    }
+  )
 })

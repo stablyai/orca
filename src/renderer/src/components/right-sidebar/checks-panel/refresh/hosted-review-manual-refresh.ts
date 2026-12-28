@@ -8,7 +8,11 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { latestLookupGeneration } from '@/store/slices/hosted-review/refresh/lookup-generation-sequence'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
-import { refreshPullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
+import {
+  getSidebarWorkItemDetailsCacheKey,
+  hasActivePullRequestSidebarDetailsSubscriber,
+  refreshPullRequestSidebarDetails
+} from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 /** Reviews and links name the provider first; an unlinked branch falls back to the remote's provider, not GitHub. */
@@ -146,5 +150,12 @@ export async function refreshChecksPanelHostedReview(
 }
 
 export function refreshGitHubSidebarCaches(repo: Repo, refreshedPR: PRInfo): Promise<unknown> {
+  if (
+    !hasActivePullRequestSidebarDetailsSubscriber(
+      getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)
+    )
+  ) {
+    return Promise.resolve()
+  }
   return refreshPullRequestSidebarDetails(repo, refreshedPR)
 }

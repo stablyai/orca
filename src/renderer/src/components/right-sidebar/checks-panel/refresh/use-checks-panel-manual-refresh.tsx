@@ -26,6 +26,10 @@ import {
   refreshHostedReviewForClick,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
+import {
+  getSidebarWorkItemDetailsCacheKey,
+  hasActivePullRequestSidebarDetailsSubscriber
+} from '../review-data/use-pull-request-sidebar-details'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -257,8 +261,14 @@ export function useChecksPanelManualRefresh(
               isCurrentRequest() &&
               checksPanelReviewStableKey(asyncResultKeyRef.current) ===
                 checksPanelReviewStableKey(prRequestKey)
-            // Warm the shared PR details cache in parallel without blocking visible Refresh completion.
-            void refreshGitHubSidebarCaches(repo, refreshedPR).catch(() => {})
+            // Warm the shared PR details cache only when a visible sidebar details consumer observes this PR.
+            if (
+              hasActivePullRequestSidebarDetailsSubscriber(
+                getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)
+              )
+            ) {
+              void refreshGitHubSidebarCaches(repo, refreshedPR).catch(() => {})
+            }
             await loadRefreshedPullRequestDetails(
               groups,
               repo,

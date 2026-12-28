@@ -44,6 +44,32 @@ const pendingReadRevisions = new WeakMap<
 >()
 const detailsDispatchedAt = new WeakMap<GitHubWorkItemDetails, number>()
 const failedRevisionByEntry = new WeakMap<WorkItemDetailsCacheEntry, string>()
+const activeSidebarDetailsSubscribers = new Map<string, number>()
+const NOOP_UNSUBSCRIBE = () => {}
+
+function attachSidebarDetailsSubscriber(cacheKey: string): () => void {
+  let active = true
+  activeSidebarDetailsSubscribers.set(
+    cacheKey,
+    (activeSidebarDetailsSubscribers.get(cacheKey) ?? 0) + 1
+  )
+  return () => {
+    if (!active) {
+      return
+    }
+    active = false
+    const next = (activeSidebarDetailsSubscribers.get(cacheKey) ?? 0) - 1
+    if (next > 0) {
+      activeSidebarDetailsSubscribers.set(cacheKey, next)
+    } else {
+      activeSidebarDetailsSubscribers.delete(cacheKey)
+    }
+  }
+}
+
+export function hasActivePullRequestSidebarDetailsSubscriber(cacheKey: string): boolean {
+  return (activeSidebarDetailsSubscribers.get(cacheKey) ?? 0) > 0
+}
 
 export function callSidebarGitHub<P extends Record<string, unknown>, T>(
   repo: Repo,
@@ -172,11 +198,17 @@ function startSidebarDetailsFetch(
     },
     onFailed: () => {
       const settledEntry = workItemDetailsCache.get(cacheKey)
-      if (settledEntry && !settledEntry.pending) {
-        const observedRevision = revisionState.latestPR
-          ? getPRCardRevision(revisionState.latestPR)
-          : dispatchedRevision
-        failedRevisionByEntry.set(settledEntry, observedRevision)
+      if (!settledEntry || settledEntry.pending) {
+        return
+      }
+      failedRevisionByEntry.set(settledEntry, dispatchedRevision)
+      const latestPR = revisionState.latestPR
+      if (
+        latestPR &&
+        getPRCardRevision(latestPR) !== dispatchedRevision &&
+        (!settledEntry.details || didPRCardMove(latestPR, settledEntry.details))
+      ) {
+        invalidateWorkItemDetailsCacheForKey(cacheKey)
       }
     }
   })
@@ -202,9 +234,26 @@ export function usePullRequestSidebarDetails(
   const t = useTranslate()
   const cacheKey = repo && pr ? getSidebarWorkItemDetailsCacheKey(repo, pr) : null
   const target = pr ? resolveSidebarDetailsTarget(pr) : null
+  const subscribeDetails = useCallback(
+    (onStoreChange: () => void) => {
+      if (!visible || !cacheKey) {
+        return NOOP_UNSUBSCRIBE
+      }
+      const detach = attachSidebarDetailsSubscriber(cacheKey)
+      const unsubscribe = subscribeWorkItemDetailsCache(onStoreChange)
+      return () => {
+        unsubscribe()
+        detach()
+      }
+    },
+    [visible, cacheKey]
+  )
   const cachedEntry = useSyncExternalStore(
-    subscribeWorkItemDetailsCache,
-    useCallback(() => (cacheKey ? workItemDetailsCache.get(cacheKey) : undefined), [cacheKey])
+    subscribeDetails,
+    useCallback(
+      () => (visible && cacheKey ? workItemDetailsCache.get(cacheKey) : undefined),
+      [visible, cacheKey]
+    )
   )
   const cachedDetails = cachedEntry?.details ?? null
   const rejectedCache = Boolean(
@@ -254,8 +303,8 @@ export function usePullRequestSidebarDetails(
       return
     }
     const currentRevision = getPRCardRevision(p)
-    const failedSameRevision =
-      !isNewEntry && Boolean(current && failedRevisionByEntry.get(current) === currentRevision)
+    const failedRevision = current ? failedRevisionByEntry.get(current) : undefined
+    const failedSameRevision = !isNewEntry && failedRevision === currentRevision
     const detailsBaselineFetchedAt = current?.details
       ? (detailsDispatchedAt.get(current.details) ?? current.fetchedAt)
       : 0
@@ -270,8 +319,19 @@ export function usePullRequestSidebarDetails(
       !failedSameRevision && current?.details && Date.now() - current.fetchedAt > CACHE_TTL
     )
     const retryFailedOnEntry = isNewEntry && (!current?.details || Boolean(current.error))
+    const retryColdOnRevisionAdvance = Boolean(
+      current &&
+      !current.details &&
+      failedRevision !== undefined &&
+      failedRevision !== currentRevision
+    )
     const due =
-      !current || retryFailedOnEntry || Boolean(current.rereadOwed) || cardMoved || expired
+      !current ||
+      retryFailedOnEntry ||
+      retryColdOnRevisionAdvance ||
+      Boolean(current.rereadOwed) ||
+      cardMoved ||
+      expired
     if (!due) {
       return
     }
