@@ -10,6 +10,7 @@ import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
 import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
+import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -337,7 +338,7 @@ function ItemEntryRow({
       if (ownsBotHome(bot)) {
         const follow = gone ? undefined : beginItemChatFollow(bot, item.uid, true)
         openBotFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
-      } else {
+      } else if (gone || !routeBotOpen(bot, { kind: 'item', uid: item.uid, followChat: true })) {
         openBotItem(bot, item.uid)
       }
     }
