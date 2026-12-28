@@ -78,14 +78,14 @@ export function resolveDiffCommentsBaseAfterFailure(args: {
       const known = floorById.get(note.id) ?? (requestedById.has(note.id) ? note : undefined)
       return known ? [known] : []
     })
-    // Why: a base without these would add back what another client deleted; a note changed here since still returns.
+    // Why: a base without these would add back what another client deleted; a note edited (not just moved) here since still returns.
     const deletedElsewhere = floor.filter((note) => {
       const shown = requestedById.get(note.id)
       return (
         shown !== undefined &&
         !heldIds.has(note.id) &&
         !failed.removedIds.has(note.id) &&
-        noteVersion(owner, shown) === noteVersion(owner, note)
+        noteVersion(owner, { ...shown, filePath: note.filePath }) === noteVersion(owner, note)
       )
     })
     return [...base, ...deletedElsewhere]
