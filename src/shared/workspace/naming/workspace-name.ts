@@ -175,6 +175,24 @@ function compactWords(input: string, maxWords = 4): string {
   return words.map(titleCaseWord).join(' ')
 }
 
+// Only references to this item are redundant; bare numbers are title content (Node 18.2, 2 users).
+function ownReferencePattern(item: WorkspaceIntentWorkItem): RegExp {
+  const ownNumber = `${item.number}(?!\\w|[.,]\\d)`
+  // GitLab numbers merge requests (!N) and issues (#N) separately.
+  const [keywords, sigil] =
+    item.type === 'mr' ? ['(?:mr|merge request)', '!'] : [WORK_ITEM_REFERENCE_KEYWORDS, '[#!]']
+  return new RegExp(
+    [
+      `^${ownNumber}\\s*[:-]\\s+`,
+      `(?<![\\w-])${keywords}[\\s-]*${sigil}?${ownNumber}[\\s.:,-]*`,
+      `\\[${sigil}?${ownNumber}\\]`,
+      `\\(${ownNumber}\\)`,
+      `(?:${sigil}|(?<![\\w-])gh-)${ownNumber}`
+    ].join('|'),
+    'gi'
+  )
+}
+
 function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): string {
   const identifier = item.linearIdentifier ?? item.jiraIdentifier
   let subject =
@@ -186,19 +204,7 @@ function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): str
       .replace(/^(?![^:]{0,31}\d:\d)[^:]{1,32}:(?!\/\/)\s*/, '')
       .trim() || title
   if (item.number > 0) {
-    // Only references to this item are redundant; bare numbers are title content (Node 18.2, 2 users).
-    const ownNumber = `${item.number}(?!\\w|[.,]\\d)`
-    const ownReference = new RegExp(
-      [
-        `^${ownNumber}\\s*[:-]\\s+`,
-        `(?<![\\w-])${WORK_ITEM_REFERENCE_KEYWORDS}[\\s-]*[#!]?${ownNumber}[\\s.:,-]*`,
-        `\\[[#!]?${ownNumber}\\]`,
-        `\\(${ownNumber}\\)`,
-        `(?:[#!]|(?<![\\w-])gh-)${ownNumber}`
-      ].join('|'),
-      'gi'
-    )
-    subject = subject.replace(ownReference, '').trim()
+    subject = subject.replace(ownReferencePattern(item), '').trim()
   }
   if (identifier) {
     subject = subject
@@ -243,13 +249,11 @@ export function getLinkedWorkItemWorkspaceName(
   const titleSlug = slugifyForWorkspaceName(displayName)
   // The ASCII slug can keep only a label (`[Bug]: 登录失败` → `bug`), so the item leads the name.
   const losesText = /[\p{L}\p{Nd}]/u.test(foldLatinAccents(displayName).replace(/[a-z0-9]/gi, ''))
-  const ownReference = new RegExp(
-    `(?<![^-])(?:(?:issue|gh|pr|pull-request|mr|merge-request)-)?${item.number}(?=-|$)`,
-    'g'
-  )
   const seedName = applyJiraIssueKeyCasing(
     losesText && !identifier
-      ? slugifyForWorkspaceName(`${identity} ${titleSlug.replace(ownReference, '')}`)
+      ? slugifyForWorkspaceName(
+          `${identity} ${displayName.replace(ownReferencePattern(item), ' ')}`
+        )
       : titleSlug,
     item.provider === 'jira' || (!item.provider && !item.linearIdentifier)
       ? item.jiraIdentifier
