@@ -178,6 +178,10 @@ export function resolveMountedEditorAutoFocus(params: {
         active === matchedRequest.focusedAtOpen?.deref()
       )
     }
-    return true
+    // Source Control moves between previews with arrow keys. A late mount must leave the list focused.
+    return (
+      typeof document === 'undefined' ||
+      !document.activeElement?.hasAttribute('data-source-control-file-list')
+    )
   }
 }

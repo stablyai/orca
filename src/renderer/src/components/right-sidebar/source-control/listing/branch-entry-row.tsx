@@ -60,6 +60,7 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
       <div
         data-source-control-path={entry.path}
         data-source-control-area="branch"
+        data-source-control-preview-key={`branch::${entry.path}`}
         data-current={isOpenFile ? 'true' : undefined}
         className={cn(
           'group flex cursor-pointer items-center gap-1 pr-3 py-1 transition-colors',
