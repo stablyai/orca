@@ -7,12 +7,15 @@ import {
   committedChanges,
   onSettledFolds,
   type Finished,
+  type FoldResults,
   type FoldSettlement
 } from './bot-folder-settlement'
 import type { BotFolder } from './bot-sidebar-folders'
 import {
   capturedFolderClicks,
   clearFolderClicks,
+  recordFolderClick,
+  settledFolderClicks,
   settleFolderClicks,
   recentCompletions
 } from './bot-folder-clicks'
@@ -130,6 +133,7 @@ export function shareBotFolderFolds(
         transfer: entry.transfer,
         finished,
         settled: entry.settled,
+        branches: entry.branches,
         pending: [...(entry.manual ?? []), ...(entry.handoff?.choices.map(({ id }) => id) ?? [])]
       })
     }
@@ -227,8 +231,7 @@ export function snapshotBotFolderHandoff(
       if (click.saved === undefined) {
         manual.push(id)
       } else {
-        entry.settled ??= []
-        entry.settled.push([id, click.saved])
+        recordFolderClick(entry, click, click.saved)
       }
     }
     if (manual.length) {
@@ -242,11 +245,18 @@ export function snapshotBotFolderHandoff(
     latest = transfer
     sent.push(entry)
     const pending = [...manual, ...(choices?.map(({ id }) => id) ?? [])]
-    const finished = [...captured.keys()].filter(
+    // Main may have already seen a later click on a folder with no native candidate.
+    const known = new Set(captured.keys())
+    for (const [id] of entry.settled ?? []) {
+      known.add(id)
+    }
+    const finished = [...known].filter(
       (id) => (!leaving || leaving.has(id)) && !pending.includes(id)
     )
     if (finished.length) {
-      publish(false, [{ transfer, pending, finished, settled: entry.settled }])
+      publish(false, [
+        { transfer, pending, finished, settled: entry.settled, branches: entry.branches }
+      ])
       return
     }
   }
@@ -275,11 +285,7 @@ type Reception = {
   observed?: Set<string>
   candidates?: ReadonlyMap<string, boolean | undefined>
   displayed?: ReadonlyMap<string, boolean>
-  refresh: (
-    ids: ReadonlySet<string>,
-    settled: boolean,
-    source?: 'reset' | ReadonlyMap<string, boolean>
-  ) => void
+  refresh: (ids: ReadonlySet<string>, settled: boolean, source?: 'reset' | FoldResults) => void
 }
 // Folders from one departure can arrive separately via another window.
 const receiving = new Set<Reception>()
@@ -359,10 +365,8 @@ function finishWaiting(): void {
   }
 }
 
-function settleUnavailable(
-  { transfer, pending, saved, settled: results }: FoldSettlement,
-  local: ReadonlyMap<string, boolean>
-): void {
+function settleUnavailable(message: FoldSettlement, local: ReadonlyMap<string, boolean>): void {
+  const { transfer, pending, saved, settled: results } = message
   const settled = new Map(saved)
   const resolved = new Map(results)
   for (const reception of receiving) {
@@ -393,7 +397,7 @@ function settleUnavailable(
     )
     if (done.size) {
       done.forEach((id) => reception.ids.delete(id))
-      reception.refresh(done, true, resolved)
+      reception.refresh(done, true, message)
       if (!reception.ids.size) {
         receiving.delete(reception)
       }
@@ -429,7 +433,7 @@ function changed(event: StorageEvent): void {
         continue
       }
       active.forEach((id) => reception.ids.delete(id))
-      reception.refresh(active, true, changes)
+      reception.refresh(active, true, { settled: [...changes] })
     } else if (!state && event.oldValue && event.newValue === null) {
       // A second click may remove its own preview before main processes the original move.
       const visible = new Set([...reception.ids].filter((id) => reception.displayed?.has(id)))
@@ -445,7 +449,7 @@ function changed(event: StorageEvent): void {
       reception.refresh(
         active,
         active.size !== reception.ids.size,
-        event.newValue === reset ? 'reset' : new Map(released?.settled)
+        event.newValue === reset ? 'reset' : released
       )
     }
     if (!reception.ids.size) {
@@ -515,7 +519,7 @@ export function readBotFolderHandoff(
         }
       }
     }
-    for (const [id, folded] of released?.settled ?? []) {
+    for (const [id, folded] of settledFolderClicks(folders, released)) {
       if (saved.has(id)) {
         pending.set(id, folded)
       }

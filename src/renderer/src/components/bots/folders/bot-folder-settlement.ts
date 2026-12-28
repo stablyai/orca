@@ -31,17 +31,19 @@ function openChannel(): BroadcastChannel | undefined {
   }
 }
 
-export type FoldSettlement = {
+export type FoldResults = {
+  settled?: [string, boolean][]
+  branches?: [string, string][]
+}
+export type FoldSettlement = FoldResults & {
   transfer: string
   pending: string[]
   saved: [string, boolean][]
-  settled?: [string, boolean][]
 }
-export type Finished = {
+export type Finished = FoldResults & {
   transfer: string
   pending: string[]
   finished: string[]
-  settled?: [string, boolean][]
 }
 
 const recent = new Map<string, FoldSettlement>()
@@ -80,7 +82,7 @@ export function announceSettledFolds(
     return
   }
   const current = savedFolds()
-  for (const { transfer, pending, finished, settled: results } of settled) {
+  for (const { transfer, pending, finished, settled: results, branches } of settled) {
     const saved = new Map(recent.get(transfer)?.saved)
     for (const id of finished) {
       const fold = current.get(id)
@@ -88,7 +90,12 @@ export function announceSettledFolds(
         saved.set(id, fold)
       }
     }
-    const result = { transfer, pending, saved: [...saved], ...(results && { settled: results }) }
+    const result = {
+      transfer,
+      pending,
+      saved: [...saved],
+      ...(results && { settled: results, branches })
+    }
     if (!result.saved.length || !active.has(transfer)) {
       continue
     }
@@ -111,7 +118,7 @@ export function announceSettledFolds(
   }
 }
 
-export function validFolds(value: unknown): value is [string, boolean][] {
+export function validPairs(value: unknown, type: 'boolean' | 'string'): boolean {
   return (
     Array.isArray(value) &&
     value.every(
@@ -119,7 +126,7 @@ export function validFolds(value: unknown): value is [string, boolean][] {
         Array.isArray(item) &&
         item.length === 2 &&
         typeof item[0] === 'string' &&
-        typeof item[1] === 'boolean'
+        typeof item[1] === type
     )
   )
 }
@@ -134,8 +141,9 @@ export function onSettledFolds(
         typeof data?.transfer === 'string' &&
         Array.isArray(data.pending) &&
         data.pending.every((id: unknown) => typeof id === 'string') &&
-        validFolds(data.saved) &&
-        (data.settled === undefined || validFolds(data.settled))
+        validPairs(data.saved, 'boolean') &&
+        (data.settled === undefined || validPairs(data.settled, 'boolean')) &&
+        (data.branches === undefined || validPairs(data.branches, 'string'))
       ) {
         accept(data, savedFolds())
       }

@@ -5,6 +5,8 @@ import {
   heldByBotFolder,
   restoreBotFolderOrigins
 } from './bot-folder-arrivals'
+import { keepDeferredCloses, takeDeferredCloses } from './deferred-bot-closes'
+import { botFolderBranch } from '@/components/bots/folders/bot-folder-clicks'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
@@ -14,6 +16,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   cancelPendingBotFolderToggle,
+  hasPendingBotFolderToggle,
   mirrorArrivingBotFolds,
   pendingBotFolderReveal,
   readBotFolderFoldRevision,
@@ -64,6 +67,7 @@ type ArrivingBotFold = {
   origin?: string
   held: Set<string>
   deferred?: boolean
+  resumed?: string
   revision: number
 }
 const pendingBotFolds = new Map<string, ArrivingBotFold>()
@@ -137,26 +141,87 @@ function rememberBotFoldArrivals(
   }
 }
 
-function inheritedBotFolds(folders: readonly BotFolder[]): Map<string, boolean> {
+function inheritedBotFolds(
+  folders: readonly BotFolder[],
+  waiting?: Set<string>
+): Map<string, boolean> {
   const held = heldByBotFolder(folders)
   const unchanged = unchangedBotBranch(folders)
   const inherited = new Map<string, boolean>()
   for (const { id, folded } of folders) {
     const pending = pendingBotFolds.get(id)
+    const current = held.get(botFolderFoldKey(id))
     if (
       pending &&
       pending.foldedBefore === folded &&
       pending.revision === readBotFolderFoldRevision(id) &&
       unchanged(id, pending.members) &&
-      held.get(botFolderFoldKey(id))?.every((workspace) => pending.held.has(workspace))
+      (pending.resumed === undefined || pending.resumed === botFolderBranch(folders, id)) &&
+      (current?.every((workspace) => pending.held.has(workspace)) ?? pending.resumed !== undefined)
     ) {
-      inherited.set(id, pending.folded)
+      const reveal = waiting && pending.folded && !folded && pendingBotFolderReveal(id)
+      if (reveal) {
+        pending.deferred = true
+        waiting.add(id)
+        if (!waitingForReveal.has(reveal)) {
+          waitingForReveal.add(reveal)
+          void reveal.then(() => savePendingBotFolds())
+        }
+      } else if (!pending.deferred || pending.held.isSubsetOf(pending.together)) {
+        // Keep the original choice while waiting, but never pass it on to independent arrivals.
+        inherited.set(id, pending.folded)
+      }
     }
   }
   return inherited
 }
 
+function suspendBotCloses(): void {
+  const folders = readBotFolders()
+  const inherited = inheritedBotFolds(folders)
+  const closes: [string, Set<string>][] = []
+  for (const [id, pending] of pendingBotFolds) {
+    if (
+      inherited.get(id) &&
+      !pending.foldedBefore &&
+      !hasPendingBotFolderToggle(id) &&
+      ((pending.deferred && savingBotFolds) || pendingBotFolderReveal(id))
+    ) {
+      closes.push([id, pending.held])
+    }
+  }
+  keepDeferredCloses(folders, closes)
+}
+
+function resumeBotCloses(next: WindowOwnershipSnapshot): void {
+  const closes = takeDeferredCloses(next)
+  if (!closes.length) {
+    return
+  }
+  const members = botFolderMembers(readBotFolders())
+  for (const { id, here, branch } of closes) {
+    if (!hasPendingBotFolderToggle(id) && !readBotFolderFoldRevision(id)) {
+      pendingBotFolds.set(id, {
+        members,
+        held: new Set(here),
+        together: new Set(here),
+        revision: 0,
+        folded: true,
+        foldedBefore: false,
+        deferred: true,
+        resumed: branch
+      })
+    }
+  }
+  savePendingBotFolds()
+}
+
 function syncBotFoldMirror(): void {
+  if (pendingBotFolds.size) {
+    window.addEventListener('pagehide', suspendBotCloses)
+  } else {
+    window.removeEventListener('pagehide', suspendBotCloses)
+  }
   mirrorArrivingBotFolds(pendingBotFolds.size ? inheritedBotFolds : undefined)
 }
 
@@ -176,25 +241,10 @@ function savePendingBotFolds(retry = true): void {
     // This edit includes requests that arrived while waiting for the lock.
     botFoldSaveRequested = false
     handled = new Map(pendingBotFolds)
-    const inherited = inheritedBotFolds(layout.folders)
+    const inherited = inheritedBotFolds(layout.folders, waiting)
     const folders = layout.folders.map((folder) => {
       const folded = inherited.get(folder.id)
       if (folded === undefined || folded === folder.folded) {
-        return folder
-      }
-      const reveal = folded ? pendingBotFolderReveal(folder.id) : undefined
-      if (reveal) {
-        pendingBotFolds.get(folder.id)!.deferred = true
-        waiting.add(folder.id)
-        if (!waitingForReveal.has(reveal)) {
-          waitingForReveal.add(reveal)
-          void reveal.then(() => savePendingBotFolds())
-        }
-        return folder
-      }
-      const pending = pendingBotFolds.get(folder.id)!
-      // A reveal kept later, independently arriving members open too.
-      if (pending.deferred && !pending.held.isSubsetOf(pending.together)) {
         return folder
       }
       changed = true
@@ -205,6 +255,13 @@ function savePendingBotFolds(retry = true): void {
     if (handled && (saved || !changed)) {
       for (const [id, choice] of handled) {
         if (pendingBotFolds.get(id) === choice && !waiting.has(id)) {
+          pendingBotFolds.delete(id)
+        }
+      }
+    } else if (!retry && !botFoldSaveRequested) {
+      // A failed recovery has no live reveal left to retire its preview.
+      for (const [id, choice] of pendingBotFolds) {
+        if (choice.resumed && !waiting.has(id)) {
           pendingBotFolds.delete(id)
         }
       }
@@ -325,6 +382,9 @@ export function applyOwnershipSnapshot(next: WindowOwnershipSnapshot): void {
     : new Map<string, string[]>()
   if (!hydrated || !isMainWindow()) {
     pendingBotFolds.clear()
+    if (isMainWindow()) {
+      resumeBotCloses(next)
+    }
   } else {
     for (const [id, pending] of pendingBotFolds) {
       const { held, together } = pending
