@@ -170,14 +170,21 @@ describe.runIf(process.platform !== 'win32')('commands after a lost connection',
 })
 
 // Catches an account lockout: a jump host's refused logins look like a lost network, which a redial repeats.
-it.runIf(process.platform !== 'win32')(
-  'a silent redial logs in once to a jump host that asks for a password',
-  async () => {
+describe.runIf(process.platform !== 'win32')('a silent redial', () => {
+  it.each([
+    { method: 'password' as const, expectedLogins: 1 },
+    // The second reads the refusal, which ssh hides while it shares a login.
+    { method: 'publickey' as const, expectedLogins: 2 }
+  ])('stops after a jump host refuses $method', async ({ method, expectedLogins }) => {
     const scratch = mkdtempSync('/tmp/orca-ssh-session-')
     const config = join(scratch, 'config')
+    const identityFile = method === 'publickey' ? join(scratch, 'key') : 'none'
+    if (method === 'publickey') {
+      writeFileSync(identityFile, utils.generateKeyPairSync('ed25519').private, { mode: 0o600 })
+    }
     writeFileSync(
       config,
-      'StrictHostKeyChecking no\nUserKnownHostsFile /dev/null\nIdentityFile none\nIdentityAgent none\n'
+      `StrictHostKeyChecking no\nUserKnownHostsFile /dev/null\nIdentityFile ${identityFile}\nIdentityAgent none\n`
     )
     writeFileSync(join(scratch, 'ssh'), `#!/bin/sh\nexec /usr/bin/ssh -F ${config} "$@"\n`, {
       mode: 0o700
@@ -192,7 +199,7 @@ it.runIf(process.platform !== 'win32')(
       (client) => {
         logins += 1
         client.on('error', () => {})
-        client.on('authentication', (ctx) => ctx.reject(['password']))
+        client.on('authentication', (ctx) => ctx.reject([method]))
       }
     )
     const listener = createServer((socket) => {
@@ -231,7 +238,7 @@ it.runIf(process.platform !== 'win32')(
       const gaveUpAgain = once(states, 'reconnection-failed')
       expect(connection.retrySilently()).toBe(true)
       await gaveUpAgain
-      expect(logins).toBe(1)
+      expect(logins).toBe(expectedLogins)
       expect(onCredentialRequest).not.toHaveBeenCalled()
       expect(connection.retrySilently()).toBe(false)
     } finally {
@@ -240,5 +247,5 @@ it.runIf(process.platform !== 'win32')(
       vi.unstubAllEnvs()
       rmSync(scratch, { recursive: true, force: true })
     }
-  }
-)
+  })
+})

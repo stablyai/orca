@@ -206,8 +206,23 @@ export class SystemSshSession {
         isClosedProxyProbeError(err) ||
         (err instanceof Error && (isAuthError(err) || isPassphraseError(err)))
       ) {
+        let failure: unknown = err
+        if (
+          !signIn.mayAsk &&
+          err instanceof Error &&
+          isClosedProxyProbeError(err) &&
+          isTransientReconnectError(err)
+        ) {
+          this.resolvedConfig = cloneResolvedConfig(resolved)
+          this.sshPath = sshPath
+          const refusal = await this.probeForJumpHostRefusal(connectGeneration)
+          if (refusal === 'connected') {
+            return
+          }
+          failure = refusal ?? err
+        }
         clearFailedAskpass()
-        throw err
+        throw failure
       }
       this.resolvedConfig = cloneResolvedConfig(resolved)
       // Without reuse every command logs in, so keep it when the old login or the network explains the failure.
@@ -267,6 +282,23 @@ export class SystemSshSession {
       resolvedConfig: this.resolvedConfig ?? undefined,
       disableControlMaster: this.controlMasterDisabled,
       gssapiOnly: this.gssapiOnly
+    }
+  }
+
+  /** While sharing a login, ssh hides why a jump host closed; a refusal must end a silent redial, not repeat. */
+  private async probeForJumpHostRefusal(
+    connectGeneration: number
+  ): Promise<Error | 'connected' | null> {
+    this.controlMasterDisabled = true
+    try {
+      await this.probe(connectGeneration)
+      return 'connected'
+    } catch (err) {
+      if (!this.host.attempts.isCurrent(connectGeneration)) {
+        return createCancelledConnectAttemptError()
+      }
+      this.controlMasterDisabled = false
+      return err instanceof Error && (isAuthError(err) || isPassphraseError(err)) ? err : null
     }
   }
 
