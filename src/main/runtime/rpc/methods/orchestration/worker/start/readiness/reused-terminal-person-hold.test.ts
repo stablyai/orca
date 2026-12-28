@@ -314,13 +314,13 @@ it('never types into or takes a process that replaced the one it was waiting on'
     incarnationId: 'replacement-incarnation',
     agentLaunchAuthority: { launchToken: 'replacement', launchAgent: 'omp' }
   })
-  worker.runtime.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
+  worker.runtime.parts.records.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
   await worker.runtime.parts.graph.syncWindowGraph(1, {
     tabs: [{ tabId, worktreeId: WORKTREE_ID, title: 'omp', activeLeafId: leafId, layout: null }],
     leaves: [{ tabId, worktreeId: WORKTREE_ID, leafId, paneRuntimeId: 1, ptyId }],
     mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
   })
-  expect(worker.runtime.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
+  expect(worker.runtime.parts.records.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
   worker.runtime.parts.ingestion.onPtyData(ptyId, WORKING, 1)
   await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
   expect(worker.write).not.toHaveBeenCalled()

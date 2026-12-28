@@ -56,19 +56,6 @@ export type WorktreeItemRowContext = {
   ) => void
 }
 
-/** A plain click selects the open card, which alone does not mark it while the start page is in front. */
-export function isSelectedCard(
-  ctx: Pick<WorktreeItemRowContext, 'selectedWorktreeIds' | 'startPageFocused'>,
-  identity: string,
-  isActive: boolean
-): boolean {
-  const { selectedWorktreeIds, startPageFocused } = ctx
-  return (
-    selectedWorktreeIds.has(identity) &&
-    !(startPageFocused && isActive && selectedWorktreeIds.size === 1)
-  )
-}
-
 export function renderWorktreeItemRow(
   ctx: WorktreeItemRowContext,
   itemRow: WorktreeItemRow,
@@ -104,7 +91,7 @@ export function renderWorktreeItemRow(
       hostId: ctx.activeWorkspaceExecutionHostId ?? null
     })
   const isInFront = isActiveWorktree && !ctx.startPageFocused
-  const isMultiSelected = isSelectedCard(ctx, worktreeIdentity, isActiveWorktree)
+  const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
   return (
     <div
       key={itemRow.rowKey}
