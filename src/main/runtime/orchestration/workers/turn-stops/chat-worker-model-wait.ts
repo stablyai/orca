@@ -25,6 +25,8 @@ type Watch = ChatWorkerModelWaitReportState & {
   silentSince: number
   activityAt: number
   tools: Map<string, RunningTool>
+  /** Running tools of child agents, by item id: their work is the turn's too. */
+  childTools: Map<string, string>
   paused: Set<string>
   pausedAt?: number
   attention: boolean
@@ -79,7 +81,7 @@ export class ChatWorkerModelWait {
     if (existing) {
       if (existing.attention) {
         existing.attention = false
-        if (existing.tools.size === 0) {
+        if (!hasRunningTools(existing)) {
           this.recordActivity(existing)
         }
         this.schedule(sessionId, existing)
@@ -96,6 +98,7 @@ export class ChatWorkerModelWait {
       activityAt: startedAt,
       silentSince: Date.now(),
       tools: new Map(),
+      childTools: new Map(),
       paused: new Set(),
       attention: false,
       seeding: false,
@@ -120,7 +123,9 @@ export class ChatWorkerModelWait {
           watch.seeding = false
           this.schedule(sessionId, watch)
         }
-      }
+      },
+      // A child agent's running tool is work too, also after a reset or reattach.
+      'any'
     )
     if (this.watches.get(sessionId) !== watch) {
       unsubscribe()
@@ -190,12 +195,13 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    const hadTools = watch.tools.size > 0
+    const hadTools = hasRunningTools(watch)
     if (!items) {
       watch.seeding = true
       watch.turnItemId = undefined
       watch.turnKey = `${sessionId}:${this.now()}`
       watch.tools.clear()
+      watch.childTools.clear()
       watch.paused.clear()
       watch.pausedAt = undefined
       watch.retry.end()
@@ -228,6 +234,7 @@ export class ChatWorkerModelWait {
       }
       for (const id of removed ?? []) {
         watch.paused.delete(id)
+        watch.childTools.delete(id)
         if (id === watch.turnItemId) {
           watch.turnItemId = undefined
           watch.tools.clear()
@@ -237,7 +244,7 @@ export class ChatWorkerModelWait {
         }
       }
     }
-    if (hadTools && watch.tools.size === 0) {
+    if (hadTools && !hasRunningTools(watch)) {
       watch.cancelTimer?.()
       watch.cancelTimer = undefined
     }
@@ -246,6 +253,13 @@ export class ChatWorkerModelWait {
 
   private classify(sessionId: string, watch: Watch, item: AgentJournalRenderItem): void {
     const { body, itemId, turnScope, agentId } = item
+    if (body.kind === 'tool-call' && !isRootAgentJournalItem(item)) {
+      if (body.state === 'running') {
+        watch.childTools.set(itemId, body.name)
+      } else {
+        watch.childTools.delete(itemId)
+      }
+    }
     const inTurn = turnScope?.kind !== 'turn' || turnScope.turnItemId === watch.turnItemId
     if (inTurn && (body.kind !== 'tool-call' || body.state !== 'running')) {
       watch.tools.delete(itemId)
@@ -322,7 +336,7 @@ export class ChatWorkerModelWait {
   }
 
   private waitLimit(watch: Watch): number {
-    return watch.tools.size > 0 ? WORKER_QUIET_TOOL_WAIT_MS : WORKER_MODEL_WAIT_MS
+    return hasRunningTools(watch) ? WORKER_QUIET_TOOL_WAIT_MS : WORKER_MODEL_WAIT_MS
   }
 
   private arm(sessionId: string, watch: Watch, delayMs: number): void {
@@ -352,10 +366,14 @@ export class ChatWorkerModelWait {
       this.arm(sessionId, watch, remaining)
       return
     }
-    const tool = watch.tools.values().next().value
-    reportChatWorkerModelWaitElapsed(this.deps, sessionId, watch, tool?.name, waited)
+    const tool = watch.tools.values().next().value?.name ?? watch.childTools.values().next().value
+    reportChatWorkerModelWaitElapsed(this.deps, sessionId, watch, tool, waited)
     if (this.watches.get(sessionId) === watch && !watch.quietReported && !watch.stopSuppressed) {
       this.arm(sessionId, watch, WORKER_MODEL_WAIT_MS)
     }
   }
+}
+
+function hasRunningTools(watch: Watch): boolean {
+  return watch.tools.size > 0 || watch.childTools.size > 0
 }
