@@ -3,6 +3,7 @@
 const RAW_TOKEN = /[A-Za-z0-9_./-]+/g
 const CAMEL_PIECE = /[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+/g
 const INTERESTING = /[_./-]|[a-z0-9][A-Z]|[A-Z]{2}[a-z]{2}|^[A-Z]{2,}[0-9_]*$/
+const PLURAL_ACRONYM = /^[A-Z]{2,}s$/
 const MIN_TOKEN = 3
 const MAX_TOKEN = 120
 const MIN_PIECE = 2
@@ -76,7 +77,8 @@ export function identifierShadowTerms(text: string, limit = 4000): string[] {
       if (emitTerm(piece, seen, out, limit)) {
         return out
       }
-      if (hasMixedCase(piece)) {
+      // Separators admit the whole token even when a piece like "APIs" would be skipped alone.
+      if (hasMixedCase(piece) && !PLURAL_ACRONYM.test(piece)) {
         CAMEL_PIECE.lastIndex = 0
         let camelMatch: RegExpExecArray | null
         while ((camelMatch = CAMEL_PIECE.exec(piece)) !== null) {
