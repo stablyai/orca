@@ -151,7 +151,15 @@ export function findJavaLocalSymbolImport(
   const roots = inferJavaSourceRoots(currentRelativePath, packageName)
   const wildcardCandidates: string[] = []
   const wildcardSeen = new Set<string>()
-  const enclosingTypePaths: string[] = []
+  const enclosingTypeTiers: string[][] = []
+  const pushEnclosingTypePath = (tier: number, fqnSlash: string): void => {
+    let bucket = enclosingTypeTiers[tier]
+    if (!bucket) {
+      bucket = []
+      enclosingTypeTiers[tier] = bucket
+    }
+    bucket.push(fqnSlash)
+  }
   const addClassPath = (out: string[], seen: Set<string>, fqnSlash: string): void => {
     for (const root of roots) {
       pushUniqueCandidate(out, seen, root ? `${root}/${fqnSlash}.java` : `${fqnSlash}.java`)
@@ -162,12 +170,18 @@ export function findJavaLocalSymbolImport(
     const isStatic = Boolean(match[1])
     const imported = match[2]
     if (imported.endsWith('.*')) {
-      const pkgSlash = imported.slice(0, -2).replace(/\./g, '/')
+      const prefixParts = imported.slice(0, -2).split('.')
+      const pkgSlash = prefixParts.join('/')
       if (isStatic) {
         addClassPath(wildcardCandidates, wildcardSeen, pkgSlash)
+        for (let end = prefixParts.length - 1, tier = 0; end >= 1; end -= 1, tier += 1) {
+          pushEnclosingTypePath(tier, prefixParts.slice(0, end).join('/'))
+        }
       } else {
         addClassPath(wildcardCandidates, wildcardSeen, `${pkgSlash}/${symbolName}`)
-        enclosingTypePaths.push(pkgSlash)
+        for (let end = prefixParts.length, tier = 0; end >= 1; end -= 1, tier += 1) {
+          pushEnclosingTypePath(tier, prefixParts.slice(0, end).join('/'))
+        }
       }
       continue
     }
@@ -178,14 +192,10 @@ export function findJavaLocalSymbolImport(
     }
     const explicitCandidates: string[] = []
     const explicitSeen = new Set<string>()
-    if (isStatic && parts.length >= 2) {
-      addClassPath(explicitCandidates, explicitSeen, parts.slice(0, -1).join('/'))
-      return explicitCandidates.length > 0
-        ? { candidates: explicitCandidates, importedName: symbolName }
-        : null
+    if (!isStatic || parts.length < 2) {
+      addClassPath(explicitCandidates, explicitSeen, parts.join('/'))
     }
-    addClassPath(explicitCandidates, explicitSeen, parts.join('/'))
-    // Member types (`import q.Outer.Inner;`) are declared inside `q/Outer.java`.
+    // Member types (`import q.Outer.Inner;`) and nested static members (`import static q.Outer.Inner.member;`) live in enclosing type files.
     for (let end = parts.length - 1; end >= 1; end -= 1) {
       addClassPath(explicitCandidates, explicitSeen, parts.slice(0, end).join('/'))
     }
@@ -194,9 +204,11 @@ export function findJavaLocalSymbolImport(
       : null
   }
 
-  // `import q.Outer.*` can name a type in `q/Outer.java`; added last so package candidates keep the shared budget.
-  for (const enclosingTypePath of enclosingTypePaths) {
-    addClassPath(wildcardCandidates, wildcardSeen, enclosingTypePath)
+  // Enclosing type files for nested wildcard imports are added last by peel depth so primary candidates keep the shared budget.
+  for (const tier of enclosingTypeTiers) {
+    for (const enclosingTypePath of tier) {
+      addClassPath(wildcardCandidates, wildcardSeen, enclosingTypePath)
+    }
   }
 
   return wildcardCandidates.length > 0

@@ -1,3 +1,4 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type {
   MessagePriority,
   MessageType
@@ -122,7 +123,7 @@ export async function sendGroupMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: SendReceipt
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const {
     params,
     runtime,

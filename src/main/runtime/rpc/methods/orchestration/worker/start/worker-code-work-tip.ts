@@ -11,7 +11,9 @@ import { withCodeWorkTipNext } from '../../receipt-next'
 type TipContext = Pick<RpcContext, 'runtime' | 'orchestrationCaller'>
 
 /** Call before the start, whose own work record would read as an earlier one. */
-export async function prepareCodeWorkTip(ctx: TipContext): Promise<(receipt: unknown) => unknown> {
+export async function prepareCodeWorkTip(
+  ctx: TipContext
+): Promise<<T>(receipt: T) => T | Promise<T>> {
   const claim = await prepareClaim(ctx).catch(warnTip)
   return (receipt) => (claim ? withCodeWorkTipNext(receipt, () => claim().catch(warnTip)) : receipt)
 }

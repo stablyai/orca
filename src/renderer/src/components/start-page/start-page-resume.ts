@@ -3,6 +3,7 @@ import type {
   ComposerSnapshotSource
 } from '@/hooks/composer-state/composer-choices'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
+import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '#shared/new-workspace/workspace-source'
 import type { Repo } from '#shared/repository/repo-types'
@@ -36,6 +37,7 @@ export function withoutProject(data: ComposerModalData): ComposerModalData {
   const { linkedWorkItem, recovery, resumed } = data
   const { note, autoName, autoNote } = resumed?.choices ?? {}
   const keepsSource = linkedWorkItem && shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)
+  const linearBranch = keepsSource ? getLinearLinkedWorkItemBranchName(linkedWorkItem) : undefined
   return {
     prefilledName: data.prefilledName,
     ...(keepsSource ? { linkedWorkItem, taskSourceContext: data.taskSourceContext } : {}),
@@ -47,7 +49,13 @@ export function withoutProject(data: ComposerModalData): ComposerModalData {
     resumed: resumed && {
       ...resumed,
       members: undefined,
-      choices: { note, autoName, autoNote }
+      choices: {
+        note,
+        autoName,
+        autoNote,
+        branchNameOverride: linearBranch,
+        branchNameOverridePreservesNameEdits: linearBranch ? true : undefined
+      }
     }
   }
 }
@@ -115,7 +123,12 @@ export function reopenedCreate({
   agent: Omit<NonNullable<ComposerModalData['recovery']>, 'note'>
 }): ComposerModalData {
   const { setupDecision, defaultSetupDecision, note } = cardProps
-  const { choices } = form
+  const { choices, repoRow } = form
+  // The dialog does not track whether Run or Skip was the user's own pick.
+  const pickedSetup =
+    !choices.setupDecision && setupDecision && setupDecision !== defaultSetupDecision
+      ? { setupDecision, setupDecisionRow: repoRow }
+      : {}
   const resumed = { places: {}, command: '', projectless: false }
   const data = startPageResume({ modalData, cardProps, form, projectGroupId: null, resumed })
   return {
@@ -129,10 +142,7 @@ export function reopenedCreate({
       openedName: data.resumed?.openedName,
       choices: {
         ...choices,
-        // The dialog does not track whether Run or Skip was the user's own pick.
-        setupDecision:
-          choices.setupDecision ??
-          (setupDecision !== defaultSetupDecision ? (setupDecision ?? undefined) : undefined),
+        ...pickedSetup,
         ...filled.autoFills
       }
     }

@@ -153,7 +153,8 @@ export function useComposerQuickAgent(
     launchWorkspace,
     agentPreferences,
     quickAgent,
-    quickAgentPick,
+    /** For Reopen: a fallback agent leaves the pick's launch options behind. */
+    reopenAgent: quickAgentPick.agent === quickAgent ? quickAgentPick : { agent: quickAgent },
     /** What the user picked, for a draft to keep; undefined while the default stands. */
     readAgentPick: (): ComposerAgentPick | undefined =>
       quickAgentOverride === undefined

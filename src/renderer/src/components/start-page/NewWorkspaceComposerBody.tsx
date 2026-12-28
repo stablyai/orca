@@ -103,14 +103,8 @@ function useComposerLaunch(
     noProject.agentRows,
     noProject.blockedReason !== null
   )
-  const {
-    quickAgent,
-    quickAgentPick,
-    readAgentPick,
-    pickerDraft,
-    readPickerInputs,
-    launchSelection
-  } = agent
+  const { quickAgent, reopenAgent, readAgentPick, pickerDraft, readPickerInputs, launchSelection } =
+    agent
   const { resumed } = modalData
   const typed = hasComposerModalUnsavedDraft(
     cardProps,
@@ -163,7 +157,7 @@ function useComposerLaunch(
         cardProps,
         form: snapshotSource,
         filled: readFilled(),
-        agent: { ...quickAgentPick, agent: quickAgent }
+        agent: reopenAgent
       }),
       ...(prompt.value ? { initialPrompt: prompt.value } : {})
     }
@@ -209,7 +203,7 @@ function useComposerLaunch(
     cardProps,
     snapshotSource,
     readFilled,
-    quickAgentPick
+    reopenAgent
   ])
   const submission = useCreateAfterEmojiShortcodes(
     cardProps,

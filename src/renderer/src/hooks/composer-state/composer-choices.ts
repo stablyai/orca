@@ -10,6 +10,7 @@ import {
   getIndexedAllWorktrees,
   getIndexedWorktreeById
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import type { ComposerGroups } from './composer-groups'
 import type { BaseBranchStartPoint } from './workspace-target/composer-target-store'
 
@@ -17,6 +18,8 @@ import type { BaseBranchStartPoint } from './workspace-target/composer-target-st
 export type ComposerChoices = {
   note?: string
   setupDecision?: 'run' | 'skip'
+  /** The project copy (`getRepoRowIdentity`) that answer is for. */
+  setupDecisionRow?: string
   sparse?: { presetId: string; directories: string }
   compareBaseRef?: string
   branchNameOverride?: string
@@ -44,6 +47,8 @@ export type ComposerSnapshotSource = {
   parentWorktreeId: string | null
   ephemeralVmRecipeId: string | null
   taskSourceContext: TaskSourceContext | null
+  /** `getRepoRowIdentity` of the selected project copy. */
+  repoRow: string | undefined
 }
 
 /** Refs, so only for an effect or event: each changes together with state the choices hold. */
@@ -60,25 +65,26 @@ export function composerSnapshotSource(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'sparseCheckout'
-    | 'asyncComposerState'
-    | 'derivedComposerState'
+    | 'groupSetup'
+    | 'setupScript'
   >
 ): ComposerSnapshotSource {
-  const { isProjectGroupTarget, repoId, unlistedEphemeralVmRecipeId, selectedEphemeralVmRecipeId } =
-    groups.runtimeTargetSelection
+  const {
+    isProjectGroupTarget,
+    selectedRepo,
+    unlistedEphemeralVmRecipeId,
+    selectedEphemeralVmRecipeId
+  } = groups.runtimeTargetSelection
   const { note, taskSourceContext } = groups.sourceContextState
-  const { keptSetupChoice } = groups.asyncComposerState
+  const { keptChoice } = groups.setupScript
   const { selectedPresetId, request } = groups.sparseCheckout
   const identity = groups.workspaceIdentityState
-  const decision = isProjectGroupTarget
-    ? groups.derivedComposerState.groupSetup.decision
-    : keptSetupChoice?.repoId === repoId
-      ? keptSetupChoice.decision
-      : null
+  const decision = isProjectGroupTarget ? groups.groupSetup.decision : keptChoice?.decision
   return {
     choices: {
       note: note || undefined,
       setupDecision: decision ?? undefined,
+      setupDecisionRow: isProjectGroupTarget ? undefined : keptChoice?.rowKey,
       sparse:
         selectedPresetId && request
           ? { presetId: selectedPresetId, directories: request.directories.join('\n') }
@@ -101,7 +107,8 @@ export function composerSnapshotSource(
         : 'chosen',
     parentWorktreeId: identity.chosenParentWorktreeId,
     ephemeralVmRecipeId: selectedEphemeralVmRecipeId ?? unlistedEphemeralVmRecipeId,
-    taskSourceContext
+    taskSourceContext,
+    repoRow: selectedRepo && getRepoRowIdentity(selectedRepo)
   }
 }
 

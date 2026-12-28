@@ -175,6 +175,8 @@ export function NewWorkspaceComposerNameSection({
         allowCrossRepoProjectAdd={allowSmartNameAddProject}
         crossRepoSwitchTarget={smartNameRepoSwitchTarget}
         onActiveSourceModeChange={onSmartNameModeChange}
+        // The start page's field has no modes to choose from.
+        initialMode={startPage ? undefined : smartNameMode}
         onPlainEnter={onNamePlainEnter}
       />
       {bare ? null : (

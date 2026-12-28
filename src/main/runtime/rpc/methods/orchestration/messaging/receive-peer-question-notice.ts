@@ -46,7 +46,7 @@ export function receivePeerQuestionNotice(
       (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
       (question && question.status !== 'pending')
     ) {
-      const expired = { expired: true }
+      const expired = { expired: true as const }
       recordMutationReceipt?.(expired)
       return { receipt: expired, nudge: undefined }
     }
