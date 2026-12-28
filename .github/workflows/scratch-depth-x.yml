@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v6
         with: { path: scratch, sparse-checkout: lab, persist-credentials: false }
       - uses: actions/checkout@v6
-        with: { path: repo, ref: c8c58b6ec1d, persist-credentials: false }
+        with: { path: repo, ref: c8c58b6ec1de6c2b99833929fdf3ed0b7b26b049, persist-credentials: false }
       - run: shopt -s dotglob; mkdir "$RUNNER_TEMP/scratch"; mv scratch/* "$RUNNER_TEMP/scratch/"; rmdir scratch; mv repo/* .; rmdir repo
       - uses: ./.github/actions/install-node-dependencies
         with: { native-runtime: node, persist-native-cache: 'false', cache-electron-package: 'true' }
