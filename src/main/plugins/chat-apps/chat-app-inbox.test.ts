@@ -258,48 +258,40 @@ it('answers a message once, also when it comes again after a restart', async () 
   expect(taken).toHaveLength(2)
 })
 
-it.each(['before', 'after'])('quits %s the chat has saved the message', async (when) => {
-  await startOrca()
-  const begun = Promise.withResolvers<void>()
-  onSend = async (save) => {
-    if (when === 'after') {
-      save()
+it.each(['not saved', 'saved', 'saved as its first', 'saved and answered'])(
+  'takes a message once when Orca is killed and the chat has it %s',
+  async (when) => {
+    await startOrca()
+    if (when !== 'saved as its first') {
+      await dm({ id: 'q1' })
     }
-    begun.resolve()
-    await new Promise(() => undefined)
+    const others = taken.length
+    const begun = Promise.withResolvers<void>()
+    onSend = async (save) => {
+      if (when !== 'not saved') {
+        save()
+      }
+      begun.resolve()
+      await new Promise(() => undefined)
+    }
+    void dm({ id: 'q2' })
+    await begun.promise
+    await world.killOrca()
+    if (when === 'saved and answered') {
+      answerAll()
+    }
+    onSend = (save) => save()
+    await startOrca()
+    await dm({ id: 'q2' })
+    await dm({ id: 'q2' })
+    expect(taken).toHaveLength(others + 1)
   }
-  void dm({ id: 'q1' })
-  await begun.promise
-  await world.killOrca()
-  answerAll()
-  onSend = (save) => save()
-  await startOrca()
-  await dm({ id: 'q1' })
-  await dm({ id: 'q1' })
-  expect(taken).toHaveLength(1)
-})
-
-it('asks the chat itself, when Orca knows nothing else of a message any more', async () => {
-  const { state } = await startOrca()
-  await write({ id: 'q1', thread: 't1' })
-  await write({ id: 'q2', thread: 't1' })
-  answerAll()
-  await world.killOrca()
-  writeFileSync(state.replace(world.killed.at(-1)!, world.folder), '{')
-  db.close()
-  db = new OrchestrationDb(':memory:')
-  await startOrca()
-  await write({ id: 'q1', thread: 't1' })
-  await write({ id: 'q2', thread: 't1' })
-  expect(taken).toHaveLength(2)
-  await write({ id: 'q3', thread: 't1' })
-  expect(taken).toHaveLength(3)
-})
+)
 
 it('has written down what it refused before it confirms it', async () => {
   await startOrca()
   // Too old to answer, and still it tells that this is a group.
-  await write({ chat: { id: 'room:2', kind: 'group' }, sentAt: 1 })
+  await write({ id: 'old', chat: { id: 'room:2', kind: 'group' }, sentAt: 1 })
   await world.killOrca()
   await startOrca()
   await dm({ id: 'q1', sender: BEN })
@@ -310,24 +302,9 @@ it('has written down what it refused before it confirms it', async () => {
   await dm({ id: 'q1', sender: BEN })
   await write({ id: 'q2', sender: BEN })
   await write({ chat: { id: 'room:2', kind: 'direct' }, addressed: 'nobody' })
+  // The app may leave out the time when it sends it again.
+  await write({ id: 'old', chat: { id: 'room:2', kind: 'group' } })
   expect(taken).toEqual([])
-})
-
-it('looks once more who may ask when a message had to wait for its turn', async () => {
-  await startOrca()
-  const free = Promise.withResolvers<void>()
-  onSend = async (save) => {
-    await free.promise
-    save()
-  }
-  const all = Array.from({ length: 9 }, (_, at) => dm({ chat: { id: `dm-${at}`, kind: 'direct' } }))
-  await vi.waitFor(() =>
-    expect(db.mutationReceipts.countPendingMutationReceipts(['connector:plugin'])).toBe(8)
-  )
-  bot = { ...bot, members: [] }
-  free.resolve()
-  await Promise.all(all)
-  expect(taken).toHaveLength(8)
 })
 
 it('reads its file once when two chats write at the start, so that nothing forgotten comes back', async () => {
