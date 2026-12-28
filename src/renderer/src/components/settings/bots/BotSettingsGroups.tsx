@@ -136,7 +136,7 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
 function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
   const bots = useHostBots(computer.hostId)
-  const available = useBotConnectorAvailable(computer.hostId, false, bots[0] ?? null)
+  const available = useBotConnectorAvailable(computer.hostId)
   const discord = useBotDiscordRead(computer.hostId)
   const signedOut = useOrcaCloudSignedOut(computer.hostId)
   const google = useGoogleHost(botHostTarget(computer.hostId))

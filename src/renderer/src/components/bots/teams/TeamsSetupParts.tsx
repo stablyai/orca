@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
@@ -9,6 +9,7 @@ import { DialogDisclosure } from '@/components/ui/dialog-parts'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
+import { refreshBotTeams } from '@/lib/bot-teams-state'
 import type { Bot } from '#shared/bot-types'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botTeamsErrorMessage } from './bot-teams-copy'
@@ -90,16 +91,22 @@ export function TeamsProblem({
   )
 }
 
-/** Saves the file, or says why it couldn't. */
+/** Saves the file, or says why it couldn't; closed meanwhile (`gone`), it does neither. */
 async function saveTeamsFile(
   bot: Bot,
   companyId: string,
-  hostName: string | null
+  hostName: string | null,
+  gone: () => boolean
 ): Promise<string | null> {
   try {
     const file = await botTeamsCalls(bot.hostId).file({ botId: bot.id, companyId })
+    if (gone()) {
+      return null
+    }
     if (!file.ok) {
-      return botTeamsErrorMessage(file.error, hostName)
+      // It may have left the company or gone on: then the next screen says so instead.
+      await refreshBotTeams(bot)
+      return gone() ? null : botTeamsErrorMessage(file.error, hostName)
     }
     await saveNativeChatAttachment(`${bot.name}.zip`, [file.value.zip])
     return null
@@ -119,9 +126,14 @@ export function TeamsSaveFileButton({
   const t = useTranslate()
   const hostName = useBotHostLabel(bot.hostId)
   const [saving, setSaving] = useState(false)
+  const gone = useRef(false)
+  useEffect(() => {
+    gone.current = false
+    return () => void (gone.current = true)
+  }, [])
   const save = async (): Promise<void> => {
     setSaving(true)
-    const problem = await saveTeamsFile(bot, companyId, hostName)
+    const problem = await saveTeamsFile(bot, companyId, hostName, () => gone.current)
     setSaving(false)
     if (problem) {
       toast.error(problem)

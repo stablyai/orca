@@ -1,27 +1,31 @@
 // @vitest-environment happy-dom
 // Microsoft Teams is switched on account by account: everyone else must see nothing of it.
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { makeBot } from '../../automations/automations-page-fixtures'
 import { useBotConnectorState } from '../connectors/bot-connectors'
 
 const host = vi.hoisted(() => {
   const asked: string[] = []
-  const teams: object = { ok: false, error: 'teams_off' }
-  return { teams, asked }
+  const offered: object = { ok: false, error: 'teams_off' }
+  return { offered, asked }
 })
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string) => {
     host.asked.push(method)
-    if (method !== 'bots.teams.state') {
+    if (method !== 'bots.teams.offered') {
       throw new Error(method)
     }
-    return host.teams
+    return host.offered
   }
 }))
 
-afterEach(cleanup)
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }))
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const COMPANY = {
   companyId: '11111111-1111-4111-8111-111111111111',
@@ -33,11 +37,15 @@ async function offered(id: string, extra: Partial<Bot> = {}) {
   const bot: Bot = { ...makeBot(), id, ...extra }
   const { result } = renderHook(() => useBotConnectorState(bot))
   await act(async () => {
-    await vi.waitFor(() => expect(host.asked).toContain('bots.teams.state'))
+    await vi.waitFor(() => expect(host.asked).toContain('bots.linear.state'))
   })
+  const teamsAsks = host.asked.filter((method) => method.startsWith('bots.teams.'))
   const { catalog, available, added } = result.current
   host.asked.length = 0
+  // Past the time an answer is kept.
+  vi.setSystemTime(Date.now() + 6 * 60_000)
   return {
+    teamsAsks,
     listed: catalog.map((connector) => connector.id),
     addable: catalog.filter(available).map((connector) => connector.id),
     added: catalog.filter(added).map((connector) => connector.id)
@@ -45,13 +53,16 @@ async function offered(id: string, extra: Partial<Bot> = {}) {
 }
 
 it('offers Teams only once the cloud lists it for this account', async () => {
-  host.teams = { ok: false, error: 'teams_off' }
-  expect((await offered('off')).listed).toEqual(['slack', 'discord', 'google', 'linear', 'github'])
+  host.offered = { ok: false, error: 'teams_off' }
+  const off = await offered('off')
+  expect(off.listed).toEqual(['slack', 'discord', 'google', 'linear', 'github'])
+  // One question for the computer, and none of any assistant.
+  expect(off.teamsAsks).toEqual(['bots.teams.offered'])
   // Not known is not on.
-  host.teams = { ok: false, error: 'cloud_unreachable' }
+  host.offered = { ok: false, error: 'cloud_unreachable' }
   expect((await offered('unread')).listed).not.toContain('teams')
 
-  host.teams = { ok: true, value: { companies: [] } }
+  host.offered = { ok: true, value: undefined }
   const on = await offered('on')
   expect(on.listed).toEqual(['slack', 'teams', 'discord', 'google', 'linear', 'github'])
   expect(on.addable).toContain('teams')
@@ -61,9 +72,10 @@ it('offers Teams only once the cloud lists it for this account', async () => {
     shareViewer: { accountId: 'ada', ownerName: 'Ada', teammates: [] }
   })
   expect(teammate.listed).not.toContain('teams')
+  expect(teammate.teamsAsks).toEqual([])
 
   // Switched off again: a saved company stays listed, to be disconnected.
-  host.teams = { ok: false, error: 'teams_off' }
+  host.offered = { ok: false, error: 'teams_off' }
   const saved = await offered('saved', { teamsCompanies: [COMPANY] })
   expect(saved.added).toContain('teams')
   expect(saved.addable).not.toContain('teams')

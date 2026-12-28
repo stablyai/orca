@@ -3,7 +3,10 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { BOT_TEAMS_OFF, type ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { botTeamsCalls } from './bot-connector-host-calls'
 import { botRefKey, type BotRef } from './bot-hosts'
@@ -16,7 +19,7 @@ export type BotTeamsView =
   | { status: 'failed'; error: string }
 
 /** `failed`: nobody can say, which is not on. */
-type TeamsOffer =
+export type TeamsOffer =
   | { status: 'loading' }
   | { status: 'on' }
   | { status: 'off' }
@@ -55,6 +58,10 @@ const offer = createConnectorHostState<TeamsOffer>({
   shape: () => null,
   returnUrl: () => null
 })
+
+/** The one gate for offering Teams on a computer; `shown` false only follows it. */
+export const useTeamsOffer = (hostId: ExecutionHostId, shown = true): TeamsOffer =>
+  offer.useView(hostId, shown)
 
 async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
   // A teammate can't ask for the owner's account; the owner's computer refuses with the same code.
