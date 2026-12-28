@@ -5,9 +5,6 @@ import {
   grantedHosts,
   rememberHost
 } from '../plugins/panels/desktop-actions/plugin-external-host-grants'
-import { setPluginHostRendererRequest } from '../plugins/view/plugin-host-renderer-actions'
-import { pluginHostWindowKey } from '../plugins/view/plugin-host-window-key'
-import { pluginViewReplySchema } from '../plugins/view/plugin-view-reply-schema'
 import {
   PluginHostCallError,
   type PluginHostCallScope
@@ -23,7 +20,13 @@ function caller(scope: PluginHostCallScope): number {
   return scope.callerWebContentsId
 }
 
-export function createPluginWindowActions(call: PluginDesktopCall, store: Store) {
+export async function createPluginWindowActions(call: PluginDesktopCall, store: Store) {
+  const [{ setPluginHostRendererRequest }, { pluginHostWindowKey }, { pluginViewReplySchema }] =
+    await Promise.all([
+      import('../plugins/view/plugin-host-renderer-actions'),
+      import('../plugins/view/plugin-host-window-key'),
+      import('../plugins/view/plugin-view-reply-schema')
+    ])
   async function ask(action: PluginWindowAction, scope: PluginHostCallScope) {
     scope.assertActive()
     const reply = await call(action, scope.signal)

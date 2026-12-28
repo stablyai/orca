@@ -42,7 +42,7 @@ async function loadHost(
       import('../network/main-session-fetch')
     ])
   const { createPluginWindowActions } = await import('./backend-plugin-window-actions')
-  const actions = createPluginWindowActions(core.desktop.call, store)
+  const actions = await createPluginWindowActions(core.desktop.call, store)
   const app = getAppEnvironment()
   const appPath = app.getAppPath()
   const isPackaged = app.isPackaged()
