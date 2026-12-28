@@ -165,16 +165,34 @@ function replayUnsavedEdits(stored: StoredReactionMap, storedOrder: string[]): v
     const split = key.indexOf('\0')
     const scopeKey = key.slice(0, split)
     const messageId = key.slice(split + 1)
-    const before = base.get(scopeKey)?.get(messageId)
-    const wanted = unsavedStore.get(scopeKey)?.get(messageId)
+    const before = base.get(scopeKey)?.get(messageId) ?? []
+    const wanted = unsavedStore.get(scopeKey)?.get(messageId) ?? []
     if (sameReactions(before, wanted)) {
       continue
     }
+    // Replay only this window's emoji additions and removals, so reactions another
+    // window saved on the same message in the meantime stay.
+    const beforeKeys = new Set(before.map(reactionEmojiKey))
+    const wantedKeys = new Set(wanted.map(reactionEmojiKey))
+    const removed = new Set([...beforeKeys].filter((emoji) => !wantedKeys.has(emoji)))
+    const added = wanted.filter((emoji) => !beforeKeys.has(reactionEmojiKey(emoji)))
+    const current = stored.get(scopeKey)?.get(messageId) ?? []
+    const merged = current.filter((emoji) => !removed.has(reactionEmojiKey(emoji)))
+    const mergedKeys = new Set(merged.map(reactionEmojiKey))
+    for (const emoji of added) {
+      if (!mergedKeys.has(reactionEmojiKey(emoji)) && merged.length < MAX_REACTIONS_PER_MESSAGE) {
+        merged.push(emoji)
+        mergedKeys.add(reactionEmojiKey(emoji))
+      }
+    }
     const scope = stored.get(scopeKey) ?? new Map<string, string[]>()
-    if (wanted && wanted.length > 0) {
-      scope.set(messageId, [...wanted])
+    if (merged.length > 0) {
+      scope.set(messageId, merged)
       stored.set(scopeKey, scope)
-      storedOrder = [...storedOrder.filter((entry) => entry !== key), key]
+      // Adding a reaction makes the message the newest; removing one keeps its age.
+      if (added.length > 0 || !storedOrder.includes(key)) {
+        storedOrder = [...storedOrder.filter((entry) => entry !== key), key]
+      }
     } else {
       scope.delete(messageId)
       if (scope.size === 0) {
@@ -196,7 +214,6 @@ function readStore(): StoredReactionMap {
     return cachedStore
   }
   lastObservedStorageRaw = raw
-  snapshotCache.clear()
   const record = readStoredRecord(raw)
   messageOrder = record.order
   cachedStore = sanitizeStore(record.reactions)
@@ -238,7 +255,6 @@ function writeStore(next: StoredReactionMap): void {
   pruneExcessMessages(next)
   const serialized = serializeStore(next)
   cachedStore = next
-  snapshotCache.clear()
   try {
     if (serialized === null) {
       localStorage.removeItem(STORAGE_KEY)
@@ -280,12 +296,14 @@ export function getNativeChatMessageReactions(
 ): readonly string[] {
   const store = readStore()
   const cacheKey = `${scopeKey}\0${messageId}`
-  const cached = snapshotCache.get(cacheKey)
-  if (cached) {
-    return cached
-  }
   const reactions = store.get(scopeKey)?.get(messageId)
   const snapshot = reactions && reactions.length > 0 ? reactions : EMPTY
+  // Keep the previous array when this message's reactions did not change, so its
+  // controls do not render again after a toggle on another message.
+  const cached = snapshotCache.get(cacheKey)
+  if (cached && sameReactions(cached, snapshot)) {
+    return cached
+  }
   snapshotCache.set(cacheKey, snapshot)
   return snapshot
 }
@@ -331,19 +349,26 @@ export function toggleNativeChatMessageReaction(
   writeStore(next)
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  const onStorage = (event: StorageEvent): void => {
-    if (event.key === STORAGE_KEY || event.key === null) {
-      lastObservedStorageRaw = undefined
-      snapshotCache.clear()
+/** One shared storage listener refreshes the store once per cross-window update. */
+function onStorage(event: StorageEvent): void {
+  if (event.key === STORAGE_KEY || event.key === null) {
+    lastObservedStorageRaw = undefined
+    for (const listener of listeners) {
       listener()
     }
   }
-  window.addEventListener('storage', onStorage)
+}
+
+function subscribe(listener: () => void): () => void {
+  if (listeners.size === 0) {
+    window.addEventListener('storage', onStorage)
+  }
+  listeners.add(listener)
   return () => {
     listeners.delete(listener)
-    window.removeEventListener('storage', onStorage)
+    if (listeners.size === 0) {
+      window.removeEventListener('storage', onStorage)
+    }
   }
 }
 
