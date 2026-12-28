@@ -20,6 +20,8 @@ export type JobTerminalCalls = {
     command: string
     title: string
     jobId: string
+    /** Remote only: the job's gateway token and Git/npm settings. */
+    env?: Record<string, string>
   }): Promise<string>
   /** Waits up to timeoutMs for the command to end. */
   waitExit(handle: string, timeoutMs: number): Promise<{ exited: boolean; exitCode: number | null }>
@@ -125,13 +127,14 @@ function remoteCalls(runtime: OrcaRuntimeService, target: JobTarget): JobTermina
     )
   }
   return {
-    create: async ({ worktree, command, title, jobId }) => {
+    create: async ({ worktree, command, title, jobId, env }) => {
       const created = await call(
         'terminal.create',
         {
           worktree,
           command,
           title,
+          ...(env ? { env } : {}),
           keepOpen: true,
           clientMutationId: jobId,
           reconcileExisting: true

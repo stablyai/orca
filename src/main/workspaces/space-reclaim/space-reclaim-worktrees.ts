@@ -22,7 +22,7 @@ const WORKTREE_PROBE_CONCURRENCY = 3
 
 export type SpaceReclaimStore = Pick<
   RuntimeStore,
-  'getRepos' | 'getSettings' | 'getWorktreeMeta' | 'getWorktreeMetaForHost'
+  'getRepos' | 'getFolderWorkspaces' | 'getSettings' | 'getWorktreeMeta' | 'getWorktreeMetaForHost'
 >
 
 export type SpaceReclaimWorktreeScan = {
@@ -122,9 +122,16 @@ export async function scanSpaceReclaimWorktrees(
   )
   return {
     plans: results.flatMap((result) => result.plans),
-    // Every project Orca knows, folder projects and other hosts' paths included, is never a stray.
+    // Every project and workspace Orca lists, folders and other hosts' paths included, is never a stray.
     knownPaths: [
       ...store.getRepos().map((repo) => repo.path),
+      ...store
+        .getFolderWorkspaces()
+        .flatMap((workspace) => [
+          workspace.folderPath,
+          ...(workspace.taskFolderExtraRoots ?? []),
+          ...(workspace.taskFolderMembers ?? []).map((member) => member.checkoutPath)
+        ]),
       ...results.flatMap((result) => result.knownPaths)
     ]
   }
