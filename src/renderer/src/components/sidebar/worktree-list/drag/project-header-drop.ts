@@ -27,28 +27,34 @@ export function getProjectHeaderDragBucketKey(
   return repo.projectGroupId ? `group:${repo.projectGroupId}` : 'ungrouped'
 }
 
-export function getSidebarOrderedRepoHeaderIdsByBucket(
-  rows: readonly Row[]
-): Map<ProjectHeaderDragBucketKey, string[]> {
-  const buckets = new Map<ProjectHeaderDragBucketKey, string[]>()
+// The same repo ID can have a different position in each visible group.
+export function indexProjectHeaders(rows: readonly Row[]) {
+  const repoHeaderIndexBySection = new Map<string, number>()
+  const repoHeaderBucketBySection = new Map<string, string>()
+  const sidebarRepoHeaderIdsByBucket = new Map<string, string[]>()
   for (const row of rows) {
-    const repo = row.type === 'header' ? getHeaderDragRepo(row) : undefined
+    if (row.type !== 'header') {
+      continue
+    }
+    const repo = getHeaderDragRepo(row)
     if (!repo) {
       continue
     }
-    const bucketKey = getProjectHeaderDragBucketKey(repo)
-    const list = buckets.get(bucketKey) ?? []
-    list.push(repo.id)
-    buckets.set(bucketKey, list)
+    const bucket = getProjectHeaderDragBucketKey(repo)
+    const ids = sidebarRepoHeaderIdsByBucket.get(bucket) ?? []
+    repoHeaderIndexBySection.set(row.key, ids.length)
+    repoHeaderBucketBySection.set(row.key, bucket)
+    ids.push(repo.id)
+    sidebarRepoHeaderIdsByBucket.set(bucket, ids)
   }
-  return buckets
+  return { sidebarRepoHeaderIdsByBucket, repoHeaderIndexBySection, repoHeaderBucketBySection }
 }
 
 export function getProjectGroupOrderForSidebarDrop(args: {
   siblings: readonly Repo[]
   dropIndex: number
   repoOrderRankById?: ReadonlyMap<string, number>
-}): number {
+}): number | null {
   const ordered = args.siblings.slice()
   if (ordered.length === 0) {
     return 0
@@ -70,11 +76,8 @@ export function getProjectGroupOrderForSidebarDrop(args: {
   if (after === undefined) {
     return before + 1
   }
-  if (after > before) {
-    return before + (after - before) / 2
-  }
-  // Equal legacy ranks have no interior numeric slot; retain a finite deterministic anchor.
-  return before + 1
+  const middle = before / 2 + after / 2
+  return middle > before && middle < after ? middle : null
 }
 
 export function measureProjectHeaderDragRects(

@@ -1,3 +1,4 @@
+import { sidebarRepos } from '#shared/project/groups/project-group-membership-overrides'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -68,7 +69,15 @@ export function useWorktreeContextMenuModel({
   const projectGroups = useAppStoreKey('projectGroups')
   const createProjectGroup = appStoreActions.createProjectGroup
   const moveProjectToGroup = appStoreActions.moveProjectToGroup
-  const repo = useAppStoreKey('repos', (repos) => findRepoOfTwinSafeWorktree(repos, worktree))
+  const nativeRepo = useAppStoreKey('repos', (repos) => findRepoOfTwinSafeWorktree(repos, worktree))
+  const projectGroupMembershipOverrides = useAppStoreKey('projectGroupMembershipOverrides')
+  const repo = useMemo(
+    () =>
+      nativeRepo && projectGroupMembershipOverrides?.length
+        ? sidebarRepos({ repos: [nativeRepo], projectGroups, projectGroupMembershipOverrides })[0]
+        : nativeRepo,
+    [nativeRepo, projectGroups, projectGroupMembershipOverrides]
+  )
   const deleteState = useAppStoreKey('deleteStateByWorktreeId', (states) =>
     getDeleteStateForWorktreeHost(worktree, states)
   )

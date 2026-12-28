@@ -143,6 +143,70 @@ export function measureRootProjectHeaderDragRects(
     .sort((left, right) => left.top - right.top)
 }
 
+function orderedRootEntries(rows: readonly Repo[], projectGroups: readonly ProjectGroup[]) {
+  const groups = getDistinctProjectGroups(projectGroups)
+  const groupIds = new Set(groups.map((group) => group.id))
+  const repos = new Map<string, Repo>()
+  for (const repo of rows) {
+    if (!repos.has(repo.id) && (!repo.projectGroupId || !groupIds.has(repo.projectGroupId))) {
+      repos.set(repo.id, repo)
+    }
+  }
+  const entries: RootProjectEntry[] = [
+    ...groups
+      .filter((group) => !group.parentGroupId || !groupIds.has(group.parentGroupId))
+      .map((group) => ({ kind: 'group' as const, group })),
+    ...[...repos.values()].map((repo) => ({ kind: 'repo' as const, repo }))
+  ]
+  const repoOrder = getLogicalRepoOrderRankById(rows.map((repo) => repo.id))
+  return entries.sort((left, right) => compareRootProjectEntries(left, right, repoOrder))
+}
+
+export function planRootInsertion(
+  rows: readonly Repo[],
+  groups: readonly ProjectGroup[],
+  anchor: { repoId: string; after: boolean },
+  draggedId: string
+): {
+  rank: number
+  rebalance?: { visibleKeys: string[]; draggedKey: string; dropIndex: number }
+} | null {
+  const entries = orderedRootEntries(rows, groups)
+  const index = entries.findIndex(
+    (entry) => entry.kind === 'repo' && entry.repo.id === anchor.repoId
+  )
+  if (index === -1) {
+    return null
+  }
+  const at = index + Number(anchor.after)
+  const ranks = getLogicalRepoOrderRankById(rows.map((row) => row.id))
+  const lower = at ? getRootProjectEntryRank(entries[at - 1], ranks) : -Infinity
+  const upper = at < entries.length ? getRootProjectEntryRank(entries[at], ranks) : Infinity
+  const rank = !Number.isFinite(lower)
+    ? upper - 1
+    : !Number.isFinite(upper)
+      ? lower + 1
+      : lower / 2 + upper / 2
+  if (Number.isFinite(rank) && rank > lower && rank < upper) {
+    return { rank }
+  }
+  // No rank fits. Once ungrouped, use the regular root reorder to spread
+  // the tied run. Keep the anchor as the only neighbour so it is resolved live.
+  const draggedKey = `repo:${draggedId}`
+  const anchorKey = `repo:${anchor.repoId}`
+  if (draggedKey === anchorKey || !Number.isFinite(lower)) {
+    return null
+  }
+  return {
+    rank: lower,
+    rebalance: {
+      draggedKey,
+      visibleKeys: anchor.after ? [draggedKey, anchorKey] : [anchorKey, draggedKey],
+      dropIndex: anchor.after ? 2 : 0
+    }
+  }
+}
+
 export function getRootProjectOrderForSidebarDrop(args: {
   repos: readonly Repo[]
   projectGroups: readonly ProjectGroup[]
@@ -154,22 +218,7 @@ export function getRootProjectOrderForSidebarDrop(args: {
   if (sourceIndex === -1 || args.dropIndex === sourceIndex || args.dropIndex === sourceIndex + 1) {
     return []
   }
-  const groups = getDistinctProjectGroups(args.projectGroups)
-  const groupIds = new Set(groups.map((group) => group.id))
-  const repos = new Map<string, Repo>()
-  for (const repo of args.repos) {
-    if (!repos.has(repo.id) && (!repo.projectGroupId || !groupIds.has(repo.projectGroupId))) {
-      repos.set(repo.id, repo)
-    }
-  }
-  const entries: RootProjectEntry[] = [
-    ...groups
-      .filter((group) => !group.parentGroupId || !groupIds.has(group.parentGroupId))
-      .map((group) => ({ kind: 'group' as const, group })),
-    ...[...repos.values()].map((repo) => ({ kind: 'repo' as const, repo }))
-  ]
-  const repoOrder = getLogicalRepoOrderRankById(args.repos.map((repo) => repo.id))
-  entries.sort((left, right) => compareRootProjectEntries(left, right, repoOrder))
+  const entries = orderedRootEntries(args.repos, args.projectGroups)
   const dragged = entries.find((entry) => getRootProjectEntryKey(entry) === args.draggedKey)
   if (!dragged) {
     return []

@@ -1,10 +1,11 @@
+import { membershipHandler } from '../persistence/applying-settings/sidebar-membership-write'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { Store } from '../persistence/loading-store/store'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
-import { updateStoreUIWithHookTrust } from '../runtime/client/mutate-trusted-orca-hooks'
+import { applyRendererUIUpdate } from '../runtime/client/mutate-trusted-orca-hooks'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 /** The main window's `ui:set`, whichever process answers it. */
@@ -19,11 +20,7 @@ export async function applyMainWindowUIUpdate(
     }
     return
   }
-  if (updates.trustedOrcaHooks !== undefined) {
-    await updateStoreUIWithHookTrust(store, updates)
-  } else {
-    store.updateUI(updates)
-  }
+  await applyRendererUIUpdate(store, updates)
   if (updates.appRailIntroSeen === true) {
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
   }
@@ -31,6 +28,7 @@ export async function applyMainWindowUIUpdate(
 
 /** Registers the UI state IPC that main and the backend answer identically. */
 export function registerSharedUiHandlers(store: Store, registrar: IpcHandleRegistrar): void {
+  registrar.handle('ui:saveSidebarMemberships', membershipHandler(store))
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
   registrar.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
     if (!isWslMoveWindowWriteHeld()) {

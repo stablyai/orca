@@ -30,25 +30,25 @@ function findNextHeaderRenderRowIndex(rows: readonly RenderRow[], startIndex: nu
   return rows.length
 }
 
-export function getRepoHeaderSectionEndByRepoId(args: {
+export function getRepoHeaderSectionEndBySection(args: {
   rows: readonly RenderRow[]
   firstHeaderIndex: number
 }): Map<string, number> {
   const rowStarts = getEstimatedRenderRowStarts(args.rows, args.firstHeaderIndex)
-  const sectionEndByRepoId = new Map<string, number>()
+  const sectionEndBySection = new Map<string, number>()
   for (let index = 0; index < args.rows.length; index++) {
     const row = args.rows[index]
-    const repoId = row?.type === 'header' ? getHeaderDragRepo(row)?.id : undefined
-    if (!repoId) {
+    const section = row?.type === 'header' && getHeaderDragRepo(row) ? row.key : undefined
+    if (!section) {
       continue
     }
     const endIndex = findNextHeaderRenderRowIndex(args.rows, index + 1)
-    sectionEndByRepoId.set(
-      repoId,
+    sectionEndBySection.set(
+      section,
       rowStarts[endIndex >= 0 ? endIndex : args.rows.length] ?? rowStarts[args.rows.length] ?? 0
     )
   }
-  return sectionEndByRepoId
+  return sectionEndBySection
 }
 
 export function getProjectGroupHeaderSectionEndByGroupId(args: {

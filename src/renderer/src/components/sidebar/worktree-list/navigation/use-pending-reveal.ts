@@ -221,11 +221,13 @@ export function usePendingSidebarReveal(
         return
       }
 
+      const rendered = argsRef.current.renderRows[targetIndex]
+      const mountedKey = rendered.type === 'header' ? rendered.key : pendingRevealSidebarRow.rowKey
       const container = argsRef.current.scrollRef.current
       const revealedElement = container
         ? revealMountedSidebarRowElement(
             container,
-            pendingRevealSidebarRow.rowKey,
+            mountedKey,
             pendingRevealSidebarRow.behavior,
             markRevealScroll,
             scrollToReveal
@@ -233,7 +235,7 @@ export function usePendingSidebarReveal(
         : null
       if (revealedElement) {
         if (pendingRevealSidebarRow.highlight && isCurrent()) {
-          flashRevealedRow(pendingRevealSidebarRow.rowKey)
+          flashRevealedRow(mountedKey)
         }
         finish()
       } else {

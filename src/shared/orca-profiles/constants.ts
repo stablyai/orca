@@ -143,6 +143,7 @@ export function getDefaultUIState(): PersistedUIState {
     workspaceHostOrder: [],
     automationHostFilter: { kind: 'all' },
     manualRepoOrder: [],
+    projectGroupMembershipOverrides: [],
     showSleepingWorkspaces: DEFAULT_SHOW_SLEEPING_WORKSPACES,
     hideDefaultBranchWorkspace: false,
     hideAutomationGeneratedWorkspaces: false,

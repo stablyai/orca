@@ -1,3 +1,4 @@
+import { sidebarRepos } from '#shared/project/groups/project-group-membership-overrides'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo,
@@ -84,7 +85,7 @@ import type { WindowOwnershipLookup } from '../../../../../../shared/window-owne
 function orderedHostOptions(state: AppState, statuses: RuntimeStatuses): HostSectionOption[] {
   return orderHostSectionOptions(
     buildSidebarHostOptions({
-      repos: state.repos,
+      repos: sidebarRepos(state),
       sshTargetLabels: state.sshTargetLabels,
       sshConnectionStates: state.sshConnectionStates,
       settings: state.settings,
@@ -145,9 +146,10 @@ export function computeRenderedSidebarRows(
     ? null
     : getVisibleSidebarHostIdSet(state.visibleWorkspaceHostIds, state.workspaceHostScope)
   const allProjectGroups = state.projectGroups ?? []
+  const repos = sidebarRepos(state)
   const effectiveRepos = projectWindowScope
-    ? filterReposForProjectWindow(state.repos, projectWindowScope)
-    : state.repos
+    ? filterReposForProjectWindow(repos, projectWindowScope)
+    : repos
   const { scopedFolderWorkspaces, scopedProjectGroups } = scopeFolderWorkspacesForProjectWindow({
     scope: projectWindowScope,
     folderWorkspaces: selectFolderWorkspaces(state),
@@ -161,12 +163,12 @@ export function computeRenderedSidebarRows(
     state.worktreeCardProperties
   )
 
-  const repoMap = getIndexedRepoMap(state.repos)
+  const repoMap = getIndexedRepoMap(repos)
   const worktreesByRepo = selectWorktreesByRepo(state)
   const hiddenProjects =
     projectWindowScope?.kind === 'tab'
       ? NO_HIDDEN_PROJECTS
-      : indexHiddenProjects(state.repos, defaultHostId)
+      : indexHiddenProjects(repos, defaultHostId)
   const effectiveFilterRepoIds = projectWindowScope ? [] : state.filterRepoIds
   const effectiveCollapsedGroups = projectWindowScope
     ? filterCollapsedGroupsForProjectWindow(collapsedGroups, projectWindowScope)
@@ -260,7 +262,7 @@ export function computeRenderedSidebarRows(
   const workspaceStatuses = selectWorkspaceBoardStatuses(state)
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
   const hostScoped = visibleHostIdSet !== null
-  const repoOf = createHostScopedRepoOf(state.repos, repoMap)
+  const repoOf = createHostScopedRepoOf(repos, repoMap)
   const plan = planSidebarRows({
     groupBy,
     sortBy,
@@ -271,10 +273,11 @@ export function computeRenderedSidebarRows(
       Date.now()
     ),
     repoMap,
-    repos: state.repos,
+    repos,
+    visibleRepos,
     repoOfWorktree: repoOf,
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
-    repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
+    repoOrder: getLogicalRepoOrderRankById(repos.map((repo) => repo.id)),
     workspaceStatuses,
     projectOrderBy: state.projectOrderBy,
     lineageById: state.worktreeLineageById,
@@ -284,7 +287,7 @@ export function computeRenderedSidebarRows(
     projectGroups: projectWindowScope
       ? scopedProjectGroups
       : withoutPoppedOutProjectGroups(
-          filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+          filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId, repos),
           { repos: hostVisibleRepos, folderWorkspaces: hostFolders },
           { repos: visibleRepos, folderWorkspaces: foldersHere }
         ),

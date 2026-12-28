@@ -1,3 +1,4 @@
+import { sectionOwnsRegistration } from './project-placement'
 import { getRepoExecutionHostId } from '../../execution-host/execution-host'
 import { getHostContextLabel } from '../../worktree/row-display/host-context-labels'
 import type { Repo } from '../../repository/repo-types'
@@ -63,9 +64,14 @@ function getProjectHeaderHostScope(
     group,
     repoMap: ctx.repoMap,
     repoOf: ctx.repoOf,
-    noticeRepoOf,
+    noticeRepoOf: group.registrations
+      ? (id) => noticeRepoOf(id).filter((repo) => sectionOwnsRegistration(group, repo))
+      : noticeRepoOf,
     hasPendingCreation:
-      ctx.pendingByRepo.size > 0 ? (repoId) => ctx.pendingByRepo.has(repoId) : () => false,
+      ctx.pendingByRepo.size > 0
+        ? (repoId) =>
+            ctx.pendingByRepo.has(repoId) && sectionOwnsRegistration(group, ctx.repoMap.get(repoId))
+        : () => false,
     defaultHostId: ctx.defaultHostId
   })
   if (!hostRepos) {
@@ -188,16 +194,25 @@ export function appendOrderedGroups(
         }
         for (const repoId of repoIds) {
           for (const candidate of importedById.get(repoId) ?? []) {
+            if (!sectionOwnsRegistration(group, candidate.repo)) {
+              continue
+            }
             result.push(buildImportedWorktreesCardRow(candidate, noticeContext(candidate.repo)))
           }
         }
         for (const repoId of repoIds) {
           for (const candidate of inboxById.get(repoId) ?? []) {
+            if (!sectionOwnsRegistration(group, candidate.repo)) {
+              continue
+            }
             result.push(buildNewExternalWorktreesInboxRow(candidate, noticeContext(candidate.repo)))
           }
         }
         // Place in-progress creates atop their own repo so the workspace appears where it will land.
         for (const repoId of repoIds) {
+          if (!sectionOwnsRegistration(group, repoMap.get(repoId))) {
+            continue
+          }
           for (const creation of pendingByRepo.get(repoId) ?? []) {
             result.push(buildPendingCreationRow(creation, repoMap))
           }

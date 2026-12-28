@@ -85,10 +85,9 @@ function reportProjectGroupDeleteFailures(result: {
 
 export function useProjectGroupDialogs(args: {
   repos: readonly Repo[]
-  repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]
 }) {
-  const { repos, repoMap, projectGroups } = args
+  const { repos, projectGroups } = args
   const moveProjectToGroup = appStoreActions.moveProjectToGroup
   const createProjectGroup = appStoreActions.createProjectGroup
   const updateProjectGroup = appStoreActions.updateProjectGroup
@@ -220,11 +219,8 @@ export function useProjectGroupDialogs(args: {
   }, [deleteDialog, projectGroups, repos])
   const deleteProjectCount = deleteTargets?.projectIds.length ?? 0
   const deleteProjectNames = useMemo(
-    () =>
-      (deleteTargets?.projectIds ?? []).map(
-        (projectId) => repoMap.get(projectId)?.displayName ?? projectId
-      ),
-    [deleteTargets, repoMap]
+    () => deleteTargets?.projects.map((row) => row.displayName) ?? [],
+    [deleteTargets]
   )
   const removeContainedProjects =
     deleteProjectCount > 0 && deleteDialog?.removeContainedProjects === true
@@ -275,6 +271,7 @@ export function useProjectGroupDialogs(args: {
       async () => {
         reportProjectGroupDeleteFailures(
           await deleteProjectGroupWithContainedProjects(deleteDialog.groupId, {
+            confirmedProjectRows: deleteTargets?.projects.map((row) => row.rowKey) ?? [],
             removeContainedProjects,
             hostId: deleteDialog.hostId,
             confirmedDiscards
@@ -288,6 +285,7 @@ export function useProjectGroupDialogs(args: {
     deleteProjectGroupWithContainedProjects,
     removeContainedProjects,
     deleteDialog,
+    deleteTargets,
     deleteUnsavedTargets
   ])
 

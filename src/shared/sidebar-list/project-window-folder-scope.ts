@@ -1,8 +1,8 @@
 import { getWorktreeExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
-import type { Repo } from '../repository/repo-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
+import type { Repo } from '../repository/repo-types'
 import { workspaceIdentityOf } from '../window-ownership/window-claims'
 import { filterFolderWorkspacesFromOtherDevices } from '../workspace-view/workspace-creator-visibility'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
@@ -83,6 +83,7 @@ export function resolveFeedFolderScope(args: {
   readonly projectWindowScope: ProjectWindowScope | undefined
   readonly folderWorkspaces: readonly FolderWorkspace[]
   readonly projectGroups: readonly ProjectGroup[]
+  readonly repos?: readonly Repo[]
   readonly scopedRepos: readonly Repo[]
   readonly botListedWorktreeIdentities: ReadonlySet<string> | undefined
   readonly visibleHostIdSet: ReadonlySet<ExecutionHostId> | null
@@ -125,7 +126,8 @@ export function resolveFeedFolderScope(args: {
       : filterProjectGroupsForVisibleHosts(
           args.projectGroups,
           args.visibleHostIdSet,
-          args.defaultHostId
+          args.defaultHostId,
+          args.repos
         )
   }
 }

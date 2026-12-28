@@ -153,7 +153,7 @@ function Threads({
       worktreeVisibilityDefaults: value?.worktreeVisibilityDefaults
     }))
   )
-  const groupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
+  const groupDialogs = useProjectGroupDialogs({ repos, projectGroups })
   const projectActions = useRepoHeaderProjectActions(
     {
       handleOpenRepoSettings,

@@ -10,6 +10,7 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   // Multi-window pop-out is desktop-local; older hosts reject the unknown key.
   'hidePoppedOutWorkspaces',
   'manualRepoOrder',
+  'projectGroupMembershipOverrides',
   'workspaceHostOrder',
   // A phone-width browser and a desktop window each choose their own left sidebar, and old hosts reject the unknown key.
   'sidebarOpen',

@@ -26,6 +26,7 @@ import { getFolderWorkspaceRevealGroupKeys, sidebarWorkspaceStillExists } from '
 import {
   findPreferredRenderRowIndexForWorktree,
   findPreferredRenderRowIndexForWorktreeIdentity,
+  matchesProjectHeaderKey,
   rowKeyMatchesRenderRow
 } from './render-row-lookup'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
@@ -263,7 +264,7 @@ export function preparePendingSidebarRowReveal(
     for (const row of args.renderRows) {
       if (
         row.type === 'host-header' &&
-        row.collapsedHeaderKeys?.includes(request.rowKey) &&
+        row.collapsedHeaderKeys?.some((key) => matchesProjectHeaderKey(key, request.rowKey)) &&
         args.collapsedGroups.has(row.key)
       ) {
         args.toggleGroup(row.key)

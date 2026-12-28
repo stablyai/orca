@@ -13,7 +13,6 @@ import {
   readWebClipboardText
 } from '../clipboard/web-clipboard-paste-content'
 import { normalizeFeatureInteractions } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import { omitPairingLocalUiFields } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PairedUiState } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import {
@@ -26,6 +25,8 @@ import {
   writeWebClipboardText
 } from '../clipboard/web-clipboard-api'
 import {
+  writeLocalWebUIState,
+  saveSidebarMemberships,
   mergeContextualTourSeenIds,
   mergeFeatureInteractionState,
   mergeHostWebUIState,
@@ -78,9 +79,7 @@ export function createWebUiApi(): WebUiApi {
   }
   let zoomLevel = readLocalWebUIState().uiZoomLevel
   const persistLocalUpdates = (updates: UIUpdates): void => {
-    const next = mergeWebUIState(readLocalWebUIState(), updates)
-    writeJson(UI_STORAGE_KEY, next)
-    zoomLevel = next.uiZoomLevel
+    zoomLevel = writeLocalWebUIState(readLocalWebUIState(), updates)
   }
   const persistHostState = (hostUI: PairedUiState) => {
     const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
@@ -103,6 +102,7 @@ export function createWebUiApi(): WebUiApi {
   }
   return {
     ...createWebJiraFilterStateApi(),
+    saveSidebarMemberships,
     /** Hydrates from the active host after replaying pending roots, falling back to local state on failure or host changes. */
     get: async () => {
       try {
@@ -153,7 +153,7 @@ export function createWebUiApi(): WebUiApi {
       zoomLevel = nextZoomLevel
       return { marks: persisted, request: sendHostUpdatesWithAck(updates) }
     },
-    recordFeatureInteraction: async (id: FeatureInteractionId) => {
+    recordFeatureInteraction: async (id) => {
       const current = readLocalWebUIState()
       const featureInteractions = normalizeFeatureInteractions(current.featureInteractions)
       const existing = featureInteractions[id]
