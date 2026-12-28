@@ -27,6 +27,7 @@ const MAX_SIGNATURE_LINES = 6
 const MAX_SIGNATURE_CHARS = 600
 const MAX_PARAMETER_LIST_LINES = 40
 const MAX_PARAMETER_LIST_CHARS = 2000
+const HEADER_CLAUSE = /^[ \t]*(?:extends|implements|where)\s/
 // Why: in C-family and JS/TS files `#` starts a directive or a private field, never a comment.
 const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'python',
@@ -75,7 +76,7 @@ export function extractDeclarationSnippet(
     const end = lf === -1 ? sourceText.length : lf
     const trimmed = sourceText.slice(pos, end).trimEnd()
     pos = end + 1
-    if (i > 0 && trimmed.trim() === '') {
+    if (i > 0 && lineStart >= genericListEnd && trimmed.trim() === '') {
       break
     }
     const maxChars = isInParameterList ? MAX_PARAMETER_LIST_CHARS : MAX_SIGNATURE_CHARS
@@ -94,7 +95,8 @@ export function extractDeclarationSnippet(
       bounded.endsWith(',') ||
       bounded.endsWith('=') ||
       bounded.endsWith('|') ||
-      (closedGenericOnLine && bounded.endsWith('&'))
+      (closedGenericOnLine &&
+        (bounded.endsWith('&') || HEADER_CLAUSE.test(sourceText.slice(pos, pos + 64))))
     const closesHeader =
       !hasOpenGeneric &&
       countOpenParens(sigLines.join('\n'), family) === 0 &&
