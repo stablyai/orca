@@ -9,9 +9,11 @@ import {
 
 type ConnectionField = 'username' | 'port' | 'identityFile' | 'jumpHost'
 
-const FLAGS_WITH_VALUE = 'BbcDEeFIiJLlmOoPpQRSWw'
-// null: changes the machine, the route or who signs in, but the form can't show it. Others are dropped.
-const FIELD_BY_OPTION = new Map<string, ConnectionField | null>([
+const MAX_COMMAND_LENGTH = 4096
+// Nothing the saved host needs is lost with these; any option not listed here or below stays as typed.
+const DROPPED_FLAGS = /^-[ACNTfnqtv]*/
+// ProxyCommand is left out on purpose: it runs a program, so it must never come from pasted text.
+const FIELD_BY_OPTION = new Map<string, ConnectionField>([
   ['l', 'username'],
   ['p', 'port'],
   ['i', 'identityFile'],
@@ -19,22 +21,7 @@ const FIELD_BY_OPTION = new Map<string, ConnectionField | null>([
   ['user', 'username'],
   ['port', 'port'],
   ['identityfile', 'identityFile'],
-  ['proxyjump', 'jumpHost'],
-  ['F', null],
-  ['P', null],
-  ['b', null],
-  ['B', null],
-  ['I', null],
-  // Runs a program on connect, so it must never come from pasted text.
-  ['proxycommand', null],
-  ['hostname', null],
-  ['canonicalizehostname', null],
-  ['tag', null],
-  ['bindaddress', null],
-  ['bindinterface', null],
-  ['identityagent', null],
-  ['certificatefile', null],
-  ['pkcs11provider', null]
+  ['proxyjump', 'jumpHost']
 ])
 
 function splitCommand(command: string): string[] | null {
@@ -74,19 +61,16 @@ function readConnection(
       given.port ??= destination.port?.toString()
       continue
     }
-    const at = [...word].findIndex((flag, index) => index > 0 && FLAGS_WITH_VALUE.includes(flag))
-    if (at === -1) {
+    const rest = word.replace(DROPPED_FLAGS, '')
+    if (!rest) {
       continue
     }
-    const value = word.slice(at + 1) || words.shift()
-    const option = word[at] === 'o' ? /^\s*(\w+)\s*[\s=]\s*(.+)$/.exec(value ?? '') : null
-    const field = FIELD_BY_OPTION.get(option ? option[1].toLowerCase() : word[at])
-    const setting = word[at] === 'o' ? option?.[2] : value
-    if (!setting || field === null) {
+    const value = rest.slice(1) || words.shift()
+    const option = rest[0] === 'o' ? /^\s*(\w+)\s*[\s=]\s*(.+)$/.exec(value ?? '') : null
+    const field = FIELD_BY_OPTION.get(option ? option[1].toLowerCase() : rest[0])
+    const setting = option ? option[2] : value
+    if (!field || !setting) {
       return null
-    }
-    if (field === undefined) {
-      continue
     }
     // ssh splits an -o value once more; and it tries every key, but the form holds one.
     if ((option && /["'\s]|\\\\/.test(setting)) || (field === 'identityFile' && given[field])) {
@@ -104,10 +88,14 @@ function readConnection(
 
 /** Moves a pasted `ssh -p 2222 user@host` into the form's fields; a command they can't hold stays as typed. */
 export function readPastedSshCommand(draft: EditingTarget): EditingTarget {
+  if (draft.host.length > MAX_COMMAND_LENGTH) {
+    return draft
+  }
   const command = /^\s*(?:\$\s+)?ssh\s+(\S.*)$/s.exec(draft.host)?.[1]
   const words = command === undefined ? null : splitCommand(command)
   const given = words && readConnection(words)
-  if (!given) {
+  // A proxy command wins over a jump host, and must not be erased by a paste.
+  if (!given || (given.jumpHost && draft.proxyCommand.trim())) {
     return draft
   }
   return {
@@ -116,9 +104,7 @@ export function readPastedSshCommand(draft: EditingTarget): EditingTarget {
     username: given.username ?? draft.username,
     port: given.port ?? draft.port,
     identityFile: given.identityFile ?? draft.identityFile,
-    jumpHost: given.jumpHost ?? draft.jumpHost,
-    // A proxy command would win over the jump host.
-    proxyCommand: given.jumpHost ? '' : draft.proxyCommand
+    jumpHost: given.jumpHost ?? draft.jumpHost
   }
 }
 
