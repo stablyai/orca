@@ -62,6 +62,40 @@ function TeamsHowItLooks({ bot }: { bot: Bot }): React.JSX.Element {
   )
 }
 
+function TeamsNotTheMaker({
+  name,
+  domain,
+  code
+}: {
+  name: string
+  domain: string | undefined
+  code: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <TeamsProblem
+      headline={
+        domain
+          ? t(
+              'bots.teams.problem.notTheMaker',
+              'Someone else began setting {{name}} up at {{company}}.',
+              { name, company: domain }
+            )
+          : t(
+              'bots.teams.problem.notTheMakerUnnamed',
+              'Someone else at your company began setting {{name}} up.',
+              { name }
+            )
+      }
+      next={t(
+        'bots.teams.problem.notTheMakerNext',
+        'Microsoft lets only that person finish. Ask them, or sign in with the account you began with.'
+      )}
+      code={code}
+    />
+  )
+}
+
 function TeamsSetupFlow({
   bot,
   companyId: openedOn,
@@ -203,26 +237,7 @@ function TeamsSetupFlow({
         if (step.code === 'not_the_maker') {
           return (
             <>
-              <TeamsProblem
-                headline={
-                  domain
-                    ? t(
-                        'bots.teams.problem.notTheMaker',
-                        'Someone else began setting {{name}} up at {{company}}.',
-                        { name, company: domain }
-                      )
-                    : t(
-                        'bots.teams.problem.notTheMakerUnnamed',
-                        'Someone else at your company began setting {{name}} up.',
-                        { name }
-                      )
-                }
-                next={t(
-                  'bots.teams.problem.notTheMakerNext',
-                  'Microsoft lets only that person finish. Ask them, or sign in with the account you began with.'
-                )}
-                code={step.code}
-              />
+              <TeamsNotTheMaker name={name} domain={domain} code={step.code} />
               <DialogFooter>
                 {closeButton}
                 {microsoftButton(
