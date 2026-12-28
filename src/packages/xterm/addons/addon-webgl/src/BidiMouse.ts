@@ -98,10 +98,9 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
   }
   const selectionService = (core as any)._selectionService;
   if (selectionService) {
-    selectionService.columnText = (row: number, start: number, end: number): string | undefined => {
+    selectionService.blockColumns = (row: number, start: number, end: number): number[] | undefined => {
       const bidi = bidiRowInViewport(core, row - core.buffer.ydisp, core.cols);
-      const line = core.buffer.lines.get(row);
-      return bidi && line && Array.from(bidi.toLogical.slice(start, end)).sort((a, b) => a - b).map(x => line.translateToString(false, x, x + 1)).join('').trimEnd();
+      return bidi && Array.from(bidi.toLogical.slice(start, end)).sort((a, b) => a - b);
     };
   }
   return {
@@ -110,7 +109,7 @@ export function installBidiMouse(core: ITerminal, service: IMouseCoordsService |
         renderService.screenSpan = undefined;
       }
       if (selectionService) {
-        selectionService.columnText = undefined;
+        selectionService.blockColumns = undefined;
       }
       service.getCoords = getCoords;
       service.getMouseReportCoords = getMouseReportCoords;
