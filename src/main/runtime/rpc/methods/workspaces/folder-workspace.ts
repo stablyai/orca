@@ -113,7 +113,7 @@ export const FOLDER_WORKSPACE_METHODS = [
     handler: async (params, context) => {
       const { runtime } = context
       assertMobileCanChangeFolder(context, params.folderWorkspaceId)
-      assertNotBotGroupHomeFolderWorkspace(runtime, params.folderWorkspaceId)
+      assertNotBotGroupHomeFolderWorkspace(runtime.parts.orchestration, params.folderWorkspaceId)
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
           requireUniqueId: params.requireUniqueId,

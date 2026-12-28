@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearComposerPsr4Cache,
   findPhpLocalSymbolImport,
+  findRustLocalSymbolImport,
   parseComposerPsr4Json
 } from './language-import-resolvers'
 import {
@@ -170,5 +171,45 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
     )
     expect(groupUse?.importedName).toBe('PaymentService')
     expect(groupUse?.candidates).toContain('src/Services/PaymentService.php')
+  })
+
+  it('resolves Rust root-level grouped use trees and use statements with comments', () => {
+    const resolve = (source: string, symbolName: string) =>
+      findRustLocalSymbolImport(source, 'src/api/mod.rs', symbolName)
+    const rootGroup = `mod net;
+use {
+    crate::billing::{charge, refund as issue_refund},
+    net::{self as net_mod, Conn},
+    std::io::{self, Read},
+    super::auth::verify,
+};`
+    expect(resolve(rootGroup, 'issue_refund')).toMatchObject({
+      importedName: 'refund',
+      candidates: expect.arrayContaining(['src/billing.rs'])
+    })
+    expect(resolve(rootGroup, 'verify')?.candidates).toContain('src/auth.rs')
+    expect(resolve(rootGroup, 'Conn')?.candidates).toContain('src/api/net.rs')
+    expect(resolve(rootGroup, 'net_mod')).toMatchObject({
+      isModuleTarget: true,
+      candidates: expect.arrayContaining(['src/api/net.rs'])
+    })
+    // An external crate must not match a local `src/io.rs`.
+    expect(resolve(rootGroup, 'Read')).toBeNull()
+
+    const semicolonInComment = 'use crate::billing::{\n  charge, // legacy; remove\n  refund,\n};'
+    expect(resolve(semicolonInComment, 'refund')?.candidates).toContain('src/billing.rs')
+    expect(resolve('use crate::billing::refund /* primary */;', 'refund')?.candidates).toContain(
+      'src/billing.rs'
+    )
+    const commentMarkerInRawString = 'note!(r#"quote " /* refund"#);\nuse crate::billing::refund;'
+    expect(resolve(commentMarkerInRawString, 'refund')?.candidates).toContain('src/billing.rs')
+    const emojiCharLiteral = `m!(['😀','"'], "/*", refund);\nuse crate::billing::refund;`
+    expect(resolve(emojiCharLiteral, 'refund')?.candidates).toContain('src/billing.rs')
+
+    const moduleAndItemAlias = 'mod net;\nuse {net as entry, crate::billing::refund as entry};'
+    expect(resolve(moduleAndItemAlias, 'entry')).toMatchObject({
+      importedName: 'refund',
+      candidates: expect.arrayContaining(['src/billing.rs'])
+    })
   })
 })

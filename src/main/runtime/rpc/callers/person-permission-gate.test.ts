@@ -27,7 +27,6 @@ function makeRuntime(): OrcaRuntimeService {
     requireStore: () => ({ getSettings: () => ({}) }),
     showAutomation: () => ({ id: 'a1', agentId: 'claude', ...saved }),
     automationOwnerPrecondition: () => null,
-    showTerminalWorkspaceLaunchScope: start,
     createFolderWorkspace: start,
     createAutomation: start,
     updateAutomation: start,
@@ -35,6 +34,7 @@ function makeRuntime(): OrcaRuntimeService {
     openedAgentSessionRecordStore: start,
     openAgentSessionRecordStore: () => Promise.reject(new Error('no records')),
     parts: {
+      catalog: { showTerminalWorkspaceLaunchScope: start },
       tabs: { callerTabLists: { holderOf: async () => undefined } },
       browser: {
         browserRpcRouting: { routeToClientPages: unrouted, routeToDesktopBridge: unrouted }

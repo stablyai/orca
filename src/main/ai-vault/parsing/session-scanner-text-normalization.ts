@@ -2,7 +2,14 @@ import { withoutRecentChatsForTitle } from '#shared/agent-session/conversation-n
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { withoutNativeChatVisualDirectiveLines } from '../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { readAgentSessionContinuationSourceTitle } from '../../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
+import {
+  NEXT_MESSAGE_OPENING,
+  readAgentSessionContinuationSourceTitle
+} from '#shared/agent-session/conversation-context/agent-session-continuation-source-title'
+import {
+  consumeContinuationContext,
+  skipLineBreaks
+} from '#shared/agent-session/view/messages/antigravity-orca-context-blocks'
 import { isClaudeToolResultContent } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
 import { isWhitespaceCode } from '../../../shared/text/whitespace-code'
 import { asPlainRecord } from '#shared/validation/plain-record'
@@ -113,7 +120,20 @@ function titleSource(value: string, limit: number, automatic = true): string {
     return value
   }
   const prompt = automatic ? withoutRecentChatsForTitle(value, true) : value
-  return readAgentSessionContinuationSourceTitle(prompt) ?? prompt
+  const title = readAgentSessionContinuationSourceTitle(prompt)
+  if (title || !automatic || !prompt.startsWith(NEXT_MESSAGE_OPENING)) {
+    return title ?? prompt
+  }
+  // A fork or rewind puts the catch-up before the request, in its own part for attachments.
+  const prefix = prompt.slice(0, HIDDEN_BLOCK_CLOSE_SCAN_LIMIT)
+  const end = consumeContinuationContext(prefix, 0, prefix.length)
+  if (end === -1) {
+    return prompt
+  }
+  const next = skipLineBreaks(prompt, end, prompt.length, 2)
+  return next === end && end < prompt.length
+    ? prompt
+    : withoutRecentChatsForTitle(prompt.slice(next), true)
 }
 
 function createTextBuilder(limit: number): TextBuilder {

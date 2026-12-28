@@ -169,6 +169,52 @@ describe('editor saves guarded by the disk precondition', () => {
     }
   })
 
+  // Data loss: the commit left out text typed in the file's own window, without a word.
+  it('does not let Stage go on when another window could not save its text of the file', async () => {
+    stubGuardedDisk({ [PATH]: 'original' })
+    Object.assign(window.api, {
+      ownership: {
+        listOtherWindowTabs: async () => [
+          { windowKey: 'main', isWindowOpen: false, filePath: PATH, fileHostId: 'local' },
+          { windowKey: 'tab-3', isWindowOpen: true, filePath: PATH, fileHostId: 'ssh:box' },
+          {
+            windowKey: 'tab-2',
+            isWindowOpen: true,
+            filePath: '/repo/other.ts',
+            fileHostId: 'local'
+          },
+          { windowKey: 'tab-1', isWindowOpen: true, filePath: PATH, fileHostId: 'local' }
+        ]
+      }
+    })
+    const store = createEditorStore()
+    storeRef.current = store
+    store.setState({
+      worktreesByRepo: { repo: [makeWorktree({ id: 'wt-1', repoId: 'repo', hostId: 'local' })] },
+      gitStatusByWorktree: {
+        'wt-1': ['file.ts', 'other.ts'].map((path) => ({
+          path,
+          status: 'modified',
+          area: 'unstaged'
+        }))
+      }
+    })
+    const asked: string[] = []
+    const otherWindow = new BroadcastChannel('orca:save-editors-before-stage')
+    otherWindow.onmessage = ({ data: { id, windowKey, scope, paths } }) => {
+      asked.push(`${windowKey} saves ${paths} on ${scope.hostId}`)
+      if (asked.length === 2) {
+        otherWindow.postMessage({ kind: 'answer', id, windowKey, error: 'cannot save' })
+      }
+    }
+    try {
+      await expect(saveEditorsBeforeStage(STAGE_SCOPE, 'all')).rejects.toThrow('cannot save')
+      expect(asked).toEqual(['tab-1 saves file.ts on local', 'tab-2 saves other.ts on local'])
+    } finally {
+      otherWindow.close()
+    }
+  })
+
   it('moves the one model baseline for a sibling typing during the save, so it saves next', async () => {
     let release = (): void => undefined
     let released = false

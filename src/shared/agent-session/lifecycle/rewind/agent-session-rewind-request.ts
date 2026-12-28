@@ -9,6 +9,7 @@ import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-re
 import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
+import type { AgentSessionQueuedMessage } from '../../requests/agent-session-queued-message-wire'
 import {
   agentSessionRewindFailureReason,
   agentSessionRewindReasonNotice,
@@ -34,6 +35,13 @@ export const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
 /** What guards, waits and every "does this chat still show" check go by. */
 function conversationOf(input: AgentSessionRewindInput): string {
   return input.conversationKey ?? input.sessionId
+}
+
+/** Only a card that can still send itself blocks; the host keeps returned and paused ones through a rewind. */
+export function queuedMessagesBlockRewind(
+  messages: readonly Pick<AgentSessionQueuedMessage, 'state' | 'paused'>[] | null
+): boolean {
+  return messages?.some(({ state, paused }) => state === 'waiting' && !paused) ?? false
 }
 
 function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice | null {

@@ -33,9 +33,14 @@ export class RecentRestores {
   }
 
   /** The rebuilt history, if the terminal has neither printed, resized nor been cleared since. */
-  take(sessionId: string, live: TerminalSnapshot): TerminalSnapshot | null {
+  take(
+    sessionId: string,
+    live: TerminalSnapshot,
+    scrollbackRows = Infinity
+  ): TerminalSnapshot | null {
     const recent = this.bySession.get(sessionId)
-    if (!recent) {
+    // A deeper copy than asked for stays kept for the pane's own unlimited attach.
+    if (!recent || recent.full.scrollbackLines > scrollbackRows) {
       return null
     }
     this.forget(sessionId)

@@ -1,4 +1,5 @@
 // What the launch withdrawal and acceptance tests share: an automation store, holds, and an agent identity's dispatcher.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { createStore } from '../persistence/persistence-test-harness'
 import { expect, vi, type Mock } from 'vitest'
 import type { AutomationService } from './automation-service'
@@ -110,5 +111,13 @@ export function agentIdentityDispatcher(
     deliver: vi.fn<BotRunResults['deliver']>(async () => ({ status: 'completed' })),
     couldNotStart: vi.fn()
   }
-  return { dispatcher: createBotAutomationDispatcher(sessions, results), results }
+  return {
+    dispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    ),
+    results
+  }
 }

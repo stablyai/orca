@@ -29,7 +29,7 @@
       "unsureTitle": "삭제 여부를 확인하지 못했습니다",
       "unsureMessage": "인터넷 연결을 확인하고 다시 시도하거나 help@stably.ai로 이메일을 보내세요.",
       "failedTitle": "계정을 삭제하지 못했습니다",
-      "failedMessage": "변경된 사항은 없습니다. 다시 시도하거나 help@stably.ai로 이메일을 보내세요.",
+      "failedMessage": "다시 시도하거나 help@stably.ai로 이메일을 보내세요.",
       "failed": "계정을 삭제하지 못했습니다. 변경된 사항은 없습니다. 다시 시도하거나 help@stably.ai로 이메일을 보내세요."
     },
     "noComputer": {

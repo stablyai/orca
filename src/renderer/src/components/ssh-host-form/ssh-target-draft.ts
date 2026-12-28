@@ -295,7 +295,7 @@ function parseHostAndOptionalPort(input: string): {
   return { host: input }
 }
 
-function parsePort(value: string): number | undefined {
+export function parsePort(value: string): number | undefined {
   if (!/^\d+$/.test(value)) {
     return undefined
   }

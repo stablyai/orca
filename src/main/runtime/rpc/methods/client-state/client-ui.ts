@@ -1,3 +1,5 @@
+import { BOT_WORK_DEFAULTS_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { ownersRequestOnly } from '../bots/access/owner-turn'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -192,6 +194,9 @@ export const CLIENT_UI_METHODS = [
         params.agentDefaultEnv !== undefined
       ) {
         requirePersonInteractionCaller(context, CHANGE_AGENT_LAUNCH)
+      }
+      if (params.botCodeWork !== undefined || params.botQuestions !== undefined) {
+        await ownersRequestOnly(context, BOT_WORK_DEFAULTS_REFUSAL)
       }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()

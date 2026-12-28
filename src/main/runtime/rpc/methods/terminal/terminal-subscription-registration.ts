@@ -1,13 +1,12 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { PtyHostPart } from '../../../terminal/lifecycle/pty-host-part'
 import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
 import type { TerminalViewsPart } from '../../../terminal/view/terminal-views-part'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
-type RegistrationRuntime = Pick<
-  OrcaRuntimeService,
-  'registerOwnedSubscriptionCleanup' | 'subscribeToPtyExit'
-> & {
+type RegistrationRuntime = Pick<OrcaRuntimeService, 'registerOwnedSubscriptionCleanup'> & {
   parts: {
+    ptyHost: Pick<PtyHostPart, 'subscribeToPtyExit'>
     screens: Pick<HeadlessScreensPart, 'holdHeadlessTerminalThroughExit'>
     views: Pick<
       TerminalViewsPart,
@@ -187,7 +186,7 @@ export function registerTerminalSubscription({
     },
     releaseOnPtyExit(ptyId) {
       exitPtyId = ptyId
-      const unsubscribe = runtime.subscribeToPtyExit(ptyId, () => {
+      const unsubscribe = runtime.parts.ptyHost.subscribeToPtyExit(ptyId, () => {
         ptyExited = true
         if (!publishingFirstScreen) {
           release()

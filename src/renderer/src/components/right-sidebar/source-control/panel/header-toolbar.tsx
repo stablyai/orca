@@ -1,5 +1,6 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
+import { Collapse } from '@/components/ui/collapse'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
@@ -121,11 +122,11 @@ export function SourceControlHeaderToolbar({
             )
           : null}
         <SourceControlHeaderBlock>
-          {filterExpanded ? (
+          <Collapse open={filterExpanded}>
             <div className="mb-1.5 flex min-w-0 items-center">
               <SourceControlFilterRow {...filterProps} onCollapsed={onCollapsed} />
             </div>
-          ) : null}
+          </Collapse>
           {branchContext}
         </SourceControlHeaderBlock>
       </>
@@ -163,7 +164,10 @@ export function SourceControlHeaderToolbar({
 /** Renders its block only when a child has content, so an empty header leaves no padded strip. */
 function SourceControlHeaderBlock({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="flex flex-col px-3 py-1 empty:hidden" data-testid="source-control-header">
+    <div
+      className="flex flex-col px-3 py-1 empty:hidden [&:not(:has(>:not([data-slot='collapsible']:empty)))]:hidden"
+      data-testid="source-control-header"
+    >
       {children}
     </div>
   )
