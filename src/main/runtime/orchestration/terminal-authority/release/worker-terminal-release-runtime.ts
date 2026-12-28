@@ -4,6 +4,7 @@ import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queri
 import type { StructuredSessionSurfaceRuntime } from '../../../agent-session/lifecycle/structured-agent-session-close'
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
 import type { SessionTabLists } from '../../../session-tabs/publication/session-tab-lists-contract'
+import type { RuntimeWorkspacesPart } from '../../../workspaces/runtime-workspaces-part'
 import type { AgentWorkersPart } from '../../workers/agent-workers-part'
 
 /** What looking at a worker needs, here or on its server; has no local close. */
@@ -44,12 +45,11 @@ export type WorkerTerminalReleaseRuntime = WorkerObservationRuntime &
   StructuredSessionSurfaceRuntime &
   Pick<
     OrcaRuntimeService,
-    'forgetStructuredSessionMail' | 'getExistingOrchestrationDb' | 'notifyMessageArrived'
+    'bots' | 'forgetStructuredSessionMail' | 'getExistingOrchestrationDb' | 'notifyMessageArrived'
   > & {
     parts: {
       workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession' | 'isWorkerAgentInTurn'>
       tabs: Pick<SessionTabLists, 'listMobileSessionTabs'>
+      workspaces: Pick<RuntimeWorkspacesPart, 'savedTabsForWorktree' | 'sleepWorkspaces'>
     }
-  } &
-  // Lower runtime layers declare none of these; without them a release closes its chat.
-  Partial<Pick<OrcaRuntimeService, 'sleepWorkspaces' | 'bots' | 'savedTabsForWorktree'>>
+  }

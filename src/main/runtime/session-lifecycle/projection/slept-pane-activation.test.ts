@@ -190,7 +190,7 @@ describe('releasing a chat worker by sleeping its workspace', () => {
         notice.phase === 'ended' && ended.push(notice.slept)
     })
 
-    const [outcome] = await runtime.sleepWorkspaces({
+    const [outcome] = await runtime.parts.workspaces.sleepWorkspaces({
       targets: [{ worktreeId: WORKTREE_ID, terminalHost: { kind: 'self' }, chatHosts: [] }],
       workerRelease: { stopped: false }
     })

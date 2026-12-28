@@ -8,7 +8,6 @@ import { PANE_AGENTS_API } from '../agent-session/status/pane-agents-contract'
 import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import { AGENT_MAIL_API } from '../orchestration/mailbox/agent-mail-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
-import { RUNTIME_WORKSPACES_API } from '../workspaces/runtime-workspaces-contract'
 import type { RuntimeParts } from './runtime-part-list'
 
 /** What each part still offers by name on the service, for callers that do not name the part yet. */
@@ -22,8 +21,7 @@ export const RUNTIME_API = {
   agents: PANE_AGENTS_API,
   bots: RUNTIME_BOTS_API,
   mail: AGENT_MAIL_API,
-  chatHost: STRUCTURED_CHAT_HOST_API,
-  workspaces: RUNTIME_WORKSPACES_API
+  chatHost: STRUCTURED_CHAT_HOST_API
 } as const satisfies { [Name in keyof RuntimeParts]?: readonly (keyof RuntimeParts[Name])[] }
 
 type Offered = {
