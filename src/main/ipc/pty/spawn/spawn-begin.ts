@@ -19,9 +19,10 @@ import { pendingRuntimePaneCreatesByOwnerKey } from '../pane/spawn-reservation'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import { matchTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-match'
-import * as accounts from '../../../pty/pane/terminal-pane-account-registry'
-
-let resumeAccounts: Promise<boolean> | undefined
+import {
+  peekTerminalPaneAccount,
+  warmTerminalPaneAccounts
+} from '../../../pty/pane/terminal-pane-account-registry'
 
 export async function beginPtySpawn(
   ctx: PtySpawnOperationState,
@@ -60,11 +61,11 @@ export async function beginPtySpawn(
       !paneKey ||
       !owner?.persistedIncarnationId ||
       ctx.preAdoptedStablePane ||
-      !(await (resumeAccounts ??= accounts.warmTerminalPaneAccounts()))
+      !(await warmTerminalPaneAccounts())
     ) {
       return
     }
-    const match = matchTerminalPaneAccount(accounts.peekTerminalPaneAccount(owner.ptyId), {
+    const match = matchTerminalPaneAccount(peekTerminalPaneAccount(owner.ptyId), {
       provider: 'codex',
       paneKey,
       incarnationId: owner.persistedIncarnationId,

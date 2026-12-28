@@ -174,7 +174,7 @@ describe('R1490 real-start Codex resume routing', () => {
       changed: { ...row, sessionId: 'other' },
       private: { ...row, accountId: 'acc-a' }
     }
-    await writeFile(join(env.root, 'terminal-pane-accounts.json'), JSON.stringify({ panes }))
+    const registry = join(env.root, 'terminal-pane-accounts.json')
     resetTerminalPaneAccountRegistryForTests()
     const resume = async (ptyId: string, transcriptPath = systemPath) => {
       const deps = {
@@ -211,6 +211,10 @@ describe('R1490 real-start Codex resume routing', () => {
       })!
       return (await resolveCodexResumeLaunch(`codex resume ${THREAD_ID}`, launch)).codexResumeHome
     }
+    await mkdir(registry)
+    expect(await resume('history')).toMatchObject({ codexHomePath: env.systemHome })
+    await rename(registry, join(env.root, 'unreadable-registry'))
+    await writeFile(registry, JSON.stringify({ panes }))
     expect(await resume('history')).toMatchObject({
       codexHomePath: env.homeB,
       transcriptPath: join(env.homeB, 'sessions', DAY_REL)

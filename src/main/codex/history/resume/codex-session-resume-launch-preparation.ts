@@ -141,12 +141,13 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       if (!home || !trustedHomes.some((trusted) => codexHomePathsEqual(trusted, home))) {
         throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       }
+      const system = await lstatIfPresent(path).catch(() => null)
+      if (!system?.isFile()) {
+        return path
+      }
       const candidate = join(home, location.tail)
-      const [account, system] = await Promise.all([
-        lstatIfPresent(candidate).catch(() => null),
-        lstatIfPresent(path).catch(() => null)
-      ])
-      return account?.isFile() && system?.isFile() && sameFile(account, system) ? candidate : path
+      const account = await lstatIfPresent(candidate).catch(() => null)
+      return account?.isFile() && sameFile(account, system) ? candidate : path
     }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
