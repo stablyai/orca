@@ -1,4 +1,5 @@
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
+import { currentRunCoordinatorSessionAddressSql } from '../runs/run-coordinator-orca-session'
 import type { OrchestrationDb } from '../orchestration-db'
 import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 
@@ -7,9 +8,13 @@ export type MailHandBack = { mailbox: string; messageIds: string[]; types: strin
 
 /** Mailbox ownership is authoritative; payload and sender fields can be absent. Unary + keeps the
  *  planner on the mailbox index, and each candidate's question is looked up by its id, so neither the
- *  Run's mail nor its questions are walked. */
-export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
-  WHERE +run_id = ? AND to_handle = ? AND (
+ *  Run's mail nor its questions are walked. Coordinator-sent mail is the worker's own follow-up, not
+ *  helper mail: handing it back would make the coordinator read its own words and strand the worker. */
+export const HELPER_MAIL_HAND_BACK_SQL = `SELECT messages.id AS id, messages.type AS type FROM messages
+  JOIN runs ON runs.id = +run_id
+  WHERE +run_id = ?1 AND to_handle = ?2 AND from_handle IS NOT ?2 AND from_handle IS NOT 'run:' || +run_id
+    AND from_handle IS NOT ${currentRunCoordinatorSessionAddressSql('runs')}
+    AND (
     (read = 0 AND delivery_contract = 'current_delivery'
       AND type IN ('worker_done', 'escalation', 'status'))
     OR EXISTS (
