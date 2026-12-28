@@ -113,7 +113,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         : runtime.parts.orchestration.getOrchestrationDispatchAuthority(to)
       const assigneePaneKey = sessionOnly
         ? undefined
-        : (dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey(to) ?? undefined)
+        : (dispatchAuthority?.paneKey ?? runtime.parts.records.getTerminalPaneKey(to) ?? undefined)
       const processIncarnation =
         dispatchAuthority?.paneKey && dispatchAuthority.processIncarnation
           ? dispatchAuthority.processIncarnation
@@ -121,7 +121,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       // Resolve dispatch authority on both sides; pane lookup alone misses window-graph-only handles.
       const callerPane = params.from
         ? (runtime.parts.orchestration.getOrchestrationDispatchAuthority(params.from)?.paneKey ??
-          runtime.getTerminalPaneKey(params.from) ??
+          runtime.parts.records.getTerminalPaneKey(params.from) ??
           null)
         : null
       if (params.inject && chatAssignee) {
