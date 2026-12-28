@@ -7,7 +7,23 @@ import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import {
+  activityTabHostsOf,
+  resolveActivityExecutionHostId
+} from '@/lib/workspace/activity/activity-tab-hosts'
+import { entryWithRuntimeOrchestration } from '@/store/slices/agent-status/projection/worktree-agent-row-orchestration'
+import { worktreeCatalogConfirmsAbsence } from '@/store/slices/worktrees/listing/worktree-catalog-absence'
+import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { attributedActivityTabContext } from '../events/activity-event-builder-context'
+import { isOrphanedCompletedActivityChat } from '../events/activity-live-pane-builder'
 import { isBotAgentRow, selectBotWorkspaceIdsKey } from './activity-inbox-bot-workspace'
 import {
   isLiveAccessRequest,
@@ -18,6 +34,43 @@ import {
 } from './activity-inbox'
 import { useLiveAccessRequests } from './use-live-access-requests'
 import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
+
+function isOrphanedActivityAgentRow(
+  state: AppState,
+  worktreeId: string,
+  entry: AgentStatusEntry
+): boolean {
+  if (entry.state !== 'done' || chatPaneKeySessionId(entry.paneKey) === null) {
+    return false
+  }
+  const tab =
+    state.agentStatusByPaneKey.projection.row(entry.paneKey)?.tab ??
+    attributedActivityTabContext(entry)?.tab
+  if (!tab) {
+    return false
+  }
+  const tabHosts =
+    state.unifiedTabsByWorktree[worktreeId] &&
+    activityTabHostsOf(state.unifiedTabsByWorktree[worktreeId])
+  const executionHostId = resolveActivityExecutionHostId(tab.id, entry, tab.ptyId, tabHosts)
+  if (executionHostId === undefined || state.getKnownWorktreeById(worktreeId, executionHostId)) {
+    return false
+  }
+  const worktreeMap = getIndexedWorktreeMap(selectWorktreesByRepo(state))
+  const rowEntry = entryWithRuntimeOrchestration(entry, state.runtimeAgentOrchestrationByPaneKey)
+  return isOrphanedCompletedActivityChat({
+    missingWorktree: worktreeCatalogConfirmsAbsence(state, worktreeId, executionHostId),
+    isChatPane: true,
+    entry,
+    worktreeId,
+    tabHostId: tabHosts?.get(tab.id),
+    worktreeMap,
+    repos: state.repos,
+    hasLivePty: tabHasLivePty(state.ptyIdsByTabId, tab.id),
+    orchestration: state.runtimeAgentOrchestrationByPaneKey?.[entry.paneKey],
+    rowOrchestration: rowEntry.orchestration
+  })
+}
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 const createAgentAttentionSelector = () =>
@@ -32,7 +85,14 @@ const createAgentAttentionSelector = () =>
       _rowOwnersRevision: number,
       ptyIdsByTabId: AppState['ptyIdsByTabId'],
       // Empty without bots. Only changes when the set of bot-owned workspaces changes.
-      botWorkspaceKey: string
+      botWorkspaceKey: string,
+      _worktreeCatalogAuthorityByRepoHost: AppState['worktreeCatalogAuthorityByRepoHost'],
+      _detectedWorktreesByRepo: ReturnType<typeof selectDetectedWorktreesByRepo>,
+      _worktreesByRepo: ReturnType<typeof selectWorktreesByRepo>,
+      _repos: AppState['repos'],
+      _runtimeEnvironments: AppState['runtimeEnvironments'],
+      _sshConnectionStates: AppState['sshConnectionStates'],
+      _unifiedTabsByWorktree: AppState['unifiedTabsByWorktree']
     ) =>
       hasActivityInboxAgentAttention(
         {
@@ -44,7 +104,8 @@ const createAgentAttentionSelector = () =>
           ptyIdsByTabId
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
-        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null
+        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null,
+        (id, entry) => isOrphanedActivityAgentRow(state, id, entry)
       )
   )
 
@@ -83,7 +144,8 @@ export function readActivityInboxAttention(state: AppState): boolean {
     hasActivityInboxAgentAttention(
       state,
       getAgentStatusEpochNow(state.agentStatusEpoch),
-      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null
+      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null,
+      (id, entry) => isOrphanedActivityAgentRow(state, id, entry)
     ) ||
     (enabled &&
       (hasActivityInboxBotAttention(enabled) ||
@@ -114,7 +176,14 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
       state.runtimeAgentOrchestrationByPaneKey,
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
       state.ptyIdsByTabId,
-      botWorkspaceKey
+      botWorkspaceKey,
+      state.worktreeCatalogAuthorityByRepoHost,
+      selectDetectedWorktreesByRepo(state),
+      selectWorktreesByRepo(state),
+      state.repos,
+      state.runtimeEnvironments,
+      state.sshConnectionStates,
+      state.unifiedTabsByWorktree
     )
   )
   // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.

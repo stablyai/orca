@@ -4,10 +4,14 @@ import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structur
 import type { Translate } from '@/i18n/use-translate'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import {
-  hasUnsettledOrchestrationDispatch,
-  type AgentStatusEntry
+import type {
+  AgentStatusEntry,
+  AgentStatusOrchestrationContext
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { hasUnsettledOrchestrationDispatch } from '#shared/agent-status/contracts/agent-status-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
@@ -63,6 +67,47 @@ export type LivePaneBuildContext = {
   representedTabs: ReadonlyMap<string, StructuredTab>
   ptyIdsByTabId: Record<string, string[]>
   t: Translate | undefined
+}
+
+/** Whether a settled chat belongs to a checkout confirmed absent and has nothing live to keep open. */
+export function isOrphanedCompletedActivityChat({
+  missingWorktree,
+  isChatPane,
+  entry,
+  worktreeId,
+  tabHostId,
+  worktreeMap,
+  repos,
+  hasLivePty,
+  orchestration,
+  rowOrchestration
+}: {
+  missingWorktree: boolean | undefined
+  isChatPane: boolean
+  entry: AgentStatusEntry
+  worktreeId: string
+  tabHostId: ExecutionHostId | null | undefined
+  worktreeMap: ReadonlyMap<string, Worktree>
+  repos: readonly Repo[] | undefined
+  hasLivePty: boolean
+  orchestration: AgentStatusOrchestrationContext | undefined
+  rowOrchestration: AgentStatusOrchestrationContext | undefined
+}): boolean {
+  // A deleted checkout has no tab to open. Retain its history and any active assignment.
+  return Boolean(
+    missingWorktree &&
+    isChatPane &&
+    entry.state === 'done' &&
+    // A chat with no tab host can report a null connection on either a local or a paired repo.
+    (entry.connectionId !== null ||
+      tabHostId ||
+      (!worktreeMap.has(worktreeId) &&
+        findIndexedRepoOwner(repos, getRepoIdFromWorktreeId(worktreeId)))) &&
+    !entry.structuredHostOwned &&
+    !hasLivePty &&
+    !hasUnsettledOrchestrationDispatch(orchestration) &&
+    !hasUnsettledOrchestrationDispatch(rowOrchestration)
+  )
 }
 
 /** Build one live status pane's cache slot, resolving its tab, owner, liveness and activity events. */
@@ -149,20 +194,18 @@ export function buildLiveActivityPaneSlot(
     ctx.cache,
     seenCacheKeys
   )
-  // A deleted checkout has no tab to open. Retain its history and any active assignment.
-  const orphanedChat =
-    owner.missingWorktree &&
-    isChatPane &&
-    entry.state === 'done' &&
-    // A chat with no tab host can report a null connection on either a local or a paired repo.
-    (entry.connectionId !== null ||
-      tabHostIndex.get(context.worktreeId)?.get(context.tab.id) ||
-      (!args.worktreeMap.has(context.worktreeId) &&
-        findIndexedRepoOwner(args.repos, getRepoIdFromWorktreeId(context.worktreeId)))) &&
-    !entry.structuredHostOwned &&
-    !hasLivePty &&
-    !hasUnsettledOrchestrationDispatch(orchestration) &&
-    !hasUnsettledOrchestrationDispatch(build.rowEntry.orchestration)
+  const orphanedChat = isOrphanedCompletedActivityChat({
+    missingWorktree: owner.missingWorktree,
+    isChatPane,
+    entry,
+    worktreeId: context.worktreeId,
+    tabHostId: tabHostIndex.get(context.worktreeId)?.get(context.tab.id),
+    worktreeMap: args.worktreeMap,
+    repos: args.repos,
+    hasLivePty,
+    orchestration,
+    rowOrchestration: build.rowEntry.orchestration
+  })
   const rawDecaysAfter = agentRowStateDecaysAfter(entry)
   return {
     cacheKey,
