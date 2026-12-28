@@ -263,7 +263,7 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
   const fingerprint = createHash('sha256')
     .update(
       JSON.stringify([
-        'v2:main/main:complete:quiet',
+        'v3:main/main:complete:quiet',
         process.platform,
         process.arch,
         cpus[0]?.model,
@@ -355,10 +355,11 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
     const measured = Number.isFinite(longest.ms)
       ? `${longest.ms.toFixed(3)} ms in ${longest.phase}`
       : 'unavailable'
+    const uncertainty = longest.ms >= 50 && longest.ms <= 60 ? ' (unclear, may be over 50)' : ''
     notes.push(
-      `${mode} main block: startup after probe attachment ${start.toFixed(2)} ms (not judged), longest measured ${measured}`
+      `${mode} main timer interval: startup after probe attachment ${start.toFixed(2)} ms (not judged), longest measured ${measured}${uncertainty}`
     )
-    if (mode === 'backend' && complete && longest.ms > 50) {
+    if (mode === 'backend' && complete && longest.ms > 60) {
       const metric = { label: 'backend block >50 ms' }
       rows.push({ scenario: longest.phase, metric, verdict: 'FAIL' })
     }

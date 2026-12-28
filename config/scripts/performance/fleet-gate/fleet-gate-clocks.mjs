@@ -5,57 +5,70 @@ export async function timeInput(page, target, send) {
   const clock = await page.evaluateHandle(({ kind, id, marker, key, spawn }) => {
     const focused = document.activeElement
     const terminal = kind === 'terminal' ? focused.closest('.xterm') : null
-    const field = spawn
-      ? '[data-worktree-title-rename-input]'
-      : '[data-fleet-gate-combined-composer]'
-    const root = kind === 'terminal' ? terminal : focused.closest(field)
+    const field = spawn ? 'worktree-title-rename-input' : 'fleet-gate-combined-composer'
+    const root = kind === 'terminal' ? terminal : focused.closest(`[data-${field}]`)
     if (key && !root) {
       throw new Error('Lost typing focus')
     }
-    const hit = (el) => {
+    const hit = (el, box = el?.getBoundingClientRect()) => {
       if (!el?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
         return false
       }
-      const { left, top, width, height } = el.getBoundingClientRect()
+      const { x, y, width: w, height: h } = box
       // Hit testing respects the window and every clipping scroll ancestor.
-      return (
-        width > 0 &&
-        height > 0 &&
-        el.contains(document.elementFromPoint(left + width / 2, top + height / 2))
-      )
+      return w > 0 && h > 0 && el.contains(document.elementFromPoint(x + w / 2, y + h / 2))
     }
+    const content = terminal?.querySelector('.xterm-rows') ?? root
+    const range = document.createRange()
     const text = () => {
       if (!terminal) {
         return root.value ?? root.textContent
       }
-      const rows = terminal.querySelector('.xterm-rows')
-      const cursor = rows?.querySelector('.xterm-cursor')
+      const cursor = content.querySelector('.xterm-cursor')
       if (!cursor) {
         return null
       }
-      const range = document.createRange()
-      range.setStart(rows, 0)
+      range.setStart(content, 0)
       range.setEndBefore(cursor)
       return range.toString()
     }
-    const before = key ? text() : ''
+    const before = key && text()
     if (before === null) {
       throw new Error('Missing terminal cursor')
     }
-    const expected = before + key
     const visible = () => {
       if (key) {
-        return (
-          document.activeElement === focused &&
-          text() === expected &&
-          hit(root) &&
-          (!spawn || hit(root.closest('[data-worktree-sidebar] [data-worktree-row-key]')))
-        )
+        if (document.activeElement !== focused || text() !== before + key) {
+          return false
+        }
+        if (spawn) {
+          const ctx = document.createElement('canvas').getContext('2d')
+          const style = getComputedStyle(root)
+          ctx.font = style.font
+          const rect = root.getBoundingClientRect()
+          rect.x += root.clientLeft + Number.parseFloat(style.paddingLeft) - root.scrollLeft
+          rect.x += ctx.measureText(before).width
+          rect.width = ctx.measureText(key).width
+          const row = root.closest('[data-worktree-sidebar] [data-worktree-row-key]')
+          return hit(root, rect) && hit(row)
+        }
+        const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT)
+        let offset = before.length
+        while (walker.nextNode()) {
+          const node = walker.currentNode
+          if (offset < node.length) {
+            range.setStart(node, offset)
+            range.setEnd(node, offset + 1)
+            return hit(root, range.getBoundingClientRect())
+          }
+          offset -= node.length
+        }
+        return false
       }
-      const attr = marker
-        ? 'data-structured-agent-session-overlay-tab-id'
-        : 'data-workspace-surface-id'
-      const surface = document.querySelector(`[${attr}="${CSS.escape(id)}"][aria-hidden="false"]`)
+      const overlay = (attr, value) =>
+        document.querySelector(`[data-${attr}="${CSS.escape(value)}"][aria-hidden="false"]`)
+      const chat = 'structured-agent-session-overlay-tab-id'
+      const surface = overlay(marker ? chat : 'workspace-surface-id', id)
       if (!surface) {
         return false
       }
@@ -64,13 +77,24 @@ export async function timeInput(page, target, send) {
         const last = messages.item(messages.length - 1)
         return last?.textContent.includes(marker) && hit(last)
       }
-      const tab = window.__store.getState().groupsByWorktree[id]?.[0]?.activeTabId
-      const chat = document.querySelector(
-        `[data-structured-agent-session-overlay-tab-id="${CSS.escape(tab)}"][aria-hidden="false"]`
-      )
-      return (
-        hit(chat?.querySelector('[data-native-chat-composer-scope]')) ||
-        [...surface.querySelectorAll('[aria-hidden="false"] .xterm, .split-pane-landing')].some(hit)
+      const state = window.__store.getState()
+      const groups = state.groupsByWorktree[id] ?? []
+      const active = state.activeGroupIdByWorktree[id]
+      const group = groups.length === 1 ? groups[0] : groups.find((g) => g.id === active)
+      if (!group?.activeTabId) {
+        const body = `[data-tab-group-body-id="${CSS.escape(group?.id)}"]`
+        return hit(surface.querySelector(`${body} .split-pane-landing`))
+      }
+      const tab = state.unifiedTabsByWorktree[id]?.find((t) => t.id === group.activeTabId)
+      if (tab?.contentType === 'terminal') {
+        const pane = overlay('terminal-overlay-tab-id', tab.entityId)
+        const rows = pane?.querySelectorAll('.xterm-rows > div') ?? []
+        return [...rows].some(
+          (row) => row.textContent.trim() && hit(row.closest('.xterm'), row.getBoundingClientRect())
+        )
+      }
+      return hit(
+        overlay(chat, group.activeTabId)?.querySelector('[data-native-chat-composer-scope]')
       )
     }
     if (visible()) {
@@ -80,22 +104,17 @@ export async function timeInput(page, target, send) {
     const { promise: done, resolve } = Promise.withResolvers()
     const event = key ? 'keydown' : 'mousedown'
     const begin = (e) => {
-      if (!key || e.key === key) {
-        start ??= e.timeStamp
-      }
+      start ??= !key || e.key === key ? e.timeStamp : undefined
     }
+    let seen = false
     function check() {
-      if (start === undefined || !visible()) {
-        frame = requestAnimationFrame(check)
+      const ready = start !== undefined && visible()
+      if (seen && ready) {
+        resolve(performance.now() - (spawn ? spawn - performance.timeOrigin : start))
         return
       }
-      frame = requestAnimationFrame(() => {
-        if (visible()) {
-          resolve(performance.now() - (spawn ? spawn - performance.timeOrigin : start))
-        } else {
-          check()
-        }
-      })
+      seen = ready
+      frame = requestAnimationFrame(check)
     }
     let frame = requestAnimationFrame(check)
     const cancel = () => {
@@ -140,13 +159,16 @@ export async function startReading(page, cdp, result, spawn) {
   const row = page
     .locator('[data-worktree-sidebar] [data-worktree-row-key] [data-worktree-title-inline-rename]')
     .first()
-  await row.waitFor({ timeout: 240000 })
   const owner = await page.evaluate(
     async () => (await window.api.app.desktopCoreOwner.getStatus()).appliedOwner
   )
   if (owner !== result.mode) {
     throw new Error(`Expected ${result.mode}, got ${String(owner)}`)
   }
+  await row.dblclick({ timeout: 240000 })
+  await page.locator('[data-worktree-title-rename-input]').press('End')
+  const startMs = await timeInput(page, { key: 'x', spawn }, () => page.keyboard.type('x'))
+  await page.keyboard.press('Escape')
   // A static window produces no frames. Animate a small marker until the screencast proves output.
   const frames = []
   const count = () => frames.push(Date.now())
@@ -184,11 +206,7 @@ export async function startReading(page, cdp, result, spawn) {
     throw new Error(`INCOMPLETE: ${note}`)
   }
   result.notes.push(note)
-  await row.dblclick()
-  await page.locator('[data-worktree-title-rename-input]').press('End')
-  const startMs = await timeInput(page, { key: 'x', spawn }, () => page.keyboard.type('x'))
   result.windows.start = { metrics: { startMs } }
-  await page.keyboard.press('Escape')
 }
 
 export async function prepareChats(page, stub) {
@@ -198,38 +216,19 @@ export async function prepareChats(page, stub) {
     const marker = crypto.randomUUID()
     // Keep all four tabs together, outside the streaming load.
     const { sessions } = await createChatBurst(page, 1, -1, `reply: Chat summary ${marker}`)
-    if (!sessions.length) {
-      throw new Error('Chat setup failed')
+    const [{ sessionId, worktreeId }] = sessions
+    chats.push({ sessionId, worktreeId, marker })
+  }
+  const { idleLiveChatCount } = await import('./fleet-gate-chat-memory.mjs')
+  const ids = chats.map((c) => c.sessionId)
+  const deadline = Date.now() + 60000
+  while ((await idleLiveChatCount(page, ids)).done < ids.length) {
+    if (Date.now() >= deadline) {
+      throw new Error('Chat turns did not finish')
     }
-    chats.push({ ...sessions[0], marker })
   }
   const targets = await page.evaluate(async (entries) => {
     const workspaceId = entries[0].worktreeId
-    const waiting = new Set(entries.map((c) => c.sessionId))
-    const { promise, resolve } = Promise.withResolvers()
-    const sub = await window.api.runtime.subscribe(
-      { method: 'agentSession.subscribeStatus', params: {} },
-      ({ result }) => {
-        for (const row of result?.sessions ?? [result?.session]) {
-          if (row?.status === 'idle' && row.turnOutcome === 'success') {
-            waiting.delete(row.sessionId)
-          }
-        }
-        if (!waiting.size) {
-          resolve()
-        }
-      }
-    )
-    const timer = setTimeout(resolve, 60000)
-    try {
-      await promise
-    } finally {
-      clearTimeout(timer)
-      sub.unsubscribe()
-    }
-    if (waiting.size) {
-      throw new Error('Chat turns did not finish')
-    }
     const reply = await window.api.runtime.call({
       method: 'agentSession.sleepWorkspace',
       params: { workspaceId }

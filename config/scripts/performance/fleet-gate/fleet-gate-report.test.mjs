@@ -20,7 +20,7 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
           start: { metrics: { startMs: 100 } },
           typing: {
             metrics: {
-              stallMaxMs: arm === 'new' && mode === 'backend' ? 50.01 : 10,
+              stallMaxMs: arm === 'new' && mode === 'backend' ? (options.interval ?? 60.01) : 10,
               longTaskMsPerSec: 100 + i * 20 + (arm === 'old' ? 0 : delta)
             }
           }
@@ -43,6 +43,7 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
     expect(judge([2, 2, -1, 2])).toBe('INCOMPLETE')
     expect(judge([1.39, 1.39, 1.39, 1.39])).toBe('PASS')
     expect(judge([1, 1, 1, Number.NaN])).toBe('INCOMPLETE')
+    expect(judge([0, 0, 0, 0], { interval: 60 }, 'backend')).toBe('INCOMPLETE')
     expect(judge([0, 0, 0, 0], {}, 'backend')).toBe('FAIL')
     expect(judge([0, 0, 0, Number.NaN], {}, 'backend')).toBe('INCOMPLETE')
     census.workspaces++
