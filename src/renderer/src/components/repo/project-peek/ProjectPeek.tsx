@@ -14,10 +14,18 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { buildGitHubRepoUrl } from '../../../../../shared/github/repositories/links'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+import {
+  visibleRepoIcon,
+  type RepoIcon
+} from '../../../../../shared/repository/appearance/repo-icon'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../../shared/repository/appearance/repo-badge-color'
 import type { RepoAppearanceUpdate } from '../../settings/repository/identity/use-repository-icon-actions'
-import { RepoMarkTile, useRepoAutoMarkColor, useRepoMarkAppearance } from '../RepoMark'
+import {
+  RepoMarkTile,
+  useDefaultProjectIcon,
+  useRepoAutoMarkColor,
+  useRepoMarkAppearance
+} from '../RepoMark'
 import { ProjectAppearanceEditor } from './ProjectAppearanceEditor'
 import { getProjectRemoteDisplay, type ProjectRemoteDisplay } from './project-remote-display'
 import { appStoreActions } from '@/store/actions'
@@ -141,7 +149,10 @@ function ProjectPeekHeader({
   const t = useTranslate()
   const appearance = useRepoMarkAppearance(repo)
   const optionsLabel = t('auto.components.repo.ProjectPeek.options', 'Options')
-  const isDefault = repo.badgeColor === DEFAULT_REPO_BADGE_COLOR && repo.repoIcon == null
+  const defaultIcon = useDefaultProjectIcon()
+  const isDefault =
+    repo.badgeColor === DEFAULT_REPO_BADGE_COLOR &&
+    visibleRepoIcon(repo.repoIcon, defaultIcon) === null
   return (
     <div className="flex items-center gap-3 px-3 pt-3 pb-2">
       <RepoMarkTile appearance={appearance} />
@@ -197,6 +208,7 @@ export function ProjectPeek({
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const openSettingsPage = appStoreActions.openSettingsPage
   const autoColor = useRepoAutoMarkColor(repo)
+  const defaultIcon = useDefaultProjectIcon()
   const hostId = getRepoExecutionHostId(repo)
   const remote = getProjectRemoteDisplay(repo)
   // Same-ID repos can exist on several hosts; write to the owner of this card's repo.
@@ -219,8 +231,9 @@ export function ProjectPeek({
     },
     [storeUpdateRepo, hostId]
   )
+  // An avatar the Letters default hides is not a pick, so previews must not write over it.
   const intendedIcon = (): RepoIcon | null =>
-    queuedIconRef.current ? queuedIconRef.current.icon : (repo.repoIcon ?? null)
+    visibleRepoIcon(queuedIconRef.current ? queuedIconRef.current.icon : repo.repoIcon, defaultIcon)
   const openRepoSettings = React.useCallback(() => {
     onRequestClose()
     openSettingsTarget({ pane: 'repo', repoId: repo.id })

@@ -1,7 +1,11 @@
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getProjectIdForProviderIdentity } from '../../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { githubAvatarIcon, githubAvatarSlug } from '../../../shared/repository/appearance/repo-icon'
+import {
+  githubAvatarIcon,
+  githubAvatarSlug,
+  refreshedGitHubAvatar
+} from '../../../shared/repository/appearance/repo-icon'
 import {
   probeRepoUpstream,
   type RepoUpstreamProbe
@@ -262,7 +266,9 @@ export class RuntimeRepositoryForkBackfill {
       // Defined null is an explicit origin choice or a proved negative, never the late parent.
       const upstream = current.upstream === undefined ? result.upstream : current.upstream
       const slug = githubAvatarSlug(result.origin, upstream)
-      const icon = slug ? githubAvatarIcon(slug) : undefined
+      const icon = slug
+        ? refreshedGitHubAvatar(githubAvatarIcon(slug), current.repoIcon)
+        : undefined
       if (icon && JSON.stringify(icon) !== JSON.stringify(current.repoIcon)) {
         updates.repoIcon = icon
       }

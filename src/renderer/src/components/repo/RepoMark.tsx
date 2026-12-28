@@ -11,6 +11,7 @@ import {
   DEFAULT_REPO_BADGE_COLOR,
   resolveRepoBadgeColor
 } from '../../../../shared/repository/appearance/repo-badge-color'
+import type { DefaultProjectIcon } from '#shared/repository/appearance/repo-icon'
 import { RepoIconGlyph } from './repo-icon'
 
 export type RepoMarkRepo = Pick<
@@ -18,24 +19,42 @@ export type RepoMarkRepo = Pick<
   'id' | 'badgeColor' | 'repoIcon' | 'addedAt' | 'executionHostId' | 'connectionId' | 'displayName'
 >
 
-// Every card asks for its mark; resolve the whole catalog once per repos snapshot.
-const appearancesByRepos = new WeakMap<readonly Repo[], Map<string, RepoMarkAppearance>>()
+type ResolvedAppearances = {
+  defaultIcon: DefaultProjectIcon | undefined
+  appearances: Map<string, RepoMarkAppearance>
+}
 
-function appearancesFor(repos: readonly Repo[]): Map<string, RepoMarkAppearance> {
-  let appearances = appearancesByRepos.get(repos)
-  if (!appearances) {
-    appearances = resolveRepoMarkAppearances(repos)
-    appearancesByRepos.set(repos, appearances)
+// Every card asks for its mark; resolve the whole catalog once per repos snapshot.
+const appearancesByRepos = new WeakMap<readonly Repo[], ResolvedAppearances>()
+
+function appearancesFor(
+  repos: readonly Repo[],
+  defaultIcon: DefaultProjectIcon | undefined
+): Map<string, RepoMarkAppearance> {
+  const resolved = appearancesByRepos.get(repos)
+  if (resolved && resolved.defaultIcon === defaultIcon) {
+    return resolved.appearances
   }
+  const appearances = resolveRepoMarkAppearances(repos, defaultIcon)
+  appearancesByRepos.set(repos, { defaultIcon, appearances })
   return appearances
+}
+
+export function useDefaultProjectIcon(): DefaultProjectIcon | undefined {
+  return useAppStoreKey('settings', (settings) => settings?.defaultProjectIcon)
+}
+
+export function useRepoMarkAppearances(): ReadonlyMap<string, RepoMarkAppearance> {
+  return appearancesFor(useAppStoreKey('repos'), useDefaultProjectIcon())
 }
 
 export function useRepoMarkAppearance(repo: RepoMarkRepo): RepoMarkAppearance {
   const repos = useAppStoreKey('repos')
+  const defaultIcon = useDefaultProjectIcon()
   return (
-    appearancesFor(repos).get(repoMarkKey(repo)) ??
+    appearancesFor(repos, defaultIcon).get(repoMarkKey(repo)) ??
     // A repo not in the catalog yet (e.g. mid-add) resolves on its own.
-    resolveRepoMarkAppearances([repo]).get(repoMarkKey(repo)) ?? {
+    resolveRepoMarkAppearances([repo], defaultIcon).get(repoMarkKey(repo)) ?? {
       icon: repo.repoIcon ?? { type: 'letters', text: '?' },
       color: resolveRepoBadgeColor(repo.badgeColor)
     }
@@ -45,6 +64,7 @@ export function useRepoMarkAppearance(repo: RepoMarkRepo): RepoMarkAppearance {
 /** What Auto would pick for this project right now, so the Auto swatch can preview it. */
 export function useRepoAutoMarkColor(repo: RepoMarkRepo): string {
   const repos = useAppStoreKey('repos')
+  const defaultIcon = useDefaultProjectIcon()
   const key = repoMarkKey(repo)
   return React.useMemo(() => {
     const asAuto = repos.map((candidate) =>
@@ -52,8 +72,10 @@ export function useRepoAutoMarkColor(repo: RepoMarkRepo): string {
         ? { ...candidate, badgeColor: DEFAULT_REPO_BADGE_COLOR }
         : candidate
     )
-    return resolveRepoMarkAppearances(asAuto).get(key)?.color ?? DEFAULT_REPO_BADGE_COLOR
-  }, [repos, key])
+    return (
+      resolveRepoMarkAppearances(asAuto, defaultIcon).get(key)?.color ?? DEFAULT_REPO_BADGE_COLOR
+    )
+  }, [repos, defaultIcon, key])
 }
 
 // Why: icons and emoji sit on a faint fill with a hairline edge so they read as a mark like letters do.

@@ -7,7 +7,11 @@ export type RepoIcon =
   | { type: 'emoji'; emoji: string }
   /** One or two characters drawn on the project color, like an avatar monogram. */
   | { type: 'letters'; text: string }
-  | { type: 'image'; src: string; source: RepoIconImageSource; label?: string }
+  /** `picked` marks a GitHub avatar the user chose, as detection saves the same avatar by itself. */
+  | { type: 'image'; src: string; source: RepoIconImageSource; label?: string; picked?: true }
+
+/** What a project shows when the user picked no icon and its files have no logo. */
+export type DefaultProjectIcon = 'github-avatar' | 'letters'
 
 export const MAX_REPO_ICON_UPLOAD_BYTES = 256 * 1024
 export const MAX_REPO_ICON_DATA_URL_LENGTH = 400 * 1024
@@ -53,6 +57,37 @@ export function githubAvatarIcon(slug: GitHubAvatarSlug): RepoIcon {
     source: 'github',
     label: `${slug.owner}/${slug.repo}`
   }
+}
+
+export function isPickedGitHubAvatar(icon: RepoIcon | null | undefined): boolean {
+  return icon?.type === 'image' && icon.source === 'github' && icon.picked === true
+}
+
+export function pickedGitHubAvatar(avatar: RepoIcon): RepoIcon {
+  return avatar.type === 'image' && avatar.source === 'github'
+    ? { ...avatar, picked: true }
+    : avatar
+}
+
+/** A refreshed avatar stays the user's choice if the one it replaces was. */
+export function refreshedGitHubAvatar(
+  avatar: RepoIcon,
+  previous: RepoIcon | null | undefined
+): RepoIcon {
+  return isPickedGitHubAvatar(previous) ? pickedGitHubAvatar(avatar) : avatar
+}
+
+/** The saved icon to draw; null means the default letters. */
+export function visibleRepoIcon(
+  icon: RepoIcon | null | undefined,
+  defaultIcon: DefaultProjectIcon | undefined
+): RepoIcon | null {
+  const hidden =
+    defaultIcon === 'letters' &&
+    icon?.type === 'image' &&
+    icon.source === 'github' &&
+    !isPickedGitHubAvatar(icon)
+  return hidden ? null : (icon ?? null)
 }
 
 export function isGitHubAvatarOf(
@@ -208,7 +243,8 @@ export function sanitizeRepoIcon(value: unknown): RepoIcon | null | undefined {
       type: 'image',
       src,
       source: source as RepoIconImageSource,
-      ...(label ? { label } : {})
+      ...(label ? { label } : {}),
+      ...(source === 'github' && candidate.picked === true ? { picked: true } : {})
     }
   }
 

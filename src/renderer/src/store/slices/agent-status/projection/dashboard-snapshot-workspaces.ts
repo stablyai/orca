@@ -6,7 +6,10 @@ import {
   type DashboardCardHostKind,
   type DashboardCardWorkspaceKind
 } from '../../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
+import {
+  visibleRepoIcon,
+  type RepoIcon
+} from '../../../../../../shared/repository/appearance/repo-icon'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import {
   getWorktreeExecutionHostId,
@@ -127,7 +130,7 @@ export function collectActiveDashboardWorkspaces(
         projectId: repo.id,
         projectName: repo.displayName,
         repo,
-        repoIcon: repo.repoIcon ?? null,
+        repoIcon: visibleRepoIcon(repo.repoIcon, state.settings?.defaultProjectIcon),
         worktree,
         workspaceKind: includeMapMetadata && isFolderRepo(repo) ? 'folder' : 'worktree',
         remoteHostKind: includeMapMetadata

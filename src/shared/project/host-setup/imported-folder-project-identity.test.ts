@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import { deriveGitRemoteIdentity } from '../../git/remotes/git-remote-identity'
-import { githubAvatarIcon, sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
+import {
+  githubAvatarIcon,
+  pickedGitHubAvatar,
+  sanitizeRepoIcon
+} from '../../repository/appearance/repo-icon'
 import type { Repo } from '../../repository/repo-types'
 import { resolveImportedFolderProjectLink } from './imported-folder-project-identity'
 import { getProjectIdentityKey } from './project-host-setup-projection'
@@ -35,6 +39,17 @@ it('links a proven non-fork by its origin instead of as a fork of itself', () =>
     expect(linked.upstream).toBeNull()
     expect(getProjectIdentityKey(linked)).toBe(projectId)
   }
+})
+
+it('keeps a picked avatar the user’s choice when linking replaces a stale one', () => {
+  const saved = sanitizeRepoIcon(pickedGitHubAvatar(staleAvatar.repoIcon))
+  const link = resolveImportedFolderProjectLink(
+    { ...staleAvatar, repoIcon: saved },
+    projectId,
+    provider,
+    true
+  )
+  expect(link.repoIcon).toMatchObject({ label: 'example-org/sample', picked: true })
 })
 
 it('keeps an unproven folder on the selected project after its parent remote is recorded', () => {

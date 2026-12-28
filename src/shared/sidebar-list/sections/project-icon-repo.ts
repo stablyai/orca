@@ -1,4 +1,5 @@
 import { isRepoHiddenFromProjects } from '../../project/catalog/hidden-projects'
+import { isPickedGitHubAvatar } from '../../repository/appearance/repo-icon'
 import type { Repo } from '../../repository/repo-types'
 import { getProjectGroupingForRepo, type ProjectGroupingIndex } from './project-section-grouping'
 
@@ -7,7 +8,11 @@ function iconRank({ repoIcon }: Repo): number {
   if (repoIcon === undefined) {
     return 0
   }
-  return repoIcon?.type !== 'image' || repoIcon.source === 'upload' ? 2 : 1
+  return repoIcon?.type !== 'image' ||
+    repoIcon.source === 'upload' ||
+    isPickedGitHubAvatar(repoIcon)
+    ? 2
+    : 1
 }
 
 /** The checkout whose icon a merged project header draws, filtered out or not (#47096); built in one pass on first call. */

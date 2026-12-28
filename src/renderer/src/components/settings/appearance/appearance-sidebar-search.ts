@@ -102,6 +102,19 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getDefaultProjectIconEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.defaultProjectIcon.title', 'Default project icon'),
+  description: translate(
+    'settings.defaultProjectIcon.description',
+    'Used when a project has no logo and you haven’t picked an icon.'
+  ),
+  keywords: searchKeywords([
+    ['settings.defaultProjectIcon.githubAvatar', 'GitHub avatar'],
+    ['settings.defaultProjectIcon.letters', 'Letters'],
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar']
+  ])
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -158,5 +171,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getDefaultProjectIconEntry()
 ])

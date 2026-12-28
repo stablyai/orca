@@ -9,7 +9,11 @@ import {
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getDefaultProjectIconEntry,
+  getShowPinnedWorktreesInGroupsEntry,
+  getSidebarEntries
+} from './appearance-sidebar-search'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -24,6 +28,7 @@ export function AppearanceSidebarAdvancedSettings({
   const t = useTranslate()
   const sidebarEntries = getSidebarEntries(t)
   const pinnedInGroupsEntry = getShowPinnedWorktreesInGroupsEntry(t)
+  const defaultProjectIconEntry = getDefaultProjectIconEntry(t)
 
   return (
     <SettingsGroupSubsection
@@ -66,6 +71,27 @@ export function AppearanceSidebarAdvancedSettings({
           />
         </SearchableSetting>
       ) : null}
+
+      <SearchableSetting {...defaultProjectIconEntry}>
+        <SettingsRow
+          label={defaultProjectIconEntry.title}
+          description={defaultProjectIconEntry.description}
+          control={
+            <SettingsSegmentedControl
+              value={settings.defaultProjectIcon === 'letters' ? 'letters' : 'github-avatar'}
+              onChange={(defaultProjectIcon) => updateSettings({ defaultProjectIcon })}
+              ariaLabel={defaultProjectIconEntry.title}
+              options={[
+                {
+                  value: 'github-avatar',
+                  label: t('settings.defaultProjectIcon.githubAvatar', 'GitHub avatar')
+                },
+                { value: 'letters', label: t('settings.defaultProjectIcon.letters', 'Letters') }
+              ]}
+            />
+          }
+        />
+      </SearchableSetting>
 
       <SearchableSetting
         title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show Tasks button')}

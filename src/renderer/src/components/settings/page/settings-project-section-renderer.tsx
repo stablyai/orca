@@ -6,6 +6,7 @@ import { projectGroupHookOwner } from '../../../../../shared/workspace-setup/hoo
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { showsProjectRuntimeSetting } from '../repository/runtime/project-runtime-setting-visibility'
+import { visibleRepoIcon } from '#shared/repository/appearance/repo-icon'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import { RepositoryPane } from '../repository/RepositoryPane'
@@ -131,7 +132,7 @@ export function renderProjectSettingsSections(
               ) : (
                 <>
                   <RepoIconGlyph
-                    repoIcon={repo.repoIcon}
+                    repoIcon={visibleRepoIcon(repo.repoIcon, model.settings?.defaultProjectIcon)}
                     color={repo.badgeColor}
                     className="size-6 shrink-0 text-muted-foreground"
                     iconClassName="size-5"
