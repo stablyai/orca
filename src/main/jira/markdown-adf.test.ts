@@ -1,4 +1,11 @@
+import { toText } from 'hast-util-to-text'
+import remarkParse from 'remark-parse'
+import remarkRehype from 'remark-rehype'
+import { unified } from 'unified'
+import { visitParents } from 'unist-util-visit-parents'
 import { expect, it } from 'vitest'
+import { commentMarkdownRehypePlugins } from '#shared/markdown/chat-markdown-pipeline'
+import { commentMarkdownRemarkPlugins } from '#shared/markdown/comment-markdown-remark-plugins'
 import { markdownToAdf } from './markdown-adf'
 import { adfToMarkdownText } from './adf-markdown'
 
@@ -31,6 +38,55 @@ it('preserves GFM table cells, literal pipes and inline code on read-back', asyn
   expect(adfToMarkdownText(await markdownToAdf(source))).toBe(
     '| Name | Value |\n| - | - |\n| **bold** | `a\\|b` |\n| empty | |'
   )
+})
+
+it('round-trips Jira table code with escaped pipes without splitting cells or linking URLs', async () => {
+  const code = (text: string) => ({
+    type: 'paragraph',
+    content: [{ type: 'text', text, marks: [{ type: 'code' }] }]
+  })
+  const row = (type: string, values: string[]) => ({
+    type: 'tableRow',
+    content: values.map((text) => ({ type, content: [code(text)] }))
+  })
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'table',
+        content: [
+          row('tableHeader', ['foo\\|bar', 'foo|bar']),
+          row('tableCell', ['foo\\\\|bar', 'a\\|<>&amp; **bold** `x` [y](z)']),
+          row('tableCell', ['curl https://example.com | grep "a\\|b"', 'a\\|me@example.com'])
+        ]
+      },
+      code('foo\\|bar')
+    ]
+  }
+  const markdown = adfToMarkdownText(doc)
+  const processor = unified()
+    .use(remarkParse)
+    .use(commentMarkdownRemarkPlugins)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(commentMarkdownRehypePlugins)
+  const tree = processor.runSync(processor.parse(markdown), markdown)
+  const rendered: string[][] = []
+  visitParents(tree, 'element', (node) => {
+    if (['th', 'td', 'p'].includes(node.tagName)) {
+      expect(node.children).toMatchObject([{ tagName: 'code', children: [{ type: 'text' }] }])
+      rendered.push([node.tagName, toText(node)])
+    }
+  })
+  expect(rendered).toEqual([
+    ['th', 'foo\\|bar'],
+    ['th', 'foo|bar'],
+    ['td', 'foo\\\\|bar'],
+    ['td', 'a\\|<>&amp; **bold** `x` [y](z)'],
+    ['td', 'curl https://example.com | grep "a\\|b"'],
+    ['td', 'a\\|me@example.com'],
+    ['p', 'foo\\|bar']
+  ])
+  expect(await markdownToAdf(markdown)).toMatchObject(doc)
 })
 
 it('keeps quoted unsupported structures as source rather than dropping content', async () => {
