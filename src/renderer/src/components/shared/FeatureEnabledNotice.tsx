@@ -9,13 +9,15 @@ export function FeatureEnabledNotice({
   settings,
   turnOff,
   gotIt,
+  saving = false,
   children
 }: {
   title: string
   description: string
   settings: NoticeAction
-  turnOff: NoticeAction & { disabled?: boolean }
+  turnOff: NoticeAction
   gotIt: NoticeAction
+  saving?: boolean
   children?: ReactNode
 }): React.JSX.Element {
   return (
@@ -34,6 +36,7 @@ export function FeatureEnabledNotice({
             type="button"
             variant="link-underlined"
             size="inlineInherit"
+            disabled={saving}
             onClick={settings.onClick}
           >
             {settings.label}
@@ -43,12 +46,12 @@ export function FeatureEnabledNotice({
               type="button"
               variant="secondary"
               size="sm"
-              disabled={turnOff.disabled}
+              disabled={saving}
               onClick={turnOff.onClick}
             >
               {turnOff.label}
             </Button>
-            <Button type="button" size="sm" onClick={gotIt.onClick}>
+            <Button type="button" size="sm" disabled={saving} onClick={gotIt.onClick}>
               {gotIt.label}
             </Button>
           </div>

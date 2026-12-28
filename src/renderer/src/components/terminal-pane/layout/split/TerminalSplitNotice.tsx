@@ -10,12 +10,23 @@ import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 
+let markingNoticeSeen = false
+
 export function notifyEqualizedTerminalSplit(): void {
   const { settings } = useAppStore.getState()
-  if (!settings?.terminalEqualizeSplitsNoticePending || settings.terminalEqualizeSplits === false) {
+  if (
+    markingNoticeSeen ||
+    !settings?.terminalEqualizeSplitsNoticePending ||
+    settings.terminalEqualizeSplits === false
+  ) {
     return
   }
-  void appStoreActions.updateSettings({ terminalEqualizeSplitsNoticePending: false })
+  markingNoticeSeen = true
+  void appStoreActions
+    .updateSettings({ terminalEqualizeSplitsNoticePending: false })
+    .finally(() => {
+      markingNoticeSeen = false
+    })
   toast.custom((id) => <TerminalSplitNotice onDismiss={() => toast.dismiss(id)} />, {
     id: 'terminal-equalize-splits',
     duration: Infinity,
@@ -46,6 +57,7 @@ function TerminalSplitNotice({ onDismiss }: { onDismiss: () => void }): React.JS
 
   return (
     <FeatureEnabledNotice
+      saving={saving}
       title={t(
         'components.settings.TerminalInteraction.equalizeSplitsNotice',
         'Terminal panes now split evenly'
@@ -68,7 +80,6 @@ function TerminalSplitNotice({ onDismiss }: { onDismiss: () => void }): React.JS
       }}
       turnOff={{
         label: t('components.settings.TerminalInteraction.turnOff', 'Turn off'),
-        disabled: saving,
         onClick: () => void turnOff()
       }}
       gotIt={{ label: t('featureTips.gotIt', 'Got it'), onClick: onDismiss }}
