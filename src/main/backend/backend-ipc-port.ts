@@ -168,9 +168,22 @@ export function createBackendChildIpcParent(): BackendParentChannel | undefined 
   }
 }
 
+type BackendIpcChild = Pick<
+  ChildProcess,
+  'pid' | 'exitCode' | 'signalCode' | 'stdout' | 'stderr' | 'connected'
+> &
+  Pick<EventEmitter, 'on' | 'once'> & {
+    readonly launchPending?: boolean
+    readonly launchThread?: 'worker' | 'main'
+    send(message: object): void
+    kill(): boolean
+  }
+
 /** Parent-side `UtilityProcess`-compatible bridge over a spawned `orca-runtime` IPC child. */
-export function createBackendParentIpcBridge(child: ChildProcess): {
+export function createBackendParentIpcBridge(child: BackendIpcChild): {
   readonly pid: number | undefined
+  readonly launchPending: boolean
+  readonly launchThread: 'worker' | 'main'
   readonly rawExitCode: number | null
   readonly rawExitSignal: NodeJS.Signals | null
   readonly stdout: ChildProcess['stdout']
@@ -240,6 +253,12 @@ export function createBackendParentIpcBridge(child: ChildProcess): {
   return {
     get pid() {
       return child.pid
+    },
+    get launchPending() {
+      return !exited && child.launchPending === true
+    },
+    get launchThread() {
+      return child.launchThread ?? 'main'
     },
     get rawExitCode() {
       return child.exitCode

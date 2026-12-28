@@ -3,6 +3,11 @@ import { app, MessageChannelMain } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
+  slowProcessStartProgramForUtilityHost,
+  trackSlowProcessStart,
+  type SlowProcessStartOutcome
+} from '../telemetry/slow-process-start-telemetry'
+import {
   UtilityWorkerHostCrashLoop,
   type UtilityWorkerHostCrashCap
 } from './utility-worker-host-crash-loop'
@@ -33,6 +38,8 @@ import { toError } from '#shared/errors/to-error'
 
 /** A host that cannot start in time loses its workers to in-process threads. */
 const HOST_READY_TIMEOUT_MS = 4_000
+/** Once a host process exists, failing to report ready within this window means it is stuck. */
+const HOST_STUCK_AFTER_SPAWN_TIMEOUT_MS = 60_000
 // A slow start retries later, not never: in-process readers are back in main's V8 cage.
 const RETRY_FIRST_MS = 1_000
 const RETRY_MAX_MS = 60_000
@@ -81,7 +88,11 @@ export class UtilityWorkerHost {
 
   spawn(spawn: UtilityWorkerSpawn): HostedWorkerThread {
     this.crashLoop?.throwIfPaused()
-    if (this.neverHost.has(spawn.filename) || Date.now() < this.retryAt) {
+    if (
+      this.neverHost.has(spawn.filename) ||
+      Date.now() < this.retryAt ||
+      (this.host && !this.host.retired && !this.host.ready && this.host.overdue)
+    ) {
       return this.spawnInProcess(spawn)
     }
     let host: Host
@@ -154,10 +165,12 @@ export class UtilityWorkerHost {
     if (this.host && !this.host.retired) {
       return this.host
     }
+    const startedAt = performance.now()
     const child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath())
     const host: Host = {
       child,
       ready: false,
+      overdue: false,
       queued: [],
       workers: new Map(),
       pendingAcks: [],
@@ -165,9 +178,31 @@ export class UtilityWorkerHost {
       lossCounted: false,
       peakHeapBytes: 0,
       idleExitShortened: false,
-      readyTimer: setTimeout(() => this.giveUp(host, 'ready-timeout'), HOST_READY_TIMEOUT_MS)
+      startedAt,
+      launchThread: child.launchThread,
+      creationMs: child.launchPending ? undefined : performance.now() - startedAt,
+      slowStartReported: false,
+      readyTimer: setTimeout(() => this.moveWaitingInProcess(host), HOST_READY_TIMEOUT_MS)
     }
     this.host = host
+    const armStuckTimer = (): void => {
+      if (host.retired || host.ready || host.stuckTimer) {
+        return
+      }
+      host.stuckTimer = setTimeout(
+        () => this.giveUp(host, 'ready-timeout'),
+        HOST_STUCK_AFTER_SPAWN_TIMEOUT_MS
+      )
+      host.stuckTimer.unref?.()
+    }
+    if (child.launchPending) {
+      child.once('spawn', () => {
+        host.creationMs ??= performance.now() - host.startedAt
+        armStuckTimer()
+      })
+    } else {
+      armStuckTimer()
+    }
     child.stderr?.on('data', (chunk: Buffer) => {
       console.error(`[${this.serviceName}]`, String(chunk).trimEnd())
     })
@@ -187,21 +222,39 @@ export class UtilityWorkerHost {
       recordUtilityWorkerHeapPressure(this.serviceName, event.report, [...host.workers.values()])
       return
     }
+    if (host.ready) {
+      return
+    }
     clearTimeout(host.readyTimer)
+    host.readyTimer = undefined
+    clearTimeout(host.stuckTimer)
+    host.stuckTimer = undefined
+    const wasOverdue = host.overdue
     host.ready = true
+    host.overdue = false
     this.retryMs = 0
+    this.reportSlowStart(host, wasOverdue ? 'moved_in_process' : 'used')
     if (this.relayBudgetBytes !== undefined) {
       // Before any spawn, so no worker's reply is ever relayed past an unset budget.
       host.child.postMessage({ type: 'budget', bytes: this.relayBudgetBytes })
     }
     for (const { request, port } of host.queued.splice(0)) {
+      const worker = host.workers.get(request.id)
+      if (worker?.terminating) {
+        worker.finish(0)
+        port.close()
+        continue
+      }
       try {
         host.child.postMessage(request, [port])
       } catch (error) {
         // One spawn that can't be sent must not strand the ones queued behind it.
         port.close()
-        host.workers.get(request.id)?.fail(toError(error), 1)
+        worker?.fail(toError(error), 1)
       }
+    }
+    if (host.workers.size === 0) {
+      this.scheduleIdleExit(host)
     }
   }
 
@@ -272,6 +325,9 @@ export class UtilityWorkerHost {
   }
 
   private scheduleIdleExit(host: Host): void {
+    if (!host.ready) {
+      return
+    }
     scheduleHostIdleExit(host, () => this.retireAndStop(host))
   }
 
@@ -280,21 +336,20 @@ export class UtilityWorkerHost {
     stopChild(host)
   }
 
-  /** A host that never got ready never received a spawn, so its workers move in-process unrun. */
-  private giveUp(host: Host, reason: 'ready-timeout' | 'exited-before-ready'): void {
-    if (host.retired) {
+  private reportSlowStart(host: Host, outcome: SlowProcessStartOutcome): void {
+    if (quitting || host.slowStartReported || !host.launchThread) {
       return
     }
-    this.backOff()
-    recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
-      serviceName: this.serviceName,
-      reason,
-      workers: host.workers.size,
-      retryMs: this.retryMs
+    host.slowStartReported = true
+    trackSlowProcessStart({
+      program: slowProcessStartProgramForUtilityHost(this.serviceName),
+      thread: host.launchThread,
+      outcome,
+      durationMs: host.creationMs ?? performance.now() - host.startedAt
     })
-    const workers = [...host.workers.values()]
-    this.retire(host)
-    stopChild(host)
+  }
+
+  private drainPendingWorkers(workers: readonly HostedWorker[], queued: Host['queued']): void {
     for (const worker of workers) {
       if (worker.terminating) {
         worker.finish(0)
@@ -303,6 +358,47 @@ export class UtilityWorkerHost {
         this.adoptOrFail(worker)
       }
     }
+    for (const { port } of queued) {
+      port.close()
+    }
+  }
+
+  /** Moves waiting workers in-process without killing a helper whose creation is merely slow. */
+  private moveWaitingInProcess(host: Host): void {
+    host.readyTimer = undefined
+    if (host.retired || host.ready) {
+      return
+    }
+    host.overdue = true
+    recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
+      serviceName: this.serviceName,
+      reason: 'ready-timeout',
+      workers: host.workers.size,
+      retryMs: null
+    })
+    const workers = [...host.workers.values()]
+    host.workers.clear()
+    this.drainPendingWorkers(workers, host.queued.splice(0))
+  }
+
+  /** A host that never got ready never received a spawn, so its workers move in-process unrun. */
+  private giveUp(host: Host, reason: 'ready-timeout' | 'exited-before-ready'): void {
+    if (host.retired) {
+      return
+    }
+    this.reportSlowStart(host, reason === 'ready-timeout' ? 'replaced' : 'failed')
+    this.backOff()
+    recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
+      serviceName: this.serviceName,
+      reason,
+      workers: host.workers.size,
+      retryMs: this.retryMs
+    })
+    const workers = [...host.workers.values()]
+    const queued = host.queued.splice(0)
+    this.retire(host)
+    stopChild(host)
+    this.drainPendingWorkers(workers, queued)
   }
 
   private exited(host: Host, code: number): void {
@@ -334,6 +430,9 @@ export class UtilityWorkerHost {
     flushHostAcks(host)
     host.retired = true
     clearTimeout(host.readyTimer)
+    host.readyTimer = undefined
+    clearTimeout(host.stuckTimer)
+    host.stuckTimer = undefined
     cancelHostIdleExit(host)
     host.workers.clear()
     for (const { port } of host.queued.splice(0)) {

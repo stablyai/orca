@@ -1,15 +1,7 @@
-import { spawnProcess } from '@orca/process-host'
-import { dirname } from 'node:path'
-import process from 'node:process'
 import { utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
-import {
-  desktopAppResourcesPathEnv,
-  resolveReadyDesktopBunAotRuntimePath
-} from '#shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
-import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
+import { resolveReadyDesktopBunAotRuntimePath } from '#shared/runtime/desktop-bun-aot-runtime'
+import { launchRuntimeIpcHost } from '../backend-desktop/runtime-ipc-host'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import type { HostedWorker } from './hosted-worker'
 import {
@@ -18,13 +10,20 @@ import {
   type UtilityWorkerHostRequest
 } from './utility-worker-host-protocol'
 
+export type UtilityWorkerHostChild = UtilityProcess & {
+  readonly launchPending?: boolean
+  readonly launchThread?: 'worker' | 'main'
+}
+
 /** One utility process a UtilityWorkerHost started, and the workers it holds. */
 export type Host = {
-  child: UtilityProcess
+  child: UtilityWorkerHostChild
   ready: boolean
+  overdue: boolean
   queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
   workers: Map<number, HostedWorker>
-  readyTimer: ReturnType<typeof setTimeout>
+  readyTimer?: ReturnType<typeof setTimeout>
+  stuckTimer?: ReturnType<typeof setTimeout>
   idleTimer?: ReturnType<typeof setTimeout>
   pendingAcks: number[]
   ackImmediate?: ReturnType<typeof setImmediate>
@@ -37,6 +36,10 @@ export type Host = {
   /** Highest sampled total heap in this host process; triggers faster idle exit after bursts. */
   peakHeapBytes: number
   idleExitShortened: boolean
+  startedAt: number
+  launchThread?: 'worker' | 'main'
+  creationMs?: number
+  slowStartReported: boolean
 }
 
 const HOST_IDLE_EXIT_MS = 30_000
@@ -45,7 +48,7 @@ const HOST_HIGH_MEMORY_IDLE_EXIT_MS = 2_000
 
 /** Exits bloated idle hosts quickly so burst allocator pages return to the OS. */
 export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
-  if (host.retired || host.workers.size > 0 || host.idleTimer) {
+  if (host.retired || !host.ready || host.workers.size > 0 || host.idleTimer) {
     return
   }
   const highMemory = host.peakHeapBytes >= HOST_HIGH_MEMORY_IDLE_BYTES
@@ -89,27 +92,12 @@ export function recordHostHeapSample(
 export function spawnUtilityWorkerHostProcess(
   serviceName: string,
   entryPath: string
-): UtilityProcess {
+): UtilityWorkerHostChild {
   const desktopAotRuntime = resolveReadyDesktopBunAotRuntimePath()
   if (desktopAotRuntime) {
-    const env = {
-      ...process.env,
-      ...withInheritedWorkerCompileCacheEnv().env,
-      ...desktopAppResourcesPathEnv()
-    }
-    deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
-    env.BUN_OPTIONS = '--smol'
-    const bridge = createBackendParentIpcBridge(
-      spawnProcess({
-        program: desktopAotRuntime,
-        args: buildOrcaInternalChildArgs('utility-worker-host-entry'),
-        cwd: dirname(desktopAotRuntime),
-        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env
-      })
-    )
+    const bridge = launchRuntimeIpcHost(desktopAotRuntime, 'utility-worker-host-entry')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by UtilityWorkerHost.
-    return bridge as unknown as UtilityProcess
+    return bridge as unknown as UtilityWorkerHostChild
   }
   return utilityProcess.fork(entryPath, [], {
     serviceName,

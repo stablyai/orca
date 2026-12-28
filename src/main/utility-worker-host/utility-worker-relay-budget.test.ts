@@ -1,4 +1,7 @@
+import { EventEmitter } from 'node:events'
+import type { Worker } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { UtilityWorkerHost } from './utility-worker-host'
 import {
   UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
   UtilityWorkerRelayBudget
@@ -27,6 +30,7 @@ const electronMock = await vi.hoisted(async () => {
   class FakeUtilityChild extends EventEmitter {
     posted: UtilityWorkerHostRequest[] = []
     killed = false
+    launchPending = true
     stderr = new EventEmitter()
     postMessage(message: UtilityWorkerHostRequest): void {
       this.posted.push(message)
@@ -46,6 +50,11 @@ const electronMock = await vi.hoisted(async () => {
     appEmitter: new EventEmitter()
   }
 })
+
+vi.mock('#shared/runtime/desktop-bun-aot-runtime', () => ({
+  desktopAppResourcesPathEnv: () => ({}),
+  resolveReadyDesktopBunAotRuntimePath: () => null
+}))
 
 vi.mock('electron', () => ({
   app: electronMock.appEmitter,
@@ -186,6 +195,75 @@ describe('UtilityWorkerRelayBudget batched ack accounting', () => {
 
       budget.offer(2, new Uint8Array(256))
       expect(relayed.at(-1)).toEqual({ id: 2, bytes: 256, seq: undefined })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('UtilityWorkerHost slow startup', () => {
+  it('starts a slow helper once, runs waiting reads once in-process, and uses it once ready', () => {
+    vi.useFakeTimers()
+    try {
+      const inProcess: { posted: unknown[] }[] = []
+      const host = new UtilityWorkerHost(
+        'Orca chat reader',
+        () => '/fake/utility-worker-host-entry.js',
+        () => {
+          const posted: unknown[] = []
+          const worker = Object.assign(new EventEmitter(), {
+            posted,
+            postMessage(message: unknown) {
+              posted.push(message)
+            },
+            ref() {},
+            unref() {},
+            terminate: async () => 0
+          })
+          inProcess.push(worker)
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implements every Worker method HostedWorker invokes.
+          return worker as unknown as Worker
+        }
+      )
+
+      const first = host.spawn({ filename: '/fake/reader.js', name: 'orca-journal-sql-reader' })
+      first.postMessage({ id: 1 })
+      const second = host.spawn({ filename: '/fake/reader.js', name: 'orca-journal-sql-reader' })
+      second.postMessage({ id: 2 })
+
+      expect(electronMock.children).toHaveLength(1)
+      expect(inProcess).toHaveLength(0)
+
+      // Past 4 s: waiting reads move in-process once each, while the slow helper keeps starting.
+      vi.advanceTimersByTime(4_000)
+      const helper = electronMock.children[0]!
+      expect(helper.killed).toBe(false)
+      expect(electronMock.children).toHaveLength(1)
+      expect(inProcess).toHaveLength(2)
+      expect(inProcess[0]!.posted).toEqual([{ id: 1 }])
+      expect(inProcess[1]!.posted).toEqual([{ id: 2 }])
+
+      // While overdue and not yet ready, new reads run in-process without starting a second helper.
+      vi.advanceTimersByTime(1_500)
+      const third = host.spawn({ filename: '/fake/reader.js', name: 'orca-journal-sql-reader' })
+      third.postMessage({ id: 3 })
+      expect(electronMock.children).toHaveLength(1)
+      expect(inProcess).toHaveLength(3)
+      expect(inProcess[2]!.posted).toEqual([{ id: 3 }])
+
+      // Helper finishes creating at 6 s and reports ready: waiting reads are not re-sent to it.
+      vi.advanceTimersByTime(500)
+      helper.launchPending = false
+      helper.emit('spawn')
+      helper.emit('message', { type: 'ready' })
+      expect(helper.posted.filter((msg) => msg.type === 'spawn')).toHaveLength(0)
+
+      // The next read uses the now-ready helper instead of moving in-process.
+      const fourth = host.spawn({ filename: '/fake/reader.js', name: 'orca-journal-sql-reader' })
+      fourth.postMessage({ id: 4 })
+      expect(electronMock.children).toHaveLength(1)
+      expect(inProcess).toHaveLength(3)
+      expect(helper.posted.filter((msg) => msg.type === 'spawn')).toHaveLength(1)
     } finally {
       vi.useRealTimers()
     }
