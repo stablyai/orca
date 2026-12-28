@@ -209,7 +209,7 @@ export async function searchRuntimeFilePaths(
   }
   const worktreeSelector = toRuntimeWorktreeSelector(context.worktreeId)
   const limit = args.limit ?? 32
-  const searchLegacy = (scopedFallback = false) =>
+  const searchLegacy = () =>
     searchLegacyQuickOpenInventory({
       target,
       worktreeSelector,
@@ -217,8 +217,6 @@ export async function searchRuntimeFilePaths(
       limit,
       worktreePath: context.worktreePath,
       excludePaths: args.excludePaths,
-      scopePath: args.scopePath,
-      scopedFallback,
       signal: args.signal
     })
   const searchLegacyOrRequireUpdate = async () => {
@@ -285,15 +283,12 @@ export async function searchRuntimeFilePaths(
     context.worktreePath ?? result.rootPath,
     args.excludePaths
   )
-  const files = result.files
-    .map((entry) => entry.relativePath)
-    .filter((relativePath) => !shouldExcludeQuickOpenRelPath(relativePath, excludePrefixes))
-  // Why: older hosts drop `scopePath`, so a cut-off reply can hold none of the folder's matches.
-  if (args.scopePath && (result.quickOpenSearchVersion ?? 0) < 4 && result.truncated) {
-    const listed = await searchLegacy(true)
-    return { files: [...new Set([...files, ...listed.files])], truncated: true }
+  return {
+    files: result.files
+      .map((entry) => entry.relativePath)
+      .filter((relativePath) => !shouldExcludeQuickOpenRelPath(relativePath, excludePrefixes)),
+    truncated: result.truncated
   }
-  return { files, truncated: result.truncated }
 }
 
 /** Best-effort cancel old-workspace scans on switch; abandoned SSH trees starve relay readDir/stat (#7721). */

@@ -131,6 +131,8 @@ export function useRuntimeFileListForWorktree({
   // Why: Quick Open (`search-host`) filters a complete remote list locally; Explorer keeps host queries.
   const usesRuntimePathSearch = isRemoteHost && query !== undefined && whenCapped !== 'search-host'
   const remoteQuery = usesRuntimePathSearch ? query.trim() : ''
+  // Only a paired host applies the folder; elsewhere a new folder must not repeat the listing.
+  const hostScopePath = usesRuntimePathSearch && runtimeEnvironmentId ? scopePath : undefined
   const remoteQueryTooLarge = usesRuntimePathSearch && isQuickOpenRemoteQueryTooLarge(remoteQuery)
   const includeIgnored = useAppStoreKey(
     'settings',
@@ -165,7 +167,7 @@ export function useRuntimeFileListForWorktree({
   })
   const eligibilityKey = `${listingKey}\n${recentKey}`
   const eligibleRecentCache = useQuickOpenRecentCache(enabled, eligibilityKey)
-  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}\n${scopePath ?? ''}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
+  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}\n${hostScopePath ?? ''}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
   // Hide results immediately on request-key changes, before passive effects start the replacement request.
   const currentListing = listing.requestKey === requestKey ? listing : NO_LISTING
   const startsRequest =
@@ -247,7 +249,7 @@ export function useRuntimeFileListForWorktree({
               query: remoteQuery,
               limit: 32,
               excludePaths,
-              scopePath,
+              scopePath: hostScopePath,
               ...(connectionId ? { requestToken } : {}),
               refresh,
               signal: requestAbortController.signal
@@ -351,7 +353,7 @@ export function useRuntimeFileListForWorktree({
     usesRuntimePathSearch,
     whenCapped,
     refreshNonce,
-    scopePath
+    hostScopePath
   ])
 
   const visibleLoadError =

@@ -26,6 +26,10 @@ import {
   RipgrepLaunchFailureError,
   RipgrepUnavailableError
 } from '#shared/ripgrep/ripgrep-process-availability'
+import {
+  createNormalizedPathInsideOrEqualMatcher,
+  normalizeRuntimePathForComparison
+} from '#shared/file-access/cross-platform-path'
 import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
@@ -41,6 +45,13 @@ export type QuickOpenFilePathSearchResult = {
   paths: string[]
   totalCount: number
   truncated: boolean
+}
+
+/** Matches like the Explorer's own folder check: any NFC/NFD spelling, and any case on a Windows root. */
+function createScopeMatcher(rootPath: string, scopePath: string): (relPath: string) => boolean {
+  const rootPrefix = `${rootPath.replace(/\/+$/, '')}/`
+  const isInside = createNormalizedPathInsideOrEqualMatcher(rootPrefix + scopePath)
+  return (relPath) => isInside(normalizeRuntimePathForComparison(rootPrefix + relPath))
 }
 
 export async function searchQuickOpenFilePaths(
@@ -86,6 +97,7 @@ export async function searchQuickOpenFilePaths(
     excludePathPrefixes,
     forceSlashSeparator: sep === '\\'
   })
+  const isInScope = args.scopePath ? createScopeMatcher(rootPath, args.scopePath) : undefined
   // Fresh ranker per attempt so a retry cannot double-count paths from the aborted scan.
   const scanOnce = async (): Promise<QuickOpenFilePathSearchResult> => {
     const ranker = new QuickOpenPathRanker(args.query, args.limit)
@@ -95,7 +107,7 @@ export async function searchQuickOpenFilePaths(
       excludePathPrefixes,
       wslDistro,
       ranker,
-      scopePrefix: args.scopePath ? `${args.scopePath}/` : '',
+      isInScope,
       signal: args.signal,
       wslDistroForOutput
     })
@@ -128,7 +140,7 @@ function scanRipgrepPaths(args: {
   excludePathPrefixes: readonly string[]
   wslDistro?: string
   ranker: QuickOpenPathRanker
-  scopePrefix: string
+  isInScope?: (relPath: string) => boolean
   signal?: AbortSignal
   wslDistroForOutput?: string
 }): Promise<void> {
@@ -176,9 +188,9 @@ function scanRipgrepPaths(args: {
       }
       parseablePathCount++
       if (
-        relPath.startsWith(args.scopePrefix) &&
         shouldIncludeQuickOpenPath(relPath) &&
-        !shouldExcludeQuickOpenRelPath(relPath, args.excludePathPrefixes)
+        !shouldExcludeQuickOpenRelPath(relPath, args.excludePathPrefixes) &&
+        (!args.isInScope || args.isInScope(relPath))
       ) {
         args.ranker.consider(relPath)
       }

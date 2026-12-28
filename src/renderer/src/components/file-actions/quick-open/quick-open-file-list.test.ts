@@ -362,37 +362,3 @@ it('filters a complete remote list locally, still asks the host when cut, empty,
   expect(emptyList.result.current.hostSearch?.matches).toEqual(['src/beta.ts'])
   expect(emptyList.result.current.truncated).toBe(false)
 })
-
-it('finds a folder match that an older host cut from its repo-wide results', async () => {
-  seedRemoteWorktree()
-  const elsewhere = { relativePath: 'src/report.ts', basename: 'report.ts', kind: 'text' }
-  runtimeCall.mockImplementation(({ method }: RpcRequest) =>
-    Promise.resolve(
-      ok({
-        worktree: WORKTREE_ID,
-        rootPath: WORKTREE_PATH,
-        files:
-          method === 'files.list'
-            ? [
-                elsewhere,
-                { relativePath: 'docs/api/report.md', basename: 'report.md', kind: 'text' }
-              ]
-            : [elsewhere],
-        totalCount: 2,
-        quickOpenSearchVersion: 3,
-        truncated: method !== 'files.list'
-      })
-    )
-  )
-
-  const { result } = renderHook(() =>
-    useRuntimeFileListForWorktree({
-      enabled: true,
-      worktreeId: WORKTREE_ID,
-      query: 'report',
-      scopePath: 'docs'
-    })
-  )
-
-  await vi.waitFor(() => expect(result.current.files).toContain('docs/api/report.md'))
-})
