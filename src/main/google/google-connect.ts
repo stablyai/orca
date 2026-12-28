@@ -320,9 +320,4 @@ function toWire(status: {
 const keyOf = (client: { clientId: string; savedAt: number }): string =>
   `${client.clientId}:${client.savedAt}`
 
-export {
-  getGoogleConnect,
-  googleRuntimeCapabilities,
-  installGoogleConnect,
-  resolveGoogleConnect
-} from './google-connect-slot'
+export { installGoogleConnect } from './google-connect-slot'

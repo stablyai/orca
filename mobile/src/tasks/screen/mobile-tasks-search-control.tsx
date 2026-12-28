@@ -1,5 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { Plus, SlidersHorizontal } from 'lucide-react-native'
+import { Plus, ListFilter } from 'lucide-react-native'
 import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
@@ -36,12 +36,14 @@ export function renderMobileTasksSearchControl(
     createSources,
     githubKind,
     githubProjectSearch,
+    hostedRepos,
     insets,
     isGithubProjectSearch,
     persistTaskResumeState,
     provider,
     query,
     setAppliedQuery,
+    setCreateRepoId,
     setCreateSource,
     setGithubProjectSearch,
     setQuery,
@@ -73,7 +75,7 @@ export function renderMobileTasksSearchControl(
       placeholder={searchPlaceholder(model)}
       bottomInset={insets.bottom}
       leading={{
-        icon: SlidersHorizontal,
+        icon: ListFilter,
         accessibilityLabel: t('tasks.searchControl.filter', 'Filter'),
         onPress: () => setShowFilterSheet(true),
         disabled: !taskUiReady,
@@ -123,6 +125,11 @@ export function renderMobileTasksSearchControl(
               disabled: !taskUiReady,
               onPress: () => {
                 setCreateSource(newIssueSource)
+                setCreateRepoId((current) =>
+                  hostedRepos.some((repo) => repo.id === current)
+                    ? current
+                    : (hostedRepos[0]?.id ?? null)
+                )
                 setShowCreateTask(true)
               },
               plain: true

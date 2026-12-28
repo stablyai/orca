@@ -3,7 +3,7 @@
 import {
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
-} from '../../../shared/connector-cloud-features'
+} from '#shared/connector-cloud-features'
 import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
   cycleKey,
@@ -17,11 +17,7 @@ import {
 import { runRefreshPass, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS } from './bot-item-slack-drain-refresh'
 import { drainDirtyPages } from './bot-item-slack-drain-step'
 
-export type {
-  BotItemSlackDrainDeps,
-  SlackDrainLiveLink,
-  SlackDrainUnlinkedBinding
-} from './bot-item-slack-drain-confirm'
+export type { BotItemSlackDrainDeps } from './bot-item-slack-drain-confirm'
 
 const unrefTimer = (fn: () => void, ms: number): TimerHandle => {
   const t = setTimeout(fn, ms)

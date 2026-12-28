@@ -1,9 +1,11 @@
-import { OrcaRuntimeWithWindowOwnership } from '../window-ownership/orca-runtime-window-ownership'
+import type { OrcaRuntimeService } from '../orca-runtime'
 
-export abstract class OrcaRuntimeWithPipelineCatalog extends OrcaRuntimeWithWindowOwnership {
-  async listPipelines(repoSelector?: string) {
-    const { readPipelineCatalog } = await import('../../pipelines/read-pipelines')
-    const repo = repoSelector ? await this.showRepo(repoSelector) : undefined
-    return readPipelineCatalog(repo, this.requireStore().listSavedPipelines?.() ?? [])
-  }
+export async function listRuntimePipelines(
+  runtime: Pick<OrcaRuntimeService, 'requireStore' | 'showRepo'>,
+  repoSelector?: string
+) {
+  const { readPipelineCatalog } = await import('../../pipelines/read-pipelines')
+  const repo = repoSelector ? await runtime.showRepo(repoSelector) : undefined
+  const saved = runtime.requireStore().parts.pipelines?.listSavedPipelines() ?? []
+  return readPipelineCatalog(repo, saved)
 }

@@ -1,11 +1,11 @@
-import { gitDiffExceedsTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
-import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { getLargeDiffRenderLimit } from '../../../../shared/source-control/diff/large-diff-render-limit'
+import { gitDiffExceedsTransportBudget } from '#shared/git/diff/git-diff-transport-budget'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import { getLargeDiffRenderLimit } from '#shared/source-control/diff/large-diff-render-limit'
 import {
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
   filePreviewExtension,
   isRasterImagePath
-} from '../../../../shared/file-preview/file-preview-kind'
+} from '#shared/file-preview/file-preview-kind'
 import type { GitBlobReadResult } from './git-blob-read'
 
 export function buildBlobDiffResult(
@@ -47,6 +47,39 @@ export function buildBlobDiffResult(
     return render(true)
   }
   return preview
+}
+
+/** Throws when the modified side could not be read: an empty text side would show every line as removed. */
+export async function buildReadableBlobDiffResult(
+  original: GitBlobReadResult,
+  modified: GitBlobReadResult,
+  filePath: string,
+  maxContentBytes: number | undefined,
+  compareAgainstHead: boolean
+): Promise<GitDiffResult> {
+  const result = buildBlobDiffResult(
+    original,
+    modified,
+    filePath,
+    maxContentBytes,
+    !modified.exists && !modified.failed
+  )
+  if (result.kind !== 'text') {
+    return result
+  }
+  // Changes mode (compareAgainstHead) shows the editor's own text, so it still needs the HEAD side.
+  if (modified.failed && !compareAgainstHead) {
+    throw new Error(
+      `Could not read ${filePath}. Another program may be using it, or Orca may lack permission.`
+    )
+  }
+  if (!result.largeDiffRenderLimit && modified.diskBaseline) {
+    Object.assign(result, await modified.diskBaseline())
+  }
+  if (modified.isSymlink) {
+    result.modifiedIsSymlink = true
+  }
+  return result
 }
 
 export function buildDiffResult(

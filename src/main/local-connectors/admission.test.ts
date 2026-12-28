@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { makeTestBot } from '../bots/bot.test-fixture'
-import { LocalConnectorAdmission, MAX_TEAMMATE_CONTEXT_LINES } from './admission'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
+import {
+  installLocalThreadMute,
+  LocalConnectorAdmission,
+  MAX_TEAMMATE_CONTEXT_LINES
+} from './admission'
 
 function makeBot(
   overrides: { paused?: boolean; members?: { id: string; workspaceId: string }[] } = {}
@@ -64,10 +68,10 @@ describe('LocalConnectorAdmission invariants', () => {
     if (first.kind !== 'admit' || concurrent.kind !== 'admit') {
       throw new Error('expected admit')
     }
-    expect(first.teammateContext).toEqual([
+    expect(first.takeTeammateContext()).toEqual([
       { userId: 'u-teammate', name: 'Nora', text: 'node-b cpu spiked' }
     ])
-    expect(concurrent.teammateContext).toEqual([])
+    expect(concurrent.takeTeammateContext()).toEqual([])
 
     // Another teammate line arrives while the first dispatch is in flight, then the first fails.
     admission.evaluate(bot, 'u-owner', {
@@ -89,7 +93,7 @@ describe('LocalConnectorAdmission invariants', () => {
     })
     expect(retry.kind).toBe('admit')
     if (retry.kind === 'admit') {
-      expect(retry.teammateContext).toEqual([
+      expect(retry.takeTeammateContext()).toEqual([
         { userId: 'u-teammate', name: 'Nora', text: 'node-b cpu spiked' },
         { userId: 'u-teammate', name: 'Nora', text: 'memory is at 95%' }
       ])
@@ -114,8 +118,28 @@ describe('LocalConnectorAdmission invariants', () => {
     })
     expect(capped.kind).toBe('admit')
     if (capped.kind === 'admit') {
-      expect(capped.teammateContext).toHaveLength(MAX_TEAMMATE_CONTEXT_LINES)
-      expect(capped.teammateContext[0]?.text).toBe('line-5')
+      const lines = capped.takeTeammateContext()
+      expect(lines).toHaveLength(MAX_TEAMMATE_CONTEXT_LINES)
+      expect(lines[0]?.text).toBe('line-5')
+    }
+  })
+
+  it('lets a person, never another bot, bring the assistant back into a thread it left', () => {
+    installLocalThreadMute('lark', { isMuted: () => true, unmute: async () => {} })
+    try {
+      const admission = new LocalConnectorAdmission('lark')
+      const asks = (fromBot: boolean) =>
+        admission.evaluate(makeBot(), 'u-owner', {
+          accountId: 'acct-1',
+          place: { kind: 'group', chatId: 'grp-1', threadId: 'th-1' },
+          author: { id: 'u-member', fromBot },
+          text: 'one more thing',
+          mentioned: true
+        })
+      expect(asks(true)).toEqual({ kind: 'ignore', muted: true })
+      expect(asks(false)).toMatchObject({ kind: 'admit', reopenedLeftThread: true })
+    } finally {
+      installLocalThreadMute('lark', null)
     }
   })
 })

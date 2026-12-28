@@ -4,7 +4,7 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { usePaneSpawnDeferral } from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
-import type { TerminalPaneController } from '../../controller/use-terminal-pane-controller'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 
 const TerminalSleepingPaneOverlay = lazy(() =>
   import('./TerminalSleepingPaneOverlay').then((module) => ({
@@ -37,11 +37,11 @@ function SleepingPanePortal({
 }
 
 export function TerminalPaneSleepingPortals({
-  controller
-}: {
-  controller: TerminalPaneController
-}): React.JSX.Element {
-  const { managedPanes, tabId } = controller
+  tabSurface,
+  activeView
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'activeView'>): React.JSX.Element {
+  const { tabId } = tabSurface
+  const { managedPanes } = activeView
   return (
     <>
       {managedPanes.map((pane) => (

@@ -22,12 +22,12 @@ import {
   setConfirmedListSnapshot,
   setPendingTaskPageGitHubOp,
   setTaskPageGitHubMutationQueryKey
-} from './task-page-github-work-item-mutation-registry'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type {
   PendingOp,
   TaskPageGitHubMutationKey
-} from './task-page-github-work-item-registry-types'
+} from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type {
   BeginTaskPageGitHubWorkItemMutationArgs,
   BeginTaskPageGitHubWorkItemMutationResult

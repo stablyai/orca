@@ -5,9 +5,9 @@ import {
   COMPOSIO_SESSION_MCP_URL,
   COMPOSIO_TOOL_NAME,
   composioUserOfBot
-} from '../../shared/composio/composio-apps'
-import { freeBotToolName, type BotToolServer } from '../../shared/bot-tools'
-import { addBotTool, takenAgentToolNames, type BotToolsHome } from '../bots/bot-tools-host'
+} from '#shared/composio/composio-apps'
+import { freeBotToolName, type BotToolServer } from '#shared/bot-tools'
+import { addBotTool, takenAgentToolNames, type BotToolsHome } from '../bots/tools/bot-tools-host'
 import { changeBotToolServers, readBotToolServers } from '../bots/tools/bot-tools-file'
 import {
   newBotToolCredentialId,

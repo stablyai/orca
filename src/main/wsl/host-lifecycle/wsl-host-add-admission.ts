@@ -2,19 +2,17 @@
 import type {
   WslHostAddFailureKind,
   WslHostAddResult
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
-  WSL_HOST_ADD_REFUSAL_COPY,
   wslHostAddRefusalText,
   type WslHostAddRefusalCode,
   type WslHostCopyParams
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 
-export const WSL_HOSTS_DISABLED_MESSAGE = WSL_HOST_ADD_REFUSAL_COPY.turnedOff
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 
 /** A refusal whose English `message` and translation code come from one table. */
@@ -116,9 +114,15 @@ export function admitWslHostDistro(args: {
   if (!distro) {
     // An unreadable registry lists nothing; "not installed" would send the user to reinstall a working distro.
     if (args.candidates.length === 0) {
-      return wslHostAddRefusal('failed', 'distroListUnavailable')
+      return {
+        ...wslHostAddRefusal('failed', 'distroListUnavailable'),
+        failureReason: 'wsl_not_ready'
+      }
     }
-    return wslHostAddRefusal('failed', 'notRegistered', { distro: args.requested })
+    return {
+      ...wslHostAddRefusal('failed', 'notRegistered', { distro: args.requested }),
+      failureReason: 'distro_missing'
+    }
   }
   if (distro.version === 1) {
     return wslHostAddRefusal('unsupported-wsl1', 'wsl1', { distro: distro.name })
@@ -131,7 +135,10 @@ export function admitWslHostDistro(args: {
   }
   // Adding may start it, so a distro WSL couldn't vouch for needs the same explicit start.
   if (distro.state === 'unverifiable' && !args.startIfStopped) {
-    return wslHostAddRefusal('failed', 'distroUnverifiable', { distro: distro.name })
+    return {
+      ...wslHostAddRefusal('failed', 'distroUnverifiable', { distro: distro.name }),
+      failureReason: 'wsl_not_ready'
+    }
   }
   return { distro }
 }

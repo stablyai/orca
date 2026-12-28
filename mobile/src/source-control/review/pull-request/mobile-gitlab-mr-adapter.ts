@@ -26,8 +26,6 @@ import type {
 } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import type { PrBranchReview, PrSidebarLoadDeps } from './mobile-pr-sidebar-state'
 
-export { presentGitLabMerge } from './mobile-gitlab-merge-presentation'
-
 export function isSupportedPrPanelProvider(
   provider: string | null | undefined
 ): provider is 'github' | 'gitlab' {

@@ -80,7 +80,11 @@ export function diffEditorFileId(
     : `${worktreeId}::diff::${diffSource}::${relativePath}`
 }
 
-const SINGLE_FILE_DIFF_SOURCES: ReadonlySet<string> = new Set(['staged', 'unstaged'])
+const SINGLE_FILE_DIFF_SOURCES: ReadonlySet<string> = new Set([
+  'staged',
+  'unstaged',
+  'submodule-index'
+])
 
 /** A staged or unstaged single-file diff id's parts, from either form `diffEditorFileId` mints; null
  *  for any other id (branch and commit diffs, owner-qualified ids), which no owner rewrite may touch. */

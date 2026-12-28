@@ -75,7 +75,8 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
     return { environmentId: null, target }
   }
   const fileIo = (
-    routeFor: (worktreeId: string, file: MarkdownFileAddress) => Promise<MarkdownFileRoute>
+    routeFor: (worktreeId: string, file: MarkdownFileAddress) => Promise<MarkdownFileRoute>,
+    forSave = false
   ): MarkdownFileIo => ({
     readFile: async (worktreeId, file, maxBytes) => {
       const route = await routeFor(worktreeId, file)
@@ -85,13 +86,15 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
           route.environmentId,
           holderOfTabList(worktreeId).home,
           file,
-          route.pairingRevision
+          route.pairingRevision,
+          forSave
         )
       }
       const { bytes, size } = await readLocalRuntimeFilePrefix(
         file.filePath,
         runtime.requireStore(),
-        maxBytes
+        maxBytes,
+        { forSave }
       )
       if (isBinaryBuffer(bytes)) {
         throw new Error('binary_file')
@@ -129,7 +132,7 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
         found.environmentId !== null
           ? { ...found, pairingRevision: await pairingRevisionOf(runtime, found.environmentId) }
           : found
-      return fileIo(async () => route)
+      return fileIo(async () => route, true)
     }
   }
 }
@@ -170,10 +173,17 @@ async function readFileOnEnvironment(
   environmentId: string,
   worktreeId: string,
   file: MarkdownFileAddress,
-  pairingRevision: number | undefined
+  pairingRevision: number | undefined,
+  forSave: boolean
 ): Promise<MarkdownDiskFile> {
   const address = { worktree: `id:${worktreeId}`, relativePath: file.relativePath }
-  const read = await callEnvironment(call, environmentId, 'files.read', address, pairingRevision)
+  const read = await callEnvironment(
+    call,
+    environmentId,
+    'files.read',
+    forSave ? { ...address, forSave } : address,
+    pairingRevision
+  )
   if (!isRecord(read) || typeof read.content !== 'string') {
     throw new Error('invalid_runtime_response')
   }
@@ -239,7 +249,8 @@ async function diskConflictOnServer(
   try {
     read = await pinned('files.read', {
       worktree: write.worktree,
-      relativePath: write.relativePath
+      relativePath: write.relativePath,
+      forSave: true
     })
   } catch (error) {
     return diskConflictFromReadFailure(precondition, error)

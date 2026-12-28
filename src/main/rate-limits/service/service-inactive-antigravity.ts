@@ -5,9 +5,8 @@ import type {
   InactiveAntigravityReadStatus,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
-import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/native-account-inactive-usage'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/accounts/native-account-inactive-usage'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
   fetchInactiveAntigravityAccountUsage,
@@ -17,10 +16,9 @@ import {
 } from '../providers/antigravity/antigravity-inactive-account-usage'
 import { supportsInactiveAntigravityUsageOnPlatform } from '../providers/antigravity/antigravity-usage-command'
 import { isAntigravityUsageRuntimeUnsupported } from '../providers/antigravity/antigravity-usage-fetcher'
+import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
 import { createReadStatusPass } from './inactive-antigravity-read-status'
 import { isWithinReadFloor, prepareInactiveRunner } from './service-inactive-antigravity-runner'
-
-export { isWithinReadFloor, prepareInactiveRunner }
 
 export const INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS = 1_500
 const INACTIVE_FLUSH_BATCH_SIZE = 5
@@ -49,7 +47,7 @@ export type InactiveAntigravityQueueHost = {
   isActiveLaneFetching: () => boolean
   waitForActiveLaneIdle: () => Promise<void>
   antigravityGeneration: () => number
-  networkProxySettings: () => NetworkProxySettings | undefined
+  networkProxySettings: () => AntigravityUsageProxySettings | undefined
   publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
   publishReadStatus: () => void
 }

@@ -2,9 +2,12 @@ import {
   githubRepoIdentityKey,
   isDefaultGitHubHost
 } from '../../../../src/shared/github/repositories/repository-identity-key'
+import {
+  compareTaskProjectPickerCandidate,
+  type TaskRepo
+} from '../../../../src/shared/work-items/task-repo-selection'
 
-export type GitHubProjectRepoMatch = {
-  id: string
+export type GitHubProjectRepoMatch = TaskRepo & {
   path: string
   displayName: string
   // Absent fork parent means non-fork or not yet resolved.
@@ -15,6 +18,7 @@ export type GitHubRepoSlugCacheEntry = {
   path: string
   repository: { owner: string; repo: string; host?: string } | null
   failed?: boolean
+  retryWhenLive?: boolean
 }
 
 // Drop cached slug failures on refresh so transient errors cannot hide Project rows forever.
@@ -81,11 +85,22 @@ function upstreamIdentityKeyForRepo(
   })
 }
 
+// Any match can carry the row's actions, which name its repository themselves.
+function pickPreferredRepo<Repo extends TaskRepo>(
+  matches: readonly Repo[],
+  preferredRepoIds: ReadonlySet<string>
+): Repo {
+  return matches.reduce((best, repo) =>
+    compareTaskProjectPickerCandidate(repo, best, preferredRepoIds) < 0 ? repo : best
+  )
+}
+
 export function findRepoForGitHubProjectRepository<Repo extends GitHubProjectRepoMatch>(
   repository: string | null | undefined,
   repos: readonly Repo[],
   slugsByRepoId: Record<string, GitHubRepoSlugCacheEntry | undefined> = {},
-  projectHost?: string
+  projectHost?: string,
+  preferredRepoIds: ReadonlySet<string> = new Set()
 ): Repo | null {
   const slug = normalizeGitHubRepositorySlug(repository)
   if (!slug) {
@@ -108,22 +123,16 @@ export function findRepoForGitHubProjectRepository<Repo extends GitHubProjectRep
       githubRepoIdentityKey(state.repository) === requestedIdentityKey
     )
   })
-  if (slugMatches.length === 1) {
-    return slugMatches[0]!
-  }
-  if (slugMatches.length > 1) {
-    return null
+  if (slugMatches.length > 0) {
+    return pickPreferredRepo(slugMatches, preferredRepoIds)
   }
 
   // Match origin before fork parent so upstream clones win, while personal forks still receive upstream Project rows.
   const upstreamMatches = repos.filter(
     (repo) => upstreamIdentityKeyForRepo(repo, slugStates.get(repo.id)) === requestedIdentityKey
   )
-  if (upstreamMatches.length === 1) {
-    return upstreamMatches[0]!
-  }
-  if (upstreamMatches.length > 1) {
-    return null
+  if (upstreamMatches.length > 0) {
+    return pickPreferredRepo(upstreamMatches, preferredRepoIds)
   }
 
   if (!isDefaultGitHubHost(projectHost)) {

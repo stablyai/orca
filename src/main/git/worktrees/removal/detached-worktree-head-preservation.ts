@@ -145,7 +145,8 @@ async function saveDetachedHead(
   const folder = sanitizeBranchSlug(getRuntimePathBasename(worktreePath)).slice(0, 40)
   const baseName = `detached-${folder.replace(/-+$/, '') || 'workspace'}-${head.slice(0, 7)}`
   const branchName = await resolveUniqueBranchName(
-    [(args) => gitExecFileAsync(args, execOptions)],
+    (args) => gitExecFileAsync(args, execOptions),
+    [],
     baseName,
     (leaf) => leaf,
     ''
@@ -168,7 +169,7 @@ async function saveDetachedHead(
 }
 
 // After a removal the checkout is gone, so report the recovery instead of failing the delete.
-function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
+export function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
   console.warn(`[git] Failed to preserve detached HEAD ${head}`, reason)
   return {
     branchDeleted: false,

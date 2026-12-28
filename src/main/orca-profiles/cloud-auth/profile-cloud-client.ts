@@ -17,6 +17,7 @@ import type { OrcaCloudSessionExchangeResponse } from '../cloud-session/profile-
 import { readWakeToken, wakeTokenRequest } from './profile-cloud-refresh-wake-token'
 import { OrcaCloudRequestError } from './profile-cloud-request-error'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export {
   OrcaCloudRequestError,
@@ -55,10 +56,6 @@ function assertNumber(value: unknown, field: string): number {
   return value
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 function normalizeCapabilities(
   value: unknown,
   previous?: OrcaCloudCapabilities
@@ -66,11 +63,11 @@ function normalizeCapabilities(
   if (previous && value === undefined) {
     return previous
   }
-  const record = isRecord(value) ? value : {}
+  const record = isPlainRecord(value) ? value : {}
   const rawFlags = record.flags
   const flags: Record<string, boolean> = {}
   let validFlags = false
-  if (isRecord(rawFlags)) {
+  if (isPlainRecord(rawFlags)) {
     validFlags = true
     for (const [key, flag] of Object.entries(rawFlags)) {
       if (typeof flag === 'boolean') {
@@ -111,7 +108,11 @@ function normalizeOrganizations(value: unknown): OrcaCloudOrgSummary[] | undefin
   }
   const organizations: OrcaCloudOrgSummary[] = []
   for (const record of value) {
-    if (!isRecord(record) || typeof record.orgId !== 'string' || typeof record.name !== 'string') {
+    if (
+      !isPlainRecord(record) ||
+      typeof record.orgId !== 'string' ||
+      typeof record.name !== 'string'
+    ) {
       continue
     }
     const orgId = record.orgId.trim()

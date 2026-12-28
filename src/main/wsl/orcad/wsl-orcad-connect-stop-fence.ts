@@ -11,6 +11,8 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import type { WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
+import type { WslOrcadConnectIntent } from './wsl-orcad-connection-status'
+import { openWslSetUpStopFence } from './wsl-orcad-set-up-stop-fence'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
 import {
   assertNoUnprovenWslStop,
@@ -181,26 +183,43 @@ export function wslConnectDeploySpawns(
   { holder }: { holder?: WslDistroHolder },
   {
     requireRunning,
-    requireInstalled
-  }: { requireRunning?: (distro: string) => Promise<boolean>; requireInstalled?: boolean }
+    requireInstalled,
+    endOnStop,
+    signal
+  }: Pick<WslOrcadConnectIntent, 'requireRunning' | 'requireInstalled' | 'endOnStop' | 'signal'>
 ): {
   options: Pick<
     WslOrcadDeployOptions,
-    'holder' | 'createTransport' | 'requireRunning' | 'requireInstalled'
+    'holder' | 'createTransport' | 'requireRunning' | 'requireInstalled' | 'signal'
   >
   /** Held until the whole connect ends (`dispose`), not just its deploy; null for a user connect. */
   fence: WslConnectStopFence | null
+  /** For a set-up the user clicked: throws once its distro is proven stopped. */
+  assertSetUpRunning?: () => Promise<void>
+  /** A failure of the connect, or the stop that caused it. */
+  explain?: (error: unknown) => Promise<unknown>
   dispose: () => void
 } {
   // Why here: the launch connect's install refusal rides with its other no-boot deploy options.
   const installed = requireInstalled ? { requireInstalled } : {}
   if (!requireRunning) {
+    const setUp = endOnStop ? openWslSetUpStopFence(distro, transport, holder) : null
+    const release = noteUserConnectRunning(distro)
     return {
-      options: { holder, createTransport: () => transport, ...installed },
+      options: {
+        holder: setUp?.holder ?? holder,
+        createTransport: () => transport,
+        ...installed,
+        ...(setUp ? { signal: AbortSignal.any([setUp.signal, ...(signal ? [signal] : [])]) } : {})
+      },
       fence: null,
+      ...(setUp ? { assertSetUpRunning: setUp.assertRunning, explain: setUp.explain } : {}),
       // A user connect may boot the distro: a background sequence's held fence must not refuse the
       // dials it shares with it (the listener) meanwhile.
-      dispose: noteUserConnectRunning(distro)
+      dispose: () => {
+        setUp?.dispose()
+        release()
+      }
     }
   }
   const fence = openWslConnectStopFence(distro)

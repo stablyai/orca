@@ -137,6 +137,7 @@ export async function seedKeptReplies(
   // A retry may replace a draft and continue. Keep a full transcript direct unless a saved ordinal shifted forward.
   if (
     messages.length >= order.next &&
+    !(messages[0]?.type === 'userMessage' && replies.some(({ slot }) => slot === 0)) &&
     replies.every(
       ({ index, slot }) => (order.recover ? slot === index : slot <= index) || slot >= order.next
     )
@@ -185,16 +186,28 @@ function replyKey({ threadId, turnId, items }: KeptCodexTurn) {
 }
 
 // A helper message identifies its turn even when the parent listing timed out.
-export async function confirmSavedTurns(
+export async function verifyTurns(
   reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'savedItemIds'> | undefined,
   turns: KeptCodexTurn[],
-  { unrebuilt, inheritedBy }: Awaited<ReturnType<typeof rebuildKeptCodexHelpers>>
+  { helpers, unrebuilt, inheritedBy }: Awaited<ReturnType<typeof rebuildKeptCodexHelpers>>,
+  runs?: ReadonlyMap<string, string>
 ) {
   const keys = turns
     .filter(({ threadId }) => unrebuilt.has(threadId) && !inheritedBy(threadId))
     .map(replyKey)
   const stored = keys.length ? await reads?.savedItemIds(keys).catch(() => []) : []
-  return new Set(stored)
+  const confirmed = new Set(stored)
+  const claimed = new Set(helpers)
+  const current = turns.filter((turn) => {
+    if (!claimed.has(turn.threadId) || turn.status === 'inProgress') {
+      return true
+    }
+    const copied = inheritedBy(turn.threadId)?.has(turn.turnId)
+    return copied === undefined
+      ? runs?.get(turn.threadId) === turn.turnId || confirmed.has(replyKey(turn))
+      : !copied
+  })
+  return { confirmed, current }
 }
 
 export function settleRestoredHelpers(

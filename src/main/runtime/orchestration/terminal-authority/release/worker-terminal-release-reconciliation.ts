@@ -71,11 +71,13 @@ async function reconcileRequestedWorkerTerminalReleasesOnce(
   if (!db) {
     return emptyResult()
   }
-  const backlog = db.listWorkerTerminalReleaseBacklog()
+  const backlog = db.terminalListing.listWorkerTerminalReleaseBacklog()
   const result = { ...emptyResult(), attempted: backlog.length }
   for (const resource of backlog) {
     try {
-      const attachment = db.getRemoteDispatchAttachment(resource.owner_dispatch_id)
+      const attachment = db.remoteAttachments.getRemoteDispatchAttachment(
+        resource.owner_dispatch_id
+      )
       const receipt = attachment
         ? await releaseRemoteAttachment({
             runtime,

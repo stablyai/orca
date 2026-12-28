@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   connectorReplyConversationKey,
   supersededEmptyConversations
-} from '../../shared/agent-session/journal/journal-connector-reply-turn'
+} from '#shared/agent-session/journal/journal-connector-reply-turn'
 import { recordJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
 import { endedTurn } from './external-conversation-ended-turn'
 import type { ConversationChat } from './external-conversation-chat'

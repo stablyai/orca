@@ -13,19 +13,19 @@ function lostWorker(presence: 'working' | 'resting' | 'prompt', index = 0): stri
   }
   const d = db!
   const suffix = index === 0 ? '' : String(index)
-  const run = d.createRun({
+  const run = d.runs.createRun({
     objective: 'reboot',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_c:leaf_c'
   })
-  const task = d.createTask({ spec: 'keep working', runId: run.id })
-  const { dispatch } = d.createStartingWorkerDispatch({
+  const task = d.tasks.createTask({ spec: 'keep working', runId: run.id })
+  const { dispatch } = d.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER,
     taskId: task.id,
     startOptions: { topology: 'current', agent: 'codex' }
   })
-  d.prepareStartingWorkerAuthority({
+  d.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: `term_lost${suffix}`,
     paneKey: `tab_lost:leaf_lost${suffix}`,
@@ -35,7 +35,7 @@ function lostWorker(presence: 'working' | 'resting' | 'prompt', index = 0): stri
     effects: [],
     terminalOwnership: 'created'
   })
-  d.markWorkerDispatchReady(dispatch.id)
+  d.workerDispatches.markWorkerDispatchReady(dispatch.id)
   d.db
     .prepare('UPDATE worker_terminal_resources SET resume_session = ? WHERE owner_dispatch_id = ?')
     .run(
@@ -114,7 +114,9 @@ describe('TerminalWorkerRestartResume', () => {
     resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
     resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
     await vi.waitFor(() =>
-      expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
+      expect(db!.dispatches.getDispatchContextById(dispatchId)?.assignee_handle).toBe(
+        'term_resumed'
+      )
     )
     stop()
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -139,10 +141,12 @@ describe('TerminalWorkerRestartResume', () => {
     expect(resume.holdForReopen(dispatchId, vi.fn())).toBe(true)
     resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'another-agent' }])
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_lost')
+    expect(db!.dispatches.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_lost')
     resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
     await vi.waitFor(() =>
-      expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
+      expect(db!.dispatches.getDispatchContextById(dispatchId)?.assignee_handle).toBe(
+        'term_resumed'
+      )
     )
     expect(reopen).not.toHaveBeenCalled()
   })
@@ -169,7 +173,7 @@ describe('TerminalWorkerRestartResume', () => {
     expect(offers.dismiss([dispatchId])).toBe(1)
     resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_lost')
+    expect(db!.dispatches.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_lost')
   })
 
   it("reports a held worker with its lost process's exit, and no other process's", () => {

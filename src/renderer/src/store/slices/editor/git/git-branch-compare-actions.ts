@@ -1,3 +1,4 @@
+import { shallow } from '@/store/shallow'
 import { omitWorktreeRecordKeys, selectEvictedWorktreeKeys } from '../bounded-worktree-record'
 import type { EditorSlice } from '../types/editor-slice'
 import {
@@ -71,15 +72,12 @@ export function createGitBranchCompareActions(
             (e, i) =>
               e.path === result.entries[i].path &&
               e.status === result.entries[i].status &&
-              e.oldPath === result.entries[i].oldPath
+              e.oldPath === result.entries[i].oldPath &&
+              e.added === result.entries[i].added &&
+              e.removed === result.entries[i].removed
           )
-        const summaryUnchanged =
-          prevSummary &&
-          prevSummary.status === result.summary.status &&
-          prevSummary.baseOid === result.summary.baseOid &&
-          prevSummary.resolvedBaseRef === result.summary.resolvedBaseRef &&
-          prevSummary.headOid === result.summary.headOid &&
-          prevSummary.changedFiles === result.summary.changedFiles
+        // Deepening a clone can move the merge base without moving either tip.
+        const summaryUnchanged = shallow(prevSummary, result.summary)
         if (entriesUnchanged && summaryUnchanged) {
           return s
         }

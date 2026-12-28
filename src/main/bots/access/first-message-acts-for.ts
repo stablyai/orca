@@ -1,10 +1,10 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   distinctAskers,
   OWNER_ACTS_FOR,
   type BotRequestAsker
-} from '../../../shared/bots/access/bot-acts-for'
-import { runActsFor } from '../../../shared/bots/bot-home-of'
+} from '#shared/bots/access/bot-acts-for'
+import { runActsFor } from '#shared/bots/chats/bot-home-of'
 import { carriedAskersOf, stampedPerson } from './bot-stamped-askers'
 import { isRootUserMessage } from '../turns/bot-turn-messages'
 

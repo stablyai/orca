@@ -1,8 +1,8 @@
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type {
   HostProcessInspection,
   PtyRunningWorkObservation
-} from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 export function observedRunningWork(
   inspection: HostProcessInspection,

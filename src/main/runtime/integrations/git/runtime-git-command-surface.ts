@@ -26,6 +26,7 @@ type RuntimeGitCommandName =
   | 'syncRuntimeLocalBaseBranch'
   | 'undoRuntimeLocalBaseBranchSync'
   | 'readRuntimeLocalBaseBranchSyncStatus'
+  | 'retryRuntimeStaleBase'
   | 'pullRuntimeGit'
   | 'fastForwardRuntimeGit'
   | 'rebaseRuntimeGitFromBase'
@@ -89,6 +90,7 @@ export function installRuntimeGitCommandSurface(
     undoRuntimeLocalBaseBranchSync: commands.undoRuntimeLocalBaseBranchSync.bind(commands),
     readRuntimeLocalBaseBranchSyncStatus:
       commands.readRuntimeLocalBaseBranchSyncStatus.bind(commands),
+    retryRuntimeStaleBase: commands.retryRuntimeStaleBase.bind(commands),
     pullRuntimeGit: commands.pullRuntimeGit.bind(commands),
     fastForwardRuntimeGit: commands.fastForwardRuntimeGit.bind(commands),
     rebaseRuntimeGitFromBase: commands.rebaseRuntimeGitFromBase.bind(commands),

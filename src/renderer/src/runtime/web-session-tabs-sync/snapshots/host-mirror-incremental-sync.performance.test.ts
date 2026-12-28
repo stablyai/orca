@@ -20,11 +20,20 @@ import {
   ENV,
   LEAF_ID,
   makeSnapshot,
+  makeState,
+  NOW,
   resetWebSessionTabsSyncTestState
 } from '../testing/web-session-tabs-sync.test-fixture'
-import { createWebSessionTabsSnapshotPatch } from './snapshot-api'
+import {
+  applyWebSessionTabsSnapshotOperations,
+  applyWebSessionTabsSnapshots,
+  createWebSessionTabsSnapshotPatch
+} from './snapshot-api'
 import { applyWebSessionTabsStorePatch } from './store-patch'
+import { setFrameDrawnServerWorkspaces } from '../frame-drawn/frame-drawn-server-workspace-set'
+import { VISIBILITY_INVENTORY_REMOVAL_EPOCH, type WebSessionTabsSyncState } from '../state'
 import type { AppState } from '@/store/types'
+import type { RuntimeMobileSessionTabsRemovedResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 
@@ -192,5 +201,237 @@ describe('host-mirror incremental sync performance contracts', () => {
     if (dirty !== 'all') {
       expect(dirty.size).toBeLessThanOrEqual(2)
     }
+  })
+
+  it('applies changing, repeated and sender-only removal messages without enumerating the root state', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+    const hostKey = `runtime:${ENV}`
+    const wtA = `${TEST_REPO.id}::/wt-a`
+    const wtB = `${TEST_REPO.id}::/wt-b`
+    const wtRemoved = `${TEST_REPO.id}::/wt-removed`
+    const wtFrameDrawnRemoved = `${TEST_REPO.id}::/wt-frame-drawn-removed`
+    const senderPublication = {
+      associations: [],
+      principals: [],
+      attachments: [],
+      revision: { epoch: 'sender-epoch', revision: 1 }
+    }
+    const makeRemovalSnapshot = (worktree: string): RuntimeMobileSessionTabsRemovedResult => ({
+      worktree,
+      publicationEpoch: VISIBILITY_INVENTORY_REMOVAL_EPOCH,
+      snapshotVersion: 0,
+      removed: true,
+      activeGroupId: null,
+      activeTabId: null,
+      activeTabType: null,
+      tabs: []
+    })
+    const wrapRoot = (base: WebSessionTabsSyncState) => {
+      let scans = 0
+      const state = new Proxy(base, {
+        ownKeys(target) {
+          scans += 1
+          return Reflect.ownKeys(target)
+        }
+      })
+      return { state, getScans: () => scans }
+    }
+
+    try {
+      const baseSnapshots = makeState({
+        activeWorktreeId: wtA,
+        activeTabTypeByWorktree: { [wtRemoved]: 'terminal' },
+        agentSenderPublicationsByHost: {
+          [hostKey]: {
+            [wtRemoved]: senderPublication,
+            [wtFrameDrawnRemoved]: senderPublication
+          }
+        }
+      })
+      const snapshotA = makeSnapshot([makeTerminalSurface('host-tab-a', 'term-a', 'Shell A')], {
+        worktree: wtA,
+        snapshotVersion: 1
+      })
+
+      const wrappedFirst = wrapRoot(baseSnapshots)
+      const firstPatch = applyWebSessionTabsSnapshots(wrappedFirst.state, [snapshotA], ENV, NOW)
+      expect(wrappedFirst.getScans()).toBe(0)
+      expect(firstPatch).not.toBe(wrappedFirst.state)
+
+      const updatedSnapshots: WebSessionTabsSyncState = { ...baseSnapshots, ...firstPatch }
+      const wrappedRepeat = wrapRoot(updatedSnapshots)
+      const repeatPatch = applyWebSessionTabsSnapshots(wrappedRepeat.state, [snapshotA], ENV, NOW)
+      expect(repeatPatch).toBe(wrappedRepeat.state)
+      expect(wrappedRepeat.getScans()).toBe(0)
+
+      const wrappedRemoval = wrapRoot(updatedSnapshots)
+      const removalPatch = applyWebSessionTabsSnapshots(
+        wrappedRemoval.state,
+        [makeRemovalSnapshot(wtRemoved)],
+        ENV,
+        NOW
+      )
+      expect(wrappedRemoval.getScans()).toBe(0)
+      expect(removalPatch).not.toBe(wrappedRemoval.state)
+      expect(Object.keys(removalPatch)).toEqual(['agentSenderPublicationsByHost'])
+      expect(removalPatch.agentSenderPublicationsByHost?.[hostKey]?.[wtRemoved]).toBeUndefined()
+
+      setFrameDrawnServerWorkspaces(ENV, new Set([wtFrameDrawnRemoved]))
+      const wrappedFrameDrawnRemoval = wrapRoot(updatedSnapshots)
+      const frameDrawnRemovalPatch = applyWebSessionTabsSnapshots(
+        wrappedFrameDrawnRemoval.state,
+        [makeRemovalSnapshot(wtFrameDrawnRemoved)],
+        ENV,
+        NOW
+      )
+      expect(wrappedFrameDrawnRemoval.getScans()).toBe(0)
+      expect(frameDrawnRemovalPatch).not.toBe(wrappedFrameDrawnRemoval.state)
+      expect(Object.keys(frameDrawnRemovalPatch)).toEqual(['agentSenderPublicationsByHost'])
+      expect(
+        frameDrawnRemovalPatch.agentSenderPublicationsByHost?.[hostKey]?.[wtFrameDrawnRemoved]
+      ).toBeUndefined()
+      setFrameDrawnServerWorkspaces(ENV, new Set())
+
+      const baseOps = makeState({
+        activeWorktreeId: wtB,
+        activeTabTypeByWorktree: { [wtRemoved]: 'terminal' },
+        agentSenderPublicationsByHost: {
+          [hostKey]: { [wtRemoved]: senderPublication }
+        }
+      })
+      const snapshotB = makeSnapshot([makeTerminalSurface('host-tab-b', 'term-b', 'Shell B')], {
+        worktree: wtB,
+        snapshotVersion: 1
+      })
+      const accepted = { apply: true as const, settlesHostMirror: true as const }
+
+      const wrappedOpFirst = wrapRoot(baseOps)
+      const opFirstPatch = applyWebSessionTabsSnapshotOperations(wrappedOpFirst.state, [
+        { environmentId: ENV, snapshot: snapshotB, decision: accepted }
+      ])
+      expect(wrappedOpFirst.getScans()).toBe(0)
+      expect(opFirstPatch).not.toBe(wrappedOpFirst.state)
+
+      const updatedOps: WebSessionTabsSyncState = { ...baseOps, ...opFirstPatch }
+      const wrappedOpRepeat = wrapRoot(updatedOps)
+      const opRepeatPatch = applyWebSessionTabsSnapshotOperations(wrappedOpRepeat.state, [
+        { environmentId: ENV, snapshot: snapshotB, decision: accepted }
+      ])
+      expect(opRepeatPatch).toBe(wrappedOpRepeat.state)
+      expect(wrappedOpRepeat.getScans()).toBe(0)
+
+      const wrappedOpRemoval = wrapRoot(updatedOps)
+      const opRemovalPatch = applyWebSessionTabsSnapshotOperations(wrappedOpRemoval.state, [
+        { environmentId: ENV, snapshot: makeRemovalSnapshot(wtRemoved), decision: accepted }
+      ])
+      expect(wrappedOpRemoval.getScans()).toBe(0)
+      expect(opRemovalPatch).not.toBe(wrappedOpRemoval.state)
+      expect(Object.keys(opRemovalPatch)).toEqual(['agentSenderPublicationsByHost'])
+      expect(opRemovalPatch.agentSenderPublicationsByHost?.[hostKey]?.[wtRemoved]).toBeUndefined()
+    } finally {
+      setFrameDrawnServerWorkspaces(ENV, new Set())
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps dependent sequential updates (A1, B, A2) in one batch isolated from the original base', () => {
+    const wtA = `${TEST_REPO.id}::/wt-batch-a`
+    const wtB = `${TEST_REPO.id}::/wt-batch-b`
+    const base = makeState({ activeWorktreeId: wtA })
+    const makeAgentSurface = (parentTabId: string, terminal: string, title: string) => ({
+      ...makeTerminalSurface(parentTabId, terminal, title),
+      launchAgent: 'claude' as const,
+      agentStatus: {
+        state: 'working' as const,
+        prompt: 'p',
+        updatedAt: NOW,
+        stateStartedAt: NOW,
+        agentType: 'claude',
+        paneKey: 'x',
+        stateHistory: []
+      }
+    })
+    const makeFileTab = (id: string) => ({
+      id,
+      type: 'file' as const,
+      title: id,
+      isActive: false,
+      filePath: `/w/${id}.ts`,
+      relativePath: `${id}.ts`,
+      language: 'typescript',
+      isDirty: false,
+      mode: 'edit' as const
+    })
+
+    const snapA1 = makeSnapshot(
+      [makeAgentSurface('host-tab-x', 'term-x', 'Shell X'), makeFileTab('file-x')],
+      {
+        worktree: wtA,
+        snapshotVersion: 1
+      }
+    )
+    const snapB = makeSnapshot(
+      [makeAgentSurface('host-tab-y', 'term-y', 'Shell Y'), makeFileTab('file-y')],
+      {
+        worktree: wtB,
+        snapshotVersion: 1
+      }
+    )
+    const snapA2 = makeSnapshot(
+      [makeAgentSurface('host-tab-z', 'term-z', 'Shell Z'), makeFileTab('file-z')],
+      {
+        worktree: wtA,
+        snapshotVersion: 2
+      }
+    )
+
+    const patch = applyWebSessionTabsSnapshots(base, [snapA1, snapB, snapA2], ENV, NOW, new Set())
+    expect(patch).not.toBe(base)
+
+    expect(patch.tabsByWorktree?.[wtA]?.map((tab) => tab.id)).toEqual(['web-terminal-host-tab-z'])
+    expect(patch.tabsByWorktree?.[wtB]?.map((tab) => tab.id)).toEqual(['web-terminal-host-tab-y'])
+    expect(patch.groupsByWorktree?.[wtA]).toEqual([
+      {
+        id: 'host-group-1',
+        worktreeId: wtA,
+        activeTabId: 'web-terminal-host-tab-z',
+        tabOrder: ['web-terminal-host-tab-z', 'file-z'],
+        recentTabIds: ['web-terminal-host-tab-z']
+      }
+    ])
+    expect(patch.groupsByWorktree?.[wtB]).toEqual([
+      {
+        id: 'host-group-1',
+        worktreeId: wtB,
+        activeTabId: 'web-terminal-host-tab-y',
+        tabOrder: ['web-terminal-host-tab-y', 'file-y'],
+        recentTabIds: ['web-terminal-host-tab-y']
+      }
+    ])
+    expect(patch.ptyIdsByTabId).toEqual({
+      'web-terminal-host-tab-y': ['remote:web-env-1@@term-y'],
+      'web-terminal-host-tab-z': ['remote:web-env-1@@term-z']
+    })
+    expect(patch.terminalLayoutsByTabId?.['web-terminal-host-tab-x']).toBeUndefined()
+    expect(patch.terminalLayoutsByTabId?.['web-terminal-host-tab-y']?.ptyIdsByLeafId).toEqual({
+      [LEAF_ID]: 'remote:web-env-1@@term-y'
+    })
+    expect(patch.terminalLayoutsByTabId?.['web-terminal-host-tab-z']?.ptyIdsByLeafId).toEqual({
+      [LEAF_ID]: 'remote:web-env-1@@term-z'
+    })
+    expect([...(patch.agentStatusByPaneKey?.keys() ?? [])].sort()).toEqual([
+      `web-terminal-host-tab-y:${LEAF_ID}`,
+      `web-terminal-host-tab-z:${LEAF_ID}`
+    ])
+    expect((patch.openFiles ?? []).map((file) => file.worktreeId).sort()).toEqual([wtA, wtB].sort())
+
+    // Original base must remain untouched.
+    expect(base.tabsByWorktree).toEqual({})
+    expect(base.groupsByWorktree).toEqual({})
+    expect(base.ptyIdsByTabId).toEqual({})
+    expect(base.terminalLayoutsByTabId).toEqual({})
+    expect(base.agentStatusByPaneKey.size).toBe(0)
+    expect(base.openFiles).toEqual([])
   })
 })

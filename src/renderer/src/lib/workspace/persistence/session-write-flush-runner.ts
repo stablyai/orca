@@ -11,6 +11,7 @@ import {
   mergePendingSessionFieldScope,
   type SessionFieldChangeScope
 } from './session-write-tab-changes'
+import type { SessionWriteOutcome } from './desktop-relay-write-plan'
 import { createUnifiedTabSessionCache } from './workspace-session-unified-tabs'
 
 export type WorkspaceSessionWrite = {
@@ -18,7 +19,7 @@ export type WorkspaceSessionWrite = {
   fields: readonly SessionRelevantField[]
 }
 
-export type PersistOutcome = Promise<void | { pendingFields?: readonly SessionRelevantField[] }>
+export type PersistOutcome = Promise<void | SessionWriteOutcome>
 export type PersistResult = void | PersistOutcome
 
 export type SessionWriteFlushRunnerDeps = {
@@ -29,6 +30,8 @@ export type SessionWriteFlushRunnerDeps = {
     build: () => WorkspaceSessionKeyedWrite | null
   ) => PersistOutcome | null
   readonly onPersistError?: (error: unknown) => void
+  /** Fields main was sent but did not keep, as an unsaved text whose tab it did not hold yet. */
+  readonly unkeptFields?: () => readonly SessionRelevantField[]
   readonly isWriteHeld?: () => boolean
   readonly waitForWriteHold?: () => Promise<void>
   readonly debounceMs: number
@@ -44,6 +47,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
   let inFlightWrite: Promise<void> = Promise.resolve()
   const pendingChangedFields = new Map<SessionRelevantField, SessionFieldChangeScope | 'whole'>()
   const deferredFields = new Set<SessionRelevantField>()
+  const skippedFields = new Set<SessionRelevantField>()
   const unifiedTabSessionCache = createUnifiedTabSessionCache()
 
   const markPending = (
@@ -118,7 +122,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     const settle = (
       failed: boolean,
       error?: unknown,
-      pendingFields: readonly SessionRelevantField[] = []
+      { pendingFields = [], isSkipped = false }: SessionWriteOutcome = {}
     ): void => {
       writing = false
       lastWriteFailed = failed
@@ -127,6 +131,9 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
       }
       for (const field of pendingFields) {
         deferredFields.add(field)
+      }
+      for (const field of failed ? [] : fields) {
+        skippedFields[isSkipped ? 'add' : 'delete'](field)
       }
       if (failed) {
         for (const field of fields) {
@@ -147,7 +154,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
       const result = persistChangedKeys(fresh, changed) ?? persistWhole(fresh, fields)
       if (result && typeof result.then === 'function') {
         inFlightWrite = result.then(
-          (outcome) => settle(false, undefined, outcome?.pendingFields),
+          (outcome) => settle(false, undefined, outcome ?? undefined),
           (error: unknown) => settle(true, error)
         )
       } else {
@@ -158,7 +165,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     }
   }
 
-  /** False when the changes did not reach main; they stay pending. */
+  /** False when main did not store the changes; the next flush sends them again. */
   const flush = async (): Promise<boolean> => {
     if (disposed) {
       return false
@@ -180,13 +187,17 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     if (disposed) {
       return false
     }
+    for (const field of [...skippedFields, ...(deps.unkeptFields?.() ?? [])]) {
+      markPending(field, 'whole')
+    }
     if (pendingChangedFields.size === 0) {
-      return true
+      // A start that could not load the session marks nothing pending, and saves nothing.
+      return shouldPersistWorkspaceSession(deps.store.getState())
     }
     flushPendingWrite()
     if (writing) {
       await inFlightWrite
-      return !lastWriteFailed
+      return !lastWriteFailed && skippedFields.size === 0
     }
     return pendingChangedFields.size === 0
   }
@@ -206,6 +217,15 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     resumeAfterHold: () => {
       if (!disposed && !deps.isWriteHeld?.() && pendingChangedFields.size > 0) {
         armFlushTimer()
+      }
+    },
+    /** Once per call: a text main never keeps must not be sent over and over. */
+    resendUnkept: async () => {
+      if (writing) {
+        await inFlightWrite
+      }
+      if (deps.unkeptFields?.().length) {
+        await flush()
       }
     },
     flushNow: async () => {

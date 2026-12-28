@@ -1,6 +1,6 @@
 import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import { readJournalLegacyCards } from '../queued-messages/journal-queue-import'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import { initializeJournalInputOrder, journalInputOrder } from './journal-input-order'
 import type { JournalOutcomeFold } from '../outcomes/journal-outcome-codec'

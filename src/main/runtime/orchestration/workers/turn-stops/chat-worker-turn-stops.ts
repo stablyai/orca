@@ -192,7 +192,7 @@ export function chatWorkerTurnStopReporter(
           if (
             stop.reason === 'finished' &&
             open.some(
-              ({ dispatch }) => current.getWorkerDispatch(dispatch.id)?.state === 'starting'
+              (d) => current.workerDispatches.getWorkerDispatch(d.dispatch.id)?.state === 'starting'
             )
           ) {
             schedule(deliver, AGENT_DONE_QUIET_MS)
