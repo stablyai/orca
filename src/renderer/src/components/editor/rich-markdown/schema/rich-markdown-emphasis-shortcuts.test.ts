@@ -130,6 +130,11 @@ it('keeps brackets typed inside math in the formula', () => {
   expect(savedAfterTyping('$$$x https://e.com y$$$')).toBe('$$\nx https://e.com y\n$$')
 })
 
+it('keeps the address of a typed link whose label only looks like a URL', () => {
+  const line = '![Fig [TODO: x](https://e.com/a)](img.png) z'
+  expect(savedAfterTyping(line)).toContain('[TODO: x](https://e.com/a)')
+})
+
 it('does not fold a link into the alt text of a later image', () => {
   const line = '![alt](my file.png) see [docs](https://e.com/x) ![b](b.png) z'
   const markdown = savedAfter((view) => {

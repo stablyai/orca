@@ -113,7 +113,12 @@ function typeOutsideLinkAtBlockStart(view: EditorView, type: MarkType): void {
 export function linksOnlyUrls(doc: Node, from: number, to: number, type: MarkType): boolean {
   let onlyUrls = true
   doc.nodesBetween(from, to, (node) => {
-    onlyUrls &&= !type.isInSet(node.marks) || isGfmAutolinkText(node.text ?? '')
+    const link = type.isInSet(node.marks)
+    const text = node.text ?? ''
+    onlyUrls &&=
+      !link ||
+      (isGfmAutolinkText(text) &&
+        ['', 'http://', 'mailto:'].some((prefix) => `${prefix}${text}`.startsWith(link.attrs.href)))
   })
   return onlyUrls
 }
