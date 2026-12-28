@@ -12,8 +12,6 @@ export type BotsDbWorkerRequest = {
   path: string
   op: string
   args: unknown[]
-  /** Live host toggle for Slack item-question intents on items calls. */
-  slackIntentsEnabled?: boolean
 }
 
 export type BotsDbWorkerResponse =

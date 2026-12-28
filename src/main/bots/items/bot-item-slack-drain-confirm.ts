@@ -25,7 +25,6 @@ export type SlackDrainLiveLink = Pick<
   Partial<Pick<ExternalConversationLink, 'sessionId' | 'paneKey'>>
 export type SlackDrainLinkLookup = SlackDrainLiveLink | null | 'unavailable'
 export type BotItemSlackDrainDeps = {
-  enabled?: () => boolean
   existingStore: () => Promise<BotItemsRemote | null>
   /** Read fresh from the profile: checked before each send. */
   accountId: () => string | null
@@ -63,6 +62,8 @@ export type DrainRuntime = {
   receipts: Map<string, string>
   noted: Set<string>
   deferred: Set<string>
+  /** The cloud refused a new card since its last hello, whose features are then out of date. */
+  cardsRefused: boolean
   settleGen: number
   confirmTimers: Map<string, TimerHandle>
   confirmGen: Map<string, number>

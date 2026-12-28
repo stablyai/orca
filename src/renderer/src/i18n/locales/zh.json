@@ -2389,17 +2389,6 @@
         "disabledAfterFailure": "因辅助进程启动失败，已在此版本中自动暂停。重新开启即可重试。",
         "stayOnStandard": "继续使用标准运行时"
       },
-      "slackQuestionCards": {
-        "title": "Bots 的 Slack 提问卡片",
-        "description": "事项需要你回答时，Bots 会在 Slack 中通过卡片提问。",
-        "kw": {
-          "slack": "slack",
-          "question": "问题",
-          "cards": "卡片",
-          "bots": "机器人",
-          "items": "事项"
-        }
-      },
       "shallowCloneRepack": {
         "title": "整理浅克隆中的 Git 存储",
         "description": "当只含部分历史的克隆积累了过多 Git pack 文件时将其合并，让 Git 保持快速。Orca 已对完整克隆执行此操作。需要 Git 2.56 或更高版本",

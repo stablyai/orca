@@ -153,7 +153,6 @@ const isEligibleQuestion = (e: BotItemEventRecord, o: BotItemSlackOrigin): boole
 function applyItemAction(
   db: SyncDatabase,
   events: readonly BotItemEventRecord[],
-  enabled: boolean,
   now: number
 ): void {
   const uid = events[0]!.itemUid
@@ -198,15 +197,12 @@ function applyItemAction(
       desired = waiting
     }
   }
-  if (enabled) {
-    upsertOpen(db, uid, o, desired, now)
-  }
+  upsertOpen(db, uid, o, desired, now)
 }
 
 function applyEventRows(
   db: SyncDatabase,
   rows: readonly SqliteRow[],
-  enabled: boolean,
   advanceCp: boolean,
   now?: number
 ): void {
@@ -223,23 +219,18 @@ function applyEventRows(
     groups.set(key, list)
   }
   for (const events of groups.values()) {
-    applyItemAction(db, events, enabled, lastAt)
+    applyItemAction(db, events, lastAt)
   }
   if (advanceCp && tip > 0) {
     db.prepare(CP_UPSERT).run(tip, lastAt)
   }
 }
 
-export function syncSlackIntentsForAction(
-  db: SyncDatabase,
-  actionId: number,
-  enabled: boolean,
-  now?: number
-): void {
+export function syncSlackIntentsForAction(db: SyncDatabase, actionId: number, now?: number): void {
   const rows = db.prepare(SQL.action).all(actionId, actionId)
   if (rows.length > 0) {
     const gap = db.prepare(SQL.gap).all(readSlackIntentCheckpoint(db), actionId)
-    applyEventRows(db, gap.length > 0 ? [...gap, ...rows] : rows, enabled, true, now)
+    applyEventRows(db, gap.length > 0 ? [...gap, ...rows] : rows, true, now)
   }
 }
 
@@ -284,11 +275,11 @@ const staleReason = (item: BotItemRecord | null, i: BotItemSlackIntentRecord): R
         ? 'moved_on'
         : null
 
-export function reconcileSlackIntents(db: SyncDatabase, enabled: boolean, now = Date.now()) {
+export function reconcileSlackIntents(db: SyncDatabase, now = Date.now()) {
   const laterRows = db
     .prepare('SELECT * FROM item_events WHERE id > ? ORDER BY id ASC')
     .all(readSlackIntentCheckpoint(db))
-  applyEventRows(db, laterRows, enabled, true, now)
+  applyEventRows(db, laterRows, true, now)
   let retiredStale = 0
   for (const intent of db.prepare(SQL.openAll).all().map(intentRecordOf)) {
     const row = db.prepare('SELECT * FROM items WHERE uid = ?').get(intent.itemUid)

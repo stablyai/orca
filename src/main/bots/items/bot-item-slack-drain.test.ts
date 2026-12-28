@@ -2,7 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
+import {
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE
+} from '#shared/connector-cloud-features'
 import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
@@ -10,7 +13,6 @@ import type {
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { sanitizeSlackItemAskPayload } from '../../connector-cloud/connector-slack-text'
-import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import { BotItemSlackDrain, type BotItemSlackDrainDeps } from './bot-item-slack-drain'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
@@ -82,11 +84,11 @@ describe('durable Slack item-ask drain and path sanitization', () => {
   const dirs: string[] = []
   afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
 
-  const openDb = (options?: { slackIntentsEnabled?: boolean }) => {
+  const openDb = () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-slack-drain-'))
     dirs.push(dir)
     const path = join(dir, 'bot-items.sqlite')
-    return { path, store: BotItemsStore.open(path, options) }
+    return { path, store: BotItemsStore.open(path) }
   }
   const addItem = (
     store: BotItemsStore,
@@ -132,7 +134,6 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     const requests: ConnectorItemAskSyncRequest[] = []
     const notes: { botId: string; chatId: string; noteId: string; text: string }[] = []
     const drain = new BotItemSlackDrain({
-      enabled: () => true,
       existingStore: async () => (store() ? remoteOf(store()!) : null),
       accountId: () => 'acct-1',
       knownAccountId: () => 'acct-1',
@@ -158,8 +159,7 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     return { drain, clock, requests, notes }
   }
 
-  it('defaults cards off and redacts local paths across every modal field', () => {
-    expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
+  it('redacts local paths across every modal field', () => {
     const q = {
       prompt: 'Edit /Users/alice/repo/config/prod.yaml?',
       recommended: 0,
@@ -233,11 +233,11 @@ describe('durable Slack item-ask drain and path sanitization', () => {
   })
 
   it('recovers after crash post-commit, survives lost HTTP responses, and converges with CAS ack', async () => {
-    const { path, store } = openDb({ slackIntentsEnabled: true })
+    const { path, store } = openDb()
     const uid = addItem(store, 'Crash recovery')
     store.set(uid, { status: 'needs_you', comment: 'Deploy to staging?' }, BOT, 2000)
     store.dispose()
-    const reopened = BotItemsStore.open(path, { slackIntentsEnabled: true })
+    const reopened = BotItemsStore.open(path)
     let attempts = 0
     const { drain, clock, requests } = makeDrain(() => reopened, {
       sync: async (req) => (
@@ -257,7 +257,7 @@ describe('durable Slack item-ask drain and path sanitization', () => {
   })
 
   it('enforces prior-cycle retirement barrier and replays queued terminal sync before opening next cycle', async () => {
-    const { store } = openDb({ slackIntentsEnabled: true })
+    const { store } = openDb()
     const uid = addItem(store, 'Two cycles')
     store.set(uid, { status: 'needs_you', comment: 'First?' }, BOT, 2000)
     const c1 = store.get(uid)!.questionEvent!
@@ -292,7 +292,7 @@ describe('durable Slack item-ask drain and path sanitization', () => {
   })
 
   it('aborts in-flight syncs on profile/account switch and resumes on hello without busy-waiting', async () => {
-    const { store } = openDb({ slackIntentsEnabled: true })
+    const { store } = openDb()
     const uid = addItem(store, 'Switch safety')
     store.set(uid, { status: 'needs_you', comment: 'Ready?' }, BOT, 2000)
     let aborted = false
@@ -333,7 +333,7 @@ describe('durable Slack item-ask drain and path sanitization', () => {
   })
 
   it('prevents 0ms backoff spins on 401/paused, defers unavailable links, cancels stale confirms, and paginates past 100 rows', async () => {
-    const { store } = openDb({ slackIntentsEnabled: true })
+    const { store } = openDb()
     const uid = addItem(store, 'No spin')
     store.set(uid, { status: 'needs_you', comment: 'Check?' }, BOT, 2000)
     let attempt = 0
@@ -403,5 +403,53 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     await flush(60)
     expect([r3.length, store.slackIntentsDirtyPage('acct-1', 'host-1').length]).toEqual([5, 0])
     ;[drain, d2, d3, store].forEach((x) => x.dispose())
+  })
+
+  it('never asks later what the cloud refused, and still closes an open card with its choice while cards are off', async () => {
+    const { store } = openDb()
+    const features = new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE])
+    const refused = new Set<string>()
+    const { drain, requests, notes } = makeDrain(() => store, {
+      cloudFeatures: () => features,
+      sync: async (req) => {
+        requests.push(req)
+        return refused.has(req.itemUid) && req.state === 'open'
+          ? ok(req, 'failed', undefined, 'cards_off')
+          : ok(req, req.state === 'terminal' ? 'retired' : 'posted', 'rcpt')
+      }
+    })
+    const askOne = (title: string, at: number) => {
+      const uid = addItem(store, title)
+      const question = { prompt: 'Which color?', options: [{ label: 'Blue' }, { label: 'Green' }] }
+      store.set(uid, { status: 'needs_you', ask: { questions: [question] } }, BOT, at)
+      return uid
+    }
+    const open = askOne('Open card', 2000)
+    drain.nudge()
+    await flush()
+    const mid = askOne('Asked before the next hello', 2100)
+    refused.add(mid)
+    drain.nudge()
+    await flush()
+    expect([drain.cardsOffered(), notes.length]).toEqual([false, 1])
+    features.add(CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE)
+    drain.onHello()
+    const later = askOne('Asked while off', 2200)
+    store.ownerComment(open, 'Green', OWNER, [], 2300)
+    drain.nudge()
+    await flush()
+    expect(requests.filter((r) => r.itemUid === later && r.state === 'open')).toEqual([])
+    expect(requests.find((r) => r.itemUid === open && r.state === 'terminal')).toMatchObject({
+      reason: 'answered',
+      answer: { askEventId: store.slackIntentsForItem(open)[0]!.cycle, picks: [[1]] }
+    })
+    features.delete(CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE)
+    refused.clear()
+    requests.length = 0
+    drain.onHello()
+    await flush()
+    expect(drain.cardsOffered()).toBe(true)
+    expect(requests.filter((r) => r.state === 'open')).toEqual([])
+    ;[drain, store].forEach((x) => x.dispose())
   })
 })

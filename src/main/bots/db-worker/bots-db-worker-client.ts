@@ -47,14 +47,11 @@ function isItemErrorCode(code: string | undefined): code is BotItemErrorCode {
 
 export class BotsDbWorkerClient {
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
-  private readSlackIntentsEnabled?: () => boolean
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
-    private readonly timeoutMs = OPERATION_TIMEOUT_MS,
-    readSlackIntentsEnabled?: () => boolean
+    private readonly timeoutMs = OPERATION_TIMEOUT_MS
   ) {
-    this.readSlackIntentsEnabled = readSlackIntentsEnabled
     this.queue = new WorkerThreadRequestQueue({
       name: 'orca-bots-db',
       factory,
@@ -75,14 +72,8 @@ export class BotsDbWorkerClient {
     })
   }
 
-  /** Binds the live host toggle reader carried on every items request (survives worker restarts). */
-  setSlackIntentsEnabledReader(read: () => boolean): void {
-    this.readSlackIntentsEnabled = read
-  }
-
   /** One store call in the worker; a store's refusal comes back as the same error. */
   async call(store: BotsDbStoreName, path: string, op: string, args: unknown[]): Promise<unknown> {
-    const slackIntentsEnabled = store === 'items' ? this.readSlackIntentsEnabled?.() : undefined
     let response: BotsDbWorkerResponse
     try {
       response = await this.queue.dispatch(
@@ -91,8 +82,7 @@ export class BotsDbWorkerClient {
           store,
           path,
           op,
-          args,
-          ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
+          args
         }),
         this.timeoutMs
       )
