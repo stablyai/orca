@@ -1,11 +1,14 @@
-import { isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
+import {
+  findLastVisitedLiveWorkspaceId,
+  isViewEntry
+} from '@/store/slices/ui/workspace-navigation-history'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { afterPendingWorkspaceAsks } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
-import type { AppState } from '@/store/types'
 import type { ClosedChatTabSnapshot } from '@/store/slices/tabs/recently-closed-chat-tabs'
 
 /** A close or host that never answers must not leave the shortcut dead. */
@@ -14,14 +17,6 @@ const REOPEN_TURN_LIMIT_MS = 30_000
 
 /** Set while a press waits on a host. A newer chat open cancels an older one, so presses take turns. */
 let reopening: Promise<void> | undefined
-
-/** Closing the last tab lands on welcome without discarding the workspace navigation entry. */
-export function workspaceLeftForWelcome(
-  state: Pick<AppState, 'worktreeNavHistory' | 'worktreeNavHistoryIndex'>
-): string | null {
-  const previous = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
-  return typeof previous === 'string' && !isViewEntry(previous) ? previous : null
-}
 
 export function requestReopenClosedTab(activeWorktreeId: string | null): void {
   try {
@@ -33,7 +28,7 @@ export function requestReopenClosedTab(activeWorktreeId: string | null): void {
 
 export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void {
   const state = useAppStore.getState()
-  const worktreeId = activeWorktreeId ?? workspaceLeftForWelcome(state)
+  const worktreeId = activeWorktreeId ?? lastWorkspaceInHistory(state)
   if (!worktreeId) {
     return
   }
@@ -41,7 +36,10 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
   const inWindow = !activeWorktreeId || activeWorktreeId === state.activeWorktreeId
   const reveal = (): void => {
     // Read now: a close this press waited for may have emptied the workspace since.
-    if (inWindow && !useAppStore.getState().activeWorktreeId) {
+    const current = useAppStore.getState()
+    // A workspace the user began creating during the wait keeps the window.
+    const startedCreation = current.activePendingCreationId !== state.activePendingCreationId
+    if (inWindow && !current.activeWorktreeId && !startedCreation) {
       // Same activation as history replay: entries may be folder workspace keys, and this is a user open.
       activateAndRevealWorkspace(worktreeId, { navigationIntent: 'user-open' })
     }
@@ -67,6 +65,22 @@ export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void 
     }
   })
   reopening = settled
+}
+
+/** Closing the last tab lands on welcome or the start page, and keeps the workspace's navigation entry. */
+export function lastWorkspaceInHistory(
+  state: Pick<
+    AppState,
+    'worktreeNavHistory' | 'worktreeNavHistoryIndex' | 'folderWorkspaces' | 'worktreesByRepo'
+  >
+): string | null {
+  const { worktreeNavHistory: history, worktreeNavHistoryIndex: index } = state
+  const current = history[index]
+  // The start page records its own visit on top of the workspace that was left.
+  if (typeof current === 'object' && current.kind === 'start-page') {
+    return findLastVisitedLiveWorkspaceId(history, index, state)
+  }
+  return typeof current === 'string' && !isViewEntry(current) ? current : null
 }
 
 /** Undefined when main has nothing left to answer, so the press can act at once. */

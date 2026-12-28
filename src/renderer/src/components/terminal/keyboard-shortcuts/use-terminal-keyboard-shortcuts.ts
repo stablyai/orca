@@ -10,6 +10,7 @@ import type { AppState } from '@/store/types'
 import { handleStartPageTabKeyDown } from '@/components/start-page/start-page-tab-shortcuts'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
+import { requestReopenClosedTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import { isFloatingWorkspaceKeyTarget } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 
 const TAB_AND_EDITOR_ACTION_IDS = KEYBINDING_DEFINITIONS.filter(
@@ -20,6 +21,8 @@ const NO_PLUGIN_COMMANDS = [] as const
 function isWorkspaceViewShown(state: AppState): boolean {
   return state.activeView === 'terminal' && !selectWorktreeCreationSurfaceShown(state)
 }
+
+const reopenLastClosedTab = (): void => requestReopenClosedTab(null)
 
 export function useTerminalKeyboardShortcuts(controller: TerminalActivationController): void {
   const {
@@ -68,7 +71,7 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
       if (
         !inFloatingWorkspace &&
         selectStartPageShown(useAppStore.getState()) &&
-        !handleStartPageTabKeyDown(event, shortcutPlatform, keybindings, {
+        !handleStartPageTabKeyDown(event, shortcutPlatform, keybindings, reopenLastClosedTab, {
           doubleTapModifier: detected?.modifier,
           mobileEmulatorEnabled
         })
