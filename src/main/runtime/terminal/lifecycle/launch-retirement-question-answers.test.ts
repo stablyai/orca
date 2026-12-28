@@ -116,7 +116,10 @@ describe('an owner answer its asking agent never read', () => {
       const results = []
       for (const mode of [{ peek: true }, { all: true }]) {
         const params = check.params.parse({ terminal: 'term_c', ...mode })
-        results.push(await check.handler(params, context))
+        const receipt = await check.handler(params, context)
+        // What the check's durable receipt keeps, and a replay returns, never holds the answer.
+        expect(JSON.stringify(receipt)).not.toContain('Wait')
+        results.push(await check.presentReply!(receipt, params, context))
       }
       return JSON.stringify(results)
     }
