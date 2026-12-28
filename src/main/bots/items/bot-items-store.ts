@@ -7,7 +7,12 @@ import {
   type BotPrWatchSyncScope
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
-import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import {
+  registerWaitingAskReader,
+  hasKeptWaitingAsks,
+  keepWaitingAsksQuietly,
+  type PendingWaitingAsk
+} from './bot-item-waiting-ask-keep'
 import { BotItemsReads, type BotItemListQuery } from './bot-items-reads'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
@@ -17,7 +22,7 @@ import { BotItemSlackIntentQueue } from './bot-item-slack-intent-queue'
 import { BotItemSteps } from './bot-item-steps'
 import { BotItemTransactions } from './bot-item-transactions'
 import { BotItemsEdits } from './bot-items-edits'
-import { openBotItemsFile } from './bot-items-file'
+import { openBotItemsFile, openBotItemsFileReadOnly } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
 import { siblingChatOfAsk } from './bot-item-chat-questions'
 import type { BotItemRecord } from './bot-items-schema'
@@ -41,13 +46,19 @@ export class BotItemsStore {
   private readonly prWatches: BotPrWatchTables
   private readonly slackIntents: BotItemSlackIntentQueue
 
+  private readonly readerAsks?: Map<string, PendingWaitingAsk>
+
   constructor(
     private readonly db: SyncDatabase,
-    /** A newer Orca changed this file in a way this one can't follow: reads only. */
+    /** A newer Orca changed this file in a way this one can't follow, or a WAL reader handle: reads only. */
     readonly readOnly: boolean,
     private readonly canMutateSchema = !readOnly,
-    slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+    slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED,
+    readonly readerReady = false
   ) {
+    if (readOnly && canMutateSchema) {
+      this.readerAsks = registerWaitingAskReader(db)
+    }
     const tables = new BotItemsTables(db, canMutateSchema)
     const transactions = new BotItemTransactions(db, readOnly, (actionId) =>
       this.slackIntents.planForAction(actionId)
@@ -67,13 +78,38 @@ export class BotItemsStore {
   }
 
   static open(path: string, options?: { slackIntentsEnabled?: boolean }): BotItemsStore {
-    const { db, access } = openBotItemsFile(path)
+    const { db, access, readerReady } = openBotItemsFile(path)
     return new BotItemsStore(
       db,
       access === 'read-only',
       access === 'current',
-      options?.slackIntentsEnabled
+      options?.slackIntentsEnabled,
+      readerReady
     )
+  }
+
+  /** Opens a read-only WAL handle on an already-migrated file; null tells the caller to use the writer. */
+  static openReadOnly(
+    path: string,
+    options?: { slackIntentsEnabled?: boolean }
+  ): BotItemsStore | null {
+    const opened = openBotItemsFileReadOnly(path)
+    if (opened.fallbackToWriter) {
+      return null
+    }
+    return new BotItemsStore(opened.db, true, true, options?.slackIntentsEnabled)
+  }
+
+  takePendingWaitingAsks(): PendingWaitingAsk[] {
+    const pending = Array.from(this.readerAsks?.values() ?? [])
+    this.readerAsks?.clear()
+    return pending
+  }
+
+  keepWaitingAsks(entries: readonly PendingWaitingAsk[]): void {
+    if (!this.readOnly && entries.length > 0 && hasKeptWaitingAsks(this.db)) {
+      keepWaitingAsksQuietly(this.db, entries)
+    }
   }
 
   dispose(): void {
@@ -133,13 +169,28 @@ export class BotItemsStore {
     this.reads.linkedDispatchRefs(...args)
   workingDispatchItemUids: BotItemsReads['workingDispatchItemUids'] = (...args) =>
     this.reads.workingDispatchItemUids(...args)
-  list: BotItemsReads['list'] = (...args) => this.reads.list(...args)
+  private readSnapshot<T>(read: () => T): T {
+    if (!this.readOnly || this.db.isTransaction) {
+      return read()
+    }
+    this.db.exec('BEGIN')
+    try {
+      return read()
+    } finally {
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
+    }
+  }
+
+  list: BotItemsReads['list'] = (...args) => this.readSnapshot(() => this.reads.list(...args))
   chatsHoldingItems: BotItemsReads['chatsHoldingItems'] = (...args) =>
     this.reads.chatsHoldingItems(...args)
   openInChats: BotItemsReads['openInChats'] = (...args) => this.reads.openInChats(...args)
   markFacts: BotItemsReads['markFacts'] = (...args) => this.reads.markFacts(...args)
   closes: BotItemsReads['closes'] = (...args) => this.reads.closes(...args)
-  viewRows: BotItemsReads['viewRows'] = (...args) => this.reads.viewRows(...args)
+  viewRows: BotItemsReads['viewRows'] = (...args) =>
+    this.readSnapshot(() => this.reads.viewRows(...args))
   showRows: BotItemsReads['showRows'] = (...args) => this.reads.showRows(...args)
   ownerShowRows: BotItemsReads['ownerShowRows'] = (...args) => this.reads.ownerShowRows(...args)
   latestEventId: BotItemsReads['latestEventId'] = (...args) => this.reads.latestEventId(...args)
