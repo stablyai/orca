@@ -60,31 +60,36 @@ export function takeBackAnswersOfFinishedTerminal(
   }
 }
 
-/** The terminals were listed: agents whose end no command mark told of are looked for, at most once a
- *  minute; a listing within that minute is answered at its end. */
-export function takeBackAnswersOfEndedProcessAskersAfterListing(
+/** A command mark or a terminal listing may never tell of a hand-typed agent's end (a shell without
+ *  integration, an Orca nobody lists terminals in), so while its answer waits unread its process is looked
+ *  for again once a minute; a call within that minute is answered at its end. */
+export function watchEndedProcessAskers(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb | null
 ): void {
   if (!db || db.isClosed) {
     return
   }
-  const last = lastListingRecheck.get(db)
-  const wait = last ? last.at + LISTING_RECHECK_GAP_MS - performance.now() : 0
-  if (last && wait > 0) {
-    last.timer ??= setTimeout(() => {
-      last.timer = undefined
-      takeBackAnswersOfEndedProcessAskersAfterListing(runtime, db)
-    }, wait).unref()
-    return
-  }
-  clearTimeout(last?.timer)
-  try {
-    if (readUnreadAnswerAskers(db).some(isProcessAsker)) {
-      lastListingRecheck.set(db, { at: performance.now() })
-      recheck(runtime, db, isProcessAsker)
+  let watch = lastListingRecheck.get(db)
+  let wait = watch ? watch.at + LISTING_RECHECK_GAP_MS - performance.now() : 0
+  if (!watch || wait <= 0) {
+    clearTimeout(watch?.timer)
+    try {
+      if (!readUnreadAnswerAskers(db).some(isProcessAsker)) {
+        return
+      }
+    } catch (error) {
+      console.warn('[orchestration] failed to read unread answers', error)
+      return
     }
-  } catch (error) {
-    console.warn('[orchestration] failed to read unread answers', error)
+    watch = { at: performance.now() }
+    wait = LISTING_RECHECK_GAP_MS
+    lastListingRecheck.set(db, watch)
+    recheck(runtime, db, isProcessAsker)
   }
+  const armed = watch
+  armed.timer ??= setTimeout(() => {
+    armed.timer = undefined
+    watchEndedProcessAskers(runtime, db)
+  }, wait).unref()
 }

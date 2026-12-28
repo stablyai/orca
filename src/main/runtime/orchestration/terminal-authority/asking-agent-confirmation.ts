@@ -35,8 +35,8 @@ export function confirmAskingAgent(
   if (identity.launchTokenHash === null) {
     return null
   }
-  // Its terminal process still runs, so it is not proved gone; delivery reads the process table for the
-  // agent itself, and only that agent process can read the answer.
+  // Its terminal process still runs, so it is not proved gone here; delivery and a once-a-minute watch
+  // (watchEndedProcessAskers) read the process table for the agent itself, which alone can read the answer.
   if (identity.launchTokenHash.startsWith(AGENT_PROCESS_MARK_PREFIX)) {
     return handle
   }

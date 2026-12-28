@@ -1,6 +1,7 @@
 // `ownerMessages.owner.answer`: the owner answers an agent's question from Activity.
 import { OwnerMessagesOwnerAnswer } from '#shared/rpc-contract/owner-messages/owner-messages-params'
 import { questionNotFound } from '../../../orchestration/db/owner-messages/owner-question-answers'
+import { watchEndedProcessAskers } from '../../../orchestration/owner-answers/ended-process-askers-lazy'
 import { defineMethod, notShared } from '../../core'
 import { ownerOnly } from '../bots/access/caller-gates'
 import { answerQuestionAndMailAsker, confirmProcessAsker } from './owner-question-answer-delivery'
@@ -29,6 +30,11 @@ export const OWNER_QUESTION_ANSWER_METHODS = [
       )
       if (first) {
         context.runtime.parts.mail.notifyOwnerMessagesChanged()
+        // Nothing else may tell Orca that a hand-typed asker ended before reading this.
+        watchEndedProcessAskers(
+          context.runtime,
+          context.runtime.parts.orchestration.getOrchestrationDb()
+        )
       }
       return { message: question }
     }

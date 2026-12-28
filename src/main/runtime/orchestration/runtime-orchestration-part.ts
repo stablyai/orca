@@ -44,7 +44,7 @@ import {
   type AskerReaders
 } from './owner-answers/owner-answer-askers'
 import {
-  takeBackAnswersOfEndedProcessAskersAfterListing,
+  watchEndedProcessAskers,
   takeBackAnswersOfFinishedTerminal
 } from './owner-answers/ended-process-askers-lazy'
 import { StartupWorkerAuthorityRestore } from './terminal-authority/startup-worker-authority-restore'
@@ -298,7 +298,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
       inventory
     )
     takeBackAnswersAfterInventory(this.openedDb, this.askerReaders, retired, inventory)
-    takeBackAnswersOfEndedProcessAskersAfterListing(this.deps.host.service, this.openedDb)
+    watchEndedProcessAskers(this.deps.host.service, this.openedDb)
   }
 
   getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget {
