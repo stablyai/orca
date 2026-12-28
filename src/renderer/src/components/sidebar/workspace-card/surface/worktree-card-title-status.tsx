@@ -9,6 +9,7 @@ import {
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
 import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import {
@@ -63,6 +64,7 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_DESCENDANTS: readonly HostScopedWorktreeKey[] = []
 const NO_EXCEPTIONS: readonly SlotException[] = []
+const NO_SIGNALS: SlotAgentSignals['allSignals'] = []
 const NO_TARGETS: readonly SlotTarget[] = []
 const EMPTY_CHILD_REFS: readonly LineageChildRef[] = []
 const EMPTY_UNREAD: readonly boolean[] = []
@@ -139,6 +141,39 @@ function useSlotAgentSignals(agents: DashboardAgentRow[]): SlotAgentSignals {
     () => buildSlotAgentSignals(agents, unread, lineageTree),
     [agents, unread, lineageTree]
   )
+}
+
+/** The workspace's own unread, and whether any of it is left once its marked agents are set aside. */
+function useWorkspaceUnread(
+  worktree: Worktree,
+  signals: SlotAgentSignals,
+  linesShown: boolean,
+  agentsMarked: boolean
+): {
+  visibleAgentTargets: readonly SlotTarget[]
+  workspaceUnread: boolean
+  unreadOutsideAgents: boolean
+} {
+  const markedAgentTargets = useMemo(
+    () =>
+      agentsMarked ? slotTargetsFromAgentLines(worktree.id, signals, worktree.hostId) : NO_TARGETS,
+    [agentsMarked, signals, worktree.hostId, worktree.id]
+  )
+  const selectUnread = useMemo(
+    () => createWorkspaceUnreadSelector(worktree, markedAgentTargets),
+    [markedAgentTargets, worktree]
+  )
+  const getSnapshot = useCallback(() => selectUnread(getAppStoreState()), [selectUnread])
+  const unreadOutsideAgents = useSyncExternalStore(
+    worktree.isUnread ? subscribeAppStore : subscribeToNothing,
+    worktree.isUnread ? getSnapshot : getFalse,
+    getFalse
+  )
+  return {
+    visibleAgentTargets: linesShown ? markedAgentTargets : NO_TARGETS,
+    workspaceUnread: linesShown ? unreadOutsideAgents : worktree.isUnread,
+    unreadOutsideAgents
+  }
 }
 
 /**
@@ -232,26 +267,12 @@ export function WorktreeCardTitleStatusProvider({
   const lastActivityAt = activityAt > 0 ? activityAt : null
   // v2's agent icons stay up while its lines are folded, and carry their own unread badge.
   const agentsMarked = linesShown || (v2 && canFoldBehindSummary)
-  const markedAgentTargets = useMemo(
-    () =>
-      agentsMarked ? slotTargetsFromAgentLines(worktree.id, signals, worktree.hostId) : NO_TARGETS,
-    [agentsMarked, signals, worktree.hostId, worktree.id]
+  const { visibleAgentTargets, workspaceUnread, unreadOutsideAgents } = useWorkspaceUnread(
+    worktree,
+    signals,
+    linesShown,
+    agentsMarked
   )
-  const visibleAgentTargets = linesShown ? markedAgentTargets : NO_TARGETS
-  const selectWorkspaceUnread = useMemo(
-    () => createWorkspaceUnreadSelector(worktree, markedAgentTargets),
-    [markedAgentTargets, worktree]
-  )
-  const getWorkspaceUnreadSnapshot = useCallback(
-    () => selectWorkspaceUnread(getAppStoreState()),
-    [selectWorkspaceUnread]
-  )
-  const unreadOutsideAgents = useSyncExternalStore(
-    worktree.isUnread ? subscribeAppStore : subscribeToNothing,
-    worktree.isUnread ? getWorkspaceUnreadSnapshot : getFalse,
-    getFalse
-  )
-  const workspaceUnread = linesShown ? unreadOutsideAgents : worktree.isUnread
   const slot = titleRowSlot({
     offline,
     lines: signals.allSignals,
@@ -296,13 +317,13 @@ export function WorktreeCardTitleStatusProvider({
   // An offline slot has no time; a worker row falls back to it when its status is hidden.
   const at = slot.kind === 'status' ? slot.at : card.compactLine ? lastActivityAt : null
   // Why: v1 shows sleeping mail as its lane dot; v2 has no lane, so it bolds the title instead.
+  const mailUnread = v2 && sleepingMail
   const unread =
-    (v2 && sleepingMail) ||
-    titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
+    mailUnread || titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
   const unreadDot =
-    (v2 && sleepingMail) ||
+    mailUnread ||
     titleRowUnread({
-      lines: agentsMarked ? [] : signals.allSignals,
+      lines: agentsMarked ? NO_SIGNALS : signals.allSignals,
       collapsedLineage,
       workspaceUnread: unreadOutsideAgents
     })
