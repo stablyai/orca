@@ -15,7 +15,7 @@ permissions:
 jobs:
   package_windows_tests:
     name: package tests (windows)
-    if: github.event_name == 'push' || contains(inputs.jobs, 'windows-package')
+    if: contains(inputs.jobs, 'windows-package')
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -84,7 +84,7 @@ jobs:
       run: pnpm exec vitest run --config config/vitest.config.ts src/shared/__tests__/process-host/windows-tree-kill-late-taskkill.win32.test.ts
   package_windows:
     name: package (windows)
-    if: github.event_name == 'push' || contains(inputs.jobs, 'windows-package')
+    if: contains(inputs.jobs, 'windows-package')
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
@@ -225,7 +225,6 @@ jobs:
       matrix:
         os:
         - ubuntu-24.04
-        - macos-15
         - windows-2022
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -239,13 +238,13 @@ jobs:
         ref: ${{ github.sha }}
         persist-credentials: false
     - if: runner.os == 'Linux'
-      run: bash .github/scripts/install-ubuntu-apt-packages.sh build-essential fonts-noto-cjk fonts-noto-color-emoji python3 xvfb zsh openbox x11-utils xdotool
+      run: bash .github/scripts/install-ubuntu-apt-packages.sh build-essential fonts-noto-cjk fonts-noto-color-emoji python3 xvfb zsh openbox ripgrep x11-utils xdotool
     - uses: ./.github/actions/install-node-dependencies
       with:
         native-runtime: electron
     - name: Build and record both versions
       shell: bash
-      run: "set -euo pipefail\nX=(npx playwright test tests/e2e/scratch-xterm/screen.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=2 --reporter=list)\nif [ \"$RUNNER_OS\" = Linux ]; then X=(xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh \"${X[@]}\"); fi\nside() {\n  node config/scripts/workspace-package-build/build-workspace-packages.mjs\n  node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --mode e2e\n  pnpm run build:cli\n  sha256sum src/packages/xterm/lib/xterm.mjs src/packages/xterm/headless/lib-headless/xterm-headless.js\n  XR_SIDE=$1 \"${X[@]}\" --repeat-each=$2 || echo \"SPEC-FAILED $1\" | tee -a \"$XR_OUT/failed\"\n}\nmkdir -p \"$XR_OUT\"\nside pr 2\ngit fetch --depth=1 origin 936d16c9b179710a104ad5d117e773a95efef05b\ngit checkout FETCH_HEAD -- src/packages/xterm\nside main 2\nif [ \"$RUNNER_OS\" = Linux ]; then\n  git checkout HEAD -- src/packages/xterm\n  git apply tests/e2e/scratch-xterm/plant.patch\n\
+      run: "set -euo pipefail\nX=(pnpm exec playwright test tests/e2e/scratch-xterm/screen.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=2 --reporter=list)\nif [ \"$RUNNER_OS\" = Linux ]; then X=(xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh \"${X[@]}\"); fi\nside() {\n  node config/scripts/workspace-package-build/build-workspace-packages.mjs\n  node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --mode e2e\n  pnpm run build:cli\n  sha256sum src/packages/xterm/lib/xterm.mjs src/packages/xterm/headless/lib-headless/xterm-headless.js\n  XR_SIDE=$1 \"${X[@]}\" --repeat-each=$2 || echo \"SPEC-FAILED $1\" | tee -a \"$XR_OUT/failed\"\n}\nmkdir -p \"$XR_OUT\"\nside pr 2\ngit fetch --depth=1 origin 936d16c9b179710a104ad5d117e773a95efef05b\ngit checkout FETCH_HEAD -- src/packages/xterm\nside main 2\nif [ \"$RUNNER_OS\" = Linux ]; then\n  git checkout HEAD -- src/packages/xterm\n  git apply tests/e2e/scratch-xterm/plant.patch\n\
         \  side plant 1\nfi\nC=\"node tests/e2e/scratch-xterm/compare.cjs $XR_OUT\"\n{ $C main-0 main-1; $C pr-0 pr-1; $C main-0 pr-0; $C main-1 pr-1; $C main-0 pr-1; $C main-1 pr-0; if [ -d \"$XR_OUT/plant-0\" ]; then $C pr-0 plant-0; fi; } | cut -c1-600 | tee \"$XR_OUT/compare.txt\"\ntest ! -e \"$XR_OUT/failed\"\n"
     - if: always()
       uses: actions/upload-artifact@v7
