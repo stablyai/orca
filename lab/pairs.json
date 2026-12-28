@@ -1,13 +1,31 @@
 {
- "name": "dry-mixed-5",
+ "name": "mixed",
  "modes": [
-  "node-ab"
-   ],
- "parts": [
-  1
+  "node-ab",
+  "bun-daemon-ab"
  ],
- "atOnce": 2,
- "floods": 3,
+ "parts": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18
+ ],
+ "atOnce": 8,
+ "floods": 120,
  "appRun": 52275322508,
  "serverRun": 52275322470,
  "arms": {
