@@ -25,6 +25,7 @@ export type SettingsApi = {
   getSync: () => GlobalSettings | null
   set: (args: Partial<GlobalSettings>) => Promise<GlobalSettings>
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) => Promise<void>
+  setDashboardBotHidden: (args: { key: string; hidden: boolean }) => Promise<void>
   /** Desktop only: one row of the Agent status hooks list. */
   setAgentHookEnabled?: (args: AgentHookEdit) => Promise<AgentHookInstallStatus[]>
   getAgentHookRows?: (agents: string[]) => Promise<AgentHookRowState[]>

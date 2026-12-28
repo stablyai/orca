@@ -15,7 +15,10 @@ const countInputsChanged = (a: DashboardCard, b: DashboardCard) =>
   a.hasReview !== b.hasReview ||
   a.workspaceStatusId !== b.workspaceStatusId ||
   a.workspaceStatusLabel !== b.workspaceStatusLabel ||
-  a.workspaceStatusColor !== b.workspaceStatusColor
+  a.workspaceStatusColor !== b.workspaceStatusColor ||
+  a.bot?.key !== b.bot?.key ||
+  a.bot?.name !== b.bot?.name ||
+  a.bot?.hostLabel !== b.bot?.hostLabel
 
 export function createDashboardBoardProjection() {
   let previous:
@@ -29,7 +32,10 @@ export function createDashboardBoardProjection() {
     const query = searchQuery.lower
     const before = previous
     const changed = before ? dashboardCardChangesSince(cards, before.cards) : null
-    const visible = (card: DashboardCard) => showIdle || card.bucket !== 'idle'
+    const selectedBotKey = typeof filters.bot === 'object' ? filters.bot.key : undefined
+    const visible = (card: DashboardCard) =>
+      (showIdle || card.bucket !== 'idle') &&
+      (!card.bot?.hiddenByDefault || card.bot.key === selectedBotKey)
     const matches = (card: DashboardCard) =>
       visible(card) && matchesDashboardCard(card, searchQuery, filters)
     // Keep a known timestamp across local changes until its own card loses it.
@@ -47,6 +53,7 @@ export function createDashboardBoardProjection() {
       !before ||
       !changed ||
       before.showIdle !== showIdle ||
+      before.filters.bot !== filters.bot ||
       changed.some((index) => {
         const a = cards[index],
           b = before.cards[index]

@@ -1,13 +1,20 @@
 import { useMemo, useRef } from 'react'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFieldsWhen,
+  useAppStoreKey,
+  useAppStoreKeyWhen
+} from '@/store/use-app-store-keys'
 import { recomputeOn } from '@/lib/recompute-on'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import type { DashboardSnapshot } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { buildDashboardSnapshot } from './build-dashboard-snapshot'
 import { createDashboardSnapshotReuse } from './dashboard-snapshot-reuse'
+import { useDashboardBotLineage } from './dashboard-bot-lineage'
 import { useShownTitlesVersion } from './use-shown-titles-version'
 import {
   selectDetectedWorktreesByRepo,
@@ -17,6 +24,30 @@ import {
 
 /** Build in-window snapshots from the store; pop-out windows instead receive the bridge’s serialized version of the same builder. */
 export function useLiveDashboardSnapshot(): DashboardSnapshot {
+  const botCatalog = useBots(useBotsEnabled())
+  const botLineage = useDashboardBotLineage(botCatalog)
+  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const botFolderAncestors = useAppStoreFieldsWhen(
+    botCatalog.length > 0,
+    [
+      'worktreesByRepo',
+      'worktreeLineageById',
+      'pendingSidebarParents',
+      'crossStoreLineageByStoreKey',
+      'ownLineageInstallationId',
+      'removedRuntimeEnvironmentIds',
+      'workspaceLineageByChildKey',
+      'folderWorkspaces'
+    ],
+    (state) => selectFolderAncestorsByIdentity(state, runtimeStatusByEnvironmentId),
+    undefined
+  )
+  const workspaceLineageByChildKey = useAppStoreKeyWhen(
+    botCatalog.length > 0,
+    'workspaceLineageByChildKey',
+    (lineage) => lineage,
+    undefined
+  )
   const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const tabsByWorktree = useAppStoreKey('tabsByWorktree')
@@ -58,7 +89,6 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const sshConnectionStates = useAppStoreKey('sshConnectionStates')
   const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const restoredRuntimeHostIdByWorkspaceSessionKey = useAppStoreKey(
     'restoredRuntimeHostIdByWorkspaceSessionKey'
   )
@@ -78,6 +108,10 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
       buildDashboardSnapshot(
         {
           chatNames,
+          botCatalog,
+          botFolderAncestors,
+          botLineage,
+          workspaceLineageByChildKey,
           activeWorktreeId,
           activeWorkspaceExecutionHostId,
           repos,
@@ -117,6 +151,10 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
+      botCatalog,
+      botFolderAncestors,
+      botLineage,
+      workspaceLineageByChildKey,
       repos,
       worktreesByRepo,
       tabsByWorktree,

@@ -30,6 +30,8 @@ export const settingsApi = {
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
     ipcRenderer.invoke('settings:set-perf-notice-off', args),
 
+  setDashboardBotHidden: (args: { key: string; hidden: boolean }) =>
+    ipcRenderer.invoke('settings:set-dashboard-bot-hidden', args),
   setAgentHookEnabled: (args: AgentHookEdit): Promise<AgentHookInstallStatus[]> =>
     ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
 

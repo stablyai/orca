@@ -1,5 +1,8 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { ActiveDashboardWorkspace } from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
+import type {
+  ActiveDashboardWorkspace,
+  buildDashboardHostLabelLookup
+} from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../shared/collections/structural-value-equality'
 import { selectTerminalLayoutsForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { selectRuntimePaneTitlesForWorktree } from '../../sidebar/workspace-card/activity/worktree-card-status-inputs'
@@ -7,6 +10,7 @@ import type { DashboardSnapshotInput } from './build-dashboard-snapshot'
 import { resolveDashboardCardContext } from './dashboard-card-context'
 import type { ShownTabTitles } from './dashboard-card-labels'
 import type { DashboardClientHost } from './dashboard-client-host'
+import { resolveDashboardRowBot, resolveDashboardSnapshotBot } from './dashboard-snapshot-bot'
 import { buildDashboardSnapshotCard } from './dashboard-snapshot-card'
 import type { DashboardWorkspaceBuild } from './dashboard-snapshot-reuse'
 import { groupSubagentsByParentPaneKey } from './dashboard-subagent-cards'
@@ -19,6 +23,7 @@ export type DashboardWorkspaceInputs = {
   includeCardDetails: boolean
   clientHost: DashboardClientHost
   shownTabTitles: ShownTabTitles | undefined
+  botHostLabels: ReturnType<typeof buildDashboardHostLabelLookup> | null
   t: Translate | undefined
 }
 
@@ -43,11 +48,19 @@ function isRowUnchanged(
 export function buildDashboardWorkspace(
   workspace: ActiveDashboardWorkspace,
   inputs: DashboardWorkspaceInputs,
+  occurrences: ActiveDashboardWorkspace[] | undefined,
   previous?: DashboardWorkspaceBuild,
   changedKeys?: ReadonlySet<string>
 ): DashboardWorkspaceBuild {
   const { state, includeCardDetails, clientHost, shownTabTitles, t } = inputs
   const { repo, worktree } = workspace
+  const { botHostLabels } = inputs
+  const bot = previous
+    ? previous.bot
+    : botHostLabels
+      ? resolveDashboardSnapshotBot(state, workspace, botHostLabels, t)
+      : undefined
+  const twins = botHostLabels && occurrences && occurrences.length > 1 ? occurrences : undefined
   const terminalLayoutsByTabId = selectTerminalLayoutsForWorktree(state, worktree.id)
   const paneTitlesByTabId = selectRuntimePaneTitlesForWorktree(state, worktree.id)
   const statuses = state.agentStatusByPaneKey
@@ -66,6 +79,10 @@ export function buildDashboardWorkspace(
     if (row.rowSource === 'subagent') {
       continue
     }
+    const rowBot = resolveDashboardRowBot(state, workspace, row, twins, bot, botHostLabels, t)
+    if (rowBot === null) {
+      continue
+    }
     const sources = {
       row,
       status: statuses.get(row.paneKey),
@@ -74,7 +91,10 @@ export function buildDashboardWorkspace(
     const subagents = subagentsByParentPaneKey?.get(row.paneKey)
     const prior = previous?.rows.get(row.paneKey)
     const built =
-      prior && isRowUnchanged(prior, sources, subagents, changedKeys)
+      prior &&
+      prior.card.bot?.key === rowBot?.key &&
+      prior.card.bot?.hiddenByDefault === rowBot?.hiddenByDefault &&
+      isRowUnchanged(prior, sources, subagents, changedKeys)
         ? prior
         : {
             ...sources,
@@ -91,8 +111,11 @@ export function buildDashboardWorkspace(
               shownTabTitles
             })
           }
+    if (built !== prior && rowBot) {
+      built.card.bot = rowBot
+    }
     cards.push(built.card)
     builtRows.set(row.paneKey, built)
   }
-  return { start: previous?.start ?? 0, cards, rows: builtRows, context }
+  return { start: previous?.start ?? 0, cards, rows: builtRows, context, bot }
 }

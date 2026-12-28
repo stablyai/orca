@@ -32,6 +32,7 @@ export type DashboardWorkspaceBuild = {
   >
   cards: DashboardCard[]
   context: DashboardCardContext | undefined
+  bot?: DashboardCard['bot']
 }
 
 type DashboardWorkspaceBuilds = Map<ActiveDashboardWorkspace, DashboardWorkspaceBuild>
@@ -211,6 +212,10 @@ export function dashboardSnapshotReuseInputs(state: DashboardSnapshotInput): unk
   return [
     getTranslationScope(),
     state.chatNames,
+    state.botCatalog,
+    state.botFolderAncestors,
+    state.botLineage,
+    state.workspaceLineageByChildKey,
     state.repos,
     selectWorktreesByRepo(state),
     state.tabsByWorktree,

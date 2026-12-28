@@ -108,6 +108,8 @@ export type BotChatTreeRead = {
   chats: BotChatTreeChat[]
   /** Every workspace under the bot, by the chat it sits under (Home Chat when none has it). */
   workspaceChats: Record<string, string>
+  /** Native worker chats on this host, including completed workers outside the displayed page. */
+  workerSessionIds?: string[]
   /** Host-qualified Dispatch placement (`${hostId}\0${worktreeId}` -> chatId), unpaginated; absent from older hosts. */
   workspaceChatsByHost?: Record<string, string>
   /** What each existing workspace's worker was asked to do, by the same host-qualified key; absent from older hosts. */

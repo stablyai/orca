@@ -16,7 +16,7 @@ import {
 } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { isDashboardLaunchOptions } from './dashboard-agent-launch-validation'
 import { admitDashboardWorkspaces } from './dashboard-workspace-payload-validation'
-import { isDashboardFilterOptions } from './dashboard-filter-payload-validation'
+import { isDashboardCardBot, isDashboardFilterOptions } from './dashboard-filter-payload-validation'
 import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const MAX_DASHBOARD_CARDS = 1_000
@@ -243,6 +243,7 @@ function isDashboardCard(value: unknown): boolean {
     isOptionalBoundedString(card.workspaceStatusColor, MAX_ID_LENGTH) &&
     (card.hasReview === undefined || typeof card.hasReview === 'boolean') &&
     isDashboardReview(card.review) &&
+    (card.bot === undefined || isDashboardCardBot(card.bot)) &&
     isDashboardSubagents(card.subagents) &&
     isFiniteNumber(card.startedAt) &&
     (card.finishedAt === null || isFiniteNumber(card.finishedAt)) &&

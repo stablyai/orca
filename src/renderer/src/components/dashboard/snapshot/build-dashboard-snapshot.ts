@@ -1,5 +1,7 @@
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '@/store/types'
+import type { Bot } from '#shared/bot-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   DASHBOARD_MAX_MAP_WORKSPACES,
   type DashboardSnapshot,
@@ -9,11 +11,13 @@ import type { DashboardCardTerminalInputState } from './dashboard-card-terminal-
 import { readDashboardClientHost } from './dashboard-client-host'
 import type { DashboardCardContext, DashboardCardContextState } from './dashboard-card-context'
 import {
+  buildDashboardHostLabelLookup,
   collectActiveDashboardWorkspaces,
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
 } from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import { boundedLabel } from './dashboard-card-labels'
+import type { DashboardBotLineage } from './dashboard-bot-lineage'
 import { buildDashboardSnapshotFilterOptions } from './dashboard-snapshot-filter-options'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -50,12 +54,18 @@ export type DashboardSnapshotState = Pick<
         | 'runtimeEnvironments'
         | 'sshTargetLabels'
         | 'unifiedTabsByWorktree'
+        | 'workspaceLineageByChildKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'
       >
   >
 
-export type DashboardSnapshotInput = DashboardSnapshotState & { chatNames: StructuredChatTabNames }
+export type DashboardSnapshotInput = DashboardSnapshotState & {
+  chatNames: StructuredChatTabNames
+  botCatalog?: readonly Bot[]
+  botFolderAncestors?: ReadonlyMap<string, readonly FolderWorkspace[]>
+  botLineage?: DashboardBotLineage
+}
 
 function dashboardMapWorkspace(
   workspace: ActiveDashboardWorkspace,
@@ -91,11 +101,17 @@ function buildAllWorkspaces(
   const { state, includeCardDetails, clientHost } = inputs
   reuse?.shownTabTitles.clear()
   const activeWorktrees = collectActiveDashboardWorkspaces(state, includeCardDetails)
+  const workspacesById = inputs.botHostLabels
+    ? Map.groupBy(activeWorktrees, (workspace) => workspace.worktree.id)
+    : undefined
   const filterOptions = includeFilterOptions
-    ? buildDashboardSnapshotFilterOptions(state, activeWorktrees)
+    ? buildDashboardSnapshotFilterOptions(state, activeWorktrees, inputs.botHostLabels, inputs.t)
     : undefined
   const built = new Map(
-    activeWorktrees.map((workspace) => [workspace, buildDashboardWorkspace(workspace, inputs)])
+    activeWorktrees.map((workspace) => [
+      workspace,
+      buildDashboardWorkspace(workspace, inputs, workspacesById?.get(workspace.worktree.id))
+    ])
   )
   const layout = layOutDashboardCards(built)
   if (reuse) {
@@ -124,7 +140,13 @@ function rebuildChangedWorkspaces(
       .flatMap((worktreeId) => reuse.workspacesById.get(worktreeId) ?? [])
       .map((workspace) => [
         workspace,
-        buildDashboardWorkspace(workspace, inputs, reuse.workspaces.get(workspace), changedKeys)
+        buildDashboardWorkspace(
+          workspace,
+          inputs,
+          reuse.workspacesById.get(workspace.worktree.id),
+          reuse.workspaces.get(workspace),
+          changedKeys
+        )
       ])
   )
   return {
@@ -162,6 +184,10 @@ export function buildDashboardSnapshot(
     includeCardDetails: options.includeCardDetails !== false,
     clientHost,
     shownTabTitles: reuse?.shownTabTitles,
+    botHostLabels:
+      options.includeCardDetails !== false && state.botCatalog?.length
+        ? buildDashboardHostLabelLookup(state)
+        : null,
     t
   }
   const changedKeys = reuse ? reusableChangedKeys(reuse, reuseInputs, projection) : null

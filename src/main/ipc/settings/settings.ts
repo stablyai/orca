@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { dashboardBotHiddenUpdate } from '#shared/bots-global-settings'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
@@ -84,6 +85,25 @@ export function registerSettingsHandlers(
   const { pendingRailSaves, readSettledSettings } = registerSharedSettingsHandlers(store, ipcMain, {
     registryRoot
   })
+
+  ipcMain.handle(
+    'settings:set-dashboard-bot-hidden',
+    (_event, args: { key: string; hidden: boolean }) => {
+      if (
+        !args ||
+        typeof args.key !== 'string' ||
+        !args.key ||
+        args.key.length > 4_096 ||
+        typeof args.hidden !== 'boolean'
+      ) {
+        throw new Error('Invalid dashboard Bot preference')
+      }
+      const updates = dashboardBotHiddenUpdate(store.getSettings(), args.key, args.hidden)
+      if (updates) {
+        store.updateSettings(updates, { notifyListeners: true })
+      }
+    }
+  )
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
   registerSettingsGetSyncHandler(async () =>

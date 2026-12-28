@@ -1,7 +1,7 @@
-import type { CrossStoreLineageInputs } from './cross-store-lineage-records'
 import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import { selectSidebarLineageParentIdentities } from './cross-store-lineage-parents'
+import type { CrossStoreLineageInputs } from './cross-store-lineage-records'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 

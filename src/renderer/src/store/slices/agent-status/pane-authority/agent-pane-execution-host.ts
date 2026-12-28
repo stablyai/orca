@@ -10,7 +10,8 @@ import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktr
 
 /** Resolve the same pane owner for sidebar rows and explicit workspace reads. */
 export function getAgentPaneExecutionHost(
-  state: Pick<AppState, 'unifiedTabsByWorktree' | 'terminalLayoutsByTabId' | 'ptyIdsByTabId'> &
+  state: Pick<AppState, 'terminalLayoutsByTabId' | 'ptyIdsByTabId'> &
+    Partial<Pick<AppState, 'unifiedTabsByWorktree'>> &
     WorktreeRuntimeOwnerState,
   paneKey: string,
   entry: AgentStatusEntry | undefined,

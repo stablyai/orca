@@ -12,6 +12,8 @@ export type BotsGlobalSettings = BotWorkChoiceDefaults & {
    * The first-bot card's Skip turns this off too, so Enable bots is the one switch that brings them back.
    */
   botsEnabled?: boolean
+  /** Host-qualified Bot keys hidden by default in both Agent Dashboard views. */
+  experimentalAgentDashboardHiddenBotKeys?: string[]
   /** Legacy preference kept optional for backwards compatibility with existing settings files. */
   skipNewHomeChatConfirm?: boolean
   /** Switching the agent in a bot's own Home Chat switches without asking, once Don't ask again was ticked. */
@@ -24,4 +26,20 @@ export type BotsGlobalSettings = BotWorkChoiceDefaults & {
   avatarGenerationAgent?: AvatarImageAgent
   /** The description that made a bot's saved picture, by `host|bot|avatar`; shown as its caption. */
   generatedAvatarDescriptions?: Record<string, string>
+}
+
+export function dashboardBotHiddenUpdate(
+  settings: BotsGlobalSettings,
+  key: string,
+  hidden: boolean
+): BotsGlobalSettings | null {
+  const current = settings.experimentalAgentDashboardHiddenBotKeys ?? []
+  if (current.includes(key) === hidden) {
+    return null
+  }
+  return {
+    experimentalAgentDashboardHiddenBotKeys: hidden
+      ? [...current, key]
+      : current.filter((entry) => entry !== key)
+  }
 }
