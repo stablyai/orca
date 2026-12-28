@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
 import { Clock } from 'lucide-react-native'
+import type { StructuredAgentSessionOptionWriteOptions } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET } from '../../../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
@@ -223,7 +224,8 @@ function PickersBody(
   }
   async function setOption(
     descriptor: SessionOptionDescriptor,
-    value: SessionOptionValue
+    value: SessionOptionValue,
+    options?: StructuredAgentSessionOptionWriteOptions
   ): Promise<boolean> {
     const target = v.switchingTarget && descriptor !== permission
     // A permission report can match a new explicit pick while the saved intent is Own.
@@ -243,7 +245,7 @@ function PickersBody(
     }
     const applied = target
       ? await pickerData?.setTargetOption(descriptor.id, value)
-      : await controller.setOption(descriptor.id, value)
+      : await controller.setOption(descriptor.id, value, options)
     if (applied && descriptor !== permission) {
       goHome()
     }

@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionOptionWriteOptions } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import type {
   SessionOptionDescriptor,
@@ -14,11 +15,26 @@ import type { resolvePickerLists } from './MobileNativeChatHarnessSwitchSection'
 
 type ApplyOption = (
   descriptor: SessionOptionDescriptor,
-  value: SessionOptionValue
+  value: SessionOptionValue,
+  options?: StructuredAgentSessionOptionWriteOptions
 ) => Promise<boolean>
 
 // Collapsing an empty composer unmounts the picker between toggles.
-const priorEffortByChatAndModel = new Map<string, string | undefined>()
+const priorEffortByChatAndModel = new Map<string, { level: string | undefined }>()
+
+async function writeEffort(
+  apply: ApplyOption,
+  effort: SessionOptionDescriptor,
+  next: SessionOptionValue
+): Promise<boolean> {
+  let confirmed: Promise<boolean> | undefined
+  const applied = await apply(effort, next, {
+    onIssued: (result) => {
+      confirmed = result.then((outcome) => outcome.kind === 'accepted')
+    }
+  })
+  return confirmed ?? applied
+}
 
 /** Both the switch and the level list write to the original effort option. */
 export function mobileUltracodeOptions(
@@ -67,23 +83,36 @@ export function mobileUltracodeOptions(
         ? (model.kind.currentValue ?? model.kind.controlsModelId)
         : undefined
     const key = scopeKey && modelId ? JSON.stringify([scopeKey, modelId]) : null
+    const previous = key ? priorEffortByChatAndModel.get(key) : undefined
     const next =
       descriptor === levels
         ? value
         : value
           ? ULTRACODE_EFFORT
-          : effortLevelUnderUltracode(stops, key ? priorEffortByChatAndModel.get(key) : undefined)
-    if (next === undefined || !(await apply(effort, next))) {
+          : effortLevelUnderUltracode(stops, previous?.level)
+    if (next === undefined) {
       return false
     }
-    if (key) {
-      if (next === ULTRACODE_EFFORT) {
-        setBoundedScopeCacheEntry(priorEffortByChatAndModel, key, currentValue)
-      } else {
-        priorEffortByChatAndModel.delete(key)
+    if (!key) {
+      return apply(effort, next)
+    }
+    // Startup allows a second pick before the first settles. Only the latest pick owns this entry.
+    const enabling = next === ULTRACODE_EFFORT
+    const entry = { level: enabling ? currentValue : previous?.level }
+    setBoundedScopeCacheEntry(priorEffortByChatAndModel, key, entry)
+    let accepted = false
+    try {
+      accepted = await writeEffort(apply, effort, next)
+      return accepted
+    } finally {
+      if (priorEffortByChatAndModel.get(key) === entry) {
+        if (!accepted && previous) {
+          priorEffortByChatAndModel.set(key, previous)
+        } else if (!accepted || !enabling) {
+          priorEffortByChatAndModel.delete(key)
+        }
       }
     }
-    return true
   }
   return {
     homeRows: homeRows.flatMap((row) => (row === effort ? [levels, toggle] : [row])),

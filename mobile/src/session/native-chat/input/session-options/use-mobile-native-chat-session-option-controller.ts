@@ -59,7 +59,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     appliesOnAttach?: boolean
     heldPick?: boolean
     harnessSwitch?: MobileStructuredHarnessSwitch
-    setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+    setOption: MobileNativeChatSessionOptionsController['setOption']
     invokeAction: (id: string) => Promise<boolean>
   }
   toggleTabChatView: (tabId: string) => void
