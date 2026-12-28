@@ -4,6 +4,8 @@ import {
   enqueueNativeChatPtySend,
   waitForNativeChatPtyIdle
 } from './native-chat-pty-send-queue'
+import { notifyTerminalInputNotSent } from '@/components/terminal-pane/input/terminal-input-not-sent-notice'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { sendNativeChatObservedWrites } from './native-chat-observed-send'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
@@ -44,11 +46,29 @@ export type NativeChatSendHandle = {
   enterSent?: () => boolean
 }
 
+export function backendChatDelivery(ptyId: string, hasMessage?: () => boolean) {
+  if (
+    typeof window === 'undefined' ||
+    !window.api?.pty?.onReconnected ||
+    isRemoteRuntimePtyId(ptyId)
+  ) {
+    return undefined
+  }
+  return {
+    stopOnUnconfirmed: true,
+    onDeliverySettled(ok: boolean) {
+      if (!ok && !hasMessage?.()) {
+        notifyTerminalInputNotSent(ptyId)
+      }
+    }
+  }
+}
+
 /** Serialize clear/body/delayed Enter per PTY; a CR sharing the paste write can be swallowed. */
 export function sendNativeChatMessage(
   ptyId: string,
   text: string,
-  options?: NativeChatSendOptions
+  options: NativeChatSendOptions | undefined = backendChatDelivery(ptyId)
 ): NativeChatSendHandle {
   if (
     options?.onWriteRejected ||
@@ -141,10 +161,12 @@ export function sendNativeChatTypedCommand(
   ptyId: string,
   command: string,
   /** A seeded draft's clear, confirmed like a message send's; the command's own Ctrl+U reaches one line. */
-  options?: Pick<
-    NativeChatSendOptions,
-    'clearInput' | 'readInputLine' | 'onDeliverySettled' | 'stopOnUnconfirmed'
-  >
+  options:
+    | Pick<
+        NativeChatSendOptions,
+        'clearInput' | 'readInputLine' | 'onDeliverySettled' | 'stopOnUnconfirmed'
+      >
+    | undefined = backendChatDelivery(ptyId)
 ): NativeChatSendHandle {
   const controller = new AbortController()
   return enqueueNativeChatPtySend(

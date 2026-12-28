@@ -26,8 +26,8 @@ export class TerminalTextSends {
       (ptyId, data, inputKind) => ptyHost.ptyController?.write(ptyId, data, inputKind) ?? false,
       (ptyId) => resolvePtyWriteHostPlatform(records.ptysById.get(ptyId)),
       (ptyId) => agents.getPtyAgent(ptyId),
-      (ptyId, data, inputKind) =>
-        ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind) ??
+      (ptyId, data, inputKind, policy) =>
+        ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind, policy) ??
         writeRefused('provider_cannot_settle'),
       (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
       (ptyId) => readAgentSubmitInput(deps, ptyId)
@@ -102,7 +102,7 @@ export class TerminalTextSends {
       const options: RuntimeTerminalWriteOptions = {
         inputKind: 'driving',
         inputSource: 'desktop',
-        requireWriteSettlement: isDesktopCoreOwnerBackend() ? true : undefined
+        requireWriteSettlement: isDesktopCoreOwnerBackend() ? 'typing' : undefined
       }
       const result = await this.terminalWriter.writeChunks(
         ptyId,

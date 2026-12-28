@@ -10,7 +10,6 @@ import {
   type NativeChatSendHandle
 } from '../../session/terminal/send/native-chat-runtime-send'
 import {
-  backendChatDelivery,
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
 } from '../submit/native-chat-composer-target'
@@ -82,11 +81,10 @@ export function useNativeChatPickerCommandDispatch(args: {
         setActiveSuggestion(0)
         return
       }
-      const options = backendChatDelivery(target.ptyId)
       const delivery =
         agent === 'codex'
-          ? sendNativeChatTypedCommand(target.ptyId, text, options)
-          : sendNativeChatMessage(target.ptyId, text, options)
+          ? sendNativeChatTypedCommand(target.ptyId, text)
+          : sendNativeChatMessage(target.ptyId, text)
       trackPendingSend(delivery)
       emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
       // Match typed-command composer cleanup; stale attachments must not ride the next prompt.

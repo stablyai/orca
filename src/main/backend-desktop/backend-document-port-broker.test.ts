@@ -484,6 +484,7 @@ it('refuses disconnected input and old delivery reports and probes only outstand
     ])
     expect(ipc.send).toHaveBeenCalledOnce()
     ptyApi.write('b', 'lost', 'driving')
+    ptyApi.write('moved', 'late', 'driving')
     ptyApi.write('c', 'confirmed', 'driving')
     await vi.advanceTimersByTimeAsync(0)
     const confirmed = frames.at(-1)
@@ -494,6 +495,14 @@ it('refuses disconnected input and old delivery reports and probes only outstand
       p: { id: 'c', seq: 1, ok: true }
     })
     await vi.advanceTimersByTimeAsync(0)
+    pair.backendSide.postMessage({ t: 'pty', c: 'pty:detached', p: { id: 'moved' } })
+    pair.backendSide.postMessage({
+      t: 'pty',
+      c: 'pty:inputSettled',
+      p: { id: 'moved', seq: 1, ok: false }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(refused).toEqual(['a', 'moved'])
     current = replacement
     const replay: unknown[] = []
     replacement.backendSide.toBackendPort().onMessage((frame) => replay.push(frame))
@@ -501,7 +510,7 @@ it('refuses disconnected input and old delivery reports and probes only outstand
     await expect(pending).rejects.toThrow()
     ipc.emit('backend:connectionChanged', {}, { connected: true })
     await vi.advanceTimersByTimeAsync(0)
-    expect(refused).toEqual(['a', 'b'])
+    expect(refused).toEqual(['a', 'moved', 'a', 'b'])
     expect(replay).toEqual([])
     offData()
     off?.()

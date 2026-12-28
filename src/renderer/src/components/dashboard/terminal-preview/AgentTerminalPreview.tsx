@@ -151,7 +151,8 @@ export function AgentTerminalPreview({
         .catch(() => false)
         .then((ok) => {
           if (!ok && terminal) {
-            notifyTerminalInputNotSent(ptyId)
+            const notify = window.api.pty?.reportLostPreviewInput ?? notifyTerminalInputNotSent
+            notify(ptyId)
           }
           return ok
         })

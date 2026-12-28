@@ -1,7 +1,16 @@
+import { backendChatDelivery } from './session/terminal/send/native-chat-runtime-send'
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { useShallow } from '@/store/shallow'
 import { useNativeChatDeliveryProjection } from './session/terminal/delivery/use-native-chat-delivery-projection'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { Collapse } from '@/components/ui/collapse'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
@@ -267,12 +276,34 @@ export function NativeChatResolvedView({
   const turnTiming = useNativeChatTerminalTurnTiming(paneKey, session.messages, turnActive)
   useRecheckNativeChatFileLinksWhenTurnEnds(turnActive)
 
+  const stopRequest = useRef(0)
+  useLayoutEffect(
+    () => () => {
+      stopRequest.current++
+    },
+    [paneKey, targetPtyId, sessionId, turnEpoch]
+  )
   const stopAgent = useCallback(() => {
-    setWorkingInterrupted(true)
-    // Stop can outlive its delayed-write handle; clear cached echoes explicitly to prevent ghost prompts.
-    clear()
-    interactiveSend.cancel()
-  }, [interactiveSend, clear])
+    const delivery = targetPtyId && backendChatDelivery(targetPtyId)
+    if (!delivery) {
+      setWorkingInterrupted(true)
+      clear()
+      interactiveSend.cancel()
+      return
+    }
+    const request = ++stopRequest.current
+    interactiveSend.cancel((ok) => {
+      if (request !== stopRequest.current) {
+        return
+      }
+      if (!ok) {
+        delivery.onDeliverySettled(false)
+        return
+      }
+      setWorkingInterrupted(true)
+      clear()
+    })
+  }, [interactiveSend, clear, targetPtyId])
   const onSplit = useMemo<NativeChatSurfaceArgs['onSplit']>(
     () =>
       contextMenuActions

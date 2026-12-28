@@ -1,4 +1,6 @@
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { readWindowKindArgument } from '#shared/window-ownership/window-identity-arguments'
 import { ipcRenderer } from 'electron'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND as direct } from '#shared/backend/desktop-core-owner-switch'
 import {
@@ -10,6 +12,7 @@ import {
   sendStream,
   streamListenerCount
 } from '../../usage/backend-port-client'
+import type { PtyApi } from './pty-api'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 
 const droppedReconnectInputPtyIds = new Set<string>()
@@ -39,7 +42,9 @@ function beginInput(id: string): InputProgress {
 
 function settleInput(id: string, state: InputProgress, ok: boolean): void {
   // A later refusal can beat an earlier socket callback. Count replies in any order.
-  state.settled++
+  if (++state.settled === state.sent) {
+    progress.delete(id)
+  }
   if (!ok) {
     droppedReconnectInputPtyIds.add(id)
     reportDropped()
@@ -57,10 +62,8 @@ if (direct) {
   backendUsageTransport.onConnectionChanged((connected) => {
     if (!connected) {
       portOpen = false
-      for (const [id, state] of progress) {
-        if (state.sent !== state.settled) {
-          droppedReconnectInputPtyIds.add(id)
-        }
+      for (const id of progress.keys()) {
+        droppedReconnectInputPtyIds.add(id)
       }
       progress.clear()
     }
@@ -69,7 +72,6 @@ if (direct) {
     portOpen = true
     if (!replacement) {
       onStream('pty:exit', forgetInput)
-      onStream('pty:detached', forgetInput)
       onStream('pty:inputSettled', (payload) => {
         if (
           !payload ||
@@ -131,13 +133,15 @@ export function writePty(payload: {
   }
 }
 
-async function writePaneAccepted(
-  id: string,
-  data: string,
-  inputKind: TerminalInputKind
-): Promise<boolean> {
-  if (inputKind !== 'driving') {
-    return invokePty('pty:writeAccepted', { id, data, inputKind })
+const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, options) => {
+  const payload = { id, data, inputKind, ...options }
+  if (inputKind !== 'driving' || (!options?.requireWriteSettlement && parseAppSshPtyId(id))) {
+    return invokePty<boolean>('pty:writeAccepted', payload)
+  }
+  const request = { ...payload, requireWriteSettlement: 'typing' }
+  // Verified controls and chat sends own their failure UI.
+  if (options?.requireWriteSettlement) {
+    return portOpen ? invokePty<boolean>('pty:writeAccepted', request) : false
   }
   if (!portOpen) {
     droppedReconnectInputPtyIds.add(id)
@@ -146,12 +150,7 @@ async function writePaneAccepted(
   const state = beginInput(id)
   let ok = false
   try {
-    ok = await invokePty<boolean>('pty:writeAccepted', {
-      id,
-      data,
-      inputKind,
-      requireWriteSettlement: true
-    })
+    ok = await invokePty<boolean>('pty:writeAccepted', request)
     return ok
   } finally {
     if (progress.get(id) === state) {
@@ -196,6 +195,30 @@ function onDroppedReconnectInput(listener: (ptyIds: string[]) => void): () => vo
   }
 }
 
-export const ptyReconnectApi = direct
-  ? { writePaneAccepted, onReconnected, onDeliveryReset, onDroppedReconnectInput }
+export const ptyReconnectApi: Partial<
+  Pick<
+    PtyApi,
+    | 'writeAccepted'
+    | 'onReconnected'
+    | 'onDeliveryReset'
+    | 'onDroppedReconnectInput'
+    | 'reportLostPreviewInput'
+    | 'onLostPreviewInput'
+  >
+> = direct
+  ? {
+      writeAccepted,
+      onReconnected,
+      onDeliveryReset,
+      onDroppedReconnectInput,
+      ...(readWindowKindArgument(process.argv) === 'dashboard'
+        ? {
+            reportLostPreviewInput: (id: string): void =>
+              ipcRenderer.send('dashboard:lostPreviewInput', id)
+          }
+        : {
+            onLostPreviewInput: (listener: (id: string) => void) =>
+              subscribeToIpc('dashboard:lostPreviewInput', (_event, id: string) => listener(id))
+          })
+    }
   : {}

@@ -34,7 +34,7 @@ export async function writeNotifyWithSettlement(
         return
       }
       settled = true
-      cancelDeadline()
+      cancelDeadline?.()
       resolve(settlement)
     }
     const disconnectAndSettle = (settlement: WriteSettlement): void => {
@@ -42,6 +42,9 @@ export async function writeNotifyWithSettlement(
         return
       }
       settle(settlement)
+      if (timeoutMs === Number.POSITIVE_INFINITY) {
+        return
+      }
       try {
         onUndeliverable()
       } catch (error) {
@@ -49,9 +52,12 @@ export async function writeNotifyWithSettlement(
       }
     }
     // A freeze in this process must not read as a dead endpoint and tear down every session's link.
-    const cancelDeadline = startResponsiveDeadline(timeoutMs, () =>
-      disconnectAndSettle(writeUnverifiable('settlement_timeout', true))
-    )
+    const cancelDeadline =
+      timeoutMs === Number.POSITIVE_INFINITY
+        ? undefined
+        : startResponsiveDeadline(timeoutMs, () =>
+            disconnectAndSettle(writeUnverifiable('settlement_timeout', true))
+          )
     try {
       socket.write(encoded, (error) =>
         error

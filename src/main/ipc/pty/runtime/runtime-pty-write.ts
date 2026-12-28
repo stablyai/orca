@@ -47,14 +47,14 @@ export function writePtyFromRuntimeController(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options: { waitForSettlement: true }
+  options: { waitForSettlement: true; policy?: 'typing' }
 ): WriteSettlement | Promise<WriteSettlement>
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { waitForSettlement: true }
+  options?: { waitForSettlement: true; policy?: 'typing' }
 ): boolean | WriteSettlement | Promise<WriteSettlement> {
   const observeAcceptedInput = (): void => {
     if (isDrivingInputKind(inputKind) && ptyOwnership.get(ptyId) === LOCAL_EXECUTION_HOST_ID) {
@@ -75,7 +75,7 @@ export function writePtyFromRuntimeController(
     }
     deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, data)
     try {
-      const result = provider.writeWithSettlement(ptyId, data)
+      const result = provider.writeWithSettlement(ptyId, data, options?.policy)
       const observe = (settlement: WriteSettlement): WriteSettlement => {
         if (settlement.outcome === 'accepted') {
           observeAcceptedInput()
