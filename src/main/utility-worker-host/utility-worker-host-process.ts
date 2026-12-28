@@ -1,15 +1,7 @@
-import { spawnProcess } from '@orca/process-host'
-import { dirname } from 'node:path'
-import process from 'node:process'
 import { utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
-import {
-  desktopAppResourcesPathEnv,
-  resolveReadyDesktopBunAotRuntimePath
-} from '#shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
-import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
+import { resolveReadyDesktopBunAotRuntimePath } from '#shared/runtime/desktop-bun-aot-runtime'
+import { launchRuntimeIpcHost } from '../backend-desktop/runtime-ipc-host'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import type { HostedWorker } from './hosted-worker'
 import {
@@ -92,22 +84,7 @@ export function spawnUtilityWorkerHostProcess(
 ): UtilityProcess {
   const desktopAotRuntime = resolveReadyDesktopBunAotRuntimePath()
   if (desktopAotRuntime) {
-    const env = {
-      ...process.env,
-      ...withInheritedWorkerCompileCacheEnv().env,
-      ...desktopAppResourcesPathEnv()
-    }
-    deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
-    env.BUN_OPTIONS = '--smol'
-    const bridge = createBackendParentIpcBridge(
-      spawnProcess({
-        program: desktopAotRuntime,
-        args: buildOrcaInternalChildArgs('utility-worker-host-entry'),
-        cwd: dirname(desktopAotRuntime),
-        stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env
-      })
-    )
+    const bridge = launchRuntimeIpcHost(desktopAotRuntime, 'utility-worker-host-entry')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by UtilityWorkerHost.
     return bridge as unknown as UtilityProcess
   }
