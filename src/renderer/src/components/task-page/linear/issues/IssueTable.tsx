@@ -10,6 +10,10 @@ import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
 import { LinearIssueDueDate } from './linear-issue-due-date'
 import { LinearStateCell } from './task-page-linear-state-cell'
+import { IconTaskStartSplit } from '@/components/bots/send-to-bot/IconTaskStartSplit'
+import { SendToBotMenuItem } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { linearSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { formatRelativeTime } from '../../task-page-source-context'
@@ -31,6 +35,7 @@ export function TaskPageLinearIssueTable({
   >
 }): React.JSX.Element | null {
   const intlLocale = useIntlLocale()
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const [collapsedSections, setCollapsedSections] = useState<ReadonlySet<string>>(() => new Set())
   const { selectedLinearWorkspaceId } = groups.accountScope
   const { linearTaskSourceContext } = groups.sourceHosts
@@ -95,6 +100,7 @@ export function TaskPageLinearIssueTable({
             )}
             updatedLabel={updatedLabel}
             intlLocale={intlLocale}
+            hasReachableBot={hasReachableBot}
             linearTaskSourceContext={linearTaskSourceContext}
             effectiveLinearDisplayProperties={effectiveLinearDisplayProperties}
             linearIssueGridStyle={linearIssueGridStyle}
@@ -120,6 +126,7 @@ type IssueRowProps = Pick<TaskPageGroups['sourceHosts'], 'linearTaskSourceContex
     attachedWorkspace: Worktree | null
     updatedLabel: string | null
     intlLocale: string
+    hasReachableBot: boolean
   }
 
 const LinearIssueRow = memo(function LinearIssueRow({
@@ -129,6 +136,7 @@ const LinearIssueRow = memo(function LinearIssueRow({
   attachedWorkspace,
   updatedLabel,
   intlLocale,
+  hasReachableBot,
   linearTaskSourceContext,
   effectiveLinearDisplayProperties,
   linearIssueGridStyle,
@@ -293,46 +301,55 @@ const LinearIssueRow = memo(function LinearIssueRow({
       ) : null}
 
       <div className="flex shrink-0 items-center justify-end gap-1">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              // Why: solid primary when a workspace is already linked so Open reads stronger than Start.
-              variant={attachedWorkspace ? 'default' : 'ghost'}
-              size="icon-xs"
-              data-contextual-tour-target="tasks-start-workspace"
-              onClick={(event) => {
-                event.stopPropagation()
-                handleOpenOrUseLinearItem(issue)
-              }}
-              className={attachedWorkspace ? 'shadow-xs' : undefined}
-              aria-label={
-                attachedWorkspace
-                  ? t(
-                      'auto.components.TaskPage.linearOpenAttachedWorkspace',
-                      'Open workspace attached to {{value0}}',
-                      {
+        <IconTaskStartSplit
+          solid={attachedWorkspace !== null}
+          menu={
+            hasReachableBot ? <SendToBotMenuItem target={linearSendTarget(issue, 'list')} /> : null
+          }
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                // Why: solid primary when a workspace is already linked so Open reads stronger than Start.
+                variant={
+                  attachedWorkspace ? 'default' : hasReachableBot ? 'ghost-on-accent' : 'ghost'
+                }
+                size="icon-xs"
+                data-contextual-tour-target="tasks-start-workspace"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  handleOpenOrUseLinearItem(issue)
+                }}
+                className={attachedWorkspace ? 'shadow-xs' : undefined}
+                aria-label={
+                  attachedWorkspace
+                    ? t(
+                        'auto.components.TaskPage.linearOpenAttachedWorkspace',
+                        'Open workspace attached to {{value0}}',
+                        {
+                          value0: issue.identifier
+                        }
+                      )
+                    : t('auto.components.TaskPage.ff90d0abc7', 'Start workspace from {{value0}}', {
                         value0: issue.identifier
-                      }
-                    )
-                  : t('auto.components.TaskPage.ff90d0abc7', 'Start workspace from {{value0}}', {
-                      value0: issue.identifier
-                    })
-              }
-            >
-              {attachedWorkspace ? (
-                <FolderOpen className="size-3.5" />
-              ) : (
-                <ArrowRight className="size-3.5" />
-              )}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
-            {attachedWorkspace
-              ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.606a85c774', 'Open'))
-              : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
-          </TooltipContent>
-        </Tooltip>
+                      })
+                }
+              >
+                {attachedWorkspace ? (
+                  <FolderOpen className="size-3.5" />
+                ) : (
+                  <ArrowRight className="size-3.5" />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {attachedWorkspace
+                ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.606a85c774', 'Open'))
+                : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
+            </TooltipContent>
+          </Tooltip>
+        </IconTaskStartSplit>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

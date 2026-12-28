@@ -70,6 +70,7 @@ export const commentsPanel = defineFixture({
       commentsLoading={false}
       retryComments={() => {}}
       onUse={() => {}}
+      hasReachableBot={false}
       actionItems={[]}
     />
   ),

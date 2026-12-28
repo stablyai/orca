@@ -294,7 +294,7 @@ export const BOT_METHODS = [
       if (empty === null) {
         return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
       }
-      await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
+      await showBotSessionTab(runtime.parts.chats, onAgent, empty).catch((error: unknown) =>
         console.error('[bots] reused chat tab was not opened:', error)
       )
       return { sessionId: empty }

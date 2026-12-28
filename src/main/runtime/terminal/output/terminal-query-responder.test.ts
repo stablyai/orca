@@ -117,9 +117,9 @@ describe('reply ownership matrix', () => {
     const { runtime, replies } = createResponderRuntime()
     setTerminalViewAttributes(viewAttributes())
     markHiddenRendererPty('pty-r')
-    const releaseA = runtime.registerRemoteTerminalViewSubscriber('pty-r')
-    const releaseB = runtime.registerRemoteTerminalViewSubscriber('pty-r')
-    expect(runtime.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
+    const releaseA = runtime.parts.views.registerRemoteTerminalViewSubscriber('pty-r')
+    const releaseB = runtime.parts.views.registerRemoteTerminalViewSubscriber('pty-r')
+    expect(runtime.parts.views.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
 
     runtime.parts.ingestion.onPtyData('pty-r', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-r')
@@ -127,13 +127,13 @@ describe('reply ownership matrix', () => {
 
     releaseA()
     releaseA()
-    expect(runtime.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
+    expect(runtime.parts.views.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
     runtime.parts.ingestion.onPtyData('pty-r', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-r')
     expect(replies).toEqual([])
 
     releaseB()
-    expect(runtime.hasRemoteTerminalViewSubscriber('pty-r')).toBe(false)
+    expect(runtime.parts.views.hasRemoteTerminalViewSubscriber('pty-r')).toBe(false)
     runtime.parts.ingestion.onPtyData('pty-r', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-r')
     expect(replies.map((reply) => reply.data)).toEqual([

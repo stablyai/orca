@@ -34,7 +34,8 @@ async function readAutostashCommits(
   const dotGit = join(root, '.git')
   const entry = await lstatBigInt(dotGit)
   signal?.throwIfAborted()
-  const marker = await readCheckoutMarkerFile(dotGit, entry)
+  const marker = await readCheckoutMarkerFile(dotGit, entry, signal)
+  signal?.throwIfAborted()
   // A relative gitdir points from the physical checkout, even when opened through a symlink.
   const base = marker.kind === 'file' && !isAbsolute(marker.gitdir) ? await realpath(root) : root
   const gitDir =

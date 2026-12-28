@@ -1,4 +1,5 @@
 import type { WorkspaceCreationScreen } from './use-workspace-creation'
+import { CLOSED_WORKSPACE_FORM, type WorkspaceForm } from './workspace-form'
 import type { WorkspaceCreationState } from './use-workspace-creation-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { BaseRefSearchResult } from '../../../../src/shared/repository/repo-types'
@@ -28,54 +29,29 @@ import {
 import { useThemedStyles } from '../../theme/themed-styles'
 import { taskWorkspaceSuggestedName } from '../task-list/mobile-tasks-options'
 
+const NO_BASE_BRANCH = {
+  baseBranch: null,
+  branchAutoName: '',
+  branchNameOverride: undefined,
+  showBaseBranchPicker: false
+} satisfies Partial<WorkspaceForm>
+
 export function useMobileTasksWorkspaceCreateProjection(
   model: WorkspaceCreationScreen & WorkspaceCreationState
 ) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const {
+    form,
     repoHostLabels,
     repos,
     runtimeTaskSettings,
     setError,
     setOrcaYamlTrustPrompt,
-    setShowWorkspaceAdvanced,
-    setShowWorkspaceAgentPicker,
-    setShowWorkspaceBaseBranchPicker,
-    setShowWorkspaceCreateRepoPicker,
-    setShowWorkspaceSparsePicker,
-    setWorkspaceAgent,
-    setWorkspaceAgentOverridden,
-    setWorkspaceBaseBranch,
-    setWorkspaceBaseBranchError,
-    setWorkspaceBaseBranchLoading,
-    setWorkspaceBaseBranchQuery,
-    setWorkspaceBaseBranchResults,
-    setWorkspaceBranchAutoName,
-    setWorkspaceBranchNameOverride,
-    setWorkspaceCreateDraft,
-    setWorkspaceLastAutoName,
-    setWorkspaceNameDraft,
-    setWorkspaceSparseDraft,
-    setWorkspaceSparsePresetId,
-    setWorkspaceSparsePresets,
-    setWorkspaceSparsePresetsError,
-    setWorkspaceSparsePresetsLoaded,
-    setWorkspaceSparseReloadKey,
-    setWorkspaceSparseSaving,
-    workspaceAgent,
-    workspaceBranchAutoName,
-    workspaceBranchNameOverride,
-    workspaceCreateDraft,
+    setWorkspaceRepoPickerItem,
+    updateForm,
     workspaceDetectedAgentIds,
-    workspaceLastAutoName,
-    workspaceNameDraft,
     workspaceRepos,
-    workspaceSparseDraft,
-    workspaceSparsePresets,
-    workspaceSparsePresetsLoaded,
-    workspaceSparsePresetsLoading,
-    workspaceSparseSaving,
     workspaceSshConnecting,
     workspaceSshState
   } = model
@@ -94,10 +70,8 @@ export function useMobileTasksWorkspaceCreateProjection(
 
   const workspaceCreateTargetRepo = useMemo(
     () =>
-      workspaceCreateDraft
-        ? getWorkspaceTargetRepo(workspaceCreateDraft.item, workspaceCreateDraft.repoIdOverride)
-        : null,
-    [getWorkspaceTargetRepo, workspaceCreateDraft]
+      form.target ? getWorkspaceTargetRepo(form.target.item, form.target.repoIdOverride) : null,
+    [getWorkspaceTargetRepo, form.target]
   )
   const workspaceCreateTargetConnectionId = workspaceCreateTargetRepo?.connectionId ?? null
   const workspaceCreateSshGate = deriveWorkspaceSshGate({
@@ -108,8 +82,7 @@ export function useMobileTasksWorkspaceCreateProjection(
   const workspaceCreateSshStatus = workspaceCreateSshGate.status
   const workspaceCreateRequiresSshConnection = workspaceCreateSshGate.requiresConnection
   const workspaceCreateCanPickRepo =
-    (workspaceCreateDraft?.item.provider === 'linear' ||
-      workspaceCreateDraft?.item.provider === 'jira') &&
+    (form.target?.item.provider === 'linear' || form.target?.item.provider === 'jira') &&
     workspaceRepos.length > 1
   const workspaceSparseCheckoutAvailable =
     workspaceCreateTargetRepo != null &&
@@ -117,17 +90,15 @@ export function useMobileTasksWorkspaceCreateProjection(
     !workspaceCreateTargetRepo.connectionId
   const workspaceSparseDraftParsed = useMemo(
     () =>
-      workspaceSparseDraft
-        ? parseSparsePresetDirectories(t, workspaceSparseDraft.directoriesText)
-        : null,
-    [t, workspaceSparseDraft]
+      form.sparseDraft ? parseSparsePresetDirectories(t, form.sparseDraft.directoriesText) : null,
+    [t, form.sparseDraft]
   )
-  const workspaceSparseDraftName = workspaceSparseDraft?.name.trim() ?? ''
-  const workspaceSparseDraftNameProblem = workspaceSparseDraft
+  const workspaceSparseDraftName = form.sparseDraft?.name.trim() ?? ''
+  const workspaceSparseDraftNameProblem = form.sparseDraft
     ? readSparsePresetNameProblem(
-        workspaceSparseDraft.name,
-        workspaceSparsePresets,
-        workspaceSparseDraft.presetId
+        form.sparseDraft.name,
+        form.sparsePresets,
+        form.sparseDraft.presetId
       )
     : null
   const workspaceSparseDraftError =
@@ -141,17 +112,17 @@ export function useMobileTasksWorkspaceCreateProjection(
             })
           : (workspaceSparseDraftParsed?.error ?? null)
   const canSaveWorkspaceSparseDraft =
-    workspaceSparseDraft !== null &&
+    form.sparseDraft !== null &&
     workspaceCreateTargetRepo !== null &&
     workspaceSparseCheckoutAvailable &&
-    workspaceSparsePresetsLoaded &&
-    !workspaceSparsePresetsLoading &&
-    !workspaceSparseSaving &&
+    form.sparsePresetsLoaded &&
+    !form.sparsePresetsLoading &&
+    !form.sparseSaving &&
     !workspaceSparseDraftError &&
     workspaceSparseDraftParsed !== null
 
   const workspaceAgentOptions = useMemo<PickerOption<WorkspaceAgentChoice>[]>(() => {
-    const kept = workspaceAgent && workspaceAgent !== 'blank' ? workspaceAgent : null
+    const kept = form.agent && form.agent !== 'blank' ? form.agent : null
     const agents = listedAgentIds({
       detected: workspaceDetectedAgentIds,
       disabled: runtimeTaskSettings.disabledTuiAgents,
@@ -171,7 +142,7 @@ export function useMobileTasksWorkspaceCreateProjection(
         renderIcon: () => <MobileAgentIcon agentId="__blank__" size={18} />
       }
     ]
-  }, [runtimeTaskSettings.disabledTuiAgents, t, workspaceAgent, workspaceDetectedAgentIds])
+  }, [runtimeTaskSettings.disabledTuiAgents, t, form.agent, workspaceDetectedAgentIds])
   const workspaceRepoOptions = useMemo<PickerOption<string>[]>(
     () =>
       workspaceRepos.map((repo) => ({
@@ -186,81 +157,70 @@ export function useMobileTasksWorkspaceCreateProjection(
   )
   const openWorkspaceCreate = useCallback((item: ActionableTaskItem, repoIdOverride?: string) => {
     const suggestedName = taskWorkspaceSuggestedName(item)
-    setWorkspaceCreateDraft({ item, ...(repoIdOverride ? { repoIdOverride } : {}) })
-    setWorkspaceNameDraft(suggestedName)
-    setWorkspaceLastAutoName(suggestedName)
-    setWorkspaceBranchAutoName('')
-    setWorkspaceBranchNameOverride(undefined)
-    setWorkspaceBaseBranch(null)
-    setWorkspaceBaseBranchQuery('')
-    setWorkspaceBaseBranchResults([])
-    setWorkspaceBaseBranchLoading(false)
-    setWorkspaceBaseBranchError('')
-    setWorkspaceSparsePresetId(null)
-    setWorkspaceSparsePresets([])
-    setWorkspaceSparsePresetsLoaded(false)
-    setWorkspaceSparsePresetsError('')
-    setWorkspaceSparseReloadKey(0)
-    setWorkspaceSparseDraft(null)
-    setWorkspaceSparseSaving(false)
-    setWorkspaceAgentOverridden(false)
-    setWorkspaceAgent(null)
+    updateForm({
+      ...CLOSED_WORKSPACE_FORM,
+      target: { item, ...(repoIdOverride ? { repoIdOverride } : {}) },
+      name: suggestedName,
+      lastAutoName: suggestedName
+    })
     setOrcaYamlTrustPrompt(null)
-    setShowWorkspaceAgentPicker(false)
-    setShowWorkspaceCreateRepoPicker(false)
-    setShowWorkspaceAdvanced(false)
-    setShowWorkspaceBaseBranchPicker(false)
-    setShowWorkspaceSparsePicker(false)
     setError('')
   }, [])
+  const startWorkspaceFor = useCallback(
+    (item: ActionableTaskItem): void => {
+      // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
+      if ((item.provider === 'linear' || item.provider === 'jira') && workspaceRepos.length > 1) {
+        setWorkspaceRepoPickerItem(item)
+      } else {
+        openWorkspaceCreate(item)
+      }
+    },
+    [openWorkspaceCreate, workspaceRepos]
+  )
 
   const handleWorkspaceNameDraftChange = useCallback(
     (nextName: string): void => {
-      if (!nextName.trim()) {
-        setWorkspaceLastAutoName('')
-      } else if (workspaceNameDraft !== workspaceLastAutoName) {
-        setWorkspaceLastAutoName('')
-      }
-      if (workspaceBranchNameOverride && nextName !== workspaceBranchAutoName) {
-        setWorkspaceBranchNameOverride(undefined)
-        setWorkspaceBranchAutoName('')
-      }
-      setWorkspaceNameDraft(nextName)
+      const nameWasTyped = form.name !== form.lastAutoName
+      const leavesBranchName = form.branchNameOverride && nextName !== form.branchAutoName
+      updateForm({
+        name: nextName,
+        ...(nameWasTyped || !nextName.trim() ? { lastAutoName: '' } : {}),
+        ...(leavesBranchName ? { branchAutoName: '', branchNameOverride: undefined } : {})
+      })
     },
-    [
-      workspaceBranchAutoName,
-      workspaceBranchNameOverride,
-      workspaceLastAutoName,
-      workspaceNameDraft
-    ]
+    [form.branchAutoName, form.branchNameOverride, form.lastAutoName, form.name]
   )
 
   const selectWorkspaceBaseBranch = useCallback(
     (branch: BaseRefSearchResult): void => {
-      const selection = resolveComposerBranchSelection({
-        refName: branch.refName,
-        localBranchName: branch.localBranchName,
-        currentName: workspaceNameDraft,
-        lastAutoName: workspaceLastAutoName
+      const { name, lastAutoName, branchAutoName, branchNameOverride } =
+        resolveComposerBranchSelection({
+          refName: branch.refName,
+          localBranchName: branch.localBranchName,
+          currentName: form.name,
+          lastAutoName: form.lastAutoName
+        })
+      updateForm({
+        baseBranch: branch,
+        branchAutoName,
+        branchNameOverride,
+        ...(name !== undefined && lastAutoName !== undefined ? { name, lastAutoName } : {}),
+        showBaseBranchPicker: false
       })
-      setWorkspaceBaseBranch(branch)
-      setWorkspaceBranchAutoName(selection.branchAutoName)
-      setWorkspaceBranchNameOverride(selection.branchNameOverride)
-      if (selection.name !== undefined && selection.lastAutoName !== undefined) {
-        setWorkspaceNameDraft(selection.name)
-        setWorkspaceLastAutoName(selection.lastAutoName)
-      }
-      setShowWorkspaceBaseBranchPicker(false)
     },
-    [workspaceLastAutoName, workspaceNameDraft]
+    [form.lastAutoName, form.name]
   )
 
-  const clearWorkspaceBaseBranch = useCallback((): void => {
-    setWorkspaceBaseBranch(null)
-    setWorkspaceBranchAutoName('')
-    setWorkspaceBranchNameOverride(undefined)
-    setShowWorkspaceBaseBranchPicker(false)
-  }, [])
+  const clearWorkspaceBaseBranch = useCallback((): void => updateForm(NO_BASE_BRANCH), [])
+  const changeWorkspaceRepo = useCallback(
+    (repoId: string): void =>
+      updateForm(({ target }) => ({
+        ...(repoId === workspaceCreateTargetRepo?.id ? {} : NO_BASE_BRANCH),
+        target: target && { ...target, repoIdOverride: repoId },
+        showRepoPicker: false
+      })),
+    [workspaceCreateTargetRepo]
+  )
   return {
     getWorkspaceTargetRepo,
     workspaceCreateTargetRepo,
@@ -277,9 +237,11 @@ export function useMobileTasksWorkspaceCreateProjection(
     workspaceAgentOptions,
     workspaceRepoOptions,
     openWorkspaceCreate,
+    startWorkspaceFor,
     handleWorkspaceNameDraftChange,
     selectWorkspaceBaseBranch,
-    clearWorkspaceBaseBranch
+    clearWorkspaceBaseBranch,
+    changeWorkspaceRepo
   }
 }
 

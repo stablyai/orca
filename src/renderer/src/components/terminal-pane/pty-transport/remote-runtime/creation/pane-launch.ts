@@ -28,7 +28,7 @@ import {
   type LaunchInputs
 } from './create-requests'
 import type { CreatedSession } from './created-session'
-import type { FirstPrompt } from './first-prompt'
+import type { StartedSession } from './first-prompt'
 
 export type LaunchTools = {
   environmentId: string
@@ -58,16 +58,8 @@ export class PaneLaunch {
     return this.inputs.asked
   }
 
-  /** Read it after the create: which way the create went can change the plan. */
-  get firstPrompt(): FirstPrompt | null {
-    const { launchAgent, launchToken } = this.asked
-    return this.freshLaunch && this.promptPlan && launchAgent
-      ? { agent: launchAgent, launch: this.freshLaunch, plan: this.promptPlan, launchToken }
-      : null
-  }
-
   /** The shell runs the agent's command, as every host can do. */
-  readonly inShell = async (isCurrent: () => boolean): Promise<CreatedSession | null> => {
+  readonly inShell = async (isCurrent: () => boolean): Promise<StartedSession | null> => {
     const fallback = this.freshLaunch?.legacy?.()
     const plan = fallback?.startupPlan
     if (plan && this.freshLaunch?.recovery) {
@@ -94,11 +86,11 @@ export class PaneLaunch {
     if (fallback) {
       this.promptPlan = fallback
     }
-    return result
+    return result && this.withFirstPrompt(result)
   }
 
   /** The host starts the agent itself, or takes up the session it already has. */
-  readonly byHost = async (isCurrent: () => boolean): Promise<CreatedSession | null> => {
+  readonly byHost = async (isCurrent: () => boolean): Promise<StartedSession | null> => {
     const { environmentId, hostCalls } = this.tools
     const { asked, answers, mounted } = this.inputs
     const { freshLaunch } = this
@@ -168,7 +160,17 @@ export class PaneLaunch {
         submitPastedPrompt: freshLaunch.promptDelivery !== 'draft'
       }
     }
-    return result
+    return result && this.withFirstPrompt(result)
+  }
+
+  /** Only after the create: which way it went can change the plan. */
+  private withFirstPrompt(created: CreatedSession): StartedSession {
+    const { launchAgent, launchToken } = this.asked
+    const firstPrompt =
+      this.freshLaunch && this.promptPlan && launchAgent
+        ? { agent: launchAgent, launch: this.freshLaunch, plan: this.promptPlan, launchToken }
+        : null
+    return { ...created, firstPrompt }
   }
 
   private planPrompt(): LaunchAgentStartupPromptPlan | undefined {
