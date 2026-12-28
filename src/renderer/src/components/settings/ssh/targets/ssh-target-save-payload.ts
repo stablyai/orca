@@ -85,6 +85,9 @@ export function buildSshTargetSavePayload(
     if (form.allowRemoteCliControl !== openedForm.allowRemoteCliControl) {
       updates.allowRemoteCliControl = form.allowRemoteCliControl
     }
+    if (execChannelTimeoutSeconds !== openedForm.execChannelTimeoutSeconds) {
+      updates.execChannelTimeoutSeconds = execChannelTimeoutSeconds
+    }
     return { ok: true, payload: { target, updates } }
   }
 

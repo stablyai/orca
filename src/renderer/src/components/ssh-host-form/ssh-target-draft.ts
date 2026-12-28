@@ -189,6 +189,7 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
     current.label !== baseline.label ||
     current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
     current.reconnectOnLaunch !== baseline.reconnectOnLaunch ||
+    current.execChannelTimeoutSeconds !== baseline.execChannelTimeoutSeconds ||
     isSshTargetConnectionDirty(current, baseline)
   )
 }
@@ -206,7 +207,6 @@ export function isSshTargetConnectionDirty(
     current.gssapiAuthentication !== baseline.gssapiAuthentication ||
     current.proxyCommand !== baseline.proxyCommand ||
     current.jumpHost !== baseline.jumpHost ||
-    current.execChannelTimeoutSeconds !== baseline.execChannelTimeoutSeconds ||
     current.systemSshConnectionReuse !== baseline.systemSshConnectionReuse ||
     current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse
   )
