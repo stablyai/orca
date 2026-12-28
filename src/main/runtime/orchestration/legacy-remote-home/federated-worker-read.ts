@@ -114,3 +114,63 @@ function readLegacy(args: Parameters<typeof readFederatedWorkerOutput>[0]) {
     limit: args.limit
   })
 }
+
+/** Strictly read-only archive read on a pinned paired server: no epoch writes, no cache writes, no live fallback. */
+export async function readFederatedWorkerArchiveOnly(args: {
+  runtime: OrcaRuntimeService
+  server: Awaited<ReturnType<typeof resolvePinnedFederatedServer>>
+  peerFingerprint: string
+  remoteRuntimeEpoch?: string
+  dispatchId: string
+  source: (typeof ORCHESTRATION_WORKER_READ_SOURCES)[number] | undefined
+  cursor: string | number | undefined
+  limit: number | undefined
+}): Promise<OrchestrationWorkerReadResult> {
+  const known = args.remoteRuntimeEpoch
+    ? getOrchestrationPeerCapabilityCache(args.runtime).knownSupport(
+        args.peerFingerprint,
+        args.remoteRuntimeEpoch,
+        ORCHESTRATION_FEDERATION_STRUCTURED_READ_RUNTIME_CAPABILITY
+      )
+    : undefined
+  if (known?.supported === false) {
+    throw new OrchestrationError(
+      'archive_unavailable',
+      `Dispatch ${args.dispatchId} was released without a preserved output archive.`
+    )
+  }
+  let remote: { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callOrchestrationWorkerServer returns the federationReadOutput response shape.
+    remote = (await args.runtime.callOrchestrationWorkerServer(
+      args.server.environmentId,
+      'orchestration.federationReadOutput',
+      {
+        dispatchId: args.dispatchId,
+        cursor: args.cursor,
+        limit: args.limit,
+        source: args.source,
+        archiveOnly: true
+      },
+      15_000,
+      undefined,
+      { expectedEnvironmentPairingRevision: args.server.pairingRevision }
+    )) as { runtimeEpoch: string; output: OrchestrationWorkerReadResult }
+  } catch (error) {
+    if (error instanceof OrchestrationError && error.code === 'method_not_found') {
+      throw new OrchestrationError(
+        'archive_unavailable',
+        `Dispatch ${args.dispatchId} was released without a preserved output archive.`
+      )
+    }
+    throw error
+  }
+  // Older peers may ignore archiveOnly and answer with live output; refuse anything not marked archived.
+  if (remote.output.archived !== true) {
+    throw new OrchestrationError(
+      'archive_unavailable',
+      `Dispatch ${args.dispatchId} was released without a preserved output archive.`
+    )
+  }
+  return remote.output
+}

@@ -39,8 +39,8 @@ function makeSessionRecords(
     sessionId: entry.sessionId,
     location: { executionHostId: 'local', workspaceId: entry.workspaceId },
     agent: 'claude',
-    createdAt: Date.now() - 10_000,
-    updatedAt: Date.now() - 1_000
+    createdAt: Date.parse('2026-12-28T12:00:00.000Z') - 10_000,
+    updatedAt: Date.parse('2026-12-28T12:00:00.000Z') - 1_000
   }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal reader satisfies readBotChatBase for synthetic test sessions.
   return {

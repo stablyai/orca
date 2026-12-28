@@ -26,7 +26,8 @@ export const FederationOutputReadParams = lazyZodSchema(() =>
   FederationDispatchParams.extend({
     cursor: z.union([z.number().int().nonnegative(), z.string().min(1).max(2_048)]).optional(),
     limit: OptionalFiniteNumber,
-    source: z.enum(ORCHESTRATION_WORKER_READ_SOURCES).optional()
+    source: z.enum(ORCHESTRATION_WORKER_READ_SOURCES).optional(),
+    archiveOnly: z.boolean().optional()
   })
 )
 

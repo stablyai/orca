@@ -19,6 +19,7 @@ export type BotWorkerArchiveUnavailableReason =
   | 'still_active'
   | 'identity_changed'
   | 'source_changed'
+  | 'host_mismatch'
   | 'forbidden'
   | 'unavailable'
 
@@ -163,6 +164,8 @@ export function unavailableArchiveMessage(reason: BotWorkerArchiveUnavailableRea
       return 'The worker process changed, so its archived output cannot be verified.'
     case 'source_changed':
       return 'The archived output changed while reading. Reopen the preview to reload it.'
+    case 'host_mismatch':
+      return 'This worker belongs to a different execution host or the pairing changed.'
     case 'forbidden':
       return 'You do not have permission to view this worker archive.'
     case 'unavailable':
@@ -182,6 +185,8 @@ export function classifyBotWorkerArchiveError(
       return 'never_started'
     case 'dispatch_not_found':
       return 'not_found_or_expired'
+    case 'peer_changed':
+      return 'host_mismatch'
     case 'worker_identity_changed':
       return 'identity_changed'
     case 'source_changed':

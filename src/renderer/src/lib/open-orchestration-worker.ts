@@ -5,9 +5,13 @@ import {
 } from './agent-session/open/activate-ai-vault-structured-session'
 import { openOrchestrationDispatch } from './agent-session/open/open-agent-message-sender'
 import {
+  focusTerminal,
   showLookupFailure,
   type LookupFailure
 } from './agent-session/open/open-located-agent-message-sender'
+import { provesTerminalGone } from '@/lib/terminal/handles/focus-terminal-handle'
+import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import type { OrchestrationPartyLocationResult } from '#shared/orchestration/orchestration-caller-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { openAiVaultSessionLogInOrca } from '@/lib/agent-session/history/ai-vault-session-log-open'
@@ -18,6 +22,7 @@ import {
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
@@ -49,28 +54,47 @@ import type { OrchestrationSessionWorker } from '../../../shared/orchestration-s
 export type BotWorkerArchivedPreviewContext = {
   botId: string
   branch?: string | null
+  /** Stable checkout identity recorded for the attempt; path-derived worktreeId alone is ambiguous. */
+  worktreeInstanceId?: string | null
+  /** Original execution host relative to the bot host; sent to verify no host drift. */
+  expectedHostId?: ExecutionHostId | null
   openPreview?: (request: BotWorkerArchiveModalRequest) => void
 }
 
-function workerWorkspaceExists(workspaceId: string | null): boolean {
+type CheckoutIdentityVerdict = 'exact' | 'gone' | 'replaced' | 'ambiguous'
+
+function checkoutIdentityVerdict(
+  workspaceId: string | null,
+  recordedInstanceId: string | null | undefined
+): CheckoutIdentityVerdict {
   if (!workspaceId) {
-    return false
+    return 'gone'
   }
   const state = useAppStore.getState()
-  if (findFirstIndexedWorktree(selectWorktreesByRepo(state) ?? {}, workspaceId)) {
-    return true
+  const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(state) ?? {}, workspaceId)
+  if (worktree) {
+    if (!recordedInstanceId) {
+      return 'ambiguous'
+    }
+    return worktree.instanceId === recordedInstanceId ? 'exact' : 'replaced'
   }
-  return (selectFolderWorkspaces(state) ?? []).some(
+  const folder = (selectFolderWorkspaces(state) ?? []).find(
     (workspace) => folderWorkspaceKey(workspace.id) === workspaceId
   )
+  if (folder) {
+    return 'ambiguous'
+  }
+  return 'gone'
 }
 
 function openWorkerArchivePreview(
   worker: OpenableWorker,
   target: RuntimeClientTarget,
-  archivedPreview: BotWorkerArchivedPreviewContext
+  archivedPreview: BotWorkerArchivedPreviewContext,
+  inferredExpectedHostId?: ExecutionHostId | null
 ): boolean {
   const open = archivedPreview.openPreview ?? openBotWorkerArchiveModal
+  const expectedHostId = archivedPreview.expectedHostId ?? inferredExpectedHostId ?? null
   open({
     botId: archivedPreview.botId,
     hostId:
@@ -80,7 +104,8 @@ function openWorkerArchivePreview(
     dispatchId: worker.dispatchId,
     title: worker.title,
     branch: archivedPreview.branch ?? null,
-    worktreeId: worker.worktreeId ?? null
+    worktreeId: worker.worktreeId ?? null,
+    ...(expectedHostId ? { expectedHostId } : {})
   })
   return true
 }
@@ -165,84 +190,157 @@ export async function openOrchestrationWorker(
     return false
   }
   const openPreview = archivedPreview
-    ? () => openWorkerArchivePreview(worker, target, archivedPreview)
+    ? (inferredHostId?: ExecutionHostId | null) =>
+        openWorkerArchivePreview(worker, target, archivedPreview, inferredHostId)
     : undefined
-  if (worker.host !== 'remote' && worker.chatSessionId && worker.worktreeId) {
-    const feedback = openPreview
-      ? {
-          ...structuredSessionOpenFeedback,
-          workspaceMissing: openPreview,
-          terminalGone: () => {
-            if (!workerWorkspaceExists(worker.worktreeId)) {
-              openPreview()
-            } else {
-              showAgentPaneUnavailable()
-            }
-          },
-          gone: (agent?: string) => {
-            if (!workerWorkspaceExists(worker.worktreeId)) {
-              openPreview()
-            } else {
-              structuredSessionOpenFeedback.gone(agent)
-            }
+  if (openPreview && archivedPreview) {
+    const verdict = checkoutIdentityVerdict(worker.worktreeId, archivedPreview.worktreeInstanceId)
+    if (
+      worker.host !== 'remote' &&
+      worker.chatSessionId &&
+      worker.worktreeId &&
+      verdict === 'exact'
+    ) {
+      const feedback = {
+        ...structuredSessionOpenFeedback,
+        workspaceMissing: () => openPreview(),
+        terminalGone: () => openPreview(),
+        gone: () => openPreview()
+      }
+      return activateAiVaultStructuredSession(
+        { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },
+        {
+          ...(signal ? { deps: sessionOpenDeps(signal) } : {}),
+          retry: () => openOrchestrationWorker(worker, target, undefined, archivedPreview),
+          feedback
+        },
+        target
+      )
+    }
+    // Resolve original dispatch identity read-only before any mutating partyOpen/resume call.
+    let located: OrchestrationPartyLocationResult
+    try {
+      located = await callRuntimeRpc(
+        target,
+        'orchestration.partyLocation',
+        { address: `dispatch:${worker.dispatchId}` },
+        { timeoutMs: 5_000 }
+      )
+    } catch (error) {
+      if (signal?.aborted) {
+        return false
+      }
+      if (provesTerminalGone(error)) {
+        return openPreview()
+      }
+      showLookupFailure(isRuntimeCompatBlockError(error) ? 'update' : 'unreachable', worker.title)
+      return false
+    }
+    if (signal?.aborted) {
+      return false
+    }
+    const inferredHostId = located.pairedServer
+      ? toRuntimeExecutionHostId(located.pairedServer)
+      : target.kind === 'local'
+        ? LOCAL_EXECUTION_HOST_ID
+        : null
+    if (located.location?.kind === 'terminal') {
+      const envId =
+        located.location.environmentId ??
+        (target.kind === 'environment' ? target.environmentId : null)
+      return focusTerminal(
+        located.location.handle,
+        envId,
+        {
+          gone: () => openPreview(inferredHostId),
+          lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
+        },
+        signal
+      )
+    }
+    if (located.location?.kind === 'chat') {
+      if (verdict === 'replaced') {
+        return openPreview(inferredHostId)
+      }
+      return activateAiVaultStructuredSession(
+        {
+          structuredSession: {
+            workspaceId: located.location.worktreeId,
+            sessionId: located.location.sessionId
           }
+        },
+        {
+          ...(signal ? { deps: sessionOpenDeps(signal) } : {}),
+          retry: () => openOrchestrationWorker(worker, target, undefined, archivedPreview),
+          feedback: {
+            ...structuredSessionOpenFeedback,
+            workspaceMissing: () => openPreview(inferredHostId),
+            terminalGone: () => openPreview(inferredHostId),
+            gone: () => openPreview(inferredHostId)
+          }
+        },
+        target
+      )
+    }
+    // Fail safe to read-only archive preview whenever checkout identity is missing, replaced, or ambiguous.
+    if (
+      verdict !== 'exact' ||
+      Boolean(located.pairedServer) ||
+      located.lost !== 'terminal' ||
+      target.kind !== 'local'
+    ) {
+      return openPreview(inferredHostId)
+    }
+    let fallback: Promise<boolean> | undefined
+    const triggerPreview = (): void => {
+      fallback ??= Promise.resolve(openPreview(inferredHostId))
+    }
+    const terminalGone = (): void => {
+      fallback ??= openWorkerTranscript(
+        worker.dispatchId,
+        target,
+        () => revealWorkspaceOfGoneTerminal(worker, target),
+        signal
+      )
+    }
+    const opened = await openOrchestrationDispatch(
+      `dispatch:${worker.dispatchId}`,
+      worker.title,
+      target,
+      {
+        open: {
+          ...structuredSessionOpenFeedback,
+          terminalGone,
+          workspaceMissing: triggerPreview,
+          gone: triggerPreview,
+          notLocated: triggerPreview
+        },
+        terminal: {
+          gone: terminalGone,
+          lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)
         }
-      : undefined
+      },
+      undefined,
+      signal
+    )
+    return fallback ?? opened
+  }
+  if (worker.host !== 'remote' && worker.chatSessionId && worker.worktreeId) {
     return activateAiVaultStructuredSession(
       { structuredSession: { workspaceId: worker.worktreeId, sessionId: worker.chatSessionId } },
-      signal || feedback
-        ? {
-            ...(signal
-              ? {
-                  deps: sessionOpenDeps(signal),
-                  retry: () => openOrchestrationWorker(worker, target, undefined, archivedPreview)
-                }
-              : {
-                  retry: () => openOrchestrationWorker(worker, target, undefined, archivedPreview)
-                }),
-            ...(feedback ? { feedback } : {})
-          }
+      signal
+        ? { deps: sessionOpenDeps(signal), retry: () => openOrchestrationWorker(worker, target) }
         : undefined,
       target
     )
   }
   // The host finds the terminal gone at lookup (no pane for its handle), or focus finds it gone.
   let fallback: Promise<boolean> | undefined
-  const triggerPreview = (): void => {
-    if (openPreview) {
-      fallback ??= Promise.resolve(openPreview())
-    }
-  }
   const terminalGone = (): void => {
-    if (openPreview) {
-      if (target.kind === 'local' && !workerWorkspaceExists(worker.worktreeId)) {
-        triggerPreview()
-        return
-      }
-      if (target.kind === 'environment') {
-        fallback ??= Promise.resolve(
-          worker.host === 'local' && worker.worktreeId
-            ? revealWorkerWorkspace(
-                worker.worktreeId,
-                `runtime:${target.environmentId}` as const,
-                false
-              )
-            : false
-        ).then((opened) => (opened ? true : openPreview()))
-        return
-      }
-      if (worker.host === 'remote') {
-        triggerPreview()
-        return
-      }
-    }
     fallback ??= openWorkerTranscript(
       worker.dispatchId,
       target,
-      () =>
-        openPreview && !workerWorkspaceExists(worker.worktreeId)
-          ? openPreview()
-          : revealWorkspaceOfGoneTerminal(worker, target),
+      () => revealWorkspaceOfGoneTerminal(worker, target),
       signal
     )
   }
@@ -251,22 +349,7 @@ export async function openOrchestrationWorker(
     worker.title,
     target,
     {
-      open: {
-        ...structuredSessionOpenFeedback,
-        terminalGone,
-        ...(openPreview
-          ? {
-              workspaceMissing: triggerPreview,
-              gone: (agent?: string) => {
-                if (!workerWorkspaceExists(worker.worktreeId)) {
-                  triggerPreview()
-                } else {
-                  structuredSessionOpenFeedback.gone(agent)
-                }
-              }
-            }
-          : {})
-      },
+      open: { ...structuredSessionOpenFeedback, terminalGone },
       terminal: {
         gone: terminalGone,
         lookupFailure: (failure: LookupFailure) => showLookupFailure(failure, worker.title)

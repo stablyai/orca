@@ -386,6 +386,7 @@ export default function BotWorkerArchiveDialog(): React.JSX.Element | null {
   const requestBotId = request?.botId ?? null
   const requestDispatchId = request?.dispatchId ?? null
   const requestHostId = request?.hostId ?? null
+  const requestExpectedHostId = request?.expectedHostId ?? null
   const [state, setState] = useState<ArchivePreviewState>({ kind: 'loading' })
   const [loadingMore, setLoadingMore] = useState(false)
 
@@ -399,7 +400,8 @@ export default function BotWorkerArchiveDialog(): React.JSX.Element | null {
     const target = ipcOrRuntimeTargetForHostId(requestHostId) ?? { kind: 'local' as const }
     void callRuntimeRpc<BotWorkerArchiveReadResult>(target, BOT_WORKER_ARCHIVE_READ_METHOD, {
       botId: requestBotId,
-      dispatchId: requestDispatchId
+      dispatchId: requestDispatchId,
+      ...(requestExpectedHostId ? { expectedHostId: requestExpectedHostId } : {})
     })
       .then((result) => {
         if (!cancelled) {
@@ -414,7 +416,7 @@ export default function BotWorkerArchiveDialog(): React.JSX.Element | null {
     return () => {
       cancelled = true
     }
-  }, [requestBotId, requestDispatchId, requestHostId])
+  }, [requestBotId, requestDispatchId, requestHostId, requestExpectedHostId])
 
   const loadMoreLines = useCallback(() => {
     if (
@@ -432,6 +434,7 @@ export default function BotWorkerArchiveDialog(): React.JSX.Element | null {
     void callRuntimeRpc<BotWorkerArchiveReadResult>(target, BOT_WORKER_ARCHIVE_READ_METHOD, {
       botId: request.botId,
       dispatchId: request.dispatchId,
+      ...(request.expectedHostId ? { expectedHostId: request.expectedHostId } : {}),
       source: 'terminal',
       cursor: previous.cursor
     })

@@ -122,6 +122,23 @@ export async function readBotChatTree(
  * Resolves a single dispatch within one bot's chat tree without loading live worker statuses.
  * Used by archived worker reads to enforce bot scope and deleted-chat checks.
  */
+/** Minimal host for `resolveBotPlacedDispatch`: avoids `pairedServerCards` and live terminal reads. */
+export function runtimeBotPlacedDispatchHost(runtime: OrcaRuntimeService): BotChatTreeHost {
+  return {
+    ...runtimeBotActivityHost(runtime),
+    sessionRecords: async () => {
+      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      return readAgentSessionRecordStore()
+    },
+    db: () => runtime.getOrchestrationDb(),
+    dispatchWorkers: async () => [],
+    backgroundRuns: runtime.lookAround,
+    ...(runtime.botChatTreeIndex ? { index: runtime.botChatTreeIndex } : {}),
+    chatDeleted: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false
+  }
+}
+
 export async function resolveBotPlacedDispatch(
   host: BotChatTreeHost,
   botId: string,

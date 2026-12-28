@@ -23,6 +23,7 @@ export const BotWorkerArchiveRead = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
     dispatchId: requiredString('Missing dispatch id'),
+    expectedHostId: z.string().min(1).max(256).optional(),
     cursor: z.union([z.number().int().nonnegative(), z.string().min(1).max(2_048)]).optional(),
     limit: OptionalFiniteNumber,
     source: z.enum(ORCHESTRATION_WORKER_READ_SOURCES).optional()

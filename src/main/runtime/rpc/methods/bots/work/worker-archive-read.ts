@@ -14,13 +14,21 @@ import {
 } from '#shared/rpc-contract/bots-work-params'
 import {
   resolveBotPlacedDispatch,
-  runtimeBotChatTreeHost,
+  runtimeBotPlacedDispatchHost,
   type BotChatTreeHost
 } from '../../../../../bots/chat-tree/bot-chat-tree-host'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { resolvePinnedFederatedServer } from '../../../../orchestration/legacy-remote-home/pinned-federated-server'
-import { readFederatedWorkerOutput } from '../../../../orchestration/legacy-remote-home/federated-worker-read'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import {
+  resolvePinnedFederatedServer,
+  resolvePinnedRemoteServer
+} from '../../../../orchestration/legacy-remote-home/pinned-federated-server'
+import { readFederatedWorkerArchiveOnly } from '../../../../orchestration/legacy-remote-home/federated-worker-read'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import { WORKER_SETTLED_STATE_SET } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { failedWorkerStartHasOutput } from '../../../../orchestration/workers/turn-stops/failed-worker-start-report'
 import type {
@@ -66,6 +74,70 @@ function buildAttempt(
   }
 }
 
+async function readRemoteOwnedWorkerArchive(
+  runtime: OrcaRuntimeService,
+  placed: BotChatTreeDispatch,
+  params: BotWorkerArchiveReadParams
+): Promise<BotWorkerArchiveReadResult> {
+  const db = runtime.getOrchestrationDb()
+  const [remoteOwned] = await orchestrationReader().read(db, 'serverOwnedWorkerRows', {
+    dispatchIds: [params.dispatchId]
+  })
+  if (!remoteOwned) {
+    return unavailable(params.dispatchId, 'not_found_or_expired')
+  }
+  const attempt: BotWorkerArchiveAttempt = {
+    dispatchId: remoteOwned.dispatch_id,
+    taskId: remoteOwned.task_id,
+    title: placed.title ?? remoteOwned.task_id,
+    branch: null,
+    worktreeId: remoteOwned.worktree_id ?? placed.worktreeId ?? null,
+    workerState: remoteOwned.worker_state ?? remoteOwned.status,
+    startedAt: placed.startedAt !== undefined && placed.startedAt > 0 ? placed.startedAt : null,
+    settledAt: placed.settled && !placed.undated && placed.at > 0 ? placed.at : null,
+    provider: null
+  }
+  const originHostId = toRuntimeExecutionHostId(remoteOwned.environment_id)
+  if (
+    (params.expectedHostId && params.expectedHostId !== originHostId) ||
+    !remoteOwned.link_state ||
+    remoteOwned.link_state === 'closed' ||
+    !remoteOwned.peer_fingerprint
+  ) {
+    return unavailable(params.dispatchId, 'host_mismatch', attempt)
+  }
+  try {
+    const server = await resolvePinnedRemoteServer(
+      runtime,
+      remoteOwned.environment_id,
+      remoteOwned.peer_fingerprint,
+      remoteOwned.server_name ?? remoteOwned.environment_id
+    )
+    const remote = await readFederatedWorkerArchiveOnly({
+      runtime,
+      server,
+      peerFingerprint: remoteOwned.peer_fingerprint,
+      dispatchId: params.dispatchId,
+      source: params.source,
+      cursor: params.cursor,
+      limit: params.limit
+    })
+    return mapWorkerReadToBotArchiveResult(attempt, remote)
+  } catch (error) {
+    return mapArchiveError(params.dispatchId, error, attempt)
+  }
+}
+
+function mapArchiveError(
+  dispatchId: string,
+  error: unknown,
+  attempt: BotWorkerArchiveAttempt
+): BotWorkerArchiveReadResult {
+  return error instanceof OrchestrationError
+    ? unavailable(dispatchId, classifyBotWorkerArchiveError(error.code, error.message), attempt)
+    : unavailable(dispatchId, 'unavailable', attempt)
+}
+
 export async function readBotWorkerArchive(
   runtime: OrcaRuntimeService,
   params: BotWorkerArchiveReadParams,
@@ -78,7 +150,7 @@ export async function readBotWorkerArchive(
     return unavailable(params.dispatchId, 'forbidden')
   }
   runtime.bots.assertEnabled()
-  const host = options.host ?? runtimeBotChatTreeHost(runtime)
+  const host = options.host ?? runtimeBotPlacedDispatchHost(runtime)
   const placedResult = await resolveBotPlacedDispatch(host, params.botId, params.dispatchId)
   if (placedResult.kind === 'bot_not_found') {
     throw new Error('bot_not_found')
@@ -93,7 +165,7 @@ export async function readBotWorkerArchive(
   const db = runtime.getOrchestrationDb()
   const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
   if (!dispatch) {
-    return unavailable(params.dispatchId, 'not_found_or_expired')
+    return readRemoteOwnedWorkerArchive(runtime, placedResult.dispatch, params)
   }
   const worker = db.workerDispatches.getWorkerDispatch(params.dispatchId)
   const attempt = buildAttempt(placedResult.dispatch, dispatch, worker)
@@ -113,15 +185,23 @@ export async function readBotWorkerArchive(
   try {
     const federated = db.federatedDispatches.getFederatedDispatch(params.dispatchId)
     if (federated) {
+      const originHostId = toRuntimeExecutionHostId(federated.environment_id)
+      if (params.expectedHostId && params.expectedHostId !== originHostId) {
+        return unavailable(params.dispatchId, 'host_mismatch', attempt)
+      }
       const server = await resolvePinnedFederatedServer(runtime, federated)
-      const remote = await readFederatedWorkerOutput({
+      const remote = await readFederatedWorkerArchiveOnly({
         runtime,
-        db,
         server,
-        federated,
+        peerFingerprint: federated.peer_fingerprint,
+        remoteRuntimeEpoch: federated.remote_runtime_epoch ?? undefined,
         ...readCommon
       })
       return mapWorkerReadToBotArchiveResult(attempt, remote)
+    }
+
+    if (params.expectedHostId && params.expectedHostId !== LOCAL_EXECUTION_HOST_ID) {
+      return unavailable(params.dispatchId, 'host_mismatch', attempt)
     }
 
     const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatchId)
@@ -148,19 +228,11 @@ export async function readBotWorkerArchive(
         : unavailable(params.dispatchId, 'identity_changed', attempt)
     }
 
-    if (WORKER_SETTLED_STATE_SET.has(attempt.workerState)) {
-      return unavailable(params.dispatchId, 'no_archive', attempt)
-    }
-    return unavailable(params.dispatchId, 'still_active', attempt)
+    return WORKER_SETTLED_STATE_SET.has(attempt.workerState)
+      ? unavailable(params.dispatchId, 'no_archive', attempt)
+      : unavailable(params.dispatchId, 'still_active', attempt)
   } catch (error) {
-    if (error instanceof OrchestrationError) {
-      return unavailable(
-        params.dispatchId,
-        classifyBotWorkerArchiveError(error.code, error.message),
-        attempt
-      )
-    }
-    return unavailable(params.dispatchId, 'unavailable', attempt)
+    return mapArchiveError(params.dispatchId, error, attempt)
   }
 }
 

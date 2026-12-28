@@ -12,6 +12,7 @@ export type BotWorkerArchiveModalRequest = {
   title: string
   branch: string | null
   worktreeId: string | null
+  expectedHostId?: ExecutionHostId | null
 }
 
 export function openBotWorkerArchiveModal(request: BotWorkerArchiveModalRequest): void {
@@ -21,7 +22,8 @@ export function openBotWorkerArchiveModal(request: BotWorkerArchiveModalRequest)
     dispatchId: request.dispatchId,
     title: request.title,
     branch: request.branch,
-    worktreeId: request.worktreeId
+    worktreeId: request.worktreeId,
+    ...(request.expectedHostId ? { expectedHostId: request.expectedHostId } : {})
   })
 }
 
@@ -35,12 +37,15 @@ export function readBotWorkerArchiveModalRequest(
     typeof data.hostId === 'string'
       ? (normalizeExecutionHostId(data.hostId) ?? LOCAL_EXECUTION_HOST_ID)
       : LOCAL_EXECUTION_HOST_ID
+  const expectedHostId =
+    typeof data.expectedHostId === 'string' ? normalizeExecutionHostId(data.expectedHostId) : null
   return {
     botId: data.botId,
     hostId,
     dispatchId: data.dispatchId,
     title: typeof data.title === 'string' && data.title ? data.title : data.dispatchId,
     branch: typeof data.branch === 'string' && data.branch ? data.branch : null,
-    worktreeId: typeof data.worktreeId === 'string' && data.worktreeId ? data.worktreeId : null
+    worktreeId: typeof data.worktreeId === 'string' && data.worktreeId ? data.worktreeId : null,
+    ...(expectedHostId ? { expectedHostId } : {})
   }
 }

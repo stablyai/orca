@@ -147,7 +147,15 @@ export function botChatTreeWorkerOpen(
         },
         botTarget(bot),
         undefined,
-        { botId: bot.id, branch: worker.branch ?? null }
+        {
+          botId: bot.id,
+          branch: worker.branch ?? null,
+          ...(worker.host === 'remote' && workerHost?.kind === 'runtime'
+            ? { expectedHostId: workerHost.id }
+            : worker.host === 'local'
+              ? { expectedHostId: LOCAL_EXECUTION_HOST_ID }
+              : {})
+        }
       )
   }
   if (worktreeId) {
