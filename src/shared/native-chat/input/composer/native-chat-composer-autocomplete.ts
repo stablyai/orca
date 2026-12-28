@@ -1,4 +1,8 @@
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../quick-open/quick-open-path-search'
 import { formatNativeChatFileReference } from './agent-image-paste'
 import { skillDirectoryName } from './native-chat-reported-skill'
 import type { NativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
@@ -306,15 +310,71 @@ export function mentionLead(draft: string, from: number): string {
   return from > 0 && !/\s/.test(draft[from - 1]) ? ' ' : ''
 }
 
-/** Puts a picked reference over `draft[from, to)`, after its `mentionLead`. */
+export function spacedMention(token: string): string {
+  return token.endsWith('\t') ? token : `${token} `
+}
+
+function mentionReplaceEnd(draft: string, to: number, token: string): number {
+  return draft[to] === ' ' || (token.endsWith('\t') && draft[to] === '\t') ? to + 1 : to
+}
+
+// The rest of a typed name, without the punctuation that ends it.
+const TYPED_NAME_REST = /^[^\s,;:，。、；：！？）】》」』”’]*[\p{L}\p{M}\p{N}_/\\]/u
+const NAME_GOES_ON = /^(?:[/\\]|[.,[(@-]*\w)/
+
+// The file list also reads `\` as `/`. `İ` would lowercase to two characters and shift offsets.
+const comparableName = (name: string): string =>
+  name.replaceAll('İ', 'i').toLowerCase().replaceAll('\\', '/')
+
+/** Past `to` when the caret sat inside a name the picked one contains whole, as the `/` menu does. */
+function typedNameEnd(draft: string, from: number, to: number, picked: readonly string[]): number {
+  const query = comparableName(draft.slice(from + 1, to)).replace(/^\.\//, '')
+  if (!query) {
+    return to
+  }
+  const names = picked.map(comparableName)
+  // Bounds a huge unspaced draft; a decomposed (NFD) name is up to four times as long.
+  const after = draft.slice(to, to + 4 * Math.max(...names.map((name) => name.length)) + 1)
+  const typedAfter = comparableName(after)
+  // Typed to its very end, a name may hold spaces and punctuation or run into CJK prose.
+  for (const name of names) {
+    for (let at = name.indexOf(query); at !== -1; at = name.indexOf(query, at + 1)) {
+      const tail = name.slice(at + query.length)
+      if (
+        /^\S/.test(tail) &&
+        typedAfter.startsWith(tail) &&
+        !NAME_GOES_ON.test(after.slice(tail.length))
+      ) {
+        return to + tail.length
+      }
+    }
+  }
+  const rest = TYPED_NAME_REST.exec(after)?.[0] ?? ''
+  const typedName = toComposedSearchQuery(`${query}${comparableName(rest)}`)
+  return !NAME_GOES_ON.test(after.slice(rest.length)) &&
+    names.some((name) => includesComposedSearchText(name, typedName))
+    ? to + rest.length
+    : to
+}
+
+/** Puts a picked reference over `draft[from, to)` and the rest of its typed name, after its
+ *  `mentionLead`. */
 export function replaceMentionRange(
   draft: string,
   from: number,
   to: number,
-  token: string
-): { draft: string; caret: number } {
-  const before = `${draft.slice(0, from)}${mentionLead(draft, from)}${token} `
-  return { draft: before + draft.slice(to).replace(/^ /, ''), caret: before.length }
+  token: string,
+  path: string
+): { draft: string; caret: number; replacedEnd: number } {
+  const before = `${draft.slice(0, from)}${mentionLead(draft, from)}${spacedMention(token)}`
+  // Only the name in a bot's `[Bot: Name](id)` or an agent's `@Name (Orca agent id)` is typed.
+  const [name] = token
+    .trimEnd()
+    .replace(/^\[Bot: /, '')
+    .split(/\]\(| \(Orca agent /, 1)
+  const nameEnd = typedNameEnd(draft, from, to, [path, name.replace(/\\([[\]\\])/g, '$1')])
+  const replacedEnd = mentionReplaceEnd(draft, nameEnd, token)
+  return { draft: before + draft.slice(replacedEnd), caret: before.length, replacedEnd }
 }
 
 export function applyMentionSuggestion(
@@ -325,5 +385,5 @@ export function applyMentionSuggestion(
   mentionNameMatches?: (query: string) => boolean
 ): { draft: string; caret: number } {
   const match = matchMentionTrigger(draft.slice(0, caret), mentionNameMatches)
-  return match ? replaceMentionRange(draft, match.start, caret, token) : { draft, caret }
+  return match ? replaceMentionRange(draft, match.start, caret, token, path) : { draft, caret }
 }
