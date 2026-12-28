@@ -2,7 +2,7 @@ import Image from '@tiptap/extension-image'
 import { InputRule, type Editor, type JSONContent } from '@tiptap/core'
 import type { Node } from '@tiptap/pm/model'
 import { prepareCodeText } from '../document/rich-markdown-code-spans'
-import { isGfmAutolinkText, renderRichMarkdownLink } from './rich-markdown-link-mark'
+import { linksOnlyUrls, renderRichMarkdownLink } from './rich-markdown-link-mark'
 
 const isLinkedImage = (node: JSONContent): boolean =>
   node.type === 'image' && !!node.marks?.some((mark) => mark.type === 'link')
@@ -48,14 +48,7 @@ export const RichMarkdownImage = Image.extend({
               .join('')
           }
           // Pasted URLs are linked automatically; only a link with its own label must survive.
-          if (
-            state.doc
-              .slice(start, end)
-              .content.content.every(
-                ({ marks, text = '' }) =>
-                  !state.schema.marks.link.isInSet(marks) || isGfmAutolinkText(text)
-              )
-          ) {
+          if (linksOnlyUrls(state.doc, start, end, state.schema.marks.link)) {
             state.tr.setMeta('mayReplaceLink', true)
           }
           return rule.handler(props)

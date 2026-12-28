@@ -124,6 +124,10 @@ it('keeps brackets typed inside math in the formula', () => {
   expect(savedAfterTyping('The $$\\mathcal{F}[f_n](x)$$ and [docs](u) z')).toBe(
     'The $\\mathcal{F}[f_n](x)$ and [docs](u) z'
   )
+  expect(savedAfterTyping('$$\\text{see https://e.com now}$$ z')).toBe(
+    '$\\text{see https://e.com now}$ z'
+  )
+  expect(savedAfterTyping('$$$x https://e.com y$$$')).toBe('$$\nx https://e.com y\n$$')
 })
 
 it('does not fold a link into the alt text of a later image', () => {

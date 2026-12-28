@@ -9,7 +9,7 @@ import {
   type PasteRuleMatch
 } from '@tiptap/core'
 import Link from '@tiptap/extension-link'
-import { Fragment, Mark, Slice, type MarkType, type ResolvedPos } from '@tiptap/pm/model'
+import { Fragment, Mark, Slice, type MarkType, type Node, type ResolvedPos } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
@@ -107,6 +107,15 @@ function typeOutsideLinkAtBlockStart(view: EditorView, type: MarkType): void {
   ) {
     view.dispatch(tr.setStoredMarks(type.removeFromSet(marks)))
   }
+}
+
+// Math and image alt text keep a bare URL's text, so only a link with its own label loses its target.
+export function linksOnlyUrls(doc: Node, from: number, to: number, type: MarkType): boolean {
+  let onlyUrls = true
+  doc.nodesBetween(from, to, (node) => {
+    onlyUrls &&= !type.isInSet(node.marks) || isGfmAutolinkText(node.text ?? '')
+  })
+  return onlyUrls
 }
 
 function withTextMarks(content: Fragment, marks: readonly Mark[]): Fragment {
@@ -267,7 +276,7 @@ export const RichMarkdownLink = Link.extend({
             return true
           }
           const { $from } = state.selection
-          if (tr.steps.some((step) => step instanceof AddMarkStep)) {
+          if (tr.steps.some((step) => step instanceof AddMarkStep && !step.mark.type.spec.code)) {
             const end = $from.parentOffset
             const before = $from.parent.textBetween(Math.max(0, end - MAX_TYPED_LINK), end)
             if (OPEN_DESTINATION.test(before)) {
@@ -279,7 +288,9 @@ export const RichMarkdownLink = Link.extend({
               !(step instanceof ReplaceStep) ||
               step.from === step.to ||
               !tr.docs[index].rangeHasMark(step.from, step.to, type) ||
-              isPartOfLinkAt($from, step, type)
+              isPartOfLinkAt($from, step, type) ||
+              (/^(?:inline|block)Math$/.test(step.slice.content.firstChild?.type.name ?? '') &&
+                linksOnlyUrls(tr.docs[index], step.from, step.to, type))
           )
         },
         props: {
