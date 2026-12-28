@@ -344,7 +344,8 @@ export function useChecksPanelGitStatusEffects({
             activeWorktreePath ?? repo.path,
             requestHeadOid,
             result.defaultBaseRef ?? '',
-            result.blockedReason === 'no_upstream'
+            result.blockedReason === 'no_upstream',
+            false
           ).catch(() => false))
         if (!stale) {
           setEligibilityFailedRequestKey(null)

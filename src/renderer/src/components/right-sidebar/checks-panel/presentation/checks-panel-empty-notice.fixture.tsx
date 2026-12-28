@@ -1,31 +1,19 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { Button } from '@/components/ui/button'
-import type { ChecksPanelReviewStateInput } from '../review-state/checks-panel-review-state-model'
 import { getChecksPanelReviewState } from './checks-panel-empty-state'
 import { ChecksPanelEmptyNotice } from './checks-panel-empty-notice'
 import { ChecksPanelRetryButton } from './checks-panel-recovery-buttons'
 import { PullRequestPageSkeleton } from './pull-request-page-skeleton'
 
-const BASE: ChecksPanelReviewStateInput = {
-  operationLabel: null,
-  reviewLabel: 'pull request',
-  reviewShortLabel: 'PR',
-  providerName: 'GitHub',
-  isGitHubProvider: true,
-  reviewLookup: 'not_found',
-  openReviewUrl: null,
-  eligibilityBlockedReason: null,
-  confirmedReadiness: false,
-  confirmedNeedsPush: false,
-  branchHasNoCommits: false,
-  eligibilityPending: false,
-  gitStatusPhase: 'ready',
-  hasUpstream: true,
-  hasCurrentBranch: true
-}
-
+type Input = Parameters<typeof getChecksPanelReviewState>[0]
+const COPY = { reviewLabel: 'pull request', reviewShortLabel: 'PR', providerName: 'GitHub' }
+const REPO = { isGitHubProvider: true, hasCurrentBranch: true, branchHasNoCommits: false }
+const READY = { confirmedReadiness: false, confirmedNeedsPush: false, eligibilityPending: false }
+const EMPTY = { operationLabel: null, openReviewUrl: null, eligibilityBlockedReason: undefined }
+const ST = { reviewLookup: 'not_found', gitStatusPhase: 'ready', hasUpstream: true } as const
+const BASE: Input = { ...COPY, ...REPO, ...READY, ...EMPTY, ...ST }
 const retry = { refreshing: false, labelIsRefresh: false, disabled: false, onRetry: () => {} }
-const stateAt = (width: number, input: Partial<ChecksPanelReviewStateInput>) =>
+const stateAt = (width: number, input: Partial<Input>) =>
   defineFixture({
     width: width + 32,
     render: () => {
@@ -35,7 +23,7 @@ const stateAt = (width: number, input: Partial<ChecksPanelReviewStateInput>) =>
           {s.loading ? (
             <PullRequestPageSkeleton label={s.title} />
           ) : (
-            <ChecksPanelEmptyNotice kind={s.kind} title={s.title} description={s.description}>
+            <ChecksPanelEmptyNotice {...s}>
               {s.kind === 'not_connected' && (
                 <>
                   <Button size="sidebar-action">Connect GitHub</Button>
@@ -48,17 +36,15 @@ const stateAt = (width: number, input: Partial<ChecksPanelReviewStateInput>) =>
       )
     }
   })
-
-const pair = (input: Partial<ChecksPanelReviewStateInput>) =>
-  [stateAt(350, input), stateAt(220, input)] as const
-const blocked = (reason: ChecksPanelReviewStateInput['eligibilityBlockedReason']) =>
-  pair({ eligibilityBlockedReason: reason })
-export const [noCommits350, noCommits220] = pair({ branchHasNoCommits: true })
-export const [uncommitted350, uncommitted220] = blocked('dirty')
-export const [defaultBranch350, defaultBranch220] = blocked('default_branch')
-export const [notConnected350, notConnected220] = blocked('auth_required')
-export const loadingLinkedReview = stateAt(350, {
-  reviewLookup: 'positive_unresolved',
-  eligibilityBlockedReason: undefined,
-  refresh: { status: 'in-flight' }
-})
+const blocked = (width: number, eligibilityBlockedReason: Input['eligibilityBlockedReason']) =>
+  stateAt(width, { eligibilityBlockedReason })
+export const noCommits350 = stateAt(350, { branchHasNoCommits: true })
+export const noCommits220 = stateAt(220, { branchHasNoCommits: true })
+export const uncommitted350 = blocked(350, 'dirty')
+export const uncommitted220 = blocked(220, 'dirty')
+export const defaultBranch350 = blocked(350, 'default_branch')
+export const defaultBranch220 = blocked(220, 'default_branch')
+export const notConnected350 = blocked(350, 'auth_required')
+export const notConnected220 = blocked(220, 'auth_required')
+const loading = { reviewLookup: 'positive_unresolved', refresh: { status: 'in-flight' } } as const
+export const loadingLinkedReview = stateAt(350, loading)

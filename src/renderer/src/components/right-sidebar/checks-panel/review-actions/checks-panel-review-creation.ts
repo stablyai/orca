@@ -17,7 +17,7 @@ import { HARD_REFRESH_ERROR_TYPES } from '../review-state/checks-panel-review-st
 
 const CONFIRMED_ELIGIBILITY_MAX_AGE_MS = 5 * 60_000
 
-let lastCompare: { key: string; isEmpty: Promise<boolean> } | null = null
+let lastCompare: { key: string; p: Promise<boolean>; ok: () => boolean; rem: boolean } | null = null
 
 /** Whether the base already has every commit; rejects when Git cannot tell. Git runs once per HEAD and base. */
 export async function readBranchIsEmpty(
@@ -25,7 +25,8 @@ export async function readBranchIsEmpty(
   worktreePath: string,
   headOid: string | null,
   baseRef: string,
-  mayRunGit: boolean
+  mayRunGit: boolean,
+  allowRemoteSearch = false
 ): Promise<boolean> {
   const base = hostedReviewBaseLabel(baseRef)
   const cached = useAppStore.getState().gitBranchCompareSummaryByWorktree[worktreeId ?? '']
@@ -38,38 +39,42 @@ export async function readBranchIsEmpty(
     throw new Error('Branch compare unavailable')
   }
   const key = JSON.stringify([copy.hostId, worktreeId, headOid, base])
-  if (lastCompare?.key !== key) {
-    const context = { ...copy, target: copy.transport, worktreePath }
-    const isEmpty = (async () => {
-      const refs = [baseRef]
-      for (let i = 0; i < refs.length; i += 1) {
-        const { summary } = await getRuntimeGitBranchCompare(context, refs[i])
-        if (summary.headOid === headOid && ['ready', 'no-merge-base'].includes(summary.status)) {
-          return summary.commitsAhead === 0
-        }
-        if (summary.status !== 'invalid-base') {
-          throw new Error(summary.errorMessage ?? 'Branch compare failed')
-        }
-        if (i === 0 && base && !base.startsWith('refs/')) {
-          const host = copy.hostId ?? getRuntimeTargetHostId(copy.transport)
-          const repo = getRepoIdFromWorktreeId(copy.worktreeId)
-          const rows = await searchRuntimeRepoBaseRefDetails(host, repo, base, 20).catch(() => [])
-          const found = rows
-            .filter((r) => r.localBranchName === base && !r.refName.startsWith('refs/heads/'))
-            .map((r) => r.refName)
-          const origin = `refs/remotes/origin/${base}`
-          const next = found.length ? found : [origin, `refs/remotes/upstream/${base}`]
-          next.sort((a, b) => Number(b === origin) - Number(a === origin))
-          refs.push(...new Set(next.filter((ref) => ref !== baseRef)))
-        }
-      }
-      const msg = `Base ref ${base} could not be resolved in this repository.`
-      throw new Error(msg, { cause: 'base_missing' })
-    })()
-    lastCompare = { key, isEmpty }
-    isEmpty.catch(() => (lastCompare = null))
+  const hit = lastCompare
+  if (hit?.key === key && (hit.ok() || hit.rem || !allowRemoteSearch)) {
+    return hit.p
   }
-  return lastCompare.isEmpty
+  const context = { ...copy, target: copy.transport, worktreePath }
+  let ok = false
+  const p = (async () => {
+    const refs = [baseRef]
+    for (let i = 0; i < refs.length; i += 1) {
+      const { summary } = await getRuntimeGitBranchCompare(context, refs[i])
+      if (summary.headOid === headOid && ['ready', 'no-merge-base'].includes(summary.status)) {
+        ok = true
+        return summary.commitsAhead === 0
+      }
+      if (summary.status !== 'invalid-base') {
+        throw new Error(summary.errorMessage ?? 'Branch compare failed')
+      }
+      if (allowRemoteSearch && i === 0 && base && !base.startsWith('refs/')) {
+        const host = copy.hostId ?? getRuntimeTargetHostId(copy.transport)
+        const repo = getRepoIdFromWorktreeId(copy.worktreeId)
+        const rows = await searchRuntimeRepoBaseRefDetails(host, repo, base, 20).catch(() => [])
+        const found = rows
+          .filter((r) => r.localBranchName === base && !r.refName.startsWith('refs/heads/'))
+          .map((r) => r.refName)
+        const origin = `refs/remotes/origin/${base}`
+        const next = found.length ? found : [origin, `refs/remotes/upstream/${base}`]
+        next.sort((a, b) => Number(b === origin) - Number(a === origin))
+        refs.push(...new Set(next.filter((ref) => ref !== baseRef)))
+      }
+    }
+    const msg = `Base ref ${base} could not be resolved in this repository.`
+    throw new Error(msg, { cause: 'base_missing' })
+  })()
+  lastCompare = { key, p, ok: () => ok, rem: allowRemoteSearch }
+  void p.catch(() => (lastCompare = lastCompare?.p === p ? null : lastCompare))
+  return p
 }
 
 export function isChecksPanelHardRefreshErrorType(errorType: string | undefined): boolean {

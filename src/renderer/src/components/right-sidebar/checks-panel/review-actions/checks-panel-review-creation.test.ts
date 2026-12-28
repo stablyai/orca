@@ -16,23 +16,25 @@ vi.mock('@/runtime/source-control/git/runtime-git-diff-client', () => ({
 vi.mock('@/runtime/source-control/references/runtime-repo-client', () => ({
   searchRuntimeRepoBaseRefDetails: (...a: unknown[]) => mocks.search(...a)
 }))
-
 const res = (status: string, headOid: string, commitsAhead?: number, errorMessage?: string) => ({
   summary: { status, headOid, commitsAhead, errorMessage }
 })
-const read = (oid: string, base: string) => readBranchIsEmpty('repo1::/wt', '/wt', oid, base, true)
-
-test('readBranchIsEmpty resolves custom-remote bases, classifies missing base, and stops on git errors', async () => {
+const read = (o: string, b: string, r = true) =>
+  readBranchIsEmpty('repo1::/wt', '/wt', o, b, true, r)
+test('readBranchIsEmpty skips remote search when disallowed, resolves custom-remote bases on create, and classifies errors', async () => {
   const row = { refName: 'refs/remotes/github/ghonly', localBranchName: 'ghonly' }
   mocks.search.mockResolvedValue([row])
-  const run = (oid: string, ahead: number) => {
+  const run = (oid: string, ahead: number, allowRemoteSearch = true) => {
     mocks.compare.mockImplementation(async (_c: unknown, ref: string) =>
       ref === row.refName ? res('ready', oid, ahead) : res('invalid-base', oid)
     )
-    return read(oid, 'ghonly')
+    return read(oid, 'ghonly', allowRemoteSearch)
   }
-  await expect(run('h1', 2)).resolves.toBe(false)
-  await expect(run('h2', 0)).resolves.toBe(true)
+  await expect(run('h1', 2, false)).rejects.toThrow('Base ref ghonly')
+  expect(mocks.search).not.toHaveBeenCalled()
+  await expect(run('h1', 2, true)).resolves.toBe(false)
+  expect(mocks.search).toHaveBeenCalledTimes(1)
+  await expect(run('h2', 0, true)).resolves.toBe(true)
   mocks.search.mockResolvedValue([])
   mocks.compare.mockResolvedValue(res('invalid-base', 'h3'))
   const err = await read('h3', 'nope').catch((e) => e)

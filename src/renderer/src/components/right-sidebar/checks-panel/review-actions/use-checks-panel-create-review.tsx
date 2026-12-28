@@ -157,7 +157,7 @@ export function useChecksPanelCreateReview(
       try {
         if (
           publishBeforeCreate &&
-          (await readBranchIsEmpty(activeWorktreeId, worktreePath, headOid, base, true))
+          (await readBranchIsEmpty(activeWorktreeId, worktreePath, headOid, base, true, true))
         ) {
           recordOutcome('branch_not_ready', fields.draft)
           showCreateError(noCommitsState(hostedReviewCreateCopy.reviewLabel, translate).description)
