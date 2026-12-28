@@ -23,7 +23,7 @@ export const CUSTOM_EDITOR_FLUSH_TIMEOUT_MS = 1_000
 /** Longest JSON text of a view, in UTF-16 code units (`string.length`), not bytes. The shell and the
  *  host both apply it, so neither keeps what the other drops. */
 export const CUSTOM_EDITOR_VIEW_STATE_MAX_CHARS = 16 * 1024
-/** Orca cuts a longer tab title, in UTF-16 code units. */
+/** Longest tab title, in UTF-16 code units. The shell cuts a longer one; the host refuses it. */
 export const CUSTOM_EDITOR_TITLE_MAX_CHARS = 120
 /** Editors post every view and title change; past this rate Orca coalesces to the newest and drops
  *  the rest. */
@@ -78,13 +78,13 @@ export function readCustomEditorViewState(payload: unknown): string | null | und
   return fits ? payload : undefined
 }
 
-/** A posted tab title as Orca may show it, null for the file's name; undefined when malformed. */
+/** A posted tab title as Orca may show it, null for the file's name; undefined when Orca refuses it. */
 export function readCustomEditorTitle(payload: unknown): string | null | undefined {
-  if (typeof payload !== 'string') {
+  if (typeof payload !== 'string' || payload.length > CUSTOM_EDITOR_TITLE_MAX_CHARS) {
     return payload === null ? null : undefined
   }
-  // Why cut first: it bounds the clean-up, which also drops half of a cut surrogate pair.
-  const title = sanitizePluginDisplayText(payload.slice(0, CUSTOM_EDITOR_TITLE_MAX_CHARS)).trim()
+  // The clean-up also drops half of a surrogate pair the shell cut.
+  const title = sanitizePluginDisplayText(payload).trim()
   // The clean-up keeps joiners, which alone would leave the tab blank.
   return /[^\s\u200c\u200d]/.test(title) ? title : null
 }

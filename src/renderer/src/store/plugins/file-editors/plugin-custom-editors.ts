@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
 import type {
   PluginHostCustomEditor,
@@ -163,6 +163,15 @@ export function useTabCustomEditor(file: {
     isEdit ? file.filePath : undefined
   )
   return resolveCustomEditorChoice(customEditors, customEditorChoice)
+}
+
+/** `replaced`: Orca shows a notice where the editor was, so its tab goes back to the file's name. */
+export function useClearedTabTitle(tabId: string, replaced: boolean): void {
+  useEffect(() => {
+    if (replaced) {
+      useCustomEditorViewStore.getState().setTitle(tabId, null)
+    }
+  }, [replaced, tabId])
 }
 
 /** The name `editor` gave its tab; pass null while the tab shows Source or Changes. */

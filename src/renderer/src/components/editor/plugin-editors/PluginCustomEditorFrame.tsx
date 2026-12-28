@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
+  useClearedTabTitle,
   useCustomEditorViewStore,
   type ActivePluginCustomEditor
 } from '@/store/plugins/file-editors/plugin-custom-editors'
@@ -262,13 +263,12 @@ export default function PluginCustomEditorFrame({
     })
   }, [fileId, host])
 
-  // Orca shows a notice in the editor's place, so the tab must not keep the editor's title.
-  const replaced = entry.status === 'unresponsive' || entry.status === 'error'
-  useEffect(() => {
-    if (replaced) {
-      useCustomEditorViewStore.getState().setTitle(viewStateOwner.tabId, null)
-    }
-  }, [replaced, viewStateOwner.tabId])
+  // An isolated-only editor never runs in the srcdoc fallback main hands back without a guest.
+  const needsDesktop = entry.status === 'ready' && !guest && editor.frame === 'isolated'
+  useClearedTabTitle(
+    viewStateOwner.tabId,
+    needsDesktop || entry.status === 'unresponsive' || entry.status === 'error'
+  )
 
   if (entry.status === 'loading') {
     return (
@@ -288,8 +288,7 @@ export default function PluginCustomEditorFrame({
       </FrameMessage>
     )
   }
-  // An isolated-only editor never runs in the srcdoc fallback main hands back without a guest.
-  if (entry.status === 'ready' && !guest && editor.frame === 'isolated') {
+  if (needsDesktop) {
     return (
       <PluginEditorNeedsDesktopNotice
         title={editor.title}

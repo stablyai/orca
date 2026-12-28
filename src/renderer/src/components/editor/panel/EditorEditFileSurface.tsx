@@ -31,7 +31,10 @@ import { BinaryFileDefaultAppButton } from '../document-media/BinaryFileDefaultA
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 import { EditorMarkdownFileSurface } from './EditorMarkdownFileSurface'
 import type { MarkdownRenderState } from '../markdown/render-mode/markdown-render-mode'
-import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
+import {
+  useClearedTabTitle,
+  type ActivePluginCustomEditor
+} from '@/store/plugins/file-editors/plugin-custom-editors'
 import { PluginEditorSourceFallbackNotice } from '../plugin-editors/PluginEditorNeedsDesktopNotice'
 import PluginCustomEditorFrame from '../plugin-editors/PluginCustomEditorFrame'
 import PluginBytesCustomEditorSurface from '../plugin-editors/PluginBytesCustomEditorSurface'
@@ -120,6 +123,7 @@ export function EditorEditFileSurface({
     () => ({ fileId: activeFile.id, tabId: viewStateScopeId }),
     [activeFile.id, viewStateScopeId]
   )
+  useClearedTabTitle(viewStateScopeId, Boolean(fileContent?.loadError))
   if (activeFile.conflict?.kind === 'conflict-placeholder') {
     return <ConflictPlaceholderView file={activeFile} />
   }

@@ -66,7 +66,7 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
       },
       setTitle: function (title) {
         if (title != null && typeof title !== 'string') throw new TypeError('title must be a string or null')
-        post({ kind: 'evt', event: E.editorTitle, payload: title == null ? null : title })
+        post({ kind: 'evt', event: E.editorTitle, payload: title == null ? null : title.slice(0, C.titleMaxChars) })
       }
     })
   }

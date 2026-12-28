@@ -425,7 +425,8 @@ viewer that steps through files or one sheet of a workbook, names its tab with
 plain text, cut at 120 characters. The tab keeps it in memory while Orca runs, also in the
 background, and shows it only while it shows your editor: in Source or Changes, with the plugin off,
 or once the editor stopped responding, the file's name is back. The tab's hover card still shows the file's path. Like views, titles do not
-spend the frame's message budget, and Orca coalesces a burst to its newest title. Check `'setTitle'
+spend the frame's message budget, and Orca coalesces a burst to its newest title. A desktop frame may
+send 600 messages of any kind in 10 seconds, though; Orca drops views and titles past that. Check `'setTitle'
 in orca.document` to support older Orca.
 
 The lower-level calls, for an editor that does its own sync:
