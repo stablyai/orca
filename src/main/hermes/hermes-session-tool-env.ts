@@ -57,18 +57,13 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
   }
   const home = await chatProfileHome(env)
   // Without Orca's plugin loaded in this profile nothing reads the file; its tools keep no identity.
-  const plugin = home && (await enabledPlugin(home))
+  const gateway = home && (await chatGateway(home, agentVersion))
   if (mustReach) {
-    assertBotToolsCanBeReached(!!plugin, agentVersion)
+    assertBotToolsCanBeReached(!!gateway, agentVersion)
   }
-  if (!plugin || !home) {
+  if (!gateway || !home) {
     return async () => undefined
   }
-  // Every chat heals a gateway that predates this build's plugin; only a bot's refuses to run without
-  // it. A Hermes with no per-session env can't load it, so its chats never send a reload.
-  const gateway = hasSessionEnv(agentVersion)
-    ? await ensureHermesGatewayPluginCurrent(home, plugin)
-    : 'stale'
   if (mustReach && gateway !== 'current') {
     throw new AgentSessionAcquisitionRefusal(`${GATEWAY_OUTDATED}.`, 'botToolsGatewayOutdated')
   }
@@ -106,8 +101,8 @@ export const hermesSessionEnvGap: SharedToolProcessSessionEnvGap = async ({
     return `Hermes ${agentVersion} can't give each chat's tools their own environment (${HERMES_SESSION_ENV_MINIMUM} or newer can)`
   }
   const home = await chatProfileHome(env)
-  const plugin = home && (await enabledPlugin(home))
-  if (!home || !plugin) {
+  const gateway = home && (await chatGateway(home, agentVersion))
+  if (!gateway) {
     if (home && canPrepare) {
       try {
         if (await chatPluginPlan(home)) {
@@ -119,9 +114,24 @@ export const hermesSessionEnvGap: SharedToolProcessSessionEnvGap = async ({
     }
     return 'Orca cannot set up tools for this Hermes profile. Check its plugins and the Hermes setting in Settings → Agents'
   }
-  return (await ensureHermesGatewayPluginCurrent(home, plugin)) === 'stale'
-    ? GATEWAY_OUTDATED
-    : null
+  return gateway === 'stale' ? GATEWAY_OUTDATED : null
+}
+
+async function chatGateway(home: string, version: string | undefined) {
+  const selected = () => withHooksJsonPathLock(getConfigPath(home), () => enabledPlugin(home))
+  const plugin = await selected()
+  if (!plugin || !hasSessionEnv(version)) {
+    return plugin ? 'stale' : null
+  }
+  // A terminal may replace orca-chat while the gateway replies. Never hold the config lock over IPC.
+  const state = await ensureHermesGatewayPluginCurrent(home, plugin)
+  if (state !== 'current') {
+    const replacement = await selected()
+    if (replacement && replacement !== plugin) {
+      return ensureHermesGatewayPluginCurrent(home, replacement)
+    }
+  }
+  return state
 }
 
 /** The launch pins HERMES_HOME; a chat on the root follows its active profile, as Hermes does. */

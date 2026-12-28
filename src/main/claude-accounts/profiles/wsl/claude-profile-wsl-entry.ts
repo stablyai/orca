@@ -29,7 +29,7 @@ async function main(): Promise<void> {
   if (report.outcome !== 'prepared') {
     console.error(JSON.stringify(report))
     process.exitCode = 2
-  } else if (report.warnings.length > 0) {
+  } else {
     process.stdout.write(JSON.stringify(report))
   }
 }

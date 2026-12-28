@@ -7,9 +7,20 @@ import {
   extractAgentLaunchCommand,
   recognizeAgentLaunchCommand
 } from '#shared/agent-launch/startup/agent-command-line-intent'
-import { unwrapAgentCommandSlice } from '#shared/agent-launch/startup/agent-command-setup-prefix'
+import {
+  foregroundAgentCommand,
+  unwrapAgentCommandSlice
+} from '#shared/agent-launch/startup/agent-command-setup-prefix'
 import { unwrapCodexStartupImageCommand } from '#shared/agent-launch/startup/codex-startup-image-command'
-import { resolveSetupAgentSequenceLaunchCommand } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import {
+  ORCA_HERMES_STARTUP_QUERY_ENV,
+  unwrapHermesStartupQuery
+} from '#shared/agent-launch/startup/hermes-startup-query'
+import { isFreshOmpLaunchCommand } from '#shared/agent-launch/startup/omp-fresh-launch'
+import {
+  isSequencedAgentStartup,
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
 import {
   scanInterpreterArgv,
   tokenizeCommandLine
@@ -150,7 +161,11 @@ export function terminalHookAgent(
   if (!target || !planned) {
     return undefined
   }
-  const startup = resolveSetupAgentSequenceLaunchCommand(env ?? {}, command)?.trim()
+  const startup = (
+    isSequencedAgentStartup(command, env)
+      ? env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]
+      : command
+  )?.trim()
   // A pane label alone cannot distinguish an agent launch from an empty shell.
   if (!startup) {
     return undefined
@@ -162,9 +177,18 @@ export function terminalHookAgent(
       terminalWindowsShell: shellPath
     }) ?? 'posix'
   const { start, end } = unwrapAgentCommandSlice(startup, shell)
-  const invocation = unwrapCodexStartupImageCommand(
-    extractAgentLaunchCommand(startup.slice(start, end))
-  )
+  const launch = extractAgentLaunchCommand(startup.slice(start, end))
+  const query =
+    planned === 'hermes' && env?.[ORCA_HERMES_STARTUP_QUERY_ENV]
+      ? unwrapHermesStartupQuery(launch)
+      : undefined
+  const invocation =
+    planned === 'omp' && isFreshOmpLaunchCommand(launch)
+      ? launch
+      : foregroundAgentCommand(
+          extractAgentLaunchCommand(query ?? unwrapCodexStartupImageCommand(launch)),
+          shell
+        )
   let words = agentInvocationTokens(invocation)
   if (!words.length) {
     return undefined

@@ -1,4 +1,7 @@
-import { encodePowerShellCommand } from '../../shell/launch/powershell-command-encoding'
+import {
+  decodePowerShellCommand,
+  encodePowerShellCommand
+} from '../../shell/launch/powershell-command-encoding'
 import {
   buildShellCommandFromArgv,
   isPosixStartupShell,
@@ -141,6 +144,11 @@ function normalizeHermesArgv(
   ]
 }
 
+const POWERSHELL_QUERY_RUNNER = 'powershell.exe -NoProfile -EncodedCommand '
+const POWERSHELL_QUERY_SETUP = `$${POWERSHELL_QUERY_VARIABLE} = $env:${ORCA_HERMES_STARTUP_QUERY_ENV}; $${POWERSHELL_NATIVE_QUERY_VARIABLE} = $${POWERSHELL_QUERY_VARIABLE} -replace '(\\\\*)"', '$1$1\\"'; Remove-Item Env:${ORCA_HERMES_STARTUP_QUERY_ENV} -ErrorAction SilentlyContinue; `
+const POSIX_QUERY_SETUP = `${POSIX_QUERY_VARIABLE}="\${${ORCA_HERMES_STARTUP_QUERY_ENV}}"; unset ${ORCA_HERMES_STARTUP_QUERY_ENV}; eval "$(printf %b "`
+const POSIX_QUERY_END = '")"'
+
 function buildQueryCommand(argv: string[], shell: AgentStartupShell): string {
   if (!isPosixStartupShell(shell)) {
     const invocation = buildShellCommandFromArgv(argv, 'powershell').replace(
@@ -149,8 +157,8 @@ function buildQueryCommand(argv: string[], shell: AgentStartupShell): string {
     )
     // Remove startup prompts from child-tool env; the long-lived parent retains transport env for compatibility.
     // PowerShell 5 requires native-Windows quote escaping before constructing argv.
-    const script = `$${POWERSHELL_QUERY_VARIABLE} = $env:${ORCA_HERMES_STARTUP_QUERY_ENV}; $${POWERSHELL_NATIVE_QUERY_VARIABLE} = $${POWERSHELL_QUERY_VARIABLE} -replace '(\\\\*)"', '$1$1\\"'; Remove-Item Env:${ORCA_HERMES_STARTUP_QUERY_ENV} -ErrorAction SilentlyContinue; ${invocation}`
-    return `powershell.exe -NoProfile -EncodedCommand ${encodePowerShellCommand(script)}`
+    const script = POWERSHELL_QUERY_SETUP + invocation
+    return POWERSHELL_QUERY_RUNNER + encodePowerShellCommand(script)
   }
   const invocation = buildShellCommandFromArgv(argv, 'posix').replace(
     quoteStartupArg(QUERY_ARG_PLACEHOLDER, 'posix'),
@@ -158,9 +166,36 @@ function buildQueryCommand(argv: string[], shell: AgentStartupShell): string {
   )
   const encodedInvocation = encodePosixEvalScript(invocation)
   // Keep the wrapper single-quote-safe for POSIX/pwsh; decode dynamic argv only inside known sh grammar.
-  const script = `${POSIX_QUERY_VARIABLE}="\${${ORCA_HERMES_STARTUP_QUERY_ENV}}"; unset ${ORCA_HERMES_STARTUP_QUERY_ENV}; eval "$(printf %b "${encodedInvocation}")"`
+  const script = POSIX_QUERY_SETUP + encodedInvocation + POSIX_QUERY_END
   // Outer quoting is parsed by the typing shell, even though the body uses sh; octal payload escapes only happen to survive POSIX quoting in fish.
   return `sh -c ${quoteStartupArg(script, shell)}`
+}
+
+/** Read the argv emitted by buildQueryCommand without executing the wrapper or expanding its prompt. */
+export function unwrapHermesStartupQuery(command: string): string | undefined {
+  if (command.length > QUERY_ENV_LIMIT) {
+    return undefined
+  }
+  if (command.startsWith(POWERSHELL_QUERY_RUNNER)) {
+    const script = decodePowerShellCommand(command.slice(POWERSHELL_QUERY_RUNNER.length))
+    return script?.startsWith(POWERSHELL_QUERY_SETUP)
+      ? script.slice(POWERSHELL_QUERY_SETUP.length)
+      : undefined
+  }
+  const tokens = tokenizeCommand(command, 'posix')
+  if (tokens?.length !== 3 || tokens[0] !== 'sh' || tokens[1] !== '-c') {
+    return undefined
+  }
+  const script = tokens[2]
+  if (!script.startsWith(POSIX_QUERY_SETUP) || !script.endsWith(POSIX_QUERY_END)) {
+    return undefined
+  }
+  const payload = script.slice(POSIX_QUERY_SETUP.length, -POSIX_QUERY_END.length)
+  const bytes = payload.match(/\\0[0-3][0-7]{2}/g)
+  if (bytes && bytes.length * 5 === payload.length) {
+    return new TextDecoder().decode(Uint8Array.from(bytes, (s) => Number.parseInt(s.slice(2), 8)))
+  }
+  return undefined
 }
 
 export function planHermesStartupQuery(args: {

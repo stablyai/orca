@@ -12,3 +12,12 @@ export function encodePowerShellCommand(command: string): string {
   }
   return btoa(bytes)
 }
+
+export function decodePowerShellCommand(encoded: string): string | undefined {
+  try {
+    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0))
+    return new TextDecoder('utf-16le', { fatal: true }).decode(bytes)
+  } catch {
+    return undefined
+  }
+}

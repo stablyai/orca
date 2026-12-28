@@ -20,6 +20,8 @@ import {
   type AgentHookConsentGlobalSettings
 } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { planHermesStartupQuery } from '#shared/agent-launch/startup/hermes-startup-query'
+import { createSequencedSetupAgentCommands } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import * as codexConfigMirror from '../../codex/configuration/settings/codex-config-mirror'
@@ -127,8 +129,24 @@ it('distinguishes a Codex wrapper separator from a prompt or an unrelated comman
   const parse = (command: string) => terminalHookAgent('codex', command, {}, undefined, settings)
   expect(parse('')).toBeUndefined()
   expect(parse('echo -- codex')).toBeUndefined()
+  expect(parse('codex --version; echo ready')).toBeUndefined()
+  expect(parse('codex --version|cat')).toBeUndefined()
+  expect(parse('codex -- "a; b | c"')).toBe('codex')
   expect(parse('runner -- codex --profile work exec task')).toBeUndefined()
   expect(parse('runner -- codex --profile work -- exec')).toBe('codex')
+})
+
+it('recognizes a wrapped Hermes TUI without taking an unrelated shell for one', () => {
+  for (const shell of ['posix', 'powershell'] as const) {
+    const query = planHermesStartupQuery({
+      baseCommand: 'hermes --tui',
+      prompt: 'hello',
+      shell,
+      platform: shell === 'posix' ? 'linux' : 'win32'
+    })!
+    expect(terminalHookAgent('hermes', query.command, query.env)).toBe('hermes')
+    expect(terminalHookAgent('hermes', 'sh -c "echo hi"', query.env)).toBeUndefined()
+  }
 })
 
 it('skips background commands without mistaking a prompt or option value for one', () => {
@@ -136,6 +154,18 @@ it('skips background commands without mistaking a prompt or option value for one
   expect(terminalHookAgent('claude', 'claude --model stop --bg task', {})).toBeUndefined()
   expect(terminalHookAgent('claude', 'claude --model stop', {})).toBe('claude')
   expect(terminalHookAgent('opencode', 'opencode -p run', {})).toBe('opencode')
+})
+
+it('reads a queued Codex command only in the setup runner that will execute it', () => {
+  const { startupCommand, startupEnv } = createSequencedSetupAgentCommands({
+    runnerScriptPath: '/work/setup.sh',
+    platform: 'posix',
+    startupCommand: 'codex',
+    launchAgent: 'codex'
+  })
+  expect(terminalHookAgent('codex', startupCommand, startupEnv)).toBe('codex')
+  expect(terminalHookAgent('codex', undefined, startupEnv)).toBeUndefined()
+  expect(terminalHookAgent('codex', 'codex --version', startupEnv)).toBeUndefined()
 })
 
 it('keeps the agent separator after npm has consumed its own', () => {

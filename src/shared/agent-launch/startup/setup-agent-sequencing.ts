@@ -1,5 +1,8 @@
 import { quotePosixShellUnlessPlainNoAt } from '../../shell/launch/shell-argument-quoting'
-import { encodePowerShellCommand } from '../../shell/launch/powershell-command-encoding'
+import {
+  decodePowerShellCommand,
+  encodePowerShellCommand
+} from '../../shell/launch/powershell-command-encoding'
 import { getPosixCodexShellLaunchPreflight } from '../../shell/launch/agents/codex-shell-function'
 import { getPosixClaudeShellFunction } from '../../shell/launch/agents/claude-shell-function'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -26,6 +29,31 @@ export const SETUP_WAIT_TIMEOUT_MESSAGE = 'Timed out waiting for setup before st
 export const SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV = 'ORCA_SEQUENCED_STARTUP_COMMAND'
 export const SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV = 'ORCA_SEQUENCED_STARTUP_SCRIPT'
 export const SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV = 'ORCA_SEQUENCED_SETUP_SCRIPT'
+
+const POSIX_STARTUP_GATE = `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`
+const POWERSHELL_RUNNER = 'powershell.exe -NoProfile -NonInteractive -EncodedCommand '
+
+/** A nested shell can inherit the command variable without running the setup gate. */
+export function isSequencedAgentStartup(
+  command: string | undefined,
+  env: Record<string, string | undefined> | undefined
+): boolean {
+  const script = env?.[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]
+  if (!command || !script || !env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]?.trim()) {
+    return false
+  }
+  if (command === POSIX_STARTUP_GATE) {
+    return script.includes(`eval "$${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}"`)
+  }
+  if (!command.startsWith(POWERSHELL_RUNNER)) {
+    return false
+  }
+  const gate = decodePowerShellCommand(command.slice(POWERSHELL_RUNNER.length))
+  return (
+    !!gate?.includes(`$startup = $env:${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}`) &&
+    gate.includes('Invoke-Expression $startup')
+  )
+}
 
 export type SequencedSetupAgentCommands = {
   setupCommand: string
@@ -110,7 +138,7 @@ export function createSequencedSetupAgentCommands(args: {
         args.completionToken
       )
     },
-    startupCommand: `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`,
+    startupCommand: POSIX_STARTUP_GATE,
     startupEnv: {
       [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
       [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: startupScript
@@ -328,5 +356,5 @@ function buildWindowsStartupCommand(
 // EncodedCommand is not policy-gated; omit the EDR-heavy ExecutionPolicy Bypass switch.
 // Keep base64 because terminal panes reparse the command.
 function encodePowerShellInvocation(script: string): string {
-  return `powershell.exe -NoProfile -NonInteractive -EncodedCommand ${encodePowerShellCommand(script)}`
+  return POWERSHELL_RUNNER + encodePowerShellCommand(script)
 }

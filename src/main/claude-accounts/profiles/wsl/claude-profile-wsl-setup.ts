@@ -10,7 +10,6 @@ export async function runWslClaudeProfileSetup(
   /** Background only: refuses each step once the distro stopped. */
   requireRunning?: () => Promise<void>
 ): Promise<boolean> {
-  // Successful setup is silent; warnings produce a report and refusal exits nonzero.
   const report = await runWslGuestNodeHelper({
     distro,
     helperFilename: WSL_CLAUDE_PROFILE_HELPER_FILENAME,
@@ -19,18 +18,17 @@ export async function runWslClaudeProfileSetup(
     requireRunning,
     timeoutMs: 120_000
   })
-  if (!report) {
-    return true
-  }
-  console.warn('[claude-profile] WSL account setup was incomplete:', report)
   try {
     const result: unknown = JSON.parse(report)
     if (isPlainRecord(result) && isPlainRecord(result.surfaces)) {
+      if (Array.isArray(result.warnings) && result.warnings.length > 0) {
+        console.warn('[claude-profile] WSL account setup was incomplete:', report)
+      }
       const settings = result.surfaces['settings.json']
       return settings === 'synced' || settings === 'unchanged'
     }
   } catch {
-    // A partial report cannot establish that this account received the hooks.
+    // A silent older helper or partial report cannot establish that this account received the hooks.
   }
   return false
 }

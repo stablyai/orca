@@ -10,7 +10,10 @@ import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import {
+  isSequencedAgentStartup,
+  SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV
+} from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
@@ -91,12 +94,17 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         )
   const reattach = (agent || args.launchAgent === 'codex') && isPtyReattach(args)
   const attaching = reattach instanceof Promise ? await reattach : reattach
-  const hookAgent = attaching ? undefined : agent
+  let hookAgent = attaching ? undefined : agent
   // A headless command or an unfamiliar wrapper still needs the right account and resume guard.
   const launchesCodex = args.launchAgent === 'codex' && !attaching
   if (hookAgent && !isWsl) {
     await pendingAgentHookBirthProof()
-    await prepareLocalHookChoice(hookAgent)
+    // Workspace setup can fail or time out. Only a direct terminal launch lifts Chat's automatic hold.
+    if (!isSequencedAgentStartup(args.command, args.env)) {
+      await prepareLocalHookChoice(hookAgent)
+    } else if (deps.getSettings?.()?.agentStatusHooksEnabled === false) {
+      hookAgent = undefined
+    }
   }
   const skipResumePrep = !launchesCodex || !args.resumeProviderSession
   const codexResumePreparation = skipResumePrep

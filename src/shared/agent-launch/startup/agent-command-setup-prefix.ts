@@ -26,7 +26,7 @@ function scanShellTokenEnd(
   command: string,
   start: number,
   shell: AgentStartupShell,
-  stopAtSemicolon: boolean
+  stop: RegExp
 ): number {
   let quote: "'" | '"' | null = null
   let i = start
@@ -34,7 +34,7 @@ function scanShellTokenEnd(
   while (i < command.length) {
     const ch = command[i]
     if (quote === null) {
-      if (/\s/.test(ch) || (stopAtSemicolon && ch === ';')) {
+      if (stop.test(ch)) {
         break
       }
       if (ch === esc && i + 1 < command.length) {
@@ -77,7 +77,7 @@ function consumeTokenPrefix(
     return null
   }
   const argStart = pos + leadMatch[0].length
-  const argEnd = scanShellTokenEnd(command, argStart, shell, stopAtSemicolon)
+  const argEnd = scanShellTokenEnd(command, argStart, shell, stopAtSemicolon ? /[\s;]/ : /\s/)
   if (argEnd <= argStart) {
     return null
   }
@@ -92,6 +92,26 @@ function consumeTokenPrefix(
   }
   const sepMatch = sep.exec(command.slice(argEnd))
   return sepMatch ? { end: argEnd + sepMatch[0].length, token: parsed.tokens[0] } : null
+}
+
+/** Inspect only the foreground command. A quoted operator is still part of an argument. */
+export function foregroundAgentCommand(command: string, shell: AgentStartupShell): string {
+  const operators = shell === 'cmd' ? /[&|<>\r\n]/ : /[;&|<>\r\n]/
+  if (!operators.test(command)) {
+    return command
+  }
+  const end = scanShellTokenEnd(command, 0, shell, operators)
+  const op = command[end]
+  if (
+    end < 0 ||
+    op === '<' ||
+    op === '>' ||
+    (op === '|' && command[end + 1] !== '|') ||
+    (op === '&' && command[end + 1] !== '&' && shell !== 'cmd')
+  ) {
+    return ''
+  }
+  return command.slice(0, end).trimEnd()
 }
 
 const isStaticSetupDir = (token: string, shell: AgentStartupShell): boolean =>

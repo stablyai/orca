@@ -59,16 +59,18 @@ async function checkGateway(home: string, plugin: HermesPlugin): Promise<HermesG
   if (await runsCurrentPlugin(home, gateway.pid, plugin)) {
     return 'current'
   }
-  // A reload loads what is on disk: an older Orca's copy there (this build's install may not
-  // have run yet) is replaced first, and a plugin Orca doesn't manage is never reloaded.
   const key = `${home}\0${gateway.pid}\0${plugin}`
-  if (reloaded.has(key) || !(await pluginFilesCurrent(home, plugin))) {
+  if (reloaded.has(key)) {
     return 'stale'
   }
   // A gateway running a Hermes without per-session env can't mark itself however often it reloads.
   const running = (await queryGateway(gateway.home, 'identify', {}, IDENTIFY_TIMEOUT_MS))
     ?.code_version
   if (typeof running === 'string' && compareAppVersions(running, HERMES_SESSION_ENV_MINIMUM) < 0) {
+    return 'stale'
+  }
+  // Check ownership after identify. A terminal can replace the Chat plugin while the gateway replies.
+  if (!(await pluginFilesCurrent(home, plugin))) {
     return 'stale'
   }
   // Spent only once the gateway answered: a socket that refused can be tried again later.
