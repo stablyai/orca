@@ -130,7 +130,8 @@ export async function writeTerminalDropPathsToCapturedTarget({
         : `${formatDroppedPathForShell(path, targetShell)} `
     // A path held for a reconnect that never delivers it missed its terminal; the terminal did not refuse it.
     const wasReconnecting =
-      !liveTransport.isConnected() || liveTransport.isHoldingInput?.() === true
+      waitsForReconnect &&
+      (!liveTransport.isConnected() || liveTransport.isHoldingInput?.() === true)
     const writeResult = await runTerminalPasteOperationWithTimeout(
       (signal) =>
         writeTerminalPastePtyInput(liveTransport, payload, 'driving', signal, waitsForReconnect),
