@@ -163,6 +163,7 @@ it.each([0, 5])(
     serve(pulls, undefined, '16.0.1+gitea-1.22.0')
     await expect(lookup({ active: true })).rejects.toThrow('scan is incomplete')
     await expect(lookup({})).rejects.toThrow('scan is incomplete')
+    await expect(lookup({ creationBaseBranch: 'main' })).resolves.toBeNull()
 
     getReviewBranchSource.mockResolvedValue({ urls: ['git@gitea.example:stranger/repo.git'] })
     await expect(lookup({ active: true })).resolves.toMatchObject({ number: 42 })

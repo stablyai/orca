@@ -245,8 +245,15 @@ export async function getGiteaPullRequestForBranch(
   let direct: RawGiteaPullRequest | null | undefined
   if (branchName && creationBase) {
     const byHead = await findPullRequestByHead(apiBase, pullsPath, branchName)
-    // A stranger's fork PR can hide this branch's own one behind the one-item limit.
-    direct = byHead ? await findVisible([byHead]) : byHead
+    // A stranger's fork PR can hide this branch's own one behind the one-item limit,
+    // so the shared scan decides while the fork is unverified.
+    let isUnverified = false
+    const visible = byHead
+      ? await findVisible([byHead], () => {
+          isUnverified = true
+        })
+      : byHead
+    direct = isUnverified ? undefined : visible
   } else if (branchName && isInspected) {
     // Background cards share the one bounded scan instead of sending a request per branch.
     direct = await findByHeadFilter()
