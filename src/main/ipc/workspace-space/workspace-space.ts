@@ -1,12 +1,12 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
+import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '#shared/backend/backend-worktree-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalyzeResult,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktreeMeasurement
-} from '../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { analyzeWorkspaceSpace } from '../../workspaces/space-analysis/workspace-space-analysis'
 import { retryHeavyWorkers } from '../../utility-worker-host/heavy-worker-spawn'
 import { WorkspaceSpaceScanCancelledError } from '../../workspaces/space-analysis/workspace-space-scan-control'

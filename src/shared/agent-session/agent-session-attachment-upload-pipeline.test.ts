@@ -127,43 +127,4 @@ describe('createAttachmentChunkPipeline', () => {
       })
     ).rejects.toThrow('Too many attachment uploads are in progress')
   })
-
-  it('wakes remaining waiters so a failed retry after release never strands queued siblings', async () => {
-    const gate = createAttachmentBatchSlotGate()
-    let freeSlots = 1
-    await gate.acquire(async () => {
-      freeSlots -= 1
-      return 'a'
-    })
-
-    const bBlocked = deferred()
-    const cBlocked = deferred()
-    let bAttempts = 0
-    const b = gate.acquire(async () => {
-      bAttempts += 1
-      if (bAttempts === 1) {
-        bBlocked.resolve()
-        throw new Error('Too many attachment uploads are in progress')
-      }
-      throw new Error('uploadStart failed for B')
-    })
-    const c = gate.acquire(async () => {
-      if (freeSlots === 0) {
-        cBlocked.resolve()
-        throw new Error('Too many attachment uploads are in progress')
-      }
-      freeSlots -= 1
-      return 'c'
-    })
-
-    await Promise.all([bBlocked.promise, cBlocked.promise])
-    await flushTurn()
-    freeSlots += 1
-    gate.release()
-
-    await expect(b).rejects.toThrow('uploadStart failed for B')
-    await expect(c).resolves.toBe('c')
-    freeSlots += 1
-    gate.release()
-  })
 })

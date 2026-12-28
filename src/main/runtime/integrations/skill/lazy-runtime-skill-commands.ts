@@ -1,8 +1,8 @@
 import {
   assertAgentSkillSharingAllowed,
   isAgentSkillSharingEnabled
-} from '../../../../shared/skills/sharing/agent-skill-sharing-gate'
-import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
+} from '#shared/skills/sharing/agent-skill-sharing-gate'
+import { SharingUnavailableOnHostError } from '#shared/remote-runtime/host-status/sharing-unavailable-on-host'
 import type { SkillCloudService } from '../../../skills/cloud/skill-cloud-package-service'
 import type {
   RuntimeSkillCommandHost,
@@ -73,9 +73,12 @@ export class LazyRuntimeSkillCommands implements RuntimeSkillCommandOwner {
   assertAgentSkillSharingAllowed(): void {
     const state = getState(this)
     if (!state.skillCloudService) {
-      throw new SharingUnavailableOnHostError()
+      throw new SharingUnavailableOnHostError('skills')
     }
-    assertAgentSkillSharingAllowed(() => isAgentSkillSharingEnabled(state.host.getSettings()))
+    assertAgentSkillSharingAllowed(
+      () => isAgentSkillSharingEnabled(state.host.getSettings()),
+      state.skillCloudService.publishingServerName()
+    )
   }
 
   async publishDiscoveredSkillsFromAgent(

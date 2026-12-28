@@ -4,14 +4,14 @@ import { directProviderSpawnAdmission } from '../../../provider-relay/provider-r
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { asReattachHistory } from '../../history/acp-reattach-history'
 import type { AcpSessionLaneSlot } from '../acp-session-lane-slot'
-import { acpClientInfo } from '../../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../../launch/acp-client-info'
 import { acpSpawnWindowKey, withAcpSpawnWindow } from '../../launch/acp-launch-gate'
 import {
   acpLaunchConnect,
   connectAcpWithSpawnAdmission,
   currentAcpLaunchAccount
 } from '../../launch/acp-structured-launch-preparation'
-import { acpProcessCwd } from '../../launch/acp-launch-invocation'
+import { acpProcessCwd, assertAcpFullAccessAllowed } from '../../launch/acp-launch-invocation'
 import {
   acpProcessEnvironment,
   type AcpStructuredLaunch
@@ -53,7 +53,8 @@ export async function spawnAcpStructuredConnection(input: {
   track: (
     connection: AcpStructuredConnection,
     launch: AcpStructuredLaunch,
-    release?: () => void
+    release?: () => void,
+    keptAccountKey?: string
   ) => void
   sharedServers?: AcpSharedServerPool
 }): Promise<{
@@ -69,6 +70,7 @@ export async function spawnAcpStructuredConnection(input: {
   const closedBeforeSpawn = () => {
     input.closedBeforeSpawn()
     assertRestart?.()
+    assertAcpFullAccessAllowed(launch)
   }
   const { spec } = launch
   const accountHome =
@@ -128,9 +130,10 @@ export async function spawnAcpStructuredConnection(input: {
         const fullAccess = launchPermission.permission === 'full-access'
         const connectionOptions = {
           ...(relayed ? { relayed } : {}),
-          clientInfo: acpClientInfo(spec),
+          ...acpConnectionProtocolOptions(spec),
           // Only a chat can show a URL request's card, so other connections never advertise it.
           clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
+          steerMethod: spec.dialect.steerMethod,
           promptBusy: spec.dialect.promptBusy,
           concurrentPrompts: spec.dialect.promptSteers === true,
           ...(spec.signIn ? { signIn: spec.signIn } : {}),
@@ -275,7 +278,7 @@ export async function spawnAcpStructuredConnection(input: {
             }
             // From here, cancellation closes this connection even before exit is proven.
             try {
-              input.track(opened, spawning, handoff())
+              input.track(opened, spawning, handoff(), relayed?.keptAccountKey)
             } catch (error) {
               const closed = await opened.close().catch(() => false)
               if (closed || opened.sharedHasLiveSiblings) {

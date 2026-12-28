@@ -1,6 +1,7 @@
 ---
 title: WSL Hosts
 description: Run a project's git, files, and terminals natively inside a WSL distro on Windows.
+keywords: ['wsl', 'windows', 'linux on windows']
 ---
 
 import { Callout } from '@/components/docs/prose'
@@ -13,7 +14,7 @@ On Windows, Orca can use a WSL 2 distro as a host. Orca runs a small Orca server
 
 ## Turning WSL hosts on or off
 
-WSL hosts are on by default. The switch is in **Settings → Remote Orca servers**, in the **WSL hosts** section, labelled **WSL distros as hosts**.
+WSL hosts are on by default. The switch is in **Settings → Remote hosts**, in the **WSL hosts** section, labelled **WSL distros as hosts**.
 
 When you turn it off:
 
@@ -24,7 +25,7 @@ When you turn it off:
 
 ## Adding a distro
 
-1. Open **Settings → Remote Orca servers** and click **Add WSL distro** in the **WSL hosts** section. You can also start from **Add a project**, then **Add remote host… → Add WSL distro**.
+1. Open **Settings → Remote hosts** and click **Add WSL distro** in the **WSL hosts** section. You can also start from **Add a project**, then **Add remote host… → Add WSL distro**.
 1. Choose a distro. Each one shows whether it's **Running** or **Stopped**.
 1. Click **Add host**.
 
@@ -43,6 +44,8 @@ While the distro is running, Orca may also show a card offering to move its proj
 With WSL hosts turned on, Orca can move a distro's projects automatically too, but only while the distro is already running and once their terminals, agents and automations are idle. It never starts a stopped distro to do so, and never moves projects of a distro where you chose **Not now** or **Don't ask again**.
 
 When you add a new folder from a `\\wsl.localhost` path, the **Add a project** dialog offers to run that distro as a host. If the distro is already a host, the dialog offers to add the project on that host instead.
+
+WSL hosts run only in the Orca app. `orca serve` on Windows can't move projects and can't open the ones the app has moved. To reach them from another computer, [use the app as the server](/docs/remote-servers#desktop-app-or-orca-serve).
 
 ## Bots on WSL
 

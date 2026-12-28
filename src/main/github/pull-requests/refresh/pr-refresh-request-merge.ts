@@ -3,7 +3,7 @@ import {
   bypassesFreshnessDelay,
   sameAliasRequestIdentity
 } from './pr-refresh-candidate-policy'
-import type { GitHubPRRefreshAlias } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubPRRefreshAlias } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PRRefreshQueueEntry } from './pr-refresh-queue'
 
 /** How strong a queued request's claim to a read is: an action (manual, active, post-push), then a

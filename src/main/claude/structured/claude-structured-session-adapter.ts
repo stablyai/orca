@@ -165,9 +165,12 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     dispatchClaudeMessage(this.session(input.sessionId), input, this.deps)
 
   forkForRewind = claudeForkForRewind
-  copyConversation = copyClaudeConversation
+  copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (
+    input
+  ) => copyClaudeConversation(input, (await this.deps.resolveLaunchEnv?.()) ?? {})
   catchUpGoneRun = claudeGoneRun.catchUpClaudeGoneRun
   proveGoneRunUsageLimit = claudeGoneRun.proveClaudeGoneRunUsageLimit
+  proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
   reconcileAtRestHistory = this.atRestHistory.reconcile
   forgetAtRestHistory = this.atRestHistory.forget
   stopProviderNaming = (): void => this.naming?.stop()
@@ -205,6 +208,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       timeoutMs: this.deps.requestTimeoutMs
     })
   backgroundTaskStops = controlActions.claudeBackgroundTaskStops(this.sessions)
+  awaitsSchedule = controlActions.claudeAwaitsScheduleOf(this.sessions)
   relayOpenWork = controlActions.claudeRelayOpenWorkOf(this.sessions)
   readCommands = (id: string) => mcpSkills.claudeSessionCommands(this.sessions.get(id))
   refreshCommands = (id: string) => mcpSkills.refreshClaudeMcpSkills(this.sessions.get(id))
@@ -223,6 +227,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   liveTurnId = (id: string) => this.sessions.get(id)?.translator?.currentTurnId
   promptCacheClock = (id: string) => this.sessions.get(id)?.translator?.promptCache.current ?? null
   heldSends = liveChild.claudeHeldSendsOf(this.sessions, this.exits, this.settledExitErrors)
+  readOwnTitle = liveChild.claudeOwnTitleOf(this.sessions)
   holdsLiveProviderProcess = liveChild.claudeHoldsLiveProviderProcess(this.sessions)
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (request) =>
     settleClaudePromptFreeingChild(this.asker(request), answerClaudeStructuredPrompt)

@@ -1,6 +1,5 @@
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { createHash, randomUUID } from 'node:crypto'
-import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 import {
   constants,
   copyFileSync,
@@ -14,59 +13,22 @@ import { join } from 'node:path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-socket-endpoint-path'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from './daemon-respawn-throttle'
+import type {
+  DaemonConnectionInfo,
+  DaemonEnsureRunningOptions,
+  DaemonLauncher,
+  DaemonPidFile,
+  DaemonProcessHandle,
+  DaemonSpawnerOptions
+} from './daemon-spawner-types'
 
-export type DaemonConnectionInfo = {
-  socketPath: string
-  tokenPath: string
-}
-
-export type DaemonPidFile = {
-  pid: number
-  startedAtMs: number | null
-  entryPath?: string
-  appVersion?: string
-  launchNonce?: string
-  linuxStartTicks?: string
-  bootId?: string
-  /** Forking app's binary — macOS pins the daemon's TCC responsible process to it (STA-3491). */
-  spawnerExecPath?: string
-  /** Detected systemd scope; null means none, absent means legacy or adoption metadata. */
-  cgroupUnit?: string | null
-  launchSocketPath?: string
-  launchTokenPath?: string
-  processCeiling?: PtyProcessCeilingState
-}
-
-export type DaemonProcessHandle = {
-  mode?: 'degraded-new-pty-fallback'
-  /** Fresh terminals stay off this daemon until a new incarnation replaces it. */
-  quarantine?: 'host-image-severed'
-  /** Only a fresh child can inherit the launching desktop's elevated token. */
-  launchNonce?: string
-  adopted?: true
-  /** The process is ours, but a live handover brought work from another generation. */
-  inheritedSessions?: true
-  releaseAdoptionLease?: () => void
-  shutdown(): Promise<void>
-}
-
-export type DaemonLauncher = (
-  socketPath: string,
-  tokenPath: string,
-  pidPath?: string,
-  launchNonce?: string,
-  signal?: AbortSignal,
-  /** null permits discovery only. Ordinary startup has no restart approval. */
-  restartOwner?: DaemonEndpointIdentity | null,
-  isRestartCanceled?: () => boolean
-) => Promise<DaemonProcessHandle>
-
-export type DaemonSpawnerOptions = {
-  runtimeDir: string
-  launcher: DaemonLauncher
-  respawnThrottle?: DaemonRespawnThrottle
-  /** Retain the launch policy across restarts that reuse this spawner. */
-  staleDaemonRecycleVersion?: string | null
+export type {
+  DaemonConnectionInfo,
+  DaemonEnsureRunningOptions,
+  DaemonLauncher,
+  DaemonPidFile,
+  DaemonProcessHandle,
+  DaemonSpawnerOptions
 }
 
 export class DaemonSpawner {
@@ -92,13 +54,18 @@ export class DaemonSpawner {
     this.pidPath = getDaemonPidPath(this.runtimeDir)
   }
 
+  get endpoint(): DaemonConnectionInfo {
+    return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+  }
+
   async ensureRunning(
     signal?: AbortSignal,
     restartOwner?: DaemonEndpointIdentity | null,
-    isRestartCanceled?: () => boolean
+    isRestartCanceled?: () => boolean,
+    options?: DaemonEnsureRunningOptions
   ): Promise<DaemonConnectionInfo> {
-    if (this.handle) {
-      return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+    if (!options?.clearHandleOnAdmit && this.handle) {
+      return this.endpoint
     }
     if (this.startingPromise) {
       return this.startingPromise
@@ -110,45 +77,76 @@ export class DaemonSpawner {
       throw new DaemonCrashLoopError(admission)
     }
 
+    if (options?.clearHandleOnAdmit) {
+      this.handle = null
+    }
+
     // A launch nonce prevents detached cleanup from deleting a replacement's PID record.
     const startGeneration = this.shutdownGeneration
-    const start = (async (): Promise<DaemonConnectionInfo> => {
-      const launched = await this.launcher(
-        this.socketPath,
-        this.tokenPath,
-        this.pidPath,
-        randomUUID(),
-        signal,
-        restartOwner,
-        isRestartCanceled
-      )
-      if (this.shutdownGeneration !== startGeneration) {
-        launched.releaseAdoptionLease?.()
-        const lateShutdown =
-          launched.adopted || launched.inheritedSessions ? Promise.resolve() : launched.shutdown()
-        this.pendingLateShutdown = lateShutdown
-        try {
-          await lateShutdown
-        } finally {
-          if (this.pendingLateShutdown === lateShutdown) {
-            this.pendingLateShutdown = null
-          }
-        }
-        throw new Error('Daemon spawner shut down during startup')
-      }
-      this.handle = launched
-      return { socketPath: this.socketPath, tokenPath: this.tokenPath }
-    })().finally(() => {
-      if (this.startingPromise === start) {
-        this.startingPromise = null
-      }
-    })
+    // Publish `startingPromise` BEFORE invoking `launcher(...)` so synchronous reentry joins it.
+    const {
+      promise: start,
+      resolve: resolveStart,
+      reject: rejectStart
+    } = Promise.withResolvers<DaemonConnectionInfo>()
     this.startingPromise = start
+
+    void (async () => {
+      try {
+        const launched = await this.launcher({
+          socketPath: this.socketPath,
+          tokenPath: this.tokenPath,
+          pidPath: this.pidPath,
+          launchNonce: randomUUID(),
+          signal,
+          restartOwner,
+          isRestartCanceled,
+          replaceReason: options?.replaceReason,
+          onIncumbentReplaced: options?.onIncumbentReplaced,
+          knownOwner: options?.knownOwner,
+          restartOwnerStopped: options?.restartOwnerStopped,
+          getKnownOwner: options?.getKnownOwner
+        })
+        if (this.shutdownGeneration !== startGeneration) {
+          launched.releaseAdoptionLease?.()
+          const lateShutdown =
+            launched.adopted || launched.inheritedSessions ? Promise.resolve() : launched.shutdown()
+          this.pendingLateShutdown = lateShutdown
+          try {
+            await lateShutdown
+          } finally {
+            if (this.pendingLateShutdown === lateShutdown) {
+              this.pendingLateShutdown = null
+            }
+          }
+          throw new Error('Daemon spawner shut down during startup')
+        }
+        this.handle = launched
+        resolveStart(this.endpoint)
+      } catch (error) {
+        rejectStart(error)
+      } finally {
+        if (this.startingPromise === start) {
+          this.startingPromise = null
+        }
+      }
+    })()
     return start
+  }
+
+  /** Waits for any in-flight start to settle without altering shutdown generation or handle state. */
+  async waitForIdleStart(): Promise<void> {
+    while (this.startingPromise) {
+      await this.startingPromise.catch(() => {})
+    }
   }
 
   getHandle(): DaemonProcessHandle | null {
     return this.handle
+  }
+
+  getShutdownGeneration(): number {
+    return this.shutdownGeneration
   }
 
   // Forget a dead process so ensureRunning can launch its replacement.
@@ -267,14 +265,6 @@ export function unlinkOwnedDaemonPidFile(
   })
 }
 
-/** Claim before checking content so concurrent valid replacements survive cleanup. */
-export function unlinkDaemonPidFileWhen(
-  pidPath: string,
-  matches: (content: string) => boolean
-): boolean {
-  return claimAndUnlinkOwnedFile(pidPath, matches)
-}
-
 export function unlinkOwnedDaemonTokenFile(tokenPath: string, expectedToken: string): boolean {
   return claimAndUnlinkOwnedFile(tokenPath, (content) => content.trim() === expectedToken)
 }
@@ -299,8 +289,7 @@ function claimAndUnlinkOwnedFile(
     // Preserve ownership evidence when validation fails.
   }
 
-  const restoredOrReplaced = restoreClaimedDaemonArtifact(claimedPath, filePath)
-  if (restoredOrReplaced) {
+  if (restoreClaimedDaemonArtifact(claimedPath, filePath)) {
     try {
       unlinkSync(claimedPath)
     } catch {
@@ -310,7 +299,7 @@ function claimAndUnlinkOwnedFile(
   return false
 }
 
-export function restoreClaimedDaemonArtifact(
+function restoreClaimedDaemonArtifact(
   claimedPath: string,
   canonicalPath: string,
   operations: {

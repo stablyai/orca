@@ -1,6 +1,6 @@
 import { getKeybindingDefinition } from './definitions'
 import { isKeybindingAllowedInTerminal, isKeybindingPotentialTerminalConflict } from './effective'
-import { keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
+import { digitFromInput, keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
 import type {
   KeybindingActionId,
   KeybindingMatchOptions,
@@ -43,20 +43,6 @@ export type WindowShortcutAction =
   | { type: 'jumpToTabIndex'; index: number }
   | { type: 'worktreeHistoryNavigate'; direction: 'back' | 'forward' }
   | { type: 'dictationKeyDown' }
-
-function platformPrimaryModifier(
-  input: Pick<WindowShortcutInput, 'meta' | 'control'>,
-  platform: NodeJS.Platform
-): boolean {
-  return platform === 'darwin' ? Boolean(input.meta) : Boolean(input.control)
-}
-
-export function isWindowShortcutModifierChord(
-  input: Pick<WindowShortcutInput, 'meta' | 'control' | 'alt'>,
-  platform: NodeJS.Platform
-): boolean {
-  return platformPrimaryModifier(input, platform) && !input.alt
-}
 
 export function matchesRecentTabSwitcherChord(
   input: WindowShortcutInput,
@@ -271,6 +257,18 @@ export function resolveWindowShortcutAction(
 
   // Only explicitly allowlisted actions may intercept; leave readline/terminal chords such as Ctrl+R/U/E to the renderer/PTTY.
   return null
+}
+
+/** An index jump from a number-row key that types punctuation, so a plugin chord on that punctuation outranks it. */
+export function isPunctuationIndexJump(
+  action: WindowShortcutAction,
+  input: WindowShortcutInput,
+  platform: NodeJS.Platform
+): boolean {
+  return (
+    (action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex') &&
+    digitFromInput(input, platform) === null
+  )
 }
 
 export function getWindowShortcutActionId(action: WindowShortcutAction): KeybindingActionId | null {

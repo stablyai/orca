@@ -24,7 +24,7 @@ const WAITING = {
     expiresAt: 1796839200000
   }
 }
-const ACTIONS = { onSignIn: noop, onCancel: noop, onCopyLink: noop }
+const ACTIONS = { onSignIn: noop, onCancel: noop }
 const m = (
   id: string,
   hostName: string,

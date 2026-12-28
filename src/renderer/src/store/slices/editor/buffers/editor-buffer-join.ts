@@ -49,20 +49,3 @@ export function decideEditorBufferRejoin(
     ? null
     : joinOnto(partner, detached)
 }
-
-/** The record and draft the joined record holds; null when the sides stay apart. */
-export function joinedEditorBuffer(
-  target: EditorBufferJoinSide,
-  joining: EditorBufferJoinSide,
-  join: EditorBufferJoinOnto
-): EditorBufferJoinSide | null {
-  switch (join) {
-    case 'adopt':
-      return joining
-    case 'attach':
-    case 'merge':
-      return target
-    case 'detach':
-      return null
-  }
-}

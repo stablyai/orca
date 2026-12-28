@@ -57,6 +57,8 @@ export type AgentCliUpdate = {
   runnable: boolean
   /** Newest first, each brought by the latest release; absent from hosts that predate it. */
   models?: AgentCliModelRequirement[]
+  /** Auto-update is on without being chosen, and choosing it would let Orca install this; absent from older hosts. */
+  automaticOnceChosen?: true
 }
 
 /** What the user does for an update Orca can't run: run a command, open a page, or read why neither applies. */
@@ -77,7 +79,13 @@ export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpda
 export type AgentCliUpdateRunResult =
   | { ok: true }
   /** `command` is set once Orca ran one; absent when nothing ran or the host predates it. */
-  | { ok: false; output: string; command?: string }
+  | {
+      ok: false
+      output: string
+      command?: string
+      /** The release the update aimed for; absent when unread or the host predates it. */
+      latestVersion?: string
+    }
 
 /** Models on Orca's list that even the newest release on this install channel does not yet bring. */
 export type AgentCliChannelLag = {

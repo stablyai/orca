@@ -1,0 +1,55 @@
+name: Warm Bun typecheck cache
+
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ci-typecheck-cache.yml'
+      - '.github/actions/install-node-dependencies/**'
+      - 'config/.bun-version'
+      - 'config/tsconfig*.json'
+      - 'config/scripts/typecheck/project-execution/**'
+      - 'config/pnpmfile.cjs'
+      - 'config/patches/**'
+      - 'src/packages/process-host/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  warm:
+    if: github.ref == 'refs/heads/main'
+    concurrency: ci-typecheck-cache-main
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # Skip unchanged commits. Only a successful clean check publishes a new seed for pr.yml.
+      - name: Check for an existing typecheck cache
+        id: seed
+        uses: actions/cache@v5
+        with:
+          path: .cache/typecheck/bun
+          key: bun-check-v1-${{ runner.os }}-${{ runner.arch }}-4-${{ hashFiles('config/.bun-version', 'pnpm-lock.yaml', 'config/tsconfig*.json') }}-${{ github.sha }}
+          lookup-only: true
+
+      - uses: ./.github/actions/install-node-dependencies
+        if: steps.seed.outputs.cache-hit != 'true'
+        with:
+          node-version: '24'
+          cache-pnpm-store: 'false'
+
+      - name: Build typecheck cache
+        if: steps.seed.outputs.cache-hit != 'true'
+        run: pnpm run typecheck:ci

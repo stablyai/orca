@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- Committing uninstall permanently blocks provider startup in this worker.
 import { expect, it } from 'vitest'
 import type { OrcaUninstallPlan } from '../../shared/uninstall/orca-uninstall-types'
 import { isDeferredAdmissionFenced } from '../daemon/providers/lifecycle/daemon-provider-lazy-fences'
@@ -5,7 +6,7 @@ import {
   isDeferredDaemonInitPending,
   registerDeferredDaemonProviderInitializer
 } from '../daemon/providers/lifecycle/daemon-provider-lazy-init'
-import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
+import { isHostUninstallFenced } from '../host/host-shutdown-state'
 import {
   commitOrcaUninstall,
   prepareUninstallQuit,

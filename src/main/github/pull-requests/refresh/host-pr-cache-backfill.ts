@@ -1,6 +1,6 @@
-import type { PRSnapshotReply } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
+import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { withOwnerRepos } from '#shared/sidebar-list/feed-facts/workspace-rows'
 import {
   hostPRCacheKey,
   recordHostPROutcome,
@@ -25,8 +25,8 @@ import {
   type HostPRBackfillWorktree
 } from './host-pr-cache-read'
 
-export type { HostPRBackfillEntryState, HostPRBackfillRuntime, HostPRBackfillWorktree }
-export { HOST_PR_BACKFILL_MAX_PER_RUN, HOST_PR_BACKFILL_TTL_MS, readHostPRForBackfill }
+export type { HostPRBackfillEntryState, HostPRBackfillRuntime }
+export { HOST_PR_BACKFILL_TTL_MS, readHostPRForBackfill }
 
 export type HostPROutcomeRecorder = (
   repo: Repo,
@@ -282,18 +282,22 @@ export function createHostPRCache(deps: {
   }
 }
 
+/** The runtime as the keeper of this host's own PR cache, null where a window fills it instead. */
+export type HostPRCacheRuntime = { parts: { commands: { hostPRCache: HostPRCache | null } } }
+
 /** orcad only: served PR reads and on-demand backfill fill the cache no renderer writes here. */
 export function installHostPRCache(
   store: HostPRCacheStore,
-  runtime: HostPRBackfillRuntime & { hostPRCache: HostPRCache | null }
+  runtime: HostPRBackfillRuntime & HostPRCacheRuntime
 ): void {
-  runtime.hostPRCache = createHostPRCache({
+  const { commands } = runtime.parts
+  commands.hostPRCache = createHostPRCache({
     store,
     listWorktrees: (worktreeIds, options) =>
       options
-        ? runtime.listHostPRCacheWorktrees(worktreeIds, options)
-        : runtime.listHostPRCacheWorktrees(worktreeIds),
-    // getRepoPRForBranch records its own outcome through runtime.hostPRCache.
+        ? commands.listHostPRCacheWorktrees(worktreeIds, options)
+        : commands.listHostPRCacheWorktrees(worktreeIds),
+    // getRepoPRForBranch records its own outcome through commands.hostPRCache.
     readPR: (repo, branch, linkedPR, head, signal, linkedPRUrl) =>
       readHostPRForBackfill(runtime, repo, branch, linkedPR, head, signal, linkedPRUrl)
   })

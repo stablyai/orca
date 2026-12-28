@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import {
   CopyFieldRow,
   LarkErrorAlert,
@@ -179,7 +179,13 @@ export function LarkManualStep(
               { host: p.hostLabel }
             )}
       </p>
-      <LarkErrorAlert id={errorId} error={p.step.error} service={p.service} />
+      <LarkErrorAlert
+        id={errorId}
+        error={p.step.error}
+        service={p.service}
+        hostLabel={p.hostLabel}
+        manual
+      />
       <DialogFooter className="items-center">
         {!isUpdate && (
           <Button

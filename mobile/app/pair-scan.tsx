@@ -1,25 +1,9 @@
-import * as reticle from '../src/pairing/pairing-scan-reticle-dimensions'
 import { useState, useRef, useCallback, useEffect } from 'react'
-import {
-  AppState,
-  View,
-  Text,
-  Pressable,
-  Linking,
-  ScrollView,
-  StyleSheet,
-  type LayoutChangeEvent
-} from 'react-native'
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
+import { AppState, View, Linking, ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { CameraView, useCameraPermissions } from 'expo-camera'
+import { useCameraPermissions } from 'expo-camera'
 import { useFocusEffect, useRouter } from 'expo-router'
-import {
-  CameraOff,
-  ChevronLeft,
-  CircleAlert,
-  Clipboard as ClipboardIcon
-} from 'lucide-react-native'
+import { CameraOff, ChevronLeft, CircleAlert } from 'lucide-react-native'
 import { decodePairingUrl, parsePairingCode } from '../src/pairing/pairing'
 import { getPairingScanErrorMessage } from '../src/pairing/pairing-scan-error-message'
 import { takePastedPairingCode } from '../src/pairing/pasted-pairing-code'
@@ -31,7 +15,6 @@ import type { ConnectionLogEntry } from '../src/diagnostics/connection/connectio
 import { formatConnectionLogHistory } from '../src/diagnostics/connection-diagnostics-report'
 import type { PairingOffer } from '../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { useRefreshHostClient } from '../src/transport/connection/host-client-hooks'
-import { spacing, pressedStyle } from '../src/theme/mobile-theme'
 import { useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { TextInputModal } from '../src/components/sheets/TextInputModal'
@@ -42,16 +25,17 @@ import {
   loadMobileOnboardingSteps,
   mobileOnboardingDestination
 } from '../src/onboarding/mobile-onboarding-plan'
-import { CAMERA_INK, pairScanStylesSheet } from '../src/pair-scan-styles'
+import { pairScanStylesSheet } from '../src/pair-scan-styles'
 import {
   PAIRING_SUCCESS_HOLD_MS,
   PairingProgress,
   SCAN_DECODE_BEAT_MS,
-  ScanReticle,
   waitForBeat
 } from '../src/pairing/pairing-visuals'
 import { triggerError, triggerSelection, triggerSuccess } from '../src/platform/haptics/haptics'
 import { getPairingFailureMessage } from '../src/pairing/pairing-failure-message'
+import { PairScanCamera } from '../src/pairing/PairScanCamera'
+import { usePairScanReticleSize } from '../src/pairing/use-pair-scan-reticle-size'
 
 // Bound initial pairing at ~25s (one connect timeout plus retry) so broken routes show an actionable error/log; live RPC retries indefinitely.
 const PAIRING_OVERALL_TIMEOUT_MS = 25_000
@@ -75,7 +59,7 @@ export default function PairScanScreen() {
   const [cameraAsked, setCameraAsked] = useState(false)
   // Which way the last code came in, so a failure offers that way again first.
   const [lastCodePasted, setLastCodePasted] = useState(pastedCode !== null)
-  const [cameraBounds, setCameraBounds] = useState({ width: 0, height: 0 })
+  const { reticleSize, measureCamera } = usePairScanReticleSize()
   const [logs, setLogs] = useState<ConnectionLogEntry[]>([])
   const logsRef = useRef<ConnectionLogEntry[]>([])
   const processingRef = useRef(false)
@@ -188,19 +172,6 @@ export default function PairScanScreen() {
     }
   }, [cameraAsked, cameraUndecided, pasteVisible, requestPermission, status])
 
-  const handleCameraLayout = useCallback((event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout
-    const nextBounds = {
-      width: Math.round(width),
-      height: Math.round(height)
-    }
-    setCameraBounds((currentBounds) =>
-      currentBounds.width === nextBounds.width && currentBounds.height === nextBounds.height
-        ? currentBounds
-        : nextBounds
-    )
-  }, [])
-
   async function testAndSave(offer: PairingOffer) {
     // A decoded QR waits out the reticle beat; the screen may have left meanwhile.
     if (!mountedRef.current) {
@@ -288,11 +259,6 @@ export default function PairScanScreen() {
     onPress: () => setPasteVisible(true)
   }
   const scanAction = { label: t('app.pairScan.scanCode', 'Scan code'), onPress: retry }
-  // Keep QR guide square even on rectangular iPad previews.
-  const reticleSize = Math.min(
-    Math.round(Math.min(cameraBounds.width, cameraBounds.height) * reticle.SCALE),
-    reticle.MAX_SIZE
-  )
 
   let body
   if (status === 'connecting') {
@@ -350,34 +316,16 @@ export default function PairScanScreen() {
     )
   } else {
     body = (
-      <View style={styles.camera} onLayout={handleCameraLayout}>
-        {/* Pause camera behind paste sheet or unfocused routes to save power and prevent unnoticed scans. */}
-        {permission?.granted && !pasteVisible && focused ? (
-          <>
-            <CameraView
-              style={StyleSheet.absoluteFill}
-              facing="back"
-              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-              onBarcodeScanned={decoded ? undefined : handleBarCodeScanned}
-            />
-            <ScanReticle size={reticleSize} decoded={decoded} />
-          </>
-        ) : null}
-        <View style={[styles.cameraFoot, { paddingBottom: insets.bottom + spacing.lg }]}>
-          <CameraFootFade />
-          <Text style={styles.cameraHint}>
-            {t('app.pairScan.pointAtCode', 'Point at the code in Orca on your computer')}
-          </Text>
-          <Pressable
-            style={({ pressed }) => [styles.cameraPaste, pressed && pressedStyle]}
-            onPress={() => setPasteVisible(true)}
-            accessibilityRole="button"
-          >
-            <ClipboardIcon size={17} color={CAMERA_INK} strokeWidth={2} />
-            <Text style={styles.cameraPasteLabel}>{pasteAction.label}</Text>
-          </Pressable>
-        </View>
-      </View>
+      <PairScanCamera
+        // Pause camera behind paste sheet or unfocused routes to save power and prevent unnoticed scans.
+        live={permission?.granted === true && !pasteVisible && focused}
+        decoded={decoded}
+        reticleSize={reticleSize}
+        onLayout={measureCamera}
+        onScanned={handleBarCodeScanned}
+        pasteAction={pasteAction}
+        bottomInset={insets.bottom}
+      />
     )
   }
 
@@ -408,23 +356,6 @@ export default function PairScanScreen() {
         onSubmit={handlePasteSubmit}
         onCancel={() => setPasteVisible(false)}
       />
-    </View>
-  )
-}
-
-// The camera never takes the app's theme: what sits on it is light text over a dark fade.
-function CameraFootFade() {
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <LinearGradient id="pair-scan-foot-fade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#000000" stopOpacity={0} />
-            <Stop offset="1" stopColor="#000000" stopOpacity={0.6} />
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#pair-scan-foot-fade)" />
-      </Svg>
     </View>
   )
 }

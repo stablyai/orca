@@ -88,7 +88,7 @@ export function registerAutomationHandlers(
       const host = parseExecutionHostId(args.hostId)
       // No host, no label: a bare id would also relabel a same-id twin's runs.
       return host
-        ? store.snapshotAutomationRunWorkspaceDisplayName(
+        ? store.parts.automations.snapshotAutomationRunWorkspaceDisplayName(
             hostWorktreeTarget({ id: args.workspaceId, hostId: host.id }),
             args.displayName
           )
