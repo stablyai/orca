@@ -136,7 +136,7 @@ async function stopAgent(host: OrcaRuntimeService, handle: string): Promise<void
   host.parts.ingestion.onPtyData(PTY, '\x1b]133;C\x07', 1)
   host.parts.ingestion.onPtyData(PTY, '\x1b]133;D;148\x07', 2)
   await vi.waitFor(async () =>
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   )
 }
 
@@ -154,7 +154,7 @@ it('reports a Ctrl+Z stopped agent in terminal view as suspended and refuses to 
   // 128 + SIGTSTP: the shell reports the stopped job as the command's finish.
   host.parts.ingestion.onPtyData(PTY, '\x1b]133;D;148\x07', 2)
   await vi.waitFor(async () =>
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   )
   await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
     ok: false,
@@ -184,7 +184,7 @@ it('does not read a later command stopped after the agent exited as the agent su
   host.parts.ingestion.onPtyData(PTY, '\x1b]133;C\x07', 3)
   host.parts.ingestion.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
   await new Promise((resolve) => setTimeout(resolve, 0))
-  expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+  expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
     ok: false,
     reason: 'suspended'
@@ -201,7 +201,7 @@ it('keeps the agent suspended while another program runs in front', async () => 
   host.parts.ingestion.onPtyData(PTY, '\x1b]133;C\x07', 3)
   // The read in front saw a non-shell and asked its name, which is not the agent's.
   await vi.waitFor(() => expect(reads.namesAsked).toBeGreaterThan(0))
-  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
     ok: false,
     reason: 'suspended'
@@ -228,7 +228,7 @@ it('ends the suspension once the stopped agent is proven gone after a later comm
   const paneKey = makePaneKey('tab-1', LEAF)
   // Where no host proves it, the stop's own mark is reported as an exit: that is no proof.
   host.parts.workers.observeWorkerAgentExit(paneKey)
-  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   host.parts.ingestion.onPtyData(PTY, '\x1b]133;C\x07', 3)
   host.parts.ingestion.onPtyData(PTY, '\x1b]133;D;0\x07', 4)
   // Another agent run meanwhile ended: its proof names its own process, which the stopped one never reported.
@@ -237,17 +237,17 @@ it('ends the suspension once the stopped agent is proven gone after a later comm
     platform: 'linux',
     startTime: 'other-agent'
   })
-  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   // Where no host names a process, only the stopped job's own conversation tells its end.
   agentRow.providerSession = { key: 'session_id', id: 'other-conversation' }
   host.parts.workers.observeWorkerAgentExit(paneKey)
-  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   agentRow.providerSession = undefined
   host.parts.workers.observeWorkerAgentExit(paneKey)
-  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   agentRow.providerSession = { key: 'session_id', id: 'session-1' }
   host.parts.workers.observeWorkerAgentExit(paneKey)
-  expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+  expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
     ok: false,
     reason: 'suspended'
@@ -286,7 +286,7 @@ it.skipIf(process.platform === 'win32')(
     const { host, handle } = await terminalViewPane([], identity)
     await stopAgent(host, handle)
     host.parts.ingestion.onPtyData(PTY, '\x1b]133;C\x07', 3)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
     child.kill('SIGCONT')
     let running = await readAgentProcess(identity.pid)
     await vi.waitFor(async () => {
@@ -294,13 +294,13 @@ it.skipIf(process.platform === 'win32')(
       expect(running.verdict === 'live' && !running.stopped).toBe(true)
     })
     expect(running.verdict === 'live' && running.foreground).toBe(false)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
     await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
       ok: false,
       reason: 'suspended'
     })
     inFront.add(identity.pid)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   }
 )
 
@@ -314,7 +314,7 @@ it.skipIf(process.platform === 'win32')(
     child.kill('SIGKILL')
     await once(child, 'exit')
     host.parts.workers.observeWorkerAgentExit(makePaneKey('tab-1', LEAF))
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
     await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.not.toEqual({
       ok: false,
       reason: 'suspended'
@@ -349,7 +349,7 @@ it.skipIf(process.platform === 'win32')(
     await once(second.child, 'exit')
     const paneKey = makePaneKey('tab-1', LEAF)
     host.parts.workers.observeWorkerAgentExit(paneKey, second.identity)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
     await expect(host.parts.restarts.restartPaneAgentOnHost(handle, resume)).resolves.toEqual({
       ok: false,
       reason: 'suspended'
@@ -357,7 +357,7 @@ it.skipIf(process.platform === 'win32')(
     first.child.kill('SIGKILL')
     await once(first.child, 'exit')
     host.parts.workers.observeWorkerAgentExit(paneKey, first.identity)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   }
 )
 
@@ -389,11 +389,11 @@ it.skipIf(process.platform !== 'linux')(
     reported = agent.identity
     host.parts.ingestion.onPtyData(PTY, '\x1b]133;C\x07', 3)
     host.parts.ingestion.onPtyData(PTY, '\x1b]133;D;148\x07', 4)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
     agent.child.kill('SIGKILL')
     await once(agent.child, 'exit')
     host.parts.workers.observeWorkerAgentExit(makePaneKey('tab-1', LEAF), agent.identity)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBeUndefined()
   }
 )
 
@@ -423,7 +423,7 @@ it.skipIf(process.platform === 'win32')(
     later.child.kill('SIGKILL')
     await once(later.child, 'exit')
     host.parts.workers.observeWorkerAgentExit(makePaneKey('tab-1', LEAF), later.identity)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   }
 )
 
@@ -447,8 +447,8 @@ it.skipIf(process.platform !== 'linux')(
     const { host, handle } = await terminalViewPane([liveAgentRow], () => reported)
     let releaseRead: (front: 'unknown') => void = () => {}
     const heldRead = new Promise<'unknown'>((resolve) => (releaseRead = resolve))
-    vi.spyOn(host, 'launchedAgentHostProvesAgent').mockReturnValue(true)
-    vi.spyOn(host, 'readCommandMarkForeground').mockReturnValue(heldRead)
+    vi.spyOn(host.parts.agents, 'launchedAgentHostProvesAgent').mockReturnValue(true)
+    vi.spyOn(host.parts.agents, 'readCommandMarkForeground').mockReturnValue(heldRead)
     host.parts.ingestion.onPtyData(PTY, '\x1b]133;C\x07', 1)
     host.parts.ingestion.onPtyData(PTY, '\x1b]133;D;148\x07', 2)
     const later = await stoppedAgentProcess()
@@ -457,7 +457,7 @@ it.skipIf(process.platform !== 'linux')(
     )
     releaseRead('unknown')
     await vi.waitFor(async () =>
-      expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+      expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
     )
     reported = later.identity
     host.parts.ingestion.onPtyData(PTY, '\x1b]133;C\x07', 3)
@@ -465,7 +465,7 @@ it.skipIf(process.platform !== 'linux')(
     later.child.kill('SIGKILL')
     await once(later.child, 'exit')
     host.parts.workers.observeWorkerAgentExit(makePaneKey('tab-1', LEAF), later.identity)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   }
 )
 
@@ -498,7 +498,7 @@ it.skipIf(process.platform !== 'linux')(
     earlier.child.kill('SIGKILL')
     await once(earlier.child, 'exit')
     host.parts.workers.observeWorkerAgentExit(makePaneKey('tab-1', LEAF), earlier.identity)
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   }
 )
 
@@ -529,7 +529,7 @@ it('keeps both holds when the agent is in front with two unnamed stops of it', a
   // The first conversation's end is proven; the second one's job may still be stopped.
   agentRow.providerSession = { key: 'session_id', id: 'session-1' }
   host.parts.workers.observeWorkerAgentExit(makePaneKey('tab-1', LEAF))
-  expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+  expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   // The watchdog reads the holds too: the shell in front now is no exit of the pane's agent.
   Object.assign(front, { name: 'bash', shell: true })
   await expect(host.watchdogRead()).resolves.toBe('unknown')
@@ -564,9 +564,9 @@ it.skipIf(process.platform === 'win32')(
     Object.assign(front, { name: 'claude', shell: false })
     host.parts.ingestion.onPtyData(PTY, '\x1b]133;C\x07', 5)
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
     // Its own hold has ended; the watchdog's retry must not take its name in front as the unnamed job back.
     await host.watchdogRead()
-    expect((await host.getTerminalAgentStatus(handle)).suspended).toBe(true)
+    expect((await host.parts.agents.getTerminalAgentStatus(handle)).suspended).toBe(true)
   }
 )

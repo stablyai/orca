@@ -26,7 +26,8 @@ import type { EndedAgentReconciliation } from '../exits/ended-agent-reconciliati
 import { resolvedHookAgentType, resumedAcceptedTurn } from '../panes/pane-agent-turn-continuity'
 import type { PaneAgents } from '../panes/pane-agents'
 import type { TerminalPaneHost } from '../panes/terminal-pane-host'
-import type { ProgramStatusFacetStore } from '../program-status/facet-store'
+import { claudeHookEndsDialog } from '../program-status/claude-dialog-wait'
+import type { ProgramDialog, ProgramStatusFacetStore } from '../program-status/facet-store'
 import type { HeldClaudeStops } from '../program-status/held-claude-stops'
 import { keepProgramBlock } from '../program-status/hook-precedence'
 import type { CliWriterExecutions } from '../rows/cli-writer-executions'
@@ -65,7 +66,7 @@ export class AgentStatusApplier {
       watermarks: Pick<ConnectionWatermarks, 'nextReceipt' | 'advance'>
       promptSent: Pick<PromptSentTelemetry, 'trackAccepted'>
       cliWriters: Pick<CliWriterExecutions, 'derive'>
-      facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt'>
+      facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt' | 'openDialog'>
       heldStops: Pick<HeldClaudeStops, 'follow'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
       terminals: Pick<TerminalPaneHost, 'isStopping'>
@@ -95,6 +96,19 @@ export class AgentStatusApplier {
       this.parts.interrupts.settleClaudePromptBlocked(applied)
     }
     return applied
+  }
+
+  /** The dialog Claude's terminal still reports open once this event is taken in. */
+  private openClaudeDialog(
+    previous: Row | undefined,
+    event: AgentHookEventPayload
+  ): ProgramDialog | undefined {
+    const dialog = this.parts.facets.openDialog(event.paneKey)
+    if (dialog && claudeHookEndsDialog(previous, event, dialog)) {
+      dialog.ended = true
+      return undefined
+    }
+    return dialog
   }
 
   /** Orca's own restatement of a row (an inferred settle, a timer or poll republish) carries the
@@ -254,7 +268,8 @@ export class AgentStatusApplier {
       previous,
       origin === 'hook',
       !!previous && sameAgentStatusTerminalOwner(previous, stateReconciledPayload),
-      rootContext.returningProviderSession
+      rootContext.returningProviderSession,
+      statusAdmissionSession
     )
     const identityResolvedPayload = resolvedHookAgentType(
       rootContextPreservingPayload,
@@ -278,17 +293,19 @@ export class AgentStatusApplier {
     if (heldStop === 'landed') {
       return this.applyEvent(incoming, application, restatement)
     }
+    const keepsPermission =
+      !restatement?.settlesClaudePermission &&
+      shouldKeepClaudePermissionVisible(previous, latch.event)
     const { effectivePayload, rowOrigin } = keepProgramBlock(
       previous,
       latch.event,
       origin,
-      this.parts.facets.get(latch.event.paneKey)
+      this.parts.facets.get(latch.event.paneKey),
+      origin === 'hook' && !keepsPermission
+        ? this.openClaudeDialog(previous, latch.event)
+        : undefined
     )
-    if (
-      previous &&
-      !restatement?.settlesClaudePermission &&
-      shouldKeepClaudePermissionVisible(previous, effectivePayload)
-    ) {
+    if (previous && keepsPermission) {
       return this.parts.writer.holdClaudePermission(previous, effectivePayload, {
         rowBefore,
         onAccepted,

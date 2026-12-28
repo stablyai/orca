@@ -41,7 +41,9 @@ const enum Constants {
 // every match after it off the buffer columns. Folding it to i keeps the lowercase line as long.
 function toLowerCaseSameLength(text: string): string {
   const lower = text.toLowerCase();
-  return lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+  const folded = lower.length === text.length ? lower : text.replace(/\u0130/g, 'i').toLowerCase();
+  // Orca: the Σ in ΚΟΣ lowercases to ς on its own but σ in ΚΟΣΜΟΣ.
+  return folded.includes('\u03c2') ? folded.replace(/\u03c2/g, '\u03c3') : folded;
 }
 
 /**
@@ -343,9 +345,13 @@ export class SearchEngine {
       let foundTerm: RegExpExecArray | null;
       if (isReverseSearch) {
         // This loop will get the resultIndex of the _last_ regex match in the range 0..offset
-        while (foundTerm = searchRegex.exec(searchStringLine.slice(0, offset))) {
+        // Orca: run over the whole line. A slice makes $ match at the cut and hides what a lookahead reads.
+        while (foundTerm = searchRegex.exec(searchStringLine)) {
           const matchIndex = searchRegex.lastIndex - foundTerm[0].length;
-          if (foundTerm[0].length > 0 && this._satisfiesWholeWord(matchIndex, searchStringLine, foundTerm[0], searchOptions)) {
+          if (matchIndex >= offset) {
+            break;
+          }
+          if (foundTerm[0].length > 0 && matchIndex + foundTerm[0].length <= offset && this._satisfiesWholeWord(matchIndex, searchStringLine, foundTerm[0], searchOptions)) {
             resultIndex = matchIndex;
             term = foundTerm[0];
           }

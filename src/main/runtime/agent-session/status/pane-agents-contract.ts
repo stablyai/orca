@@ -184,30 +184,3 @@ export type PaneAgentsDeps = {
   ingestion: Late<PtyOutputIngestion, 'applyTrackedPtyTitle'>
   restarts: Late<PaneRestarts, 'withChatAgentFacts'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const PANE_AGENTS_API = [
-  'agentTransitions',
-  'applyAgentPaneActivity',
-  'checkTerminalAgentPresence',
-  'claimStartupDialogChoice',
-  'confirmTerminalShellAlone',
-  'forgetTerminalAgentExit',
-  'getAgentProviderSessionRows',
-  'getAgentRowsForProviderSession',
-  'getAgentStatusForHandle',
-  'getAgentStatusOrchestrationContextForPaneKey',
-  'getAgentStatusRowsForPane',
-  'getAgentStatusTerminalHandleForPaneKey',
-  'getPaneTerminalAgent',
-  'getTerminalAgentStatus',
-  'identifyLiveTerminalAgent',
-  'isTerminalRunningAgent',
-  'launchedAgentHostProvesAgent',
-  'launchedAgentHostProvesShellAlone',
-  'launchedAgentTerminalIdentity',
-  'readAgentStatusOfPanes',
-  'readCommandMarkForeground',
-  'readLaunchedAgentForeground',
-  'restoreReattachedAgentStatus'
-] as const

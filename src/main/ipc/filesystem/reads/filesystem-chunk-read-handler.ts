@@ -6,7 +6,7 @@ import { resolveLocalFileRequestPath } from '../../../filesystem/access/local-fi
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { readTellingWhenDistroRuns } from './refused-file-read'
-import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { guardWslFileRead } from './filesystem-guarded-read'
 
 export function registerFilesystemChunkReadHandler(
   { store }: FilesystemHandlerContext,
@@ -15,7 +15,7 @@ export function registerFilesystemChunkReadHandler(
   ipc.handle(
     'fs:readFileChunk',
     async (
-      _event,
+      event,
       args: {
         filePath: string
         connectionId?: string
@@ -30,15 +30,11 @@ export function registerFilesystemChunkReadHandler(
         throw new SshHostNotServedError(args.connectionId)
       }
       return readTellingWhenDistroRuns(store, () =>
-        guardWslUncPathAccess(
+        guardWslFileRead(
           args.filePath,
-          async () =>
-            readLocalFileRange(
-              await resolveLocalFileRequestPath(args.filePath, args.access, store),
-              args.offset,
-              args.length
-            ),
-          { wake: args.wakeWslDistro === true }
+          (refresh) => resolveLocalFileRequestPath(args.filePath, args.access, store, refresh),
+          (filePath) => readLocalFileRange(filePath, args.offset, args.length),
+          { wake: args.wakeWslDistro === true, sender: event.sender, store }
         )
       )
     }

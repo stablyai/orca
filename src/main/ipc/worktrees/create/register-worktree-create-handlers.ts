@@ -132,7 +132,7 @@ export function registerWorktreeCreateHandlers(
             fromExistingBranch: typeof args.baseBranch === 'string' && args.baseBranch.length > 0,
             isFolder: isFolderRepo(repo)
           })
-          const creation = runtime.workspaceLifecycle?.openCreate({
+          const creation = runtime.parts.workspaces.workspaceLifecycle?.openCreate({
             creationId: args.creationId,
             repoId: repo.id,
             keyOf: (worktreeId) => workspaceLifecycleKey(getRepoExecutionHostId(repo), worktreeId)

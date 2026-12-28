@@ -33,6 +33,9 @@ export type StructuredAgentSessionProviderOpenResult = {
   catalogListing?: AgentModelCatalogLiveListing
   /** First-start Auto fell back to Ask, or an adopted session enforced a stricter mode. */
   permissionFallback?: 'ask' | { from: AgentChatPermissionMode; to: AgentChatPermissionMode }
+  /** Permission mode confirmed at the end of `open()` for adapters that apply mid-start picks
+   *  during startup (e.g. Muse). `'unconfirmed'` prevents ready from assuming the launch mode. */
+  startupPermissionMode?: AgentChatPermissionChoice | 'unconfirmed'
 }
 
 export type StructuredAgentSessionProviderOpen = (
