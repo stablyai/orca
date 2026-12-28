@@ -264,7 +264,7 @@ export class BackendSupervisor {
     })
   }
 
-  stop(deadline?: number): Promise<void> {
+  stop(): Promise<void> {
     this.stopping ??= (async () => {
       this.desiredRunning = false
       this.idleStop.clear()
@@ -281,12 +281,7 @@ export class BackendSupervisor {
         ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
       }
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
-      await stopChild?.(
-        Math.min(
-          ORCAD_SHUTDOWN_DEADLINE_MS + 1_000,
-          deadline === undefined ? Infinity : Math.max(0, deadline - Date.now())
-        )
-      )
+      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000)
     })()
     return this.stopping
   }

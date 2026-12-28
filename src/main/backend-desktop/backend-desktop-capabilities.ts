@@ -226,15 +226,11 @@ export async function stopBackendUtilityChild(args: {
   }, args.deadlineMs)
   deadline.unref?.()
   try {
-    child.postMessage({ type: 'stop', deadline: Date.now() + args.deadlineMs })
-  } catch {
-    args.closeOwnerWatch?.()
-    args.control?.close()
-  }
-  // Keep host services alive for posted requests and let the stop message carry the deadline.
-  await args.exited
+    child.postMessage({ type: 'stop' })
+  } catch {}
   args.closeOwnerWatch?.()
   args.control?.close()
+  await args.exited
   clearTimeout(deadline)
 }
 
