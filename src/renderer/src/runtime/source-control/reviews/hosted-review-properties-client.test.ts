@@ -5,13 +5,17 @@ import { gitLabApiFor } from '../../repository-gitlab/gitlab-owner-api'
 import { clearRuntimeCompatibilityCache } from '../../rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
 import {
+  hostedReviewPropertiesCache,
+  HostedReviewUpdateRequiredError,
   markGitHubHostedReviewDraft,
   readHostedReviewLabelCandidates,
   readHostedReviewProperties,
+  readHostedReviewPropertiesCached,
   readHostedReviewReviewerCandidates
 } from './hosted-review-properties-client'
 
 afterEach(() => {
+  hostedReviewPropertiesCache.clear()
   vi.unstubAllGlobals()
   clearRuntimeCompatibilityCache()
 })
@@ -40,9 +44,15 @@ it('refuses older servers and reprobes the capability after an in-place upgrade'
     number: 7,
     prRepo: { host: 'github.com', owner: 'base', repo: 'app' }
   }
-  await expect(readHostedReviewProperties(repo, target)).rejects.toThrow(
-    'requires a newer Orca server'
+  await expect(readHostedReviewProperties(repo, target)).rejects.toBeInstanceOf(
+    HostedReviewUpdateRequiredError
   )
+  await expect(
+    readHostedReviewPropertiesCached(repo, target, {
+      reviewVersion: '["open","2026-12-16T10:00:00Z","sha-1"]',
+      hasFreshnessStamp: true
+    })
+  ).resolves.toBe('legacy')
   expect(remoteCall).toHaveBeenLastCalledWith(
     expect.objectContaining({ method: 'status.get', background: true, wake: false })
   )
@@ -77,12 +87,13 @@ it('refuses older servers and reprobes the capability after an in-place upgrade'
     'status.get',
     'status.get',
     'status.get',
+    'status.get',
     'status.get'
   ])
 
   status = upgraded
   await expect(markGitHubHostedReviewDraft(repo, target)).resolves.toEqual({ ok: true })
-  expect(remoteCall.mock.calls.slice(5).map(([request]) => request.method)).toEqual([
+  expect(remoteCall.mock.calls.slice(6).map(([request]) => request.method)).toEqual([
     'status.get',
     'github.markPRDraft'
   ])

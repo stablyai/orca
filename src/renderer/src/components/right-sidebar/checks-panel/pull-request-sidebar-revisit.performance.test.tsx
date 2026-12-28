@@ -12,6 +12,7 @@ import {
   subscribeWorkItemDetailsCache,
   workItemDetailsCache
 } from '@/lib/work-items/github/work-item-details-cache'
+import { hostedReviewPropertiesCache } from '@/runtime/source-control/reviews/hosted-review-properties-client'
 import { useChecksPanelGroups } from './ChecksPanel'
 import type { ChecksPanelGroups } from './panel/panel-groups'
 import { refreshGitHubSidebarCaches } from './refresh/hosted-review-manual-refresh'
@@ -362,6 +363,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-16T12:00:00Z'))
   workItemDetailsCache.clear()
+  hostedReviewPropertiesCache.clear()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -371,6 +373,7 @@ afterEach(() => {
   act(() => root.unmount())
   container.remove()
   workItemDetailsCache.clear()
+  hostedReviewPropertiesCache.clear()
   useAppStore.setState(initialStore, true)
   vi.unstubAllGlobals()
   vi.useRealTimers()
