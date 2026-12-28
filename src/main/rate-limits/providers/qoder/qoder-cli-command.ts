@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
 import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 
@@ -41,8 +41,11 @@ export async function resolveQoderCli(
     return { program: fromPath, env }
   }
   for (const candidate of qoderInstallCandidates(env, platform)) {
-    if (existsSync(candidate)) {
+    try {
+      await access(candidate)
       return { program: candidate, env }
+    } catch {
+      // Keep looking.
     }
   }
   return null

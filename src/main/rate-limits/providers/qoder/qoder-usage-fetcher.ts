@@ -1,11 +1,11 @@
-import { existsSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type * as pty from 'node-pty'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { resolveHiddenProbeCwdAsync } from '../../../lib/hidden-probe-cwd'
 import { qoderUserConfigDir } from '../../../qoder/qoder-config-dir'
 import { readQoderAuthStatus } from './qoder-auth-status'
 import { resolveQoderCli, type ResolvedQoderCli } from './qoder-cli-command'
@@ -67,10 +67,20 @@ function toStringEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   return result
 }
 
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory()
+  } catch {
+    return false
+  }
+}
+
 async function probeQoderUsageViaPty(cli: ResolvedQoderCli, signal?: AbortSignal): Promise<string> {
   const nodePty: typeof pty = await import('node-pty')
   const existingConfigDir = qoderUserConfigDir(cli.env, homedir(), '.qoder')
-  const cwd = existsSync(existingConfigDir) ? existingConfigDir : resolveHiddenProbeCwd()
+  const cwd = (await isDirectory(existingConfigDir))
+    ? existingConfigDir
+    : await resolveHiddenProbeCwdAsync()
   const env = toStringEnv({
     ...cli.env,
     TERM: 'xterm-256color',

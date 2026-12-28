@@ -1,5 +1,5 @@
 import { runProcess } from '@orca/process-host'
-import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
+import { resolveHiddenProbeCwdAsync } from '../../../lib/hidden-probe-cwd'
 import { resolveQoderCli, type ResolvedQoderCli } from './qoder-cli-command'
 
 const QODER_STATUS_TIMEOUT_MS = 8_000
@@ -49,11 +49,12 @@ export async function readQoderAuthStatus(
   }
   const run = options.runCommand ?? runProcess
   try {
+    const cwd = await resolveHiddenProbeCwdAsync()
     const result = await run({
       program: cli.program,
       args: ['status', '-o', 'json'],
       env: cli.env,
-      cwd: resolveHiddenProbeCwd(),
+      cwd,
       timeoutMs: QODER_STATUS_TIMEOUT_MS,
       maxOutputBytes: QODER_STATUS_MAX_OUTPUT_BYTES,
       signal: options.signal

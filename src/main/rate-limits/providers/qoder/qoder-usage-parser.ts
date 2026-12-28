@@ -2,8 +2,8 @@ import type {
   ProviderRateLimits,
   RateLimitBucket,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 
 const MONTHLY_WINDOW_MINUTES = 43_200
 const CSI_CURSOR_FORWARD = new RegExp(`${String.fromCharCode(0x1b)}\\[(\\d*)C`, 'g')
