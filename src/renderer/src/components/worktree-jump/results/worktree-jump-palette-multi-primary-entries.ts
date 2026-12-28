@@ -7,7 +7,7 @@ import {
   type PaletteListEntry
 } from '../worktree-jump-palette-model'
 
-/** Typed first screen when both Open Tabs and Workspaces match: preview, floor, then the rest. */
+/** Typed first screen when both Open Tabs and Workspaces match, or one makes room for past chats: preview, floor, then the rest. */
 export function appendMultiPrimaryPaletteSections({
   entries,
   layout,
@@ -62,6 +62,7 @@ export function appendMultiPrimaryPaletteSections({
   }
   pushTrailingHeader()
   appendPaletteListEntries(entries, layout.trailingFloor)
+  pushExtras('after-previews')
   const hasLeadingRest = layout.leadingRest.length > 0
   if (hasLeadingRest) {
     pushLeadingHeader(CONTINUED_SECTION_HEADER_ID_SUFFIX)

@@ -1,0 +1,133 @@
+import {
+  bestPaletteQualityRank,
+  shouldExtraSectionLeadPaletteSections
+} from '@/lib/workspace/search/palette/cmd-j-section-leadership'
+import { TYPED_QUERY_LEADING_PREVIEW } from '@/components/cmd-j/palette-section-render-cap'
+import type { ExtraPaletteItem } from '../worktree-jump-palette-model'
+import type { VisiblePaletteExtraSection } from './worktree-jump-palette-extra-list-entries'
+
+/** Workspaces or tabs shown before "See more" when both match and chats need the room. */
+const LEADING_PREVIEW_BESIDE_CHATS = 3
+const CHATS_BESIDE_LIVE_RESULTS = 3
+export const CHATS_ALONE = 6
+
+const source: VisiblePaletteExtraSection['source'] = {
+  id: 'chat-history',
+  sectionLabel: (t) => t('components.settings.workspaceCleanup.chatHistory.title', 'Chat history'),
+  typedPlacement: 'after-previews'
+}
+
+/** One search's past chats: their own slot, and the list's end for names too late for it. */
+export type ChatHistoryPlacement = {
+  slot: VisiblePaletteExtraSection
+  end: VisiblePaletteExtraSection
+  /** Rows of the first live section before "See more". */
+  leadingPreview: number
+}
+
+/** What a search has painted, so later names never move the selected row or one above it. */
+export type PaintedChatHistory = ChatHistoryPlacement & {
+  search: object
+  /** The first paint had no chats, so these can no longer lead or change another section's place. */
+  late: boolean
+  expanded: number
+  /** A row added after the slot's last one lands below the selection. */
+  slotIsBelowSelection: boolean
+}
+
+/** Remembers one palette's last painted list, and whether an opening showed and used past chats. */
+export function createChatHistoryPaint() {
+  let last: PaintedChatHistory | null = null
+  let shown = false
+  let picked = false
+  return {
+    /** Null for any other search than the one painted. */
+    read: (search: object): PaintedChatHistory | null => (last?.search === search ? last : null),
+    record: (search: object, painted: Omit<PaintedChatHistory, 'search' | 'late'> | null): void => {
+      const listed = !!painted && painted.slot.visible.length + painted.end.visible.length > 0
+      shown = shown || listed
+      const late = last?.search === search ? last.late : !listed
+      last = painted && { ...painted, search, late }
+    },
+    pick: (): void => {
+      picked = true
+    },
+    /** What this opening did with past chats, null if it showed none; the next starts afresh. */
+    takeUsage: (): { picked: boolean } | null => {
+      const usage = shown ? { picked } : null
+      shown = false
+      picked = false
+      return usage
+    }
+  }
+}
+export type ChatHistoryPaint = ReturnType<typeof createChatHistoryPaint>
+
+/** One search's matching chats; `items` lists the painted ones first, in their painted order. */
+export type ChatHistoryResults = {
+  /** Identifies what the reader is looking at. */
+  search: object
+  paint: ChatHistoryPaint
+  items: ExtraPaletteItem[]
+  /** Every match, including those past the end of `items`. */
+  count: number
+  expanded: number
+}
+
+/** No source lists past chats yet, so every list stays as it is. */
+export const NO_CHAT_HISTORY: ChatHistoryResults = {
+  search: {},
+  paint: createChatHistoryPaint(),
+  items: [],
+  count: 0,
+  expanded: 0
+}
+
+/** Places new chats around what is painted, or freely when nothing is. */
+export function placeChatHistory(
+  { items, count, expanded }: Pick<ChatHistoryResults, 'items' | 'count' | 'expanded'>,
+  painted: PaintedChatHistory | null,
+  /** How many of Workspaces and Open Tabs match, and how well. */
+  live: { sections: number; bestQualityRank: number }
+): ChatHistoryPlacement {
+  const inSlot = new Set(painted?.slot.visible.map((item) => item.id))
+  const atEnd = new Set(painted?.end.visible.map((item) => item.id))
+  const held = items.filter((item) => inSlot.has(item.id) || atEnd.has(item.id))
+  const cap = (live.sections > 0 ? CHATS_BESIDE_LIVE_RESULTS : CHATS_ALONE) + expanded
+  // Rows the reader asks for with "See more" open where they asked.
+  const slotTakesMore =
+    !painted ||
+    (atEnd.size + painted.end.overflowCount === 0 &&
+      (painted.slotIsBelowSelection || expanded > painted.expanded))
+  const slotKeepsHint = !slotTakesMore && painted.slot.overflowCount > 0
+  const visible = slotKeepsHint ? held : items.slice(0, Math.max(cap, held.length))
+  const overflow = count - visible.length
+  const hintInSlot = slotTakesMore || slotKeepsHint
+  const slotRows = slotTakesMore ? visible : visible.filter((item) => inSlot.has(item.id))
+  const leads =
+    live.sections > 0 &&
+    shouldExtraSectionLeadPaletteSections({
+      bestEntityQualityRank: live.bestQualityRank,
+      bestExtraQualityRank: bestPaletteQualityRank(visible.map((item) => item.result.qualityClass)),
+      leadsOnTie: false
+    })
+  const makesRoom = slotRows.length > 0 && live.sections > 1
+  return {
+    slot: {
+      source,
+      visible: slotRows,
+      overflowCount: hintInSlot ? overflow : 0,
+      leads: painted ? painted.slot.leads : leads
+    },
+    end: {
+      source,
+      visible: slotTakesMore ? [] : visible.filter((item) => !inSlot.has(item.id)),
+      overflowCount: hintInSlot ? 0 : overflow,
+      leads: false,
+      atListEnd: true
+    },
+    leadingPreview:
+      painted?.leadingPreview ??
+      (makesRoom ? LEADING_PREVIEW_BESIDE_CHATS : TYPED_QUERY_LEADING_PREVIEW)
+  }
+}
