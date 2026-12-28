@@ -66,7 +66,7 @@
       "hostNotFound": "Host no encontrado",
       "invalidSnapshot": "Instantánea de cuentas del host no válida",
       "loadingAccounts": "Cargando cuentas…",
-      "manageAccountsHint": "Añade cuentas o vuelve a autenticarlas desde Ajustes → Cuentas de proveedores de IA en el escritorio.",
+      "manageAccountsHint": "Añade cuentas o vuelve a autenticarlas desde Ajustes → Cuentas en el escritorio.",
       "mcpWindow": "MCP",
       "otherAgents": "Otros agentes",
       "refreshAccounts": "Actualizar cuentas",
@@ -3412,7 +3412,7 @@
       "updatedAgo": "Actualizado hace {{time}}",
       "updatedJustNow": "Actualizado ahora mismo",
       "pairComputer": "Empareja un equipo para ver el uso de las cuentas de agentes.",
-      "addAccountsOnComputer": "En tu equipo, añade cuentas en Orca desde Ajustes → Cuentas de proveedores de IA.",
+      "addAccountsOnComputer": "En tu equipo, añade cuentas en Orca desde Ajustes → Cuentas.",
       "openComputerAccountsHint": "Abre las cuentas de este equipo"
     },
     "bots": {
