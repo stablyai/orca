@@ -34,6 +34,7 @@ export async function listLarkAppStates(
       ...(wsFailureDetail ? { wsFailureDetail } : {}),
       wsHistory: host.wsManager.getConnectionHistory(meta.appId),
       apiErrors: clients.get(meta.appId)?.lastErrors() ?? [],
+      ...(clients.get(meta.appId)?.quotaPause() ? { overQuota: true } : {}),
       ...(!meta.ownerOpenId ? { pairingCode: host.router.ensurePairingCode(meta.appId) } : {}),
       ...(last !== undefined ? { lastInboundMessageAt: last } : {})
     }

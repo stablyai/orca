@@ -24,6 +24,7 @@ type BaseRefPickerProps = {
   hostId?: ExecutionHostId
   currentBaseRef?: string
   currentBaseRefFromReview?: boolean
+  currentBaseRefFromWorktree?: boolean
   onSelect: (ref: string) => void
   onUsePrimary?: () => void
 }
@@ -33,6 +34,7 @@ export function BaseRefPicker({
   hostId,
   currentBaseRef,
   currentBaseRefFromReview = false,
+  currentBaseRefFromWorktree = false,
   onSelect,
   onUsePrimary
 }: BaseRefPickerProps): React.JSX.Element {
@@ -164,7 +166,9 @@ export function BaseRefPicker({
                   "Following this branch's PR or MR"
                 )
               : currentBaseRef
-                ? t('auto.components.settings.BaseRefPicker.2f3cda96f5', 'Pinned for this repo')
+                ? currentBaseRefFromWorktree
+                  ? t('browser.newTab.thisWorkspace', 'This workspace')
+                  : t('auto.components.settings.BaseRefPicker.2f3cda96f5', 'Pinned for this repo')
                 : defaultBaseRef
                   ? t(
                       'auto.components.settings.BaseRefPicker.086ce7f369',

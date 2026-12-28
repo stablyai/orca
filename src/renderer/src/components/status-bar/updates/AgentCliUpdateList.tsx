@@ -11,6 +11,7 @@ import { openAgentCliUpdateFailure } from '@/components/agent-cli-update/agent-c
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliManualUpdate } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
+  agentCliUpdateBusy,
   agentCliUpdateHostRows,
   agentCliUpdateStartable,
   type AgentCliUpdateHost,
@@ -356,6 +357,9 @@ export function AgentCliUpdateList({
           <div className="max-h-[min(312px,50vh)] overflow-y-auto px-1.5 pt-0.5 pb-2.5 scrollbar-sleek">
             {nonEmptyGroups.map((group, groupIndex) => {
               const hostHeading = group.label ?? thisComputer
+              const awaitingChoice = group.rows.filter(
+                (row) => row.update?.automaticOnceChosen && !agentCliUpdateBusy(row)
+              )
               return (
                 <div key={group.hostKey}>
                   {multiHost ? (
@@ -377,6 +381,20 @@ export function AgentCliUpdateList({
                       onUpdate={onUpdate}
                     />
                   ))}
+                  {awaitingChoice.length > 0 ? (
+                    <p className="px-2 pt-1 text-xs text-muted-foreground">
+                      {t(
+                        'agentCliUpdate.automaticOnceChosen',
+                        'Select {{mode}} again in Settings to update automatically: {{clis}}',
+                        {
+                          mode: t('agentCliUpdate.auto', 'Auto-update'),
+                          clis: awaitingChoice
+                            .map((row) => agentCliProductName(row.agent, t, 'short'))
+                            .join(', ')
+                        }
+                      )}
+                    </p>
+                  ) : null}
                 </div>
               )
             })}

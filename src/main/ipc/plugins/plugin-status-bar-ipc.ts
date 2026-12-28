@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { PluginService } from '../../plugins/plugin-service'
 import { pluginStatusBarRevision } from '../../plugins/status-bar/plugin-status-bar-state'
-import { PLUGIN_STATUS_BAR_CHANGED_CHANNEL } from '../../../shared/plugins/contributions/plugin-status-bar-state'
+import { PLUGIN_STATUS_BAR_CHANGED_CHANNEL } from '#shared/plugins/contributions/plugin-status-bar-state'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 /** Desktop windows read the workers' status bar changes, then hear each new snapshot. */

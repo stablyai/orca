@@ -48,7 +48,7 @@ export async function readHookScriptContentForApproval(args: {
     const sourcePolicy = resolveHookCommandSourcePolicy(repo?.hookSettings?.commandSourcePolicy, {
       hasLocalScript: Boolean(localScript)
     })
-    if (sourcePolicy === 'local-only') {
+    if (args.scriptKind !== 'vmRecipe' && sourcePolicy === 'local-only') {
       return { ok: false, approval: RUN_ANY }
     }
     let yamlHooks: OrcaHooks | null

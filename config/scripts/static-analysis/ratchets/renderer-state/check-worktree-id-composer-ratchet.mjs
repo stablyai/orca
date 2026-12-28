@@ -4,9 +4,9 @@ import {
   countPerFile,
   isProductTypeScriptPath,
   readTrackedSourcesMatching,
-  runCountRatchet,
-  stripComments
+  runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { stripComments } from '../../ratchet-baseline/strip-comments.mjs'
 
 // Ratchet hand-built worktree IDs downward: inconsistent path spellings give one worktree multiple IDs (#30150); use shared/worktree/id.ts composers.
 
@@ -31,13 +31,13 @@ export function isScannedPath(rel) {
   )
 }
 
-export function countHandBuiltWorktreeIds(sourceText) {
-  return stripComments(sourceText).match(HAND_BUILT_WORKTREE_ID)?.length ?? 0
+export function countHandBuiltWorktreeIds(sourceText, file) {
+  return stripComments(sourceText, file).match(HAND_BUILT_WORKTREE_ID)?.length ?? 0
 }
 
 export function collectHandBuiltWorktreeIdCounts(root = process.cwd()) {
   return countPerFile(
-    readTrackedSourcesMatching(root, SCAN_ROOTS, ['::', 'WORKTREE_ID_SEPARATOR'], isScannedPath),
+    readTrackedSourcesMatching(root, SCAN_ROOTS, ['}::${', 'WORKTREE_ID_SEPARATOR'], isScannedPath),
     countHandBuiltWorktreeIds
   )
 }

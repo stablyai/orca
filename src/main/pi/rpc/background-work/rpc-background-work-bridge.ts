@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { writePiExtensionFile } from '../launch/pi-extension-file'
 import { inspectProcessLiveness } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import {

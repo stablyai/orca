@@ -1,26 +1,38 @@
 import { useAppStore } from '@/store/index'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
 import {
   admitTerminalRecoveryRemount,
   captureTabRecoveryGeneration,
+  readTerminalRecoveryOutcome,
   type TerminalRecoveryDecline,
   type TerminalRecoveryRemountRequest,
   type TerminalRecoveryRemountResult,
+  type TerminalRecoverySettlement,
   type TerminalRecoveryTrigger
 } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
 import type { TerminalPaneRecoveryReason } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { armTerminalInputQuarantine } from '../../input/terminal-input-quarantine'
 import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
-import { offerManualRecovery, withdrawManualRecovery } from './manual-recovery-offer'
+import { setHostReconnectHandlers } from '../../pty-transport/delivery/pty-dispatcher'
+import {
+  noteRemountPending,
+  offerManualRecovery,
+  offerStartRetry,
+  withdrawManualRecovery,
+  withdrawStartRetry
+} from './manual-recovery-offer'
 
 // Renderer death can leave the PTY alive; remount rebuilds xterm and reattaches/replays without restarting the shell (#2836, #8104). Store budget/epoch on the durable tab row, with only concrete xterm registration module-local.
 
 type RecoveryRequest = {
   tabId: string
   ptyId: string | null
+  ptyIds?: readonly string[]
   reason: TerminalPaneRecoveryReason
   /** Identifies the tab recovery epoch making the request. A successful
    *  recovery must immediately invalidate every pre-remount request. */
@@ -37,13 +49,19 @@ type RecoveryRequest = {
   /** Read just before an endpoint-replaced remount: some pane holds input its host never
    *  applied, which the remount discards. */
   hasUndeliveredInput?: () => boolean
+  /** Nothing started since, so a Retry click may start the pane again once automatic recovery gave up. */
+  startRetryable?: () => boolean
+}
+
+type ActiveRecoveryInstance = {
+  tabId: string
+  paneKey: string
+  cappedRequest: RecoveryRequest | null
+  hostReconnectBlocked?: () => boolean
 }
 
 /** Mounted xterms; a pane at the cap keeps its latest declined request, set before its liveness probe, for the banner's Reconnect. */
-const activeRecoveryInstances = new Map<
-  number,
-  { paneKey: string; cappedRequest: RecoveryRequest | null }
->()
+const activeRecoveryInstances = new Map<number, ActiveRecoveryInstance>()
 const pendingRetryByTabId = new Map<
   string,
   {
@@ -96,17 +114,23 @@ export function registerTerminalPaneRecoveryInstance(
 ): {
   id: number
   withdrawManualOffer: () => void
+  setHostReconnectGuard: (blocked: (() => boolean) | undefined) => void
   unregister: () => void
 } {
   const id = ++nextTerminalRecoveryInstanceId
   const paneKey = makePaneKey(tabId, leafId)
-  activeRecoveryInstances.set(id, { paneKey, cappedRequest: null })
+  const entry: ActiveRecoveryInstance = { tabId, paneKey, cappedRequest: null }
+  activeRecoveryInstances.set(id, entry)
   return {
     id,
     withdrawManualOffer: () => withdrawCappedRequest(id),
+    setHostReconnectGuard: (blocked) => {
+      entry.hostReconnectBlocked = blocked
+    },
     unregister: () => {
       activeRecoveryInstances.delete(id)
       withdrawManualRecovery(paneKey, id)
+      withdrawStartRetry(tabId)
       const pendingRetry = pendingRetryByTabId.get(tabId)
       pendingRetry?.requestsByInstanceId.delete(id)
       if (pendingRetry?.requestsByInstanceId.size === 0) {
@@ -140,6 +164,7 @@ function scheduleRecoveryRetry(request: RecoveryRequest, delayMs: number): void 
   if (!isCurrentTerminalRecoveryRequest(request)) {
     return
   }
+  noteRemountPending(request.tabId, true)
   const pendingRetry = pendingRetryByTabId.get(request.tabId)
   if (pendingRetry) {
     // Deduplicate per concrete xterm; a sibling’s disposal cannot cancel another pane’s heal.
@@ -152,6 +177,7 @@ function scheduleRecoveryRetry(request: RecoveryRequest, delayMs: number): void 
   const timer = setTimeout(
     () => {
       pendingRetryByTabId.delete(request.tabId)
+      noteRemountPending(request.tabId, false)
       const currentRequests = [...requestsByInstanceId.values()].filter(
         isCurrentTerminalRecoveryRequest
       )
@@ -176,21 +202,26 @@ function cancelPendingRecoveryRetry(tabId: string): void {
   if (pendingRetry !== undefined) {
     clearTimeout(pendingRetry.timer)
     pendingRetryByTabId.delete(tabId)
+    noteRemountPending(tabId, false)
   }
 }
 
 /** Asked only for 'input-undeliverable': owner write rejection already proves contact, and local probes cannot speak for its PTY IDs. */
 async function livenessPermitsInputRecovery(request: RecoveryRequest): Promise<boolean> {
-  if (!request.ptyId) {
-    return false
+  const ids = request.ptyIds ?? (request.ptyId ? [request.ptyId] : [])
+  for (const id of ids) {
+    try {
+      const live = await window.api.pty.hasPty(id)
+      if (live !== false && (live === true || !request.requireAuthoritativeLiveness)) {
+        return true
+      }
+    } catch {
+      if (!request.requireAuthoritativeLiveness) {
+        return true
+      }
+    }
   }
-  try {
-    const live = await window.api.pty.hasPty(request.ptyId)
-    return live !== false && (live === true || !request.requireAuthoritativeLiveness)
-  } catch {
-    // Local liveness uncertainty permits remount; a dead PTY still falls back to existing exited-pane rendering.
-    return !request.requireAuthoritativeLiveness
-  }
+  return false
 }
 
 async function offerManualRecoveryPastCap(request: RecoveryRequest): Promise<void> {
@@ -245,6 +276,8 @@ function handleDeclinedRecovery(request: RecoveryRequest, decline: TerminalRecov
   }
   if (shouldScheduleRecoveryRetry(request, decline)) {
     scheduleRecoveryRetry(request, decline.retryInMs)
+  } else if (decline.declinedBy === 'settled-failure' && request.startRetryable?.()) {
+    offerStartRetry(request.tabId)
   }
   return false
 }
@@ -343,10 +376,81 @@ export async function requestTerminalPaneRecovery(request: RecoveryRequest): Pro
 export function settleTerminalPaneRecovery(
   tabId: string,
   generation: number | undefined,
-  outcome: 'success' | 'failed' | 'timed-out' | 'superseded'
+  outcome: 'success' | 'failed' | 'timed-out' | 'superseded',
+  settlement?: TerminalRecoverySettlement
 ): void {
   if (generation === undefined) {
     return
   }
-  useAppStore.getState().settleTerminalTabRecovery?.(tabId, generation, outcome)
+  useAppStore.getState().settleTerminalTabRecovery?.(tabId, generation, outcome, settlement)
 }
+
+export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[]): void {
+  if (droppedInputPtyIds.length === 0) {
+    return
+  }
+  const { tabsByWorktree = {}, ptyIdsByTabId = {} } = useAppStore.getState()
+  const dropped = new Set(droppedInputPtyIds)
+  for (const tab of ownWorkspaceValues(tabsByWorktree).flat()) {
+    if (
+      (tab.ptyId && dropped.has(tab.ptyId)) ||
+      ptyIdsByTabId[tab.id]?.some((id) => dropped.has(id))
+    ) {
+      notifyTerminalInputNotSent(tab.id)
+    }
+  }
+}
+
+/** One host-evidence recovery per eligible local mounted tab after backend reconnect. */
+export function recoverMountedTerminalTabsAfterHostReconnect(): void {
+  const {
+    tabsByWorktree = {},
+    ptyIdsByTabId = {},
+    terminalLayoutsByTabId = {}
+  } = useAppStore.getState()
+  const now = Date.now()
+  const seen = new Set<string>()
+  for (const [instanceId, entry] of activeRecoveryInstances) {
+    if (entry.hostReconnectBlocked?.() === true || seen.has(entry.tabId)) {
+      continue
+    }
+    const { tabId } = entry
+    seen.add(tabId)
+    const tab = locateTerminalTab(tabsByWorktree, tabId)?.tab
+    if (!tab) {
+      continue
+    }
+    const byLeaf = terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId
+    const allIds = new Set(
+      [...(ptyIdsByTabId[tabId] ?? []), ...(byLeaf ? Object.values(byLeaf) : []), tab.ptyId].filter(
+        (id): id is string => Boolean(id)
+      )
+    )
+    const localIds = [...allIds].filter((id) => !isRemoteExecutionHostPtyId(id))
+    const outcome = allIds.size === 0 ? readTerminalRecoveryOutcome(tab, now) : null
+    if (
+      (allIds.size > 0 && localIds.length === 0) ||
+      (allIds.size === 0 &&
+        outcome !== 'pending' &&
+        outcome !== 'failed' &&
+        outcome !== 'timed-out')
+    ) {
+      continue
+    }
+    void requestTerminalPaneRecovery({
+      tabId,
+      ptyId: localIds[0] ?? null,
+      ...(localIds.length > 1 ? { ptyIds: localIds } : {}),
+      reason: localIds.length > 0 ? 'input-undeliverable' : 'spawn-left-pane-unbound',
+      trigger: 'host-evidence',
+      terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(tabId),
+      terminalRecoveryInstanceId: instanceId,
+      endpointReplaced: true
+    })
+  }
+}
+
+setHostReconnectHandlers({
+  onDroppedInput: notifyDroppedReconnectInput,
+  onReconnected: recoverMountedTerminalTabsAfterHostReconnect
+})

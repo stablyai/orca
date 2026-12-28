@@ -4,11 +4,11 @@ import { listWorktreesSharedStrictAllowingTrueEmpty } from '../worktrees/catalog
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
+} from '#shared/execution-host/execution-host'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
   listRepoPushTargets,
@@ -143,6 +143,22 @@ export function cleanupRemoteExec(gitOptions: { wslDistro?: string }): GitRemote
     gitExecFileAsync(args, { cwd, ...gitOptions, canDispatch, spawnOnWorkerThread: true })
 }
 
+async function listLiveWorktreePaths(
+  repoPath: string,
+  gitOptions: { wslDistro?: string }
+): Promise<string[]> {
+  const worktrees = await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, {
+    ...gitOptions,
+    keepDistrosStopped: true
+  })
+  const unchecked = worktrees.find((worktree) => worktree.uncheckedInWslDistro)
+  if (unchecked) {
+    // Only Git's own listing may prove a worktree gone; the sweep runs again later.
+    throw new Error(`${unchecked.path} may be in a WSL distro that is not running.`)
+  }
+  return worktrees.map((worktree) => worktree.path)
+}
+
 /** Best-effort, rate-limited sweep run alongside single-target cleanup (see call sites). */
 export async function reconcileOrphanedPrRemotes(
   repoPath: string,
@@ -168,10 +184,7 @@ export async function reconcileOrphanedPrRemotes(
         repoId,
         store,
         cleanupRemoteExec(gitOptions),
-        async () =>
-          (await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, gitOptions)).map(
-            (worktree) => worktree.path
-          ),
+        () => listLiveWorktreePaths(repoPath, gitOptions),
         { hostId, snapshot }
       )
     )

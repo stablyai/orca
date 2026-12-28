@@ -13,6 +13,7 @@ const CHAIN_MAX = 32
 export type KeptWorkerEntry = {
   worker: BotWorkWorker
   report: LinkedWorkerState['report'] | undefined
+  bodyOmitted?: boolean
   dispatchId: string
   resourceId: string | null
   notedBy: readonly string[]
@@ -26,6 +27,7 @@ export type KeptWorkerEntry = {
 export type Finished = {
   ref: string
   worker: BotWorkWorker
+  bodyOmitted?: boolean
   /** Undefined: past the report budget. */
   report: LinkedWorkerState['report'] | undefined
   reason: string | null
@@ -213,6 +215,7 @@ export function collectReadStatesAndFinished(args: {
       worker: BotWorkWorker
       report: LinkedWorkerState['report'] | undefined
       reason: string | null
+      bodyOmitted?: boolean
     }
   ])[]
   workers: ReadonlyMap<string, BotWorkWorker | null>
@@ -222,12 +225,18 @@ export function collectReadStatesAndFinished(args: {
   keptChars: number
   maxReportChars: number
   includeReports?: boolean
+  includeReportBody?: boolean
 }): { states: Map<string, LinkedWorkerState | null>; finished: Finished[] } {
   const states = new Map<string, LinkedWorkerState | null>()
+  const compact = args.includeReportBody === false
+  const project = (report: LinkedWorkerState['report'] | undefined) =>
+    compact && report ? { subject: report.subject, body: null } : report
   for (const [ref, kept] of args.used) {
     const report =
-      kept.report === undefined ? args.reports.get(kept.worker.dispatchId) : kept.report
-    states.set(ref, { worker: kept.worker, report: report ?? null, reason: kept.reason })
+      kept.report === undefined || (!compact && kept.bodyOmitted)
+        ? args.reports.get(kept.worker.dispatchId)
+        : kept.report
+    states.set(ref, { worker: kept.worker, report: project(report) ?? null, reason: kept.reason })
   }
   const finished: Finished[] = []
   let pendingChars = 0
@@ -239,15 +248,16 @@ export function collectReadStatesAndFinished(args: {
     const omitReport = args.includeReports === false
     const read = worker.host === 'local' && !omitReport ? args.reports.get(worker.dispatchId) : null
     const reason = args.reasons.get(worker.dispatchId) ?? null
-    states.set(ref, { worker, report: read ?? null, reason })
-    const fits =
-      !omitReport && args.keptChars + pendingChars + reportLength(read) <= args.maxReportChars
+    states.set(ref, { worker, report: project(read) ?? null, reason })
+    const fits = (size: number) => args.keptChars + pendingChars + size <= args.maxReportChars
+    const omitBody = read?.body != null && (compact || !fits(reportLength(read)))
+    const candidate = omitBody ? { subject: read.subject, body: null } : read
+    const kept = !omitReport && fits(reportLength(candidate)) ? candidate : undefined
     const item =
-      read === undefined
-        ? null
-        : finishedOf(ref, worker, fits ? read : undefined, reason, args.lineageOf.get(ref))
+      read === undefined ? null : finishedOf(ref, worker, kept, reason, args.lineageOf.get(ref))
     if (item) {
-      pendingChars += fits ? reportLength(read) : 0
+      item.bodyOmitted = omitBody
+      pendingChars += reportLength(kept)
       finished.push(item)
     }
   }
@@ -262,6 +272,7 @@ export function buildKeptWorkerEntry(
 ): KeptWorkerEntry {
   return {
     ...cloned,
+    bodyOmitted: item.bodyOmitted,
     dispatchId: item.latestId,
     resourceId: item.resource?.id ?? null,
     notedBy: [...new Set([...chain, item.worker.dispatchId])],

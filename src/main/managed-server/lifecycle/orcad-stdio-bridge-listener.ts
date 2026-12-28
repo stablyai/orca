@@ -16,6 +16,9 @@ import { listenForPortForward } from '../../ssh/port-forwarding/ssh2-port-forwar
 export const ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 8
 const ORCAD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS = 30_000
 
+/** Fails every waiting connection too: admitting them would ask again for the login that was just refused. */
+export class OrcadStdioBridgeLoginLostError extends Error {}
+
 type OrcadStdioBridgeChannelFactory = () => Promise<{
   channel: RemoteCommandChannel
   mode: OrcadStdioBridgeMode
@@ -59,6 +62,11 @@ export async function listenOrcadStdioBridge(
     } catch (error) {
       console.warn(`[ssh] orca stdio bridge channel open failed for ${options.connectionId}`, error)
       socket.destroy()
+      if (error instanceof OrcadStdioBridgeLoginLostError) {
+        for (const refused of waiting.splice(0)) {
+          refused.socket.destroy()
+        }
+      }
       release()
       return
     }

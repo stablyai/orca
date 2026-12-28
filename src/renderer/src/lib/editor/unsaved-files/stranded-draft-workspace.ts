@@ -20,6 +20,7 @@ import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-se
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import {
   currentWindowKey,
@@ -82,7 +83,9 @@ export function strandedDraftWorkspace(
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating || !startupListsConfirm(state, worktreeId) || validWorktrees().has(worktreeId)
+        : isFloating ||
+          !startupListsConfirm(state, worktreeId) ||
+          (!isKeptWorktree(state, worktreeId) && validWorktrees().has(worktreeId))
     if (mayExist) {
       return 'wait'
     }
@@ -165,7 +168,8 @@ export function reopenPlaces(
   return [
     ...(sibling && isReachable(state, sibling.executionHostId) ? [sibling] : []),
     ...(state.activeWorktreeId &&
-    state.activeWorktreeId !== sibling?.worktreeId &&
+    (state.activeWorktreeId !== sibling?.worktreeId ||
+      (activeHostId ?? sibling.executionHostId) !== sibling.executionHostId) &&
     isReachable(state, activeHostId)
       ? (['active'] as const)
       : [])
@@ -177,13 +181,25 @@ function startupListsConfirm(state: AppState, worktreeId: string): boolean {
   if (state.startupWorktreeRefreshCompleted) {
     return true
   }
-  // A host that hangs holds that up; a gone project or a finished scan needs no other host.
+  // A host that hangs holds that up; a gone project or a finished scan needs no other scan.
   const repoId = getRepoIdFromWorktreeId(worktreeId)
   return (
     state.startupLocalProjectsRead &&
     parseWorkspaceKey(worktreeId)?.type !== 'folder' &&
-    (!state.repos.some(({ id }) => id === repoId) ||
-      selectDetectedWorktreesByRepo(state)[repoId]?.authoritative === true)
+    (state.repos.some(({ id }) => id === repoId)
+      ? selectDetectedWorktreesByRepo(state)[repoId]?.authoritative === true
+      : pairedServersListedProjects(state))
+  )
+}
+
+/** A text kept without its server can be of a project that only a server lists. */
+function pairedServersListedProjects(state: AppState): boolean {
+  return (
+    state.runtimeEnvironmentCatalogHydrated &&
+    state.runtimeEnvironments.every(({ id }) => {
+      const projects = state.repoCatalogByHost[toRuntimeExecutionHostId(id)]
+      return projects !== undefined && isHostCatalogIdentityCurrent(state, projects)
+    })
   )
 }
 

@@ -2,7 +2,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import {
   isAllowedStreamedClipboardFrameUrl,
   readStreamedBrowserClipboardText
-} from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import {
   armStreamedBrowserClipboardFrame,

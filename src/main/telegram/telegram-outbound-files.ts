@@ -84,7 +84,7 @@ export async function sendTelegramFiles(
     return { sent: 0, failed: 'unreachable' }
   }
   await drainReplies(target.telegramBotId)
-  const messageThreadId = target.kind === 'topic' ? target.threadId : undefined
+  const messageThreadId = target.threadId
   let chatId = target.chatId
   let replyToMessageId = target.kind === 'chain' ? target.rootMessageId : undefined
 

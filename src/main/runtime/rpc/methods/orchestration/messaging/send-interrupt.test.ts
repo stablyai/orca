@@ -122,7 +122,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     })
 
     const startsBefore = rig.starts.mock.calls.length
-    const cancelSpy = vi.spyOn(rig.host, 'cancel')
+    const cancelSpy = vi.spyOn(rig.host.mutations, 'cancel')
 
     const receipt = await harness.call(
       'orchestration.send',
@@ -145,7 +145,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
         fence: 1
       })
     )
-    // Never invokes chat Stop (host.cancel), never closes or restarts the provider process, never pauses queued prompts.
+    // Never invokes chat Stop (host.mutations.cancel), never closes or restarts the provider process, never pauses queued prompts.
     expect(cancelSpy).not.toHaveBeenCalled()
     expect(rig.cancelTurn).not.toHaveBeenCalled()
     expect(rig.closeSession).not.toHaveBeenCalled()

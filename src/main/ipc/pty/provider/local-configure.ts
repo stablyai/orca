@@ -29,7 +29,7 @@ import {
 } from '../../../pty/host-env/codex-home'
 import type { GetSelectedCodexHomePath } from '../../../pty/host-env/types'
 import { isCurrentPtyExit, ptyOwnership } from '../../../providers/pty/ownership-state'
-import { localProvider } from '../../../providers/pty/registry'
+import { inProcessProvider } from './in-process'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
 import {
@@ -46,7 +46,8 @@ export function configureLocalPtyProvider(args: {
   invalidateHiddenRendererPtyTail?: (id: string) => void
 }): void {
   // Daemon providers assemble their own environment; configure only the in-process provider.
-  if (!(localProvider instanceof LocalPtyProvider)) {
+  const provider = inProcessProvider()
+  if (!(provider instanceof LocalPtyProvider)) {
     return
   }
   const { runtime, getSettings, getSelectedCodexHomePath, trustedTerminalHandleEnv } = args
@@ -119,7 +120,7 @@ export function configureLocalPtyProvider(args: {
               machineOnly: ctx?.isWsl === true
             })
           : Promise.resolve(false),
-        runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+        runtime?.parts.host.hasPairedRemoteClients() ?? Promise.resolve(false)
       ])
     await readPersistedWindowsPathSegmentsAsync()
     const env = buildPtyHostEnv(id, baseEnv, {
@@ -146,7 +147,7 @@ export function configureLocalPtyProvider(args: {
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
       explicitEnv: ctx?.explicitEnv,
-      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
+      routeBrowserOpensToClient: runtime?.parts.host.shouldRelayTerminalBrowserOpens(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
     })
@@ -155,7 +156,7 @@ export function configureLocalPtyProvider(args: {
     const preAllocatedHandle =
       requestedHandle && trustedTerminalHandleEnv.has(requestedHandle)
         ? requestedHandle
-        : runtime?.preAllocateHandleForPty(id)
+        : runtime?.parts.records.preAllocateHandleForPty(id)
     if (requestedHandle && requestedHandle !== preAllocatedHandle) {
       delete env.ORCA_TERMINAL_HANDLE
     }
@@ -164,19 +165,19 @@ export function configureLocalPtyProvider(args: {
     }
     stampWslOrchestrationCompatibilityHost(
       env,
-      runtime?.getOrchestrationCompatibilityHostId?.(),
+      runtime?.parts.orchestration.getOrchestrationCompatibilityHostId(),
       ctx?.isWsl === true ? ctx.wslDistro : null
     )
     stampRuntimeSourceEnv(
       env,
-      getRuntimeSourceStamp(runtime, getAppEnvironment().getPath('userData'))
+      getRuntimeSourceStamp(runtime?.parts.host, getAppEnvironment().getPath('userData'))
     )
     if (ctx?.isWsl === true) {
       addOrcaWslInteropEnv(env)
     }
     return env
   }
-  localProvider.configure({
+  provider.configure({
     isHistoryEnabled: () => getSettings?.()?.terminalScopeHistoryByWorktree ?? true,
     getWindowsShell: () => getSettings?.()?.terminalWindowsShell,
     getDefaultShell: () => getSettings?.()?.terminalDefaultShell,
@@ -196,12 +197,12 @@ export function configureLocalPtyProvider(args: {
     onSpawned: (id, incarnationId) => {
       const worktreeId = ptyWorktreeId.get(id)
       if (worktreeId) {
-        runtime?.windowOwnership?.bindPty(
+        runtime?.parts.window.windowOwnership?.bindPty(
           id,
           workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
         )
       }
-      runtime?.onPtySpawned(id, incarnationId)
+      runtime?.parts.registry.onPtySpawned(id, incarnationId)
     },
     onExit: (id, code, incarnationId, cause) => {
       if (!isCurrentPtyExit({ id, incarnationId })) {
@@ -212,13 +213,19 @@ export function configureLocalPtyProvider(args: {
       args.invalidateHiddenRendererPtyTail?.(id)
       clearProviderPtyState(id, { exitProven: true })
       ptyOwnership.delete(id)
-      runtime?.onPtyExit(id, code, incarnationId, {
+      runtime?.parts.exits.onPtyExit(id, code, incarnationId, {
         providerExitObserved: true,
         ...(viewShown ? { viewShown } : {}),
         ...(cause ? { cause } : {})
       })
     },
     onData: (id, data, timestamp, sequenceChars, transformed) =>
-      runtime?.onPtyData(id, data, timestamp, sequenceChars ?? data.length, transformed)
+      runtime?.parts.ingestion.onPtyData(
+        id,
+        data,
+        timestamp,
+        sequenceChars ?? data.length,
+        transformed
+      )
   })
 }

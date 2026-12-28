@@ -171,6 +171,7 @@ it('keeps unchanged warm focus metadata-only despite unrelated journal writes an
   )
   await rig.host.serialize(SESSION, async () => {})
   await session.activityRead
+  await rig.host.collaboratorsForTests().clientDelivery.readStopping(SESSION)
   requests.mockClear()
   Object.assign(io, { stat: 0, open: 0, readdir: 0, opendir: 0, readFile: 0 })
   for (let i = 0; i < 100; i++) {

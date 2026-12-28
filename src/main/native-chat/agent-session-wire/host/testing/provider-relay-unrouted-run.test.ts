@@ -83,6 +83,7 @@ function keptOpens(record: ProviderRelayRunRecord) {
     record: () => record,
     fence: () => 4,
     settle,
+    reattachKept: async () => 'attached',
     logger: { warn: () => {} }
   })
   return { opens, settle }

@@ -7,13 +7,13 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { MarkupToolbar } from './markup-tools/MarkupToolbar'
 import { MarkupPaletteTools, type MarkupPaletteDensity } from './palette/MarkupPaletteTools'
-import type { MarkupBaseImage } from './capture/markup-base-image'
+import type { MarkupBackdrop } from './capture/useMarkupMode'
 import type { MarkupShape } from './drawing/markup-drawing-model'
 import { TEXT_FONT_FAMILY } from './drawing/markup-shape-render'
 import { useMarkupEditor } from './drawing/useMarkupEditor'
 
 export type MarkupOverlayProps = {
-  baseImage: MarkupBaseImage
+  baseImage: MarkupBackdrop
   busy: boolean
   onComplete: (input: { imageElement: HTMLImageElement; shapes: MarkupShape[] }) => void
   onCancel: () => void
@@ -51,7 +51,7 @@ export function MarkupOverlay({
   const t = useTranslate()
   const baseImgRef = useRef<HTMLImageElement | null>(null)
   const [baseLoaded, setBaseLoaded] = useState(false)
-  const editor = useMarkupEditor(busy, onCancel, initialShapes, ownerPageId)
+  const editor = useMarkupEditor(baseImage, busy, onCancel, initialShapes, ownerPageId)
   useEffect(() => {
     onShapesChange?.(editor.shapes)
   }, [editor.shapes, onShapesChange])
@@ -215,8 +215,10 @@ export function MarkupOverlay({
           // Match canvas typography with no input chrome; the canvas owns the selection frame and outside clicks remain reachable.
           className="absolute z-30 min-w-0 border-0 bg-transparent p-0 leading-none outline-none [field-sizing:content]"
           style={{
-            left: pendingText.x,
-            top: pendingText.y,
+            left: pendingText.x * editor.scaleX,
+            top: pendingText.y * editor.scaleY,
+            transformOrigin: 'top left',
+            transform: `scale(${editor.scaleX}, ${editor.scaleY})`,
             color: editor.color,
             fontSize: editor.fontSize,
             fontWeight: 600,

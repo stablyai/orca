@@ -5,6 +5,8 @@ import type {
 } from '../../../../../shared/file-search/code-search-types'
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+import { isTestCodePath } from '#shared/git/status/test-code-path'
+import { createParsedLineReader } from './parsed-source-lines'
 import {
   buildDeclarationPattern,
   DECLARATION_KEYWORDS,
@@ -28,6 +30,7 @@ export type WorkspaceSymbolHit = {
   line: number
   column: number
   endColumn: number
+  lineContent: string
 }
 
 export type WorkspaceSymbolSearchHost = {
@@ -60,6 +63,14 @@ const DECLARATION_LINE_HINT = new RegExp(
 )
 const TEST_FILE_PENALTY =
   /(?:^|\/)(?:__tests__|__mocks__|tests?|specs?|fixtures?|mocks?)\/|\.(?:test|spec)\.[^/]+$/i
+
+function isTestFile(relativePath: string, family: LanguageFamilyId): boolean {
+  // In JavaScript and TypeScript, names like `launch-spec.ts` are mostly real code.
+  return (
+    TEST_FILE_PENALTY.test(relativePath) ||
+    (family !== 'ecmascript' && isTestCodePath(relativePath))
+  )
+}
 
 /** Scores how closely a symbol name matches `query` (0 = no match, higher = better). */
 export function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string): number {
@@ -214,7 +225,7 @@ async function findSymbolsInFiles(
           fileScore = Math.max(fileScore, 20)
         }
       }
-      if (TEST_FILE_PENALTY.test(normalizedRel)) {
+      if (isTestFile(normalizedRel, grammar.family)) {
         fileScore -= 25
       }
       return { filePath: file.filePath, relativePath: normalizedRel, grammar, fileScore }
@@ -244,7 +255,8 @@ async function findSymbolsInFiles(
       if (request.signal?.aborted) {
         return []
       }
-      const testPenalty = TEST_FILE_PENALTY.test(candidate.relativePath) ? -40 : 0
+      const testPenalty = isTestFile(candidate.relativePath, candidate.grammar.family) ? -40 : 0
+      const readLine = createParsedLineReader(fileData.content)
       const matched: ScoredSymbolHit[] = []
       for (const sym of symbols) {
         const matchScore = scoreWorkspaceSymbolMatch(sym.name, query)
@@ -259,6 +271,7 @@ async function findSymbolsInFiles(
           line: sym.line,
           column: sym.column,
           endColumn: sym.endColumn,
+          lineContent: readLine(sym.line),
           score: matchScore + testPenalty
         })
       }

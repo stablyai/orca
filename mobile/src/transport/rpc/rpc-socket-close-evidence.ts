@@ -68,3 +68,18 @@ export function logRpcSocketClose(options: SocketCloseLogOptions): number | unde
   })
   return event?.code
 }
+
+/** The phone's own error for a dial that never opened, such as a TLS failure. */
+export function describeDialFailure(event: { reason?: unknown } | undefined): string | null {
+  const reason = event?.reason
+  if (typeof reason !== 'string') {
+    return null
+  }
+  // Android names its local port, which changes per dial and would stop the log folding repeats.
+  return (
+    reason
+      .replace(/ from \S+ \(port \d+\)/, '')
+      .trim()
+      .slice(0, 200) || null
+  )
+}

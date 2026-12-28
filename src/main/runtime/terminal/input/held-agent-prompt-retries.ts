@@ -1,6 +1,5 @@
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
-  AGENT_PROMPT_SUBMIT,
   isHeldAgentPromptDraft,
   openCodeCollapsesPaste
 } from '#shared/agent-launch/startup/agent-prompt-injection'
@@ -71,6 +70,7 @@ export type HeldAgentPromptRetriesHost = {
   /** Aborts when the PTY's process ends or is replaced. */
   getLifecycleSignal(ptyId: string): AbortSignal
   assertForegroundBeforeEnter(ptyId: string): Promise<void>
+  readSubmitInput(ptyId: string): Promise<string>
   getController(): RuntimePtyController | null
 }
 
@@ -174,7 +174,8 @@ export class HeldAgentPromptRetries {
         const draft = await this.drafts.read(ptyId, agent)
         // An unreadable screen can't show the notice was taken: report it as one that may wait.
         return (
-          isCurrent() && (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits))
+          isCurrent() &&
+          (draft === null || isHeldAgentPromptDraft(draft, notice, 1 + resubmits, agent))
         )
       } catch {
         return isCurrent()
@@ -242,7 +243,8 @@ export class HeldAgentPromptRetries {
           isHeldAgentPromptDraft(
             (await this.drafts.read(ptyId, agent)) ?? undefined,
             prompt,
-            1 + resubmits
+            1 + resubmits,
+            agent
           )
         if (!blind && !(await holdsPrompt())) {
           // Gone after a gated retry means it was taken; before one, the burst may still be read.
@@ -258,6 +260,7 @@ export class HeldAgentPromptRetries {
           continue
         }
         consecutiveGoneReads = 0
+        const submitInput = await this.host.readSubmitInput(ptyId)
         await options.beforeWrite?.(ptyId)
         // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
         if (!blind) {
@@ -279,7 +282,7 @@ export class HeldAgentPromptRetries {
           return resubmits
         }
         held.assertWritable?.()
-        if (!this.host.getController()?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
+        if (!this.host.getController()?.write(ptyId, submitInput, options.inputKind)) {
           return resubmits
         }
         resubmits += 1

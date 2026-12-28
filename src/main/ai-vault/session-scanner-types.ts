@@ -36,6 +36,8 @@ export type AiVaultScanOptions = {
   includeAntigravityIdeSessions?: boolean
   /** Keep sessions archived in Claude, which a list otherwise leaves out. */
   includeArchived?: boolean
+  /** Also read chats archived in Codex, which search finds and a list leaves out. */
+  includeArchivedCodex?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
   /** Cursor Desktop's workspaceStorage; defaults to the platform location on macOS, Windows, and Linux. */
@@ -67,6 +69,7 @@ export type AiVaultScanOptions = {
   clineSessionsDir?: string
   kimiSessionsDir?: string
   museSessionsDir?: string
+  museAccountSessionsDirs?: readonly string[]
   jcodeSessionsDir?: string
   kiroSessionsDir?: string
   kiroV3SessionsDir?: string
@@ -220,6 +223,7 @@ export type SessionAccumulator = {
   antigravitySubagent?: boolean
   // Tokens of the last Copilot shutdown that wrote accountingSnapshot; the next such one repeats them.
   copilotCumulativeShutdownTokens?: number
+  sessionOrigin?: 'main' | AiVaultSession['subagentSource']
   firstUserPrompt: string | null
   lastUserPrompt: string | null
   // Recoverable signal for a zero-turn transcript (see AiVaultSession).

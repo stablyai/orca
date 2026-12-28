@@ -19,6 +19,8 @@ import {
   STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS,
   runtimes
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
+import { returnStructuredAgentSessionSendIfLost } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-lost-send-return'
+import { registerStructuredAgentSessionLostSendReturn } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-dispatch'
 import {
   reserveStructuredAgentSessionSend,
   resetStructuredAgentSessionSendsForTests,
@@ -30,11 +32,15 @@ import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,
   holdStructuredAgentSessionSends,
-  structuredAgentSessionSendOut
+  structuredAgentSessionSendOut,
+  subscribeToStructuredAgentSessionPendingSends
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import { deleteQueuedMessageCard } from '@/components/native-chat/queue/structured-agent-session-sending-queued-cards'
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
+import { connectedRuntimeStatus } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { useAppStore } from '@/store/index'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 
 describe('structured agent session message sender', () => {
@@ -141,6 +147,120 @@ describe('structured agent session message sender', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('keeps a recorded queued send across journal cursor reads until a newer queue list answers for it', async () => {
+    const unsubscribe = subscribeToStructuredAgentSessionPendingSends(SESSION, () => {})
+    const owner = getStructuredAgentSessionReadOwner(SESSION, target)
+    const releaseOwner = owner.retain()
+    try {
+      owner.publishCreated({
+        sessionId: SESSION,
+        epoch: 'e',
+        direction: 'tail',
+        items: [],
+        removedItemIds: [],
+        submissions: [],
+        window: { oldest: null, newest: null, nextCursor: { epoch: 'e', sequence: 4 } },
+        hasOlder: false,
+        hasNewer: false,
+        queuedMessages: []
+      })
+      const listAtReply = owner.getSnapshot().state.queuedMessages
+      expect(listAtReply).toEqual([])
+      const calls = deferredCalls()
+      const queued = send('queued answer', { delivery: 'queue-if-active' })
+      await flush()
+      calls[0]!.resolve({
+        ok: true,
+        replayed: false,
+        fence: 4,
+        cursor: { epoch: 'e', sequence: 4 },
+        value: {
+          clientMessageId: queued.clientMessageId,
+          queued: { messageId: queued.clientMessageId, position: 1, state: 'waiting' }
+        }
+      })
+      expect(await queued.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+
+      // Queuing does not advance the journal, so a read at or past the reply cursor must not evict the local card before queuedMessages arrives.
+      const read = { epoch: 'e', sequence: 5 }
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], read, listAtReply)
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
+        {
+          clientMessageId: queued.clientMessageId,
+          phase: 'recorded',
+          recordedDisposition: 'queued'
+        }
+      ])
+
+      // Once the host publishes the queued card, the local echo clears.
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [queued.clientMessageId], read)
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+
+      // A card removed elsewhere before this window saw it must not leave its echo behind.
+      const removed = send('removed elsewhere', { delivery: 'queue-if-active' })
+      await flush()
+      calls[1]!.resolve({
+        ok: true,
+        replayed: false,
+        fence: 4,
+        cursor: read,
+        value: {
+          clientMessageId: removed.clientMessageId,
+          queued: { messageId: removed.clientMessageId, position: 1, state: 'waiting' }
+        }
+      })
+      await removed.settlement
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], read, listAtReply)
+      expect(phases()).toEqual(['removed elsewhere:recorded'])
+      settleStructuredAgentSessionSendsFromJournal(SESSION, [], [], read, [])
+      expect(phases()).toEqual([])
+
+      // A replayed queued reply whose card was already withdrawn must not linger as a ghost card.
+      const withdrawn = send('withdrawn replay', { delivery: 'queue-if-active' })
+      await flush()
+      calls[2]!.resolve({
+        ok: true,
+        replayed: true,
+        fence: 4,
+        cursor: { epoch: 'e', sequence: 5 },
+        value: {
+          clientMessageId: withdrawn.clientMessageId,
+          queued: { messageId: withdrawn.clientMessageId, position: 0, state: 'withdrawn' }
+        }
+      })
+      expect(await withdrawn.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+
+      // Deleting a recorded queued send before queuedMessages arrives clears the local echo once confirmed.
+      const deleted = send('delete before list', { delivery: 'queue-if-active' })
+      await flush()
+      calls[3]!.resolve({
+        ok: true,
+        replayed: false,
+        fence: 4,
+        cursor: { epoch: 'e', sequence: 5 },
+        value: {
+          clientMessageId: deleted.clientMessageId,
+          queued: { messageId: deleted.clientMessageId, position: 1, state: 'waiting' }
+        }
+      })
+      expect(await deleted.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+      await deleteQueuedMessageCard({
+        sessionId: SESSION,
+        messageId: deleted.clientMessageId,
+        cards: [],
+        queuedMessages: [],
+        isCurrent: () => true,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a generic mutate cannot return the delete result this caller asks for.
+        mutate: async () => ({ deleted: true, messageId: deleted.clientMessageId }) as never
+      })
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+    } finally {
+      releaseOwner()
+      unsubscribe()
+    }
+  })
+
   it('retains an ordinary bubble when its request threw, and never sends it again', async () => {
     mocks.call.mockRejectedValue(new Error('connection closed'))
     const a = send('a')
@@ -150,6 +270,63 @@ describe('structured agent session message sender', () => {
     expect(getStructuredAgentSessionSendNotice(SESSION)).toBeNull()
     await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS * 2)
     expect(sendCalls()).toBe(1)
+  })
+
+  it('gives back only what its paired host closed as never taken, asking again once back in contact', async () => {
+    registerStructuredAgentSessionLostSendReturn(returnStructuredAgentSessionSendIfLost)
+    const environmentId = 'paired-1'
+    const setContact = (reachable: boolean, hostContactEpoch: number): void => {
+      const { status, ...entry } = connectedRuntimeStatus('runtime-1', 1)
+      useAppStore.setState({
+        runtimeStatusByEnvironmentId: new Map([
+          [environmentId, { ...entry, hostContactEpoch, status: reachable ? status : null }]
+        ])
+      })
+    }
+    setContact(true, 0)
+    const lostIds: string[] = []
+    const asked: string[] = []
+    let answering = false
+    mocks.call.mockImplementation(async (_target, method, params) => {
+      if (method === 'agentSession.sendRecorded' && params.closeIfAbsent) {
+        asked.push(params.clientMessageId)
+        if (answering) {
+          return lostIds.includes(params.clientMessageId)
+            ? { recorded: false, neverAdmitted: true }
+            : { recorded: false }
+        }
+      }
+      throw new Error('Remote Orca runtime closed the connection')
+    })
+    const paired = { target: { kind: 'environment', environmentId } } as const
+    const first = send('first lost', paired)
+    const unproven = send('unproven', paired)
+    const second = send('second lost', paired)
+    const kept = send('kept', { ...paired, callerKeepsText: true })
+    lostIds.push(first.clientMessageId, second.clientMessageId, kept.clientMessageId)
+    expect(await kept.outcome).toBe('unconfirmed')
+    setContact(false, 0)
+    await flush()
+    expect(new Set(asked)).toEqual(new Set([first.clientMessageId]))
+    expect(mocks.handBack).not.toHaveBeenCalled()
+
+    asked.length = 0
+    answering = true
+    setContact(true, 1)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(asked).toEqual([first.clientMessageId, unproven.clientMessageId, second.clientMessageId])
+    expect(mocks.handBack.mock.calls.map((call) => call[1])).toEqual([
+      first.clientMessageId,
+      second.clientMessageId
+    ])
+    expect(phases()).toEqual(['unproven:unconfirmed', 'kept:unconfirmed'])
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('Your message was not sent.')
+
+    setContact(false, 1)
+    setContact(true, 2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(asked).toHaveLength(3)
+    expect(sendCalls()).toBe(4)
   })
 
   it('gives back a message that never went out by the deadline, without sending it', async () => {

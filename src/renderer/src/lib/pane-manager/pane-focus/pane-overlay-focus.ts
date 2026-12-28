@@ -22,6 +22,12 @@ export function focusPanePreservingOverlays(pane: OverlayFocusablePane): void {
   pane.terminal.focus()
 }
 
+/** A pane that ends by itself hands on only a keyboard it held or nobody held. */
+export function isFocusInsideOrUnclaimed(container: HTMLElement): boolean {
+  const focused = document.activeElement
+  return container.contains(focused) || isDocumentBodyOrNull(focused, document)
+}
+
 /** Refocus only when focus fell to <body>, so an intentionally focused control keeps it. */
 export function focusPaneIfFocusUnclaimed(pane: OverlayFocusablePane | null): void {
   if (

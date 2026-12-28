@@ -4,6 +4,8 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { buildAgentSessionHandoffContext } from '#shared/native-chat/transcript/agent-session-handoff-context'
+import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { runJournalTransaction } from '../database/journal-database'
@@ -184,6 +186,52 @@ it('recovers an accepted prompt behind command receipts and declined prompts', (
   })
 })
 
+it('hands over a message that failed after /clear as unsent, and none from before it', () => {
+  const say = (id: string, sequence: number) =>
+    message(`orca:${id}`, sequence, 'user', [{ type: 'text', text: `Text of ${id}.` }])
+  const clear = item('clear', 2, {
+    kind: 'status',
+    text: 'Cleared context',
+    contextClear: { operationId: 'clear-1', afterFence: 1, clearedAt: 2 }
+  })
+  const sends = [say('failed-before', 1), say('failed-after', 4)]
+  withJournal([sends[0], clear, say('delivered', 3), sends[1]], (db) => {
+    const insert = db.prepare(`INSERT INTO journal_submission_attempts(
+      session_id,epoch,message_id,item_id,attempt_sequence,attempt_index,current,ordinal,submitted_at,
+      dispatch_state,fingerprint,payload_json,dispatch_fence
+    ) VALUES(?,?,?,?,1,0,1,?,?,'rejected',?,?,1)`)
+    for (const { itemId, sequence } of sends) {
+      const clientMessageId = itemId.slice('orca:'.length)
+      const submission = {
+        clientMessageId,
+        dispatchState: 'rejected',
+        payloadFingerprint: clientMessageId,
+        submittedAt: sequence,
+        resolvedAt: sequence
+      }
+      insert.run(
+        target.sessionId,
+        target.epoch,
+        clientMessageId,
+        itemId,
+        sequence,
+        sequence,
+        clientMessageId,
+        JSON.stringify(submission)
+      )
+    }
+    for (const context of [handoff(db), read(db)]) {
+      expect(context.submissions.map((sent) => sent.clientMessageId)).toEqual(['failed-after'])
+      const text = buildAgentSessionHandoffContext(
+        projectStructuredAgentSessionMessages(context.items, [], context.submissions)
+      )
+      expect(text).toContain('[user] Text of delivered.')
+      expect(text).toContain('[user unsent] Text of failed-after.')
+      expect(text).not.toContain('failed-before')
+    }
+  })
+})
+
 it('pins the earliest delivered prompt when more than 256 rows follow it', () => {
   const first = message('first-prompt', 1, 'user', [
     { type: 'text', text: 'Original request and constraints.' }
@@ -199,5 +247,64 @@ it('pins the earliest delivered prompt when more than 256 rows follow it', () =>
     expect(context.items.map(({ itemId }) => itemId)).toEqual(
       expect.arrayContaining(['first-prompt', 'later-prompt', 'later-reply'])
     )
+  })
+})
+
+it('keeps an agreement made before a long run of tool calls, when the hand-over asks for it', () => {
+  const pairs = Array.from({ length: 10 }, (_, index) => [
+    message(`ask-${index}`, 2 * index + 1, 'user', [{ type: 'text', text: `Question ${index}` }]),
+    message(`answer-${index}`, 2 * index + 2, 'assistant', [
+      {
+        type: 'text',
+        text: index === 4 ? 'DECISION: keep the old schema.' : 'Answer. '.repeat(200)
+      }
+    ])
+  ]).flat()
+  const newest = [
+    message('newest-ask', 321, 'user', [{ type: 'text', text: 'Run the checks.' }]),
+    message('newest-answer', 322, 'assistant', [{ type: 'text', text: 'All passed.' }])
+  ]
+  const boundary = { ...fence, maxReplyBytes: 128 * 1024, maxScanRows: 256 }
+  // Small tool rows leave bytes to spare; larger ones would use up the whole reply.
+  for (const outputBytes of [2, 2_000, 30_000]) {
+    withJournal([...pairs, ...toolTail(21, 300, outputBytes), ...newest], (db) => {
+      const { items } = read(db, { ...boundary, excludeStatus: true, fillEarlierMessages: true })
+      const ids = items.map(({ itemId }) => itemId)
+      expect(ids.filter((id) => !id.startsWith('tool-'))).toEqual(
+        [...pairs, ...newest].map(({ itemId }) => itemId)
+      )
+      expect(ids).toEqual(expect.arrayContaining(['tool-296', 'tool-297', 'tool-298', 'tool-299']))
+      expect(Buffer.byteLength(JSON.stringify(items))).toBeLessThanOrEqual(128 * 1024)
+      // Other readers of the bounded tail are not charged for it.
+      expect(handoff(db).items.some(({ itemId }) => itemId === 'answer-4')).toBe(false)
+    })
+  }
+  // Many short replies between the tool calls must not push the decision out either.
+  const first = message('first-ask', 1, 'user', [{ type: 'text', text: 'Start.' }])
+  const decision = message('decision', 2, 'user', [{ type: 'text', text: 'Keep the old schema.' }])
+  const narrated = toolTail(3, 600).flatMap((tool, index) => [
+    { ...tool, sequence: 2 * index + 3 },
+    message(`note-${index}`, 2 * index + 4, 'assistant', [{ type: 'text', text: 'Next check.' }])
+  ])
+  const latest = message('latest-ask', 1203, 'user', [{ type: 'text', text: 'Go on.' }])
+  withJournal([first, decision, ...narrated, latest], (db) => {
+    const { items } = read(db, { ...boundary, excludeStatus: true, fillEarlierMessages: true })
+    expect(items.some(({ itemId }) => itemId === 'decision')).toBe(true)
+  })
+  // Nor may the replies between the tool calls push out the newest results.
+  const turns = toolTail(0, 240, 300).flatMap((tool, index) => {
+    const turn = Math.floor(index / 3)
+    const start = 5 * turn + 1
+    const row = { ...tool, sequence: start + 1 + (index % 3) }
+    if (index % 3 === 0) {
+      return [message(`ask-${turn}`, start, 'user', [{ type: 'text', text: 'Go on.' }]), row]
+    }
+    const answer = [{ type: 'text' as const, text: 'a'.repeat(4096) }]
+    return index % 3 === 1 ? [row] : [row, message(`reply-${turn}`, start + 4, 'assistant', answer)]
+  })
+  withJournal(turns, (db) => {
+    const { items } = read(db, { ...boundary, excludeStatus: true, fillEarlierMessages: true })
+    const newestTools = Array.from({ length: 20 }, (_, index) => `tool-${220 + index}`)
+    expect(items.map(({ itemId }) => itemId)).toEqual(expect.arrayContaining(newestTools))
   })
 })

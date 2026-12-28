@@ -1,6 +1,6 @@
 import { trackHelperCommands } from './codex-history-workspace'
 import { codexHistoryTooLarge } from './codex-history-import-limit'
-import type { AgentJournalCursor as Cursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor as Cursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { createCodexHistoryImportPlan } from './codex-history-import-plan'
 import * as batch from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch'
 import { createHistoryCatchUpBatches } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'

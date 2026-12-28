@@ -26,7 +26,11 @@ import {
 } from './local-image-cache-key-listeners'
 import { evictForLocalImageAdmission } from './local-image-cache-eviction'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
-import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
+import {
+  ORCA_WORKTREE_FILE_CHANGE_EVENT,
+  type WorktreeFileChangeEventDetail
+} from '@/runtime/files/watching/worktree-file-change-event'
+import { isLocalImageCacheKeyOnChangedHost } from './local-image-src-path'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
 import {
   createNormalizedPathInsideOrEqualMatcher,
@@ -252,7 +256,8 @@ function rereadChangedImages(keys: Set<string>): void {
   for (const key of keys) {
     if (isInUse(key)) {
       changedImageKeys.add(key)
-      if (!inFlightBlobUrlLoads.has(key)) {
+      // A hidden window reads nothing: `refreshWhenShown` picks these up.
+      if (!inFlightBlobUrlLoads.has(key) && document.visibilityState !== 'hidden') {
         requestLocalImageRetry(key)
       }
     }
@@ -260,7 +265,10 @@ function rereadChangedImages(keys: Set<string>): void {
 }
 
 /** Rereads only the matching images: a build writing one image must not wake every other one. */
-function invalidateLocalImagesAt(matchesPath: (normalizedPath: string) => boolean): void {
+function invalidateLocalImagesAt(
+  change: WorktreeFileChangeEventDetail,
+  matchesPath: (normalizedPath: string) => boolean
+): void {
   // A failed image is in neither map, only among the listeners.
   const staleKeys = new Set(
     [
@@ -269,6 +277,7 @@ function invalidateLocalImagesAt(matchesPath: (normalizedPath: string) => boolea
       ...listLocalImageCacheKeysWithListeners()
     ].filter(
       (key) =>
+        isLocalImageCacheKeyOnChangedHost(key, change) &&
         matchesPath(normalizeRuntimePathForComparison(localImageCacheKeyPath(key))) &&
         !isImmutableLocalImageCacheKey(key)
     )
@@ -293,23 +302,29 @@ export function resetLocalImageCacheState(): void {
   clearLocalImageCacheKeyListeners()
 }
 
-/** A window shown again without focus (uncovered, restored behind another) gets no focus event. */
-function invalidateWhenShownUnfocused(): void {
-  if (document.visibilityState === 'visible' && !document.hasFocus()) {
+/** Showing a window need not focus it, and one that kept focus while hidden gets no focus event. */
+function refreshWhenShown(): void {
+  if (document.visibilityState !== 'visible') {
+    return
+  }
+  if (document.hasFocus()) {
+    rereadChangedImages(new Set(changedImageKeys))
+  } else {
     invalidateLocalImageCache()
   }
 }
 
 function handleWorktreeFileChange({
-  detail: { payload }
+  detail
 }: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]): void {
+  const { payload } = detail
   // This repeats every few seconds while the watch is down, so it would poll with full image reads.
   if (payload.watchStillDown) {
     return
   }
   // A bare overflow names no file, and a Windows host sends one for every change: rereading on it would poll.
   if (payload.resync) {
-    invalidateLocalImagesAt(createNormalizedPathInsideOrEqualMatcher(payload.worktreePath))
+    invalidateLocalImagesAt(detail, createNormalizedPathInsideOrEqualMatcher(payload.worktreePath))
     return
   }
   const changedImages = new Set<string>()
@@ -321,7 +336,7 @@ function handleWorktreeFileChange({
     }
   }
   if (changedImages.size > 0) {
-    invalidateLocalImagesAt((path) => changedImages.has(path))
+    invalidateLocalImagesAt(detail, (path) => changedImages.has(path))
   }
 }
 
@@ -329,7 +344,7 @@ export function disposeLocalImageCacheState(): void {
   if (typeof window !== 'undefined') {
     window.removeEventListener('focus', invalidateLocalImageCache)
     window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
-    document.removeEventListener('visibilitychange', invalidateWhenShownUnfocused)
+    document.removeEventListener('visibilitychange', refreshWhenShown)
   }
   resetLocalImageCacheState()
 }
@@ -339,7 +354,7 @@ export function disposeLocalImageCacheState(): void {
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   window.addEventListener('focus', invalidateLocalImageCache)
   window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleWorktreeFileChange)
-  document.addEventListener('visibilitychange', invalidateWhenShownUnfocused)
+  document.addEventListener('visibilitychange', refreshWhenShown)
 }
 
 if (import.meta !== undefined && import.meta.hot) {

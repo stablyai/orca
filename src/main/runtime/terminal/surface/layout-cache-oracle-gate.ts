@@ -6,7 +6,7 @@ import {
   LAYOUT_CACHE_ORACLE_ENV,
   LAYOUT_CACHE_ORACLE_LOG_ENV,
   LayoutCacheOracleError
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 
 let oracleEnv: boolean | undefined
 

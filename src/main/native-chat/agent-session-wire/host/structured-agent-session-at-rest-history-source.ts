@@ -2,8 +2,8 @@
 // Stores only metadata (paths, stat proofs, verified boundaries, ENOENT cooldowns) — never payloads.
 
 import { stat } from 'node:fs/promises'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { isMissingTranscriptPathError } from '../../../ai-vault/discovery/session-path-absence'
 
 export const AT_REST_HISTORY_SOURCE_CACHE_MAX_ENTRIES = 256

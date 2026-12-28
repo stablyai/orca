@@ -549,7 +549,9 @@ export class MouseService implements IMouseService {
       if (this._mouseStateService.isDefaultEncoding) {
         this._coreService.triggerBinaryEvent(report);
       } else {
-        this._coreService.triggerDataEvent(report, true);
+        // Orca: a left press or wheel clears the selection like typing; hover and right-click keep it for copy.
+        const clearsSelection = e.button === CoreMouseButton.WHEEL || (e.button === CoreMouseButton.LEFT && e.action === CoreMouseAction.DOWN);
+        this._coreService.triggerDataEvent(report, true, !clearsSelection);
       }
     }
 

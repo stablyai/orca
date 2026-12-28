@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import ProjectPicker from '../picker/ProjectPicker'
-import type { ProjectViewTableState } from './useProjectViewTable'
+import { projectViewQueryKey, type ProjectViewTableState } from './useProjectViewTable'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -28,7 +28,8 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
     viewId,
     doFetch,
     setAppliedQueryByView,
-    sourceTarget
+    sourceTarget,
+    sourceScope
   } = tableState
   const selectedViewUrl = table
     ? `${table.project.url}/views/${table.selectedView.number ?? ''}`
@@ -55,6 +56,7 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
   return (
     <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 border-b border-border/50 bg-muted/30 px-3 py-2">
       <ProjectPicker
+        key={sourceScope}
         activeProject={
           activeProject
             ? {
@@ -66,7 +68,21 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
               }
             : null
         }
-        onSelect={(selection) => void doFetch(selection, true)}
+        onSelect={(selection) =>
+          void doFetch(
+            selection,
+            true,
+            selection.viewId
+              ? appliedQueryByView[
+                  projectViewQueryKey(
+                    sourceScope,
+                    { ...selection, number: selection.projectNumber },
+                    selection.viewId
+                  )
+                ]
+              : undefined
+          )
+        }
         sourceTarget={sourceTarget}
       />
       {currentProjectViewKey ? (

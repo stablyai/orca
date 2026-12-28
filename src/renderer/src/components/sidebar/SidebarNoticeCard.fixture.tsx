@@ -98,7 +98,7 @@ function card(
   })
 }
 
-const project = (): ReactNode => (
+const project = (runsWindowsGit = false): ReactNode => (
   <WslDriveRuntimeProjectAsk
     ask={{
       projectId: 'p',
@@ -106,7 +106,8 @@ const project = (): ReactNode => (
       distro: DISTRO,
       cloneUrl: null,
       hasWslFolder: false,
-      otherDistro: null
+      otherDistro: null,
+      runsWindowsGit
     }}
     onReviewing={() => {}}
   />
@@ -116,12 +117,14 @@ const removal = (): ReactNode => (
   <WslBridgeRemovalNoticeCard notice={{ distro: DISTRO, key: 'k', projects: 3, cohort: 'wsl1' }} />
 )
 
-export const projectNarrow = card(MIN_SIDEBAR_WIDTH, project)
-export const projectNarrowGerman = card(MIN_SIDEBAR_WIDTH, project, { language: 'de' })
-export const projectWide = card(WIDE, project)
-export const confirmNarrow = card(MIN_SIDEBAR_WIDTH, project, { step: 'confirm' })
-export const confirmWide = card(WIDE, project, { step: 'confirm' })
-export const addedNarrow = card(MIN_SIDEBAR_WIDTH, project, { step: 'added' })
+export const projectNarrow = card(MIN_SIDEBAR_WIDTH, () => project())
+export const projectNarrowGerman = card(MIN_SIDEBAR_WIDTH, () => project(), { language: 'de' })
+export const projectWide = card(WIDE, () => project())
+export const mixedNarrow = card(MIN_SIDEBAR_WIDTH, () => project(true))
+export const mixedWide = card(WIDE, () => project(true))
+export const confirmNarrow = card(MIN_SIDEBAR_WIDTH, () => project(), { step: 'confirm' })
+export const confirmWide = card(WIDE, () => project(), { step: 'confirm' })
+export const addedNarrow = card(MIN_SIDEBAR_WIDTH, () => project(), { step: 'added' })
 export const moveNarrow = card(MIN_SIDEBAR_WIDTH, move)
 export const moveNarrowRussian = card(MIN_SIDEBAR_WIDTH, move, { language: 'ru' })
 export const moveWide = card(WIDE, move)

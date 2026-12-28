@@ -20,10 +20,11 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.run',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RunParams,
     access: { kind: 'localOnly', targets: {} },
     handler: (params, { runtime, orchestrationCaller, callerScope }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
 
       const existing = db.coordinatorRuns.getActiveCoordinatorRun()
       if (existing) {
@@ -64,10 +65,11 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.runStop',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunStopParams,
     access: { kind: 'localOnly', targets: {} },
     handler: (_params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const run = db.coordinatorRuns.getActiveCoordinatorRun()
       if (!run) {
         throw new Error('No active coordinator run')
@@ -86,6 +88,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.gateCreate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GateCreateParams,
     access: {
       kind: 'localOnly',
@@ -94,7 +97,7 @@ export const ORCHESTRATION_GATE_METHODS = [
       rule: gateCreateAccess
     },
     handler: (params, { runtime }, { options }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const gate = db.decisionGates.createGate({
         taskId: params.task,
         question: params.question,
@@ -108,6 +111,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.gateResolve',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GateResolveParams,
     access: {
       kind: 'writes',
@@ -116,7 +120,7 @@ export const ORCHESTRATION_GATE_METHODS = [
       rule: gateResolveAccess
     },
     handler: (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const gate = db.decisionGates.resolveGate(params.id, params.resolution)
       if (!gate) {
         throw new Error(`Gate not found: ${params.id}`)
@@ -130,6 +134,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.gateList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GateListParams,
     access: {
       kind: 'reads',
@@ -139,7 +144,7 @@ export const ORCHESTRATION_GATE_METHODS = [
       rule: inspectedRunAccess
     },
     handler: (params, { runtime }, { run }) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const gates = db.decisionGates
         .listGates({
           taskId: params.task,

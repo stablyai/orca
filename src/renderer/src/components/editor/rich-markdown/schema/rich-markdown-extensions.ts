@@ -47,6 +47,9 @@ import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownUnderline } from './rich-markdown-underline'
+import { RichMarkdownUndoableChanges } from './rich-markdown-undoable-changes'
+import { RichMarkdownSpaceAfterCode } from './rich-markdown-space-after-code'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
@@ -59,7 +62,9 @@ import {
 
 const RichMarkdownCode = Code.extend({
   // Permit linked code labels while keeping emphasis marks excluded.
-  excludes: 'code bold italic strike underline'
+  excludes: 'code bold italic strike underline',
+  // prepareMarkdownCodeSpans adds the rest of the fence, and Tiptap's own fence would double it.
+  renderMarkdown: (node, helpers) => `\`${helpers.renderChildren(node.content ?? [])}\``
 })
 
 export function createRichMarkdownExtensions({
@@ -68,6 +73,7 @@ export function createRichMarkdownExtensions({
   allowBase64Images = true,
   imageErrorLink = false,
   hidesIndentation = false,
+  maxHighlightedCode = Infinity,
   htmlSuperscriptLinks = false,
   htmlSuperscriptLinkContext
 }: {
@@ -76,6 +82,7 @@ export function createRichMarkdownExtensions({
   allowBase64Images?: boolean
   imageErrorLink?: boolean
   hidesIndentation?: boolean
+  maxHighlightedCode?: number
   htmlSuperscriptLinks?: boolean
   htmlSuperscriptLinkContext?: RichMarkdownHtmlSuperscriptLinkContext
 }): AnyExtension[] {
@@ -93,14 +100,18 @@ export function createRichMarkdownExtensions({
       listKeymap: false,
       heading: false,
       paragraph: false,
-      trailingNode: false
+      trailingNode: false,
+      underline: false
     }),
+    RichMarkdownUnderline,
     RichMarkdownListKeymap,
     RichMarkdownListItem,
     hidesIndentation ? RichMarkdownUnindentedParagraph : RichMarkdownParagraph,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
+    RichMarkdownUndoableChanges,
     RichMarkdownCode,
+    RichMarkdownSpaceAfterCode,
     RichMarkdownCodeBlockLowlight.extend({
       addNodeView() {
         // This component never reads getPos; earlier typing must not rerender it merely by shifting its position.
@@ -108,9 +119,7 @@ export function createRichMarkdownExtensions({
           update: positionStableNodeViewUpdate
         })
       }
-    }).configure({
-      defaultLanguage: null
-    }),
+    }).configure({ maxHighlightedCode }),
     RichMarkdownLink.configure({
       openOnClick: false,
       autolink: true

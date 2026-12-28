@@ -2,6 +2,7 @@ import { CryptoDigestAlgorithm, digest } from 'expo-crypto'
 import { PrioritySemaphore } from '../../../../src/shared/concurrency/priority-semaphore'
 import { mobileWebBundleManifestRead } from './mobile-web-bundle-operations'
 import {
+  mobileWebBundleAssets,
   shellDownloadedAssets,
   type MobileWebBundleAssetRead,
   type MobileWebBundleManifestRead,
@@ -84,6 +85,8 @@ export async function fetchMobileWebBundle(args: {
   reusable?: MobileWebBundleReusableAssets
   // The manifest the caller already read; windows name its build id, so a build the desktop since replaced fails the fetch.
   opened?: MobileWebBundleManifestReply
+  // The app's own screens and every language too, for a page that belongs to no one computer.
+  asAppPage?: boolean
 }): Promise<MobileWebBundleFetchResult> {
   const startedAt = Date.now()
   const stopped = new AbortController()
@@ -95,7 +98,8 @@ export async function fetchMobileWebBundle(args: {
   const reader = mobileWebBundleWindowReader(args.client, opened)
   const connection = connectionReadsOf(args.client)
   // Before reuse: a skipped catalog an older generation lists may not be on disk there either.
-  const wanted = shellDownloadedAssets(manifest)
+  const wanted =
+    args.asAppPage === true ? mobileWebBundleAssets(manifest) : shellDownloadedAssets(manifest)
   const candidates = new Set(
     args.reusable === undefined ? [] : wanted.filter((entry) => args.reusable?.has(entry))
   )

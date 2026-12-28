@@ -68,7 +68,7 @@ export const botChatSessionMock = {
           latestStructuredAgentSessionUserItem(end === 'first' ? items.toReversed() : items)
       }
     },
-    setUserConversationName
+    mutations: { setUserConversationName }
   }),
   runtimeBotChats: () => ({ withChat }),
   // Records whom the conversation acts for, as the real start does.
@@ -79,7 +79,7 @@ export const botChatSessionMock = {
   ) => {
     const sessionId = await startBotSession()
     if (input?.actsFor) {
-      runtime
+      runtime.parts.orchestration
         .getOrchestrationDb()
         .botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
     }

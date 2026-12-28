@@ -30,7 +30,9 @@ export const BrowserClientHostPlacementPreparationRequest = lazyZodSchema(() =>
     expectedPairingRevision: z.number().finite().optional(),
     preference: BrowserClientHostPlacementPreference.default('auto'),
     /** Fail on an unanswered status probe; without it that answers server placement. */
-    requireStatus: z.boolean().optional()
+    requireStatus: z.boolean().optional(),
+    /** A tab is being opened: check an unanswered host once more, and never place it on a host without a browser. */
+    openingTab: z.boolean().optional()
   })
 )
 
