@@ -1,3 +1,7 @@
+import {
+  dshTodoInput,
+  isDshTaskItem
+} from '#shared/agent-session/journal/agent-session-journal-task-list'
 import type {
   AgentJournalRenderItem,
   AgentJournalStatusItem,
@@ -199,7 +203,10 @@ function withBoundedFrameHead(
   }
 }
 
-function compactMobileItem(item: AgentJournalRenderItem): AgentJournalRenderItem {
+function compactMobileItem(
+  item: AgentJournalRenderItem,
+  planInput?: unknown
+): AgentJournalRenderItem {
   const { body } = item
   if (body.kind === 'tool-call' && body.state !== 'running') {
     const output =
@@ -212,7 +219,7 @@ function compactMobileItem(item: AgentJournalRenderItem): AgentJournalRenderItem
             truncated: true
           }
         : body.output
-    const input = compactToolInput(body)
+    const input = planInput ?? compactToolInput(body)
     if (output === body.output && input === body.input) {
       return item
     }
@@ -266,6 +273,36 @@ function oversizedFrameItem(item: AgentJournalRenderItem): AgentJournalRenderIte
   }
 }
 
+function compactOversizedTaskPlan(
+  item: AgentJournalRenderItem,
+  plan: Record<string, unknown>
+): AgentJournalRenderItem {
+  const input = compactInputValue(plan, '')
+  return compactMobileItem(
+    input === plan || item.body.kind !== 'tool-call'
+      ? item
+      : { ...item, body: { ...item.body, taskInputShortened: true } },
+    input
+  )
+}
+
+// Compact labels known not to fit before passing a repaired row through the desktop fitter.
+export function compactRecoveredDshPlan(
+  item: AgentJournalRenderItem,
+  plan: Record<string, unknown>
+): AgentJournalRenderItem {
+  let length = 0
+  if (Array.isArray(plan.todos)) {
+    for (const task of plan.todos) {
+      length += task.content.length
+      if (length > BOUNDED_FRAME_ROW_BYTES) {
+        return compactOversizedTaskPlan(item, plan)
+      }
+    }
+  }
+  return item
+}
+
 // Revision objects are immutable, so readers/subscribers may reuse the bounded form.
 const bounded = new WeakMap<AgentJournalRenderItem, HistoryItemForm>()
 
@@ -273,8 +310,30 @@ export function boundedFrameItem(formed: HistoryItemForm): HistoryItemForm {
   const { item, bytes } = formed
   let result = bounded.get(item)
   if (result === undefined) {
-    const compacted = compactMobileItem(item)
-    const compactedBytes = compacted === item ? bytes : jsonBytes(compacted)
+    const input =
+      item.body.kind === 'tool-call' &&
+      item.body.state !== 'running' &&
+      isDshTaskItem(item.itemId, item.body.name)
+        ? item.body.input
+        : undefined
+    const plan = input === undefined ? null : dshTodoInput(input)
+    let compacted = compactMobileItem(item, plan ? input : undefined)
+    // A clipping ellipsis must not turn a blank DSH label into a valid task.
+    if (
+      input !== undefined &&
+      !plan &&
+      compacted.body.kind === 'tool-call' &&
+      compacted.body.input !== input &&
+      dshTodoInput(compacted.body.input)
+    ) {
+      compacted = compactMobileItem(item, input)
+    }
+    let compactedBytes = compacted === item ? bytes : jsonBytes(compacted)
+    // Cap oversized task labels before trying to fit the whole row.
+    if (plan && compactedBytes > BOUNDED_FRAME_ROW_BYTES && item.body.kind === 'tool-call') {
+      compacted = compactOversizedTaskPlan(item, plan)
+      compactedBytes = jsonBytes(compacted)
+    }
     const fitted =
       shortenedAgentJournalItem(compacted, BOUNDED_FRAME_ROW_BYTES, compactedBytes) ??
       oversizedFrameItem(compacted)

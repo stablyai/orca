@@ -1,4 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import { selectLatestAgentStatusRow } from '../../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
@@ -7,11 +9,10 @@ import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
 const TURN_END_WAIT_MS = 10_000
 
-type HermesTurnRuntime = Pick<
-  OrcaRuntimeService,
-  'getTerminalPaneKey' | 'readAgentStatusOfPanes' | 'subscribeAgentStatusRowChanges'
-> & {
+type HermesTurnRuntime = Pick<OrcaRuntimeService, 'getTerminalPaneKey'> & {
   parts: {
+    host: Pick<RuntimeHostPart, 'subscribeAgentStatusRowChanges'>
+    agents: Pick<PaneAgentsPart, 'readAgentStatusOfPanes'>
     input: Pick<TerminalInputPart, 'sendTerminal'>
     workers: Pick<AgentWorkersPart, 'workerStopInput'>
   }
@@ -52,7 +53,7 @@ async function stopHermesTurn(runtime: HermesTurnRuntime, handle: string): Promi
     selectLatestAgentStatusRow({
       handles: new Set([handle]),
       paneKey,
-      hookRows: runtime.readAgentStatusOfPanes([paneKey])
+      hookRows: runtime.parts.agents.readAgentStatusOfPanes([paneKey])
     })
   const row = readRow()
   // Read before Ctrl+C, which counts as input.
@@ -76,7 +77,7 @@ async function interruptTurn(
 ): Promise<boolean> {
   const { promise, resolve } = Promise.withResolvers<boolean>()
   const settle = () => resolve(ended())
-  const unsubscribe = runtime.subscribeAgentStatusRowChanges((changed) => {
+  const unsubscribe = runtime.parts.host.subscribeAgentStatusRowChanges((changed) => {
     if (isEquivalentPaneKey(changed, paneKey) && ended()) {
       resolve(true)
     }

@@ -16,7 +16,10 @@ export function buildComparePrUrl(
   branch: string,
   gitOptions: LocalGitExecOptions = {}
 ): string | null {
-  const trimmed = remoteUrl.trim().replace(/^git\+/i, '')
+  const trimmed = remoteUrl
+    .trim()
+    .replace(/^git\+/i, '')
+    .replace(/^ssh\+git:/i, 'ssh:')
   let protocol: 'http:' | 'https:' = 'https:'
   let host: string | undefined
   let repoPath: string | undefined

@@ -3,7 +3,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { translate } from '@/i18n/i18n'
 import { ImageOrderStep } from './native-chat-image-history'
 import { imagePill, movePromptPill, type PromptPill } from './native-chat-prompt-pill-move'
-import { SIDE_CHAT_NODE } from './native-chat-side-chat-node'
+import { SIDE_CHAT_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 const PILL = '[data-variant="promptPill"][draggable=true]'
 const IMAGE = '[data-composer-image]'

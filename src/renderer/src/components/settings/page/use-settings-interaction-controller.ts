@@ -14,9 +14,9 @@ import { registerSettingsLeaveGuard } from './settings-leave-guard'
 import type { SettingsDeepLinkTargetWatch } from '../navigation/settings-deep-link-target-watcher'
 import {
   applySettingsTargetHighlightBleed,
-  clearSettingsTargetHighlightBleed,
-  resolveSettingsHighlightElement,
-  SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME
+  clearSettingsTargetHighlight,
+  highlightSettingsTarget,
+  resolveSettingsHighlightElements
 } from '../section-layout/settings-target-highlight'
 import {
   cancelPendingSettingsDeepLinkTargetWatch,
@@ -196,25 +196,22 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
       return
     }
     // The one owner of the highlight, on the element the jump scrolled to (or its card).
-    const highlighted = resolveSettingsHighlightElement(target)
-    highlighted.classList.add(SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME)
-    applySettingsTargetHighlightBleed(highlighted)
+    const highlighted = resolveSettingsHighlightElements(target)
+    highlighted.forEach(highlightSettingsTarget)
     // A section the jump just revealed grows over ~200ms; re-scroll once if the row is still cut off.
-    const settle = isAgentSettingsRowId(targetId)
-      ? undefined
-      : window.setTimeout(() => {
-          const container = contentScrollRef.current
-          if (container && !isFullyVisibleIn(target, container)) {
-            scrollSubsectionIntoView(targetId, container)
-          }
-          applySettingsTargetHighlightBleed(highlighted)
-        }, SETTINGS_REVEAL_SETTLE_MS)
-    return () => {
-      if (settle !== undefined) {
-        window.clearTimeout(settle)
+    const settle = window.setTimeout(() => {
+      if (isAgentSettingsRowId(targetId)) {
+        return
       }
-      clearSettingsTargetHighlightBleed(highlighted)
-      highlighted.classList.remove(SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME)
+      const container = contentScrollRef.current
+      if (container && !isFullyVisibleIn(target, container)) {
+        scrollSubsectionIntoView(targetId, container)
+      }
+      highlighted.forEach(applySettingsTargetHighlightBleed)
+    }, SETTINGS_REVEAL_SETTLE_MS)
+    return () => {
+      window.clearTimeout(settle)
+      highlighted.forEach(clearSettingsTargetHighlight)
     }
   }, [highlightedSettingsTarget])
 

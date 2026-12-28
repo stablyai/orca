@@ -128,9 +128,7 @@ async function readRunningRuntimeHooksEnabled(client: RuntimeClient): Promise<bo
   if (!(await client.getOfflineRuntimeAdmission()).reachable) {
     return null
   }
-  const response = await client.call<{
-    settings: Pick<GlobalSettings, 'agentStatusHooksEnabled'>
-  }>('settings.get')
+  const response = await client.call('settings.get')
   return response.result.settings.agentStatusHooksEnabled !== false
 }
 

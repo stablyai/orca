@@ -34,6 +34,8 @@ export type WorktreeItemRowContext = {
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   currentWorktreeId: string | null
+  /** The start page is the tab in front, so the open workspace's card is not drawn as current. */
+  startPageFocused: boolean
   highlightedRevealRowKey: string | null
   selectedWorktreeIds: ReadonlySet<string>
   selectedWorktrees: readonly Worktree[]
@@ -54,6 +56,19 @@ export type WorktreeItemRowContext = {
   ) => void
 }
 
+/** A plain click selects the open card, which alone does not mark it while the start page is in front. */
+export function isSelectedCard(
+  ctx: Pick<WorktreeItemRowContext, 'selectedWorktreeIds' | 'startPageFocused'>,
+  identity: string,
+  isActive: boolean
+): boolean {
+  const { selectedWorktreeIds, startPageFocused } = ctx
+  return (
+    selectedWorktreeIds.has(identity) &&
+    !(startPageFocused && isActive && selectedWorktreeIds.size === 1)
+  )
+}
+
 export function renderWorktreeItemRow(
   ctx: WorktreeItemRowContext,
   itemRow: WorktreeItemRow,
@@ -63,7 +78,6 @@ export function renderWorktreeItemRow(
   const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
   const groupedByProject = ctx.groupBy === 'repo' && itemRow.sectionKey !== PINNED_GROUP_KEY
   const worktreeIdentity = getWorktreeHostIdentity(itemRow.worktree)
-  const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
   const isLineageDropTarget =
     ctx.worktreeDragState.draggingWorktreeId &&
     (ctx.worktreeDragState.lineageDropTargetIdentity === worktreeIdentity ||
@@ -89,13 +103,15 @@ export function renderWorktreeItemRow(
       worktreeId: ctx.activeWorktreeId,
       hostId: ctx.activeWorkspaceExecutionHostId ?? null
     })
+  const isInFront = isActiveWorktree && !ctx.startPageFocused
+  const isMultiSelected = isSelectedCard(ctx, worktreeIdentity, isActiveWorktree)
   return (
     <div
       key={itemRow.rowKey}
       id={getWorktreeOptionId(itemRow.rowKey)}
       role="option"
       aria-selected={isMultiSelected}
-      aria-current={isActiveWorktree ? 'page' : undefined}
+      aria-current={isInFront ? 'page' : undefined}
       data-worktree-id={itemRow.worktree.id}
       data-worktree-host-identity={worktreeIdentity}
       data-worktree-row-key={itemRow.rowKey}
@@ -130,7 +146,7 @@ export function renderWorktreeItemRow(
         isActive={isActiveWorktree}
         isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
         // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
-        isActiveSurface={!isWindowMarker && (forceActiveSurface || isActiveWorktree)}
+        isActiveSurface={!isWindowMarker && (forceActiveSurface || isInFront)}
         activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}
         windowMarkerLabel={windowMarkerLabel}
         windowMarkerOwnerKey={windowMarkerOwnerKey}

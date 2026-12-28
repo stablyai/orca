@@ -1,7 +1,7 @@
 import { useRef, useCallback, useLayoutEffect, useState } from 'react'
 import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
 import type { RouteAndItemStateModel } from '../screen-state/use-mobile-tasks-route-and-item-state'
-import { useProjectRowCommentDraft, useTaskCommentDraft } from '../item-detail/task-draft-rows'
+import { useTaskCommentDraft } from '../item-detail/task-draft-rows'
 import type {
   GitHubProjectPartialFailure,
   GitHubProjectSettings,
@@ -12,7 +12,6 @@ import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../../src/
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type {
   DetailPayload,
-  GitHubAssignableUser,
   GitHubDetailPayload,
   LinearState
 } from '../mobile-tasks-provider-detail-types'
@@ -21,7 +20,6 @@ import {
   type ProjectSortOverride
 } from '../task-list/mobile-tasks-options'
 import type {
-  GitHubIssueType,
   GitHubProjectRow,
   GitHubProjectTable,
   RuntimeTaskSettings
@@ -83,23 +81,6 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
   const [projectRowDetailLoading, setProjectRowDetailLoading] = useState(false)
   const [projectRowDetailError, setProjectRowDetailError] = useState('')
   const [projectRowDetailRefreshSeq, setProjectRowDetailRefreshSeq] = useState(0)
-  const [projectTitleDraft, setProjectTitleDraft] = useState('')
-  const [projectBodyDraft, setProjectBodyDraft] = useState('')
-  const [projectCommentDraft, setProjectCommentDraft] = useProjectRowCommentDraft(projectRowItem)
-  const [projectEditingCommentId, setProjectEditingCommentId] = useState<string | null>(null)
-  const [projectEditingCommentDraft, setProjectEditingCommentDraft] = useState('')
-  const [projectReviewersDraft, setProjectReviewersDraft] = useState('')
-  const [projectFieldDrafts, setProjectFieldDrafts] = useState<Record<string, string>>({})
-  const [projectAvailableLabels, setProjectAvailableLabels] = useState<string[]>([])
-  const [projectLabelsLoading, setProjectLabelsLoading] = useState(false)
-  const [projectLabelsError, setProjectLabelsError] = useState('')
-  const [projectAssignableUsers, setProjectAssignableUsers] = useState<GitHubAssignableUser[]>([])
-  const [projectAssignableUsersLoading, setProjectAssignableUsersLoading] = useState(false)
-  const [projectAssignableUsersError, setProjectAssignableUsersError] = useState('')
-  const [projectIssueTypes, setProjectIssueTypes] = useState<GitHubIssueType[]>([])
-  const [projectIssueTypesLoading, setProjectIssueTypesLoading] = useState(false)
-  const [projectIssueTypesError, setProjectIssueTypesError] = useState('')
-  const [projectMutating, setProjectMutating] = useState(false)
   const [projectRepoNotInOrca, setProjectRepoNotInOrca] =
     useState<ProjectRepoNotInOrcaPrompt | null>(null)
   const openProjectRowId = useRef<string | null>(null)
@@ -217,40 +198,6 @@ export function useMobileTasksWorkspaceAndProjectState(model: RouteAndItemStateM
     setProjectRowDetailError,
     projectRowDetailRefreshSeq,
     setProjectRowDetailRefreshSeq,
-    projectTitleDraft,
-    setProjectTitleDraft,
-    projectBodyDraft,
-    setProjectBodyDraft,
-    projectCommentDraft,
-    setProjectCommentDraft,
-    projectEditingCommentId,
-    setProjectEditingCommentId,
-    projectEditingCommentDraft,
-    setProjectEditingCommentDraft,
-    projectReviewersDraft,
-    setProjectReviewersDraft,
-    projectFieldDrafts,
-    setProjectFieldDrafts,
-    projectAvailableLabels,
-    setProjectAvailableLabels,
-    projectLabelsLoading,
-    setProjectLabelsLoading,
-    projectLabelsError,
-    setProjectLabelsError,
-    projectAssignableUsers,
-    setProjectAssignableUsers,
-    projectAssignableUsersLoading,
-    setProjectAssignableUsersLoading,
-    projectAssignableUsersError,
-    setProjectAssignableUsersError,
-    projectIssueTypes,
-    setProjectIssueTypes,
-    projectIssueTypesLoading,
-    setProjectIssueTypesLoading,
-    projectIssueTypesError,
-    setProjectIssueTypesError,
-    projectMutating,
-    setProjectMutating,
     projectRepoNotInOrca,
     setProjectRepoNotInOrca
   }

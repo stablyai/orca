@@ -9,6 +9,7 @@ import {
   scheduleManagedServerFenceRecheck
 } from '../../ssh/host-server/managed-server-fence-recheck'
 import type { OrcadManagedServing } from './orcad-managed-serving'
+import { trackManagedOrcadStart } from './orcad-managed-start-tracking'
 
 export type ManagedOrcadRestoreUpdateDeps = ManagedServerUpdateDeps & {
   target: (environmentId: string) => SshTarget | null
@@ -82,6 +83,7 @@ export function redeployStoppedManagedOrcad(
       redeploying.delete(environmentId)
     )
     redeploying.set(environmentId, attempt)
+    trackManagedOrcadStart(environmentId, attempt)
   }
   return attempt
 }

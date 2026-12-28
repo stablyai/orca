@@ -3,6 +3,8 @@ import { readWorkerResumeSession } from '../../../../orchestration/db/dispatch-c
 import { paneConversation } from '../../../../orchestration/workers/restart-resume/pane-runs-conversation'
 import { isTerminalHandle } from '../../../../../../shared/terminal/terminal-handle-prefix'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
+import type { PaneAgentsPart } from '../../../../agent-session/status/pane-agents-part'
 import {
   WORKER_RESTART_OFFERED_STAGE,
   WORKER_RESTART_RESUMED_STAGE
@@ -13,13 +15,12 @@ import {
  * its brief gave it, which is gone; its own pane names the Dispatch it runs now. Null keeps `from`.
  */
 export function restartResumedCallerHandle(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'getLiveTerminalPaneKey'
-    | 'getTerminalHandleForPaneKey'
-    | 'getExistingOrchestrationDb'
-    | 'getAgentStatusRowsForPane'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'getLiveTerminalPaneKey' | 'getTerminalHandleForPaneKey'> & {
+    parts: {
+      orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>
+      agents: Pick<PaneAgentsPart, 'getAgentStatusRowsForPane'>
+    }
+  },
   from: string,
   evidence: OrchestrationCompatibilityEvidence | undefined
 ): string | null {
@@ -33,7 +34,7 @@ export function restartResumedCallerHandle(
   }
   const handle = runtime.getTerminalHandleForPaneKey(evidence.paneKey)
   const paneKey = handle ? runtime.getLiveTerminalPaneKey(handle) : null
-  const db = runtime.getExistingOrchestrationDb()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (!handle || handle === from || !paneKey || !db) {
     return null
   }
@@ -52,7 +53,7 @@ export function restartResumedCallerHandle(
   // Only the worker's own conversation in that pane speaks for it, never another agent started there.
   return rebound &&
     session &&
-    paneConversation(runtime, paneKey, session.providerSession.id) !== 'other'
+    paneConversation(runtime.parts.agents, paneKey, session.providerSession.id) !== 'other'
     ? handle
     : null
 }

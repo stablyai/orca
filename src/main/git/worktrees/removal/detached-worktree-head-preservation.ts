@@ -169,7 +169,7 @@ async function saveDetachedHead(
 }
 
 // After a removal the checkout is gone, so report the recovery instead of failing the delete.
-function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
+export function unsavedDetachedHeadResult(head: string, reason: unknown): RemoveWorktreeResult {
   console.warn(`[git] Failed to preserve detached HEAD ${head}`, reason)
   return {
     branchDeleted: false,
