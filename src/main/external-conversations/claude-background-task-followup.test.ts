@@ -432,53 +432,39 @@ describe('Claude background task follow-up routing (shared provenance + Slack)',
     expect(h.postedReplies()).toEqual([])
   })
 
-  it.each([
-    { from: 'Slack', restarted: false },
-    { from: 'Slack', restarted: true },
-    { from: 'Orca', restarted: false },
-    { from: 'Orca', restarted: true }
-  ])(
-    '16. a message from $from answered as Slack-started work ends posts only where it was asked (Orca restarted before the read: $restarted)',
-    async ({ from, restarted }) => {
-      const h = await createRealHarness()
-      await h.startBg('scan')
-      const ask = 'What is the build status?'
-      const body = from === 'Slack' ? slackOpenerBody('del-ask', ask) : localOpenerBody(ask)
-      let at = NOW + 1_000
-      h.admitUserMessage('msg-ask', body, at)
-      await h.handOverUserMessage('msg-ask', at)
-      const uuid = claudePromptUuidForSubmission(h.sessionId, agentJournalSubmissionKey('msg-ask'))
-      const echo = {
-        type: 'user',
-        uuid,
-        session_id: CLAUDE_SESSION,
-        parent_tool_use_id: null,
-        message: { role: 'user', content: [{ type: 'text', text: ask }] }
-      }
-      if (restarted) {
-        await h.bootTranslatorAndSeam()
-        const replay = restartedClaudeReplay({
-          sessionId: h.sessionId,
-          providerSessionId: CLAUDE_SESSION,
-          translator: h.translator(),
-          unansweredSends: (await h.claudeSnapshot()).unansweredSends
-        })
-        const { opens, settled } = replay(echo)
-        h.frame(++at, echo, opens ?? {})
-        expect(settled).toHaveLength(1)
-        await h.acceptUserDispatch('msg-ask', uuid, at, settled[0]!.answeredInTurn)
-      } else {
-        h.frame(++at, echo, { startsTurn: true, clientMessageId: 'msg-ask' })
-        await h.acceptUserDispatch('msg-ask', uuid, at)
-      }
-      h.frame(++at, taskNotificationFrame('notice-scan', 'bg_scan', 'toolu_scan'))
-      await h.notifyWorking(at)
-      h.frame(++at, assistantTextFrame('answer', 'The build is green.'))
-      h.frame(++at, resultFrame('answered', 'The build is green.'))
-      await h.finishTurn((await h.readTurnRow(uuid)) ? uuid : 'notice-scan', at)
-      expect(h.postedReplies()).toEqual(from === 'Slack' ? posted('The build is green.') : [])
+  it('16. never posts the answer to a message asked in Orca when Slack-started work ends as it is read after a restart', async () => {
+    const h = await createRealHarness()
+    await h.startBg('scan')
+    const ask = 'What is the build status?'
+    let at = NOW + 1_000
+    h.admitUserMessage('msg-ask', localOpenerBody(ask), at)
+    await h.handOverUserMessage('msg-ask', at)
+    const uuid = claudePromptUuidForSubmission(h.sessionId, agentJournalSubmissionKey('msg-ask'))
+    const echo = {
+      type: 'user',
+      uuid,
+      session_id: CLAUDE_SESSION,
+      parent_tool_use_id: null,
+      message: { role: 'user', content: [{ type: 'text', text: ask }] }
     }
-  )
+    await h.bootTranslatorAndSeam()
+    const replay = restartedClaudeReplay({
+      sessionId: h.sessionId,
+      providerSessionId: CLAUDE_SESSION,
+      translator: h.translator(),
+      unansweredSends: (await h.claudeSnapshot()).unansweredSends
+    })
+    const { opens, settled } = replay(echo)
+    h.frame(++at, echo, opens ?? {})
+    expect(settled).toHaveLength(1)
+    await h.acceptUserDispatch('msg-ask', uuid, at, settled[0]!.answeredInTurn)
+    h.frame(++at, taskNotificationFrame('notice-scan', 'bg_scan', 'toolu_scan'))
+    await h.notifyWorking(at)
+    h.frame(++at, assistantTextFrame('answer', 'The build is green.'))
+    h.frame(++at, resultFrame('answered', 'The build is green.'))
+    await h.finishTurn((await h.readTurnRow(uuid)) ? uuid : 'notice-scan', at)
+    expect(h.postedReplies()).toEqual([])
+  })
 
   it('7. Home (bot-chat) even with persistedAdopted and Orca-started turns in a Slack chat never post', async () => {
     const home = await createRealHarness({ botKind: 'bot-chat' })

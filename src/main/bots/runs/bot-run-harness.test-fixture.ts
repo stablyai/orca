@@ -233,17 +233,6 @@ export function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude'
       childWork.clear()
       drainChildWork(tick())
     },
-    /** The agent process died, so the host ends the turn it was running. */
-    interruptTurn: async (turnUuid: string) => {
-      childWork.clear()
-      drainChildWork(tick())
-      for (const { body } of (await reads.generation()).items) {
-        if (body.kind === 'turn' && body.state === 'running') {
-          const cut = { ...body, state: 'interrupted' as const, completedAt: tick() }
-          writeItem(claudeTurnLifecycleIdentity(CLAUDE_SESSION, turnUuid), cut)
-        }
-      }
-    },
     steerIntoTurn: (
       turnUuid: string,
       clientMessageId: string,

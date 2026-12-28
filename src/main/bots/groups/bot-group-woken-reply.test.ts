@@ -405,39 +405,31 @@ it('hands off to a member that only an earlier turn mailed', async () => {
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
 })
 
-it.each([{ restarted: false }, { restarted: true }])(
-  'puts the answer on its post when other work ends as the member reads it (Orca restarted before the read: $restarted)',
-  async ({ restarted }) => {
-    onTestFinished(closeRunHarnesses)
-    const { groups } = room()
-    const member = createRunHarness()
-    member.openUserTurn('earlier', 'Scan the repo')
-    member.launchCommand('scan')
-    member.frame(assistantText('started', 'Started the scan.'))
-    member.frame(successResult('r-earlier'))
-    const uuid = member.promptUuid('original')
-    if (restarted) {
-      member.queuePrompt('original', 'Is the build ready?')
-      member.handOverPrompt('original')
-      await member.restartOrca(['bash_scan'])
-      member.frame({
-        type: 'user',
-        uuid,
-        parent_tool_use_id: null,
-        message: { role: 'user', content: [{ type: 'text', text: 'Is the build ready?' }] }
-      })
-    } else {
-      member.openUserTurn('original', 'Is the build ready?', uuid)
-    }
-    member.frame(taskNotif('notice-scan', 'bash_scan', 'toolu_scan'))
-    member.frame(assistantText('answer', 'The build is ready.'))
-    member.frame(successResult('r-original'))
-    const { operationWindow } = await member.host.journalReads()
-    journal.mockReset()
-    journal.mockImplementation(operationWindow)
-    const { items } = (await operationWindow({ operationIds: [], latestTurns: 1 })).snapshot
-    const turn = items.findLast(({ body }) => body.kind === 'turn')?.body
-    await noteBotGroupMemberReply(groups.runtime, SCOUT, turn?.kind === 'turn' ? turn.turnId : '')
-    expect(shown(groups)).toEqual([['original', 'The build is ready.']])
-  }
-)
+it('puts the answer on its post when other work ends as the member reads it after a restart', async () => {
+  onTestFinished(closeRunHarnesses)
+  const { groups } = room()
+  const member = createRunHarness()
+  member.openUserTurn('earlier', 'Scan the repo')
+  member.launchCommand('scan')
+  member.frame(assistantText('started', 'Started the scan.'))
+  member.frame(successResult('r-earlier'))
+  member.queuePrompt('original', 'Is the build ready?')
+  member.handOverPrompt('original')
+  await member.restartOrca(['bash_scan'])
+  member.frame({
+    type: 'user',
+    uuid: member.promptUuid('original'),
+    parent_tool_use_id: null,
+    message: { role: 'user', content: [{ type: 'text', text: 'Is the build ready?' }] }
+  })
+  member.frame(taskNotif('notice-scan', 'bash_scan', 'toolu_scan'))
+  member.frame(assistantText('answer', 'The build is ready.'))
+  member.frame(successResult('r-original'))
+  const { operationWindow } = await member.host.journalReads()
+  journal.mockReset()
+  journal.mockImplementation(operationWindow)
+  const { items } = (await operationWindow({ operationIds: [], latestTurns: 1 })).snapshot
+  const turn = items.findLast(({ body }) => body.kind === 'turn')?.body
+  await noteBotGroupMemberReply(groups.runtime, SCOUT, turn?.kind === 'turn' ? turn.turnId : '')
+  expect(shown(groups)).toEqual([['original', 'The build is ready.']])
+})

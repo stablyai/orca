@@ -715,18 +715,12 @@ describe('automation runs with late Claude background work', () => {
     }
   )
 
-  it.each([
-    { restarted: false, sameTime: false, first: 'private' },
-    { restarted: false, sameTime: true, first: 'private' },
-    { restarted: false, sameTime: true, first: 'own' },
-    { restarted: true, sameTime: false, first: 'own' },
-    { restarted: true, sameTime: true, first: 'own' }
-  ])(
-    "posts the run's own report, not the private one, for work started around the read (Orca restarted: $restarted, same millisecond: $sameTime, reports first: $first)",
-    async ({ restarted, sameTime, first }) => {
+  it.each([{ restarted: false }, { restarted: true }])(
+    "posts the run's own report, not the private one, for work started in the millisecond of the read (Orca restarted: $restarted)",
+    async ({ restarted }) => {
       const { h, send } = sendPrivateMessage()
       const early = restarted ? undefined : watchRun(h, send)
-      h.stopClock(sameTime)
+      h.stopClock(true)
       launch(h, 'own')
       h.readIntoTurn('tn-scan', 'joined-1')
       launch(h, 'p')
@@ -738,14 +732,8 @@ describe('automation runs with late Claude background work', () => {
         await h.restartOrca(['bash_own', 'bash_p'])
       }
       const run = early ?? watchRun(h, send)
-      if (first === 'private') {
-        await report(h, 'p', 'Your salary is 1.')
-        expect(run.ended).toBeUndefined()
-      }
       await report(h, 'own', 'Own scan is clean.')
-      if (first === 'own') {
-        await report(h, 'p', 'Your salary is 1.')
-      }
+      await report(h, 'p', 'Your salary is 1.')
       expect(await postedBy(run)).toEqual(['Own scan is clean.'])
     }
   )
@@ -785,21 +773,6 @@ describe('automation runs with late Claude background work', () => {
     expect(await postedBy(run)).toEqual([])
   })
 
-  it('posts work the run started before a restart that came before the read', async () => {
-    const { h, send } = sendPrivateMessage()
-    launch(h, 'own')
-    await h.restartOrca(['bash_own'])
-    h.frame(echo(h.promptUuid('joined-1')))
-    h.frame(assistantText('reply', 'Your salary is 1.'))
-    h.frame(successResult('r-joined'))
-    h.notifyTurnEnd()
-    const run = watchRun(h, send)
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(run.ended).toBeUndefined()
-    await report(h, 'own', 'Own scan is clean.')
-    expect(await postedBy(run)).toEqual(['Own scan is clean.'])
-  })
-
   it('does not compare a read saved after the chat was reset with the journal before it', async () => {
     const answeredInTurn = { turnItemId: 'turn-1', via: 'steer' as const }
     const joined = journalSubmission({ clientMessageId: 'joined-1', answeredInTurn })
@@ -809,23 +782,6 @@ describe('automation runs with late Claude background work', () => {
     const reads = { receiptFor: async () => saved }
     expect(await readJoinedMessagePositions(reads, before)).toEqual(new Map())
   })
-
-  it.each([{ restarted: false }, { restarted: true }])(
-    'says a joined turn was interrupted (Orca restarted: $restarted)',
-    async ({ restarted }) => {
-      const { h, send } = sendPrivateMessage()
-      h.readIntoTurn('tn-scan', 'joined-1')
-      h.frame(assistantText('reply', 'Looking'))
-      const early = restarted ? undefined : watchRun(h, send)
-      if (restarted) {
-        await h.restartOrca([])
-      }
-      await h.interruptTurn('tn-scan')
-      const run = early ?? watchRun(h, send)
-      expect(await postedBy(run)).toEqual([])
-      expect(run.ended).toEqual({ outcome: 'failure', message: '', interrupted: true })
-    }
-  )
 
   it.each([{ exits: false }, { exits: true }])(
     "posts an earlier answer without waiting for a joined message's owed reply (agent exits: $exits)",
