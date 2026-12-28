@@ -197,7 +197,9 @@ function pane(
   height = 'h-[760px]'
 ): React.JSX.Element {
   return (
-    <div className={`native-chat-appearance flex ${height} flex-col bg-chat-pane pb-3`}>
+    <div
+      className={`native-chat-appearance flex ${height} flex-col bg-chat-pane pb-3 [container-type:size]`}
+    >
       <NativeChatMessageList
         session={transcript}
         isWorking={false}
@@ -267,6 +269,21 @@ export const openWithOwnPrompt = defineFixture({
 export const twoOpenWithOwnPromptShort = defineFixture({
   width: 760,
   render: () => pane([openBash, openDocs], true, 'h-[520px]')
+})
+
+// A prompt only the worker's terminal can answer keeps its receipt inside the card.
+export const openWithTerminalReceipt = defineFixture({
+  width: 760,
+  render: () =>
+    pane([
+      openDocs,
+      closed('terminal', {
+        by: 'terminal-only',
+        decision: null,
+        reason: null,
+        reasonDelivered: false
+      })
+    ])
 })
 
 export const receiptInPlace = defineFixture({ width: 760, render: () => pane([]) })
