@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure xterm builds with and without per-bundle Webpack workers
+run-name: Compare package output and speed on two xterm revisions
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare all package outputs at two successive xterm revisions
+    name: Check all workspace packages on two CPUs
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,315 +25,25 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: e77f136b1620c857e33b94aebe059a0859363038
+          ref: 819df832b8b14c2a6c716b47fd155609dd071c4c
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Check a complete terminal edit in reversed order and verify every output
+
+      - name: Build before and after the terminal edit and compare every output
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = e77f136b1620c857e33b94aebe059a0859363038
-          export RUNDIR="$RUNNER_TEMP/xterm"
+          test "$(git rev-parse HEAD)" = 819df832b8b14c2a6c716b47fd155609dd071c4c
+          test "$(git rev-parse HEAD^)" = 1e324fc4954cc5d04241f07ce8750ed6101bf6b3
+          export PYTHONUTF8=1
+          export RUNDIR="$RUNNER_TEMP/bundles"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/build-bundles.mjs" <<'PROBE'
-          import {
-            cpSync,
-            existsSync,
-            mkdirSync,
-            readdirSync,
-            readFileSync,
-            realpathSync,
-            renameSync,
-            rmSync,
-            writeFileSync
-          } from 'node:fs'
-          import { createRequire } from 'node:module'
-          import { dirname, join, relative, sep } from 'node:path'
-          import { bundleCommonJs } from './bundle-common-js.mjs'
-          import { runProcess } from '@orca/process-host'
-          import { build as esbuild } from 'esbuild'
-          import { VARIANTS } from './xterm-bundles.mjs'
-
-          const PACKAGE_DIR = dirname(import.meta.dirname)
-          const PROCESS_TIMEOUT_MS = 120_000
-
-          const LICENSE_BANNER = `/**
-           * Copyright (c) 2014-2024 The xterm.js authors. All rights reserved.
-           * @license MIT
-           *
-           * Copyright (c) 2012-2013, Christopher Jeffrey (MIT License)
-           * @license MIT
-           *
-           * Originally forked from (with the author's permission):
-           *   Fabrice Bellard's javascript vt100 for jslinux:
-           *   http://bellard.org/jslinux/
-           *   Copyright (c) 2011 Fabrice Bellard
-           */
-          /*---------------------------------------------------------------------------------------------
-           *  Copyright (c) Microsoft Corporation. All rights reserved.
-           *  Licensed under the MIT License. See License.txt in the project root for license information.
-           *--------------------------------------------------------------------------------------------*/`
-
-          async function run(program, args, options) {
-            const result = await runProcess({ program, args, timeoutMs: PROCESS_TIMEOUT_MS, ...options })
-            if (result.code !== 0) {
-              const reason = result.timedOut ? 'timed out' : (result.signal ?? result.code)
-              throw new Error(`xterm build step failed (${reason}):\n${result.stdout}${result.stderr}`)
-            }
-          }
-
-          /** Copies the source without tests, so they are neither compiled nor type-checked. */
-          function copySource(sourceRoot, target) {
-            for (const directory of ['src', 'typings', 'addons']) {
-              cpSync(join(sourceRoot, directory), join(target, directory), {
-                recursive: true,
-                filter: (path) =>
-                  !path.endsWith('.test.ts') &&
-                  !relative(sourceRoot, path)
-                    .split(sep)
-                    .some((part) => ['node_modules', 'lib', 'out', 'test'].includes(part))
-              })
-            }
-          }
-
-          function packageDirectory(name, from = PACKAGE_DIR) {
-            // Not `resolve()`: some of these packages do not export their package.json.
-            const directory = createRequire(join(realpathSync(from), 'package.json'))
-              .resolve.paths(name)
-              .map((modules) => join(modules, name))
-              .find((candidate) => existsSync(candidate))
-            if (!directory) {
-              throw new Error(`${name} is not installed. Run pnpm install.`)
-            }
-            return realpathSync(directory)
-          }
-
-          /** Real copies: bundle bytes include these paths, and pnpm's real paths differ per machine. */
-          function installBundledDependencies(stage, fastPath) {
-            const wasmParts = packageDirectory('xterm-wasm-parts')
-            const directories = {
-              sixel: packageDirectory('sixel'),
-              'xterm-wasm-parts': wasmParts,
-              'inwasm-runtime': packageDirectory('inwasm-runtime', wasmParts),
-              'lru-cache': packageDirectory('lru-cache'),
-              'opentype.js': packageDirectory('opentype.js'),
-              '@types/opentype.js': packageDirectory('@types/opentype.js')
-            }
-            for (const [name, directory] of Object.entries(directories)) {
-              cpSync(directory, join(stage, 'node_modules', name), {
-                recursive: true,
-                dereference: true,
-                filter: (path) => path === directory || !path.slice(directory.length).includes('node_modules')
-              })
-            }
-            const loader = join(stage, 'node_modules/source-map-loader')
-            mkdirSync(join(loader, 'dist'), { recursive: true })
-            writeFileSync(join(loader, 'package.json'), '{"main":"dist/cjs.js"}\n')
-            // Webpack keeps a CommonJS `require` even when every use of it was compiled out.
-            const dropFastPath =
-              'source.replace(/^const \\w+ = require\\("[./]+\\/fast\\/\\w+"\\);$/gm, \'\')'
-            writeFileSync(
-              join(loader, 'dist/cjs.js'),
-              `module.exports = (source) => ${fastPath ? 'source' : dropFastPath}\n`
-            )
-          }
-
-          function stampVersion(stage, version) {
-            const path = join(stage, 'src/common/Version.ts')
-            const source = readFileSync(path, 'utf8')
-            const stamped = source.replace(
-              /export const XTERM_VERSION = '[^']+';/,
-              `export const XTERM_VERSION = '${version}';`
-            )
-            if (!stamped.includes(`'${version}'`)) {
-              throw new Error('src/common/Version.ts no longer declares XTERM_VERSION')
-            }
-            writeFileSync(path, stamped)
-          }
-
-          async function compile(stage, { target, emit, keepComments = false }, index) {
-            const project = join(stage, `tsconfig.build-${index}.json`)
-            const outDir = `.emit-${index}`
-            writeFileSync(
-              project,
-              JSON.stringify({
-                compilerOptions: {
-                  target,
-                  module: 'commonjs',
-                  moduleResolution: 'bundler',
-                  lib: ['dom', 'es2021'],
-                  types: [],
-                  rootDir: '.',
-                  outDir,
-                  paths: {
-                    'common/*': ['./src/common/*'],
-                    'browser/*': ['./src/browser/*'],
-                    ...Object.fromEntries(
-                      readdirSync(join(stage, 'addons')).map((addon) => [
-                        `@xterm/${addon}`,
-                        [`./addons/${addon}/typings/${addon}.d.ts`]
-                      ])
-                    )
-                  },
-                  strict: true,
-                  skipLibCheck: true,
-                  removeComments: !keepComments,
-                  experimentalDecorators: true,
-                  noEmitOnError: true
-                },
-                include: [...emit.map((directory) => `${directory}/**/*`), 'typings/*.d.ts']
-              })
-            )
-            const compiler = join(packageDirectory('typescript'), 'bin/tsc')
-            await run(process.execPath, [compiler, '-p', project], { cwd: stage })
-            for (const directory of emit) {
-              // Upstream compiles `src/x` to `out/x`, and an addon's `src` to its own `out`.
-              const compiled = directory.startsWith('src/')
-                ? join('out', directory.slice('src/'.length))
-                : join(dirname(directory), 'out')
-              mkdirSync(dirname(join(stage, compiled)), { recursive: true })
-              renameSync(join(stage, outDir, directory), join(stage, compiled))
-            }
-          }
-
-          /** Even unused code changes the names esbuild picks, so desktop and the addons see only what `fast/` exports. */
-          const hideFastPath = {
-            name: 'xterm-hide-fast-path',
-            setup(build) {
-              build.onLoad({ filter: /[\\/]src[\\/]common[\\/]fast[\\/]/ }, ({ path }) => ({
-                contents: readFileSync(path, 'utf8')
-                  .match(/^export (?:function|let|class) \w+/gm)
-                  .map((declaration) => `export let ${declaration.split(' ')[2]};`)
-                  .join('\n')
-              }))
-            }
-          }
-
-          async function bundleModule(stage, { source, output, platform }, define) {
-            const { metafile } = await esbuild({
-              absWorkingDir: stage,
-              metafile: true,
-              entryPoints: [source],
-              outfile: `${output}.mjs`,
-              ...(platform ? { platform } : {}),
-              bundle: true,
-              format: 'esm',
-              target: 'es2021',
-              treeShaking: true,
-              minify: true,
-              legalComments: 'none',
-              logLevel: 'warning',
-              define,
-              plugins: define.__HEADLESS_FAST_PATH__ === 'true' ? [] : [hideFastPath],
-              banner: { js: LICENSE_BANNER }
-            })
-            const [{ inputs }] = Object.values(metafile.outputs)
-            return Object.keys(inputs).filter((path) => inputs[path].bytesInOutput > 0)
-          }
-
-          async function buildVariant(variant, { sourceRoot, stage, version }) {
-            rmSync(stage, { recursive: true, force: true })
-            copySource(sourceRoot, stage)
-            if (variant.stampVersion) {
-              stampVersion(stage, version)
-            }
-            installBundledDependencies(stage, variant.fastPath)
-            const define = { __HEADLESS_FAST_PATH__: String(variant.fastPath === true) }
-            const [moduleInputs] = await Promise.all([
-              Promise.all(variant.bundles.map((bundle) => bundleModule(stage, bundle, define))),
-              Promise.all(variant.compile.map((unit, index) => compile(stage, unit, index))).then(() =>
-                Promise.all(variant.bundles.map((bundle) => bundleCommonJs(stage, bundle, define)))
-              )
-            ])
-            if (!variant.fastPath) {
-              variant.bundles.forEach(({ output }, index) =>
-                checkNoFastPath(stage, output, moduleInputs[index])
-              )
-            }
-          }
-
-          /** A fast-path use outside a `__HEADLESS_FAST_PATH__` branch would crash in the browser. */
-          function checkNoFastPath(stage, output, moduleInputs) {
-            const commonJs = readFileSync(join(stage, `${output}.js`), 'utf8')
-            if (
-              moduleInputs.some((file) => file.startsWith('src/common/fast/')) ||
-              /\b(FastPath|LineCells|GroundRun)_1\b/.test(commonJs)
-            ) {
-              throw new Error(`${output} uses src/common/fast outside a __HEADLESS_FAST_PATH__ branch`)
-            }
-          }
-
-          /** Builds every bundle; returns the directory each variant was staged in. */
-          export async function buildBundles({ sourceRoot, stagingRoot, version }) {
-            const stages = {}
-            await Promise.all(
-              VARIANTS.map((variant) => {
-                stages[variant.name] = join(stagingRoot, variant.name)
-                return buildVariant(variant, {
-                  sourceRoot,
-                  stage: stages[variant.name],
-                  version
-                })
-              })
-            )
-            return stages
-          }
-          PROBE
-          cat > "$RUNDIR/bundle-common-js.mjs" <<'PROBE'
-          import { join, resolve } from 'node:path'
-
-          export async function bundleCommonJs(stage, bundle, define) {
-            const { default: webpack } = await import('webpack')
-            const context = resolve(stage, bundle.context)
-
-            // Mirrors upstream's webpack configs. Module numbers in the bundle hash the loader's path, so a
-            // pass-through loader sits where upstream has source-map-loader.
-            const config = {
-              context,
-              mode: 'production',
-              devtool: false,
-              entry: `./out/${bundle.entry}.js`,
-              module: {
-                rules: [
-                  { test: /\.js$/, use: ['source-map-loader'], enforce: 'pre', exclude: /node_modules/ }
-                ]
-              },
-              resolveLoader: { modules: [join(stage, 'node_modules')] },
-              externals: bundle.webpack?.externals,
-              resolve: {
-                fallback: bundle.webpack?.fallback,
-                modules: ['./node_modules'],
-                extensions: ['.js'],
-                alias: Object.fromEntries(
-                  (bundle.aliases ?? []).map((name) => [name, join(stage, 'out', name)])
-                )
-              },
-              plugins: [new webpack.DefinePlugin(define)],
-              output: {
-                path: resolve(stage, bundle.output, '..'),
-                filename: `${bundle.output.split('/').at(-1)}.js`,
-                globalObject: 'globalThis',
-                ...bundle.library
-              }
-            }
-
-            return new Promise((resolveBundle, reject) => {
-              webpack(config, (error, stats) => {
-                if (error || stats.hasErrors()) {
-                  const reason = error
-                    ? (error.stack ?? error.message)
-                    : stats.toString({ all: false, errors: true })
-                  reject(new Error(`xterm ${bundle.output}.js:\n${reason}`))
-                } else {
-                  resolveBundle()
-                }
-              })
-            })
-          }
+          cat > "$RUNDIR/edit.json" <<'PROBE'
+          "diff --git a/src/packages/xterm/src/common/buffer/BufferLine.ts b/src/packages/xterm/src/common/buffer/BufferLine.ts\nindex d86e49f6cf9..e8786c9949c 100644\n--- a/src/packages/xterm/src/common/buffer/BufferLine.ts\n+++ b/src/packages/xterm/src/common/buffer/BufferLine.ts\n@@ -877,7 +877,7 @@ export class BufferLine implements IBufferLine {\n         data.set(this._data);\n         this._data = data;\n       }\n-      for (let i = this.length; i < cols; ++i) {\n+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length, cols, fillCellData) : this.length; i < cols; ++i) {\n         this.setCell(i, fillCellData);\n       }\n     } else if (this._compactChars !== null) {\ndiff --git a/src/packages/xterm/src/common/fast/LineCells.ts b/src/packages/xterm/src/common/fast/LineCells.ts\nindex bfbea3a0eaa..9800b01d878 100644\n--- a/src/packages/xterm/src/common/fast/LineCells.ts\n+++ b/src/packages/xterm/src/common/fast/LineCells.ts\n@@ -160,7 +160,7 @@ export function fillCells(line: BufferLine, from: number, to: number, cell: ICel\n     return from;\n   }\n   line._ensureUnpacked();\n-  fillPlainCells(line._data, from * 3, to * 3, content, cell.fg, bg);\n+  fillPlainCells(line._data, from * 3, to * 3, content | 0, cell.fg | 0, bg | 0);\n   return to;\n }\n \n"
           PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -391,6 +101,35 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
+          cat > "$RUNDIR/outputs.mjs" <<'PROBE'
+          import {hash} from 'node:crypto'
+          import {join,resolve} from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          const {PACKAGES,hashPackageInputs,isPackageBuildCurrent}=await import(pathToFileURL(resolve('config/scripts/workspace-package-build/build-workspace-packages.mjs')))
+          const manifest=[]
+          const stamps=[]
+          for(const entry of PACKAGES) {
+            const stamp=hashPackageInputs(resolve(entry.dir),entry)
+            assert(isPackageBuildCurrent(resolve(entry.dir),stamp,entry))
+            const name=join(entry.dir,'node_modules/.cache/orca-dist-stamp.json')
+            stamps.push([entry.name,stamp,fs.statSync(name).mtimeMs,hash('sha256',fs.readFileSync(name))])
+            for(const dir of entry.outputs){
+              const base=join(entry.dir,dir)
+              const entries=fs.readdirSync(base,{recursive:true,withFileTypes:true}).filter(e=>e.isFile())
+              assert(entries.length>0)
+              for(const e of entries){
+                const filename=join(e.parentPath,e.name)
+                manifest.push([filename,hash('sha256',fs.readFileSync(filename))])
+              }
+            }
+          }
+          manifest.sort(([a],[b])=>a.localeCompare(b))
+          fs.writeFileSync(process.argv[2]+'.tree',JSON.stringify(manifest))
+          fs.writeFileSync(process.argv[2]+'.stamps',JSON.stringify(stamps))
+          console.log('PASS verified outputs',manifest.length,hash('sha256',JSON.stringify(manifest)))
+          PROBE
           cat > "$RUNDIR/report.py" <<'PROBE'
           import json,os,statistics
           from pathlib import Path
@@ -403,46 +142,157 @@ jobs:
             a=[r for r in rows if r['kind']==k and (label=='average'or r['label']==label)]
             print('|',label,'|',k,'|',' | '.join(str(round(statistics.mean(r[f] for r in a),3))for f in ('wall','cpu','pss','memorySeconds','writes')),'|')
           PROBE
-          cat > "$RUNDIR/probe.sh" <<'PROBE'
+          cat > "$RUNDIR/paired.py" <<'PROBE'
+          from pathlib import Path
+          import json,os,shutil,subprocess as sp,sys,time,statistics
+          d=Path(__file__).parent
+          linux=sys.platform=='linux'
+          pnpm=shutil.which('pnpm.cmd' if os.name=='nt' else 'pnpm')
+          assert pnpm
+          x=Path('src/packages/xterm')
+          config=[str(x/'scripts'/name)for name in ('build-bundles.mjs','bundle-common-js.mjs','bundle-worker.mjs')]
+          edits=[str(x/'src/common'/name)for name in ('buffer/BufferLine.ts','fast/LineCells.ts')]
+          patch=json.loads((d/'edit.json').read_text())
+          def git(*args,**kwargs):
+           return sp.run(['git',*args],timeout=50,check=True,**kwargs)
+          def measure(kind,revision):
+           ref='HEAD^' if kind=='original' else 'HEAD'
+           git('restore','--source='+ref,'--staged','--worktree','--',str(x/'scripts'))
+           git('diff','--exit-code',ref,'--',*config)
+           git('restore','--source=HEAD','--worktree','--',*edits)
+           if revision=='prior':git('apply','-R','-',input=patch.encode('utf8'))
+           name=kind+'-'+revision
+           cache=d/('cache-'+name)
+           cache.mkdir()
+           env=dict(os.environ,XDG_CACHE_HOME=str(cache))
+           if os.name=='nt':env['LOCALAPPDATA']=str(cache)
+           args=[pnpm,'run','build:packages']
+           if linux:args=[sys.executable,d/'meter.py',kind,revision,*args]
+           print('Start',name,flush=True)
+           t=time.monotonic()
+           p=sp.run(args,env=env,timeout=211,stdout=sp.PIPE,stderr=sp.STDOUT)
+           elapsed=time.monotonic()-t
+           print(p.stdout.decode(errors='replace')[-(1700 if p.returncode else 540):])
+           p.check_returncode()
+           assert any((cache/'orca-xterm-build').iterdir()),'cache never populated'
+           print('PASS',kind,revision,'wall',round(elapsed,3),flush=True)
+           sp.run(['node',d/'outputs.mjs',d/name],check=True,timeout=48)
+           return elapsed,(d/(name+'.tree')).read_bytes()
+          rows={}
+          for kind,revision in [('original','prior'),('shared','prior'),('shared','edited'),('original','edited')]:
+           rows[kind,revision]=measure(kind,revision)
+          for revision in ['prior','edited']:
+           assert rows['original',revision][1]==rows['shared',revision][1],revision
+          assert rows['shared','prior'][1]!=rows['shared','edited'][1]
+          print('PASS all package bytes on both source revisions, including changed terminal outputs')
+          for kind in ['original','shared']:
+           print('Mean',kind,round(statistics.mean(rows[kind,k][0]for k in ('prior','edited')),3))
+          git('restore','--source=HEAD','--staged','--worktree','--',str(x/'scripts'))
+          git('diff','--exit-code','HEAD','--',*config,*edits)
+          if linux:sp.run([sys.executable,d/'report.py'],timeout=15,check=True)
+          PROBE
+
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 3
+
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          timeout 960s taskset -c "$cpus" python3 -u "$RUNDIR/paired.py"
+
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Check output bytes and xterm build speed on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      GOMAXPROCS: '2'
+      RAYON_NUM_THREADS: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
+      UV_THREADPOOL_SIZE: '2'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 819df832b8b14c2a6c716b47fd155609dd071c4c
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: none
+          node-version: '24'
+
+      - name: Build before and after the terminal edit and compare every output
+        shell: bash
+        run: |
           set -euo pipefail
-          d=$RUNDIR
-          x=src/packages/xterm
-          edit=("$x/src/common/buffer/BufferLine.ts" "$x/src/common/fast/LineCells.ts")
-          config=("$x/scripts/build-bundles.mjs" "$x/scripts/bundle-worker.mjs")
-          test ! -e "$x/scripts/bundle-common-js.mjs"
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "${edit[@]}")"
-          function configure_tooling() {
-           if [[ $1 = original ]];then
-            git restore --source=HEAD --worktree -- "${config[@]}"
-            if [[ -f "$x/scripts/bundle-common-js.mjs" ]];then mv "$x/scripts/bundle-common-js.mjs" "$d/moved-new.mjs";fi
-           else
-            cp "$d/build-bundles.mjs" "$d/bundle-common-js.mjs" "$x/scripts/"
-            if [[ -f "$x/scripts/bundle-worker.mjs" ]];then mv "$x/scripts/bundle-worker.mjs" "$d/moved-old.mjs";fi
-           fi
-          }
-          function measure_checkout() {
-           local mode=$1 revision=$2 ref=$3
-           configure_tooling "$mode"
-           git restore --source="$ref" --worktree -- "${edit[@]}"
-           export XDG_CACHE_HOME="$d/cache-$mode-$revision"
-           local label="$mode-$revision"
-           echo "Measure $mode on $revision"
-           mkdir -p "$XDG_CACHE_HOME"
-           timeout 188s python3 "$d/meter.py" "$mode" "$revision" pnpm run build:packages >"$d/$label.log" 2>&1 || { tail -22 "$d/$label.log";return 1; }
-           tail -4 "$d/$label.log"
-           node "$d/outputs.mjs" "$d/$label"
-           test -n "$(find "$XDG_CACHE_HOME/orca-xterm-build" -mindepth 1 -maxdepth 1 -type d -print -quit)"
-          }
-          measure_checkout original prior HEAD^
-          measure_checkout shared prior HEAD^
-          cmp "$d/original-prior.tree" "$d/shared-prior.tree"
-          measure_checkout shared edited HEAD
-          measure_checkout original edited HEAD
-          cmp "$d/original-edited.tree" "$d/shared-edited.tree"
-          if cmp -s "$d/original-prior.tree" "$d/original-edited.tree";then echo 'production edit did not change output';exit 1;fi
-          git diff --exit-code HEAD -- "${config[@]}" "${edit[@]}"
-          echo 'PASS all package bytes on both source revisions, including changed terminal outputs'
-          python3 "$d/report.py"
+          test "$(git rev-parse HEAD)" = 819df832b8b14c2a6c716b47fd155609dd071c4c
+          test "$(git rev-parse HEAD^)" = 1e324fc4954cc5d04241f07ce8750ed6101bf6b3
+          export PYTHONUTF8=1
+          export RUNDIR="$RUNNER_TEMP/bundles"
+          mkdir -p "$RUNDIR"
+          cat > "$RUNDIR/edit.json" <<'PROBE'
+          "diff --git a/src/packages/xterm/src/common/buffer/BufferLine.ts b/src/packages/xterm/src/common/buffer/BufferLine.ts\nindex d86e49f6cf9..e8786c9949c 100644\n--- a/src/packages/xterm/src/common/buffer/BufferLine.ts\n+++ b/src/packages/xterm/src/common/buffer/BufferLine.ts\n@@ -877,7 +877,7 @@ export class BufferLine implements IBufferLine {\n         data.set(this._data);\n         this._data = data;\n       }\n-      for (let i = this.length; i < cols; ++i) {\n+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length, cols, fillCellData) : this.length; i < cols; ++i) {\n         this.setCell(i, fillCellData);\n       }\n     } else if (this._compactChars !== null) {\ndiff --git a/src/packages/xterm/src/common/fast/LineCells.ts b/src/packages/xterm/src/common/fast/LineCells.ts\nindex bfbea3a0eaa..9800b01d878 100644\n--- a/src/packages/xterm/src/common/fast/LineCells.ts\n+++ b/src/packages/xterm/src/common/fast/LineCells.ts\n@@ -160,7 +160,7 @@ export function fillCells(line: BufferLine, from: number, to: number, cell: ICel\n     return from;\n   }\n   line._ensureUnpacked();\n-  fillPlainCells(line._data, from * 3, to * 3, content, cell.fg, bg);\n+  fillPlainCells(line._data, from * 3, to * 3, content | 0, cell.fg | 0, bg | 0);\n   return to;\n }\n \n"
+          PROBE
+          cat > "$RUNDIR/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              part={}
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      role=(p/'comm').read_text().strip()[:19]
+                      part[role]=part.get(role,0)+round(value/1024)
+                      result+=value
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024,part
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample,by_role=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              if by_role.get('esbuild'):
+                  esbuildSeconds+=stamp-lastTime
+                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
+              lastTime=stamp; lastPss=sample
+              if sample>peak:peak=sample;roles=by_role
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.012)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
           cat > "$RUNDIR/outputs.mjs" <<'PROBE'
           import {hash} from 'node:crypto'
@@ -473,6 +323,70 @@ jobs:
           fs.writeFileSync(process.argv[2]+'.stamps',JSON.stringify(stamps))
           console.log('PASS verified outputs',manifest.length,hash('sha256',JSON.stringify(manifest)))
           PROBE
+          cat > "$RUNDIR/report.py" <<'PROBE'
+          import json,os,statistics
+          from pathlib import Path
+          d=Path(os.environ['RUNDIR'])
+          rows=[json.loads(x)for x in (d/'metrics').read_text().splitlines()]
+          assert len(rows)==4
+          print('| Workload | Version | Wall s | CPU s | Peak MiB | MiB·s | Written MiB |')
+          for label in ('prior','edited','average'):
+           for k in ('original','shared'):
+            a=[r for r in rows if r['kind']==k and (label=='average'or r['label']==label)]
+            print('|',label,'|',k,'|',' | '.join(str(round(statistics.mean(r[f] for r in a),3))for f in ('wall','cpu','pss','memorySeconds','writes')),'|')
+          PROBE
+          cat > "$RUNDIR/paired.py" <<'PROBE'
+          from pathlib import Path
+          import json,os,shutil,subprocess as sp,sys,time,statistics
+          d=Path(__file__).parent
+          linux=sys.platform=='linux'
+          pnpm=shutil.which('pnpm.cmd' if os.name=='nt' else 'pnpm')
+          assert pnpm
+          x=Path('src/packages/xterm')
+          config=[str(x/'scripts'/name)for name in ('build-bundles.mjs','bundle-common-js.mjs','bundle-worker.mjs')]
+          edits=[str(x/'src/common'/name)for name in ('buffer/BufferLine.ts','fast/LineCells.ts')]
+          patch=json.loads((d/'edit.json').read_text())
+          def git(*args,**kwargs):
+           return sp.run(['git',*args],timeout=50,check=True,**kwargs)
+          def measure(kind,revision):
+           ref='HEAD^' if kind=='original' else 'HEAD'
+           git('restore','--source='+ref,'--staged','--worktree','--',str(x/'scripts'))
+           git('diff','--exit-code',ref,'--',*config)
+           git('restore','--source=HEAD','--worktree','--',*edits)
+           if revision=='prior':git('apply','-R','-',input=patch.encode('utf8'))
+           name=kind+'-'+revision
+           cache=d/('cache-'+name)
+           cache.mkdir()
+           env=dict(os.environ,XDG_CACHE_HOME=str(cache))
+           if os.name=='nt':env['LOCALAPPDATA']=str(cache)
+           args=[pnpm,'run','build:packages']
+           if linux:args=[sys.executable,d/'meter.py',kind,revision,*args]
+           print('Start',name,flush=True)
+           t=time.monotonic()
+           p=sp.run(args,env=env,timeout=211,stdout=sp.PIPE,stderr=sp.STDOUT)
+           elapsed=time.monotonic()-t
+           print(p.stdout.decode(errors='replace')[-(1700 if p.returncode else 540):])
+           p.check_returncode()
+           assert any((cache/'orca-xterm-build').iterdir()),'cache never populated'
+           print('PASS',kind,revision,'wall',round(elapsed,3),flush=True)
+           sp.run(['node',d/'outputs.mjs',d/name],check=True,timeout=48)
+           return elapsed,(d/(name+'.tree')).read_bytes()
+          rows={}
+          for kind,revision in [('original','prior'),('shared','prior'),('shared','edited'),('original','edited')]:
+           rows[kind,revision]=measure(kind,revision)
+          for revision in ['prior','edited']:
+           assert rows['original',revision][1]==rows['shared',revision][1],revision
+          assert rows['shared','prior'][1]!=rows['shared','edited'][1]
+          print('PASS all package bytes on both source revisions, including changed terminal outputs')
+          for kind in ['original','shared']:
+           print('Mean',kind,round(statistics.mean(rows[kind,k][0]for k in ('prior','edited')),3))
+          git('restore','--source=HEAD','--staged','--worktree','--',str(x/'scripts'))
+          git('diff','--exit-code','HEAD','--',*config,*edits)
+          if linux:sp.run([sys.executable,d/'report.py'],timeout=15,check=True)
+          PROBE
 
-          cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          timeout 895s taskset -c "$cpus" bash "$RUNDIR/probe.sh"
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" -eq 3
+
+          runner=python3
+          if [[ "$RUNNER_OS" = Windows ]];then runner=python;fi
+          "$runner" -u "$RUNDIR/paired.py"
