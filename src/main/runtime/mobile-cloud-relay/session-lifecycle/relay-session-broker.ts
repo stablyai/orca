@@ -13,7 +13,6 @@ import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-ho
 import type { DeviceCredentialInstallAuthorization } from '../control-channel/relay-control-requests'
 import {
   deriveRelayHostId,
-  exchangeRelayAuthorization,
   requestRelayAssignment,
   type RelayAuthorization,
   type RelayAssignment
@@ -259,12 +258,15 @@ export class RelaySessionBroker {
   private async open(accessToken: string): Promise<void> {
     this.publishStatus('connecting')
     const [authorization, preferredRegion] = await Promise.all([
-      exchangeRelayAuthorization({
-        endpoint: this.options.authConfig.relayTokenEndpoint,
-        accessToken,
-        keypair: this.options.keypair,
-        fetch: this.options.fetch
-      }),
+      renewalOrigin.exchangeWithAccessTokenRetry(
+        {
+          endpoint: this.options.authConfig.relayTokenEndpoint,
+          accessToken,
+          keypair: this.options.keypair,
+          fetch: this.options.fetch
+        },
+        this.options.refreshAccessToken
+      ),
       this.options.resolvePreferredRegion?.().catch(() => undefined) ?? Promise.resolve(undefined)
     ])
     this.assertCurrent()
@@ -314,7 +316,12 @@ export class RelaySessionBroker {
     const retry = () => void this.refreshAuthorization()
     try {
       const via = this.renewalOrigin.next(authOrigin)
-      const result = await renewalOrigin.renewRelayAuthorization(this.options, via)
+      const result = await renewalOrigin.renewRelayAuthorization(
+        this.options,
+        via,
+        // A computer already offline does not wait its turn.
+        this.originPool.hasLiveControl() ? this.authorization?.expiresAt : undefined
+      )
       this.assertCurrent()
       if (result.kind === 'renewed') {
         this.renewalOrigin.succeeded()
