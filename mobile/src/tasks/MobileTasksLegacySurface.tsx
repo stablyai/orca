@@ -49,6 +49,7 @@ import type { ProjectRowActions } from './project-board/project-row-sheet-model'
 import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
+import { useSendTaskToBot } from '../bots/send-to-bot/use-send-task-to-bot'
 import { useMobileTasksAddProject } from './project-board/use-mobile-tasks-add-project'
 
 export function MobileTasksLegacySurface({
@@ -67,6 +68,7 @@ export function MobileTasksLegacySurface({
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const addProject = useMobileTasksAddProject(model, workspaceCreation.form.target)
+  const sendToBot = useSendTaskToBot(model)
   const {
     error,
     githubMode,
@@ -98,7 +100,11 @@ export function MobileTasksLegacySurface({
   } = model
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <MobileTasksItemDetailPush model={model} workspaceCreation={workspaceCreation}>
+      <MobileTasksItemDetailPush
+        model={model}
+        workspaceCreation={workspaceCreation}
+        sendToBot={sendToBot}
+      >
         <View style={styles.container}>
           {renderMobileTasksChrome(model)}
 
@@ -223,7 +229,9 @@ export function MobileTasksLegacySurface({
 
         {renderMobileTasksProjectMissingRepoDrawer(model, addProject)}
 
-        {renderMobileTasksProjectDetailDrawer(model, workspaceCreation.creatingKey)}
+        {renderMobileTasksProjectDetailDrawer(model, workspaceCreation.creatingKey, sendToBot)}
+
+        {sendToBot.drawer}
 
         <ActionSheetModal
           visible={taskUiReady && mergeMethodProjectRow != null}
