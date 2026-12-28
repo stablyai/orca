@@ -276,6 +276,7 @@ export async function rollbackInstalledPlugin(input: {
     }
     const inspection = await inspectPluginInstallTree({
       rootDir: join(pluginDir, contentHash),
+      tree: 'installed',
       hostVersion: input.hostVersion,
       identity: { pluginKey: input.pluginKey }
     })

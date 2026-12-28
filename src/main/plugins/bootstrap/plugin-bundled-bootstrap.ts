@@ -168,6 +168,7 @@ export async function bootstrapBundledPlugins(options: {
       const sourcePath = await resolveBundlePath(options.root, entry.path)
       const inspection = await inspectPluginInstallTree({
         rootDir: sourcePath,
+        tree: 'source',
         hostVersion: options.hostVersion,
         identity: { pluginKey: entry.pluginKey }
       })

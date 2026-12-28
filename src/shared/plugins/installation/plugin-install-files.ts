@@ -15,7 +15,10 @@ export function pluginInstallFiles(manifest: PluginManifest) {
   }
 
   const includes = (path: string): boolean => {
-    if (path === PLUGIN_MANIFEST_FILENAME || /^(?:readme|license)(?:[._-][^/]*)?$/i.test(path)) {
+    if (
+      path.toLowerCase() === PLUGIN_MANIFEST_FILENAME ||
+      /^(?:readme|license)(?:[._-][^/]*)?$/i.test(path)
+    ) {
       return true
     }
     for (let end = path.length; end > 0; end = path.lastIndexOf('/', end - 1)) {

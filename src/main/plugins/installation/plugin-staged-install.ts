@@ -38,6 +38,7 @@ async function inspectStaged(input: {
 }): Promise<Omit<StagedPluginInstall, 'resolvedCommit' | 'install' | 'dispose'>> {
   const inspection = await inspectPluginInstallTree({
     rootDir: input.rootDir,
+    tree: 'source',
     hostVersion: input.hostVersion,
     identity: { publisher: input.publisher }
   })

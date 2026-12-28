@@ -95,6 +95,8 @@ function identityPublisher(identity: PluginInstallIdentity): string {
 /** Preview and install share tree verification so reviewed bytes obey install policy. */
 export async function inspectPluginInstallTree(input: {
   rootDir: string
+  /** Only source trees can omit files. A retained version must match every installed byte. */
+  tree: 'source' | 'installed'
   hostVersion: string
   identity: PluginInstallIdentity
   /** Catalog-pinned release these bytes must match exactly. */
@@ -118,7 +120,7 @@ export async function inspectPluginInstallTree(input: {
     return { ok: false, error: `invalid declared artifact: ${declaredArtifacts.error}` }
   }
   const treeHash = await hashPluginTree(input.rootDir, {
-    include: pluginInstallFiles(manifest)?.includes
+    include: input.tree === 'source' ? pluginInstallFiles(manifest)?.includes : undefined
   })
   if (!treeHash.ok) {
     return { ok: false, error: treeHash.error }
@@ -161,6 +163,7 @@ export async function installStagedPluginTree(input: {
 }): Promise<PluginInstallResult> {
   const sourceInspection = await inspectPluginInstallTree({
     rootDir: input.stagingDir,
+    tree: 'source',
     hostVersion: input.hostVersion,
     identity: input.identity,
     ...(input.release

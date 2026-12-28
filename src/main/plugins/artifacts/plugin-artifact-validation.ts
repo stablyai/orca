@@ -157,6 +157,9 @@ export async function validateDeclaredPluginArtifacts(
   const artifacts = declaredArtifactPaths(manifest)
   if (files && !allowCaseMismatch) {
     for (const path of files.roots) {
+      if (path === '.git' || path.startsWith('.git/')) {
+        return { ok: false, error: `files cannot include Git metadata: ${path}` }
+      }
       artifacts.push({ label: 'files entry', path, kind: 'entry' })
     }
   }
