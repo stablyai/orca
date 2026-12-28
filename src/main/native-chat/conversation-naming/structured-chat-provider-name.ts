@@ -12,11 +12,19 @@ import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
 const DEFERRED_PROVIDER_TITLE_ENTRIES = 64
 const FALLBACK_CONTEXT_ENTRIES = 256
 const FIRST_MESSAGE_NAME_ENTRIES = 256
-// shortcut: records created by an older app after this release can still change names; add a persisted creation version if that case matters.
-const CLAUDE_OWN_TITLE_RELEASED_AT = Date.parse('2026-12-27T09:30:20Z')
+// Past this age a chat is known by its name, so its agent's title comes too late.
+const OWN_TITLE_MAX_CHAT_AGE_MS = 24 * 60 * 60 * 1000
 
 const contextId = (record: Pick<AgentSessionRecord, 'providerContextBoundary'>) =>
   record.providerContextBoundary?.operationId ?? null
+
+/** A /clear starts a new conversation; a provider switch keeps the old one and its name. */
+function conversationStartedAt(record: AgentSessionRecord): number {
+  const boundary = record.providerContextBoundary
+  return boundary && boundary.afterFence !== record.providerSwitchedAtFence
+    ? boundary.clearedAt
+    : record.createdAt
+}
 
 function persistedProviderTitle(record: AgentSessionRecord): string | null {
   const stored = record.providerConversationTitle
@@ -52,6 +60,7 @@ export function createStructuredChatProviderNamer(
     | 'isBotHomeName'
     | 'readOwnTitle'
     | 'readJournalFirstPrompt'
+    | 'now'
   >,
   forget: (sessionId: string) => void,
   refresh: (workspaceId: string, sessionId: string) => void,
@@ -132,7 +141,7 @@ export function createStructuredChatProviderNamer(
     /** Replaces a name made of the first message with the title the chat's agent saved itself. */
     adoptOwnTitle: async (record: AgentSessionRecord): Promise<void> => {
       const { sessionId, conversationName } = record
-      if (record.createdAt < CLAUDE_OWN_TITLE_RELEASED_AT) {
+      if ((deps.now ?? Date.now)() - conversationStartedAt(record) > OWN_TITLE_MAX_CHAT_AGE_MS) {
         return
       }
       const context = contextId(record)
