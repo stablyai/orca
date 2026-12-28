@@ -245,7 +245,7 @@ async function migrateBackgroundCredential(key: string, generation: number): Pro
   ) {
     return
   }
-  await enqueueKeychainMutation(async () => {
+  await enqueueKeychainMutation(key, async () => {
     const options = optionsForGeneration(generation, key)
     // Re-read under the write queue so migration cannot replace a rotated credential with an old value.
     const current = await SecureStore.getItemAsync(key, options)
