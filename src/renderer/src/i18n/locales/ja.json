@@ -35938,7 +35938,9 @@
         "unanswered": "Microsoft から応答がありませんでした。もう一度お試しください。",
         "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
         "signedOut": "Microsoft Teams に接続するには、Orca Cloud にサインインしてください。",
-        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。"
+        "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "unknownBot": "Orca Cloud はこのアシスタントを認識していません。1 分後にもう一度お試しください。",
+        "otherHost": "このアシスタントは別のコンピューターのものです。そちらで接続してください。"
       }
     }
   },

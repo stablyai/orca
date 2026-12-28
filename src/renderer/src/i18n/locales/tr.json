@@ -35648,7 +35648,9 @@
         "unanswered": "Microsoft yanıt vermedi. Yeniden deneyin.",
         "rateLimited": "Çok fazla deneme yapıldı. Bir dakika bekleyip yeniden deneyin.",
         "signedOut": "Microsoft Teams’ı bağlamak için Orca Cloud’da oturum açın.",
-        "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin."
+        "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+        "unknownBot": "Orca Cloud bu asistanı tanımıyor. Bir dakika sonra yeniden deneyin.",
+        "otherHost": "Bu asistan başka bir bilgisayara ait. Bağlantıyı orada kurun."
       }
     }
   },

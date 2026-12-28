@@ -350,13 +350,47 @@ export async function redeemConnectorLink(
   return trackConnectorRedemption(trip, request, result, redemption, generation)
 }
 
+/**
+ * Teams' "Open Orca". One that ends no sign-in begun here is ignored and changes nothing: it may be
+ * somebody else's. Null then.
+ */
+export async function redeemTeamsLink(
+  result: string
+): Promise<{ hostId: ExecutionHostId; link: ConnectorLinkedAccount } | null> {
+  const route = connectorReturnHost('teams')
+  if (
+    route === null ||
+    (typeof route !== 'string' && !(await isCurrentPairedConnectorReturn('teams', route)))
+  ) {
+    return null
+  }
+  const paired = typeof route === 'string' ? undefined : route
+  const hostId = typeof route === 'string' ? route : route.hostId
+  const trip = tripOf(hostId, 'teams')
+  const pending = trip.latest
+  const redeemed = await connectorTripCalls(hostId, 'teams', paired?.pairingRevision).redeem(result)
+  const waiting = trip.view.status === 'waiting'
+  if (trip.latest !== pending || (!redeemed.ok && (redeemed.error === EXPIRED || !waiting))) {
+    return null
+  }
+  forgetPairedConnectorReturn('teams', paired)
+  const request = ++trip.latest
+  await settle(hostId, 'teams', request, redeemed)
+  return redeemed.ok ? { hostId, link: redeemed.value } : null
+}
+
 /** Ends the trip; the browser tab is left as is, and its return is no longer listened for. */
 export function cancelConnectorConnect(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource
 ): void {
   const trip = tripOf(hostId, source)
+  const waiting = trip.view.status === 'waiting'
   trip.latest++
   setConnectorTrip(trip, IDLE)
-  void connectorTripCalls(hostId, source, cancelPairedConnectorReturn(source, hostId)).cancel()
+  const pairingRevision = cancelPairedConnectorReturn(source, hostId)
+  // The host's trip may be another window's when none waits here.
+  if (waiting) {
+    void connectorTripCalls(hostId, source, pairingRevision).cancel()
+  }
 }

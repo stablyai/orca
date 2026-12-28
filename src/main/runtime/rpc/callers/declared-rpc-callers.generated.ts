@@ -743,6 +743,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.teams.file': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.teams.linkMe': { phone: 'refused', teammate: 'accountWide' },
   'bots.teams.name': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.teams.offered': { phone: 'refused', teammate: 'accountWide' },
   'bots.teams.people': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.teams.setUp': { phone: 'refused', teammate: 'accountWide' },
   'bots.teams.state': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },

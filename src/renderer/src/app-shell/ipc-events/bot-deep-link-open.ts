@@ -20,8 +20,7 @@ import {
   connectorTripErrorMessage
 } from '@/components/bots/connectors/connector-trip-copy'
 import { openTeamsSetup } from '@/components/bots/teams/teams-setup-request'
-import { redeemConnectorLink } from '@/lib/connector-connect-state'
-import { connectorReturnHost } from '@/lib/connector-return-host'
+import { redeemConnectorLink, redeemTeamsLink } from '@/lib/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -75,15 +74,13 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
       return
     }
     if (source === 'teams') {
-      // An open setup carries on by itself; a link no sign-in here waits for says nothing, as it may
-      // reach an account Teams is off for.
+      // An open setup carries on by itself.
       const wasOpen = isConnectorSetupOpen()
-      const route = connectorReturnHost(source)
-      const hostId = typeof route === 'string' ? route : route?.hostId
-      void redeemConnectorLink(source, token).then((result) => {
-        const setup = result.ok ? result.value.teamsSetup : undefined
+      void redeemTeamsLink(token).then((ended) => {
+        const setup = ended?.link.teamsSetup
         const bot =
-          setup && readBots().find((entry) => entry.id === setup.botId && entry.hostId === hostId)
+          setup &&
+          readBots().find((entry) => entry.id === setup.botId && entry.hostId === ended.hostId)
         // Open before means closed meanwhile, and it stays closed.
         if (bot && !wasOpen && !isConnectorSetupOpen()) {
           openTeamsSetup(bot, setup.company.companyId)

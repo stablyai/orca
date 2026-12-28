@@ -43,7 +43,21 @@ function knownTeamsError(code: string, hostName: string | null): string | null {
         'bots.teams.errors.unreachable',
         'Orca Cloud could not be reached. Check your connection and try again.'
       )
+    case 'unknown_bot':
+      return translate(
+        'bots.teams.errors.unknownBot',
+        'Orca Cloud doesn’t know this assistant. Try again in a minute.'
+      )
+    case 'other_host':
+      return translate(
+        'bots.teams.errors.otherHost',
+        'This assistant belongs to another computer. Connect it there.'
+      )
     default:
       return null
   }
 }
+
+/** Whether asking again can't help, so only Close is offered. */
+export const isTeamsRefusalFinal = (code: string | undefined): boolean =>
+  code === 'teams_off' || code === 'teams_not_allowed' || code === 'other_host'

@@ -35898,7 +35898,9 @@
         "unanswered": "Microsoft가 응답하지 않았습니다. 다시 시도하세요.",
         "rateLimited": "시도 횟수가 너무 많습니다. 1분 뒤에 다시 시도하세요.",
         "signedOut": "Microsoft Teams를 연결하려면 Orca Cloud에 로그인하세요.",
-        "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요."
+        "unreachable": "Orca Cloud에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도하세요.",
+        "unknownBot": "Orca Cloud에서 이 어시스턴트를 찾을 수 없습니다. 1분 후 다시 시도하세요.",
+        "otherHost": "이 어시스턴트는 다른 컴퓨터에 속해 있습니다. 그 컴퓨터에서 연결하세요."
       }
     }
   },

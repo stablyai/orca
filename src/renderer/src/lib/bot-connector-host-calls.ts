@@ -23,6 +23,7 @@ import type {
   ConnectorTripStart,
   ConnectorTripWait
 } from '#shared/connectors/connector-connect-result'
+import { isMicrosoftPageUrl } from '#shared/connectors/microsoft-page-url'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
@@ -229,7 +230,21 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
 
 export function botTeamsCalls(hostId: ExecutionHostId) {
   return {
-    state: (args: { botId: string }) => call(hostId, 'bots.teams.state', args),
+    /** Refused with `teams_off` where the computer's Orca account doesn't have Teams. */
+    offered: () => call(hostId, 'bots.teams.offered'),
+    state: async (args: { botId: string }): Promise<RpcResultByMethod['bots.teams.state']> => {
+      const state = await call(hostId, 'bots.teams.state', args)
+      return state.ok
+        ? {
+            ok: true,
+            value: {
+              companies: state.value.companies.map(({ actionUrl, ...company }) =>
+                actionUrl && isMicrosoftPageUrl(actionUrl) ? { ...company, actionUrl } : company
+              )
+            }
+          }
+        : state
+    },
     /** The app for the company's Teams admin to upload, made anew on each ask. */
     file: (args: { botId: string; companyId: string }) => call(hostId, 'bots.teams.file', args)
   }
@@ -241,8 +256,8 @@ export function teamsSetupStart(
   botId: string,
   expectedEnvironmentPairingRevision?: number
 ): ConnectorTripCalls['start'] {
-  return (switchAccount, _addAccess, returnTo, clientLoopback) =>
-    call(
+  return async (switchAccount, _addAccess, returnTo, clientLoopback) => {
+    const started = await call(
       hostId,
       'bots.teams.setUp',
       {
@@ -256,6 +271,10 @@ export function teamsSetupStart(
         ? undefined
         : { expectedEnvironmentPairingRevision }
     )
+    return !started.ok || isMicrosoftPageUrl(started.value.authorizeUrl)
+      ? started
+      : { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed }
+  }
 }
 
 export function connectorLinksCalls(hostId: ExecutionHostId) {

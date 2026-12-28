@@ -121,6 +121,16 @@ const notSaved = (accountChanged: () => boolean) => ({
 })
 
 export const BOT_TEAMS_METHODS = [
+  // The one question before every other: asked for the computer, never for each assistant.
+  defineMethod({
+    name: 'bots.teams.offered',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
+    params: null,
+    handler: (_params, context): Promise<RpcResultByMethod['bots.teams.offered']> =>
+      withTeams(context, async () => ({ ok: true, value: undefined }), { onlyReads: true })
+  }),
   defineMethod({
     name: 'bots.teams.state',
     permission: 'accounts-admin',

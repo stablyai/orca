@@ -35872,7 +35872,9 @@
         "rateLimited": "Too many tries. Wait a minute, then try again.",
         "unanswered": "Microsoft didn’t answer. Try again.",
         "signedOut": "Sign in to Orca Cloud to connect Microsoft Teams.",
-        "unreachable": "Orca Cloud could not be reached. Check your connection and try again."
+        "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
+        "unknownBot": "Orca Cloud doesn’t know this assistant. Try again in a minute.",
+        "otherHost": "This assistant belongs to another computer. Connect it there."
       }
     }
   },

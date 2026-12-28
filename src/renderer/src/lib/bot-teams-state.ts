@@ -1,9 +1,10 @@
-// Each bot's Microsoft Teams companies as Orca Cloud reports them, read on demand and shared by every
-// Teams surface. `off`: the cloud doesn't list Teams for this account, so no surface shows it.
+// Whether a computer's Orca account has Microsoft Teams, asked once for all of its bots, and then each
+// bot's companies as Orca Cloud reports them. `off`: it doesn't, so no surface asks more or offers it.
 import { useEffect, useSyncExternalStore } from 'react'
 import { BOT_TEAMS_OFF, type ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { botTeamsCalls } from './bot-connector-host-calls'
 import { botRefKey, type BotRef } from './bot-hosts'
 import { createConnectorHostState } from './connector-host-state'
@@ -14,16 +15,58 @@ export type BotTeamsView =
   | { status: 'ready'; companies: readonly ConnectorBotTeamsCompany[] }
   | { status: 'failed'; error: string }
 
+/** `failed`: nobody can say, which is not on. */
+type TeamsOffer =
+  | { status: 'loading' }
+  | { status: 'on' }
+  | { status: 'off' }
+  | { status: 'failed'; error: string }
+
 const LOADING: BotTeamsView = { status: 'loading' }
-// An admin may answer hours later; a setup left open keeps looking, but seldom.
-const WAIT_MS = 24 * 60 * 60_000
+// An admin may answer days later; a setup keeps looking as long as it is open, but seldom.
+const WAIT_MS = Number.POSITIVE_INFINITY
 const OFTEN_MS = 60_000
 
-async function askTeams(bot: BotRef): Promise<BotTeamsView> {
-  const result = await botTeamsCalls(bot.hostId).state({ botId: bot.id })
+const isOff = (error: string): boolean => error === BOT_TEAMS_OFF || error === 'teams_not_allowed'
+
+// Another look may answer; any other refusal ends the wait and is said.
+const PASSING_ERRORS: ReadonlySet<string> = new Set([
+  BOT_SLACK_DESKTOP_ERRORS.failed,
+  BOT_SLACK_DESKTOP_ERRORS.unreachable,
+  // Any refusal a teammate isn't told the reason of.
+  'connect_failed',
+  'rate_limited',
+  'unanswered'
+])
+
+const offer = createConnectorHostState<TeamsOffer>({
+  loading: { status: 'loading' },
+  ask: async (hostId) => {
+    const result = await botTeamsCalls(hostId).offered()
+    return result.ok
+      ? { status: 'on' }
+      : isOff(result.error)
+        ? { status: 'off' }
+        : { status: 'failed', error: result.error }
+  },
+  connector: 'teams',
+  setupOf: (view) => (view.status === 'failed' ? 'unfinished' : 'done'),
+  shape: () => null,
+  returnUrl: () => null
+})
+
+async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
+  // A teammate can't ask for the owner's account; the owner's computer refuses with the same code.
+  const offered: TeamsOffer = isSharedBotHost(hostId)
+    ? { status: 'on' }
+    : await offer.readOnShow(hostId)
+  if (offered.status === 'off' || offered.status === 'failed') {
+    return offered
+  }
+  const result = await botTeamsCalls(hostId).state({ botId: id })
   return result.ok
     ? { status: 'ready', companies: result.value.companies }
-    : result.error === BOT_TEAMS_OFF
+    : isOff(result.error)
       ? { status: 'off' }
       : { status: 'failed', error: result.error }
 }
@@ -42,7 +85,7 @@ function createTeamsState(bot: BotRef): TeamsState {
       return looking &&
         last.status === 'ready' &&
         next.status === 'failed' &&
-        next.error !== BOT_SLACK_DESKTOP_ERRORS.signedOut
+        PASSING_ERRORS.has(next.error)
         ? last
         : next
     },

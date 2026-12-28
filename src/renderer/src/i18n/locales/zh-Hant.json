@@ -35756,7 +35756,9 @@
         "unanswered": "Microsoft 沒有回應。請重試。",
         "rateLimited": "嘗試次數過多。請等待一分鐘，然後重試。",
         "signedOut": "請登入 Orca Cloud 以連線 Microsoft Teams。",
-        "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。"
+        "unreachable": "無法連線到 Orca Cloud。請檢查網路連線，然後重試。",
+        "unknownBot": "Orca Cloud 不認識這個助理。請一分鐘後再試。",
+        "otherHost": "這個助理屬於另一台電腦。請在那台電腦上連線。"
       }
     }
   },

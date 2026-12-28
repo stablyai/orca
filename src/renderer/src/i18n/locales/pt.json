@@ -36439,7 +36439,9 @@
         "unanswered": "A Microsoft não respondeu. Tente novamente.",
         "rateLimited": "Muitas tentativas. Espere um minuto e tente novamente.",
         "signedOut": "Entre no Orca Cloud para conectar o Microsoft Teams.",
-        "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente."
+        "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
+        "unknownBot": "O Orca Cloud não conhece este assistente. Tente de novo em um minuto.",
+        "otherHost": "Este assistente pertence a outro computador. Conecte-o lá."
       }
     }
   },

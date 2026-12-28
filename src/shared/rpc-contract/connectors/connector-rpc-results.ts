@@ -143,6 +143,7 @@ export type ConnectorRpcResults = {
   'bots.telegram.connectToken': BotSlackResult<ConnectorTelegramClaimResult>
   'bots.telegram.disconnect': BotSlackResult<undefined>
   'bots.telegram.exportDiagnostics': BotSlackResult<ConnectorTelegramDiagnosticsResult>
+  'bots.teams.offered': BotSlackResult<undefined>
   'bots.teams.state': BotSlackResult<{ companies: ConnectorBotTeamsCompany[] }>
   'bots.teams.setUp': BotSlackResult<Partial<ConnectorBotTeamsSetupResponse> & ConnectorTripStart>
   'bots.teams.file': BotSlackResult<ConnectorBotTeamsFileResponse>

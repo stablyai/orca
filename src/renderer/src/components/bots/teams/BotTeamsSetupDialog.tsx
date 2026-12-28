@@ -1,6 +1,6 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 // "Connect Microsoft Teams": sign in to Microsoft, then what each admin of the company has to do.
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { TeamsIcon } from '@/components/icons/TeamsIcon'
 import { Button } from '@/components/ui/button'
@@ -30,7 +30,7 @@ import {
 } from '../connectors/orca-cloud-sign-in'
 import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { botTeamsErrorMessage, isTeamsHostError } from './bot-teams-copy'
+import { botTeamsErrorMessage, isTeamsHostError, isTeamsRefusalFinal } from './bot-teams-copy'
 import { teamsSetupStep, teamsStateMoves } from './teams-setup-step'
 import { TeamsProblem, TeamsProgressLine } from './TeamsSetupParts'
 
@@ -139,7 +139,7 @@ function TeamsSetupFlow({
         {closeButton}
         {code === BOT_SLACK_DESKTOP_ERRORS.signedOut ? (
           <BotHostSignInButton bot={bot} onClose={onClose} />
-        ) : (
+        ) : isTeamsRefusalFinal(code) ? null : (
           <Button
             onClick={() => {
               cancelConnectorConnect(hostId, 'teams')
@@ -268,16 +268,13 @@ export function BotTeamsSetupDialog({
   const waiting = useConnectorConnect(hostId, 'teams').status === 'waiting'
   // An "Open Orca" return lands here.
   useConnectorSetupOpen('teams', true)
-  const close = (): void => {
-    // Stops listening for a sign-in still in the browser.
-    cancelConnectorConnect(hostId, 'teams')
-    onClose()
-  }
+  // Closed or replaced by another assistant's, it stops listening for a sign-in still in the browser.
+  useEffect(() => () => cancelConnectorConnect(hostId, 'teams'), [hostId])
   const title = t('bots.teams.setup.title', 'Connect Microsoft Teams')
   return (
     <ConnectorSetupDialog
       open
-      onOpenChange={(open) => (open ? undefined : close())}
+      onOpenChange={(open) => (open ? undefined : onClose())}
       aside={aside}
       connector={TEAMS}
       service="Microsoft Teams"
@@ -288,10 +285,10 @@ export function BotTeamsSetupDialog({
         hostId={hostId}
         title={title}
         reason={orcaCloudSignInReason('teams')}
-        onCancel={close}
+        onCancel={onClose}
         resume={() => refreshBotTeams(bot)}
       >
-        <TeamsSetupFlow bot={bot} companyId={companyId} title={title} onClose={close} />
+        <TeamsSetupFlow bot={bot} companyId={companyId} title={title} onClose={onClose} />
       </OrcaCloudSignInGate>
     </ConnectorSetupDialog>
   )
