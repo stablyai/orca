@@ -56,7 +56,7 @@ export function UpdateDelaySetting({
     (orcaProfileAuthStatus) =>
       getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy?.updateDelayDays
   )
-  const updateSettings = appStoreActions.updateSettings
+  const updateSettings = appStoreActions.updateSettingsOrThrow
   const updateStatus = useAppStoreKey('updateStatus')
   const labelId = useId()
   const descriptionId = useId()
@@ -71,12 +71,14 @@ export function UpdateDelaySetting({
       return
     }
     const shouldRecheck = canRecheckAfterDelayChange(updateStatus)
-    void updateSettings({ updateDelayDays: next }).then(() => {
-      if (shouldRecheck) {
-        appStoreActions.setUpdateStartedInSettings(true)
-        void window.api.updater.check({ ignoreUpdateDelay: false })
-      }
-    })
+    void updateSettings({ updateDelayDays: next })
+      .then(() => {
+        if (shouldRecheck) {
+          appStoreActions.setUpdateStartedInSettings(true)
+          void window.api.updater.check({ ignoreUpdateDelay: false })
+        }
+      })
+      .catch(() => {})
   }
 
   return (
