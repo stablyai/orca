@@ -3,9 +3,9 @@ import {
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import {
-  BACKEND_GITHUB_PR_MUTATION_CHANNELS,
   GITHUB_ACCOUNT_CHANNELS,
   GITHUB_ISSUE_MUTATION_CHANNELS,
+  GITHUB_PR_MUTATION_CHANNELS,
   GITHUB_PR_READ_CHANNELS,
   GITHUB_PR_REVIEW_CHANNELS,
   GITHUB_PROJECT_VIEW_CHANNELS,
@@ -36,7 +36,7 @@ export type RegisterBackendIntegrationIpcOptions = {
   ) => void
 }
 
-/** Registers Row 11a + 11b integration IPC groups (GitHub, hosted review, link preview, GitLab, Jira, Linear, Bitbucket) in the desktop backend. */
+/** Registers Row 11a + 11b integration IPC groups (GitHub, hosted review, GitLab, Jira, Linear, Bitbucket) in the desktop backend. */
 export function registerBackendIntegrationIpcHandlers(
   opts: RegisterBackendIntegrationIpcOptions
 ): void {
@@ -49,7 +49,7 @@ export function registerBackendIntegrationIpcHandlers(
     }
   })
 
-  registerGitHubPRRefreshHandlers(store, services.stats, runtime, registrar, {
+  registerGitHubPRRefreshHandlers(store, services.stats, runtime.parts.events, registrar, {
     isRendererOpen: hasLiveSender,
     sendToTrustedUI: (channel, payload) => {
       if (channel === 'gh:prRefreshEvent' && hasLiveDesktopRenderer()) {
@@ -78,7 +78,7 @@ export function registerBackendIntegrationIpcHandlers(
       await import('../ipc/source-control/github-pr-review-handlers')
     registerGitHubPRReviewHandlers(store, ipc)
   })
-  registerLazyBackendIpcGroup(registrar, BACKEND_GITHUB_PR_MUTATION_CHANNELS, async (ipc) => {
+  registerLazyBackendIpcGroup(registrar, GITHUB_PR_MUTATION_CHANNELS, async (ipc) => {
     const { registerGitHubPRMutationHandlers } =
       await import('../ipc/source-control/github-pr-mutation-handlers')
     registerGitHubPRMutationHandlers(store, ipc)
@@ -105,10 +105,6 @@ export function registerBackendIntegrationIpcHandlers(
   registerLazyBackendIpcGroup(registrar, hostedReviewChannels, async (ipc) => {
     const { registerHostedReviewHandlers } = await import('../ipc/source-control/hosted-review')
     registerHostedReviewHandlers(store, services.stats, ipc)
-  })
-  registerLazyBackendIpcGroup(registrar, channelsByPrefix('linkPreview:'), async (ipc) => {
-    const { registerLinkPreviewHandlers } = await import('../ipc/link-preview')
-    registerLinkPreviewHandlers(ipc)
   })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('gitlab:'), async (ipc) => {
     const { registerGitLabHandlers } = await import('../ipc/source-control/gitlab')

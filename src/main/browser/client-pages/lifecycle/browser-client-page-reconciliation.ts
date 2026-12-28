@@ -1,7 +1,7 @@
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 import {
   assertBrowserClientPageCommandNotAborted,
   assertCurrentBrowserClientPageRenderer
@@ -17,7 +17,7 @@ import type {
   BrowserClientPageLifecycleRegistry,
   BrowserClientRetainedPage
 } from './browser-client-page-retained-state'
-import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 
 type BrowserClientPageReconciliationContext = {
   pages: Map<string, BrowserClientRetainedPage>

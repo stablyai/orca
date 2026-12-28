@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerDock } from '../../orchestration/dock/worker-dock-read'
 import {
@@ -67,38 +67,42 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
     const { db, runtime, id } = await start()
     const ssh = 'ssh:other@@shell'
     const paired = 'remote:server@@shell'
-    runtime.registerPty(ssh, WORKTREE_ID, 'other')
-    runtime.registerPty(paired, WORKTREE_ID)
+    runtime.parts.registry.registerPty(ssh, WORKTREE_ID, 'other')
+    runtime.parts.registry.registerPty(paired, WORKTREE_ID)
     const pending: string[] = []
-    Object.assign(runtime['ptyController']!, {
+    Object.assign(runtime.parts.ptyHost.ptyController!, {
       stopAndWait: (ptyId: string) => {
-        runtime.markPtyStopRequested(ptyId)
+        runtime.parts.ptyHost.markPtyStopRequested(ptyId)
         pending.push(ptyId)
         if (outcome === 'overlapping user close') {
-          runtime.markPtyStopRequested(ptyId, 'operator')
+          runtime.parts.ptyHost.markPtyStopRequested(ptyId, 'operator')
         }
         if (outcome !== 'acknowledged') {
-          runtime.clearPtyStopRequest(ptyId)
+          runtime.parts.ptyHost.clearPtyStopRequest(ptyId)
           return Promise.resolve(false)
         }
         return Promise.resolve(true)
       }
     })
-    Object.assign(runtime, {
+    Object.assign(runtime.parts.catalog, {
       listDetectedWorktreesForResolvedRepo: async () => ({ authoritative: true, worktrees: [] })
     })
-    await runtime.teardownMissingManagedWorktreeTerminals(MAILBOX_REPO.id, [WORKTREE_ID], null)
+    await runtime.parts.workspaceRemoval.teardownMissingManagedWorktreeTerminals(
+      MAILBOX_REPO.id,
+      [WORKTREE_ID],
+      null
+    )
     for (const ptyId of pending) {
       if (outcome === 'new user close') {
-        runtime.markPtyStopRequested(ptyId)
+        runtime.parts.ptyHost.markPtyStopRequested(ptyId)
       }
-      await runtime.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
+      await runtime.parts.exits.onPtyExit(ptyId, 1, 'mailbox-incarnation', {
         cause: { kind: 'operator_close' },
         hostExitConfirmed: true
       })
     }
-    expect(runtime['ptysById'].get(ssh)?.connected).toBe(true)
-    expect(runtime['ptysById'].get(paired)?.connected).toBe(true)
+    expect(runtime.parts.records.ptysById.get(ssh)?.connected).toBe(true)
+    expect(runtime.parts.records.ptysById.get(paired)?.connected).toBe(true)
     if (outcome === 'new user close' || outcome === 'overlapping user close') {
       expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
     } else {
@@ -127,14 +131,14 @@ it.each([
   db.db
     .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
     .run(session, dispatch.id)
-  const failure = runtime
+  const failure = runtime.parts.input
     .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle' })
     .catch((error: unknown) => error)
   if (replaced) {
     runtime.intentionalPtyStops.mark(PTY_ID, 'replaced', 'mailbox-incarnation')
   }
-  runtime.markPtyStopRequested(PTY_ID)
-  await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
+  runtime.parts.ptyHost.markPtyStopRequested(PTY_ID)
+  await runtime.parts.exits.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
   await failWorkerStartWithReceipt({
     runtime,
     structuredSession: null,

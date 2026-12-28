@@ -1,13 +1,10 @@
 import type { WebContents } from 'electron'
 import { stat } from 'node:fs/promises'
-import type {
-  FileChangedPayload,
-  FileWatchSnapshot
-} from '../../../../shared/file-watch/file-watch-types'
-import { subscribeViaWatcherProcess } from '../watcher-process/parcel-watcher-process'
+import type { FileChangedPayload, FileWatchSnapshot } from '#shared/file-watch/file-watch-types'
+import { subscribeViaWatcherProcess } from '../../../filesystem/watcher-process/parcel-watcher-process'
 import type { WatcherProcessSubscription } from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import { WATCHER_ROOT_DELETED } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // A missing file has no handle to wait on; look again at this pace until it returns.
 const MISSING_FILE_POLL_MS = 5_000

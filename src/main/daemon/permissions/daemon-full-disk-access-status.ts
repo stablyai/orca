@@ -1,5 +1,5 @@
-import type { DeveloperPermissionStatus } from '../../../shared/app-lifecycle/permissions/developer-permissions-types'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import type { DeveloperPermissionStatus } from '#shared/app-lifecycle/permissions/developer-permissions-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   getCurrentDaemonAdapter,
   getLegacyDaemonAdapters

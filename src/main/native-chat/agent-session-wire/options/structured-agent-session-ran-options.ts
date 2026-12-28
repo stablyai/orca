@@ -185,7 +185,11 @@ export function createStructuredAgentSessionRanRecorder(
         const child = currentChild(context, sessionId, fence)
         checkpoint = { reported: child ? childRuns.get(child)?.reported : undefined }
       },
-      instructions: (key, instructionsContext, botContextKeys) =>
+      instructions: (
+        key: string | undefined,
+        instructionsContext: string,
+        botContextKeys?: AgentSessionBotContextKeys
+      ) =>
         context.deps.store
           .updateRecord(sessionId, {
             kind: 'instructions-key',

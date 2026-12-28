@@ -24,9 +24,8 @@
 1 src/renderer/src/components/agent-cli-update/use-agent-cli-update-groups.ts:wildcard
 1 src/renderer/src/components/agent-cli-update/use-local-agent-cli-update-check.ts:wildcard
 1 src/renderer/src/components/agent/AgentInstallOffers.tsx:wildcard
-1 src/renderer/src/components/agent/AgentLaunchPromptComposer.tsx:wildcard
 3 src/renderer/src/components/agent/AgentSettingsDialog.tsx:wildcard
-1 src/renderer/src/components/agent/launch-menu/agent-menu-launch-facts.ts:wildcard
+1 src/renderer/src/lib/agent-session/launch/routing/agent-menu-launch-facts.ts:wildcard
 3 src/renderer/src/components/agent/launch-menu/agent-menu-shortcut-labels.ts:wildcard
 2 src/renderer/src/components/agent/launch-menu/use-agent-menu-detection.ts:wildcard
 1 src/renderer/src/components/agent/launch-menu/use-agent-menu-settings-subscription.ts:wildcard
@@ -60,7 +59,7 @@
 1 src/renderer/src/components/bots/google/use-google-host-label.ts:wildcard
 1 src/renderer/src/components/bots/google/use-google-setup-start.tsx:wildcard
 2 src/renderer/src/components/bots/hand-to-bot/HandToBotFlow.tsx:wildcard
-1 src/renderer/src/components/bots/items/bot-item-link-context.ts:wildcard
+1 src/renderer/src/components/bots/items/links/bot-item-link-context.ts:wildcard
 1 src/renderer/src/components/bots/slack/SlackSetupMount.tsx:wildcard
 1 src/renderer/src/components/bots/chats/use-bot-chat-composer-room.tsx:wildcard
 1 src/renderer/src/components/bots/chat-tree/use-bot-chat-tree.ts:wildcard
@@ -305,7 +304,6 @@
 1 src/renderer/src/components/sidebar/sidebar-reveal-target-state.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeRemoveParentMenuItem.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-menu-data.ts:wildcard
-1 src/renderer/src/components/sidebar/workspace-actions/deletion/DeleteNestedWorktreesDialog.tsx:wildcard
 4 src/renderer/src/components/sidebar/workspace-actions/deletion/RemoveFolderDialog.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/open/WorktreeOpenInMenu.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/open/WorktreeRowOpenInSubMenu.tsx:wildcard
@@ -363,11 +361,10 @@
 4 src/renderer/src/components/status-bar/usage/use-usage-host-options.ts:wildcard
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:agentStatusByPaneKey
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:browserTabsByWorktree
-1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:gitStatusByWorktree
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:ptyIdsByTabId
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:runtimePaneTitlesByTabId
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:tabsByWorktree
-2 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:wildcard
+1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:wildcard
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-projection.ts:lastVisitedAtByWorktreeId
 1 src/renderer/src/components/tab-bar/browser-tabs/browser-tab-open-externally-item.tsx:wildcard
 1 src/renderer/src/components/tab-bar/create-entry/TabBarCreateEntry.tsx:wildcard
@@ -410,8 +407,8 @@
 1 src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach-miss.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/emulation/native-windows-pane-policy.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/geometry/pane-windows-pty-model.ts:wildcard
-1 src/renderer/src/components/terminal-pane/pty-connection/notifications/agent-task-complete-notify.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/notifications/agent-task-complete-settings.ts:wildcard
+1 src/renderer/src/components/terminal-pane/pty-connection/notifications/terminal-bell-completion-arbitration.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/output/hidden-graphics-delivery.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/predictive-echo/remote-echo-settings-sync.ts:wildcard
 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts:wildcard
@@ -452,9 +449,7 @@
 1 src/renderer/src/components/wsl-move/WslBridgeMovePrompts.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogController.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMoveDialogModal.tsx:wildcard
-1 src/renderer/src/components/wsl-move/WslMoveProjectMenuItem.tsx:wildcard
 1 src/renderer/src/components/wsl-move/WslMovedProjectsSectionSurface.tsx:wildcard
-2 src/renderer/src/components/wsl-move/use-wsl-bridge-offline-distro.ts:wildcard
 1 src/renderer/src/components/wsl-move/wsl-move-entry.ts:wildcard
 1 src/renderer/src/components/wsl-move/wsl-move-orchestrator-status.ts:wildcard
 1 src/renderer/src/app-shell/app-commands/agent-dashboard-command.ts:wildcard
@@ -466,7 +461,7 @@
 3 src/renderer/src/app-shell/ipc-events/app-lifetime-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/bot-deep-link-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/browser/browser-request-ipc-bridge.ts:wildcard
-1 src/renderer/src/app-shell/ipc-events/direct-ssh/ssh-managed-server-state-effects.ts:wildcard
+1 src/renderer/src/app-shell/ipc-events/direct-ssh/converted-ssh-active-workspace.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/mobile-driver/mobile-terminal-close-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/mobile-driver/runtime-file-position.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/native-app/os-markdown-file-open-bridge.ts:wildcard
@@ -485,7 +480,7 @@
 1 src/renderer/src/lib/agent-session/open/chat-open-intent.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/wake-sleeping-agents-in-background.ts:wildcard
-2 src/renderer/src/lib/app-commands/app-command-handlers.ts:wildcard
+2 src/renderer/src/app-shell/app-commands/app-command-handlers.ts:wildcard
 1 src/renderer/src/lib/bot-item-mark-host-sync.ts:wildcard
 1 src/renderer/src/lib/browser-return-watch.ts:wildcard
 1 src/renderer/src/lib/browser/documents/file-preview.ts:wildcard

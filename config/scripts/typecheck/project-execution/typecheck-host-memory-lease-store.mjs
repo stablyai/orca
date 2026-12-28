@@ -38,7 +38,15 @@ function resolveUserLeaseKey() {
   return raw.replace(/[^a-zA-Z0-9._-]/g, '_') || 'default'
 }
 
-export const DEFAULT_LEASE_DIR = join(tmpdir(), `orca-typecheck-leases-${resolveUserLeaseKey()}`)
+// Not tmpdir() on POSIX: agents set their own TMPDIR, and leases in different directories never meet.
+const LEASE_PARENT = process.platform === 'win32' ? tmpdir() : '/tmp'
+
+/** Where every worktree of this user finds the host's `name` leases. */
+export function hostLeaseDirectory(name) {
+  return join(LEASE_PARENT, `orca-${name}-leases-${resolveUserLeaseKey()}`)
+}
+
+export const DEFAULT_LEASE_DIR = hostLeaseDirectory('typecheck')
 
 export function isTransientLockError(error) {
   const code = error?.code

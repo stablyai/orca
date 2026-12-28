@@ -11,6 +11,7 @@ import {
   type ReactNode
 } from 'react'
 import type { BotPanelOpen } from '../panel/MobileBotPanel'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 /** One-shot session route param value telling a restored/handed-off session to open its Items page. */
 export const BOT_ITEMS_OPEN_PANE_KEY = 'bot-items'
@@ -40,8 +41,6 @@ const hosts = new Map<string, BotItemsPageHost>()
 const listeners = new Map<string, Set<() => void>>()
 // Each pushed page's Back, so the session can leave it before showing what it opened.
 const pushed = new Map<string, Set<() => void>>()
-const noopSubscribe = () => () => {}
-
 let lastHostSlot = 0
 
 /** Unique per-session slot id so two sessions on the same workspace never collide. */
@@ -105,7 +104,7 @@ export function usePublishBotItemsPage(key: string, host: BotItemsPageHost | nul
 
 export function useBotItemsPageHost(key: string | null): BotItemsPageHost | null {
   const subscribe = useCallback(
-    (listener: () => void) => (key ? addTo(listeners, key, listener) : noopSubscribe()),
+    (listener: () => void) => (key ? addTo(listeners, key, listener) : subscribeToNothing()),
     [key]
   )
   return useSyncExternalStore(subscribe, () => (key ? (hosts.get(key) ?? null) : null))
@@ -114,7 +113,7 @@ export function useBotItemsPageHost(key: string | null): BotItemsPageHost | null
 /** Whether the session has published its page yet; only presence, so its own renders don't wake it. */
 export function useBotItemsPagePublished(key: string | null): boolean {
   const subscribe = useCallback(
-    (listener: () => void) => (key ? addTo(listeners, key, listener) : noopSubscribe()),
+    (listener: () => void) => (key ? addTo(listeners, key, listener) : subscribeToNothing()),
     [key]
   )
   return useSyncExternalStore(subscribe, () => (key ? hosts.has(key) : false))
@@ -150,7 +149,7 @@ export function useShowBotItemsPage(key: string | null, shown: boolean) {
 /** The session's side: whether its pushed Items page is the screen in front. */
 export function useBotItemsPageInFront(key: string | null): boolean {
   const subscribe = useCallback(
-    (listener: () => void) => (key ? addTo(listeners, key, listener) : noopSubscribe()),
+    (listener: () => void) => (key ? addTo(listeners, key, listener) : subscribeToNothing()),
     [key]
   )
   return useSyncExternalStore(subscribe, () => (key ? inFront.has(key) : false))

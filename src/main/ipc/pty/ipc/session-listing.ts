@@ -1,6 +1,6 @@
 import type { ResourceViewAdmission } from '../../../../shared/diagnostics/resource-view-admission'
 import { assertResourceViewVisible } from '../../../window/visibility/resource-view-admission'
-import { getPtyHostBindings, getPtyIpc } from '../pty-host-bindings'
+import { getPtyHostBindings, getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { resolvePtyHolderWindow } from '../delivery/pty-window-holder-bridge'
 import {
   PtyProcessListAdmission,

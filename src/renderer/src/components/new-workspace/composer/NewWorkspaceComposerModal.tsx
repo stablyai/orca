@@ -23,7 +23,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   AgentSettingsDialog,
   DirectWorkItemSetupDialog,
-  HostedAddRepoDialog
+  ComposerAddProjectDialog
 } from './composer-lazy-dialogs'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NewWorkspaceComposerDialog } from './NewWorkspaceComposerDialog'
@@ -50,6 +50,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { appStoreActions } from '@/store/actions'
 
 export default function NewWorkspaceComposerModal({
@@ -125,7 +126,6 @@ function QuickTabBody({
   const {
     cardProps,
     composerRef,
-    onComposerNodeChange,
     nameInputRef,
     submitQuick,
     createDisabled: formDisabled,
@@ -134,8 +134,6 @@ function QuickTabBody({
     selectAddedProjectGroup
   } = useComposerState({
     initialName: modalData.prefilledName ?? '',
-    // Quick create ignores legacy prompt-prefill payloads.
-    initialPrompt: '',
     initialNote: modalData.recovery?.note,
     initialLinkedWorkItem: modalData.linkedWorkItem ?? null,
     initialGitHubWorkItem: modalData.initialGitHubWorkItem ?? null,
@@ -148,7 +146,6 @@ function QuickTabBody({
     initialParentWorktreeId: modalData.initialParentWorktreeId,
     ...(modalData.initialBaseBranch ? { initialBaseBranch: modalData.initialBaseBranch } : {}),
     initialBaseBranchStartPoint: modalData.initialBaseBranchStartPoint,
-    persistDraft: false,
     onCreated: onClose,
     isSubmissionCancelled,
     ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
@@ -211,7 +208,22 @@ function QuickTabBody({
       : undefined
   const quickAgentSurface = quickAgentPick.agent === quickAgent ? quickAgentPick.surface : undefined
   const launchSelection = observation.selectionFor(quickAgent, quickAgentSurface)
-  const createDisabled = formDisabled || !launchSelection.ready
+
+  const addProject = useComposerHostedAddProject({
+    nameInputRef,
+    selectAddedProjectRepo: useLatestHandler(selectAddedProjectRepo),
+    selectAddedProjectGroup: useLatestHandler(selectAddedProjectGroup)
+  })
+  const [folder, setFolder] = useState<Record<string, unknown> | null>(null)
+  const addingProject = addProject.addProjectOpen || folder !== null
+  const createDisabled = formDisabled || !launchSelection.ready || addingProject
+  const replacePendingAdd =
+    <T extends unknown[]>(select: (...args: T) => void) =>
+    (...args: T) => {
+      addProject.addProjectController.onOpenChange(false)
+      setFolder(null)
+      select(...args)
+    }
 
   const handleQuickAgentChange = useCallback(
     (
@@ -291,11 +303,6 @@ function QuickTabBody({
     createNow,
     modalData.prefilledNameShortcodes
   )
-  const addProject = useComposerHostedAddProject({
-    nameInputRef,
-    selectAddedProjectRepo,
-    selectAddedProjectGroup
-  })
   const isFolderWorkspaceTarget =
     cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
     'project-group'
@@ -306,8 +313,7 @@ function QuickTabBody({
       : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
 
   // Let Radix own Escape for the topmost layer. This dialog auto-focuses input, so page-style blur-first handling swallowed its first Escape.
-  const nestedDialogOpen =
-    agentSettingsOpen || addProject.addProjectOpen || addProject.nestedDialogCount > 0
+  const nestedDialogOpen = agentSettingsOpen || addingProject || addProject.nestedDialogCount > 0
   useComposerSubmitShortcut({ composerRef, createBlocked, handleCreate, nestedDialogOpen })
 
   const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
@@ -341,7 +347,6 @@ function QuickTabBody({
         // Keep focus rings inside the scroll padding while aligning content edges to the dialog's 24px inset.
         contentClassName="-mx-2 flex-1 overflow-y-auto px-2 pb-1 scrollbar-sleek"
         composerRef={composerRef}
-        onComposerNodeChange={onComposerNodeChange}
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         agentPickerDraft={pickerDraft}
@@ -362,6 +367,10 @@ function QuickTabBody({
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}
         createDisabled={createBlocked}
+        onRepoChange={replacePendingAdd(cardProps.onRepoChange)}
+        onProjectChange={replacePendingAdd(cardProps.onProjectChange)}
+        onProjectHostSetupChange={replacePendingAdd(cardProps.onProjectHostSetupChange)}
+        onEphemeralVmRecipeChange={replacePendingAdd(cardProps.onEphemeralVmRecipeChange)}
         agentSurfaceRows={
           cardProps.agentRows
             ? {
@@ -379,9 +388,9 @@ function QuickTabBody({
           setAgentSettingsOpen(true)
         }}
         onCreate={handleCreate}
-        onAddProjectOverride={addProject.handleOpenAddProject}
-        onAddProjectEntryRequest={addProject.handleOpenAddProjectEntryRequest}
-        onNestedDialogOpenChange={addProject.handleNestedDialogOpenChange}
+        onAddProjectOverride={replacePendingAdd(addProject.handleOpenAddProject)}
+        onAddProjectEntryRequest={replacePendingAdd(addProject.handleOpenAddProjectEntryRequest)}
+        onNestedDialogOpenChange={replacePendingAdd(addProject.handleNestedDialogOpenChange)}
         onManageProjects={handleManageProjects}
         onManageHosts={handleManageHosts}
       />
@@ -401,7 +410,12 @@ function QuickTabBody({
       ) : null}
       {addProject.addProjectMounted ? (
         <Suspense fallback={null}>
-          <HostedAddRepoDialog hosted={addProject.addProjectController} />
+          <ComposerAddProjectDialog
+            key={addProject.addProjectController.entryRequest?.id}
+            hosted={addProject.addProjectController}
+            folder={folder}
+            onFolderChange={setFolder}
+          />
         </Suspense>
       ) : null}
     </>

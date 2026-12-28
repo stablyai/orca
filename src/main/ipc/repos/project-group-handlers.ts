@@ -9,6 +9,10 @@ import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/projec
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/repo-params'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
+import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
+import type { RuntimeWorkspacesPart } from '../../runtime/workspaces/runtime-workspaces-part'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -38,42 +42,35 @@ import {
   projectMemberCount,
   trackMultiRepoProjectChanged
 } from '../../telemetry/multi-repo-project-telemetry'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type NestedRepoScanIpcModule = {
   activeNestedRepoScans: typeof activeNestedRepoScans
   runNestedRepoScanForIpc: typeof runNestedRepoScanForIpc
 }
 
-let nestedRepoScanModulePromise: Promise<NestedRepoScanIpcModule> | null = null
-
-function loadNestedRepoScanModule(): Promise<NestedRepoScanIpcModule> {
-  if (!nestedRepoScanModulePromise) {
-    const pending = import('./nested-repo-scan-ipc').catch((error: unknown) => {
-      if (nestedRepoScanModulePromise === pending) {
-        nestedRepoScanModulePromise = null
-      }
-      throw error
-    })
-    nestedRepoScanModulePromise = pending
-  }
-  return nestedRepoScanModulePromise
-}
+const loadNestedRepoScanModule = memoizeSuccessfulLoad(
+  (): Promise<NestedRepoScanIpcModule> => import('./nested-repo-scan-ipc')
+)
 
 export function registerProjectGroupHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'checkProjectGroupHooks'
-    | 'assertNoLiveChildWorker'
-    | 'migrateClientSessionTabSelections'
-    | 'invalidateResolvedWorktreeCache'
-    | 'invalidateWorktreeScanCacheForRepo'
-  > & {
-    readonly workspaceChatRecords: Pick<
-      OrcaRuntimeService['workspaceChatRecords'],
-      'assertWritable' | 'rekeyMigrated'
-    >
+  runtime: Pick<OrcaRuntimeService, 'checkProjectGroupHooks'> & {
+    readonly parts: {
+      readonly catalog: Pick<
+        WorkspaceLookupsPart,
+        'invalidateResolvedWorktreeCache' | 'invalidateWorktreeScanCacheForRepo'
+      >
+      readonly chats: {
+        readonly workspaceChatRecords: Pick<
+          ChatTabsPart['workspaceChatRecords'],
+          'assertWritable' | 'rekeyMigrated'
+        >
+      }
+      readonly tabs: Pick<SessionTabListsPart, 'migrateClientSessionTabSelections'>
+      readonly workspaces: Pick<RuntimeWorkspacesPart, 'assertNoLiveChildWorker'>
+    }
     readonly windowOwnership?: Pick<
       OrcaRuntimeService['windowOwnership'],
       'migrateLocalWorktreeIds'
@@ -146,7 +143,7 @@ export function registerProjectGroupHandlers(
       .filter((f) => deletedGroups.has(f.projectGroupId))
       .map((f) => folderWorkspaceKey(f.id))
     if (folderIds.length > 0) {
-      runtime.assertNoLiveChildWorker(folderIds)
+      runtime.parts.workspaces.assertNoLiveChildWorker(folderIds)
     }
     const deleted = store.deleteProjectGroup(args.groupId)
     if (deleted) {
@@ -185,7 +182,7 @@ export function registerProjectGroupHandlers(
             getFolderWorkspaceHostId(workspace, groups) === LOCAL_EXECUTION_HOST_ID
         )
       if (hasLocalFolderWorkspaces) {
-        await runtime.workspaceChatRecords.assertWritable()
+        await runtime.parts.chats.workspaceChatRecords.assertWritable()
       }
       const beforeCounts = new Map(
         store.getProjects().map((entry) => [entry.id, projectMemberCount(entry)])
@@ -206,20 +203,20 @@ export function registerProjectGroupHandlers(
       }
       let sessionRekeyFailed = false
       try {
-        runtime.invalidateResolvedWorktreeCache()
+        runtime.parts.catalog.invalidateResolvedWorktreeCache()
         if (result.repoId) {
-          runtime.invalidateWorktreeScanCacheForRepo(result.repoId)
+          runtime.parts.catalog.invalidateWorktreeScanCacheForRepo(result.repoId)
         }
         if (result.migratedWorktreeIds?.length) {
           // Remap main-owned window claims and views synchronously before layout flushes or catalog refreshes publish.
           runtime.windowOwnership?.migrateLocalWorktreeIds(result.migratedWorktreeIds)
-          runtime.migrateClientSessionTabSelections(result.migratedWorktreeIds)
+          runtime.parts.tabs.migrateClientSessionTabSelections(result.migratedWorktreeIds)
           try {
             await store.flushPendingOrThrowAsync({
               drainToStableGeneration: false,
               trackedOnly: true
             })
-            const rekey = await runtime.workspaceChatRecords.rekeyMigrated(
+            const rekey = await runtime.parts.chats.workspaceChatRecords.rekeyMigrated(
               result.migratedWorktreeIds
             )
             sessionRekeyFailed = rekey.incomplete
@@ -287,10 +284,11 @@ export function registerProjectGroupHandlers(
         rawArgs,
         'invalid_project_group_cancel_nested_scan_args'
       )
-      if (!nestedRepoScanModulePromise) {
+      const scanModule = loadNestedRepoScanModule.peek()
+      if (!scanModule) {
         return false
       }
-      const { activeNestedRepoScans: activeScans } = await nestedRepoScanModulePromise
+      const { activeNestedRepoScans: activeScans } = await scanModule
       const controller = activeScans.get(args.scanId)
       if (!controller) {
         return false

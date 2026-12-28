@@ -2,12 +2,14 @@ import { useBotHostDown } from '@/lib/bot-host-views'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
@@ -52,11 +54,12 @@ import { appStoreActions } from '@/store/actions'
 /** Not a chat id: chat ids are session ids. */
 const OLDER_TOGGLE_KEY = '\u0000older-toggle'
 
-/** The bot's open chat tabs in the panel's order, each with the workspaces its workers have, nested by
+/** The bot's listed chats in the panel's order, each with the workspaces its workers have, nested by
  *  indent; settled ones a day old fold under one "Show N older" link. */
 export function BotSidebarChats({
   bot,
   tree,
+  ownChats,
   workspaces,
   allWorkspaces,
   lineageChildrenByParentIdentity,
@@ -72,6 +75,7 @@ export function BotSidebarChats({
 }: {
   bot: Bot
   tree: BotChatTree
+  ownChats?: readonly BotRowLineChat[]
   /** The bot's lines in Smart order, sleeping ones already left out. */
   workspaces: readonly Worktree[]
   /** Every line, sleeping ones too: attention under a hidden line still keeps its chat listed. */
@@ -92,7 +96,7 @@ export function BotSidebarChats({
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  const listed = useMemo(() => botSidebarListedChats(chats), [chats])
+  const listed = useMemo(() => botSidebarListedChats(chats, ownChats), [chats, ownChats])
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -106,6 +110,7 @@ export function BotSidebarChats({
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({
       chats,
+      listedChats: listed,
       workspaces,
       workspaceChats,
       workspaceChatsByHost: byHost,
@@ -254,33 +259,30 @@ export function BotSidebarChats({
       onOpen={onOpen}
     />
   )
-  // One keyed list, toggle included, so a chat moving between recent and older keeps its row (focus,
-  // open menu) instead of mounting again under another parent.
-  const rows = [
-    ...recent.map((chatView) => chatRow(chatView, false)),
-    ...(older.length > 0
-      ? [
-          <BotSidebarOlderToggle
-            key={OLDER_TOGGLE_KEY}
-            count={older.length}
-            open={showOlder}
-            onToggle={onToggleOlder}
-            onRemovedWithFocus={markToggleLeftWithFocus}
-            olderFocused={olderFocused}
-          />
-        ]
-      : []),
-    ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
-  ]
-
-  if (rows.length === 0 && view.stray.length === 0) {
+  if (recent.length === 0 && older.length === 0 && view.stray.length === 0) {
     return null
   }
 
   return (
     // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
     <div ref={holdRef} className="contents" {...holdHandlers}>
-      {rows}
+      {recent.map((chatView) => chatRow(chatView, false))}
+      {older.length > 0 ? (
+        <div key={OLDER_TOGGLE_KEY} className="flex flex-col">
+          <BotSidebarOlderToggle
+            count={older.length}
+            open={showOlder}
+            onToggle={onToggleOlder}
+            onRemovedWithFocus={markToggleLeftWithFocus}
+            olderFocused={olderFocused}
+          />
+          <Collapse open={showOlder}>
+            <div className="flex flex-col gap-1 pt-1">
+              {older.map((chatView) => chatRow(chatView, true))}
+            </div>
+          </Collapse>
+        </div>
+      ) : null}
       {view.stray.length > 0 ? (
         <div className="-ml-1 flex flex-col gap-1">
           <AttachedWorktreeCards
@@ -346,7 +348,7 @@ function BotSidebarChat({
 
   return (
     <div
-      className="flex flex-col gap-1"
+      className="flex flex-col"
       data-bot-sidebar-older-chat={folded ? '' : undefined}
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}
@@ -362,9 +364,9 @@ function BotSidebarChat({
           tabIndex={0}
           aria-expanded={foldable ? open : undefined}
           className={cn(
-            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
-            active && 'bg-sidebar-accent'
+            active ? 'bg-worktree-sidebar-foreground/10' : 'worktree-sidebar-card-hover'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {
@@ -402,8 +404,8 @@ function BotSidebarChat({
           </BotRowText>
         </div>
       </BotChatContextMenu>
-      {open ? (
-        <div className="-ml-1 flex flex-col gap-1">
+      <Collapse open={open}>
+        <div className="-ml-1 flex flex-col gap-1 pt-1">
           <AttachedWorktreeCards
             roots={lines}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -416,7 +418,7 @@ function BotSidebarChat({
             <BotWorkerPaging lines={lines} paging={paging} steps={steps} onStep={onStep} />
           ) : null}
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { isUnresolvedSshHostAlias, normalizeBitbucketRemoteHost } from './git-remote-host-alias'
+import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 export type GitRemoteIdentity = {
   canonicalKey: string
@@ -40,7 +41,9 @@ export function matchGitRemoteKeyParts(
   if (identity.host === target.host) {
     return true
   }
-  return isUnresolvedSshHostAlias(identity.host) ? 'unknown' : false
+  return !identity.host.startsWith('[') && isUnresolvedSshHostAlias(identity.host)
+    ? 'unknown'
+    : false
 }
 
 type GitRemoteEntry = {
@@ -61,8 +64,27 @@ function normalizeRemoteHost(host: string): string {
   return normalizeBitbucketRemoteHost(host)
 }
 
+/** Git also accepts `[host]` and `[host:port]`; every form gets the key of its ssh:// URL. */
+export function unwrapBracketedScpHost(host: string): string {
+  if (!host.startsWith('[')) {
+    return host
+  }
+  try {
+    return new URL(`ssh://${host}`).hostname
+  } catch {
+    return host.replace(/^\[|(?::\d+)?\]$/g, '')
+  }
+}
+
 export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
+}
+
+/** Mirror proxies put the upstream clone URL inside their own path (e.g. /https://github.com/org/repo). */
+export function hasEmbeddedUrlScheme(path: string): boolean {
+  return /(?:^|\/)(?:https?|ssh|git|git\+ssh|ssh\+git):(?:\/|$)/i.test(
+    decodeURIComponentOrOriginal(path)
+  )
 }
 
 function httpScheme(url: string): string | null {
@@ -89,9 +111,11 @@ export function normalizeGitRemoteUrl(
     return null
   }
 
-  const scpMatch = trimmed.includes('://') ? null : /^([^@\s:]+@)?([^:\s]+):(.+)$/.exec(trimmed)
+  const scpMatch = trimmed.includes('://')
+    ? null
+    : /^([^@\s:]+@)?(\[[^\]\s]+\]|[^:\s]+):(.+)$/.exec(trimmed)
   if (scpMatch) {
-    const host = normalizeRemoteHost(scpMatch[2] ?? '')
+    const host = normalizeRemoteHost(unwrapBracketedScpHost(scpMatch[2] ?? ''))
     const path = normalizeRemotePath(scpMatch[3] ?? '')
     return host && path ? `${host}/${path}` : null
   }

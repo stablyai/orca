@@ -1,4 +1,4 @@
-import { cancelNativeChatReplyFrom } from '../reply/native-chat-reply-target'
+import { cancelNativeChatReplyFrom } from '@/store/native-chat/replies/native-chat-reply-target'
 import {
   useCallback,
   useRef,

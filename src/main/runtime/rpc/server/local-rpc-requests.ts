@@ -2,6 +2,7 @@ import { isLocalChatAppSource } from '../../../../shared/connectors/chat-app-reg
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
+import { localSocketRpcCaller } from '../callers/sidecar-person-input'
 import type { PairingAdminRpcContext, RpcRequest, RpcResponse } from '../core'
 import type { RpcDispatcher } from '../dispatcher'
 import type { BuildRpcError } from '../responses/rpc-response'
@@ -70,9 +71,8 @@ export class LocalRpcRequests {
     }
     const { request, callerScope } = parsed
 
-    // Only long polls consume admission slots; short RPCs bypass.
     const longPoll = classifyRuntimeLongPoll(request)
-    const rejection = this.host.longPolls.admit(longPoll)
+    const rejection = this.host.longPolls.admit(longPoll, context?.connectionId)
     if (rejection) {
       return this.host.buildError(request.id, 'runtime_busy', rejection)
     }
@@ -85,7 +85,7 @@ export class LocalRpcRequests {
       return await this.host.dispatcher.dispatch(request, {
         signal: longPoll || stopsOnDisconnect(request) ? context?.signal : undefined,
         connectionSignal: context?.signal,
-        caller: LOCAL_CLI_RPC_CALLER,
+        caller: localSocketRpcCaller(request),
         callerScope,
         pairingAdmin:
           callerScope.kind === 'owner' && request.method.startsWith('pairing.')
@@ -93,7 +93,7 @@ export class LocalRpcRequests {
             : undefined
       })
     } finally {
-      this.host.longPolls.release(longPoll)
+      this.host.longPolls.release(longPoll, context?.connectionId)
     }
   }
 

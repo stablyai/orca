@@ -7,7 +7,11 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import type { BotDeepLinkOutcome } from '../../../../shared/bot-deep-link'
-import { openAccessRequestLink, openBotLinkHome, openBotLinkItem } from '@/lib/bot-link-open'
+import {
+  openAccessRequestLink,
+  openBotLinkHome,
+  openBotLinkItem
+} from '@/app-shell/ipc-events/bot-link-open'
 import { logBotDeepLinkOutcome, logBotDeepLinkReceived } from '@/lib/bot-link-open-feedback'
 import { openBotShareLink } from '@/components/bots/sharing/bot-share-receive-open'
 import {
@@ -66,6 +70,11 @@ export function openBotLink(outcome: BotDeepLinkOutcome): void {
     // The "Open Orca" fallback of a connect trip: redeemed at once; an open setup dialog carries on.
     const { source, token } = outcome
     if (source === 'slack' && !readTeamSharingOffered()) {
+      return
+    }
+    if (source === 'teams') {
+      // Teams has no screen yet, so even a link clicked by hand shows nothing.
+      void redeemConnectorLink(source, token)
       return
     }
     void redeemConnectorLink(source, token).then((result) => {

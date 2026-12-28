@@ -1,5 +1,5 @@
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { errorMessage } from '#shared/errors/error-message'
 import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 
 function isElectronBrowserMain(): boolean {

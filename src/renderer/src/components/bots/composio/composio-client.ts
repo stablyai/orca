@@ -1,7 +1,8 @@
 // A bot's Composio apps as its cards, Add connector and Tools read them: the key's state and the bot's
 // sign-ins, read once per bot however many show them, and again on the host's bots-changed notice.
 import { useEffect, useSyncExternalStore } from 'react'
-import { openBotSettings } from '../panel/bot-settings-open'
+import { findSettingsBot, openBotSettings } from '@/lib/bots/settings/bot-settings-open'
+import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget, botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -185,6 +186,14 @@ export function readComposioApp(bot: BotRef, app: string): Promise<ComposioApp> 
 
 export async function cancelComposioConnect(bot: BotRef, app: string): Promise<void> {
   await callBotRpc(bot, 'bots.composio.cancelConnect', { botId: bot.id, app })
+  const entry = entries.get(botRefKey(bot))
+  const connections = entry?.view.connections
+  if (entry && connections) {
+    // The read below keeps the last sign-ins when the key is refused or the list can't be read.
+    const pending = connections.pending.filter((wait) => wait.app !== app)
+    entry.view = { ...entry.view, connections: { ...connections, pending } }
+    listeners.notify()
+  }
   changed(bot)
 }
 
@@ -275,8 +284,8 @@ export function resetComposioClientForTest(): void {
 let browseRequested: string | null = null
 
 /** True once for the bot "Browse Composio's apps" asked to open. */
-export function takeComposioBrowseRequest(botId: string): boolean {
-  if (browseRequested !== botId) {
+export function takeComposioBrowseRequest(bot: BotRef): boolean {
+  if (browseRequested !== botSettingsKey(bot)) {
     return false
   }
   browseRequested = null
@@ -284,9 +293,13 @@ export function takeComposioBrowseRequest(botId: string): boolean {
 }
 
 /** The bot's settings at Tools, where its Composio apps are; `browse` opens the catalog's search. */
-export function openBotToolsSettings(botId: string, options: { browse?: boolean } = {}): void {
-  browseRequested = options.browse ? botId : null
-  openBotSettings(botId, 'tools')
+export function openBotToolsSettings(
+  target: BotRef | string,
+  options: { browse?: boolean } = {}
+): void {
+  const bot = findSettingsBot(target)
+  browseRequested = options.browse && bot ? botSettingsKey(bot) : null
+  openBotSettings(target, 'tools')
 }
 
 export const readComposioBot = (bot: BotRef) => entries.get(botRefKey(bot))?.view ?? EMPTY

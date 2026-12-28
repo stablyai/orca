@@ -10,8 +10,7 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { SleptPaneResume } from '../routing/slept-pane-resume'
 import type {
   RestoredPane,
-  RestoredPaneTrigger,
-  StartedPty
+  RestoredPaneTrigger
 } from '../../../terminal/recovery/restored-pane-start'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
@@ -89,17 +88,17 @@ class MailboxRuntime extends OrcaRuntimeService {
     | null = null
 
   get idleEvidenceSource() {
-    return this.tuiIdleEvidenceSource
+    return this.parts.agents.tuiIdleEvidenceSource
   }
 
   get restartResume() {
-    return this.terminalWorkerRestartResume
+    return this.parts.recovery.terminalWorkerRestartResume
   }
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeService>) {
     super(...args)
     // The fixture repo's one checkout, as Git would list it: main's real starts resolve it.
-    this.repoScans.readCatalog = async () => {
+    this.parts.catalog.repoScans.readCatalog = async () => {
       const checkout = {
         head: 'HEAD',
         branch: 'refs/heads/main',
@@ -108,6 +107,12 @@ class MailboxRuntime extends OrcaRuntimeService {
       }
       return { ok: true, worktrees: [{ path: MAILBOX_REPO.path, ...checkout }] }
     }
+    const terminals = this.parts.restoredPanes['terminals']
+    const start = terminals.start.bind(terminals)
+    terminals.start = async (pane, startup, trigger) =>
+      this.startRestoredPane
+        ? { id: await this.startRestoredPane(pane, trigger) }
+        : start(pane, startup, trigger)
   }
 
   /** The one resume every slept-pane wake takes. */
@@ -116,14 +121,7 @@ class MailboxRuntime extends OrcaRuntimeService {
     paneKey: string,
     opts: SleptPaneResume
   ): Promise<boolean> {
-    return this.sleptPaneResumer.resume(worktreeId, paneKey, opts)
-  }
-
-  protected override async startRestoredPaneTerminal(
-    ...args: Parameters<OrcaRuntimeService['startRestoredPaneTerminal']>
-  ): Promise<StartedPty> {
-    const start = this.startRestoredPane
-    return start ? { id: await start(args[0], args[2]) } : super.startRestoredPaneTerminal(...args)
+    return this.parts.resume.sleptAgentWakes['host'].resumer.resume(worktreeId, paneKey, opts)
   }
 }
 
@@ -150,12 +148,14 @@ export async function createRuntime(
     foregroundProcess?: string | (() => Promise<string | null>)
     /** The owner's fresh process-table name, which Command Code's mail needs. */
     confirmForegroundProcess?: () => Promise<string | null>
+    /** A host that observes its panes' foregrounds: what it sees in front of every pane. */
+    foregroundObservation?: { foregroundKind: 'shell' | 'non-shell'; processName: string | null }
     size?: { cols: number; rows: number }
     /** A restart of that runtime's host: its saved session, no running terminal, no window. */
     restartOf?: MailboxRuntime
   } = {}
 ): Promise<MailboxNotificationHarness> {
-  const restartedStore: RuntimeStore | null = options.restartOf?.['store'] ?? null
+  const restartedStore: RuntimeStore | null = options.restartOf?.parts.host.store ?? null
   const runtime = new MailboxRuntime(restartedStore ?? mailboxLayoutStore(), undefined, {
     getAgentStatusSnapshot: options.getAgentStatusSnapshot,
     getAgentStatusSnapshotForPane: options.getAgentStatusSnapshotForPane,
@@ -171,8 +171,9 @@ export async function createRuntime(
   const requestRepaint = vi.fn(async (_ptyId: string) => true)
   const size = options.size
   const foregroundProcess = options.foregroundProcess
-  runtime.setOrchestrationDb(db)
-  runtime.setPtyController({
+  const observation = options.foregroundObservation
+  runtime.parts.crew.setOrchestrationDb(db)
+  runtime.parts.ptyHost.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
     kill: vi.fn(),
@@ -183,15 +184,36 @@ export async function createRuntime(
     ...(options.confirmForegroundProcess
       ? { confirmForegroundProcess: options.confirmForegroundProcess }
       : {}),
+    ...(observation
+      ? {
+          supportsForegroundObservation: () => true,
+          confirmShellForeground: async () => observation.foregroundKind === 'shell',
+          inspectProcess: async (ptyId: string) => ({
+            foregroundProcess: observation.processName,
+            hasChildProcesses: observation.foregroundKind !== 'shell',
+            foregroundObservation: {
+              ptyId,
+              ptyIncarnationId:
+                runtime.parts.records.ptysById.get(ptyId)?.incarnationId ?? 'mailbox-incarnation',
+              authorityGeneration: 'test',
+              observationEpoch: 1,
+              capturedAgeMs: 0,
+              verdict: 'observed' as const,
+              source: 'pty-master' as const,
+              ...observation
+            }
+          })
+        }
+      : {}),
     ...(size ? { getSize: () => size } : {}),
     requestRepaint
   })
   if (options.restartOf) {
-    publishHeadlessRuntimeGraph(runtime)
+    publishHeadlessRuntimeGraph(runtime.parts.graph)
     return { runtime, write, requestRepaint }
   }
   bindPaneFirst(runtime, { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID })
-  runtime.registerPty(
+  runtime.parts.registry.registerPty(
     PTY_ID,
     WORKTREE_ID,
     options.connectionId ?? null,
@@ -212,11 +234,11 @@ export async function createRuntime(
   )
   runtime.registerPreAllocatedHandleForPty(PTY_ID, TERMINAL_HANDLE)
   if (options.headless) {
-    publishHeadlessRuntimeGraph(runtime)
+    publishHeadlessRuntimeGraph(runtime.parts.graph)
     return { runtime, write, requestRepaint }
   }
-  runtime.attachWindow(1)
-  await runtime.syncWindowGraph(1, {
+  runtime.parts.graph.attachWindow(1)
+  await runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       {
         tabId: TAB_ID,
@@ -253,7 +275,7 @@ export async function registerSecondPane(
     agentLaunchAuthority: { launchToken: SECOND_LAUNCH_TOKEN, launchAgent: 'codex' }
   })
   runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
-  await runtime.syncWindowGraph(1, {
+  await runtime.parts.graph.syncWindowGraph(1, {
     tabs: [
       ...(includeFirstPane
         ? [
@@ -302,10 +324,10 @@ export async function registerSecondPane(
 }
 
 export async function driveToLiveIdle(runtime: OrcaRuntimeService): Promise<void> {
-  await runtime.listTerminals()
-  runtime.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
+  await runtime.parts.queries.listTerminals()
+  runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;Codex done\x07', 1)
   // Await the model's write chain so the chunk is parsed.
-  await runtime.serializeMainTerminalBuffer(PTY_ID)
+  await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
 }
 
 export function pointerCount(write: ReturnType<typeof vi.fn>): number {

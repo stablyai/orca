@@ -10,7 +10,7 @@ import {
   focusRendererTerminalHandle,
   focusRuntimeTerminalHandle,
   provesTerminalGone
-} from '@/components/terminal-pane/links/handles/terminal-handle-links'
+} from '@/lib/terminal/handles/focus-terminal-handle'
 import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import {
   activateAiVaultStructuredSession,

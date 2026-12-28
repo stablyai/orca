@@ -29,6 +29,10 @@ export function PluginCatalogLinkDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const url = catalog?.source.url ?? ''
+  const cancel = (): void => {
+    setError(null)
+    onCancel()
+  }
   const add = async (): Promise<void> => {
     setBusy(true)
     setError(null)
@@ -48,8 +52,7 @@ export function PluginCatalogLinkDialog({
       open={catalog !== null}
       onOpenChange={(open) => {
         if (!open && !busy) {
-          setError(null)
-          onCancel()
+          cancel()
         }
       }}
     >
@@ -58,6 +61,7 @@ export function PluginCatalogLinkDialog({
         size="confirm"
         showCloseButton
         scrollable
+        busy={busy}
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           cancelRef.current?.focus()
@@ -84,7 +88,7 @@ export function PluginCatalogLinkDialog({
         </DialogHeader>
         {error ? <DialogError>{error}</DialogError> : null}
         <DialogFooter>
-          <Button ref={cancelRef} variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
+          <Button ref={cancelRef} variant="ghost" size="sm" disabled={busy} onClick={cancel}>
             {t('auto.components.plugins.PluginCatalogLinkDialog.cancel', 'Cancel')}
           </Button>
           <Button size="sm" disabled={busy} onClick={() => void add()}>

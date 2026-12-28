@@ -1,4 +1,8 @@
 import * as unhideCoverage from './hidden-unhide-snapshot-coverage'
+import {
+  mustRestoreAgainForInlineImages,
+  requestInlineImageRedraw
+} from './hidden-inline-image-redraw'
 import { useAppStore } from '@/store/index'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { requestTerminalPaneRecovery } from '../../render-health/recovery/terminal-pane-recovery'
@@ -166,9 +170,11 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         const snapshot = snapshotResult.snapshot
         session.hiddenRestoreBudget.reset()
         restoreIterations += 1
-        await session.applyMainBufferSnapshot(snapshot)
+        const newerImageSeq = await session.applyMainBufferSnapshot(snapshot)
+        const paintedSeq = newerImageSeq ?? snapshot.seq
         if (
           session.disposed ||
+          isTerminalWritePipelineCertifiedDead(session.pane.terminal) ||
           session.hiddenRestore.generation !== restoreGeneration ||
           session.hiddenRestore.ptyId !== currentPtyId ||
           session.transport.getPtyId() !== currentPtyId
@@ -178,14 +184,16 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
         session.restoredSnapshot.set(
           currentPtyId,
-          snapshot,
-          restoredSnapshotPaintsPrintableContent(snapshot)
+          newerImageSeq === undefined ? snapshot : { seq: newerImageSeq },
+          newerImageSeq !== undefined || restoredSnapshotPaintsPrintableContent(snapshot)
         )
         session.ackHiddenOutputRestoreApplied(currentPtyId, coveredDropEpisode)
-        const needsFreshSnapshot = session.hiddenRestore.finishReplay(snapshot.seq)
-        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(snapshot.seq)
+        const needsFreshSnapshot =
+          session.hiddenRestore.finishReplay(paintedSeq) || mustRestoreAgainForInlineImages(session)
+        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(paintedSeq)
         if (drainOutcome === 'drained' && !needsFreshSnapshot) {
           session.hiddenRestore.complete()
+          requestInlineImageRedraw(session)
           return
         }
         if (!shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {

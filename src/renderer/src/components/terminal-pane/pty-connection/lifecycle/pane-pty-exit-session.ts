@@ -15,7 +15,7 @@ export type PanePtyExitSession = PanePtyExitStateSession &
   Pick<
     ConnectPanePtySession,
     | 'processExitStateByPtyId'
-    | 'resetRendererOrderedSeqForPtyExit'
+    | 'rendererSequence'
     | 'predictiveEcho'
     | 'currentProcessExitState'
     | 'agentCompletionCoordinator'

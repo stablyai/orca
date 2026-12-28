@@ -11,6 +11,7 @@ import {
 import { defineRpcOperation, runRpcOperation } from '../rpc/rpc-operation'
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
+import type { ShowPass } from '../../account/computers/phone-pass'
 
 type CapabilityRequest = (method: string, params: unknown) => Promise<RpcResponse>
 
@@ -37,6 +38,10 @@ export async function settleMobileRuntimeCapabilities(
       return
     }
     if (!response.ok) {
+      if (response.error.code === 'phone_pass_required') {
+        // It serves this phone nothing yet, so this is no connection; the next dial tries a pass again.
+        throw new Error(response.error.code)
+      }
       console.warn('[net] mobile capability negotiation unavailable', response.error.code)
       return
     }
@@ -46,11 +51,23 @@ export async function settleMobileRuntimeCapabilities(
 export function negotiateMobileRuntimeCapabilities(args: {
   sendRequest: CapabilityRequest
   hostId?: string
+  showPass?: ShowPass
   current: () => boolean
   onReady: () => void
   onFailure: () => void
 }): void {
-  void settleMobileRuntimeCapabilities(args.sendRequest, args.hostId)
+  const settle = () => settleMobileRuntimeCapabilities(args.sendRequest, args.hostId)
+  // The wait for a pass can outlast the socket it is for.
+  const sendOnThisOne: CapabilityRequest = async (method, params) => {
+    if (!args.current()) {
+      throw new Error('connection replaced')
+    }
+    return args.sendRequest(method, params)
+  }
+  const settled = args.showPass
+    ? args.showPass(sendOnThisOne).then(() => (args.current() ? settle() : undefined))
+    : settle()
+  void settled
     .then(() => {
       if (args.current()) {
         args.onReady()

@@ -8,10 +8,12 @@ import { IInputHandler, IDisposable, IWindowOptions, IColorEvent, IParseStack, C
 import { IAttributeData, IBuffer } from './buffer/Types';
 import { C0, C1 } from './data/EscapeSequences';
 import { CHARSETS, DEFAULT_CHARSET } from './data/Charsets';
+import { isFastPathOn } from './fast/FastPath';
+import { borrowParseBuffer, releaseParseBuffer } from './fast/ParseBuffer';
 import { EscapeSequenceParser } from './parser/EscapeSequenceParser';
 import { Disposable } from './Lifecycle';
 import { StringToUtf32, stringFromCodePoint, Utf8ToUtf32 } from './input/TextDecoder';
-import { BufferLine, DEFAULT_ATTR_DATA } from './buffer/BufferLine';
+import { BufferLine, DEFAULT_ATTR_DATA, writeAsciiCells } from './buffer/BufferLine';
 import { IParsingState, IEscapeSequenceParser, IParams, IFunctionIdentifier } from './parser/Types';
 import { NULL_CELL_CODE, NULL_CELL_WIDTH, Attributes, FgFlags, BgFlags, Content, UnderlineStyle } from './buffer/Constants';
 import { CellData } from './buffer/CellData';
@@ -24,6 +26,8 @@ import { ApcHandler } from './parser/ApcParser';
 import { parseColor } from './input/XParseColor';
 import { Emitter } from './Event';
 import { XTERM_VERSION } from './Version';
+import { WriteNotificationError } from './input/WriteBuffer';
+import { hasKittyPlaceholder } from './KittyPlaceholder';
 
 /**
  * Map collect to glevel. Used in `selectCharset`.
@@ -102,11 +106,11 @@ export class InputHandler extends Disposable implements IInputHandler {
   private _utf8Decoder: Utf8ToUtf32 = new Utf8ToUtf32();
   private _windowTitle = '';
   private _iconName = '';
-  private _dirtyRowTracker: IDirtyRowTracker;
+  public _dirtyRowTracker: IDirtyRowTracker;
   protected _windowTitleStack: string[] = [];
   protected _iconNameStack: string[] = [];
 
-  private _curAttrData: IAttributeData = DEFAULT_ATTR_DATA.clone();
+  public _curAttrData: IAttributeData = DEFAULT_ATTR_DATA.clone();
   public getAttrData(): IAttributeData { return this._curAttrData; }
   private _eraseAttrDataInternal: IAttributeData = DEFAULT_ATTR_DATA.clone();
 
@@ -116,6 +120,8 @@ export class InputHandler extends Disposable implements IInputHandler {
   public readonly onRequestBell = this._onRequestBell.event;
   private readonly _onRequestRefreshRows = this._register(new Emitter<{ start: number, end: number } | undefined>());
   public readonly onRequestRefreshRows = this._onRequestRefreshRows.event;
+  private readonly _onWillSynchronizeOutput = this._register(new Emitter<void>());
+  public readonly onWillSynchronizeOutput = this._onWillSynchronizeOutput.event;
   private readonly _onRequestReset = this._register(new Emitter<void>());
   public readonly onRequestReset = this._onRequestReset.event;
   private readonly _onRequestSendFocus = this._register(new Emitter<void>());
@@ -159,7 +165,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     private readonly _oscLinkService: IOscLinkService,
     private readonly _mouseStateService: IMouseStateService,
     private readonly _unicodeService: IUnicodeService,
-    private readonly _parser: IEscapeSequenceParser = new EscapeSequenceParser()
+    public readonly _parser: IEscapeSequenceParser = new EscapeSequenceParser()
   ) {
     super();
     this._register(this._parser);
@@ -414,6 +420,17 @@ export class InputHandler extends Disposable implements IInputHandler {
     return this._curAttrData.extended.urlId;
   }
 
+  private _decode(data: string | Uint8Array): number {
+    // An unpaired high surrogate from the previous chunk needs its own output slot.
+    const size = data.length + (typeof data === 'string' && this._stringDecoder.hasPendingHighSurrogate ? 1 : 0);
+    if (this._parseBuffer.length < size) {
+      this._parseBuffer = __HEADLESS_FAST_PATH__ ? borrowParseBuffer(size) : new Uint32Array(size);
+    }
+    return typeof data === 'string'
+      ? this._stringDecoder.decode(data, this._parseBuffer)
+      : this._utf8Decoder.decode(data, this._parseBuffer);
+  }
+
   /**
    * Parse call with async handler support.
    *
@@ -433,93 +450,119 @@ export class InputHandler extends Disposable implements IInputHandler {
     let cursorStartY = this._activeBuffer.y;
     let start = 0;
     const wasPaused = this._parseStack.paused;
+    let failure: { error: unknown } | undefined;
 
-    if (wasPaused) {
-      // assumption: _parseBuffer never mutates between async calls
-      if (result = this._parser.parse(this._parseBuffer, this._parseStack.decodedLength, promiseResult)) {
-        this._logSlowResolvingAsync(result);
-        return result;
-      }
-      cursorStartX = this._parseStack.cursorStartX;
-      cursorStartY = this._parseStack.cursorStartY;
-      this._parseStack.paused = false;
-      if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
-        start = this._parseStack.position + Constants.MAX_PARSEBUFFER_LENGTH;
-      }
-    }
-
-    // Log debug data, the log level gate is to prevent extra work in this hot path
-    if (this._logService.logLevel <= LogLevelEnum.DEBUG) {
-      this._logService.debug(`parsing data ${typeof data === 'string' ? ` "${data}"` : ` "${Array.prototype.map.call(data, e => String.fromCharCode(e)).join('')}"`}`);
-    }
-    if (this._logService.logLevel === LogLevelEnum.TRACE) {
-      this._logService.trace(`parsing data (codes)`, typeof data === 'string'
-        ? data.split('').map(e => e.charCodeAt(0))
-        : data
-      );
-    }
-
-    // resize input buffer if needed
-    if (this._parseBuffer.length < data.length) {
-      if (this._parseBuffer.length < Constants.MAX_PARSEBUFFER_LENGTH) {
-        this._parseBuffer = new Uint32Array(Math.min(data.length, Constants.MAX_PARSEBUFFER_LENGTH));
-      }
-    }
-
-    // Clear the dirty row service so we know which lines changed as a result of parsing
-    // Important: do not clear between async calls, otherwise we lost pending update information.
-    if (!wasPaused) {
-      this._dirtyRowTracker.clearRange();
-    }
-
-    // process big data in smaller chunks
-    if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
-      for (let i = start; i < data.length; i += Constants.MAX_PARSEBUFFER_LENGTH) {
-        const end = i + Constants.MAX_PARSEBUFFER_LENGTH < data.length ? i + Constants.MAX_PARSEBUFFER_LENGTH : data.length;
-        const len = (typeof data === 'string')
-          ? this._stringDecoder.decode(data.substring(i, end), this._parseBuffer)
-          : this._utf8Decoder.decode(data.subarray(i, end), this._parseBuffer);
-        if (result = this._parser.parse(this._parseBuffer, len)) {
-          this._preserveStack(cursorStartX, cursorStartY, len, i);
+    try {
+      if (wasPaused) {
+        cursorStartX = this._parseStack.cursorStartX;
+        cursorStartY = this._parseStack.cursorStartY;
+        // assumption: _parseBuffer never mutates between async calls
+        if (result = this._parser.parse(this._parseBuffer, this._parseStack.decodedLength, promiseResult)) {
           this._logSlowResolvingAsync(result);
           return result;
         }
+        this._parseStack.paused = false;
+        if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
+          start = this._parseStack.position + Constants.MAX_PARSEBUFFER_LENGTH;
+        }
       }
-    } else {
+
+      // Log debug data, the log level gate is to prevent extra work in this hot path
+      if (this._logService.logLevel <= LogLevelEnum.DEBUG) {
+        this._logService.debug(`parsing data ${typeof data === 'string' ? ` "${data}"` : ` "${Array.prototype.map.call(data, e => String.fromCharCode(e)).join('')}"`}`);
+      }
+      if (this._logService.logLevel === LogLevelEnum.TRACE) {
+        this._logService.trace(`parsing data (codes)`, typeof data === 'string'
+          ? data.split('').map(e => e.charCodeAt(0))
+          : data
+        );
+      }
+
+      // Clear the dirty row service so we know which lines changed as a result of parsing
+      // Important: do not clear between async calls, otherwise we lost pending update information.
       if (!wasPaused) {
-        const len = (typeof data === 'string')
-          ? this._stringDecoder.decode(data, this._parseBuffer)
-          : this._utf8Decoder.decode(data, this._parseBuffer);
-        if (result = this._parser.parse(this._parseBuffer, len)) {
-          this._preserveStack(cursorStartX, cursorStartY, len, 0);
-          this._logSlowResolvingAsync(result);
-          return result;
+        this._dirtyRowTracker.clearRange();
+      }
+
+      // process big data in smaller chunks
+      if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
+        for (let i = start; i < data.length; i += Constants.MAX_PARSEBUFFER_LENGTH) {
+          const end = i + Constants.MAX_PARSEBUFFER_LENGTH < data.length ? i + Constants.MAX_PARSEBUFFER_LENGTH : data.length;
+          const len = this._decode(typeof data === 'string' ? data.substring(i, end) : data.subarray(i, end));
+          if (result = this._parser.parse(this._parseBuffer, len)) {
+            this._preserveStack(cursorStartX, cursorStartY, len, i);
+            this._logSlowResolvingAsync(result);
+            return result;
+          }
         }
+      } else {
+        if (!wasPaused) {
+          const len = this._decode(data);
+          if (result = this._parser.parse(this._parseBuffer, len)) {
+            this._preserveStack(cursorStartX, cursorStartY, len, 0);
+            this._logSlowResolvingAsync(result);
+            return result;
+          }
+        }
+      }
+    } catch (error) {
+      // Orca: the queue drops this chunk, so the next write must not resume either parser stack.
+      this._parseStack.paused = false;
+      if (typeof data === 'string') {
+        this._stringDecoder.clear();
+      } else {
+        this._utf8Decoder.clear();
+      }
+      failure = { error };
+      this._parser.reset(true);
+    }
+
+    // Orca: a paused handler still owns the decoded chunk until its final continuation.
+    if (__HEADLESS_FAST_PATH__) {
+      this._parseBuffer = releaseParseBuffer(this._parseBuffer);
+    }
+
+    // Attempt both notifications, keeping the original error if a listener also throws.
+    if (this._activeBuffer.x !== cursorStartX || this._activeBuffer.y !== cursorStartY) {
+      try {
+        this._onCursorMove.fire();
+      } catch (error) {
+        failure ??= { error: new WriteNotificationError(error) };
       }
     }
 
-    if (this._activeBuffer.x !== cursorStartX || this._activeBuffer.y !== cursorStartY) {
-      this._onCursorMove.fire();
+    try {
+      const rows = this._bufferService.rows;
+      if (failure) {
+        // A scroll listener can throw before the scroll region is marked dirty.
+        this._onRequestRefreshRows.fire({ start: 0, end: rows - 1 });
+      } else {
+        const offset = this._activeBuffer.ybase - this._activeBuffer.ydisp;
+        const start = this._dirtyRowTracker.start + offset;
+        if (start < rows) {
+          this._onRequestRefreshRows.fire({ start, end: Math.min(this._dirtyRowTracker.end + offset, rows - 1) });
+        }
+      }
+    } catch (error) {
+      failure ??= { error: new WriteNotificationError(error) };
     }
-
-    // Refresh any dirty rows accumulated as part of parsing, fire only for rows within the
-    // _viewport_ which is relative to ydisp, not relative to ybase.
-    const viewportEnd = this._dirtyRowTracker.end + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
-    const viewportStart = this._dirtyRowTracker.start + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
-    if (viewportStart < this._bufferService.rows) {
-      this._onRequestRefreshRows.fire({
-        start: Math.min(viewportStart, this._bufferService.rows - 1),
-        end: Math.min(viewportEnd, this._bufferService.rows - 1)
-      });
+    if (failure) {
+      throw failure.error;
     }
   }
 
   public print(data: Uint32Array, start: number, end: number): void {
+    do {
+      start = this._printRun(data, start, end);
+    } while (start < end);
+  }
+
+  private _printRun(data: Uint32Array, start: number, end: number): number {
     let code: number;
     let chWidth: number;
     const charset = this._charsetService.charset;
     const screenReaderMode = this._optionsService.rawOptions.screenReaderMode;
-    const cols = this._bufferService.cols;
+    let cols = this._bufferService.cols;
     const wraparoundMode = this._coreService.decPrivateModes.wraparound;
     const insertMode = this._coreService.modes.insertMode;
     const curAttr = this._curAttrData;
@@ -528,7 +571,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     // Defensive check: bufferRow can be undefined if a resize occurred mid-write due to async
     // scheduling gaps in WriteBuffer. See https://github.com/xtermjs/xterm.js/issues/5597
     if (!bufferRow) {
-      return;
+      return end;
     }
 
     this._dirtyRowTracker.markDirty(this._activeBuffer.y);
@@ -538,6 +581,15 @@ export class InputHandler extends Disposable implements IInputHandler {
       bufferRow.setCellFromCodepoint(this._activeBuffer.x - 1, 0, 1, curAttr);
     }
 
+    const keepsColor = curAttr.extended.underlineColor !== 0 && !curAttr.hasExtendedAttrs() && hasKittyPlaceholder(data, start, end);
+    if (keepsColor) {
+      curAttr.bg |= BgFlags.HAS_EXTENDED;
+    }
+
+    const version = this._unicodeService.activeVersion;
+    const batchAscii = !__HEADLESS_FAST_PATH__ && !charset && !insertMode && !screenReaderMode &&
+      !curAttr.hasExtendedAttrs() && !curAttr.extended.urlId &&
+      (version === '6' || version === '11' || version === 'orca-11-zwj');
     let precedingJoinState = this._parser.precedingJoinState;
     for (let pos = start; pos < end; ++pos) {
       code = data[pos];
@@ -564,9 +616,6 @@ export class InputHandler extends Disposable implements IInputHandler {
       const oldWidth = shouldJoin ? UnicodeService.extractWidth(precedingJoinState) : 0;
       precedingJoinState = currentInfo;
 
-      if (screenReaderMode) {
-        this._onA11yChar.fire(stringFromCodePoint(code));
-      }
       const linkId = this._getCurrentLinkId();
       if (linkId) {
         this._oscLinkService.addLineToLink(linkId, this._activeBuffer.ybase + this._activeBuffer.y);
@@ -586,6 +635,11 @@ export class InputHandler extends Disposable implements IInputHandler {
           if (this._activeBuffer.y === this._activeBuffer.scrollBottom + 1) {
             this._activeBuffer.y--;
             this._bufferService.scroll(this._eraseAttrData(), true);
+            // Orca: a scroll listener can reset the buffer, modes and attributes mid-run.
+            if (curAttr !== this._curAttrData) {
+              this._parser.precedingJoinState = 0;
+              return pos;
+            }
           } else {
             if (this._activeBuffer.y >= this._bufferService.rows) {
               this._activeBuffer.y = this._bufferService.rows - 1;
@@ -597,7 +651,7 @@ export class InputHandler extends Disposable implements IInputHandler {
           // row changed, get it again
           bufferRow = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
           if (!bufferRow) {
-            return;
+            return end;
           }
           if (oldWidth > 0 && bufferRow instanceof BufferLine) {
             // Combining character widens 1 column to 2.
@@ -606,17 +660,27 @@ export class InputHandler extends Disposable implements IInputHandler {
               oldCol, 0, oldWidth, false);
           }
           // clear left over cells to the right
-          while (oldCol < cols) {
+          while (oldCol < cols && oldCol < oldRow.length) {
             oldRow.setCellFromCodepoint(oldCol++, 0, 1, curAttr);
           }
+          // Orca: a scroll listener may have resized the terminal.
+          cols = this._bufferService.cols;
         } else {
           this._activeBuffer.x = cols - 1;
           if (chWidth === 2) {
+            if (screenReaderMode) {
+              this._onA11yChar.fire(stringFromCodePoint(code));
+            }
             // FIXME: check for xterm behavior
             // What to do here? We got a wide char that does not fit into last cell
             continue;
           }
         }
+      }
+
+      // A wrap can reset the charset, so announce only after the final mapping.
+      if (screenReaderMode) {
+        this._onA11yChar.fire(stringFromCodePoint(code));
       }
 
       // insert combining char at last cursor position
@@ -651,6 +715,16 @@ export class InputHandler extends Disposable implements IInputHandler {
       // write current char to buffer and advance cursor
       bufferRow.setCellFromCodepoint(this._activeBuffer.x++, code, chWidth, curAttr);
 
+      // Orca: after a normal ASCII cell, the rest of the run has the same width and join state.
+      if (batchAscii && chWidth === 1 && code >= 0x20 && code <= 0x7e && pos + 1 < end && bufferRow instanceof BufferLine) {
+        const x = this._activeBuffer.x;
+        const stop = Math.min(end, pos + 1 + cols - x);
+        const written = writeAsciiCells(bufferRow._data, x * 3, data, pos + 1, stop, curAttr.fg, curAttr.bg);
+        this._activeBuffer.x += written;
+        pos += written;
+        continue;
+      }
+
       // fullwidth char - also set next cell to placeholder stub and advance cursor
       // for graphemes bigger than fullwidth we can simply loop to zero
       // we already made sure above, that this._activeBuffer.x + chWidth will not overflow right
@@ -663,6 +737,9 @@ export class InputHandler extends Disposable implements IInputHandler {
     }
 
     this._parser.precedingJoinState = precedingJoinState;
+    if (keepsColor) {
+      curAttr.updateExtended();
+    }
 
     // handle wide chars: reset cell to the right if it is second cell of a wide char
     if (this._activeBuffer.x < cols && end - start > 0 && bufferRow.getWidth(this._activeBuffer.x) === 0 && !bufferRow.hasContent(this._activeBuffer.x)) {
@@ -670,6 +747,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     }
 
     this._dirtyRowTracker.markDirty(this._activeBuffer.y);
+    return end;
   }
 
   /**
@@ -1111,7 +1189,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     if (param === 0) {
       delete this._activeBuffer.tabs[this._activeBuffer.x];
     } else if (param === 3) {
-      this._activeBuffer.tabs = {};
+      this._activeBuffer.tabs = __HEADLESS_FAST_PATH__ ? [] : {};
     }
     return true;
   }
@@ -1675,6 +1753,13 @@ export class InputHandler extends Disposable implements IInputHandler {
       data.copyWithin(tlength, 0, idata);
       tlength += idata;
     }
+    if (__HEADLESS_FAST_PATH__ && isFastPathOn && this._parser.groundRun) {
+      const done = this._parser.groundRun(data, 0, tlength);
+      if (done < tlength) {
+        this.print(data, done, tlength);
+      }
+      return true;
+    }
     this.print(data, 0, tlength);
     return true;
   }
@@ -2034,6 +2119,7 @@ export class InputHandler extends Disposable implements IInputHandler {
           this._coreService.decPrivateModes.bracketedPasteMode = true;
           break;
         case 2026: // synchronized output (https://github.com/contour-terminal/vt-extensions/blob/master/synchronized-output.md)
+          this._onWillSynchronizeOutput.fire(); // Orca: lets a finished frame paint before this one holds it back
           this._coreService.decPrivateModes.synchronizedOutput = true;
           break;
         case 2031: // color scheme updates (https://contour-terminal.org/vt-extensions/color-palette-update-notifications/)
@@ -2282,10 +2368,16 @@ export class InputHandler extends Disposable implements IInputHandler {
         case 2004: // bracketed paste mode (https://cirw.in/blog/bracketed-paste)
           this._coreService.decPrivateModes.bracketedPasteMode = false;
           break;
-        case 2026: // synchronized output (https://github.com/contour-terminal/vt-extensions/blob/master/synchronized-output.md)
+        case 2026: { // synchronized output
+          const partial = !__HEADLESS_FAST_PATH__ && this._coreService.decPrivateModes.synchronizedOutput &&
+            this._activeBuffer === this._bufferService.buffers.alt;
           this._coreService.decPrivateModes.synchronizedOutput = false;
-          this._onRequestRefreshRows.fire(undefined);
+          // Orca: the renderer merges this chunk's dirty rows with all earlier chunks in the frame.
+          this._onRequestRefreshRows.fire(partial
+            ? { start: this._dirtyRowTracker.start, end: this._dirtyRowTracker.end }
+            : undefined);
           break;
+        }
         case 2031: // color scheme updates (https://contour-terminal.org/vt-extensions/color-palette-update-notifications/)
           if (this._optionsService.rawOptions.vtExtensions?.colorSchemeQuery ?? true) {
             this._coreService.decPrivateModes.colorSchemeUpdates = false;
@@ -2431,9 +2523,11 @@ export class InputHandler extends Disposable implements IInputHandler {
       accu[advance + cSpace] = params.params[pos + advance];
       if (params.hasSubParams(pos + advance)) {
         const subparams = params.getSubParams(pos + advance)!;
+        // Orca: `48:2:r:g:b` has no color space field; `48:2::r:g` has an empty one and lacks blue.
+        const omitsColorSpace = subparams.length + advance === 4 && subparams[1 - advance] !== -1;
         let i = 0;
         do {
-          if (accu[1] === 5) {
+          if (accu[1] === 5 || (accu[1] === 2 && omitsColorSpace)) {
             cSpace = 1;
           }
           accu[advance + i + 1 + cSpace] = subparams[i];
@@ -2829,6 +2923,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._activeBuffer.savedY = this._activeBuffer.ybase;
     this._activeBuffer.savedCurAttrData.fg = this._curAttrData.fg;
     this._activeBuffer.savedCurAttrData.bg = this._curAttrData.bg;
+    this._activeBuffer.savedCurAttrData.extended = this._curAttrData.extended;
     this._activeBuffer.savedCharset = this._charsetService.charset;
 
     // reset DECOM
@@ -2998,6 +3093,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._activeBuffer.savedY = this._activeBuffer.ybase + this._activeBuffer.y;
     this._activeBuffer.savedCurAttrData.fg = this._curAttrData.fg;
     this._activeBuffer.savedCurAttrData.bg = this._curAttrData.bg;
+    this._activeBuffer.savedCurAttrData.extended = this._curAttrData.extended;
     this._activeBuffer.savedCharset = this._charsetService.charset;
     this._activeBuffer.savedCharsets = this._charsetService.charsets.slice();
     this._activeBuffer.savedGlevel = this._charsetService.glevel;
@@ -3020,6 +3116,15 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._activeBuffer.y = Math.max(this._activeBuffer.savedY - this._activeBuffer.ybase, 0);
     this._curAttrData.fg = this._activeBuffer.savedCurAttrData.fg;
     this._curAttrData.bg = this._activeBuffer.savedCurAttrData.bg;
+    // Orca: restore the underline too. A link stays only if it was open when the cursor was saved.
+    const linkId = this._curAttrData.extended.urlId;
+    let extended = this._activeBuffer.savedCurAttrData.extended;
+    if (extended.urlId !== linkId) {
+      extended = extended.clone();
+      extended.urlId = 0;
+    }
+    this._curAttrData.extended = extended;
+    this._curAttrData.updateExtended();
     for (let i = 0; i < this._activeBuffer.savedCharsets.length; i++) {
       this._charsetService.setgCharset(i, this._activeBuffer.savedCharsets[i]);
     }
@@ -3440,7 +3545,7 @@ export class InputHandler extends Disposable implements IInputHandler {
   /**
    * back_color_erase feature for xterm.
    */
-  private _eraseAttrData(): IAttributeData {
+  public _eraseAttrData(): IAttributeData {
     this._eraseAttrDataInternal.bg &= ~(Attributes.CM_MASK | 0xFFFFFF);
     this._eraseAttrDataInternal.bg |= this._curAttrData.bg & ~0xFC000000;
     return this._eraseAttrDataInternal;
@@ -3503,7 +3608,7 @@ export class InputHandler extends Disposable implements IInputHandler {
    *
    * | Type                             | Request           | Response (`Pt`)                                       |
    * | -------------------------------- | ----------------- | ----------------------------------------------------- |
-   * | Graphic Rendition (SGR)          | `DCS $ q m ST`    | always reporting `0m` (currently broken)              |
+   * | Graphic Rendition (SGR)          | `DCS $ q m ST`    | `0 ; Ps m`, extended colors as `Ps : 2 : : R : G : B` |
    * | Top and Bottom Margins (DECSTBM) | `DCS $ q r ST`    | `Ps ; Ps r`                                           |
    * | Cursor Style (DECSCUSR)          | `DCS $ q SP q ST` | `Ps SP q`                                             |
    * | Protection Attribute (DECSCA)    | `DCS $ q " q ST`  | `Ps " q` (DECSCA 2 is reported as Ps = 0)             |
@@ -3511,7 +3616,6 @@ export class InputHandler extends Disposable implements IInputHandler {
    *
    *
    * TODO:
-   * - fix SGR report
    * - either check which conformance is better suited or remove the report completely
    *   --> we are currently a mixture of all up to VT400 but dont follow anyone strictly
    */
@@ -3529,10 +3633,45 @@ export class InputHandler extends Disposable implements IInputHandler {
     if (data === '"q') return f(`P1$r${this._curAttrData.isProtected() ? 1 : 0}"q`);
     if (data === '"p') return f(`P1$r61;1"p`);
     if (data === 'r') return f(`P1$r${b.scrollTop + 1};${b.scrollBottom + 1}r`);
-    // FIXME: report real SGR settings instead of 0m
-    if (data === 'm') return f(`P1$r0m`);
+    if (data === 'm') return f(`P1$r${this._sgrReport()}m`);
     if (data === ' q') return f(`P1$r${STYLES[opts.cursorStyle] - (opts.cursorBlink ? 1 : 0)} q`);
     return f(`P0$r`);
+  }
+
+  // Orca: upstream always reports `0`, so programs that read a color back think it was not applied.
+  private _sgrReport(): string {
+    const attr = this._curAttrData;
+    // An open link reports its own dashed underline; read the style the program set.
+    const extended = attr.extended.clone();
+    extended.urlId = 0;
+
+    const sgr: (number | string)[] = [0];
+    if (attr.isBold()) sgr.push(1);
+    if (attr.isDim()) sgr.push(2);
+    if (attr.isItalic()) sgr.push(3);
+    if (attr.fg & FgFlags.UNDERLINE) {
+      sgr.push(extended.underlineStyle > UnderlineStyle.SINGLE ? `4:${extended.underlineStyle}` : 4);
+    }
+    if (attr.isBlink()) sgr.push(5);
+    if (attr.isInverse()) sgr.push(7);
+    if (attr.isInvisible()) sgr.push(8);
+    if (attr.isStrikethrough()) sgr.push(9);
+    if (attr.isOverline()) sgr.push(53);
+    for (const [target, color] of [[38, attr.fg], [48, attr.bg], [58, extended.underlineColor]]) {
+      switch (color & Attributes.CM_MASK) {
+        case Attributes.CM_P16:
+          // 30-37 and 40-47, or 90-97 and 100-107 when bright
+          sgr.push(target - 8 + (color & 7) + (color & 8 ? 60 : 0));
+          break;
+        case Attributes.CM_P256:
+          sgr.push(`${target}:5:${color & Attributes.PCOLOR_MASK}`);
+          break;
+        case Attributes.CM_RGB:
+          sgr.push(`${target}:2::${AttributeData.toColorRGB(color & Attributes.RGB_MASK).join(':')}`);
+          break;
+      }
+    }
+    return sgr.join(';');
   }
 
   public markRangeDirty(y1: number, y2: number): void {

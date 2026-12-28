@@ -194,6 +194,17 @@ export function toWindowsWslDrivePath(linuxPath: string): string | null {
   if (!match) {
     return null
   }
+  let depth = 0
+  for (const segment of (match[2] ?? '').split('/')) {
+    if (segment === '..') {
+      if (depth === 0) {
+        return null
+      }
+      depth -= 1
+    } else if (segment && segment !== '.') {
+      depth += 1
+    }
+  }
   const tail = toWindowsWslNameChars(match[2] ?? '').replace(/\//g, '\\')
   return `${match[1].toUpperCase()}:${tail || '\\'}`
 }
