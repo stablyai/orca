@@ -26104,12 +26104,12 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Terminal bölmelerini canlandır",
+        "animateSplits": "Terminal bölmelerinde animasyon kullan",
         "animateSplitsDescription": "Bir terminali böldüğünüzde veya kapattığınızda bölmeleri yumuşakça yeniden boyutlandırır.",
         "equalizeSplits": "Terminal bölmelerini eşitle",
         "equalizeSplitsDescription": "Bir bölmeyi böldüğünüzde veya kapattığınızda alanı bir satır veya sütunda eşit olarak paylaştırır.",
         "balance": "dengele",
-        "equalizeSplitsFailed": "Eşit terminal bölmeleri kapatılamadı.",
+        "equalizeSplitsFailed": "Terminal bölmelerini eşitleme özelliği kapatılamadı.",
         "equalizeSplitsNotice": "Terminal bölmeleri artık alanı eşit olarak paylaşıyor.",
         "turnOff": "Kapat",
         "copyTrimsGutterDescription": "Yalnızca seçili tüm satırların başındaki ortak boşlukları kaldırın.",
