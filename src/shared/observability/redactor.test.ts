@@ -442,3 +442,39 @@ describe('redactor — AWS access key IDs', () => {
     expect(redactProviderTokens(input)).toBe(expected)
   })
 })
+
+describe('redactor — GitLab personal access tokens', () => {
+  const classic = ['glpat', 'a1B2c3D4e5F6g7H8i9J0'].join('-')
+  const trailingHyphen = ['glpat', 'a1B2c3D4e5F6g7H8i9J-'].join('-')
+  const trailingUnderscore = ['glpat', 'a1B2c3D4e5F6g7H8i9J_'].join('-')
+  const digitless = ['glpat', 'AbCdEfGhIjKlMnOpQrSt'].join('-')
+  const lowerWithDigits = ['glpat', 'abcdefghij123456789-'].join('-')
+  const routable = ['glpat', 'c29tZXBheWxvYWR0aGF0aXNyb3V0YWJsZQ.01.120abcdef'].join('-')
+  const placeholder = ['glpat', 'your-token-goes-here-now'].join('-')
+  const upperPlaceholder = ['glpat', 'YOUR_TOKEN_GOES_HERE_NOW'].join('-')
+
+  it.each([
+    [`gitlab token ${classic} failed`, 'gitlab token [redacted:gitlab-token] failed'],
+    [
+      `ending in hyphen ${trailingHyphen} or underscore ${trailingUnderscore}.`,
+      'ending in hyphen [redacted:gitlab-token] or underscore [redacted:gitlab-token].'
+    ],
+    [
+      `digitless ${digitless} and lowercase-digit ${lowerWithDigits}`,
+      'digitless [redacted:gitlab-token] and lowercase-digit [redacted:gitlab-token]'
+    ],
+    [`routable ${routable}. Retry`, 'routable [redacted:gitlab-token]. Retry'],
+    [`prefix _${classic} suffix`, 'prefix _[redacted:gitlab-token] suffix'],
+    [
+      `glpat-dev glpat-short-123 my${classic} foo-${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`,
+      `glpat-dev glpat-short-123 my${classic} foo-${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`
+    ]
+  ])(
+    'redacts classic and routable GitLab PATs without touching placeholders or lookalikes %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
