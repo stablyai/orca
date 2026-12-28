@@ -1,7 +1,7 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { claudeTranscriptConfigDir } from '#shared/agent-accounts/claude/claude-pane-account-folder'
-import { isClaudeSessionId } from '#shared/agent-hook-listener/claude-job-state'
+import { isClaudeSessionId, readJobState } from '#shared/agent-hook-listener/claude-job-state'
 import { findClaudeExecutableIndex } from '#shared/agent-launch/startup/agent-resume-launch-command'
 import { dropAgentResumeArgvFromCommand } from '#shared/agent-launch/startup/agent-resume-argv-drop'
 import {
@@ -103,6 +103,10 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
     const recordedDir = join(configDir, 'projects')
     // A missing or empty folder can be a disk that is not mounted or synced yet.
     if ((await readdir(recordedDir)).length === 0 || !(await isMissing(transcriptPath))) {
+      return false
+    }
+    // A background job's conversation can go on under another id (claude-saved-resume follows it).
+    if (await readJobState(transcriptPath, sessionId)) {
       return false
     }
     const scanned = new Set<string>()

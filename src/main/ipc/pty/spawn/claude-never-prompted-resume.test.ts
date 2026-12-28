@@ -92,6 +92,12 @@ it.skipIf(process.platform === 'win32')(
     expect(await restore()).toEqual(kept)
     rmSync(join(home, '.claude-work', 'projects', '-moved'), { recursive: true })
 
+    const job = join(home, '.claude-work', 'jobs', '0b8a6f1e')
+    mkdirSync(job, { recursive: true })
+    writeFileSync(join(job, 'state.json'), JSON.stringify({ sessionId: ID }))
+    expect(await restore()).toEqual(kept)
+    rmSync(job, { recursive: true })
+
     at('.claude-work', 'projects', '-repo', `${ID}.jsonl`)
     expect(await restore()).toEqual(kept)
   }
