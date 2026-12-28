@@ -1,7 +1,11 @@
-import type { LinearIssue, LinearIssueChildSummary } from '../../../shared/linear/issue-types'
+import type { LinearIssue, LinearIssueChildSummary } from '#shared/linear/issue-types'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { isAuthError } from '../accounts/linear-account-client'
-import { LinearError, type LinearGraphQLError } from '../requests/linear-graphql-errors'
+import {
+  LinearError,
+  RateLimitedLinearError,
+  type LinearGraphQLError
+} from '../requests/linear-graphql-errors'
 import { DRAWER_CHILDREN_QUERY, ISSUE_QUERY } from './context/issue-context-graphql'
 import { LinearAgentAccessError } from './context/linear-access-errors'
 import {
@@ -61,8 +65,8 @@ async function readSubIssues(
     while (page?.nodes) {
       const hasNext = linearConnectionHasNextPage(page)
       const after = page.pageInfo?.endCursor
-      if (page.nodes.length === 0 && (hasNext || seenCursors.size > 0)) {
-        return undefined
+      if (page.nodes.length === 0) {
+        return hasNext ? undefined : [...children.values()]
       }
       if (after && seenCursors.has(after)) {
         return undefined
@@ -87,6 +91,18 @@ async function readSubIssues(
     }
     return undefined
   } catch (error) {
+    if (error instanceof LinearError && !isAuthError(error)) {
+      const { cause, status } = error
+      if (
+        cause instanceof Error &&
+        (cause.name === 'AbortError' || cause.name === 'TimeoutError')
+      ) {
+        throw cause
+      }
+      if (error instanceof RateLimitedLinearError || status === undefined || status >= 500) {
+        return undefined
+      }
+    }
     if (
       (error instanceof LinearAgentAccessError && error.code === 'linear_partial') ||
       isOptionalRelationError(error, 'children')

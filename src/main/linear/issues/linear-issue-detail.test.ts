@@ -18,7 +18,7 @@ type ChildPage = {
   after?: string
   nodes: ReturnType<typeof child>[]
   hasNextPage: boolean
-  endCursor: string
+  endCursor: string | null
 }
 
 function readDetail(
@@ -27,10 +27,18 @@ function readDetail(
   const controller = new AbortController()
   setMainHttpClient({
     fetch: async (_url, init) => {
-      const { variables } = JSON.parse(String(init?.body))
+      const { query, variables } = JSON.parse(String(init?.body))
       const page = pages.shift()
-      if (!page || variables.id !== 'parent' || variables.after !== page.after) {
-        throw new Error('Unexpected Linear issue page')
+      if (!page) {
+        return new Response('Unexpected Linear issue page', { status: 400 })
+      }
+      expect.soft(variables.id).toBe('parent')
+      expect.soft(variables.after).toBe(page.after)
+      expect
+        .soft(query)
+        .toMatch(/\bchildren\s*\([^)]*\)[\s\S]*?\bpageInfo\s*\{\s*hasNextPage\s+endCursor\s*\}/)
+      if (page.after !== undefined) {
+        expect.soft(query).toMatch(/\bchildren\s*\([^)]*\bafter\s*:\s*\$after\b/)
       }
       if ('respond' in page) {
         return page.respond(controller)
@@ -66,15 +74,19 @@ function readDetail(
   )
 }
 
+const firstPage = {
+  nodes: Array.from({ length: 25 }, (_, i) => child(i + 1)),
+  hasNextPage: true,
+  endCursor: 'c25'
+}
+
 it('keeps the 26th sub-issue in order without repeating an overlapping child', async () => {
-  const issue = await readDetail(
-    {
-      nodes: Array.from({ length: 25 }, (_, i) => child(i + 1)),
-      hasNextPage: true,
-      endCursor: 'c25'
-    },
-    { after: 'c25', nodes: [child(25), child(26)], hasNextPage: false, endCursor: 'c26' }
-  )
+  const issue = await readDetail(firstPage, {
+    after: 'c25',
+    nodes: [child(25), child(26)],
+    hasNextPage: false,
+    endCursor: 'c26'
+  })
 
   expect(issue?.subIssues?.map(({ identifier }) => identifier)).toEqual([
     'ENG-1',
@@ -106,9 +118,40 @@ it('keeps the 26th sub-issue in order without repeating an overlapping child', a
   ])
 })
 
+it('keeps all 25 sub-issues when the terminal page is empty', async () => {
+  const issue = await readDetail(firstPage, {
+    after: 'c25',
+    nodes: [],
+    hasNextPage: false,
+    endCursor: null
+  })
+
+  expect(issue?.subIssues).toHaveLength(25)
+  expect(issue?.subIssues?.[0]?.identifier).toBe('ENG-1')
+  expect(issue?.subIssues?.at(-1)?.identifier).toBe('ENG-25')
+})
+
+function readWithSecondPage(respond: (controller: AbortController) => Response) {
+  return readDetail(firstPage, { after: 'c25', respond })
+}
+
+it.each([500, 429])('preserves the parent when page two returns HTTP %i', async (status) => {
+  await expect(readWithSecondPage(() => new Response(null, { status }))).resolves.toMatchObject({
+    id: 'parent',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    subIssues: undefined
+  })
+})
+
+it('preserves the parent on a page-two network failure', async () => {
+  await expect(
+    readWithSecondPage(() => {
+      throw new TypeError('fetch failed')
+    })
+  ).resolves.toMatchObject({ id: 'parent', subIssues: undefined })
+})
+
 it('drops incomplete children on a page-two relation error but propagates auth and cancellation', async () => {
-  const readWithSecondPage = (respond: (controller: AbortController) => Response) =>
-    readDetail({ nodes: [child(1)], hasNextPage: true, endCursor: 'c1' }, { after: 'c1', respond })
   const partial = {
     data: { issue: { children: null } },
     errors: [{ message: 'Children unavailable', path: ['issue', 'children'] }]
@@ -133,6 +176,12 @@ it('drops incomplete children on a page-two relation error but propagates auth a
     readWithSecondPage((controller) => {
       controller.abort()
       return Response.json(partial)
+    })
+  ).rejects.toMatchObject({ name: 'AbortError' })
+
+  await expect(
+    readWithSecondPage(() => {
+      throw new DOMException('Request aborted', 'AbortError')
     })
   ).rejects.toMatchObject({ name: 'AbortError' })
 })
