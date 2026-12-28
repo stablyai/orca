@@ -1,4 +1,59 @@
 import type { EditorView } from '@tiptap/pm/view'
+import type { Editor } from '@tiptap/react'
+
+export function preserveRichMarkdownPositionOnResize(
+  editor: Editor,
+  container: HTMLElement,
+  layout: HTMLElement
+): () => void {
+  let width = layout.clientWidth
+  let scrollTop = 0
+  let restore: (() => boolean) | null = null
+
+  const remember = (): void => {
+    scrollTop = container.scrollTop
+    restore =
+      scrollTop > 0 ? captureRichMarkdownReadingPosition(editor.view, container, undefined) : null
+  }
+  remember()
+  const onScroll = (): void => {
+    // A width change can clamp scrollTop before ResizeObserver delivers it.
+    if (container.scrollTop !== scrollTop && layout.clientWidth === width) {
+      remember()
+    }
+  }
+  const onUpdate = (): void => {
+    if (layout.clientWidth === width) {
+      remember()
+    }
+  }
+  const observer = new ResizeObserver(() => {
+    const nextWidth = layout.clientWidth
+    if (nextWidth === width || editor.isDestroyed) {
+      return
+    }
+    const wasVisible = width > 0
+    width = nextWidth
+    const currentScrollTop = container.scrollTop
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight)
+    // Keep the anchor through browser clamping, but don't undo a newer scroll or jump.
+    const clamped = currentScrollTop < scrollTop && Math.abs(currentScrollTop - maxScrollTop) < 1
+    const scrollChanged = currentScrollTop !== scrollTop && !clamped
+    if (width > 0 && wasVisible && !scrollChanged && restore?.()) {
+      scrollTop = container.scrollTop
+    } else {
+      remember()
+    }
+  })
+  observer.observe(layout)
+  container.addEventListener('scroll', onScroll, { passive: true })
+  editor.on('update', onUpdate)
+  return () => {
+    observer.disconnect()
+    container.removeEventListener('scroll', onScroll)
+    editor.off('update', onUpdate)
+  }
+}
 
 /**
  * Captures `anchorPos` when it is on screen, else the document position at the top of the viewport.
