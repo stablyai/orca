@@ -17,6 +17,7 @@ import {
 } from '../../../../src/shared/execution-host/execution-host'
 import { getRepoHostIdentityForParts } from '../../../../src/shared/repository/repo-host-identity'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import { botRowsUnderHeadings } from '../sidebar-feed/host-sidebar-search-catalog'
 import {
   changedWorkspaceRowFilters,
   NO_WORKSPACE_ROW_FILTERS,
@@ -182,6 +183,7 @@ export type SearchFilterChange = {
   cached?: ReadonlySet<string>
   projects: Project[]
   headingAt?: WorkspaceSearchSnapshot['headingAt']
+  headingRows?: WorkspaceSearchSnapshot['worktrees']
   worktrees: { key: string; row: Worktree; relay: boolean; active?: boolean; pinned?: boolean }[]
   filters: Partial<FilterState>
 }
@@ -325,7 +327,8 @@ export function filteredWorkspaceMatches(
   unverifiable?: Unverifiable,
   feed?: SidebarFeedDomains,
   searchText = '',
-  position?: WorkspaceSearchSnapshot['headingAt']
+  position?: WorkspaceSearchSnapshot['headingAt'],
+  botListedIdentities?: ReadonlySet<string>
 ) {
   const filters = rowFiltersForView(view)
   // Search stays on the chosen computers. Older hosts enforce their own other-device policy.
@@ -420,6 +423,10 @@ export function filteredWorkspaceMatches(
       cached,
       projects: [...projects.values()],
       headingAt: needsHeading ? position : undefined,
+      headingRows:
+        needsHeading && feed && botListedIdentities?.size
+          ? botRowsUnderHeadings(projects, feed, botListedIdentities)
+          : undefined,
       worktrees: [...matches].flatMap(([key, { row, hostId }]) =>
         row
           ? [
@@ -462,7 +469,9 @@ export function filteredWorkspaceMatches(
         ])
       )
       return (
-        !!next.headingAt === !!change.headingAt &&
+        next.headingAt?.generation === change.headingAt?.generation &&
+        next.headingAt?.revision === change.headingAt?.revision &&
+        JSON.stringify(next.headingRows) === JSON.stringify(change.headingRows) &&
         projects.size === change.projects.length &&
         change.worktrees.every(({ key, row, active, pinned }) => {
           const match = matches.get(key)

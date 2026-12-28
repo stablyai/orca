@@ -1,4 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
+import {
+  getRepoExecutionHostId,
+  normalizeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { resolveVisibleWorkspaceHostIds } from '#shared/workspace-view/workspace-host-visibility'
 import { applyInheritedProjectGroups } from '#shared/project/groups/project-group-inheritance'
 import {
   folderWorkspaceRepoId,
@@ -18,6 +23,7 @@ import {
 import type { WorkspaceSearchServer } from '../../../mobile-desktop-relay/mobile-relay-host-catalog'
 import { pendingWorktreeRemovals } from '../../../../workspaces/removal/worktree-removal-table'
 import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   getRepoHostIdentity,
   getRepoHostIdentityForParts
@@ -34,16 +40,22 @@ type SearchRepo = Pick<
   'id' | 'connectionId' | 'executionHostId' | 'hiddenAt' | 'displayName' | 'projectGroupId'
 >
 
+function liveWindowCatalog({ runtime }: RpcContext) {
+  if (runtime.parts.sidebar.pairedServerRows) {
+    return null
+  }
+  const { catalog, windowId } = readMobileProjectSectionsWithWindow()
+  return runtime.isAuthoritativeWindowLive?.(windowId) === true ? catalog : null
+}
+
 function publishedServerCatalog(
-  { runtime }: RpcContext,
+  context: RpcContext,
   servers: readonly WorkspaceSearchServer[],
   own: Repo[]
 ) {
-  if (!runtime.parts.sidebar.pairedServerRows) {
-    const snapshot = readMobileProjectSectionsWithWindow()
-    if (snapshot.catalog && runtime.isAuthoritativeWindowLive?.(snapshot.windowId) === true) {
-      return snapshot.catalog
-    }
+  const live = liveWindowCatalog(context)
+  if (live) {
+    return live
   }
   // Mirror the sidebar's fold. An ungrouped copy on a server can inherit a
   // group from the local project or from a previously adopted server.
@@ -59,6 +71,24 @@ function publishedServerCatalog(
     unconfirmedMembershipHosts: undefined,
     projectGroups: servers.flatMap(({ catalog }) => catalog?.projectGroups ?? [])
   }
+}
+
+/** A server's current projects; null when no current list can rule a project out. */
+function currentServerRepos(
+  context: RpcContext,
+  { hostId, catalog }: WorkspaceSearchServer
+): readonly Pick<Repo, 'id'>[] | null {
+  const live = liveWindowCatalog(context)
+  if (!live) {
+    return catalog?.repos ?? null
+  }
+  if (live.unconfirmedMembershipHosts?.includes(hostId)) {
+    return null
+  }
+  // A newly paired host has no window entries until its first catalog arrives.
+  // While its rows are also pending, absence cannot establish an empty heading.
+  const repos = live.repos.filter((repo) => repo.executionHostId === hostId)
+  return repos.length ? repos : null
 }
 
 function projectsStillVisible(
@@ -154,6 +184,24 @@ function activityReader({ runtime }: RpcContext, { worktrees }: WorkspaceSearchS
   }
 }
 
+function selectedHosts({ filters }: WorkspaceSearchSnapshot) {
+  return resolveVisibleWorkspaceHostIds(filters.visibleWorkspaceHostIds, filters.workspaceHostScope)
+}
+
+export function workspaceSearchNeedsServers(snapshot: WorkspaceSearchSnapshot): boolean {
+  if (
+    snapshot.projects.some(({ hostId }) => hostId.startsWith('runtime:')) ||
+    snapshot.worktrees.some(({ key }) => key.startsWith('runtime:'))
+  ) {
+    return true
+  }
+  if (snapshot.headingAt || !snapshot.projects.some((project) => project.empty)) {
+    return false
+  }
+  const hosts = selectedHosts(snapshot)
+  return !hosts || hosts.some((host) => host.startsWith('runtime:'))
+}
+
 export function workspaceMatchesStillPresent(
   context: RpcContext,
   snapshot: WorkspaceSearchSnapshot,
@@ -174,24 +222,58 @@ export function workspaceMatchesStillPresent(
   const { worktrees, projects, filters } = snapshot
   const activity = activityReader(context, snapshot)
   const { workspaceRows } = runtime.parts.sidebar
-  const rows = workspaceRows?.confirmedRows()
+  const confirmed = workspaceRows?.confirmedRows()
+  const rows = confirmed?.rows
   // The Git cache includes rows excluded by worktree.ps, e.g. after an
   // external-worktree visibility change. Re-evaluate that filter once per write.
   const { catalog } = runtime.parts
-  const snapshotRows = !workspaceRows && catalog.resolvedWorktrees.peek()
+  const snapshotRows = workspaceRows ? null : catalog.resolvedWorktrees.peek()
   const visibleRows = snapshotRows
     ? new Set(catalog.visibleResolvedWorktreeSnapshot(snapshotRows).worktrees)
     : null
+  // A failed or timed-out scan still lists its repo's last rows. They prove neither presence nor absence.
+  const scanned = (confirmed ?? snapshotRows)?.scannedRepoKeys
+  const unverified = scanned
+    ? runtime
+        .listVisibleRepos()
+        .filter(
+          (repo) =>
+            !isFolderRepo(repo) &&
+            !getRepoExecutionHostId(repo).startsWith('runtime:') &&
+            !scanned.has(getRepoHostIdentity(repo))
+        )
+    : []
   const remote = new Map<string, NonNullable<WorkspaceSearchServer['rows']>[number]>()
   // An empty project heading stops being a match as soon as a row replaces it.
   // A missing or refreshing list cannot establish emptiness.
   const headings = projects.filter((project) => project.empty)
   if (headings.length) {
     const emptyHosts = new Set(headings.map((project) => project.hostId))
-    const empty = new Set(
-      headings.map((project) => getRepoHostIdentityForParts(project.repoId, project.hostId))
-    )
+    // Legacy placeholders are keyed by repo ID across all selected computers.
+    // A new row can displace a different host's heading without matching the query.
+    const selected = snapshot.headingAt ? [...emptyHosts] : selectedHosts(snapshot)
+    const included = selected && new Set<string>(selected)
+    const identity = (repoId: string, hostId: string) =>
+      snapshot.headingAt ? getRepoHostIdentityForParts(repoId, hostId) : repoId
+    const empty = new Set(headings.map(({ repoId, hostId }) => identity(repoId, hostId)))
+    // A grouped feed heading can be empty because Bots list its rows. Only
+    // exempt the exact rows this confirmation also checks individually below.
+    const checked =
+      snapshot.headingAt && worktrees.length ? new Set(worktrees.map(({ key }) => key)) : null
+    const occupied = (repoId: string, hostId: string, id: unknown) => {
+      if ((included && !included.has(hostId)) || !empty.has(identity(repoId, hostId))) {
+        return false
+      }
+      if (!checked || typeof id !== 'string') {
+        return true
+      }
+      const host = normalizeExecutionHostId(hostId)
+      return !host || !checked.has(composeWorktreeHostIdentity(host, id))
+    }
     for (const hostId of emptyHosts) {
+      if (included && !included.has(hostId)) {
+        return false
+      }
       if (
         hostId.startsWith('runtime:') &&
         !servers.some((server) => server.hostId === hostId && server.rows)
@@ -199,19 +281,19 @@ export function workspaceMatchesStillPresent(
         return false
       }
     }
-    if ([...emptyHosts].some((host) => !host.startsWith('runtime:'))) {
+    if (!selected || selected.some((host) => !host.startsWith('runtime:'))) {
       const current = workspaceRows ? rows && Object.values(rows) : visibleRows && [...visibleRows]
       if (
         !current ||
+        unverified.some((repo) => occupied(repo.id, getRepoExecutionHostId(repo), undefined)) ||
         current.some(
           (row) =>
             !row.removing &&
             !row.isArchived &&
-            empty.has(
-              getRepoHostIdentityForParts(
-                row.repoId,
-                ('identity' in row && row.identity?.executionHostId) || row.hostId || 'local'
-              )
+            occupied(
+              row.repoId,
+              ('identity' in row && row.identity?.executionHostId) || row.hostId || 'local',
+              row.id
             )
         )
       ) {
@@ -219,17 +301,25 @@ export function workspaceMatchesStillPresent(
       }
     }
     for (const server of servers) {
+      if (included && !included.has(server.hostId)) {
+        continue
+      }
       if (
-        emptyHosts.has(server.hostId) &&
         server.rows?.some(
           (row) =>
             !row.removing &&
             !row.isArchived &&
-            (typeof row.repoId !== 'string' ||
-              empty.has(getRepoHostIdentityForParts(row.repoId, server.hostId)))
+            (typeof row.repoId !== 'string' || occupied(row.repoId, server.hostId, row.worktreeId))
         )
       ) {
         return false
+      }
+      // Unread rows can already fill the heading, but only on a server that may have the project.
+      if (server.rowsPending) {
+        const repos = currentServerRepos(context, server)
+        if (!repos || repos.some((repo) => occupied(repo.id, server.hostId, undefined))) {
+          return false
+        }
       }
     }
   }
@@ -286,6 +376,9 @@ export function workspaceMatchesStillPresent(
         if (!workspaceRows) {
           return folder.name === displayName
         }
+      }
+      if (unverified.some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === host)) {
+        return false
       }
       if (workspaceRows) {
         // A legacy local row can have an unqualified key. Its published owner still has to match.

@@ -74,7 +74,7 @@ function useClearSearchFilters(
   const inFlight = useRef<RpcClient | null>(null)
   return useCallback(
     async (
-      { filters, projects, worktrees, headingAt }: SearchFilterChange,
+      { filters, projects, worktrees, headingAt, headingRows }: SearchFilterChange,
       isCurrent: () => boolean
     ) => {
       if (!client || connState !== 'connected' || inFlight.current === client) {
@@ -152,18 +152,21 @@ function useClearSearchFilters(
             filters: expected,
             projects,
             ...(headingAt && { headingAt }),
-            worktrees: worktrees.map(({ key, row, relay, active, pinned }) => ({
-              key,
-              repoId: row.repoId,
-              displayName: row.displayName,
-              branch: row.branch,
-              instanceId: row.worktreeInstanceId,
-              active,
-              pinned,
-              ...(relay
-                ? { relay: { repo: row.repo, flags: workspaceSearchRowFlags(row, expected) } }
-                : {})
-            }))
+            worktrees: [
+              ...worktrees.map(({ key, row, relay, active, pinned }) => ({
+                key,
+                repoId: row.repoId,
+                displayName: row.displayName,
+                branch: row.branch,
+                instanceId: row.worktreeInstanceId,
+                active,
+                pinned,
+                ...(relay
+                  ? { relay: { repo: row.repo, flags: workspaceSearchRowFlags(row, expected) } }
+                  : {})
+              })),
+              ...(headingRows ?? [])
+            ]
           }
         })
         if (!current()) {

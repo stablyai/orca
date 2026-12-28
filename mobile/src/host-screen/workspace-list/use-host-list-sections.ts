@@ -462,12 +462,14 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
         (!servers && hostId.startsWith('runtime:') && !listed.has(hostId)),
       domains,
       state.search,
-      position
+      position,
+      botListedIdentities
     )
   }, [
     canSearchFilters,
     state.search,
     position,
+    botListedIdentities,
     state.view,
     base.searchWithFilters,
     inputs.repoCatalog,

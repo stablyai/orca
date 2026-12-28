@@ -4,7 +4,10 @@ import { pairedServerRowsSnapshot } from './paired-server-rows-snapshot'
 import { watchPairedServerRows } from './paired-server-rows-watch'
 import { ProducerRevision } from '../producer-revision'
 import { environmentStoreWriteCount } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
 import type { MobileRelayServerWorktreeRow } from '../../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { PairedServerRowsSnapshot } from '../../../../shared/sidebar-list/feed-facts/paired-server-rows'
@@ -31,6 +34,10 @@ export const FALLBACK_REFRESH_MS = 30_000
 /** Cache paired-server rows without a window; refresh on contact/events/reads and, with fallback demand, every 30s. Contact gaps and server restarts make rows unverifiable until the next fetch; only removal/re-pair drops them. */
 export class PairedServerRowsProducer implements ServerWorktreeRows {
   private readonly servers = new Map<string, ServerEntry>()
+  // Only a read started after this watch closed can confirm its rows again.
+  private readonly watchGaps = new WeakMap<ServerEntry, object>()
+  // The fetch consumes catalogStale before it awaits the replacement catalog.
+  private readonly readingCatalog = new WeakSet<ServerEntry>()
   private hosts: MobileDesktopRelayHosts | null = null
   readonly reads = new ServerReadsInParts()
   private attachment: object | null = null
@@ -243,7 +250,8 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
         watchPairedServerRows(hosts, entry, {
           attachment: () => this.attachment,
           current: (candidate) => this.servers.get(candidate.environmentId) === candidate,
-          refresh: (id) => this.refresh(id)
+          refresh: (id) => this.refresh(id),
+          lost: (candidate) => this.watchGaps.set(candidate, {})
         })
       } else if (!inContact) {
         entry.watchSetup = null
@@ -301,28 +309,44 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
 
   searchRowsCurrent(environmentId: string, fence: string): boolean {
     const entry = this.servers.get(environmentId)
-    return entry?.fence === fence && entry.inContact && entry.confirmed && !entry.refreshAgain
+    return (
+      entry?.fence === fence &&
+      entry.inContact &&
+      entry.confirmed &&
+      !entry.refreshAgain &&
+      !this.watchGaps.has(entry)
+    )
   }
 
   /** A retained catalog or a read that predates a change cannot justify clearing shared filters. */
   workspaceSearchServers() {
-    if (this.listingDirty || this.refreshListing) {
-      return []
-    }
+    const listed = !this.listingDirty && !this.refreshListing
     type Rows = { rows: WorkspaceSearchServer['rows'] }
     const publishedRows = (entry: Rows | { fetched: Rows | null }) =>
       'fetched' in entry ? (entry.fetched?.rows ?? null) : entry.rows
     return [...this.servers.values()].flatMap<WorkspaceSearchServer>((entry) =>
+      listed &&
       entry.inContact &&
       entry.confirmed &&
       entry.catalog &&
       !entry.catalogStale &&
       !entry.refreshing &&
       !entry.refreshAgain &&
+      !this.watchGaps.has(entry) &&
       entry.watch?.current() !== false
         ? [{ hostId: entry.catalog.hostId, catalog: entry.catalog, rows: publishedRows(entry) }]
-        : entry.catalog
-          ? [{ hostId: entry.catalog.hostId, catalog: entry.catalog, rows: null }]
+        : entry.catalog || entry.inContact
+          ? [
+              {
+                hostId: toRuntimeExecutionHostId(entry.environmentId),
+                catalog:
+                  entry.inContact && (entry.catalogStale || this.readingCatalog.has(entry))
+                    ? null
+                    : entry.catalog,
+                rows: null,
+                ...(entry.inContact && { rowsPending: true as const })
+              }
+            ]
           : []
     )
   }
@@ -350,7 +374,11 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   }
 
   private async fetch(hosts: MobileDesktopRelayHosts, entry: ServerEntry): Promise<boolean> {
-    return fetchPairedServerEntry({
+    const gap = this.watchGaps.get(entry)
+    if (entry.catalogStale) {
+      this.readingCatalog.add(entry)
+    }
+    const stored = await fetchPairedServerEntry({
       hosts,
       reads: this.reads,
       entry,
@@ -358,5 +386,10 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
       bumpRevision: () => this.revision.bump(),
       unconfirm: (candidate) => this.unconfirm(candidate)
     })
+    this.readingCatalog.delete(entry)
+    if (stored && this.watchGaps.get(entry) === gap) {
+      this.watchGaps.delete(entry)
+    }
+    return stored
   }
 }

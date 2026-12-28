@@ -24,6 +24,7 @@ import {
   type ResolvedWorktreeScanJoin,
   joinResolvedWorktreeScans
 } from './resolved-worktree-scan-join'
+import type { HostScopedRepoKey } from '#shared/repository/repo-host-identity'
 import { projectResolvedWorktreeLineage } from '#shared/worktree/lineage/resolved-worktree-lineage'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
@@ -41,6 +42,7 @@ import {
 } from './runtime-worktree-filesystem'
 import {
   claimRuntimeLineagePrune,
+  observationForRuntimeResult,
   rememberRuntimeWorktreeListing
 } from './runtime-worktree-catalog-read'
 import {
@@ -85,7 +87,7 @@ export class ResolvedWorktreeCatalog {
 
   async snapshot(): Promise<ResolvedWorktreeSnapshot> {
     if (!this.store) {
-      return { worktrees: [], platformByRepoId: new Map() }
+      return { worktrees: [], platformByRepoId: new Map(), scannedRepoKeys: new Set() }
     }
     return this.cache.getSnapshot(
       () => this.compute(),
@@ -109,7 +111,7 @@ export class ResolvedWorktreeCatalog {
 
   async compute(scopedRepos?: readonly Repo[]): Promise<ResolvedWorktreeSnapshot> {
     if (!this.store) {
-      return { worktrees: [], platformByRepoId: new Map() }
+      return { worktrees: [], platformByRepoId: new Map(), scannedRepoKeys: new Set() }
     }
     const metaById = this.store.getAllWorktreeMeta() ?? {}
     const repos = scopedRepos ?? this.store.getRepos()
@@ -121,6 +123,7 @@ export class ResolvedWorktreeCatalog {
     )
     const platformByRepoId = platformsByRepoId(repos, projectRuntimeByRepoId)
     const deps = this.rowDeps()
+    const scannedRepoKeys = new Set<HostScopedRepoKey>()
     const perRepoWorktrees = await Promise.all(
       repos.map(
         async (repo) =>
@@ -129,7 +132,8 @@ export class ResolvedWorktreeCatalog {
             repo,
             metaById,
             projectRuntimeByRepoId,
-            repoOwners.rowsFor(repo.id).length
+            repoOwners.rowsFor(repo.id).length,
+            scannedRepoKeys
           )
       )
     )
@@ -139,7 +143,7 @@ export class ResolvedWorktreeCatalog {
     )
     const lineageById = this.store.getAllWorktreeLineage()
     const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
-    return { worktrees, platformByRepoId }
+    return { worktrees, platformByRepoId, scannedRepoKeys }
   }
 
   /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */
@@ -233,6 +237,15 @@ export class ResolvedWorktreeCatalog {
     return {
       store,
       scanRepo: (repo, projectRuntimeByRepoId) => this.listRepo(repo, projectRuntimeByRepoId),
+      confirmsEmpty: (repo, scan) => {
+        // A failed rescan can also return the last true-empty observation.
+        const known = this.scans.peekObservation(repo)
+        return (
+          !!known?.current &&
+          !known.latestScanFailed &&
+          known.observation === observationForRuntimeResult(scan)
+        )
+      },
       getCachedSuccessfulScan: (repo) => this.scans.cachedSuccess(repo, 'listing'),
       claimLineagePrune: claimRuntimeLineagePrune,
       listFolderWorkspaces: (repo, repoOwnerCount) =>

@@ -12,6 +12,7 @@ import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fall
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoHostIdentity, type HostScopedRepoKey } from '#shared/repository/repo-host-identity'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -69,6 +70,7 @@ export type RepoWorktreeRowDeps = {
     repo: Repo,
     projectRuntimeByRepoId: ReadonlyMap<string, ProjectExecutionRuntimeResolution>
   ) => Promise<RuntimeWorktreeScanResult>
+  confirmsEmpty?: (repo: Repo, scan: RuntimeWorktreeScanResult) => boolean
   getCachedSuccessfulScan?: (repo: Repo) => RuntimeWorktreeScanResult | undefined
   /** Once per new observation, with its scan-start generation; absent keeps per-read pruning. */
   claimLineagePrune?: (scan: RuntimeWorktreeScanResult) => { scanGeneration: number } | null
@@ -124,6 +126,8 @@ export function listStoredWorktreeRowsForRepo(
 /** One git repo's checkouts as its scan saw them; carries no metadata, which is joined at read. */
 export type RepoWorktreeRowsScan = {
   ok: boolean
+  /** A stored SSH listing or a confirmed empty catalog can answer search without authorizing Git cleanup. */
+  confirmedForSearch?: boolean
   worktrees: GitWorktreeInfo[]
 } & WorktreeRemovalWitnessScan
 
@@ -174,7 +178,17 @@ export async function scanRepoWorktreeRows(
   if (lineage) {
     pruneLineageForMissingRepoWorktrees(store, repo, gitWorktrees, lineage)
   }
-  return { ok: scan.ok, worktrees: gitWorktrees, removals, projectedRemovals: removals }
+  const confirmedForSearch =
+    rawScan?.ok ||
+    (rawScan?.storedRows && getRepoExecutionHostId(repo).startsWith('ssh:')) ||
+    (rawScan?.trueEmpty && !rawScan.overtaken && deps.confirmsEmpty?.(repo, rawScan))
+  return {
+    ok: scan.ok,
+    confirmedForSearch,
+    worktrees: gitWorktrees,
+    removals,
+    projectedRemovals: removals
+  }
 }
 
 /** The join half: a repo's rows from a scan and the metadata as it is now. Synchronous. */
@@ -328,10 +342,15 @@ export async function resolveRepoWorktreeRows(
   repo: Repo,
   metaById: Record<string, WorktreeMeta>,
   projectRuntimeByRepoId: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
-  repoOwnerCount = deps.store.getRepos().filter((candidate) => candidate.id === repo.id).length
+  repoOwnerCount = deps.store.getRepos().filter((candidate) => candidate.id === repo.id).length,
+  // Receives the repo if its scan reached a verdict.
+  scannedRepoKeys?: Set<HostScopedRepoKey>
 ): Promise<RepoWorktreeRow[]> {
   const scan = isFolderRepo(repo)
     ? null
     : await scanRepoWorktreeRows(deps, repo, projectRuntimeByRepoId, repoOwnerCount)
+  if (scan?.confirmedForSearch) {
+    scannedRepoKeys?.add(getRepoHostIdentity(repo))
+  }
   return joinRepoWorktreeRows(deps, repo, scan, metaById, repoOwnerCount)
 }

@@ -10,6 +10,8 @@ export function watchPairedServerRows(
     attachment: () => object | null
     current: (entry: ServerEntry) => boolean
     refresh: (environmentId: string) => Promise<unknown>
+    /** A watch that heard its ready closed, so changes since may have gone unheard. */
+    lost: (entry: ServerEntry) => void
   }
 ): void {
   const attachment = owner.attachment()
@@ -17,6 +19,7 @@ export function watchPairedServerRows(
   const contactGeneration = entry.contactGeneration
   entry.watchSetup = setup
   let closed = false
+  let heard = false
   let installed: MobileDesktopRelayHostWatch | null = null
   const current = (): boolean =>
     owner.attachment() === attachment &&
@@ -31,6 +34,7 @@ export function watchPairedServerRows(
       return hosts.watchChanges({ environmentId: entry.environmentId }, entry.identity, {
         onChange: ({ catalog }) => {
           if (current()) {
+            heard = true
             entry.refreshAgain ||= entry.refreshing !== null
             entry.catalogStale ||= catalog
             void owner.refresh(entry.environmentId)
@@ -41,6 +45,9 @@ export function watchPairedServerRows(
           if (current() && entry.watch === installed) {
             entry.watch = null
             entry.watchSetup = null
+            if (heard) {
+              owner.lost(entry)
+            }
           }
         }
       })

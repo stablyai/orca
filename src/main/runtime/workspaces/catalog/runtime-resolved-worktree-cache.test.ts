@@ -7,7 +7,11 @@ import { resolvedWorktreeRow } from './resolved-worktree-row'
 
 function snapshotWith(repoId: string): ResolvedWorktreeSnapshot {
   const worktree = resolvedWorktreeRow(`${repoId}::/work/${repoId}`, 'local', null, undefined)
-  return { worktrees: worktree ? [worktree] : [], platformByRepoId: new Map() }
+  return {
+    worktrees: worktree ? [worktree] : [],
+    platformByRepoId: new Map(),
+    scannedRepoKeys: new Set()
+  }
 }
 
 describe('RuntimeResolvedWorktreeCache', () => {

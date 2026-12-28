@@ -60,6 +60,8 @@ export type WorkspaceSearchServer = {
   hostId: ExecutionHostId
   catalog: PairedServerCatalog | null
   rows: readonly MobileRelayServerWorktreeRow[] | null
+  /** Null rows from a connected server whose next read can list new ones; never set while offline. */
+  rowsPending?: true
 }
 
 // The relay can publish the fetch time together with the rows or keep it in
@@ -287,7 +289,8 @@ export class MobileRelayHostCatalog {
           return catalog ? [{ hostId, catalog, rows: null }] : []
         }
         const { serverRows } = this.options
-        const rows = serverRows.tooLarge?.(environmentId, listing)
+        const tooLarge = serverRows.tooLarge?.(environmentId, listing) === true
+        const rows = tooLarge
           ? null
           : confirmedSearchRows(
               newerServerRows(serverRows, environmentId, fence),
@@ -312,7 +315,9 @@ export class MobileRelayHostCatalog {
                   undefined
                 )
               ) ?? null,
-            catalog: this.serverCatalogs?.confirmed(environmentId, fence) ?? null
+            catalog: this.serverCatalogs?.confirmed(environmentId, fence) ?? null,
+            // The phone lists no rows for a server too large for one reply, so none can arrive.
+            ...(!rows && !tooLarge && { rowsPending: true as const })
           }
         ]
       })
@@ -358,6 +363,15 @@ export class MobileRelayHostCatalog {
     )
   }
 
+  private invalidateUnavailableRows(
+    host: DescribedRelayHost | undefined,
+    environmentId: string
+  ): void {
+    if (host?.health !== 'available') {
+      this.options.serverRows.invalidateSearchRows?.(environmentId)
+    }
+  }
+
   /** `by` is the phone connection reading, so the server stays watched for it. */
   async worktrees(
     hostId: string,
@@ -372,9 +386,7 @@ export class MobileRelayHostCatalog {
     const initialListing = await this.options.hosts.list()
     await this.options.serverRows.sync(initialListing)
     const host = describeRelayHost(initialListing, parsed.environmentId)
-    if (host?.health !== 'available') {
-      this.options.serverRows.invalidateSearchRows?.(parsed.environmentId)
-    }
+    this.invalidateUnavailableRows(host, parsed.environmentId)
     if (!host) {
       return { worktrees: null }
     }
@@ -408,9 +420,7 @@ export class MobileRelayHostCatalog {
     }
     const postHost =
       postListing === initialListing ? host : describeRelayHost(postListing, host.environmentId)
-    if (postHost?.health !== 'available') {
-      this.options.serverRows.invalidateSearchRows?.(host.environmentId)
-    }
+    this.invalidateUnavailableRows(postHost, host.environmentId)
     const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
     const fence = relayHostFence(current)
     // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
@@ -427,8 +437,10 @@ export class MobileRelayHostCatalog {
       (statusEntry?.status != null || statusEntry?.snapshot?.verification === 'blocked')
         ? statusEntry.checkedAt
         : null
-    const confirmed =
+    // A close, disconnect, change or newer read during the metadata wait undoes the confirmation.
+    const confirmed = (): boolean =>
       postHost?.health === 'available' &&
+      newerServerRows(this.options.serverRows, host.environmentId, fence) === cached &&
       confirmedSearchRows(
         cached,
         this.options.serverRows,
@@ -436,7 +448,8 @@ export class MobileRelayHostCatalog {
         fence,
         this.rowsAnnouncer?.quietSince(postHost),
         snapshotPoll
-      )
+      ) !== null
+    const confirmedBefore = confirmed()
     const result = await finalizeRelayedWorktreesResult(this.options, {
       environment: current,
       hostId: host.hostId,
@@ -446,7 +459,7 @@ export class MobileRelayHostCatalog {
       coarseActivity: snapshotPoll,
       statusByEnvironmentId
     })
-    return !confirmed && result.worktrees !== null
+    return !(confirmedBefore && confirmed()) && result.worktrees !== null
       ? { ...result, unconfirmedForSearch: true }
       : result
   }

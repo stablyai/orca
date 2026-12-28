@@ -17,6 +17,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../src/shared/quick-open/quick-open-path-search'
+import type { WorkspaceSearchSnapshot } from '../../../../src/shared/rpc-contract/client-ui/client-ui-params'
 import type { SidebarFeedDomains } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-domains'
 import type { SidebarFeedView } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
 import { filterReposForVisibleHosts } from '../../../../src/shared/sidebar-list/hosts/host-filtering'
@@ -30,6 +31,7 @@ import type { WorkspaceRow } from '../../../../src/shared/sidebar-list/feed-fact
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
   type HostScopedWorktreeKey
 } from '../../../../src/shared/worktree/host-qualified-identity'
 import { isWorktreeRetiredByRemoval } from '../../../../src/shared/worktree/removal/removal-visibility'
@@ -42,6 +44,49 @@ type SharedPlaceholder = {
   hasWorktrees: boolean
   occupied: boolean
   workspaceHosts?: Set<ExecutionHostId>
+}
+
+// Bots can take every workspace while the grouped project still draws its heading.
+// Check those rows at write time without counting them as search results.
+export function botRowsUnderHeadings(
+  projects: ReadonlyMap<string, WorkspaceSearchSnapshot['projects'][number]>,
+  feed: SidebarFeedDomains,
+  listed: ReadonlySet<string>
+) {
+  const rows: WorkspaceSearchSnapshot['worktrees'] = []
+  for (const key of listed) {
+    const host = getExecutionHostIdFromWorktreeHostIdentity(key)
+    const id = getWorktreeIdFromHostIdentity(key)
+    if (!host || !id) {
+      continue
+    }
+    const row = host.startsWith('runtime:')
+      ? feed.pairedServerRows.get(key)
+      : (feed.workspaces.get(composeWorktreeHostIdentity(host, id)) ??
+        (host === LOCAL_EXECUTION_HOST_ID
+          ? feed.workspaces.get(composeWorktreeHostIdentity(undefined, id))
+          : undefined))
+    if (
+      !row ||
+      row.isArchived ||
+      row.removing ||
+      ('hostId' in row ? row.hostId !== host || row.id !== id : row.worktreeId !== id)
+    ) {
+      continue
+    }
+    const project = projects.get(getRepoHostIdentityForParts(row.repoId, host))
+    if (project?.empty && project.groups.length) {
+      rows.push({
+        key,
+        repoId: row.repoId,
+        branch: row.branch,
+        displayName: row.displayName,
+        instanceId: row.instanceId,
+        pinned: row.isPinned
+      })
+    }
+  }
+  return rows
 }
 
 // Grouped projects can keep an empty header even when the feed has workspace records.

@@ -6,7 +6,7 @@ import type { ProjectHostSetupProjection } from '../../../../shared/project/host
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import type { AppState } from '@/store/types'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
 type CatalogSource = {
   repos: AppState['repos']
@@ -16,10 +16,34 @@ type CatalogSource = {
   projectGroupCatalogByHost: AppState['projectGroupCatalogByHost']
   projectRepoCatalogByHost: AppState['projectRepoCatalogByHost']
   removedRuntimeEnvironmentIds: AppState['removedRuntimeEnvironmentIds']
+  groupHosts: ExecutionHostId[]
+  membershipHosts: ExecutionHostId[]
   catalog: MobileProjectSectionCatalog
 }
 
 let cachedCatalogSource: CatalogSource | null = null
+
+function runtimeHosts(
+  rows: readonly Parameters<typeof getRepoExecutionHostId>[0][]
+): ExecutionHostId[] {
+  return [...new Set(rows.map(getRepoExecutionHostId))].filter((id) => id.startsWith('runtime:'))
+}
+
+function unconfirmedHosts(
+  state: Pick<AppState, 'removedRuntimeEnvironmentIds'>,
+  hosts: readonly ExecutionHostId[],
+  identities: AppState['projectGroupCatalogByHost']
+): ExecutionHostId[] | undefined {
+  const unconfirmed = hosts.filter((id) => {
+    const identity = identities?.[id]
+    return !identity || !isHostCatalogIdentityCurrent(state, identity)
+  })
+  return unconfirmed.length ? unconfirmed : undefined
+}
+
+function sameHosts(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  return (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((id, i) => b?.[i] === id)
+}
 
 /** What the sidebar groups Project headers by: state.repos in its order, the selector's projection and project groups. */
 export function getProjectSectionCatalogFromState(
@@ -40,54 +64,62 @@ export function getProjectSectionCatalogFromState(
     return null
   }
   const projection = getProjectHostSetupProjectionFromState(state)
-  const cached = cachedCatalogSource
+  let source = cachedCatalogSource
   if (
-    cached &&
-    cached.repos === state.repos &&
-    cached.projection === projection &&
-    cached.projectOrderBy === state.projectOrderBy &&
-    cached.projectGroups === state.projectGroups &&
-    cached.projectGroupCatalogByHost === state.projectGroupCatalogByHost &&
-    cached.projectRepoCatalogByHost === state.projectRepoCatalogByHost &&
-    cached.removedRuntimeEnvironmentIds === state.removedRuntimeEnvironmentIds
+    !source ||
+    source.repos !== state.repos ||
+    source.projection !== projection ||
+    source.projectOrderBy !== state.projectOrderBy ||
+    source.projectGroups !== state.projectGroups ||
+    source.projectGroupCatalogByHost !== state.projectGroupCatalogByHost ||
+    source.projectRepoCatalogByHost !== state.projectRepoCatalogByHost ||
+    source.removedRuntimeEnvironmentIds !== state.removedRuntimeEnvironmentIds
   ) {
-    return cached.catalog
-  }
-  const catalog = buildMobileProjectSectionCatalog(
-    state.repos,
-    projection,
-    state.projectOrderBy,
-    state.projectGroups
-  )
-  const hosts = new Set(catalog.projectGroups?.map(getRepoExecutionHostId))
-  const unconfirmed = [...hosts].filter((id) => {
-    if (!id.startsWith('runtime:')) {
-      return false
-    }
-    const identity = state.projectGroupCatalogByHost?.[id]
-    return !identity || !isHostCatalogIdentityCurrent(state, identity)
-  })
-  if (unconfirmed.length) {
-    catalog.unconfirmedGroupHosts = unconfirmed
-  }
-  const memberships = [...new Set(catalog.repos.map(getRepoExecutionHostId))].filter((id) => {
-    const identity = state.projectRepoCatalogByHost?.[id]
-    return (
-      id.startsWith('runtime:') && (!identity || !isHostCatalogIdentityCurrent(state, identity))
+    const catalog = buildMobileProjectSectionCatalog(
+      state.repos,
+      projection,
+      state.projectOrderBy,
+      state.projectGroups
     )
-  })
-  if (memberships.length) {
-    catalog.unconfirmedMembershipHosts = memberships
+    source = {
+      repos: state.repos,
+      projection,
+      projectOrderBy: state.projectOrderBy,
+      projectGroups: state.projectGroups,
+      projectGroupCatalogByHost: state.projectGroupCatalogByHost,
+      projectRepoCatalogByHost: state.projectRepoCatalogByHost,
+      removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+      groupHosts: runtimeHosts(catalog.projectGroups ?? []),
+      membershipHosts: runtimeHosts(catalog.repos),
+      catalog
+    }
   }
-  cachedCatalogSource = {
-    repos: state.repos,
-    projection,
-    projectOrderBy: state.projectOrderBy,
-    projectGroups: state.projectGroups,
-    projectGroupCatalogByHost: state.projectGroupCatalogByHost,
-    projectRepoCatalogByHost: state.projectRepoCatalogByHost,
-    removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
-    catalog
+  // Why: SSH, connection and pairing generations live outside the store, so recheck on every read.
+  const groups = unconfirmedHosts(state, source.groupHosts, state.projectGroupCatalogByHost)
+  const memberships = unconfirmedHosts(
+    state,
+    source.membershipHosts,
+    state.projectRepoCatalogByHost
+  )
+  const { catalog } = source
+  if (
+    !sameHosts(groups, catalog.unconfirmedGroupHosts) ||
+    !sameHosts(memberships, catalog.unconfirmedMembershipHosts)
+  ) {
+    const {
+      unconfirmedGroupHosts: _groups,
+      unconfirmedMembershipHosts: _memberships,
+      ...rest
+    } = catalog
+    source = {
+      ...source,
+      catalog: {
+        ...rest,
+        ...(groups && { unconfirmedGroupHosts: groups }),
+        ...(memberships && { unconfirmedMembershipHosts: memberships })
+      }
+    }
   }
-  return catalog
+  cachedCatalogSource = source
+  return source.catalog
 }

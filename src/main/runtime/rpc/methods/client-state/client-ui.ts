@@ -1,6 +1,9 @@
 import { isDeepStrictEqual } from 'node:util'
 import { workspaceFilterSnapshot } from '#shared/workspace-view/workspace-view-ui-fields'
-import { workspaceMatchesStillPresent } from './workspace-search-condition'
+import {
+  workspaceMatchesStillPresent,
+  workspaceSearchNeedsServers
+} from './workspace-search-condition'
 import { normalizeJiraQuickFilterState } from '../../../../../shared/jira/jira-quick-filters'
 import { JiraQuickFilterStateParam } from '../../../../../shared/rpc-contract/jira/jira-quick-filter-params'
 import {
@@ -277,11 +280,17 @@ export const CLIENT_UI_METHODS = [
       if (ifWorkspaceSearch) {
         const { projects, worktrees } = ifWorkspaceSearch
         const paired = context.runtime.parts.sidebar.pairedServerRows
-        const remote =
-          projects.some(({ hostId }) => hostId.startsWith('runtime:')) ||
-          worktrees.some(({ key }) => key.startsWith('runtime:'))
+        const remote = workspaceSearchNeedsServers(ifWorkspaceSearch)
         const relay =
           remote && !paired ? await context.mobileRelayHosts?.workspaceSearchServers?.() : undefined
+        // Window-based listings have no live sidebar facts. Refresh the owner's
+        // activity before checking the snapshot; it is recorded before pagination.
+        if (
+          !context.runtime.parts.sidebar.sidebarFacts &&
+          worktrees.some((row) => row.active !== undefined)
+        ) {
+          await context.runtime.parts.overview.getWorktreePs(1)
+        }
         const servers = remote ? (paired?.workspaceSearchServers() ?? relay?.() ?? []) : []
         // No await between comparing the caller's snapshot and the synchronous UI write.
         const current = context.runtime.requireStore().getUI?.()

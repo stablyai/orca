@@ -73,7 +73,9 @@ export function useRuntimeGraphSync(): void {
           state.projectGroups !== previousState.projectGroups ||
           state.projectGroupCatalogByHost !== previousState.projectGroupCatalogByHost ||
           state.projectRepoCatalogByHost !== previousState.projectRepoCatalogByHost ||
-          state.removedRuntimeEnvironmentIds !== previousState.removedRuntimeEnvironmentIds
+          state.removedRuntimeEnvironmentIds !== previousState.removedRuntimeEnvironmentIds ||
+          // Why: a disconnect revokes catalog identity without touching any catalog field.
+          state.environmentSshStateEpoch !== previousState.environmentSshStateEpoch
         ) {
           scheduleRuntimeGraphSync()
         }
