@@ -575,6 +575,7 @@ describe('non-blocking async question state rule', () => {
     ],
     ['another message typed in Orca', (r) => r.deliverHumanMessage('Run the tests'), true],
     ["Orca's question card", (r) => r.deliverHumanMessage(answer('Which color? ')), false],
+    ['a card quoting it trimmed', (r) => r.deliverHumanMessage(answer('Which color?')), false],
     [
       'an answer to it and an earlier question',
       (r) => r.deliverHumanMessage(`${answer('Which size?')}\n\n${answer('Which color? ')}`),

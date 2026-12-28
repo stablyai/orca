@@ -16,7 +16,7 @@ import {
 } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { parseAskFromToolInput } from '#shared/native-chat/input/native-chat-ask'
-import { quotedByQueuedAnswer } from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import { askAnswerQuote } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
 import { cutPromptText } from './cut-prompt-text'
@@ -303,12 +303,14 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
       ) {
         return false
       }
-      const words = [messageWords(newest.body)]
+      // Orca's card may quote a trimmed copy of the question.
+      const flat = (text: string) => text.replaceAll(/\s+/g, ' ').trim()
+      const words = flat(messageWords(newest.body))
       return asked.body.blocks.some(
         (block) =>
           block.type === 'tool-call' &&
           parseAskFromToolInput(block.name, block.input)?.questions.some((question) =>
-            quotedByQueuedAnswer(question, words)
+            words.includes(flat(askAnswerQuote(question)))
           )
       )
     },
