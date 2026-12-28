@@ -82,7 +82,7 @@ export function resolveRunBackgroundWork(
     return { outcome: 'failure' as const, message: '', interrupted: true as const }
   }
   const { items } = journal
-  /** When the agent took the first message into each turn; Infinity when unknown, so its calls stay the run's own. */
+  /** When the agent took the first message into each turn; Infinity when unknown, so its calls stay the run's own. -Infinity when the turn itself reports a joined message's work. */
   const joinedAt = new Map<string, number>()
   for (const s of journal.submissions) {
     const turnItemId = s.answeredInTurn?.turnItemId
@@ -97,19 +97,52 @@ export function resolveRunBackgroundWork(
     !closedItsChat &&
     itemId !== sent.itemId &&
     turn.answeredTurnItemIds?.includes(sent.itemId) === true
-  // Another message joined this wake turn: the run waits for it but never posts its words.
+  // Another message, or its work, is answered in this wake turn: the run waits for it but never posts its words.
   const isJoined = ({ itemId }: Pick<typeof sent, 'itemId'>) =>
     !closedItsChat && itemId !== sent.itemId && joinedAt.has(itemId)
-  const chain = [
-    sent,
-    ...items.flatMap((item) => {
-      const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
-      const entry = turn && { itemId: item.itemId, turn }
-      const wake =
-        turn?.originTurnItemId === sent.itemId && !(closedItsChat && joinedAt.has(item.itemId))
-      return entry && (wake || isMixed(entry)) ? [entry] : []
-    })
-  ]
+  const chain = [sent]
+  const runTurnIds = new Set([sent.itemId])
+  const joinedLaunches = new Set<string>()
+  // A helper that was already working may be working for this run once it is messaged, so all work holds.
+  let messagedHelper = false
+  // In the journal's order: a turn that reports a joined message's work is as private as that message.
+  for (const item of items) {
+    const { itemId, body, observedAt, turnScope } = item
+    const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(body) : null
+    if (turn) {
+      const entry = { itemId, turn }
+      const wake = turn.originTurnItemId === sent.itemId && !(closedItsChat && joinedAt.has(itemId))
+      if (!wake && !isMixed(entry)) {
+        continue
+      }
+      runTurnIds.add(itemId)
+      const calls = turn.originCallIds ?? []
+      const joinedCalls = calls.filter((call) => joinedLaunches.has(call))
+      const unknown = joinedLaunches.size > 0 && calls.length === 0 && !isMixed(entry)
+      if (joinedCalls.length > 0 || unknown) {
+        joinedAt.set(itemId, -Infinity)
+      }
+      if (joinedCalls.length === 0 || joinedCalls.length < calls.length) {
+        chain.push(entry)
+      }
+      continue
+    }
+    if (
+      body.kind !== 'tool-call' ||
+      turnScope?.kind !== 'turn' ||
+      !runTurnIds.has(turnScope.turnItemId)
+    ) {
+      continue
+    }
+    const turnItemId = turnScope.turnItemId
+    if (isJoined({ itemId: turnItemId }) && observedAt > (joinedAt.get(turnItemId) ?? Infinity)) {
+      if (body.callId) {
+        joinedLaunches.add(body.callId)
+      }
+    } else if (body.name === 'SendMessage') {
+      messagedHelper = true
+    }
+  }
   const replyOf = (id: string, o: AgentJournalTurnOutcome) => {
     const r = structuredAgentSessionTurnReply(items, id)
     return (o === 'success' ? r.botProse : undefined) || r.prose || ''
@@ -138,6 +171,7 @@ export function resolveRunBackgroundWork(
       | { unavailable: 'shared' | 'unattributed' }
       | NonNullable<ReturnType<typeof failureOf>>
       | undefined
+    let joinedSeen = false
     for (const entry of chain.toReversed()) {
       if (entry.turn.state === 'running') {
         continue
@@ -149,7 +183,10 @@ export function resolveRunBackgroundWork(
       }
       if (isJoined(entry)) {
         // At the wait cap, unless it failed, the run still times out with its own latest text.
-        joined ??= failureOf(entry) ?? (active ? undefined : end)
+        if (!joinedSeen) {
+          joined = failureOf(entry) ?? (active ? undefined : end)
+        }
+        joinedSeen = true
         continue
       }
       // Only an earlier wake turn's finished answer outranks a joined turn; "Started..." does not.
@@ -162,27 +199,6 @@ export function resolveRunBackgroundWork(
       }
     }
     return joined ?? { outcome: 'success' as const, message: '' }
-  }
-  const chainIds = new Set(chain.map((e) => e.itemId))
-  const joinedLaunches = new Set<string>()
-  // A helper that was already working may be working for this run once it is messaged, so all work holds.
-  let messagedHelper = false
-  for (const { body, observedAt, turnScope } of items) {
-    if (
-      body.kind !== 'tool-call' ||
-      turnScope?.kind !== 'turn' ||
-      !chainIds.has(turnScope.turnItemId)
-    ) {
-      continue
-    }
-    const itemId = turnScope.turnItemId
-    if (isJoined({ itemId }) && observedAt > (joinedAt.get(itemId) ?? Infinity)) {
-      if (body.callId) {
-        joinedLaunches.add(body.callId)
-      }
-    } else if (body.name === 'SendMessage') {
-      messagedHelper = true
-    }
   }
   // The journal's order, unlike the clock, can't put work the turn started before it.
   const opened = messagedHelper ? undefined : items.find((item) => item.itemId === sent.itemId)

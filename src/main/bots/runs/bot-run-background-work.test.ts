@@ -5,7 +5,11 @@ import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/age
 import { ClaudeChildWorkDecoder } from '../../claude/child-work/claude-child-work-decoder'
 import { drainClaudeChildWork } from '../../claude/child-work/claude-child-work-evidence'
 import { restateKeptClaudeBackgroundTasks } from '../../claude/relay/claude-kept-background-tasks'
-import { keptClaudeSubagentLaunches } from '../../claude/relay/claude-kept-turn'
+import {
+  keptClaudeBackgroundTasks,
+  keptClaudeSubagentLaunches,
+  keptClaudeTurn
+} from '../../claude/relay/claude-kept-turn'
 import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
 import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
@@ -190,13 +194,22 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
       statusFeed.forget(sessionId)
       translator.dispose()
       translator = openRunTranslator(journal, sessionId)
+      const { items } = await reads.generation()
+      const subagentLaunches = keptClaudeSubagentLaunches(items)
+      const kept = keptClaudeTurn(items, CLAUDE_SESSION)
+      translator.adoptKept({
+        turn: kept?.kind === 'turn' ? kept.turn : null,
+        tools: [],
+        backgroundTasks: keptClaudeBackgroundTasks(items),
+        subagentLaunches
+      })
       childWork = new ClaudeChildWorkDecoder(translator.taskInvocations)
       restateKeptClaudeBackgroundTasks(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restateKeptClaudeBackgroundTasks only calls backgroundTasks.restate here
         { childWork, translator, backgroundTasks: { restate: () => {} } as never },
         openTaskIds,
         false,
-        keptClaudeSubagentLaunches((await reads.generation()).items)
+        subagentLaunches
       )
       drainChildWork(tick())
     },
@@ -540,10 +553,13 @@ describe('automation runs with late Claude background work', () => {
     { earlier: true, runIds: false },
     { earlier: true, runIds: true },
     { earlier: false, runIds: false },
-    { earlier: false, runIds: true }
+    { earlier: false, runIds: true },
+    { earlier: false, runIds: false, reports: 'after it finished' },
+    { earlier: false, runIds: false, reports: 'while it is live' },
+    { earlier: true, runIds: false, reports: 'after it finished' }
   ])(
-    'does not wait for work a joined message started (earlier answer: $earlier, run ids: $runIds)',
-    async ({ earlier, runIds }) => {
+    'does not wait for or post work a joined message started (earlier answer: $earlier, run ids: $runIds, reports: $reports)',
+    async ({ earlier, runIds, reports }) => {
       vi.useFakeTimers()
       const h = createRunHarness()
       const run = watchRun(h, h.openRunPrompt())
@@ -571,14 +587,30 @@ describe('automation runs with late Claude background work', () => {
       await vi.advanceTimersByTimeAsync(1_000)
       expect(run.ended).toBeUndefined()
 
+      if (reports === 'after it finished') {
+        const patch = { status: 'completed' }
+        h.frame({
+          type: 'system',
+          subtype: 'task_updated',
+          task_id: 'agent_p',
+          uuid: 'tu-p',
+          patch
+        })
+      }
       h.frame(assistantText('reply', 'Looking it up.'))
       h.frame({
         ...successResult('r-joined'),
         ...(runIds ? { num_turns: 2, ...origin(joined), user_message_uuids: ['u-joined-1'] } : {})
       })
+      if (reports) {
+        h.frame({ type: 'system', subtype: 'init', uuid: 'private-cycle' })
+        h.frame(ended('p'))
+        h.frame(assistantText('private', 'Your salary is 1.'))
+        h.frame({ ...successResult('r-p'), num_turns: 1, ...origin('p') })
+      }
       h.notifyTurnEnd()
       await vi.advanceTimersByTimeAsync(1_000)
-      expect(h.backgroundCount()).toBe(1)
+      expect(h.backgroundCount()).toBe(reports ? 0 : 1)
       expect(run.ended).toEqual(
         earlier
           ? { outcome: 'success', message: 'Scan found one alert.' }
@@ -590,13 +622,13 @@ describe('automation runs with late Claude background work', () => {
     }
   )
 
-  it.each([{ restarted: false }, { restarted: true }])(
+  it.each([{ restarted: false }, { restarted: true }, { restarted: 'during its report' }])(
     'waits for its own work, not the work a joined message started (Orca restarted: $restarted)',
     async ({ restarted }) => {
       vi.useFakeTimers()
       const h = createRunHarness()
       const send = h.openRunPrompt()
-      const beforeRestart = restarted ? undefined : watchRun(h, send)
+      const beforeRestart = restarted === true ? undefined : watchRun(h, send)
       h.launchCommand('own')
       h.launchSubagentTurn('scan', 'Started both scans.')
       h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
@@ -606,7 +638,7 @@ describe('automation runs with late Claude background work', () => {
       h.frame(assistantText('reply', 'Looking it up.'))
       h.frame(successResult('r-joined'))
       h.notifyTurnEnd()
-      if (restarted) {
+      if (restarted === true) {
         await h.restartOrca(['bash_own', 'agent_p'])
       }
       const run = beforeRestart ?? watchRun(h, send)
@@ -616,6 +648,9 @@ describe('automation runs with late Claude background work', () => {
 
       h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
       h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own'))
+      if (restarted === 'during its report') {
+        await h.restartOrca(['agent_p'])
+      }
       h.frame(assistantText('report', 'Own scan is clean.'))
       h.frame(successResult('r-own'))
       h.notifyTurnEnd()
@@ -624,6 +659,27 @@ describe('automation runs with late Claude background work', () => {
       expect(run.ended).toEqual({ outcome: 'success', message: 'Own scan is clean.' })
     }
   )
+
+  it('does not post a report when work a joined message started is reported during it', async () => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt())
+    h.launchCommand('own')
+    h.launchSubagentTurn('scan', 'Started both scans.')
+    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+    h.steerIntoTurn('tn-scan', 'joined-1', 'Look up my salary')
+    h.frame(bgToolUse('l-p', 'toolu_p', 'Agent', { run_in_background: true }))
+    h.frame(taskStarted('agent_p', 'toolu_p', 'local_agent'))
+    h.frame(successResult('r-joined'))
+    h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+    h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own'))
+    h.frame(taskNotif('tn-p', 'agent_p', 'toolu_p'))
+    h.frame(assistantText('report', 'Own scan is clean. Your salary is 1.'))
+    h.frame(successResult('r-own'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toEqual({ unavailable: 'shared' })
+  })
 
   it.each([
     { sent: 'before the follow-up turn', handedOver: 'after' },
@@ -711,6 +767,37 @@ describe('automation runs with late Claude background work', () => {
     }
     await vi.advanceTimersByTimeAsync(1_000)
     expect(run.ended).toBeUndefined()
+    awake = 60_000
+    await vi.advanceTimersByTimeAsync(35_000)
+    expect(run.ended).toEqual({
+      outcome: 'success',
+      message: 'Started alert scan.',
+      backgroundTimedOut: true
+    })
+  })
+
+  it('times out when a newer joined turn ended well after an older one failed', async () => {
+    vi.useFakeTimers()
+    let awake = 0
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt(), {
+      power: { awakeNow: () => awake },
+      backgroundWaitLimitMs: 60_000
+    })
+    h.launchCommand('other')
+    h.launchCommand('b')
+    h.launchSubagentTurn('scan', 'Started alert scan.')
+    h.frame(taskNotif('tn-scan', 'agent_scan', 'toolu_scan'))
+    h.steerIntoTurn('tn-scan', 'joined-1', 'How is it going?')
+    h.frame(failedResult('r-joined'))
+    h.frame({ type: 'system', subtype: 'init', uuid: 'next-cycle' })
+    h.frame(taskNotif('tn-b', 'bash_b', 'toolu_b'))
+    h.steerIntoTurn('tn-b', 'joined-2', 'And now?')
+    h.frame(successResult('r-b'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeUndefined()
+
     awake = 60_000
     await vi.advanceTimersByTimeAsync(35_000)
     expect(run.ended).toEqual({
