@@ -23,6 +23,12 @@ export function mobilePermissionModeDescription(
 ): string {
   switch (mode) {
     case 'ask':
+      if (agent === 'minimax-code') {
+        return t(
+          'components.native-chat.composer.permissionAskMiniMaxDescription',
+          'Edits project files without asking; asks before other edits and riskier commands'
+        )
+      }
       return agent === 'claude'
         ? t(
             'components.native-chat.composer.permissionAskDescription',

@@ -1,4 +1,4 @@
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import {
   hasWslMoveHiddenRows,
   isLocalWslMoveRow,

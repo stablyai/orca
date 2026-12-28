@@ -18,6 +18,7 @@ import {
   type MacStableLaunchFallbackReason
 } from './macos-daemon-fork-reason'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
+import { removeBunDaemonRun } from '../../launch/bun-daemon-run-record'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import * as macBundle from './macos-daemon-bundle'
 import * as bundleRetire from './macos-daemon-bundle-retirement'
@@ -47,6 +48,10 @@ export type MacStableBundleLaunchResult =
 export function nodePrepareByMs(deadlineMs: number): number {
   return deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
 }
+
+/** A staged handover keeps its old host and chats run without a relay, so neither needs a longer wait. */
+const isOnlyTerminalHost = (options: MacDaemonLaunchOptions): boolean =>
+  !options.stagedMacHandover && options.entryFileName !== 'daemon-relay-entry.js'
 
 /** One launch on one runtime; the fallback result carries its per-call reason. */
 export async function launchMacDaemonJob(
@@ -108,10 +113,17 @@ export async function launchMacDaemonJob(
   const root = macBundle.getMacDaemonBundleRoot(options.userDataPath)
   const prepareFailure = () => (timeoutSignal.aborted ? 'deadline' : 'prepare-failed')
   let bundle: macBundle.MacDaemonBundle
+  const nodeTrace = isBun ? undefined : options.trace
+  if (nodeTrace) {
+    nodeTrace.nodeCopy = 'unfinished'
+  }
   try {
     bundle =
       bunBundle ??
       (await macBundle.materializeMacDaemonBundle(root, prepareSignal, options.entryFileName))
+    if (nodeTrace) {
+      nodeTrace.nodeCopy = bundle.reused ? 'ready' : 'made'
+    }
   } catch (error) {
     signal?.throwIfAborted()
     return fallBack(prepareFailure(), error)
@@ -238,10 +250,11 @@ export async function launchMacDaemonJob(
     assertControlIdentity: noteCompetingOwner
   })
   // Clamp readiness polling inside deadlineMs (leaving 1 s margin for abandon's releaseMacDaemonJob).
-  const readyByMs = Math.min(
+  const baseReadyByMs = Math.min(
     Date.now() + STARTUP_TIMEOUT_MS,
     isBun ? bunReadyByMs : deadlineMs - 1_000
   )
+  let readyByMs = baseReadyByMs
   let kickstarted = false
   let nextJobCheckMs = 0
   for (;;) {
@@ -260,7 +273,10 @@ export async function launchMacDaemonJob(
         if (state === 'stopped' || state === 'missing') {
           return await abandon('exited-before-ready', error)
         }
-        if (Date.now() >= readyByMs) {
+        if (state === 'running' && !isBun && isOnlyTerminalHost(options)) {
+          readyByMs = deadlineMs - 1_000
+        }
+        if (Date.now() >= (signal?.aborted ? baseReadyByMs : readyByMs)) {
           return await abandon('deadline', error)
         }
         // launchd can register a RunAtLoad job without ever spawning it.
@@ -277,7 +293,7 @@ export async function launchMacDaemonJob(
     noteCompetingOwner(owner)
     client.disconnect()
     // Let the fork launcher adopt the competing endpoint normally.
-    if (!(await jobState.releaseMacDaemonJob(service, readyByMs))) {
+    if (!(await jobState.releaseMacDaemonJob(service, baseReadyByMs))) {
       throw new DaemonEndpointOwnershipError(
         'Could not verify the competing macOS terminal service'
       )
@@ -301,6 +317,7 @@ export async function launchMacDaemonJob(
       identity?.startedAtMs &&
       Math.abs(identity.startedAtMs - owner.startedAtMs) <= START_TIME_TOLERANCE_MS
     ) {
+      await removeBunDaemonRun(options.runtimeDir, owner.launchNonce ?? null)
       await jobState.stopMacDaemonJob(service)
     }
   }

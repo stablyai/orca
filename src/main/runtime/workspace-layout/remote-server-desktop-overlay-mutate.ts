@@ -1,20 +1,20 @@
 // Migration, per-window patch application, and read merging for RemoteServerDesktopOverlayStore.
 
-import type { BrowserPage } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   pureClientDraftTabKey,
   type PureClientDesktopBrowserTabMeta,
   type PureClientDesktopOverlay,
   type PureClientDesktopOverlayPatch
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
 import {
   foldRepeatedEditorFiles,
   unsavedDraftFiles
-} from '../../../shared/workspace-session/repeated-editor-files'
+} from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,

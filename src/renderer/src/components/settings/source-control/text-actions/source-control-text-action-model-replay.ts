@@ -21,11 +21,13 @@ export function registeredRepoTextModelHostKeys(): string[] {
   return useAppStore.getState().repos.map((repo) => getRepoCommitMessageModelDiscoveryHostKey(repo))
 }
 
-/** Replay a global card's menu edits inside its queued write, against the hosts registered now. */
+/** Replay a global card's menu edits inside its queued write, against the hosts registered now and
+ *  those the card's draft named, since the picked host can have no repository. */
 export function replayGlobalTextModelEdits(
   current: SourceControlAiSettings,
   actionId: AiTextOperation,
-  edits: SourceControlAiModelEdits
+  edits: SourceControlAiModelEdits,
+  draftChoice?: SourceControlAiModelChoice
 ): SourceControlAiModelChoice | undefined {
   return replaySourceControlAiModelEdits({
     target: { type: 'global' },
@@ -35,7 +37,10 @@ export function replayGlobalTextModelEdits(
     },
     actionId,
     edits,
-    hostKeys: registeredRepoTextModelHostKeys()
+    hostKeys: [
+      ...Object.keys(draftChoice?.selectedModelByAgentByHost ?? {}),
+      ...registeredRepoTextModelHostKeys()
+    ]
   })
 }
 

@@ -1,4 +1,4 @@
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export const MAX_BYTES = 64 * 1024 * 1024 // Bound image bytes before the renderer builds a Blob URL.
 export const MAX_MANIFEST_BYTES = 64 * 1024

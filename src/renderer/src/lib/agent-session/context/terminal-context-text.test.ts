@@ -37,6 +37,11 @@ describe('readTerminalContextText', () => {
     ],
     ['tab stops', 'key\tvalue\t한국어', 'key     value   한국어'],
     ['styled gaps', '\x1b[41m  red  \x1b[0m gap', 'red   gap'],
+    [
+      'Kitty image gaps and marks in neighboring cells',
+      'left\x1b[38;2;0;0;1m\u{10EEEE}\u0305\u0305\u{10EEEE}\x1b[0m\u093Ecafe\u0301',
+      'left  \u093Ecafe\u0301'
+    ],
     ['hard line breaks', 'one\r\n  two', 'one\n  two']
   ])('keeps %s', async (_, data, expected) => {
     expect(await transcriptOf(data)).toBe(expected)

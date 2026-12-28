@@ -12,7 +12,7 @@ import {
   updateTomlLineScanState
 } from '../../configuration/toml/config-toml-line-scan'
 import { unescapeTomlBasicString } from '../../configuration/toml/config-toml-syntax'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export class CodexHookTrustEntryMap extends Map<string, CodexHookTrustState> {
   override get(key: string): CodexHookTrustState | undefined {

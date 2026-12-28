@@ -12,6 +12,10 @@ import {
   type AgentSessionQuestionAnswer
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import {
+  nativeChatAnswerSendIntent,
+  type NativeChatSendFollowUp
+} from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import {
   actionableStructuredApproval,
@@ -39,6 +43,8 @@ export function useMobileStructuredPromptResponses(args: {
     send: ReturnType<typeof useMobileStructuredSendWithOutcome>
     append: MobileComposerWriter | undefined
   }
+  /** Null where steering would, or on an older host might, cancel the turn's other work. */
+  sendFollowUp?: NativeChatSendFollowUp | null
 }): {
   respondPermission: (optionId: string, words?: string) => Promise<boolean>
   respondQuestion: (answer: string, rendered?: MobileChatQuestion['prompt']) => Promise<boolean>
@@ -50,7 +56,8 @@ export function useMobileStructuredPromptResponses(args: {
     onSendError,
     questionAnswersSupported,
     stateRef,
-    composer
+    composer,
+    sendFollowUp
   } = args
 
   // Only a newer Orca on this chat's computer takes an answer this long.
@@ -85,7 +92,10 @@ export function useMobileStructuredPromptResponses(args: {
       if (result.status === 'accepted' && text !== undefined && feedback === undefined) {
         // Left running: the accepted decline clears notices, which must not take this send's.
         void composer
-          ?.send(text, undefined, undefined, undefined, undefined, { message: true })
+          ?.send(text, undefined, undefined, undefined, undefined, {
+            message: true,
+            ...nativeChatAnswerSendIntent(sendFollowUp)
+          })
           .then((outcome) => {
             if (outcome === 'rejected') {
               handBack?.(text)
@@ -94,7 +104,7 @@ export function useMobileStructuredPromptResponses(args: {
       }
       return result.status === 'accepted'
     },
-    [approvalItemId, composer, mutate, onSendError, stateRef]
+    [approvalItemId, composer, mutate, onSendError, sendFollowUp, stateRef]
   )
 
   const sendAnswers = useCallback(

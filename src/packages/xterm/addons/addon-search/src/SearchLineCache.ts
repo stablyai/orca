@@ -117,15 +117,8 @@ export class SearchLineCache extends Disposable {
     while (line) {
       const nextLine = lineIndex + 1 < bufferLength ? this._terminal.buffer.active.getLine(lineIndex + 1) : undefined;
       const lineWrapsToNext = nextLine ? nextLine.isWrapped : false;
-      let string = line.translateToString(!lineWrapsToNext && trimRight);
-      if (lineWrapsToNext && nextLine) {
-        const lastCell = line.getCell(line.length - 1);
-        const lastCellIsNull = lastCell && lastCell.getCode() === 0 && lastCell.getWidth() === 1;
-        // a wide character wrapped to the next line
-        if (lastCellIsNull && nextLine.getCell(0)?.getWidth() === 2) {
-          string = string.slice(0, -1);
-        }
-      }
+      // Orca: like selection, omit empty wrap padding after a resize but keep printed spaces.
+      const string = line.translateToString(lineWrapsToNext || trimRight);
       strings.push(string);
       if (lineWrapsToNext) {
         lineOffsets.push(lineOffsets[lineOffsets.length - 1] + string.length);

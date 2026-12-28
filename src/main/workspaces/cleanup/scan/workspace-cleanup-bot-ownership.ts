@@ -10,9 +10,7 @@ export function readLocalWorktreeMeta(
   store: RuntimeStore,
   worktreeId: string
 ): WorktreeMeta | undefined {
-  return store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-    : store.getWorktreeMeta(worktreeId)
+  return store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
 }
 
 export function isLocalBotOwnerCreated(
@@ -41,8 +39,8 @@ export function isWorktreeUnderBotHome(
   if (botHomeKeys.size === 0) {
     return false
   }
-  const folderEdges = store.getAllWorkspaceLineage?.() ?? {}
-  const parentEdges = store.getAllWorktreeLineage?.() ?? {}
+  const folderEdges = store.getAllWorkspaceLineage()
+  const parentEdges = store.getAllWorktreeLineage()
   const seen = new Set<string>()
   let currentId: string | null = summary.worktreeId
   for (let depth = 0; currentId !== null && !seen.has(currentId) && depth < 32; depth++) {
@@ -76,7 +74,7 @@ export function isHandedOverWorkspace(
   ) {
     return true
   }
-  const edge = store.getAllWorkspaceLineage?.()[worktreeWorkspaceKey(summary.worktreeId)]
+  const edge = store.getAllWorkspaceLineage()[worktreeWorkspaceKey(summary.worktreeId)]
   return edge?.capture.source === 'bot-hand-over'
 }
 
@@ -89,8 +87,8 @@ export function hasManualNonBotParent(
   if (underBotHome) {
     return false
   }
-  const wsEdges = store.getAllWorkspaceLineage?.() ?? {}
-  const parentEdges = store.getAllWorktreeLineage?.() ?? {}
+  const wsEdges = store.getAllWorkspaceLineage()
+  const parentEdges = store.getAllWorktreeLineage()
   const seen = new Set<string>()
   let currentId: string | null = summary.worktreeId
   for (let depth = 0; currentId !== null && !seen.has(currentId) && depth < 32; depth++) {

@@ -51,7 +51,7 @@ function storageDeps({ host, orchestration, chats, commands, agents }: Structure
     resolveRuntimeFileTarget: (selector) => commands().resolveRuntimeFileTarget(selector),
     getCommitMessageAgentEnvironmentResolvers: () =>
       host.accounts.getCommitMessageAgentEnvironment(),
-    getOrchestrationDbIfAvailable: () => orchestration.getOrchestrationDbIfAvailable(),
+    openedDb: () => orchestration.openedDb,
     getExistingOrchestrationDb: () => orchestration.getExistingOrchestrationDb(),
     withOrchestrationDb: (write) => orchestration.withOrchestrationDb(write),
     readWorkerDockSource: (source) => orchestration.openedDb?.workerDockSources.read(source),
@@ -94,10 +94,12 @@ function sessionEventDeps(
     refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
       chats().refreshStructuredConversationTabTitle(workspaceId, sessionId),
     onStructuredRequestFailureForErrorMail: (failure) => chatWorkerEvents.requestFailed(failure),
+    chatLaunch: () => chats().structuredAgentSessionLaunchContinuation.continued,
     onStructuredIdleProviderDeathForMail: (death) => chatWorkerEvents.providerDiedIdle(death),
     onStructuredUserClosedProviderForMail: (closed) => chatWorkerEvents.closedByUser(closed),
     notifyCrewChanges: (change) => orchestration.crewChanges.notify(change),
     onStructuredSessionStatusForMail: (summary) => structuredSessionMail.onStatus(summary),
+    onSessionTabsChanged: () => events.worktreeRowsChanges?.changed(),
     onStructuredSessionTabHidden: (sessionId) => structuredSessionMail.onTabHidden(sessionId),
     structuredChatMessageOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
     redriveRestoredStructuredMail: () => mail.redriveRestoredStructuredMail(),

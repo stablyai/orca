@@ -175,7 +175,7 @@ export function registerDirectSshStateIpcBridge(unsubs: (() => void)[]): () => v
     const store = useAppStore.getState()
     const previousManagedServer = store.sshConnectionStates.get(targetId)?.managedServer
     store.setSshConnectionState(targetId, state)
-    applySshManagedServerTransition(targetId, previousManagedServer, state.managedServer)
+    applySshManagedServerTransition(targetId, previousManagedServer, state)
 
     if (canConnectSshStatus(state.status)) {
       store.clearRemoteDetectedAgents(targetId)

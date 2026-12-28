@@ -4,7 +4,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import { getOriginGitHubApiRepository } from '../../repositories/github-api-repository-remote-probe'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { ensureRateLimitReading } from '../../api/rate-limit-reading'
 import { repositoryRateLimitGuard, spendsSharedGitHubComQuota } from '../../api/rate-limit'
 import type { RateLimitBucketKind } from '../../api/rate-limit-windows'

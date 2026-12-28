@@ -54,7 +54,7 @@ export async function ensureSenderRecords(
   requests: readonly (MessageRow | null | undefined)[]
 ): Promise<void> {
   if (requests.some((request) => request && mayNameSession(request.from_handle))) {
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   }
 }
 
@@ -215,6 +215,7 @@ function deliverNotice(
     return db.messages.insertMessage({
       from: request.to_handle,
       to: sender.to,
+      redirectedDispatchId: sender.redirectedDispatchId,
       subject,
       body: notice.body,
       // A word that is not the request's end names no thread, so nothing keyed on it reads it.
@@ -226,7 +227,7 @@ function deliverNotice(
   })
   if (told) {
     // After any write this runs inside commits: the nudge routes mail in a transaction of its own.
-    queueMicrotask(() => runtime.notifyMessageArrived(told.to_handle, told.type))
+    queueMicrotask(() => runtime.parts.mail.notifyMessageArrived(told.to_handle, told.type))
   }
   return told ? 'told' : 'skipped'
 }

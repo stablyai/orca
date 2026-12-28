@@ -1,8 +1,7 @@
 import type { MobileEndpointSupervisorDependencies } from '../connection/mobile-endpoint-supervisor-contract'
 import {
   dialRelayThroughDirectorFallback,
-  RelayDialAbortedError,
-  toError
+  RelayDialAbortedError
 } from '../../../../src/shared/remote-runtime/relay/client/relay-director-fallback'
 import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
 import { RelayHostOfflineStreak } from '../../../../src/shared/remote-runtime/relay/client/relay-host-offline-streak'
@@ -17,8 +16,11 @@ import type { StableLogicalRpcClient } from '../connection/stable-logical-rpc-cl
 import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { RELAY_HOST_CLOSE_REASON } from '../../../../src/shared/remote-runtime/relay/relay-host-close-reason'
 import { waitForAuthenticated } from './replacement-session-authentication'
+import { waitForRelaySessionWithOpeningHedge } from './relay-opening-hedge'
 import { waitForResumeConfirmationWithAbort } from './mobile-relay-resume-confirmation'
+import type { ScheduleTimer } from '../../platform/timer-scheduler'
 import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
+import { toError } from '../../../../src/shared/errors/to-error'
 
 type EstablishResult = { ok: true } | { ok: false; error: Error }
 
@@ -60,6 +62,8 @@ export class MobileRelaySessionEstablisher {
       onBookkeepingError: (error: Error) => void
       onDialFailure: (error: Error) => void
       subscribeAbort?: (check: () => void) => () => void
+      setTimer?: ScheduleTimer
+      clearTimer?: typeof clearTimeout
     }
   ) {
     this.relay = args.relay
@@ -218,8 +222,8 @@ export class MobileRelaySessionEstablisher {
       return { ok: false, error: new RelayDialAbortedError() }
     }
     let fromLiveDirect = false
-    try {
-      session = args.openRelay(
+    const openCandidate = (): ReturnType<typeof args.openRelay> =>
+      args.openRelay(
         this.relay,
         credential,
         `confirm-${encodeBase64Url(args.randomBytes(16))}`,
@@ -230,27 +234,29 @@ export class MobileRelaySessionEstablisher {
           }
         }
       )
+    try {
+      session = openCandidate()
     } catch (error) {
       // Why: a socket constructor throw is a failed dial; it must book a retry, not reject the recovery.
       return { ok: false, error: toError(error) }
     }
     try {
+      const subscribeAbort = (check: () => void): (() => void) => {
+        const unsubState = args.logical.onStateChange(() => check())
+        const unsubInbound = args.logical.onInbound?.(check)
+        const unsubExternal = args.subscribeAbort?.(check)
+        return () => {
+          unsubState()
+          unsubInbound?.()
+          unsubExternal?.()
+        }
+      }
       // Replacing a live connected session must wait for resume confirmation before cutover so a broker hiccup never retires a working relay.
       if (
         args.logical.getState() === 'connected' &&
         !session.getResumeConfirmation() &&
         session.whenResumeConfirmed
       ) {
-        const subscribeAbort = (check: () => void): (() => void) => {
-          const unsubState = args.logical.onStateChange(() => check())
-          const unsubInbound = args.logical.onInbound?.(check)
-          const unsubExternal = args.subscribeAbort?.(check)
-          return () => {
-            unsubState()
-            unsubInbound?.()
-            unsubExternal?.()
-          }
-        }
         await waitForAuthenticated(session, 12_000, aborted, subscribeAbort)
         if (aborted()) {
           throw new Error('migration superseded')
@@ -265,6 +271,21 @@ export class MobileRelaySessionEstablisher {
         if (confirmWait.status === 'failed') {
           throw session.getFailure() ?? new Error('relay resume confirmation missing')
         }
+      } else if (
+        args.logical.getState() !== 'connected' &&
+        !endsWithSession &&
+        session.getState() === 'connecting' &&
+        session.getDialStage?.() === 'opening'
+      ) {
+        session = await waitForRelaySessionWithOpeningHedge({
+          primary: session,
+          openBackup: openCandidate,
+          timeoutMs: 12_000,
+          aborted,
+          subscribeAbort,
+          setTimer: args.setTimer,
+          clearTimer: args.clearTimer
+        })
       }
       fromLiveDirect =
         args.logical.getActivePath() !== 'relay' && args.logical.getLastConnectedAt() !== null
@@ -275,7 +296,12 @@ export class MobileRelaySessionEstablisher {
       if (aborted()) {
         return { ok: false, error: new RelayDialAbortedError() }
       }
-      return { ok: false, error: session.getFailure() ?? toError(error) }
+      const thrown = toError(error)
+      // Preserve a backup socket's typed refusal instead of overwriting it with the stalled primary's failure.
+      return {
+        ok: false,
+        error: isExplicitCredentialRejection(thrown) ? thrown : (session.getFailure() ?? thrown)
+      }
     }
     args.controller.setActiveSession(session)
     if (!args.isForeground()) {

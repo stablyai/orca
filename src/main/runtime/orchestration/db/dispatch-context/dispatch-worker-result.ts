@@ -1,6 +1,7 @@
 /** Provider failures that end a worker's attempt with its turn. */
 export const PROVIDER_TURN_FAILURE_KINDS: ReadonlySet<string | undefined> = new Set([
   'providerResponseFailed',
+  'contextFull',
   'providerSafetyStopped'
 ])
 const TURN_FAILURE_PROVENANCE = 'turn_failure'

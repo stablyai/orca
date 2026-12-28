@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WslMoveCutoverPhase } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { WslMoveCutoverPhase } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveCutoverFixture } from '../../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import { removeUncommittedWslMoveCutover } from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
@@ -42,7 +42,8 @@ function undoMove(): void {
 /** `whilePreparing` runs between the start's first check and its shell. */
 function startTerminal(
   whilePreparing: () => void = () => {},
-  admit = () => assertWorkspaceAcceptsNewPty(undefined, WORKTREE)
+  admit = () => assertWorkspaceAcceptsNewPty(undefined, WORKTREE),
+  place: { worktreeId?: string; cwd?: string } = { worktreeId: WORKTREE }
 ) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a plain start reads only these.
   const deps = {
@@ -50,7 +51,7 @@ function startTerminal(
     resolvePtySpawnStartupCwd: () => '/',
     trustedTerminalHandleEnv: new Set()
   } as unknown as PtyRuntimeControllerDeps
-  const state = createRuntimePtySpawnState(deps, { cols: 80, rows: 24, worktreeId: WORKTREE })
+  const state = createRuntimePtySpawnState(deps, { cols: 80, rows: 24, ...place })
   let prepared = false
   return runPtySpawn({
     state,
@@ -121,6 +122,19 @@ describe.each([
     )
     expect(spawn).not.toHaveBeenCalled()
   })
+})
+
+it('holds a terminal that has only a folder inside the project the move takes', async () => {
+  const cwd = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo-1\\src'
+  const started = startTerminal(
+    () => moveReaches('source-fenced'),
+    () => assertWorkspaceAcceptsNewPty(undefined, undefined, undefined, cwd),
+    { cwd }
+  )
+  await turns()
+  expect(spawn).not.toHaveBeenCalled()
+  undoMove()
+  expect((await started).result.id).toBe('pty-new')
 })
 
 it('reattaches a live session at once while the move runs', async () => {

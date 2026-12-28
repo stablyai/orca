@@ -12,14 +12,14 @@ import type { PtyCensus } from './pty-census'
 /** Settles the recorded terminals a listing did not name: ended, out of contact, or missed by the listing. */
 export class AbsentPtySettlement {
   constructor(
-    private readonly records: PtyHostDeps['records'],
+    private readonly deps: Pick<PtyHostDeps, 'mainSurfaces' | 'records'>,
     private readonly ptyHost: Pick<PtyHost, 'ptyController' | 'ptyLiveness'>,
     private readonly census: PtyCensus
   ) {}
 
   settleAll(): void {
     const { connectionId } = this.census.request
-    for (const pty of this.records.ptysById.values()) {
+    for (const pty of this.deps.records.ptysById.values()) {
       const hostId =
         connectionId === undefined || pty.connectionId === connectionId ? hostOf(pty) : null
       if (!hostId) {
@@ -37,14 +37,15 @@ export class AbsentPtySettlement {
   private isAbsent(pty: RuntimePtyWorktreeRecord): boolean {
     return (
       !this.census.allLivePtyIds.has(pty.ptyId) &&
-      (this.records.mainDecidesLiveness(pty.worktreeId) ||
-        !this.records.leafExistsForPty(pty.ptyId))
+      // A pane main owns is no proof its terminal runs: its record decides.
+      (this.deps.mainSurfaces.ownsWorkspace(pty.worktreeId) ||
+        !this.deps.records.leafExistsForPty(pty.ptyId))
     )
   }
 
   private settle(pty: RuntimePtyWorktreeRecord): void {
     if (this.lostContactSinceAsked(pty.ptyId)) {
-      this.records.setPtyConnected(pty, false)
+      this.deps.records.setPtyConnected(pty, false)
       return
     }
     const observed = this.hasPty(pty.ptyId)
@@ -52,7 +53,7 @@ export class AbsentPtySettlement {
       this.keepAddressable(pty)
       return
     }
-    this.records.setPtyConnected(pty, false)
+    this.deps.records.setPtyConnected(pty, false)
     pty.agentSessionOwners = []
     // Registered-provider inventory omits dropped relays: false means observed absence, null means no provider answered.
     if (observed === false) {
@@ -69,7 +70,7 @@ export class AbsentPtySettlement {
     if (this.census.isInTarget(pty.worktreeId)) {
       this.census.addLiveInTarget(pty.ptyId)
     }
-    this.records.setPtyConnected(pty, true)
+    this.deps.records.setPtyConnected(pty, true)
     this.ptyHost.ptyLiveness.markLive(pty.ptyId, this.census.observationWhenAsked)
   }
 

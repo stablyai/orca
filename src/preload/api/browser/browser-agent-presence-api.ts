@@ -2,9 +2,9 @@ import type {
   BrowserAgentActivityEvent,
   BrowserAgentCursorEvent,
   BrowserAgentViewportEvent
-} from '../../../shared/browser/automation/browser-agent-activity-contract'
-import type { DesktopBrowserBridgeHostNotice } from '../../../shared/browser/client-hosting/desktop-browser-bridge-host-control-contract'
-import type { BrowserScreencastHostViewportEvent } from '../../../shared/browser/runtime/runtime-browser-screencast-contracts'
+} from '#shared/browser/automation/browser-agent-activity-contract'
+import type { DesktopBrowserBridgeHostNotice } from '#shared/browser/client-hosting/desktop-browser-bridge-host-control-contract'
+import type { BrowserScreencastHostViewportEvent } from '#shared/browser/runtime/runtime-browser-screencast-contracts'
 
 /** window.api.browser members through which main shows an agent driving a page. */
 export type BrowserAgentPresenceApi = {

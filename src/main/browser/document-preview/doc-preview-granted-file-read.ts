@@ -5,8 +5,8 @@ import {
   DOC_PREVIEW_MAX_TEXT_BYTES,
   docPreviewBinaryMimeType,
   isDocPreviewHtmlPath
-} from '../../../shared/document-preview/doc-preview-file-access'
-import { MAX_FILE_RANGE_READ_BYTES } from '../../../shared/file-content/file-range-read'
+} from '#shared/document-preview/doc-preview-file-access'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import {
   REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE,
   RemotePreviewGrantLapsedError,

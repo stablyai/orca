@@ -15,6 +15,7 @@ export const WSL_STOPPED_DISTRO_HOLD_MS = 60_000
 
 // Keyed by lower-cased distro: WSL names are case-insensitive.
 const holds = new Map<string, number>()
+let holdsEnded = 0
 let unsubscribe: (() => void) | null = null
 
 function key(distro: string): string {
@@ -50,6 +51,11 @@ export async function recheckHeldWslDistros(): Promise<void> {
   }
 }
 
+/** Counts ended holds: a changed count means a "stopped" answer read before may no longer be true. */
+export function wslStoppedDistroHoldsEnded(): number {
+  return holdsEnded
+}
+
 function subscribe(): () => void {
   const stopNotes = onWslDistroGateNote((note) => {
     if (note.kind === 'woken') {
@@ -68,7 +74,9 @@ function subscribe(): () => void {
 
 function release(distros: readonly string[]): void {
   for (const distro of distros) {
-    holds.delete(key(distro))
+    if (holds.delete(key(distro))) {
+      holdsEnded += 1
+    }
   }
   if (holds.size === 0 && unsubscribe) {
     unsubscribe()

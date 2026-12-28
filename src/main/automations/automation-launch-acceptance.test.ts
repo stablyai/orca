@@ -71,7 +71,7 @@ function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>
       await afterCommit
       return { ok: true }
     },
-    revealSession: () => new Promise(() => {})
+    reads: { revealSession: () => new Promise(() => {}) }
   } as unknown as Parameters<typeof setStructuredAgentSessionHost>[0]
   setStructuredAgentSessionHost(host)
   return committed
@@ -93,17 +93,21 @@ async function reusedChatService() {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse reads only these before its send
   const runtime = {
-    openAgentSessionRecordStore: async () => ({
-      readOnly: false,
-      selectWritableRecord: () => ({ kind: 'writable' }),
-      isSessionUnreadable: () => false,
-      getConversation: () => ({
-        provider: 'claude',
-        location: { workspaceId: 'r1::wt1' },
-        currentFence: 1
-      })
-    }),
-    ensureStructuredAgentSessionHost: async () => {}
+    parts: {
+      host: {
+        openAgentSessionRecordStore: async () => ({
+          readOnly: false,
+          selectWritableRecord: () => ({ kind: 'writable' }),
+          isSessionUnreadable: () => false,
+          getConversation: () => ({
+            provider: 'claude',
+            location: { workspaceId: 'r1::wt1' },
+            currentFence: 1
+          })
+        })
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
   const service = new AutomationService(store, {
     terminalLauncher: {

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   buildDnrRulesetInSlices,
   type DnrInvalidRulePolicy

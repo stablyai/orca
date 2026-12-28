@@ -93,9 +93,9 @@ export async function launchFederatedWorkerAgent(args: {
         const setupLaunch = resolveUnattendedSetupLaunch(
           repoInfo,
           params.setup,
-          readUnattendedSetupTrustContext(runtime)
+          readUnattendedSetupTrustContext(runtime.parts.commands, runtime.parts.catalog)
         )
-        const result = await runtime.createManagedWorktree({
+        const result = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
             // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
@@ -106,7 +106,7 @@ export async function launchFederatedWorkerAgent(args: {
             })
           },
           repoSelector: repo,
-          ...(await resolveWorkerWorktreeName(runtime, repo, params.name)),
+          ...(await resolveWorkerWorktreeName(runtime.parts.catalog, repo, params.name)),
           baseBranch: params.baseBranch,
           displayName: params.displayName,
           displayNameKind: params.displayNameKind,
@@ -185,9 +185,11 @@ export async function launchFederatedWorkerAgent(args: {
         if (!terminalHandle) {
           throw new Error(result.warning ?? 'Agent-first worktree creation returned no terminal.')
         }
-        const listed = await runtime.listTerminals(`id:${result.worktree.id}`, undefined, {
-          includeVisualLayouts: false
-        })
+        const listed = await runtime.parts.queries.listTerminals(
+          `id:${result.worktree.id}`,
+          undefined,
+          { includeVisualLayouts: false }
+        )
         appendFederationTerminalEffects(
           effects,
           listed.terminals,
@@ -203,7 +205,7 @@ export async function launchFederatedWorkerAgent(args: {
         throw new Error(TERMINAL_ONLY_MESSAGE)
       },
       createTerminalAgent: async ({ worktreeId }) => {
-        const terminal = await runtime.createTerminal(`id:${worktreeId}`, {
+        const terminal = await runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
           // Resolve agent ids through TUI config: cursor is the desktop app, its CLI is cursor-agent.
           startupAgent: agent,
           launchSource: 'orchestration',

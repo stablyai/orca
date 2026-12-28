@@ -7,7 +7,7 @@ import {
   flushRemovalPendingEdits,
   lastViewUnsavedFiles,
   unsavedTextViewIds
-} from '@/components/editor/save/flush/removal-unsaved-editor-files'
+} from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { worktreePurgeClosedFileIds } from './worktree-purge-closed-files'
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import {
@@ -16,7 +16,7 @@ import {
 } from '../../../host-catalog/removed-runtime-host-rows'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { findFolderWorkspaceRecord } from '../../../folder-workspaces/folder-workspace-record-index'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -41,6 +41,15 @@ export type ClosedUnsavedFile = {
 
 /** File id -> the exact text a removal dialog listed when the user confirmed discarding it. */
 export type ConfirmedUnsavedDiscards = ReadonlyMap<string, string>
+
+const confirmedRemovals = new Set<{ discards?: ConfirmedUnsavedDiscards }>()
+
+/** Until the returned release: main's frame can close the files before the removal returns. */
+export function holdConfirmedDiscards(discards?: ConfirmedUnsavedDiscards): () => void {
+  const removal = { discards }
+  confirmedRemovals.add(removal)
+  return () => confirmedRemovals.delete(removal)
+}
 
 let pendingNotice: {
   token: number
@@ -123,7 +132,10 @@ export function noticeRemovedUnsavedFiles(
         continue
       }
       notice = pendingNotice ??= startNotice()
-      if (confirmed?.get(file.id) === content) {
+      if (
+        confirmed?.get(file.id) === content ||
+        [...confirmedRemovals].some(({ discards }) => discards?.get(file.id) === content)
+      ) {
         notice.files.delete(file.id)
         notice.discarded.add(file.id)
         continue

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { ElicitationRequest } from '@anthropic-ai/claude-agent-sdk'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { claudeElicitationForm } from './claude-mcp-elicitation'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'

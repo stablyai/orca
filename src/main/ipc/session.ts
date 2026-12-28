@@ -1,3 +1,4 @@
+import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeEnvIdOf } from '../runtime/workspace-layout/remote-server-overlay-drafts'
@@ -73,7 +74,7 @@ export function registerSessionHandlers(
   ): void => {
     const environmentId = runtimeEnvIdOf(hostId)
     if (environmentId) {
-      void runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(
+      void runtime.parts.layout.remoteServerLayouts.partitions.overlay.noteSavedSession(
         environmentId,
         windowKey,
         save.openFilesByWorktree !== undefined
@@ -81,13 +82,11 @@ export function registerSessionHandlers(
     }
   }
 
-  const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
+  const fencer = createWindowSessionFencer(runtime.parts.window.windowOwnership, store)
   registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
 
-  const reconnectFactsFor =
-    typeof runtime.shutdownReconnectFactsFor === 'function'
-      ? runtime.shutdownReconnectFactsFor.bind(runtime)
-      : undefined
+  const reconnectFactsFor: ReconnectFactsFor = (session, partition) =>
+    runtime.parts.resume.shutdownReconnectFactsFor(session, partition)
   const sessionForMain = (
     args: WorkspaceSessionState,
     hostId: string | null | undefined,

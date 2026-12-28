@@ -1,7 +1,7 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { JournalOperationWindowAnchors } from './journal-domain-operation-window'
 import { JOURNAL_READER_REPLY_BYTE_LIMIT } from '../sql-reader/journal-sql-reader-reply-limit'
@@ -11,7 +11,7 @@ import { JOURNAL_STORED_JSON_BYTES_SQL } from '../output/journal-stored-output'
 import {
   APPLY_PATCH_SUCCESS_LINE,
   LANDED_PATCH_OUTPUT_TOOLS
-} from '../../../../shared/native-chat/tools/native-chat-edit-normalize'
+} from '#shared/native-chat/tools/native-chat-edit-normalize'
 
 const HEAD = `json_extract(payload_json,'$.body.output.head')`
 const SUCCESS = `'${APPLY_PATCH_SUCCESS_LINE}'`

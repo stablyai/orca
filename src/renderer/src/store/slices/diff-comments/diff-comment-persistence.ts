@@ -12,6 +12,7 @@ import {
   recordDiffCommentFailureOwner,
   resolveDiffCommentsBaseAfterFailure
 } from './diff-comment-failure-owners'
+import { trackWorkspaceDiffCommentsWrite } from './saved-workspace-diff-comments'
 
 export function normalizeDiffComment(comment: DiffComment): DiffComment {
   const rawSource = (comment as { source?: unknown }).source
@@ -107,10 +108,12 @@ export function enqueueDiffCommentHostWrite(
   owner: DiffCommentOwner,
   run: () => Promise<void>
 ): Promise<void> {
-  return enqueueDiffCommentWrite(
+  const operation = enqueueDiffCommentWrite(
     persistQueueKey(owner.worktreeId, folderExecutionHostIdOf(owner)),
     run
   )
+  trackWorkspaceDiffCommentsWrite(owner.worktreeId, operation)
+  return operation
 }
 
 export function reconcileDiffCommentQueueFloor(
@@ -223,7 +226,9 @@ export function enqueueDiffCommentPersist(
       lastPersistedByQueue.set(floorKey, stateList)
     }
   }
-  return enqueueDiffCommentWrite(queueKey, run)
+  const operation = enqueueDiffCommentWrite(queueKey, run)
+  trackWorkspaceDiffCommentsWrite(worktreeId, operation)
+  return operation
 }
 
 // Why: derive the next list inside the `set` updater so concurrent writes can't clobber each other via a stale closure.

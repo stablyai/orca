@@ -123,6 +123,9 @@ export async function runJournalSqlWorkerWrites(
     }
     const apply = (request: JournalSqlWriteRequest) => applyJournalSqlWriteRequest(context, request)
     const database = context.database
+    // Only step writes can share a batch. Control writes keep their own busy timeout.
+    const first = list[0]?.command
+    const kind = first?.type === 'write' ? first.command.operation.kind : undefined
     const result = await writer.run(
       list,
       database instanceof JournalSqlWriteVolumeDatabase
@@ -131,7 +134,9 @@ export async function runJournalSqlWorkerWrites(
             return volume ? { ...value, writeVolume: volume } : value
           }
         : apply,
-      journalSqlWriteDurability(list)
+      journalSqlWriteDurability(list),
+      // Row removals share the provider output's sink, where one failed write stops the agent.
+      kind === 'steps' || kind === 'tombstone' ? 'retry' : 'fail'
     )
     context.forks.acknowledge()
     // All acknowledged commits precede a fault notice; it never retracts a successful COMMIT.

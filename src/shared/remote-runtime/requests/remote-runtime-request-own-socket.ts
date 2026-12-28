@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net'
 import WebSocket from 'ws'
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
@@ -11,7 +12,10 @@ import {
   withRemoteRuntimeFramingFallback,
   type RemoteRuntimeClientHandshake
 } from '../remote-runtime-client-framing'
-import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import {
+  RemoteRuntimeClientError,
+  withRemoteRuntimeRequestUnsent
+} from '../remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
   remoteRuntimeConnectOptions
@@ -55,7 +59,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   latchedHostCheck?: RemoteRuntimeClientHandshake,
   prepareGuard?: RuntimeRequestGuard,
   /** Replaces timeoutMs once the host authenticates, so only a reachable host gets a long reply wait. */
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  onResponseDeadline?: (deadlineMs: number) => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   throwIfSignalAborted(signal)
   if (!isSafeTimerDelayMs(timeoutMs) || !isSafeTimerDelayMs(responseTimeoutMs ?? timeoutMs)) {
@@ -79,10 +84,11 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
     new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
       let settled = false
       let ws: WebSocket | null = null
+      let network: Socket | undefined
       let stopLiveness = (): void => {}
       let router: RemoteRuntimeRequestResponseRouter<TResult>
-      // Only the requested frame can put its keyed mutation in flight, not the status preflight.
-      let keyedRequestUnsent = Boolean(envelope?.orchestrationRequestId)
+      // Only writing the requested frame puts this call in flight, never the handshake or status preflight.
+      let requestSent = false
 
       const cleanupSocketListeners = (): void => {
         signal?.removeEventListener('abort', onAbort)
@@ -103,17 +109,15 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       let deadline = performance.now() + timeoutMs
       let timeout = setTimeout(onTimeout, timeoutMs)
 
-      function failUnavailable(message: string, closeCode?: number): void {
-        const details = { pairingStage: router.pairingStage, closeCode }
-        finishError(new RemoteRuntimeClientError('remote_runtime_unavailable', message, details))
+      /** Any transport failure or timeout before the requested frame leaves marks it unsent. */
+      function failUnanswered(code: string, message: string, closeCode?: number): void {
+        const { pairingStage } = router
+        const data = requestSent ? undefined : { requestSent: false }
+        finishError(new RemoteRuntimeClientError(code, message, { pairingStage, closeCode, data }))
       }
 
-      /** Nothing came back in time, so a keyed caller learns whether its request ever left. */
-      function failUnanswered(code: string, message: string): void {
-        const { pairingStage } = router
-        const data = keyedRequestUnsent ? { requestSent: false } : undefined
-        finishError(new RemoteRuntimeClientError(code, message, { pairingStage, data }))
-      }
+      const failUnavailable = (message: string, closeCode?: number): void =>
+        failUnanswered('remote_runtime_unavailable', message, closeCode)
 
       function onTimeout(): void {
         failUnanswered(
@@ -179,12 +183,13 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
           return
         }
         preparingSend = true
-        startResponseWait()
         void sendPreparedRpc(status)
       }
 
       async function sendPreparedRpc(status?: unknown): Promise<void> {
         try {
+          startResponseWait()
+          onResponseDeadline?.(deadline)
           if (requestSelection) {
             const selectedParams = requestSelection.paramsForStatus(status)
             releaseRemoteRuntimePreparedRequest(pendingRequest)
@@ -201,12 +206,13 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
               if (request === null) {
                 throw new RemoteRuntimeClientError(
                   'remote_runtime_unavailable',
-                  'Remote Orca runtime request was released before it could be sent.'
+                  'Remote Orca runtime request was released before it could be sent.',
+                  { pairingStage: router.pairingStage, data: { requestSent: false } }
                 )
               }
               const frame = handshake.channel.sealText(request)
               requestSelection?.onDispatch?.()
-              keyedRequestUnsent = false
+              requestSent = true
               ws?.send(frame)
             }
           })
@@ -229,7 +235,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         send: (frame) => ws?.send(frame),
         sendRequestedRpc,
         refreshTimeout,
-        finishError,
+        finishError: (error) =>
+          finishError(requestSent ? error : withRemoteRuntimeRequestUnsent(error)),
         finishResponse
       })
 
@@ -254,6 +261,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
             new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`)
           )
         }
+        ws!.once('upgrade', (response) => (network = response.socket))
         ws!.once('open', onOpen)
         ws!.once('error', onError)
         ws!.on('close', onClose)
@@ -277,11 +285,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       }
 
       function onOpen(): void {
-        stopLiveness = startRemoteRuntimeRequestSocketLiveness(ws!, () =>
-          failUnanswered(
-            'remote_runtime_unavailable',
-            'Remote Orca runtime stopped responding; the connection was reset.'
-          )
+        stopLiveness = startRemoteRuntimeRequestSocketLiveness(ws!, network, () =>
+          failUnavailable('Remote Orca runtime stopped responding; the connection was reset.')
         )
         ws?.send(handshake.helloText())
       }

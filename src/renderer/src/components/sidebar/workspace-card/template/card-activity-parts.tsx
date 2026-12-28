@@ -15,6 +15,7 @@ import {
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeCardStatusLane } from '../surface/worktree-card-status-lane'
 import { WorktreeLineageToggle } from '../identity/WorktreeLineageToggle'
+import { CardThreadRows } from '../../threads/unified/CardThreadRows'
 import { cardElement } from './card-template-compiler'
 
 const LinearAgentSkillSetupPrompt = lazy(() =>
@@ -91,6 +92,11 @@ export const CARD_ACTIVITY_PARTS = {
       hasHoverDetails={props.hasHoverDetails === true}
     />
   )),
+  ThreadRows: part(['tight'], (props, _children, card) =>
+    card.threadRows ? (
+      <CardThreadRows card={card} rows={card.threadRows} tight={props.tight === true} />
+    ) : null
+  ),
   RemoteBranchConflict: part([], (_props, _children, { remoteBranchConflict }) =>
     remoteBranchConflict ? (
       <WorktreeCardRemoteBranchConflict

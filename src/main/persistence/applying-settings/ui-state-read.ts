@@ -61,6 +61,7 @@ export function getPersistedUI(
     workspaceBoardColumnWidth: clampWorkspaceBoardColumnWidth(state.ui?.workspaceBoardColumnWidth),
     sidebarBotsHeight: normalizeSidebarBotsHeight(state.ui?.sidebarBotsHeight) ?? undefined,
     sidebarThreadsHeight: normalizeSidebarBotsHeight(state.ui?.sidebarThreadsHeight) ?? undefined,
+    sidebarThreadsSizedWithoutProjects: state.ui?.sidebarThreadsSizedWithoutProjects === true,
     sidebarProjectsFirst: state.ui?.sidebarProjectsFirst === true,
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(state.ui?.sidebarThreadsPosition),
     syncTaskStatusFromWorkspaceBoard: state.ui?.syncTaskStatusFromWorkspaceBoard === true,

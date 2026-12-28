@@ -1,6 +1,6 @@
 // TEMPORARY (delete after the next release, with the store's backfill): a bot's threads and runs
 // made before the background list are tabless yet open, since a person never closed one.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import { bearsBotHomeName } from '../workspaces/bot-home-chat-name'

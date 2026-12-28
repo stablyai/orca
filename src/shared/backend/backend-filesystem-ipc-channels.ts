@@ -9,9 +9,11 @@ export const FILESYSTEM_READ_CHANNELS = [
   'fs:readDir',
   'fs:readFile',
   'fs:readPreviewRange',
+  'fs:forgetPreviewRevision',
   'fs:grantRuntimeFilePreview',
   'fs:listMarkdownDocuments',
   'fs:stat',
+  'fs:canWatchLinkedFolder',
   'fs:findSymlinkBelowRoot',
   'fs:resolveSymlinkedFiles',
   'fs:pathsExist',
@@ -79,7 +81,7 @@ export const BACKEND_FILESYSTEM_WRITE_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_DROP_CHANNELS
 ] as const
 
-/** All 20 local/WSL read, search, media preview grant, and log tail invoke channels. */
+/** All 21 local/WSL read, search, media preview grant, and log tail invoke channels. */
 export const BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_READ_CHANNELS,
   ...FILESYSTEM_SEARCH_CHANNELS,

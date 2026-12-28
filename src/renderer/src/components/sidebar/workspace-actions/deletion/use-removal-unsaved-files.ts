@@ -7,7 +7,7 @@ import { worktreePurgeClosedFileIds } from '@/store/slices/worktrees/teardown/wo
 import {
   flushRemovalPendingEdits,
   lastViewUnsavedFiles
-} from '@/components/editor/save/flush/removal-unsaved-editor-files'
+} from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   listOtherWindowUnsavedFiles,

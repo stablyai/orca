@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  AGENT_SESSION_HISTORY_MAX_LIMIT,
-  type AgentSessionHistoryResult
-} from '../../../../../../../shared/agent-session/agent-session-wire'
+import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   oldestStructuredAgentSessionCursor,
@@ -38,7 +35,7 @@ export function useStructuredAgentSessionHistoryWindow(
 
   const read = useCallback(
     (cursor: { epoch: string; sequence: number }, signal?: AbortSignal) =>
-      callStructuredAgentSession<AgentSessionHistoryResult>(
+      callStructuredAgentSession(
         target,
         'agentSession.history',
         {

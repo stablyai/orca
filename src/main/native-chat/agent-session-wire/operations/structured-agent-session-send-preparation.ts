@@ -14,10 +14,7 @@ import { agentJournalSubmissionKey } from '../../../../shared/agent-session/jour
 // Accept into conversations without provider ownership; delivery starts children after acceptance.
 
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type {
-  AgentSessionMutationEnvelope,
-  AgentSessionSendResult
-} from '../../../../shared/agent-session/agent-session-wire'
+import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -59,7 +56,7 @@ export function structuredAgentSessionSendBlock(
 
 export async function openConversationForWrite(
   openConversation: (sessionId: string) => Promise<StructuredAgentSessionHostSession | null>,
-  envelope: AgentSessionMutationEnvelope,
+  envelope: Wire.AgentSessionMutationEnvelope,
   logger: StructuredAgentSessionLogger
 ): Promise<AgentSessionMutationSessionPreparation> {
   let session: StructuredAgentSessionHostSession | null
@@ -81,7 +78,7 @@ export async function openConversationForWrite(
 
 export function openForWrite(
   context: Pick<StructuredAgentSessionMutationContext, 'openConversation' | 'deps'>,
-  envelope: AgentSessionMutationEnvelope
+  envelope: Wire.AgentSessionMutationEnvelope
 ): () => Promise<AgentSessionMutationSessionPreparation> {
   return () => openConversationForWrite(context.openConversation, envelope, context.deps.logger)
 }
@@ -92,7 +89,7 @@ export function openForProviderWrite(
     StructuredAgentSessionMutationContext,
     'openConversation' | 'joinChildClose' | 'deps'
   >,
-  envelope: AgentSessionMutationEnvelope
+  envelope: Wire.AgentSessionMutationEnvelope
 ): () => Promise<AgentSessionMutationSessionPreparation> {
   return async () => {
     const opened = await openConversationForWrite(
@@ -140,7 +137,7 @@ export function sendPreparation(
     StructuredAgentSessionMutationContext,
     'openConversation' | 'deps' | 'sessions' | 'publish' | 'now'
   >,
-  envelope: AgentSessionMutationEnvelope,
+  envelope: Wire.AgentSessionMutationEnvelope,
   arrival: {
     clearInFlight?: boolean
     refusesInRun?: boolean
@@ -228,13 +225,14 @@ export type HostAccountOptions = StructuredSendHostParams & {
   targetAccount?: TargetAccount
   continuation?: true
   admitted?: () => void | Promise<void>
+  usageLimitContinuationOfTurnItemId?: string
 }
 
 export async function finishHostSend(
   context: StructuredAgentSessionMutationContext,
   ctx: { sessionId: string; journal: AgentSessionJournal },
-  params: HostAccountOptions & { envelope: AgentSessionMutationEnvelope },
-  send: () => Promise<TurnOutcome<AgentSessionSendResult>>
+  params: HostAccountOptions & { envelope: Wire.AgentSessionMutationEnvelope },
+  send: () => Promise<TurnOutcome<Wire.AgentSessionSendResult>>
 ) {
   const id = params.envelope.clientOperationId
   const move = params.targetAccount && params.continuation
@@ -269,7 +267,7 @@ export async function beforeSend(
   context: StructuredAgentSessionMutationContext,
   record: AgentSessionRecord | null,
   params: HostAccountOptions & {
-    envelope: AgentSessionMutationEnvelope
+    envelope: Wire.AgentSessionMutationEnvelope
     beforeRun?: () => void | Promise<void>
   },
   caller: string
@@ -278,6 +276,8 @@ export async function beforeSend(
   if (blocked) {
     return blocked
   }
+  const quota =
+    caller === 'trusted-local:usage-limit-continue' && params.usageLimitContinuationOfTurnItemId
   const restart =
     params.continuation && caller === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER
   const target = params.targetAccount
@@ -292,7 +292,7 @@ export async function beforeSend(
       !params.expectedContinuationLaunch ||
       (record?.provider !== 'claude' && record?.provider !== 'codex') ||
       record.location.wslDistro !== null ||
-      !restart)
+      !(restart || quota))
   ) {
     throw new RestartContinuationSupersededError()
   }

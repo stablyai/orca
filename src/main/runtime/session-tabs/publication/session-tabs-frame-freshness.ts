@@ -20,8 +20,6 @@ import {
 } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
-import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -83,11 +81,11 @@ export type SessionTabsFrameFreshnessDeps = {
 }
 
 export type SessionTabsFreshnessHost = {
-  readonly runtime: OrcaRuntimeService
   readonly tabs: ReadonlyMap<string, RuntimeSyncedTab>
   readonly leaves: ReadonlyMap<string, RuntimeLeafRecord>
   readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   readonly readPtyAvailability: (ptyId: string) => boolean | null
+  readonly readRendererStatusState: (paneKey: string) => 'absent' | 'empty' | 'active'
   readonly mobileSessionTabsByWorktree: {
     hasOwedVersion: (worktreeId: string) => boolean
     deliverySource: (worktreeId: string) => unknown
@@ -120,7 +118,7 @@ export function createSessionTabsFreshnessDeps(
     ptysById: host.ptysById,
     getLeafKey: (tabId, leafId) => host.getLeafKey(tabId, leafId),
     getPtyAvailability: (ptyId) => host.readPtyAvailability(ptyId),
-    getRendererStatusState: (paneKey) => windowStatusReplicaPool(host.runtime).paneState(paneKey),
+    getRendererStatusState: (paneKey) => host.readRendererStatusState(paneKey),
     getProviderSessionRows: (paneKey) => host.getAgentProviderSessionRowsForPaneFn?.(paneKey),
     getStatusRows: (paneKey, terminalHandle) =>
       host.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],

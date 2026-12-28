@@ -1,6 +1,9 @@
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 
 // Copy Tab ID copies the workspace tab id (`orcaTabId`), while `--terminal`/`--to` expect a
 // terminal handle and `agent show`/`read`/`send` expect an Orca session id.
@@ -97,9 +100,14 @@ export async function resolveRecipientReference(
 }
 
 /** Only an older host's missing method passes the value through; other failures surface as they are. */
-async function callUnlessMissing<T>(client: RuntimeClient, method: string, params: unknown) {
+async function callUnlessMissing<Method extends TypedReplyMethod>(
+  client: RuntimeClient,
+  method: Method,
+  params: RpcSendParams<Method> | null
+): Promise<RpcResultByMethod[Method] | null>
+async function callUnlessMissing(client: RuntimeClient, method: string, params: unknown) {
   try {
-    return (await client.call<T>(method, params)).result
+    return (await client.call<unknown>(method, params)).result
   } catch (error) {
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       return null
@@ -127,11 +135,7 @@ export async function resolveTerminalReference(
   if (!tabId) {
     return terminal
   }
-  const inventory = await callUnlessMissing<SessionTabsInventory>(
-    client,
-    'session.tabs.listAll',
-    null
-  )
+  const inventory = await callUnlessMissing(client, 'session.tabs.listAll', null)
   const panes =
     inventory && Array.isArray(inventory.snapshots) ? findTerminalsForTabId(inventory, tabId) : []
   if (panes.length === 0) {

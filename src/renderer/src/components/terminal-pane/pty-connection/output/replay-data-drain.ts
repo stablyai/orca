@@ -12,6 +12,7 @@ import {
   resolvePositiveTerminalDimensions
 } from '../../snapshots/terminal-snapshot-replay-paint'
 
+import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { CURSOR_SHOW_SEQUENCE } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
@@ -41,6 +42,8 @@ export type ReplayDataDrainSession = PaneSessionBase &
   ReplayDataDrain &
   Pick<
     ConnectPanePtySession,
+    | 'hiddenRestore'
+    | 'hiddenRestoreQueue'
     | 'transportStreamGeneration'
     | 'reattachReplayPayloadSignalGeneration'
     | 'reattachReplayImageTitle'
@@ -52,9 +55,8 @@ export type ReplayDataDrainSession = PaneSessionBase &
     | 'rememberReattachPayloadAgentSignal'
     | 'chooseReattachReplayReset'
     | 'createReattachGridPush'
-    | 'beginReattachLiveDataDeferral'
+    | 'reattachDeferral'
     | 'replayWriteQueue'
-    | 'finishReattachLiveDataDeferral'
   >
 
 export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
@@ -204,6 +206,13 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       if (!isCurrentPayload()) {
         continue
       }
+      // Only now does the pane show it. An image that proves nothing, such as a blank one, also undoes an earlier proof.
+      const shownSeq = restoredSnapshotPaintsPrintableContent({ data })
+        ? payload.snapshotSeq
+        : undefined
+      session.hiddenRestore.notePaintedImage(shownSeq, payload.restoreRequest)
+      session.reattachDeferral.setCovered(shownSeq, payload.generation)
+      session.hiddenRestoreQueue.setCovered(shownSeq, payload.generation)
       appliedCurrentPayload = true
     }
     return appliedCurrentPayload
@@ -263,7 +272,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
     // Hold newer live bytes until clear/replay/reset parse so replay cannot erase them.
     const scheduledStreamGeneration =
       session.pendingReplayData?.streamGeneration ?? session.transportStreamGeneration
-    session.beginReattachLiveDataDeferral(scheduledStreamGeneration)
+    session.reattachDeferral.begin(scheduledStreamGeneration)
     let replayCompleted = false
     session.replayWriteQueue = session.replayWriteQueue
       .catch(() => undefined)
@@ -290,7 +299,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
           // Retain callback-time PTY identity so later rebind cannot retag stale bytes.
           session.scheduleReplayDataDrain()
         }
-        session.finishReattachLiveDataDeferral(replayCompleted, scheduledStreamGeneration)
+        session.reattachDeferral.finish(replayCompleted, scheduledStreamGeneration)
       })
   }
 }
