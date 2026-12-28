@@ -32,10 +32,12 @@ import { shownCombinedDiffSaves } from './shown-combined-diff-saves'
 
 export function useCombinedDiffSectionSave({
   file,
+  isVisible,
   sectionsRef,
   setSections
 }: {
   file: OpenFile
+  isVisible: boolean
   sectionsRef: React.RefObject<DiffSection[]>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }) {
@@ -257,6 +259,9 @@ export function useCombinedDiffSectionSave({
   )
 
   useEffect(() => {
+    if (!isVisible) {
+      return
+    }
     const saveSections = async (paths: ReadonlySet<string>): Promise<void> => {
       const unsaved = sectionsRef.current.filter((s) => s.dirty && paths.has(s.path))
       for (const { key } of unsaved) {
@@ -271,7 +276,7 @@ export function useCombinedDiffSectionSave({
     return () => {
       shownCombinedDiffSaves.delete(saveSections)
     }
-  }, [file, saveSection, sectionsRef])
+  }, [file, isVisible, saveSection, sectionsRef])
 
   const handleSectionSaveRef = useRef(handleSectionSave)
   useLayoutEffect(() => {

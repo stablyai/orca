@@ -66,7 +66,10 @@ function renderSectionSave(assertCurrent: () => void) {
     const [sections, setSections] = useState([editedSection(assertCurrent)])
     const sectionsRef = useRef(sections)
     sectionsRef.current = sections
-    return { sections, ...useCombinedDiffSectionSave({ file, sectionsRef, setSections }) }
+    return {
+      sections,
+      ...useCombinedDiffSectionSave({ file, isVisible: true, sectionsRef, setSections })
+    }
   })
 }
 

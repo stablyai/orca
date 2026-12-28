@@ -54,27 +54,32 @@ export async function saveEditorsBeforeStage(
   const runtimeEnvironmentId = repoTarget?.kind === 'environment' ? repoTarget.environmentId : null
   const { hostId } = resolveEditorModelOwner({ worktreeId, runtimeEnvironmentId }, state)
   const stageScope = { worktreeId, worktreePath, runtimeEnvironmentId, hostId }
+  for (const [saveSections, diff] of shownCombinedDiffSaves) {
+    if (diff.worktreeId === worktreeId && !isOnAnotherHost(diff, stageScope)) {
+      await saveSections(new Set(savedPaths))
+    }
+  }
   await saveOwnEditors(stageScope, savedPaths)
   await saveEditorsInOtherWindows(stageScope, savedPaths)
 }
 
+function isOnAnotherHost(
+  file: OpenFile,
+  { runtimeEnvironmentId, hostId }: StageEditorScope
+): boolean {
+  const fileHostId = file.externalSshTargetId
+    ? toSshExecutionHostId(file.externalSshTargetId)
+    : resolveEditorModelOwner(file, useAppStore.getState()).hostId
+  return runtimeEnvironmentId === null && !!hostId && !!fileHostId && fileHostId !== hostId
+}
+
 /** Saves this window's unsaved edits of these files. */
 export async function saveOwnEditors(
-  { worktreeId, worktreePath, runtimeEnvironmentId, hostId }: StageEditorScope,
+  scope: StageEditorScope,
   savedPaths: readonly string[]
 ): Promise<void> {
+  const { worktreeId, worktreePath, runtimeEnvironmentId } = scope
   const state = useAppStore.getState()
-  const isOnAnotherHost = (file: OpenFile): boolean => {
-    const fileHostId = file.externalSshTargetId
-      ? toSshExecutionHostId(file.externalSshTargetId)
-      : resolveEditorModelOwner(file, state).hostId
-    return runtimeEnvironmentId === null && !!hostId && !!fileHostId && fileHostId !== hostId
-  }
-  for (const [saveSections, diff] of shownCombinedDiffSaves) {
-    if (diff.worktreeId === worktreeId && !isOnAnotherHost(diff)) {
-      await saveSections(new Set(savedPaths))
-    }
-  }
   // A deleted or renamed-away file keeps its draft in the tab, so the deletion is what gets staged.
   const dirtyFiles = state.openFiles.filter(
     (file) =>
@@ -98,7 +103,7 @@ export async function saveOwnEditors(
   )
   const fileIdByBuffer = new Map(
     dirtyFiles
-      .filter((file) => keys.has(editorFileHoldKey(state, file)) && !isOnAnotherHost(file))
+      .filter((file) => keys.has(editorFileHoldKey(state, file)) && !isOnAnotherHost(file, scope))
       .map((file) => [editorBufferIdOfView(state, file.id), file.id])
   )
   for (const fileId of fileIdByBuffer.values()) {
