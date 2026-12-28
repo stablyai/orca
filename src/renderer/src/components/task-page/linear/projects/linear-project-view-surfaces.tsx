@@ -127,7 +127,11 @@ export function LinearCollectionNotice({
       {errors && errors.length > 0 ? (
         <div className={cn('flex flex-wrap gap-2 px-3', hasMore ? 'pt-2' : 'py-2')}>
           {errors.map((error) => (
-            <Badge key={`${error.workspaceId}-${error.type}`} variant="outline">
+            <Badge
+              key={`${error.workspaceId}-${error.type}`}
+              variant="outline"
+              className="max-w-full shrink rounded-xl whitespace-normal"
+            >
               {error.workspaceName ?? error.workspaceId}:{' '}
               {isIntegrationCredentialDecryptionError(
                 taskProviderErrorText(error.message, undefined, t)
