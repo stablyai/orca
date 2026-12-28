@@ -53,7 +53,7 @@ export function formatRelativeTime(
   now = Date.now(),
   intlLocale?: string
 ): string {
-  return formatUiRelativeTime(timestamp - now, intlLocale)
+  return formatUiRelativeTime(timestamp - now, intlLocale, now)
 }
 
 function truncatePreservingSurrogates(value: string, maxLength: number): string {
