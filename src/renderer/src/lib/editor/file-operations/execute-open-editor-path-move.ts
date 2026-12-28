@@ -1,4 +1,11 @@
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
+import {
+  getRuntimeTargetHostId,
+  runtimeTargetEnvironmentId
+} from '@/runtime/rpc/targets/runtime-client-target'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { renameRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
@@ -10,7 +17,15 @@ import {
   followsWorkingFileMove,
   remapOpenEditorTabsForPathChange
 } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
-import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  isRuntimePathAbsolute,
+  isWindowsAbsolutePathLike,
+  rebasePathInsideRoot,
+  relativePathInsideRoot,
+  resolveRuntimePath
+} from '../../../../../shared/file-access/cross-platform-path'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { verifyLatchedMoveDestinations } from '@/hooks/useEditorExternalWatch'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
@@ -35,6 +50,26 @@ function formatRekeyFailureReason(
     case 'stale':
       return translate('auto.lib.editor.fileOperations.retargetReasonStale', 'stale')
   }
+}
+
+/** Use the route that moved the file, even if another copy is selected by the time it finishes. */
+function movedNoteOwner(
+  worktreeId: string,
+  { target, expectedExecutionHostId: at }: RuntimeFileOperationArgs
+): DiffCommentOwner | null {
+  if (!at) {
+    return null
+  }
+  if (parseWorkspaceKey(worktreeId)?.type === 'folder') {
+    return {
+      kind: 'folder',
+      worktreeId,
+      executionHostId: at === 'local' ? getRuntimeTargetHostId(target) : at,
+      runtimeEnvironmentId: runtimeTargetEnvironmentId(target)
+    }
+  }
+  const endpoint = target.kind === 'environment' ? target : { kind: 'self' as const }
+  return { kind: 'worktree', worktreeId, authority: { endpoint, at } }
 }
 
 /** Quiesce saves, suppress source events, rename disk, rekey sessions atomically and verify destination echoes. Failed rename leaves store state untouched and releases suppression. */
@@ -163,4 +198,23 @@ export async function executeOpenEditorPathMove(args: {
   if (gatedTabIds.length > 0) {
     verifyLatchedMoveDestinations(worktreePath, context.connectionId, gatedTabIds)
   }
+
+  const noteOwner = movedNoteOwner(worktreeId, context)
+  if (!noteOwner) {
+    return
+  }
+  const flavor = isWindowsAbsolutePathLike(worktreePath) ? 'windows' : 'posix'
+  const folds = lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
+  appStoreActions.moveMarkdownReviewNotes(noteOwner, (path) => {
+    const absolute = isRuntimePathAbsolute(path, flavor)
+    const file = absolute ? path : resolveRuntimePath(worktreePath, path, flavor)
+    // rebasePathInsideRoot folds accents. Linux can have both spellings in one folder.
+    const moved =
+      flavor === 'windows' || folds()
+        ? rebasePathInsideRoot(file, fromPath, toPath)
+        : file === fromPath || file.startsWith(`${fromPath}/`)
+          ? toPath + file.slice(fromPath.length)
+          : null
+    return moved && !absolute ? relativePathInsideRoot(worktreePath, moved) : moved
+  })
 }

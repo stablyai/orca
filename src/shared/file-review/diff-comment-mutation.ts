@@ -18,7 +18,8 @@ export function matchesDeliveredDiffComment(
   return (
     comment.id === snapshot.id &&
     comment.body === snapshot.body &&
-    comment.filePath === snapshot.filePath &&
+    // Moving a Markdown document during delivery does not edit its notes.
+    (comment.source === 'markdown' || comment.filePath === snapshot.filePath) &&
     comment.lineNumber === snapshot.lineNumber &&
     comment.startLine === snapshot.startLine &&
     comment.selectedText === snapshot.selectedText &&
