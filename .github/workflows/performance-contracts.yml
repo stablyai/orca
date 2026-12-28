@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Identify repeat preflight writes and measure snapshot reuse
+run-name: Compare preflight checks under contention with a private Git fixture
 on:
   workflow_dispatch:
 
@@ -9,9 +9,9 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Count snapshot readers and compare individual source reads
+    name: Preflight wait time, test selection and cache behavior
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 12
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       GOMAXPROCS: '2'
@@ -25,200 +25,222 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
-          fetch-depth: 1
+          ref: 5b26e831bbf7c2029cc853ef8efa19cbc218acb5
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: node
-          persist-native-cache: 'false'
+          native-runtime: none
           node-version: '24'
-      - name: Measure snapshot readers, command costs and warmed repeat checks
+      - name: Run baseline and PR preflight against the same occupied queue
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 9186c4e607bb0047edaf6ac23fe39b17bf7592b1
-          mkdir -p "$RUNNER_TEMP/readers"
-          export CANDIDATES="$RUNNER_TEMP/readers" RUNDIR="$RUNNER_TEMP/readers"
-          cat > "$CANDIDATES/trace.py" <<'PROBE'
-          from pathlib import Path
-          import subprocess,os,json,sys,resource
-          r=subprocess.run(sys.argv[2:])
-          u=resource.getrusage(resource.RUSAGE_CHILDREN)
-          d=Path(os.environ['MEASURE_DIR'])
-          (d/('job-'+str(os.getpid())+'.json')).write_text(json.dumps([sys.argv[1],u.ru_utime+u.ru_stime,u.ru_oublock/2048,u.ru_maxrss/1024]))
-          sys.exit(r.returncode if r.returncode>=0 else 128-r.returncode)
-          PROBE
-          cat > "$CANDIDATES/prepare.py" <<'PROBE'
-          from pathlib import Path
-          import sys,subprocess,os
-          files=['config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs','config/scripts/preflight/changed-checks/check-changed.mjs']
-          def mutate(text,key,replacement):
-           assert text.count(key)==1,key
-           return text.replace(key,replacement)
-          def changed(i,src):
-           if i==1:return mutate(src,'{ program, args, cwd: root, env: { ...env, ...extraEnv }, timeoutMs },',"""{
-                          ...(env.MEASURE_DIR
-                            ? { program: 'python3', args: [path.join(env.MEASURE_DIR, 'trace.py'),task.name,program,...args] }
-                            : {program,args}),
-                          cwd: root, env: { ...env, ...extraEnv }, timeoutMs
-                        },""")
-           src=mutate(src,'export async function createTreeSnapshot(root, files) {',"""export async function createTreeSnapshot(root, files) {
-            if (process.env.COMPARE_DIRECT === '1') return {}""")
-           src=mutate(src,'  return { [SNAPSHOT_VARIABLE]: directory }',"""  if(process.env.MEASURE_DIR) {
-              fs.copyFileSync(path.join(directory,'index.json'),path.join(process.env.MEASURE_DIR,'snapshot.json'))
-              console.log('Packed',entries.length,'files,',fs.statSync(path.join(directory,'contents')).size,'bytes')
+          test "$(git rev-parse HEAD)" = 5b26e831bbf7c2029cc853ef8efa19cbc218acb5
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
+          export TMPDIR="$RUNNER_TEMP"
+          timeout 147s taskset -c "$cpus" pnpm run build:packages
+          export npm_execpath
+          npm_execpath=$(command -v pnpm)
+          export PNPM_CONFIG_OFFLINE=true npm_config_offline=true
+          cat > "$RUNNER_TEMP/harness.mjs" <<'PROBE'
+          import {execFileSync} from 'node:child_process'
+          import {cpSync,mkdirSync,mkdtempSync,writeFileSync,readFileSync,symlinkSync,existsSync,rmSync,readdirSync} from 'node:fs'
+          import {availableParallelism,tmpdir} from 'node:os'
+          import path from 'node:path'
+          import assert from 'node:assert/strict'
+          import {setTimeout as delay} from 'node:timers/promises'
+          const version = process.argv[2]
+          assert.ok(['before','after','edge','verify'].includes(version))
+          delete process.env.CI
+          delete process.env.ORCA_CHECK_CHANGED_QUEUE
+          const base=process.cwd()
+          const absolute=(name)=>path.resolve(base,'config/scripts',name)
+          const m=await import(absolute('preflight/changed-checks/check-changed-pass-cache.mjs'))
+          const {main}=await import(absolute('preflight/changed-checks/check-changed.mjs'))
+          const {acquireHostTypecheckLease}=await import(absolute('typecheck/project-execution/typecheck-host-memory-lease.mjs'))
+          const {hostLeaseDirectory}=await import(absolute('typecheck/project-execution/typecheck-host-memory-lease-store.mjs'))
+          const leaseDir=hostLeaseDirectory('check-changed')
+          assert.ok(availableParallelism()<=2)
+          assert.ok(!existsSync(leaseDir) || !readdirSync(leaseDir).length)
+          const root=mkdtempSync(path.join(tmpdir(),'sample-repo-'))
+          const git=(...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim()
+          let lease
+          const hold=async()=>{lease=await acquireHostTypecheckLease({heapGib:1,budgetGib:1,leaseDir})}
+          const release=()=>{lease?.release();lease=null}
+          const waiting=()=>readdirSync(leaseDir).some(file=>file.endsWith('.wait.json'))
+          const edit=(name,content)=>{const p=path.join(root,name);mkdirSync(path.dirname(p),{recursive:true});writeFileSync(p,content)}
+          const workflow='.github/workflows/performance-contracts.yml'
+          const doc='docs/guide.md'
+          const input='data.json'
+          const mainBranch=['--base=main']
+          const removeCache=()=>rmSync(path.join(root,m.PASS_CACHE_PATH),{force:true})
+          const out=[]
+          const log=console.log
+          console.log=(...args)=>{out.push(args.join(' '));log(...args)}
+          try{
+           git('init','-q','-b','main')
+           for(const name of ['config','src','node_modules'])symlinkSync(path.join(base,name),path.join(root,name),'dir')
+           const pack=JSON.parse(readFileSync(path.join(base,'package.json')))
+           edit('.gitignore','.cache/\nnode_modules\nsrc\nconfig\n')
+           edit('package.json',JSON.stringify({private:true,name:'preflight-sample',version:'0.0.0',scripts:{'build:packages':pack.scripts['build:packages']}})+'\n')
+           edit('pnpm-workspace.yaml','verifyDepsBeforeRun: false\n')
+           edit(doc,'# Guide\n')
+           edit(workflow,'name: first\n')
+           edit(input,'{}\n')
+           edit('reader.test.ts',"import './data.json'\n")
+           git('add','--all')
+           git('-c','user.email=fixture@localhost','-c','user.name=Fixture','commit','-q','-m','initial')
+           const head=git('rev-parse','HEAD')
+           const hash=()=>m.computePassHash(root,head,m.collectChangedFiles(root,head))
+           const restore=()=>{git('restore','--worktree','--staged','--','.');removeCache();out.length=0}
+           if(version!=='before'){
+            const {workspacePackagesCurrent}=await import(absolute('workspace-package-build/build-workspace-packages.mjs'))
+            assert.equal(workspacePackagesCurrent(root),true,'Need warm packages')
+           }
+           if(version==='before'||version==='after'){
+            for(const name of [doc,workflow]){
+             restore()
+             edit(name,name===doc?'# Changed\n':'name: second\n')
+             if(name===doc)git('add','--',name)
+             await hold()
+             const start=performance.now()
+             const held=setTimeout(release,3500)
+             let status
+             try{status=await main(root,mainBranch)}finally{clearTimeout(held)}
+             const elapsed=(performance.now()-start)/1000
+             const underLoad=!!lease
+             release()
+             assert.equal(status,0,out.join('\n'))
+             assert.equal(underLoad,version==='after',name+' unexpected queue handling')
+             assert.equal(m.readPassHash(root),hash())
+             const jobs=out.filter(x=>x.startsWith('✓ ')&&!x.includes('check(s) passed')).map(x=>x.slice(2,x.lastIndexOf(' ('))).sort()
+             assert.deepEqual(jobs,['CI jobs of moved files','changed-code quality','format'])
+             assert.deepEqual(readdirSync(leaseDir),[])
+             log('PASS preflight',version,name,elapsed.toFixed(3),'s, busy before finish',underLoad,JSON.stringify(jobs))
             }
-            return { [SNAPSHOT_VARIABLE]: directory }""")
-           src=mutate(src,'  const snapshot = {',"""  const record=process.env.MEASURE_DIR ? new Set() : null
-            if(record) {
-              const out=path.join(process.env.MEASURE_DIR,'seen-'+process.pid+'-'+Math.random()+'.json')
-              process.on('exit',()=>fs.writeFileSync(out,JSON.stringify([path.basename(process.argv[1]),[...record]])))
+           }else if (version==='edge'){
+            async function queued(action,change,options=[]){
+             await hold()
+             let done=false
+             const queued=main(root,[...mainBranch,...options]).finally(()=>{done=true})
+             try{
+              for(let i=0;i<120&&!done&&!waiting();i++)await delay(25)
+              assert.ok(waiting(),action+' should queue')
+              await change()
+             }finally{release()}
+             assert.equal(await queued,0)
+             assert.deepEqual(readdirSync(leaseDir),[])
+             log('PASS queue behavior',action)
             }
-            const snapshot = {""")
-           return mutate(src,'          const bytes = location ? load(location)',"""          if(record&&location)record.add(file)
-                    const bytes = location ? load(location)""")
-          if __name__=='__main__':
-           d=Path(os.environ['CANDIDATES'])
-           for i,f in enumerate(files):
-            source=Path(f).read_text()
-            out=d/('dry-%d.mjs'%i)if len(sys.argv)>1 else Path(f)
-            out.write_text(changed(i,source))
-            subprocess.run(['node','--check',str(out)],check=True)
-          PROBE
-          cat > "$CANDIDATES/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              lastTime=stamp; lastPss=sample
-              peak=max(peak,sample)
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.024)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$CANDIDATES/cycle.py" <<'PROBE'
-          from pathlib import Path
-          import os,re,json,subprocess as sp,statistics,sys
-          root=Path.cwd()
-          d=Path(os.environ['CANDIDATES'])
-          def git(*args):return sp.check_output(['git',*args],text=True).strip()
-          edit=Path('src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx')
-          text=edit.read_text()
-          assert text.count('addedCount')==6
-          assert git('diff','--name-only')==''
-          env=os.environ.copy()
-          for key in ('GITHUB_ACTIONS','CI','ORCA_UNIT_MODULE_CACHE_PATH','ORCA_UNIT_MODULE_CACHE_SHARED'):env.pop(key,None)
-          stages=None
-          def run(mode,label,replacement,diag=False):
-           global stages
-           edit.write_text(text.replace('addedCount',replacement))
-           assert git('diff','--name-only')==str(edit)
-           out=d/(mode+'-'+label+'.log')
-           current=env|{'COMPARE_DIRECT':str(int(mode=='direct'))}
-           if diag:current['MEASURE_DIR']=str(d)
-           with out.open('w')as o:
-            res=sp.run(['python3',d/'meter.py',mode,label,'timeout','500s','pnpm','check:changed','--base=HEAD','--force'],stdout=o,stderr=sp.STDOUT,env=current,timeout=580)
-           logs=out.read_text()
-           print('::group::',mode,label,'\n'+logs[-4000:],'\n::endgroup::',flush=True)
-           res.check_returncode()
-           assert '1 changed file(s) since HEAD' in logs and 'check(s) passed' in logs
-           names=sorted(re.findall(r'^✓ (.+?) \(([0-9.]+)s\)$',logs,re.M))
-           checks={n for n,t in names}
-           if stages is None:stages=checks
-           assert len(checks)>39 and stages==checks, (len(checks),stages^checks)
-           return dict(names)
-          try:
-           run('snapshot','first','addedLines')
-           run('snapshot','trace','linesAdded',True)
-           exact=[('snapshot','a','newerCount'),('direct','a','newerCount'),('direct','b','editsCount'),('snapshot','b','editsCount')]
-           times=[]
-           for mode,label,name in exact:times.append(run(mode,label,name))
-           for n in sorted(stages,key=lambda name:-max(float(t[name])for t in times))[:17]:
-            print('STEP',n,*[t[n]for t in times])
-           print('PASS',len(stages),'identical selected checks')
-          finally:edit.write_text(text)
-          PROBE
-          cat > "$CANDIDATES/report.py" <<'PROBE'
-          from pathlib import Path
-          import sys,os,json,re,statistics,collections
-          d=Path(os.environ['CANDIDATES'])
-          get=lambda f:json.loads(f.read_text())
-          snap=get(d/'snapshot.json')['entries']
-          files={f:n for f,s,n in snap}
-          reads=collections.Counter()
-          work=collections.Counter()
-          for file in d.glob('seen-*.json'):
-           name,seen=get(file)
-           reads.update(seen)
-           work[name]+=sum(files[k]for k in seen)
-          print('READERS',len(work),'bytes requested',round(sum(work.values())/1048576,2))
-          print('HEAVIEST READS',[(k,round(n/1048576,1))for k,n in work.most_common(10)])
-          def agg(key):
-           c=collections.Counter();b=collections.Counter()
-           for name,n in files.items():
-            k=key(name);c[k]+=1;b[k]+=n
-           return [(k,c[k],round(v/1048576,2)) for k,v in b.most_common(12)]
-          print('READ COUNT',agg(lambda k:reads[k]))
-          print('NEVER READ',agg(lambda k:Path(k).suffix if reads[k]==0 else 'used'))
-          print('ONCE',agg(lambda k:Path(k).suffix if reads[k]==1 else 'other'))
-          print('DATA READ',agg(lambda k:Path(k).suffix if reads[k]>=1 else 'unused'))
-          print('JSON',agg(lambda k:('locale'if re.search(r'(locales|translations|catalogs|i18n)/',k) else 'other json',reads[k]) if k.endswith('.json')else 'other'))
-          jobs=[get(f)for f in d.glob('job-*.json')]
-          for n,cpu,wr,mem in sorted(jobs,key=lambda row:-row[1])[:16]:
-           print('JOB',n,round(cpu,3),'CPU s',round(wr,3),'MiB writes',round(mem,1),'MiB max RSS')
-          by={k:sum(r[i]for r in jobs)for k,i in [('cpu',1),('writes',2)]}
-          print('JOB TOTALS',len(jobs),by)
-          data=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
-          for kind in ['snapshot','direct']:
-           rows=[r for r in data if r['kind']==kind and r['label']in ['a','b']]
-           assert len(rows)==2
-           print('MEAN',kind,[(k,round(statistics.mean(r[k] for r in rows),3))for k in ('wall','cpu','pss','memorySeconds','writes')])
+            const pass=()=>m.writePassHash(root,hash())
+            restore()
+            edit(workflow,'name: transitive\n')
+            await queued('explicit related mode',()=>git('restore',workflow),['--related'])
+            restore()
+            edit(workflow,'name: missing-package\n')
+            rmSync(path.join(root,'src'))
+            try{await queued('missing package source',pass)}finally{symlinkSync(path.join(base,'src'),path.join(root,'src'),'dir')}
+            restore()
+            const fake=path.join(root,'.cache','incomplete')
+            const original=path.join(base,'src','packages')
+            mkdirSync(path.join(fake,'packages','process-host','node_modules'),{recursive:true})
+            rmSync(path.join(root,'src'))
+            symlinkSync(fake,path.join(root,'src'),'dir')
+            for(const entry of readdirSync(path.join(original,'process-host'),{withFileTypes:true})){
+              if(entry.name==='node_modules'||entry.name==='dist')continue
+              cpSync(path.join(original,'process-host',entry.name),path.join(fake,'packages','process-host',entry.name),{recursive:true})
+            }
+            edit(workflow,'name: empty-stamp\n')
+            try{await queued('package output missing',pass)}finally{rmSync(path.join(root,'src'));symlinkSync(path.join(base,'src'),path.join(root,'src'),'dir')}
+            restore()
+            const wide='x'.repeat(218)
+            for(let i=0;i<111;i++)edit('docs/oversized/'+wide+i+'.md','# File\n')
+            try{await queued('whole-tree format fallback',pass)}finally{rmSync(path.join(root,'docs/oversized'),{recursive:true})}
+            restore()
+            edit(workflow,'name: fallback\n')
+            const bin=path.join(root,'.cache','bin')
+            mkdirSync(bin,{recursive:true})
+            const gitPath=execFileSync('which',['git'],{encoding:'utf8'}).trim()
+            writeFileSync(path.join(bin,'git'),'#!/bin/sh\nif [ "$1" = "grep" ]; then exit 2; fi\nexec "'+gitPath+'" "$@"\n',{mode:0o700})
+            const oldPath=process.env.PATH
+            process.env.PATH=bin+path.delimiter+oldPath
+            try{await queued('git grep failure',pass)}finally{process.env.PATH=oldPath}
+            for(const [name,file,value] of [
+             ['importing test',input,'{"foo":1}\n'],
+             ['script','reader.test.ts',"import './data.json'\n// edit\n"],
+             ['project inputs','package.json',JSON.stringify({name:'other'})+'\n'],
+             ['specific checks','README.md','# Docs\n']
+            ]){
+             restore()
+             edit(file,value)
+             await queued(name,pass)
+             assert.ok(out.includes('Nothing changed since last passing run.'))
+             rmSync(path.join(root,'README.md'),{force:true})
+            }
+            restore()
+            edit(input,'{"changed":true}\n')
+            await queued('reverted while waiting',()=>git('restore',input))
+            assert.ok(out.some(line=>line.includes('no changes against')))
+            assert.equal(m.readPassHash(root),null)
+            restore()
+            edit(input,'{"changed":true}\n')
+            await queued('different change during wait',()=>{pass();git('restore',input);edit(doc,'# Latest\n')})
+            assert.ok(out.some(line=>line.includes('3 check(s) passed')))
+            assert.equal(m.readPassHash(root),hash())
+            out.length=0
+            assert.equal(await main(root,mainBranch),0)
+            assert.deepEqual(out,['Nothing changed since last passing run.'])
+            assert.equal(await main(root,[...mainBranch,'--force']),0)
+            assert.ok(out.some(line=>line.includes('3 check(s) passed')))
+            restore()
+            edit(doc,'# Bad formatting   \n\n\n')
+            await hold()
+            const fallback=setTimeout(release,4000)
+            const fail=await main(root,mainBranch)
+            clearTimeout(fallback)
+            assert.equal(fail,1)
+            assert.equal(m.readPassHash(root),null)
+            assert.ok(lease)
+            release()
+            log('PASS preflight retained format failure, stored no pass, same-hash and forced runs')
+           } else {
+            edit(doc,'# Value\n')
+            assert.equal(await main(root,mainBranch),0)
+            assert.equal(m.readPassHash(root),hash())
+           }
+          }finally{
+           release()
+           rmSync(root,{recursive:true,force:true})
+          }
           PROBE
 
-          cpus=$(python3 -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0))[:2])))')
-          test -z "$(git status --porcelain)"
-          python3 "$CANDIDATES/prepare.py"
-          git add -- config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs config/scripts/preflight/changed-checks/check-changed.mjs
-          git -c user.name=Benchmark -c user.email=benchmark@localhost commit -m 'Trace snapshot reuse on this temporary runner'
-          taskset -c "$cpus" python3 -u "$CANDIDATES/cycle.py"
-          python3 "$CANDIDATES/report.py"
-          git diff --exit-code
+          files=(
+            config/scripts/preflight/changed-checks/check-changed.mjs
+            config/scripts/workspace-package-build/build-workspace-packages.mjs
+          )
+          test "$(git diff --name-only HEAD^ HEAD | wc -l)" = 2
+          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
+          git restore --source=HEAD^ --worktree -- "${files[@]}"
+          for mode in before after edge; do
+            if [[ "$mode" == after ]]; then
+              git restore --source=HEAD --worktree -- "${files[@]}"
+            fi
+            timeout 85s taskset -c "$cpus" node "$RUNNER_TEMP/harness.mjs" "$mode" > "$RUNNER_TEMP/$mode.log" 2>&1 || { tail -28 "$RUNNER_TEMP/$mode.log"; exit 1; }
+            grep '^PASS' "$RUNNER_TEMP/$mode.log"
+          done
+          git diff --exit-code -- "${files[@]}"
+          python3 - <<'REPORT'
+          import re,os
+          from pathlib import Path
+          times={}
+          for label in ['before','after']:
+           data=Path(os.environ['RUNNER_TEMP'],label+'.log').read_text()
+           pairs=re.findall(r'^PASS preflight '+label+r' (\S+) ([0-9.]+) s,',data,re.M)
+           assert len(pairs)==2
+           times[label]=dict(pairs)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+           print('### Preflight with a busy build queue\n\n| Change | Before (s) | After (s) |\n|---|---:|---:|',file=f)
+           for name,t in times['before'].items():print('|',name,'|',t,'|',times['after'][name],'|',file=f)
+           print('\nOne run each on the same two CPUs with a 3.5 second lease. Both versions used real Git fixtures and ran format, changed-code quality and moved-file CI checks. The revised command completed before the holder left. Also checked discovery failures, missing package inputs, whole-tree fallback, queued edits, cache behavior and a real formatting failure.',file=f)
+          REPORT
