@@ -144,4 +144,22 @@ describe('paired web GitHub saved filters', () => {
     await lateRead
     expect(shownFilters()).toEqual([hostFilter, newFilter])
   })
+
+  it('keeps the new pairing’s read when a reply from the old pairing arrives late', async () => {
+    callHost.mockResolvedValueOnce(hostReply([hostFilter]))
+    await settings.get!()
+    let answerWrite = (_reply: object): void => {}
+    callEnvironment.mockReturnValueOnce(new Promise((resolve) => (answerWrite = resolve)))
+    const oldWrite = settings.set!({ githubSavedFilters: [hostFilter, newFilter] }).catch(() => {})
+
+    webRuntimeState.activeEnvironment = pairing(2)
+    let answerRead = (_reply: object): void => {}
+    callHost.mockReturnValueOnce(new Promise((resolve) => (answerRead = resolve)))
+    const newRead = settings.get!()
+    answerWrite({ ok: true, result: hostReply([hostFilter, newFilter]) })
+    await oldWrite
+    answerRead(hostReply([newFilter]))
+    await newRead
+    expect(shownFilters()).toEqual([newFilter])
+  })
 })

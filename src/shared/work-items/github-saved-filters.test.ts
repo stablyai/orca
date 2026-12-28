@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeGitHubSavedFilters, upsertGitHubSavedFilter } from './github-saved-filters'
+import {
+  normalizeGitHubSavedFilters,
+  removeGitHubSavedFilter,
+  replaceGitHubSavedFilter,
+  upsertGitHubSavedFilter
+} from './github-saved-filters'
 
 describe('GitHub saved filters from persisted settings', () => {
   // Settings are read from disk unvalidated and may be edited by hand.
@@ -34,5 +39,23 @@ describe('GitHub saved filters from persisted settings', () => {
     expect(() => upsertGitHubSavedFilter(filters, { id: 'c', name: 'BUGS', query: 'x' })).toThrow(
       'A saved filter with this name already exists.'
     )
+  })
+
+  it('refuses a stale edit or delete instead of restoring or dropping another change', () => {
+    const original = { id: 'a', name: 'Mine', query: 'is:pr author:@me' }
+    const edit = { name: 'Mine', query: 'is:pr' }
+    expect(replaceGitHubSavedFilter([original], original, edit)).toEqual([{ id: 'a', ...edit }])
+    expect(removeGitHubSavedFilter([original], original)).toEqual([])
+    // Another client deleted the filter after this edit opened.
+    expect(() => replaceGitHubSavedFilter([], original, edit)).toThrow(
+      'github_saved_filters_changed'
+    )
+    expect(() => removeGitHubSavedFilter([], original)).toThrow('github_saved_filters_changed')
+    // Another client changed the same filter after this edit opened.
+    const changed = [{ ...original, query: 'is:pr is:draft' }]
+    expect(() => replaceGitHubSavedFilter(changed, original, edit)).toThrow(
+      'github_saved_filters_changed'
+    )
+    expect(() => removeGitHubSavedFilter(changed, original)).toThrow('github_saved_filters_changed')
   })
 })

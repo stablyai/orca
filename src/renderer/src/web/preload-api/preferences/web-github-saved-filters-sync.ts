@@ -122,7 +122,12 @@ export function settleReply(
   environment: StoredWebRuntimeEnvironment,
   sent: SavedFilterSettings
 ): void {
-  if (sent.githubSavedFilters && Array.isArray(reply.githubSavedFilters)) {
+  // Why the pairing check: a reply from a host that is no longer active must not cancel the active host's read.
+  if (
+    sent.githubSavedFilters &&
+    Array.isArray(reply.githubSavedFilters) &&
+    pairingKey(environment) === pairingKey(requireActiveEnvironmentOrNull())
+  ) {
     read(reply, environment, ++filterRevision)
   }
   delete reply.githubSavedFilters

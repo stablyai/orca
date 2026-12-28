@@ -147,9 +147,14 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .array(z.unknown())
         .transform(normalizeGitHubSavedFilters)
         .optional(),
+      // Why strict: the host replaces the whole list, so a malformed write must not clear or trim it.
       githubSavedFilters: z
-        .unknown()
-        .transform((value) => normalizeGitHubSavedFilters(value))
+        .array(z.unknown())
+        .refine(
+          (value) => normalizeGitHubSavedFilters(value).length === value.length,
+          'Invalid saved GitHub filters.'
+        )
+        .transform(normalizeGitHubSavedFilters)
         .optional(),
       experimentalNewWorktreeCardStyle: z.boolean().optional(),
       experimentalWorktreeCardV2: z.boolean().optional(),

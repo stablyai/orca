@@ -93,3 +93,32 @@ export function upsertGitHubSavedFilter(
   }
   return exists ? filters.map((item) => (item.id === next.id ? next : item)) : [...filters, next]
 }
+
+function assertUnchangedGitHubSavedFilter(
+  filters: readonly GitHubSavedFilter[],
+  original: GitHubSavedFilter
+): void {
+  const current = filters.find((item) => item.id === original.id)
+  if (!current || current.name !== original.name || current.query !== original.query) {
+    throw new Error('github_saved_filters_changed')
+  }
+}
+
+/** Replaces a filter only if it still matches the copy the edit started from, so a stale edit cannot restore a deleted filter. */
+export function replaceGitHubSavedFilter(
+  filters: readonly GitHubSavedFilter[],
+  original: GitHubSavedFilter,
+  filter: Omit<GitHubSavedFilter, 'id'>
+): GitHubSavedFilter[] {
+  assertUnchangedGitHubSavedFilter(filters, original)
+  return upsertGitHubSavedFilter(filters, { ...filter, id: original.id })
+}
+
+/** Removes a filter only if it still matches the copy the user chose to delete. */
+export function removeGitHubSavedFilter(
+  filters: readonly GitHubSavedFilter[],
+  original: GitHubSavedFilter
+): GitHubSavedFilter[] {
+  assertUnchangedGitHubSavedFilter(filters, original)
+  return filters.filter((item) => item.id !== original.id)
+}

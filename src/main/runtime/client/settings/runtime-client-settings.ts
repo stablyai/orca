@@ -51,6 +51,7 @@ import { projectSourceControlLaunchRecipes } from './runtime-client-source-contr
 import { settingsUpdateHookReconcile } from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import { normalizeGitHubSavedFilters } from '../../../../shared/work-items/github-saved-filters'
+import { flushGitHubSavedFiltersOrRestore } from '../../../ipc/settings/github-saved-filters-flush'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
 /** Which Orca cloud services this host registered; headless hosts register none. */
@@ -187,12 +188,10 @@ export class RuntimeClientSettingsController {
     }
     const beforeSettings = this.store.getSettings()
     // Legacy clients can select an agent or a shell, but cannot select None.
-    this.store.updateSettings(
-      buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
-      { notifyListeners: true }
-    )
+    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
+    this.store.updateSettings(patch, { notifyListeners: true })
     if (updates.githubSavedFilters !== undefined) {
-      await this.store.flushPendingOrThrowAsync?.()
+      await flushGitHubSavedFiltersOrRestore(this.store, beforeSettings.githubSavedFilters)
     }
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)

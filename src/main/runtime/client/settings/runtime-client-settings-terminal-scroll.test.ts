@@ -22,6 +22,7 @@ it('returns saved filters only for filter writes and waits for persistence', asy
     .fn()
     .mockResolvedValueOnce(undefined)
     .mockRejectedValueOnce(new Error('disk full'))
+    .mockResolvedValue(undefined)
   const controller = new RuntimeClientSettingsController({
     getSettings: () => stored,
     updateSettings: (updates: Partial<GlobalSettings>) => {
@@ -43,6 +44,16 @@ it('returns saved filters only for filter writes and waits for persistence', asy
   await expect(
     controller.update({ githubSavedFilters: [], expectedGitHubSavedFilters: githubSavedFilters })
   ).rejects.toThrow('disk full')
+  // A failed write must not stay live, or a retry from the same list would look stale.
+  expect(controller.get().githubSavedFilters).toEqual(githubSavedFilters)
+  expect(
+    (
+      await controller.update({
+        githubSavedFilters: [],
+        expectedGitHubSavedFilters: githubSavedFilters
+      })
+    ).githubSavedFilters
+  ).toEqual([])
 })
 
 describe('settings.get terminalScrollOnUserInput', () => {

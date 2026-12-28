@@ -12,6 +12,8 @@ import {
   MAX_GITHUB_SAVED_FILTER_QUERY_LENGTH,
   MAX_GITHUB_SAVED_FILTERS,
   normalizeGitHubSavedFilters,
+  removeGitHubSavedFilter,
+  replaceGitHubSavedFilter,
   upsertGitHubSavedFilter,
   type GitHubSavedFilter
 } from '../../../../../../shared/work-items/github-saved-filters'
@@ -107,10 +109,13 @@ export function TaskPageGitHubSavedFilters({
           upsertGitHubSavedFilter(current, { ...filter, id: createNonSecureContextUuid() })
         )
       }
-      onUpdate={(id, filter) =>
-        saveFilters((current) => upsertGitHubSavedFilter(current, { ...filter, id }))
+      // Why the original: the list may have changed since the dialog opened, so check the copy it edits.
+      onUpdate={(_id, filter, original) =>
+        saveFilters((current) => replaceGitHubSavedFilter(current, original, filter))
       }
-      onDelete={(id) => saveFilters((current) => current.filter((filter) => filter.id !== id))}
+      onDelete={(_id, original) =>
+        saveFilters((current) => removeGitHubSavedFilter(current, original))
+      }
     />
   )
 }

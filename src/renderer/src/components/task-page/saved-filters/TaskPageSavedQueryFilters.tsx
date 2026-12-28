@@ -35,6 +35,8 @@ type SavedQueryFilterInput = Omit<SavedQueryFilter, 'id'>
 type SavedFilterDraft = SavedQueryFilterInput & {
   mode: 'create' | 'edit'
   id: string | null
+  /** The filter as it was when the edit opened, so the caller can reject a stale edit. */
+  original: SavedQueryFilter | null
 }
 
 export type SavedQueryFilterLimits = {
@@ -76,8 +78,8 @@ type TaskPageSavedQueryFiltersProps = {
   onRetry?: () => void
   onApply: (filter: SavedQueryFilter) => Promise<void>
   onCreate: (filter: SavedQueryFilterInput) => Promise<void>
-  onUpdate: (id: string, filter: SavedQueryFilterInput) => Promise<void>
-  onDelete: (id: string) => Promise<void>
+  onUpdate: (id: string, filter: SavedQueryFilterInput, original: SavedQueryFilter) => Promise<void>
+  onDelete: (id: string, original: SavedQueryFilter) => Promise<void>
 }
 
 function normalizedName(name: string): string {
@@ -121,7 +123,7 @@ export function TaskPageSavedQueryFilters({
 
   const openCreateDialog = (): void => {
     setPopoverOpen(false)
-    setDraft({ mode: 'create', id: null, name: '', query: currentQuery.trim() })
+    setDraft({ mode: 'create', id: null, original: null, name: '', query: currentQuery.trim() })
   }
 
   const openEditDialog = (filter: SavedQueryFilter): void => {
@@ -129,6 +131,7 @@ export function TaskPageSavedQueryFilters({
     setDraft({
       mode: 'edit',
       id: filter.id,
+      original: { id: filter.id, name: filter.name, query: filter.query },
       name: filter.name,
       query: !editStoredQuery && filter.id === activeFilterId ? currentQuery.trim() : filter.query
     })
@@ -139,7 +142,9 @@ export function TaskPageSavedQueryFilters({
       return
     }
     const value = { name: draft.name.trim(), query: draft.query.trim() }
-    await (draft.mode === 'edit' && draft.id ? onUpdate(draft.id, value) : onCreate(value))
+    await (draft.mode === 'edit' && draft.id && draft.original
+      ? onUpdate(draft.id, value, draft.original)
+      : onCreate(value))
     setDraft(null)
   }
 
@@ -341,8 +346,8 @@ export function TaskPageSavedQueryFilters({
                   size="sm"
                   disabled={disabled}
                   onClick={() => {
-                    if (draft.id) {
-                      void onDelete(draft.id)
+                    if (draft.id && draft.original) {
+                      void onDelete(draft.id, draft.original)
                         .then(() => setDraft(null))
                         .catch(() => {})
                     }

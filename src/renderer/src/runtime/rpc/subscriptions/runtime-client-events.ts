@@ -73,10 +73,20 @@ function handleRuntimeClientEventResponse(
     onError(response.error)
     return
   }
-  if (isRuntimeSubscriptionReplayResponse(response)) {
+  const replayed = isRuntimeSubscriptionReplayResponse(response)
+  if (replayed) {
     onReplayedAfterReconnect?.()
   }
   const message = response.result as RuntimeClientEventStreamMessage
+  // Why on reconnect: a filter change during the outage sent no event, so read the host list again.
+  const filtersChanged =
+    replayed ||
+    (message.type === 'settingsChanged' &&
+      Array.isArray(message.keys) &&
+      message.keys.includes('githubSavedFilters'))
+  if (filtersChanged) {
+    emitGitHubSavedFiltersChanged(environmentId)
+  }
   if (message.type === 'ready') {
     onReady?.()
     const hostId = toRuntimeExecutionHostId(environmentId)
@@ -101,9 +111,6 @@ function handleRuntimeClientEventResponse(
   }
   // The host's own PR auto-refresh setting governs this client's timers for that host's workspaces.
   if (message.type === 'settingsChanged') {
-    if (Array.isArray(message.keys) && message.keys.includes('githubSavedFilters')) {
-      emitGitHubSavedFiltersChanged(environmentId)
-    }
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
     }

@@ -31,6 +31,7 @@ import { assertCurrentGitHubSavedFilters } from '../../../shared/work-items/gith
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
 import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
+import { flushGitHubSavedFiltersOrRestore } from './github-saved-filters-flush'
 
 export async function handleSettingsSet(
   store: Store,
@@ -167,7 +168,7 @@ export async function handleSettingsSet(
       ? await store.updateSettingsAndFlush(sanitizedArgs, updateOptions)
       : store.updateSettings(sanitizedArgs, updateOptions)
   if (sanitizedArgs.githubSavedFilters !== undefined) {
-    await store.flushPendingOrThrowAsync()
+    await flushGitHubSavedFiltersOrRestore(store, before.githubSavedFilters)
   }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await applySettingsUpdateSideEffects({
