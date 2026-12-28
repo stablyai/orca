@@ -26,20 +26,26 @@ function isPathStartBoundary(text: string, index: number): boolean {
   return /\s/.test(text[index - 1])
 }
 
-function isCommandEndBoundary(text: string, index: number): boolean {
+function isCommandEndBoundary(text: string, index: number, inDoubleQuotes: boolean): boolean {
   if (index >= text.length) {
     return true
   }
   const code = text.charCodeAt(index)
+  if (code === 34 || code === 47 || (code === 92 && process.platform === 'win32')) {
+    return true
+  }
+  if (inDoubleQuotes) {
+    return false
+  }
   if (code < 128) {
-    return isAsciiWhitespace(code) || code === 34 || code === 39 || code === 47 || code === 58
+    return isAsciiWhitespace(code) || code === 39 || code === 58
   }
   return /\s/.test(text[index])
 }
 
 // Encode valid starts so suffix winners never need a separate boundary-filter walk.
-function pathSymbolAt(text: string, index: number): number {
-  return text.charCodeAt(index) + (isPathStartBoundary(text, index) ? 0x10000 : 0)
+function pathSymbolAt(text: string, index: number, code = text.charCodeAt(index)): number {
+  return code + (isPathStartBoundary(text, index) ? 0x10000 : 0)
 }
 
 function getChild(node: PathNode, symbol: number): PathNode | undefined {
@@ -136,25 +142,43 @@ export class WorkspacePortPathIndex {
     return best?.probe
   }
 
-  findCommand(command: string): NormalizedWorkspacePortProbe | undefined {
+  findCommand(commandLine: string): NormalizedWorkspacePortProbe | undefined {
     if (
-      command.length === 0 ||
+      commandLine.length === 0 ||
       (this.root.singleChild === undefined && !this.root.children?.size)
     ) {
       return undefined
     }
     this.prepareCommandMatches()
+    const windows = process.platform === 'win32'
+    const command = windows ? commandLine.toLowerCase() : commandLine
+    let inDoubleQuotes = false
+    let oddBackslashes = false
+    let previousWasSeparator = false
     let node = this.root
     let best: IndexedProbe | undefined
     for (let i = 0; i < command.length; i++) {
-      const symbol = pathSymbolAt(command, i)
+      const code = command.charCodeAt(i)
+      if (windows) {
+        // Count backslashes before folding separators so escaped quotes stay literal.
+        if (code === 34 && !oddBackslashes) {
+          inDoubleQuotes = !inDoubleQuotes
+        }
+        oddBackslashes = code === 92 && !oddBackslashes
+      }
+      const separator = code === 47 || (windows && code === 92)
+      if (separator && previousWasSeparator) {
+        continue
+      }
+      previousWasSeparator = separator
+      const symbol = pathSymbolAt(command, i, separator ? 47 : code)
       let next = getChild(node, symbol)
       while (!next && node !== this.root) {
         node = node.failure ?? this.root
         next = getChild(node, symbol)
       }
       node = next ?? this.root
-      if (node.best && isCommandEndBoundary(command, i + 1)) {
+      if (node.best && isCommandEndBoundary(command, i + 1, inDoubleQuotes)) {
         best = preferredProbe(best, node.best)
       }
     }

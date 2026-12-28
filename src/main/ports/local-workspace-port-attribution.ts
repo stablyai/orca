@@ -100,7 +100,7 @@ export function attributePortToNormalizedWorkspaces(
   }
 
   if (port.commandLine) {
-    const commandMatch = index.findCommand(normalizeComparableText(port.commandLine))
+    const commandMatch = index.findCommand(port.commandLine)
     if (commandMatch) {
       return { probe: commandMatch.worktree, confidence: 'command' }
     }
