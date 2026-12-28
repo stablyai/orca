@@ -267,7 +267,7 @@ it('leaves a form alone that is already open when Reopen is clicked', async () =
     [review, askEachTime],
     [branch, {}]
   ] as const) {
-    useAppStore.setState({ repos: [project('shop', setup), project('other')] })
+    useAppStore.setState({ repos: [project('shop', setup), project('other', askEachTime)] })
     store().openModal('new-workspace-composer', {
       initialRepoId: 'shop',
       enableIssueAutomation: true
@@ -300,6 +300,13 @@ it('leaves a form alone that is already open when Reopen is clicked', async () =
     expect(store().modalData).toMatchObject({ reopened: true })
     expect(store().modalData).not.toHaveProperty('enableIssueAutomation')
     expect(shown()).toEqual(before)
+    // Only a reopened form keeps a setup answer across projects; this one must not start to.
+    act(() => open.card().onSetupDecisionChange('run'))
+    act(() => open.card().onRepoChange('other'))
+    await pass(10)
+    act(() => open.card().onRepoChange('shop'))
+    await pass(10)
+    expect(open.card().setupDecision).not.toBe('run')
     open.close()
     vi.mocked(toast.error).mockClear()
   }
@@ -428,7 +435,12 @@ it('keeps an answer for one of two copies that differ only by SSH connection', a
   const [selected, twin] = ['one', 'two'].map((connectionId) =>
     project('shop', { executionHostId: 'local', connectionId })
   )
-  useAppStore.setState({ repos: [selected!, twin!] })
+  const online = (targetId: string) =>
+    [targetId, { targetId, status: 'connected', error: null, reconnectAttempt: 0 }] as const
+  useAppStore.setState({
+    repos: [selected!, twin!],
+    sshConnectionStates: new Map([online('one'), online('two')])
+  })
   for (const [copy, decision] of [
     [selected!, 'skip'],
     [twin!, null]
@@ -447,6 +459,19 @@ it('keeps an answer for one of two copies that differ only by SSH connection', a
     expect(form.card().setupDecision).toBe(decision)
     form.close()
   }
+
+  store().openModal('new-workspace-composer', { initialRepoId: 'shop' })
+  const form = openForm()
+  await pass(10)
+  act(() => form.card().onQuickAgentChange(null))
+  act(() => form.card().onSmartGitHubItemSelect(pullRequest))
+  act(() => form.card().onSetupDecisionChange('run'))
+  const reopened = await reopenAfterFailedCreate(form)
+  expect(reopened.card().setupDecision).toBe('run')
+  // Its copy goes away: the answer is not for the one that is left.
+  act(() => useAppStore.setState({ repos: [twin!] }))
+  await pass(10)
+  expect(reopened.card().setupDecision).not.toBe('run')
 })
 
 it('takes typed text as a branch name after Reopen only until another mode is chosen', async () => {
