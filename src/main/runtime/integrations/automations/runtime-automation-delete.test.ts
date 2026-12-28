@@ -11,7 +11,6 @@ import { EVENT_ONLY_SCHEDULE } from '../../../../shared/automation-event-trigger
 import { AutomationService } from '../../../automations/automation-service'
 import { createAutomationLaunchGate } from '../../../automations/launch/automation-launch-gate'
 import { reuseAutomationChat } from '../../../automations/launch/automation-chat-session-reuse'
-import { automationRunOperationId } from '../../../automations/launch/automation-run-operation'
 import { cancelAutomationRun } from '../../../automations/run-history/automation-run-cancel'
 import { createBotAutomationDispatcher } from '../../../automations/bot-automation-launch'
 import { botAutomationSessions } from '../../../bots/bot-automation-sessions'
@@ -179,55 +178,6 @@ async function queuedRun(
   return { current, controller, automation, endTurn }
 }
 
-/** A non-bot reuse-session automation queued behind a real running chat turn. */
-async function queueReusedPrompt() {
-  const { current, turn } = await busyChat()
-  const chatId = bot.chatSessionId!
-  setStructuredAgentSessionHost(current.host)
-  const { store, automation } = await storeWith({
-    agentId: 'codex',
-    reuseSession: true,
-    prompt: 'Automation queued prompt'
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse only opens the chat store and host.
-  const runtime = {
-    openAgentSessionRecordStore: async () => current.store,
-    ensureStructuredAgentSessionHost: async () => {},
-    chatTabPersonOf: () => undefined,
-    publishStructuredAgentSessionTab: async () => {}
-  } as unknown as OrcaRuntimeService
-  const launched = (at: number, status: 'dispatched' | 'completed' = 'dispatched') => {
-    const run = store.createAutomationRun(automation, at, 'scheduled')
-    store.updateAutomationRun({
-      runId: run.id,
-      status,
-      sessionKind: 'chat',
-      chatSessionId: chatId
-    })
-    return run
-  }
-  launched(1, 'completed')
-  const run = launched(2)
-  await reuseAutomationChat(runtime, {
-    automation,
-    run,
-    target: { ok: true, cwd: '/repo', repo: store.getRepos()[0]! },
-    runs: store.listAutomationRuns(automation.id),
-    gate: createAutomationLaunchGate(() => true)
-  })
-  const endTurn = async () => {
-    current
-      .providerEvents()
-      .appendItem(
-        turn,
-        { kind: 'turn', turnId: 't1', state: 'completed', outcome: 'success', completedAt: NOW },
-        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-      )
-    await current.host.flushStreamedEvents(chatId)
-  }
-  return { current, store, automation, run, endTurn }
-}
-
 it('withdraws the queued prompt once the chat host is installed after the delete', async () => {
   const { current, controller, automation, endTurn } = await queuedRun()
 
@@ -350,18 +300,25 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
     return run
   }
   launched(1)
-  for (const at of [2, 3]) {
+  const queue = async (at: number) => {
+    const run = launched(at)
     await reuseAutomationChat(runtime, {
       automation,
-      run: launched(at),
+      run,
       target: { ok: true, cwd: '/repo', repo: store.getRepos()[0]! },
       runs: store.listAutomationRuns(automation.id),
       gate: createAutomationLaunchGate(() => true)
     })
+    return run.id
   }
+  await queue(2)
+  await queue(3)
+  const cancelled = await queue(4)
+  await cancelAutomationRun(new AutomationService(store), automation.id, cancelled)
   const page = await current.host.history({ sessionId: chatId, direction: 'tail' })
-  const [edited, untouched] = page.ok ? (page.page.queuedMessages ?? []) : []
-  expect(untouched).toBeDefined()
+  const queued = page.ok ? (page.page.queuedMessages ?? []) : []
+  expect(queued).toHaveLength(3)
+  const [edited] = queued
   const fields = {
     messageId: edited!.messageId,
     expectedBodyFingerprint: agentSessionSendBodyFingerprint(chatId, edited!.body),
@@ -381,46 +338,4 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
       expect.objectContaining({ messageId: edited!.messageId })
     ])
   )
-})
-
-it("withdraws a final run's reused-chat queued prompt and keeps a person's queued message", async () => {
-  const { current, store, automation, run, endTurn } = await queueReusedPrompt()
-  const automationMessageId = automationRunOperationId(run, 'reuse-send')
-  await eventually(async () =>
-    expect(await current.drafts()).toEqual([
-      expect.objectContaining({ messageId: automationMessageId, state: 'waiting' })
-    ])
-  )
-
-  const manual = current.send('owner follow-up', 'queue-if-active')
-  await manual.result
-  await eventually(async () =>
-    expect(await current.drafts()).toEqual([
-      expect.objectContaining({ messageId: automationMessageId, state: 'waiting' }),
-      expect.objectContaining({ messageId: manual.id, state: 'waiting' })
-    ])
-  )
-
-  await cancelAutomationRun(new AutomationService(store), automation.id, run.id)
-  expect(
-    store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
-  ).toMatchObject({
-    status: 'dispatch_failed',
-    errorCode: 'runCancelled'
-  })
-
-  await new RuntimeAutomationController(store, NO_LOOKUPS).delete(automation.id)
-  await eventually(async () =>
-    expect(await current.drafts()).toEqual([
-      expect.objectContaining({ messageId: manual.id, state: 'waiting' })
-    ])
-  )
-
-  await endTurn()
-  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
-  const texts = current.dispatch.mock.calls.map(([call]) =>
-    call.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
-  )
-  expect(texts[1]).toBe('owner follow-up')
-  expect(texts.join('\n')).not.toContain(automation.prompt)
 })

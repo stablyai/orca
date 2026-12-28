@@ -18,7 +18,7 @@ import {
 import type { AgentSessionRecordStore } from '../../agent-session/records/agent-session-record-store'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-type PromptRun = Pick<ReadonlyAutomationRun, 'id' | 'status' | 'createdAt'>
+type PromptRun = Pick<ReadonlyAutomationRun, 'id' | 'createdAt'>
 
 export type PromptsWithdrawn = (sessionId: string, messageIds: readonly string[]) => Promise<void>
 
@@ -60,7 +60,10 @@ function queuedPrompts(
   automation: Pick<Automation, 'id'> & { bot?: unknown },
   runs: readonly PromptRun[]
 ): AutomationQueuedPrompts | null {
-  const reuseSendIds = runs.map((run) => automationRunOperationId(run, 'reuse-send'))
+  // Even a cancelled run can still have a waiting prompt. Bot cards name their automation.
+  const reuseSendIds = automation.bot
+    ? []
+    : runs.map((run) => automationRunOperationId(run, 'reuse-send'))
   return automation.bot || reuseSendIds.length > 0
     ? { automationId: automation.id, reuseSendIds }
     : null
