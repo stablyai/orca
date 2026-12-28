@@ -4,7 +4,7 @@ import type { BrowserPageDocLocation } from '../../../../../shared/browser/works
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { getWorkspaceFilePreviewPlan } from '@/lib/browser/documents/file-preview'
 import type { AppState } from '@/store/types'
-import { htmlFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
+import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
 import { authorityKey } from '../../../../../shared/execution-host/host-authority'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
 import { translate } from '@/i18n/i18n'
@@ -23,6 +23,19 @@ export type WorkspaceDocAddressTarget =
 /** Only what the doc preview renders. Bare relative input ("docs/x.html") is indistinguishable
  *  from a hostname, so it stays a URL; the explicit ./ prefix is the reader saying "path". */
 const PREVIEWABLE_PATH_PATTERN = /\.html?$/i
+
+/** An anchor names a place inside the same document; a `#` inside an HTML filename stays part of the path. */
+function stripDocFragment(raw: string): string {
+  if (PREVIEWABLE_PATH_PATTERN.test(raw)) {
+    return raw
+  }
+  const hashIndex = raw.lastIndexOf('#')
+  if (hashIndex <= 0) {
+    return raw
+  }
+  const path = raw.slice(0, hashIndex)
+  return PREVIEWABLE_PATH_PATTERN.test(path) ? path : raw
+}
 
 function ownedWorktreeRoots(
   state: AppState,
@@ -80,7 +93,7 @@ export function resolveWorkspaceDocAddressTarget(
   rawInput: string
 ): WorkspaceDocAddressTarget {
   const raw = rawInput.trim()
-  const input = htmlFilePathFromUrl(raw) ?? raw
+  const input = parseLocalFileUrl(raw)?.filePath ?? stripDocFragment(raw)
   if (!PREVIEWABLE_PATH_PATTERN.test(input)) {
     return { status: 'not-a-workspace-doc' }
   }
