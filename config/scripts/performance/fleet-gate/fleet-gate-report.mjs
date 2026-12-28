@@ -231,6 +231,24 @@ export const PAIR_METRICS = [
   }
 ]
 
+function judgePair(row, normal, baseline, diff, deltas, incomplete) {
+  const { floor, baseline: reference } = normal ?? {}
+  if (![floor, reference].every((n) => Number.isFinite(n) && n >= 0)) {
+    row.verdict = 'not judged here (no floor)'
+    return
+  }
+  row.floor = round(floor)
+  if (incomplete.length) {
+    row.verdict = 'INCOMPLETE (workload or probe gap)'
+  } else if (floor > Math.min(baseline, reference) * 0.1) {
+    row.verdict = 'not judged here (floor > 10%)'
+  } else if (diff <= floor) {
+    row.verdict = 'ok'
+  } else {
+    row.verdict = deltas.every((d) => d > 0) ? 'FAIL' : 'INCOMPLETE (too noisy)'
+  }
+}
+
 export function pairedRows(runs, scenarios, options, notes, incomplete) {
   const cpus = os.cpus()
   const sizes = new Set()
@@ -276,7 +294,12 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
   const rows = []
   // Each arm's nth entry belongs to the nth pair, even on reversed rounds.
   const armValues = (arm, scenario, key) =>
-    runs.filter((run) => run.arm === arm).map((run) => run.windows[scenario]?.metrics?.[key])
+    runs
+      .filter((run) => run.arm === arm)
+      .map((run) => {
+        const window = run.windows[scenario]
+        return window?.undriven ? undefined : window?.metrics?.[key]
+      })
   for (const scenario of scenarios) {
     for (const metric of PAIR_METRICS) {
       if (metric.scenarios && !metric.scenarios.includes(scenario)) {
@@ -313,24 +336,17 @@ export function pairedRows(runs, scenarios, options, notes, incomplete) {
         continue
       }
       floors[key] = { floor: median(deltas.map(Math.abs)), baseline: median(values) }
-      const { floor, baseline: normal } =
-        (options.writeFloors ? floors : calibration?.floors)?.[key] ?? {}
-      if (!Number.isFinite(floor) || floor < 0 || !Number.isFinite(normal) || normal < 0) {
-        row.verdict = 'not judged here (no floor)'
-        continue
-      }
-      row.floor = round(floor)
-      if (floor > Math.min(baseline, normal) * 0.1) {
-        row.verdict = 'not judged here (floor > 10%)'
-      } else if (diff <= floor) {
-        row.verdict = 'ok'
-      } else {
-        row.verdict = deltas.every((d) => d > 0) ? 'FAIL' : 'INCOMPLETE (too noisy)'
-      }
+      const normal = (options.writeFloors ? floors : calibration?.floors)?.[key]
+      judgePair(row, normal, baseline, diff, deltas, incomplete)
     }
   }
   if (options.writeFloors) {
-    if (busy || incomplete.length || rows.some((row) => row.verdict === 'n/a')) {
+    if (
+      busy ||
+      incomplete.length ||
+      !rows.length ||
+      rows.some((row) => !['ok', 'info'].includes(row.verdict))
+    ) {
       incomplete.push('Calibration unavailable')
     } else {
       fs.writeFileSync(options.writeFloors, JSON.stringify({ fingerprint, floors }, null, 2))

@@ -34,7 +34,8 @@ export const linuxProc = {
         state: fields[0],
         ppid: Number(fields[1]),
         start: fields[19],
-        ticks: Number(fields[11]) + Number(fields[12])
+        // Include reaped children so their CPU time stays in the runner tree after exit.
+        ticks: Number(fields[11]) + Number(fields[12]) + Number(fields[13]) + Number(fields[14])
       }
     }),
   /** The executable's path, or null once the process is gone. */
@@ -250,64 +251,44 @@ export function measureSample({ proc = linuxProc, census, mainPid, providerExe, 
   }
 }
 
-// Linux /proc CPU time is in hundredths of a second. Exclude this runner's process tree.
-function competingTicks() {
-  if (process.platform !== 'linux') {
-    return null
-  }
-  const table = new Map()
-  for (const pid of linuxProc.pids()) {
-    try {
-      const stat = linuxProc.stat(pid)
-      if (stat) {
-        table.set(pid, stat)
-      }
-    } catch {
-      continue
+// Machine totals retain short-lived workers. Guest time is already in user and nice.
+function machineTicks() {
+  const cpu = fs.readFileSync('/proc/stat', 'utf8').split('\n', 1)[0]
+  const fields = cpu.trim().split(/\s+/).slice(1, 9).map(Number)
+  const total = fields.reduce((sum, ticks) => sum + ticks, 0)
+  const processes = new Map(linuxProc.pids().map((pid) => [pid, linuxProc.stat(pid)]))
+  const children = Map.groupBy(processes.keys(), (pid) => processes.get(pid)?.ppid)
+  let own = 0
+  const tree = new Set([process.pid])
+  for (const pid of tree) {
+    own += processes.get(pid).ticks
+    for (const child of children.get(pid) ?? []) {
+      tree.add(child)
     }
   }
-  const other = new Map()
-  for (const [pid, { start, ticks }] of table) {
-    let parent = pid
-    const seen = new Set()
-    while (table.has(parent) && parent !== process.pid && !seen.has(parent)) {
-      seen.add(parent)
-      parent = table.get(parent).ppid
-    }
-    if (parent !== process.pid) {
-      other.set(`${String(pid)}@${start}`, ticks)
-    }
-  }
-  return other
+  return { total, competing: total - fields[3] - fields[4] - own }
 }
 
 export function startMachineWatcher() {
-  const cpus = os.cpus().length
-  const start = Date.now()
-  let previous = competingTicks()
-  let ticks = 0
-  let load = os.loadavg()[0]
-  const sample = () => {
-    load = Math.max(load, os.loadavg()[0])
-    if (!previous) {
-      return
+  if (process.platform === 'linux') {
+    const start = machineTicks()
+    return () => {
+      const end = machineTicks()
+      const share =
+        end.total > start.total
+          ? Math.max(0, end.competing - start.competing) / (end.total - start.total)
+          : 1
+      return { share, busy: share >= 0.1, heavy: share >= 0.25 }
     }
-    const next = competingTicks()
-    for (const [key, value] of next) {
-      ticks += Math.max(0, value - (previous.get(key) ?? 0))
-    }
-    previous = next
   }
-  const timer = setInterval(sample, 10000)
+  let load = os.loadavg()[0]
+  const timer = setInterval(() => {
+    load = Math.max(load, os.loadavg()[0])
+  }, 10000)
   return () => {
     clearInterval(timer)
-    sample()
-    const share = previous ? (ticks * 10) / (Date.now() - start) / cpus : load / cpus
-    return {
-      share,
-      busy: share >= (previous ? 0.1 : 0.5),
-      heavy: share >= (previous ? 0.25 : 0.75)
-    }
+    const share = Math.max(load, os.loadavg()[0]) / os.cpus().length
+    return { share, busy: share >= 0.5, heavy: share >= 0.75 }
   }
 }
 

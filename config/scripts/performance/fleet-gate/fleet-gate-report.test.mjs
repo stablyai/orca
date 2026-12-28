@@ -17,6 +17,7 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
         mode: arm === 'old' ? 'main' : mode,
         windows: {
           typing: {
+            undriven: options.undriven && arm === 'new',
             metrics: {
               stallMaxMs: 10,
               longTaskMsPerSec: 100 + i * 20 + (arm === 'old' ? 0 : delta)
@@ -37,6 +38,10 @@ it('judges neighbouring pairs against complete, unrounded normal calibration', (
   }
   try {
     expect(judge([1.4, 1.4, 1.4, 1.4], { writeFloors: floors })).toBe('PASS')
+    const saved = fs.readFileSync(floors, 'utf8')
+    expect(judge([30, 30, 30, 30], { writeFloors: floors })).toBe('INCOMPLETE')
+    expect(fs.readFileSync(floors, 'utf8')).toBe(saved)
+    expect(judge([2, 2, 2, 2], { floors, undriven: true })).toBe('INCOMPLETE')
     expect(judge([2, 2, 2, 2])).toBe('FAIL')
     expect(judge([2, 2, -1, 2])).toBe('INCOMPLETE')
     expect(judge([1.39, 1.39, 1.39, 1.39])).toBe('PASS')
