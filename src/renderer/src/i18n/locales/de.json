@@ -26076,12 +26076,12 @@
     "settings": {
       "TerminalInteraction": {
         "animateSplits": "Terminal-Teilungen animieren",
-        "animateSplitsDescription": "Ändert die Größe von Bereichen flüssig, wenn du ein Terminal teilst oder schließt.",
+        "animateSplitsDescription": "Größe von Bereichen beim Teilen oder Schließen eines Terminals flüssig ändern.",
         "equalizeSplits": "Terminal-Teilungen gleichmäßig verteilen",
-        "equalizeSplitsDescription": "Verteilt den Platz gleichmäßig in einer Zeile oder Spalte, wenn du einen Bereich teilst oder schließt.",
+        "equalizeSplitsDescription": "Platz in einer Zeile oder Spalte beim Teilen oder Schließen eines Bereichs gleichmäßig verteilen.",
         "balance": "ausgleichen",
         "equalizeSplitsFailed": "Die gleichmäßige Verteilung der Terminal-Teilungen konnte nicht deaktiviert werden.",
-        "equalizeSplitsNotice": "Terminal-Teilungen teilen sich jetzt den Platz gleichmäßig.",
+        "equalizeSplitsNotice": "Der Platz wird jetzt gleichmäßig auf geteilte Terminals verteilt.",
         "turnOff": "Deaktivieren",
         "copyTrimsGutterDescription": "Nur führende Leerzeichen entfernen, die alle ausgewählten Zeilen gemeinsam haben.",
         "copyOnSelectDescription": "Ausgewählten Text in Terminals und Chats automatisch kopieren.",
