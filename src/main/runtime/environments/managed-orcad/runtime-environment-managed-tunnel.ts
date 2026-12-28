@@ -48,6 +48,8 @@ export type ManagedRuntimeCallPreparation = {
   wake?: boolean
   /** An explicit act (a relayed client's own word for it): it may reconnect a host that is down. */
   personAsked?: boolean
+  /** `false` leaves a server someone stopped as it is: a background redial is no use of it. */
+  redeployStopped?: false
 }
 
 export async function resolveManagedRuntimeEnvironment(
@@ -91,7 +93,7 @@ export async function prepareManagedRuntimeRequest(
       break
     case 'network':
     case 'ssh':
-      await prepareNetworkServerForCall(userDataPath, environment)
+      await prepareNetworkServerForCall(userDataPath, environment, preparation)
       break
   }
   const prepared = await resolveEnvironment(userDataPath, environment.id)
@@ -182,7 +184,8 @@ function loadManagedServerStack() {
 
 async function prepareNetworkServerForCall(
   userDataPath: string,
-  environment: KnownRuntimeEnvironment
+  environment: KnownRuntimeEnvironment,
+  preparation: ManagedRuntimeCallPreparation | undefined
 ): Promise<void> {
   const [
     { ensureOrcadManagedTunnel, rebuildOrcadManagedTunnel },
@@ -225,7 +228,10 @@ async function prepareNetworkServerForCall(
     serving.state === 'unverifiable' && serving.detail === MANAGED_ORCAD_NOT_ACTIVATED_DETAIL
   if (stoppedElsewhere) {
     // Await redeployment: another desktop can stop the server mid-session.
-    if (await redeployStoppedManagedOrcad(environment.id, createDeps)) {
+    if (
+      preparation?.redeployStopped !== false &&
+      (await redeployStoppedManagedOrcad(environment.id, createDeps))
+    ) {
       const targetId = getOrcadSshDeployment(environment)?.sshTargetId
       if (targetId) {
         await forgetLaunchSessionVerdictLazily(targetId)

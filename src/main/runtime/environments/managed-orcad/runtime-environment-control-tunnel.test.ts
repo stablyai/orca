@@ -13,6 +13,7 @@ const ssh = vi.hoisted(() => {
     retryAfterNetworkReturn: (nowMs: number) => rearms.push(nowMs) > 0
   }
   const ssh = {
+    targetId: 'box',
     status: 'reconnection-failed',
     signInAsks: false,
     signInCached: false,
@@ -27,7 +28,7 @@ vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: async (_userDataPath: string, id: string) => ({
     id,
     connectionDependency: 'ssh-tunnel',
-    sshAccess: { sshTargetId: 'box' }
+    sshAccess: { sshTargetId: ssh.targetId }
   })
 }))
 vi.mock('../../../ssh/targets/ssh-target-registry', () => ({
@@ -43,6 +44,7 @@ vi.mock('./runtime-environment-managed-tunnel', () => ({
 }))
 
 afterEach(() => {
+  ssh.targetId = 'box'
   vi.useRealTimers()
 })
 
@@ -84,10 +86,22 @@ it('re-arms a host that asks for a sign-in only while it can replay one', async 
   expect(ssh.rearms.length).toBeGreaterThan(spent)
 })
 
+it('leaves the given-up ladder of a recipe VM as evidence for its resume', async () => {
+  vi.useFakeTimers({ now: 0 })
+  ssh.targetId = 'runtime-ssh-vm'
+  const spent = ssh.rearms.length
+  await redialFor(2)
+  expect(ssh.rearms.length).toBe(spent)
+})
+
 it('rebuilds the tunnel over the live SSH connection alone', async () => {
   ssh.status = 'connected'
   await reopenSshTunnelBeforeControlDial('/user-data', 'env')
   expect(resolveManagedRuntimeEnvironment).toHaveBeenCalledTimes(1)
+  // A redial must not undo another desktop's Stop.
+  expect(resolveManagedRuntimeEnvironment).toHaveBeenCalledWith('/user-data', 'env', {
+    redeployStopped: false
+  })
   // Any connect the preparation makes may only reuse this connection, never replace it.
   expect(ssh.heldDuringPreparation).toEqual([ssh.connection])
   expect(sshConnectionHeldForReuse('box')).toBeNull()

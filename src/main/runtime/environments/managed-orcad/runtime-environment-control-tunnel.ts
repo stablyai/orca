@@ -1,3 +1,4 @@
+import { isRuntimeOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { getRuntimeSshAccess } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
@@ -34,13 +35,17 @@ export async function reopenSshTunnelBeforeControlDial(
     // Only this connection: no sign-in starts here, and should SSH drop it meanwhile, its reconnect
     // stays SSH's rather than being replaced by a fresh dial.
     await runOverLiveSshConnection(targetId, connection, () =>
-      resolveManagedRuntimeEnvironment(userDataPath, environmentId)
+      resolveManagedRuntimeEnvironment(userDataPath, environmentId, { redeployStopped: false })
     )
     return
   }
   // Every other state is SSH's own: a dial under way, a sign-in or error left for the user, or a
   // host not connected yet, which its status owner still probes.
   if (!connection || status !== 'reconnection-failed') {
+    return
+  }
+  // A recipe VM's given-up ladder is what lets opening its workspace run the recipe's resume.
+  if (isRuntimeOwnedSshTargetId(targetId)) {
     return
   }
   // With no sign-in to replay, a host that is back would open a prompt nobody asked for.
