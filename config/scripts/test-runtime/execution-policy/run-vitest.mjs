@@ -1,7 +1,8 @@
 import os from 'node:os'
 import { resolve } from 'node:path'
 import { runProcess, runProcessSync, spawnProcess } from '@orca/process-host'
-import { hasNoChangedFiles } from './vitest-changed-precheck.mjs'
+import { stop as stopEsbuild } from 'esbuild'
+import { hasNoChangedFiles, isOneShotRun } from './vitest-changed-precheck.mjs'
 import { localModuleCacheEnv } from '../module-cache/vitest-local-module-cache.mjs'
 import { createRunTempDirectory } from './vitest-run-temp-directory.mjs'
 import { createVitestZodBundle } from '../module-cache/vitest-zod-bundle.mjs'
@@ -67,7 +68,10 @@ async function runVitest() {
   try {
     const zodBundle = createVitestZodBundle(root)
     const moduleCacheEnv = await localModuleCacheEnv(root)
+    // Only the launcher uses these esbuild services. The test child starts its own tooling.
+    await stopEsbuild()
     runTemp = createRunTempDirectory()
+    const shareBundles = runTemp?.canShareBundles && isOneShotRun(vitestArgs)
     return await waitForVitest({
       program: pinnedBun ?? 'bun',
       args: ['--bun', resolve(root, 'node_modules/vitest/vitest.mjs'), ...vitestArgs],
@@ -77,6 +81,7 @@ async function runVitest() {
         ...runTemp?.env,
         ...moduleCacheEnv,
         ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TEST_RUN_DIRECTORY: shareBundles ? runTemp.path : '',
         ORCA_TEST_NODE_EXECUTABLE: process.execPath,
         ORCA_TEST_NODE_VERSION: process.versions.node,
         ORCA_UNIT_ZOD_BUNDLE: zodBundle.path,

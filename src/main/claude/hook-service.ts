@@ -81,6 +81,8 @@ type ClaudeHookServiceOptions = {
 
 type ClaudeHookInstallOptions = {
   claudeVersion?: string
+  /** Leaves out Orca's PermissionRequest hook, which disables a variable this host uses. */
+  skipsPermissionGuard?: boolean
   spoolClaudeToolEvents?: boolean
   shouldContinue?: () => boolean
 }
@@ -123,7 +125,7 @@ export class ClaudeHookService {
     posixScript = process.platform !== 'win32'
   ): ClaudeManagedHookPlan {
     return this.options.agent === 'claude'
-      ? getClaudeManagedHookPlan(options.claudeVersion, posixScript)
+      ? getClaudeManagedHookPlan(options.claudeVersion, posixScript, options.skipsPermissionGuard)
       : (this.options.hookPlan ?? OPENCLAUDE_MANAGED_HOOK_PLAN)
   }
 

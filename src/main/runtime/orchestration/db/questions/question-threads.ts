@@ -96,6 +96,9 @@ export class QuestionStore extends OrchestrationStore {
     options?: string[]
     /** The asker's report mailbox; the Run when omitted. */
     to?: string
+    /** `to` is a chat outside the Run. Its mail names no Run: a former coordinator's
+     *  would be routed back to the Run it left. */
+    outsideRun?: boolean
   }): { question: QuestionRow; message: MessageRow } {
     return this.notifyCrewAfter('createQuestion', params, () =>
       this.inOneWrite(() => {
@@ -126,7 +129,7 @@ export class QuestionStore extends OrchestrationStore {
             options: params.options ?? []
           }),
           senderDispatchId: dispatch.id,
-          runId: params.runId
+          runId: params.outsideRun ? undefined : params.runId
         })
         this.db
           .prepare(
@@ -164,6 +167,8 @@ export class QuestionStore extends OrchestrationStore {
       | { consumerGeneration: number }
       /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
       | { answeredBy: { dispatchId: string; consumerGeneration: number } }
+      /** The chat outside the Run that it was addressed to. */
+      | { addressee: string }
     )
   ): {
     question: QuestionRow
@@ -176,12 +181,18 @@ export class QuestionStore extends OrchestrationStore {
       this.inOneWrite(() => {
         const answeredBy = 'answeredBy' in params ? params.answeredBy : null
         const byDispatch = answeredBy?.dispatchId ?? null
+        const addressee = 'addressee' in params ? params.addressee : null
         const generation = 'consumerGeneration' in params ? params.consumerGeneration : null
         if (generation !== null) {
           this.orchestration.runDeliveries.requireCurrentConsumer(params.runId, generation)
         }
         const question = this.getQuestionRaw(params.messageId)
-        if (!question || question.run_id !== params.runId) {
+        if (
+          !question ||
+          question.run_id !== params.runId ||
+          (addressee !== null &&
+            this.orchestration.inbox.getMessageById(question.message_id)?.to_handle !== addressee)
+        ) {
           throw new OrchestrationError(
             'question_not_found',
             `Question ${params.messageId} was not found in Run ${params.runId}.`
@@ -253,7 +264,8 @@ export class QuestionStore extends OrchestrationStore {
 
         this.orchestration.workerDockSources.changedDispatchProgress(question.dispatch_id)
         const message = this.orchestration.messages.insertMessage({
-          from: byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`,
+          from:
+            addressee ?? (byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`),
           to: `dispatch:${question.dispatch_id}`,
           subject: 'Re: Question',
           answerSenderSnapshot: params.captureSender?.(),
@@ -372,7 +384,7 @@ export class QuestionStore extends OrchestrationStore {
       .flatMap((row) => (typeof row.message_id === 'string' ? [row.message_id] : []))
   }
 
-  closeQuestionsForDispatch(dispatchId: string): string[] {
+  closeQuestionsForDispatch(dispatchId: string, continuesWorker = false): string[] {
     return this.notifyCrewAfter('closeQuestionsForDispatch', dispatchId, () => {
       // Unread automatic notices belong to the ended task; ordinary coordinator mail can start a follow-up.
       const { inbox } = this.orchestration
@@ -384,7 +396,7 @@ export class QuestionStore extends OrchestrationStore {
         )
       }
       // Every settlement passes here, so transfer helper mail to the Run here too.
-      handHelperMailToRun(this.orchestration, dispatchId)
+      handHelperMailToRun(this.orchestration, dispatchId, continuesWorker)
       const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
       if (questionIds.length === 0) {
         return []

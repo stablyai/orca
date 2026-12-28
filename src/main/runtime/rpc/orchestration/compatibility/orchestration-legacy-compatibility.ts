@@ -86,10 +86,11 @@ export class OrchestrationLegacyCompatibility {
     }
     if (request.method === 'orchestration.runUse' && values.takeoverLegacy === true) {
       // Takeover recovers current contracts; exact fresh runtime launch already proves PTY, process, pane, host, handle and launch secret.
-      const callerAuthority = this.runtime.verifyOrchestrationCompatibilityCaller(
-        request.orchestrationCompatibilityEvidence,
-        { currentRuntimeLaunchSufficient: true }
-      )
+      const callerAuthority =
+        this.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
+          request.orchestrationCompatibilityEvidence,
+          { currentRuntimeLaunchSufficient: true }
+        )
       return {
         handled: false,
         ...(callerAuthority ? { orchestrationCompatibilityCallerAuthority: callerAuthority } : {})
@@ -134,7 +135,7 @@ export class OrchestrationLegacyCompatibility {
     request: RpcRequest,
     params: Record<string, unknown>
   ): OrchestrationCompatibilityCallerAuthority | undefined {
-    const db = this.runtime.getOrchestrationDb()
+    const db = this.runtime.parts.orchestration.getOrchestrationDb()
     const adoption = db.legacyPrincipals.getLegacyAdoption()
     if (!adoption || stringValue(params.run) || request.method === 'orchestration.runUse') {
       return undefined
@@ -155,7 +156,8 @@ export class OrchestrationLegacyCompatibility {
       if (dispatch.contract_version !== CURRENT_CONTRACT_VERSION) {
         return undefined
       }
-      const caller = this.runtime.verifyOrchestrationCompatibilityCaller(evidence)
+      const caller =
+        this.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence)
       return caller &&
         caller.terminalHandle === evidence.terminalHandle &&
         db.dispatchLookup.getActiveDispatchForIdentity(caller.terminalHandle, caller.paneKey)
@@ -165,7 +167,8 @@ export class OrchestrationLegacyCompatibility {
     }
     const remoteAttachment = db.remoteStops.findActiveRemoteAttachmentForPane(evidence.paneKey)
     if (remoteAttachment) {
-      const caller = this.runtime.verifyOrchestrationCompatibilityCaller(evidence)
+      const caller =
+        this.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence)
       return caller &&
         caller.terminalHandle === evidence.terminalHandle &&
         db.remoteStops.findActiveRemoteAttachmentForPane(caller.paneKey)?.dispatch_id ===
@@ -188,7 +191,7 @@ export class OrchestrationLegacyCompatibility {
     if (legacyCandidate) {
       return undefined
     }
-    const caller = this.runtime.verifyOrchestrationCompatibilityCaller(evidence)
+    const caller = this.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence)
     if (
       !caller ||
       caller.terminalHandle !== evidence.terminalHandle ||

@@ -42,7 +42,7 @@ export async function enrichAutomationRunTarget(
   target: AutomationChatAgentLaunch
 ): Promise<AutomationChatAgentLaunch> {
   try {
-    const shown = await runtime.showManagedWorktree(`id:${target.workspaceId}`)
+    const shown = await runtime.parts.catalog.showManagedWorktree(`id:${target.workspaceId}`)
     target.workspaceDisplayName = shown.displayName ?? null
   } catch {
     // Publication already owns the target; optional display metadata cannot erase it.
@@ -66,7 +66,7 @@ export async function automationRunAcceptedTarget(
   error: unknown,
   agent: string
 ): Promise<AutomationChatAgentLaunch> {
-  const receipt = await runtime
+  const receipt = await runtime.parts.host
     .openAgentSessionRecordStore()
     .then((store) => readAutomationRunReceipt(store, run))
     .catch(() => null)
