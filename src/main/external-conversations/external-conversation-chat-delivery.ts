@@ -26,10 +26,17 @@ import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
 
+export type PendingSwitchCommitHandle = {
+  /** Reverts this attempt's pendingAgentSwitch write on known pre-admission refusal. */
+  undo: () => void
+  /** Releases this attempt's ownership token on settlement without mutating durable state. */
+  release: () => void
+}
+
 export type ResolvedBotThreadSwitch = {
   selection: StructuredAgentSessionTargetSelection | null
-  /** Persists or clears `pendingAgentSwitch` right at admission; returns an undo callback on pre-admission refusal. */
-  commitPending?: () => (() => void) | undefined
+  /** Persists or clears `pendingAgentSwitch` right at admission; returns a rollback/release handle when mutated. */
+  commitPending?: () => PendingSwitchCommitHandle | undefined
 }
 
 export type BotThreadSwitch = {

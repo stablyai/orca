@@ -7,7 +7,10 @@ import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/conne
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
-import type { BotThreadSwitch } from './external-conversation-chat-delivery'
+import type {
+  BotThreadSwitch,
+  PendingSwitchCommitHandle
+} from './external-conversation-chat-delivery'
 import { refusalOf } from './external-conversation-chain'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
 import { rejectedSendRefusal } from './external-conversation-failure'
@@ -48,24 +51,32 @@ export async function deliverToChat(
   }
   let admitted = false
   // What takes back an admission or pending switch marker when the writer refuses the attempt.
-  const taken: { back?: (() => void) | void; undoSwitch?: (() => void) | undefined } = {}
+  const taken: {
+    back?: (() => void) | void
+    pendingSwitch?: PendingSwitchCommitHandle | undefined
+  } = {}
+  const releasePendingSwitch = (): void => {
+    taken.pendingSwitch?.release()
+    taken.pendingSwitch = undefined
+  }
   const rollbackPreAdmission = (): void => {
     try {
-      taken.undoSwitch?.()
+      taken.pendingSwitch?.undo()
     } catch (error) {
       console.warn('[connectors] rolling back pending agent switch after refusal failed', {
         sessionId: link.sessionId,
         error
       })
+    } finally {
+      releasePendingSwitch()
     }
-    taken.undoSwitch = undefined
     taken.back?.()
     taken.back = undefined
     admitted = false
   }
-  const admit = (undoSwitch?: () => void) => {
+  const admit = (pendingSwitch?: PendingSwitchCommitHandle) => {
     if (!admitted) {
-      taken.undoSwitch = undoSwitch
+      taken.pendingSwitch = pendingSwitch
       try {
         taken.back = delivery.admitted?.()
       } catch (error) {
@@ -132,6 +143,8 @@ export async function deliverToChat(
       return refused('prompt_not_pending')
     }
     return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'agent_not_reachable')
+  } finally {
+    releasePendingSwitch()
   }
 }
 
@@ -153,7 +166,7 @@ async function sendConnectorTurn(
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
-  admit: (undoSwitch?: () => void) => void
+  admit: (pendingSwitch?: PendingSwitchCommitHandle) => void
 ) {
   const { asker, note, signal } = delivery
   const { text, quoted } = asker

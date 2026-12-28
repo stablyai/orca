@@ -10,12 +10,17 @@ import type {
 } from '../../shared/connectors/external-conversation-link'
 import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
+import {
+  linkedChat,
+  type LinkableChat,
+  type PendingSwitchCommitHandle
+} from './external-conversation-chat-delivery'
 import {
   claimPendingSwitchOwner,
   findLink,
   invalidatePendingSwitchOwner,
   isPendingSwitchOwner,
+  releasePendingSwitchOwner,
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
@@ -193,14 +198,14 @@ function matchesBotThread(
   return link.sessionId === sessionId && link.bot?.kind === 'bot' && link.bot.botId === botId
 }
 
-/** Persists a pending switch marker at admission with token-owned rollback and partial-write compensation. */
+/** Persists a pending switch marker at admission with token-owned rollback, settlement release, and partial-write compensation. */
 function createPendingSwitchCommit(
   store: ExternalConversationLinkStore,
   key: ConversationKey,
   sessionId: string,
   botId: string,
   marker: PendingAgentSwitch
-): () => (() => void) | undefined {
+): () => PendingSwitchCommitHandle | undefined {
   return () => {
     const current = findLink(store, key)
     if (!current || !matchesBotThread(current.link, sessionId, botId)) {
@@ -214,19 +219,24 @@ function createPendingSwitchCommit(
       return undefined
     }
     const token = claimPendingSwitchOwner(store, key)
+    const release = () => {
+      releasePendingSwitchOwner(store, key, token)
+    }
     const undo = () => {
       if (!isPendingSwitchOwner(store, key, token)) {
         return
       }
-      const latest = findLink(store, key)
-      if (
-        latest &&
-        matchesBotThread(latest.link, sessionId, botId) &&
-        samePendingSwitch(latest.link.pendingAgentSwitch, marker)
-      ) {
-        writeLinkFact(store, key, { pendingAgentSwitch: priorSwitch }, latest.workspace)
-      } else {
-        invalidatePendingSwitchOwner(store, key)
+      try {
+        const latest = findLink(store, key)
+        if (
+          latest &&
+          matchesBotThread(latest.link, sessionId, botId) &&
+          samePendingSwitch(latest.link.pendingAgentSwitch, marker)
+        ) {
+          writeLinkFact(store, key, { pendingAgentSwitch: priorSwitch }, latest.workspace)
+        }
+      } finally {
+        release()
       }
     }
     let written = false
@@ -242,14 +252,16 @@ function createPendingSwitchCommit(
           sessionId,
           error: undoError
         })
+      } finally {
+        release()
       }
       throw error
     }
     if (!written) {
-      invalidatePendingSwitchOwner(store, key)
+      release()
       return undefined
     }
-    return undo
+    return { undo, release }
   }
 }
 

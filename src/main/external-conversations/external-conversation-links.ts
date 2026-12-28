@@ -79,12 +79,25 @@ export function isPendingSwitchOwner(
   return pendingSwitchOwners.get(store)?.owners.get(linkWriteKey(key)) === token
 }
 
-/** Invalidates any prior pendingAgentSwitch rollback owner for this conversation without retaining idle entries. */
+/** Invalidates any prior pendingAgentSwitch rollback owner for this conversation. */
 export function invalidatePendingSwitchOwner(
   store: ExternalConversationLinkStore,
   key: { source: string; externalId: string }
 ): void {
   pendingSwitchOwners.get(store)?.owners.delete(linkWriteKey(key))
+}
+
+/** Releases `token` from the owner map only if it is still the active owner (leaves durable state untouched). */
+export function releasePendingSwitchOwner(
+  store: ExternalConversationLinkStore,
+  key: { source: string; externalId: string },
+  token: number
+): void {
+  const owners = pendingSwitchOwners.get(store)?.owners
+  const k = linkWriteKey(key)
+  if (owners?.get(k) === token) {
+    owners.delete(k)
+  }
 }
 
 function bumpLinkWriteRevision(
@@ -161,6 +174,7 @@ export function writeLink(
     identityChanged ||
     before?.pendingAgentSwitch?.agent !== validated.pendingAgentSwitch?.agent ||
     before?.pendingAgentSwitch?.baseFence !== validated.pendingAgentSwitch?.baseFence
+  writeWorkspaceRecord(store, workspace, { externalConversations: [...others, validated] })
   if (
     switchChanged &&
     (options?.keepPendingSwitchOwner === undefined ||
@@ -168,15 +182,10 @@ export function writeLink(
   ) {
     invalidatePendingSwitchOwner(store, validated)
   }
-  for (const old of replaced) {
-    if (!sameConversation(old, validated)) {
-      invalidatePendingSwitchOwner(store, old)
-    }
-  }
-  writeWorkspaceRecord(store, workspace, { externalConversations: [...others, validated] })
   bumpLinkWriteRevision(store, validated)
   for (const old of replaced) {
     if (!sameConversation(old, validated)) {
+      invalidatePendingSwitchOwner(store, old)
       bumpLinkWriteRevision(store, old)
     }
   }
@@ -196,9 +205,9 @@ export function removeLink(
     revokeAgentSessionPublicationFences([
       JSON.stringify(['conversation', key.source, key.externalId])
     ])
-    invalidatePendingSwitchOwner(store, key)
     const kept = readLinks(store, linked.workspace).filter((link) => !sameConversation(link, key))
     writeWorkspaceRecord(store, linked.workspace, { externalConversations: kept })
+    invalidatePendingSwitchOwner(store, key)
     bumpLinkWriteRevision(store, key)
   }
   return linked

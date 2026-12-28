@@ -407,24 +407,18 @@ describe('connector delivery receipt preservation, Home transitions, gone-chat s
     for (const freesGoneChats of [true, false] as const) {
       const missingSession = `deleted-transient-${String(freesGoneChats)}`
       const unlinked: UnlinkedConversation[] = []
-      let readsAfterEnsure = 0
-      let armed = false
-      let threwOnFollowUp = false
+      let failFolderReads = false
       const h = await createHarness({
         initialAgent: 'claude',
         linkOverrides: { sessionId: missingSession, paneKey: chatPaneKey(missingSession) },
-        freesGoneChats: () => freesGoneChats,
-        onUnlinked: (dropped) => unlinked.push(dropped),
-        beforeChatEnsure: async () => {
-          armed = true
+        freesGoneChats: () => {
+          // Armed right after GoneChats.settle completes its verified initial findLink.
+          failFolderReads = true
+          return freesGoneChats
         },
+        onUnlinked: (dropped) => unlinked.push(dropped),
         onFolderRead: () => {
-          if (!armed) {
-            return
-          }
-          readsAfterEnsure += 1
-          if (readsAfterEnsure >= 2) {
-            threwOnFollowUp = true
+          if (failFolderReads) {
             throw new Error('transient_gone_settle_read_fail')
           }
         }
@@ -436,12 +430,10 @@ describe('connector delivery receipt preservation, Home transitions, gone-chat s
           text: 'Deleted session with transient follow-up read error'
         })
       ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
-      expect(readsAfterEnsure).toBeGreaterThanOrEqual(1)
+      expect(h.link()?.sessionId).toBe(missingSession)
       if (freesGoneChats) {
-        expect(threwOnFollowUp).toBe(true)
-        expect(h.link()?.sessionId).toBe(missingSession)
+        expect(unlinked).toEqual([])
       } else {
-        expect(threwOnFollowUp).toBe(false)
         expect(unlinked).toEqual([
           { source: SLACK_THREAD.source, externalId: SLACK_THREAD.externalId, botId: BOT_ID }
         ])
