@@ -2,6 +2,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { render, cleanup, fireEvent } from '@testing-library/react'
 import { toast } from 'sonner'
+import { launchPromptText } from '../agent/launch-prompt-attachments'
+import { dispatchNativeChatStructuredComposerText } from './composer/submit/native-chat-structured-composer-dispatch'
 import { addConversationReferenceToComposer } from './conversation-reference-insertion'
 import {
   readNativeChatComposerDraft,
@@ -29,6 +31,43 @@ afterEach(() => {
   clearNativeChatComposerDraftsForTests()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('keeps image paths and exactly one reference guide in a new agent prompt', async () => {
+  const link =
+    '[Source](orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local)'
+  const draft = `Compare [Image](orca-image:photo) with ${link}`
+  let prompt = ''
+  await dispatchNativeChatStructuredComposerText(
+    {
+      preserveImageReferences: true,
+      capturePresentation: () => () => true,
+      dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
+      send(text, attachments) {
+        prompt = launchPromptText({ text, attachments })
+        return true
+      },
+      optionsSurface: {
+        getSnapshot: () => [],
+        setOption: vi.fn(),
+        invokeAction: vi.fn(),
+        subscribe: () => () => {}
+      },
+      optionSnapshot: [],
+      runtime: 'local',
+      runtimeEnvironmentId: null,
+      sessionId: 'launch',
+      onError: vi.fn()
+    },
+    draft,
+    [{ id: 'photo', path: 'photo.png' }]
+  )
+  expect(prompt).toContain(`Compare @photo.png with ${link}`)
+  expect(prompt.match(/<orca-conversation-references>/g)).toEqual([
+    '<orca-conversation-references>'
+  ])
+  expect(prompt).toContain('orca conversation read')
+  expect(prompt).toContain('orca conversation search')
 })
 
 it('keeps a delayed reference in its original draft after the destination changes', async () => {

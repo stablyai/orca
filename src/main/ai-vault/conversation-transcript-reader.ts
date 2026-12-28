@@ -1,10 +1,17 @@
 import { createHash } from 'node:crypto'
+import { basename } from 'node:path'
+import { aiVaultSessionLogFilePath } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
 import type {
   ConversationReferenceRead,
   ConversationReferencePage,
   ConversationSource
 } from '#shared/conversation-reference'
-import { wslGatedStat } from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import {
+  wslGatedLstat,
+  wslGatedStat
+} from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { listAntigravityChunkPaths } from './scanners/antigravity/antigravity-chunk-fs'
+import { isAntigravityChunkTranscriptPath } from './scanners/antigravity/session-scanner-antigravity-paths'
 import { parseAgentSessionFile } from './parsing/session-scanner-agent-parser'
 import {
   splitOpenCodeSqliteCandidate,
@@ -42,10 +49,10 @@ function sqliteSessionAgent(
     : null
 }
 
-async function statOptionalWal(path: string, signal?: AbortSignal): Promise<string> {
+async function statOptionalFile(path: string, signal?: AbortSignal): Promise<string> {
   try {
     const info = await wslGatedStat(path, 'exact', signal)
-    // An empty 0-byte WAL holds no uncommitted frames and can appear or vanish on read-only opens.
+    // Empty logs have no messages, and a zero-byte WAL can appear or vanish on read-only opens.
     return info.size === 0 ? '' : `${info.size}:${info.mtimeMs}:${info.ino}`
   } catch (error) {
     if (isMissingTranscriptPathError(error)) {
@@ -57,16 +64,38 @@ async function statOptionalWal(path: string, signal?: AbortSignal): Promise<stri
 
 async function statTranscriptRevision(
   path: string,
+  agent: ConversationTranscriptRead['source']['agent'],
   includeSqliteWal: boolean,
   signal?: AbortSignal
-): Promise<{ main: Awaited<ReturnType<typeof wslGatedStat>>; signature: string }> {
+) {
   const main = await wslGatedStat(path, 'exact', signal)
   const mainSig = `${main.size}:${main.mtimeMs}:${main.ino}`
-  if (!includeSqliteWal) {
-    return { main, signature: mainSig }
+  if (includeSqliteWal) {
+    const walSig = await statOptionalFile(`${path}-wal`, signal)
+    return { main, signature: `${mainSig}|${walSig}`, hashMessages: false }
   }
-  const walSig = await statOptionalWal(`${path}-wal`, signal)
-  return { main, signature: `${mainSig}|${walSig}` }
+  if (agent === 'antigravity' && isAntigravityChunkTranscriptPath(path)) {
+    const chunks = await listAntigravityChunkPaths(path, signal)
+    if (!chunks) {
+      throw new Error('The source conversation file is unavailable.')
+    }
+    const series = createHash('sha256').update(mainSig)
+    for (const chunk of chunks) {
+      const stat = await wslGatedLstat(chunk, 'exact', signal)
+      if (!stat.isFile()) {
+        throw new Error('The source conversation file is unavailable.')
+      }
+      series.update(JSON.stringify([basename(chunk), stat.size, stat.mtimeMs, stat.ino]))
+    }
+    return { main, signature: series.digest('hex'), hashMessages: true }
+  }
+  const log = aiVaultSessionLogFilePath({ agent, filePath: path })
+  if (log && log !== path) {
+    const logSig = await statOptionalFile(log, signal)
+    return { main, signature: `${mainSig}|${logSig}`, hashMessages: true }
+  }
+  // Kimi selects a wire log from state, and legacy OpenCode assembles separate message and part files.
+  return { main, signature: mainSig, hashMessages: agent === 'kimi' || agent === 'opencode' }
 }
 
 export async function readConversationTranscript(
@@ -87,7 +116,8 @@ export async function readConversationTranscript(
     throw new Error('The source conversation file is unavailable.')
   }
   const isSqlite = Boolean(sqlite || (sqliteAgent !== null && /\.(db|sqlite)$/i.test(path)))
-  const before = await statTranscriptRevision(path, isSqlite, signal)
+  const revision = () => statTranscriptRevision(path, source.agent, isSqlite, signal)
+  const before = await revision()
   const version = createHash('sha256').update(before.signature).digest('hex')
   if (isSqlite && sqliteAgent) {
     const result = await withDevinSessionsDbScan(() =>
@@ -108,13 +138,17 @@ export async function readConversationTranscript(
     if (!result.session || result.session.sessionId !== source.sessionId) {
       throw new Error('The source file no longer matches the referenced conversation.')
     }
-    const after = await statTranscriptRevision(path, isSqlite, signal)
+    const after = await revision()
     if (before.signature !== after.signature) {
       throw new Error('The conversation changed while reading it. Retry without --cursor.')
     }
     return { ...result.page, ...conversationProject(result.session.cwd) }
   }
-  const page = collectConversationReferencePage(id, version, request)
+  const page = collectConversationReferencePage(id, version, request, {
+    hashMessages: before.hashMessages
+  })
+  let skipped = false
+  let incomplete = false
   const session = await withFullTranscriptText(() =>
     parseAgentSessionFile(
       {
@@ -132,20 +166,32 @@ export async function readConversationTranscript(
         active: true,
         push: page.push,
         reset: page.reset,
+        markIncomplete: () => {
+          incomplete = true
+        },
         // Forks can start with copied parent records. A full page alone cannot confirm the child.
         shouldStop: (sessionId) =>
           page.done() && (sessionId === undefined || sessionId === source.sessionId)
       },
-      signal
+      signal,
+      (records) => {
+        skipped ||= records.length > 0
+      }
     )
   )
   signal?.throwIfAborted()
   if (!session || session.sessionId !== source.sessionId) {
     throw new Error('The source file no longer matches the referenced conversation.')
   }
-  const after = await statTranscriptRevision(path, isSqlite, signal)
-  if (before.signature !== after.signature) {
+  const after = await revision()
+  if (incomplete || before.signature !== after.signature) {
     throw new Error('The conversation changed while reading it. Retry without --cursor.')
   }
-  return { ...page.finish(), ...conversationProject(session.cwd) }
+  const result = page.finish()
+  if (skipped) {
+    result.warnings.push(
+      'Some source records were skipped because they exceeded the reader’s size limit.'
+    )
+  }
+  return { ...result, ...conversationProject(session.cwd) }
 }

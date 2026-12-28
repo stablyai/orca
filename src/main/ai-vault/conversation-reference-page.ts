@@ -16,6 +16,7 @@ export function conversationProject(cwd: string | null | undefined): { project?:
 }
 
 const PAGE_CHARACTERS = 24 * 1024
+const STALE_CURSOR = 'The conversation or query changed. Read it again without --cursor.'
 // The scanner runs in a separate process whose startup graph excludes Zod.
 function parseCursor(encoded: string) {
   const value: unknown = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
@@ -52,7 +53,8 @@ function parseCursor(encoded: string) {
 export function collectConversationReferencePage(
   id: string,
   version: string,
-  request: ConversationReferenceRead
+  request: ConversationReferenceRead,
+  options?: { hashMessages: boolean }
 ): {
   push: (message: TranscriptMessage) => void
   reset: () => void
@@ -65,6 +67,9 @@ export function collectConversationReferencePage(
 } {
   const query = request.query?.toLocaleLowerCase() ?? ''
   const queryId = createHash('sha256').update(query).digest('hex')
+  const startHash = () => (options?.hashMessages ? createHash('sha256').update(version) : null)
+  let hash = startHash()
+  let expectedVersion: string | undefined
   let start = request.fromMessage ?? 0
   let startOffset = 0
   if (request.cursor) {
@@ -74,9 +79,10 @@ export function collectConversationReferencePage(
     } catch {
       throw new Error('Invalid conversation cursor. Read the conversation again without --cursor.')
     }
-    if (cursor.id !== id || cursor.query !== queryId || cursor.version !== version) {
-      throw new Error('The conversation or query changed. Read it again without --cursor.')
+    if (cursor.id !== id || cursor.query !== queryId || (!hash && cursor.version !== version)) {
+      throw new Error(STALE_CURSOR)
     }
+    expectedVersion = cursor.version
     start = cursor.message
     startOffset = cursor.offset
   }
@@ -86,6 +92,7 @@ export function collectConversationReferencePage(
   let remaining = PAGE_CHARACTERS
   let next: { message: number; offset: number } | null = null
   const reset = (): void => {
+    hash = startHash()
     messages.length = 0
     warnings.clear()
     index = 0
@@ -94,8 +101,13 @@ export function collectConversationReferencePage(
   }
   return {
     reset,
-    done: () => next !== null,
+    done: () => !hash && next !== null,
     push(message) {
+      // Include non-matches and later pages so edits anywhere invalidate the cursor.
+      if (hash) {
+        const { role, timestamp, text, textTruncated } = message
+        hash.update(JSON.stringify([role, timestamp, text.length, textTruncated])).update(text)
+      }
       const current = index++
       if (message.textTruncated) {
         warnings.add('Some source content was shortened by its provider reader.')
@@ -109,7 +121,9 @@ export function collectConversationReferencePage(
       }
       const offset = current === start ? startOffset : 0
       if (offset > message.text.length) {
-        throw new Error('The conversation cursor is outside its source message.')
+        throw new Error(
+          hash ? STALE_CURSOR : 'The conversation cursor is outside its source message.'
+        )
       }
       const text = sliceAtCodeUnitLimit(message.text.slice(offset), remaining)
       const continued = offset + text.length < message.text.length
@@ -126,19 +140,25 @@ export function collectConversationReferencePage(
         next = { message: current, offset: offset + text.length }
       }
     },
-    finish: () => ({
-      messages,
-      nextCursor: next
-        ? Buffer.from(
-            JSON.stringify({
-              id,
-              version,
-              query: queryId,
-              ...next
-            })
-          ).toString('base64url')
-        : null,
-      warnings: [...warnings]
-    })
+    finish() {
+      const currentVersion = hash?.copy().digest('hex') ?? version
+      if (expectedVersion !== undefined && expectedVersion !== currentVersion) {
+        throw new Error(STALE_CURSOR)
+      }
+      return {
+        messages,
+        nextCursor: next
+          ? Buffer.from(
+              JSON.stringify({
+                id,
+                version: currentVersion,
+                query: queryId,
+                ...next
+              })
+            ).toString('base64url')
+          : null,
+        warnings: [...warnings]
+      }
+    }
   }
 }
