@@ -37,8 +37,8 @@ describe('pty-held-input-drain', () => {
           recordedInputs.push({ id, inputKind, data })
         }
       },
-      claimStartupDialogChoice: () => true,
       parts: {
+        agents: { claimStartupDialogChoice: () => true },
         output: { observeClaudeTerminalEvidence: () => {} },
         views: {
           getDriver: () => ({ kind: inputPaused ? 'mobile' : 'desktop' }),

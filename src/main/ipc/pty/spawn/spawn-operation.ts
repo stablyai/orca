@@ -140,7 +140,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
         ctx.expectedWslDistro
       )
       await captureSavedResumeCleanup(
-        runtime,
+        runtime?.parts.agents,
         runtime?.parts.resume,
         ctx.deps.store,
         facts.savedResumePaneKey ?? null,

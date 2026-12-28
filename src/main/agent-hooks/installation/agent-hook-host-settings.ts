@@ -1,5 +1,5 @@
 import type { HookServerStartOptions } from '../server/transport/hook-server-start-options'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { TerminalOutputPart } from '../../runtime/terminal/output/terminal-output-part'
 import { titleHasAgentName } from '../../../shared/agent-status/title/agent-name-token-match'
 import type * as LazyWslHookRelay from '../wsl-relay/lazy-wsl-hook-relay'
@@ -139,9 +139,12 @@ export function ptyHookSettings(
 export function hookServerSettings(
   settings: HookSettings,
   getRuntime: () =>
-    | (Pick<OrcaRuntimeService, 'getPaneTerminalAgent'> & {
-        parts: { output: Pick<TerminalOutputPart, 'getTrackedPtyTitle'> }
-      })
+    | {
+        parts: {
+          agents: Pick<PaneAgentsPart, 'getPaneTerminalAgent'>
+          output: Pick<TerminalOutputPart, 'getTrackedPtyTitle'>
+        }
+      }
     | null
     | undefined
 ): HookServerStartOptions {
@@ -156,7 +159,7 @@ export function hookServerSettings(
       if (!ptyId || !runtime) {
         return undefined
       }
-      const agent = runtime.getPaneTerminalAgent(ptyId)
+      const agent = runtime.parts.agents.getPaneTerminalAgent(ptyId)
       if (agent === 'claude' || agent === 'openclaude') {
         return agent
       }

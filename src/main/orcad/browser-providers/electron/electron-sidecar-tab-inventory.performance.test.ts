@@ -185,7 +185,7 @@ describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
     const redactSpy = vi.spyOn(browserMetadataRedaction, 'redactBrowserMetadata')
 
     // Full inventory pass (BEFORE: 15,000 page visits, 300 isProcessAlive calls, 400 redacts).
-    const allFrames = await runtime.sessionTabsInventory.listAll()
+    const allFrames = await runtime.parts.tabs.sessionTabsInventory.listAll()
     expect(allFrames).toHaveLength(WORKSPACE_COUNT)
     expect(
       allFrames.reduce(
@@ -208,7 +208,7 @@ describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
     visits.reset()
     isAliveSpy.mockClear()
     redactSpy.mockClear()
-    const single = await runtime.listMobileSessionTabs(`id:${ws0}`)
+    const single = await runtime.parts.tabs.listMobileSessionTabs(`id:${ws0}`)
     const singleBrowserTabs = single.tabs.filter((t) => t.type === 'browser')
     expect(singleBrowserTabs).toHaveLength(PAGES_PER_WORKSPACE)
     expect(singleBrowserTabs.find((t) => t.browserPageId === ws0Page0)?.url).toBe(
@@ -220,7 +220,7 @@ describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
 
     // Close one page and verify removal is immediately reflected in client projection.
     await runtime.browserTabClose({ worktree: ws0, page: ws0Page0 })
-    const afterClose = await runtime.listMobileSessionTabs(`id:${ws0}`)
+    const afterClose = await runtime.parts.tabs.listMobileSessionTabs(`id:${ws0}`)
     expect(afterClose.tabs.filter((t) => t.type === 'browser').map((t) => t.browserPageId)).toEqual(
       [pageIdsByWorkspace.get(ws0)![1]]
     )

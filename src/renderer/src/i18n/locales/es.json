@@ -2854,16 +2854,14 @@
               }
             }
           },
-          "localBaseRefShallowHistoryTitle": "{{value0}} local no actualizada: clon superficial",
-          "localBaseRefShallowHistoryNamed": "\"{{value0}}\" se creó a partir de {{value1}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value2}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value2}} local solo esté por detrás. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
-          "localBaseRefShallowHistory": "Tu espacio de trabajo se creó a partir de {{value0}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value1}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value1}} local solo esté por detrás. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
-          "localBaseRefRefreshTurnOff": "Desactivar comprobación",
-          "localBaseRefRefreshTurnOffHelp": "Qué hace Desactivar comprobación",
           "localBaseRefRefreshDisable": "Desactivar",
           "localBaseRefRefreshDisableTooltip": "Dejar de comprobar {{value0}}",
           "localBaseRefClose": "Cerrar",
-          "localBaseRefRefreshTurnOffTooltip": "Desactiva el ajuste de Orca {{value0}}. Orca dejará de actualizar {{value1}} local al crear un espacio de trabajo y esta advertencia dejará de aparecer. Los espacios de trabajo nuevos no se ven afectados. Vuelve a activarlo cuando quieras en Ajustes › Git y revisión.",
-          "localBaseRefUnshallow": "Obtener historial completo",
+          "localBaseRefShallowTitle": "No se pudo actualizar {{value0}} local",
+          "localBaseRefShallowReason": "Solo se descargó una parte del historial de este repositorio. Descarga el resto para que Orca pueda mantener {{value0}} al día.",
+          "localBaseRefShallowDetail": "Tu nuevo espacio de trabajo no se ve afectado. La descarga se ejecuta en una terminal y puede tardar en repositorios grandes. Orca volverá a intentar actualizar {{value0}} la próxima vez que crees un espacio de trabajo.",
+          "localBaseRefUnshallow": "Descargar",
+          "localBaseRefUnshallowTooltip": "Ejecuta {{value0}} en una terminal",
           "localBaseRefUnshallowFailed": "No se pudo abrir una terminal para este espacio de trabajo",
           "localBaseRefUnshallowFailedDescription": "En su lugar, ejecuta {{value0}} en una terminal de este repositorio.",
           "localBaseRefRefreshTurnedOff": "Orca ya no actualizará {{value0}} local",
@@ -8968,7 +8966,7 @@
         "delete": {
           "worktree": {
             "flow": {
-              "b81b4e40ca": "Actualiza el espacio e inténtalo de nuevo si la lista de espacios de trabajo parece obsoleta.",
+              "b81b4e40ca": "Actualiza Espacio e inténtalo de nuevo si la lista de espacios de trabajo parece obsoleta.",
               "7243145cd6": "No se seleccionaron espacios de trabajo que se puedan eliminar",
               "ae57cbf6e4": "No se pudo eliminar el espacio de trabajo",
               "7488ed8711": "Ver",
@@ -16520,9 +16518,6 @@
             "d7a5942e41": "{{value0}}: {{value1}} sin resolver",
             "c56ba7fa06": "Diff",
             "94c42b252e": "MD",
-            "b6922abb13": "No se pudo cargar la comparación de ramas.",
-            "715d229c86": "Comparación de ramas no disponible",
-            "97d8b03cdf": "Error en la comparación de ramas",
             "834cb3f23d": "Corregir con IA",
             "60bd988f0b": "Corrección de IA",
             "461575b9bc": "Generar mensaje de commit con IA",
@@ -22740,8 +22735,8 @@
           "medium": "Medio",
           "xhigh": "Muy alto"
         },
-        "sessionAttachmentsFailed": "No se pudo abrir el chat de {{agent}}. Usa «Reintentar» en el chat y vuelve a adjuntar los archivos.",
-        "sessionAttachmentsStarting": "El chat de {{agent}} aún se está abriendo. Espera a que se abra y vuelve a adjuntar los archivos.",
+        "sessionAttachmentsFailed": "No se pudo abrir el chat de {{agent}}. Pulsa Reintentar en el chat y vuelve a enviar el mensaje.",
+        "sessionAttachmentsStarting": "El chat de {{agent}} aún se está abriendo. Vuelve a enviar el mensaje cuando se abra.",
         "moreControls": "Más controles de chat",
         "exitPlanMode": "Salir del modo de planificación",
         "permissionAppliesNextMessage": "{{saved}} se aplica a tu próximo mensaje; actualmente se usa {{active}}",
@@ -28524,7 +28519,7 @@
     },
     "hiddenProjects": {
       "hidden": "{{name}} oculto",
-      "hiddenDescription": "Sus terminales y agentes siguen ejecutándose. Vuelve a mostrarlo desde Proyectos ocultos, debajo de la lista.",
+      "hiddenDescription": "Sus terminales y agentes siguen ejecutándose. Puedes volver a mostrarlo al final de la lista de proyectos.",
       "undo": "Deshacer",
       "hideFailed": "No se pudo ocultar {{name}}. Es posible que su host necesite una actualización de Orca.",
       "showFailed": "No se pudo volver a mostrar {{name}}.",
@@ -28538,8 +28533,10 @@
       "keywordHidden": "oculto",
       "keywordSidebar": "barra lateral",
       "hideFromSidebar": "Ocultar de la barra lateral",
-      "sectionTitle": "Proyectos ocultos ({{count}})",
-      "allHidden": "Todos los proyectos están ocultos. Muestra uno desde Proyectos ocultos, más abajo.",
+      "sectionTitle_one": "Ocultando {{count}} proyecto",
+      "sectionTitle_other": "Ocultando {{count}} proyectos",
+      "sectionTitle_many": "Ocultando {{count}} proyectos",
+      "allHidden": "Todos los proyectos están ocultos. Despliega la lista de abajo para mostrar un proyecto.",
       "undoGone": "{{name}} se quitó de Orca.",
       "settingsGroup": "Barra lateral",
       "showOnHostAriaLabel": "Mostrar {{name}} en {{host}} en la barra lateral",
@@ -29611,6 +29608,8 @@
   "worktree": {
     "nestedRemoval": {
       "refreshFailed": "No se pudo actualizar la lista de espacios de trabajo",
+      "pairedRefreshFailed": "No se pudo actualizar una lista de espacios de trabajo en este host",
+      "scanTimedOut": "La exploración de espacios de trabajo por SSH agotó el tiempo de espera.",
       "description": "Esto elimina de forma permanente \"{{name}}\", todos los worktrees anidados que se indican a continuación y todos los archivos que contienen, incluidos los cambios sin confirmar. Se detendrán sus terminales y agentes.",
       "detached": "HEAD desacoplado",
       "loading": "Comprobando worktrees anidados…",
@@ -29857,6 +29856,7 @@
       "notPending": "Ya no está pendiente de eliminación.",
       "checkedOut": "Está activa en otro worktree.",
       "moved": "Cambió desde que se eliminó el espacio de trabajo.",
+      "unverified": "No se pudo verificar la rama predeterminada. Revísala en Git.",
       "hostAmbiguous": "Coincide con más de un host.",
       "projectUnavailable": "No se encontró el proyecto.",
       "runtimeUnavailable": "El host no está disponible.",
@@ -29870,6 +29870,12 @@
       "retry": "Reintentar",
       "batchRow": "<branch/>: <reason/>"
     },
+    "reviewKeptBranches": "Revisar las ramas conservadas",
+    "reviewKeptBranchesWarning": "Eliminar una rama puede descartar commits no fusionados.",
+    "protectedBranchLabel": "Protegida",
+    "unverifiedBranchLabel": "Predeterminada desconocida",
+    "protectedBranchDescription": "Esta rama está protegida.",
+    "unverifiedBranchDescription": "Orca no pudo verificar la rama predeterminada.",
     "preservedBranchDescription": "Git no pudo eliminarla de forma segura.",
     "detachedCommitsWorkspaceTitle": "Espacio de trabajo eliminado, commits guardados",
     "detachedCommitsWorktreeTitle": "Worktree eliminado, commits guardados",
@@ -30286,7 +30292,7 @@
       "search": "Filtrar archivos modificados",
       "untracked": "Sin seguimiento",
       "unavailable": "El propietario del espacio de trabajo ya no está disponible.",
-      "stale": "Este archivo ya no tiene cambios sin confirmar. Actualiza Space para actualizar la lista.",
+      "stale": "Este archivo ya no tiene cambios sin confirmar. Actualiza Espacio para actualizar la lista.",
       "description": "Archivos sin confirmar · Haz clic en un archivo para ver sus cambios en Orca.",
       "openFailed": "No se pudieron abrir los cambios",
       "unstaged": "Fuera del área de preparación"
@@ -30318,8 +30324,8 @@
       "moreItems": "{{value0}} más"
     },
     "window": {
-      "errorTitle": "Se produjo un error en Space.",
-      "errorDescription": "Cierra y vuelve a abrir Space para intentarlo de nuevo."
+      "errorTitle": "Se produjo un error en Espacio.",
+      "errorDescription": "Cierra y vuelve a abrir Espacio para intentarlo de nuevo."
     },
     "delete": {
       "main": "El worktree principal está protegido.",
@@ -31046,7 +31052,7 @@
   },
   "agentPicker": {
     "refreshModels": "Actualizar modelos",
-    "catalogUnsupportedLaunch": "Los modelos de {{agent}} no están disponibles en este equipo. Tus opciones actuales se siguen aplicando.",
+    "catalogUnsupportedLaunch": "Los modelos de {{agent}} no están disponibles en este host. Tus opciones actuales se siguen aplicando.",
     "catalogEmpty": "{{agent}} no tiene modelos disponibles.",
     "search": "Buscar, p. ej., Opus 5.5…",
     "configure": "Configurar {{agent}}",
@@ -34115,7 +34121,7 @@
       "contextInstructions": "Instrucciones",
       "contextMcp": "Servidores MCP del proyecto",
       "contextEnabled": "Activado",
-      "manageInBotSettings": "Gestionar en Configuración del bot",
+      "manageInBotSettings": "Gestionar en Ajustes del bot",
       "openProjectSettings": "Abrir Configuración del proyecto",
       "projectSection": "Proyecto"
     },
@@ -37097,7 +37103,7 @@
   "newWorkspace": {
     "memberBaseBranches": {
       "title": "Ramas base de los miembros ({{count}})",
-      "overrideCount": "{{count}} anuladas",
+      "overrideCount": "{{count}} con base propia",
       "usingDefaults": "Valores predeterminados del proyecto",
       "memberInputAria": "Rama base para {{name}}",
       "choose": "Repos",
@@ -37114,7 +37120,7 @@
   "orchestration": {
     "progressNote": {
       "earlierSuffix": "(nota anterior)",
-      "fromSuffix": "(nota de las {{clock}})"
+      "fromSuffix": "(nota del {{clock}})"
     }
   },
   "hosts": {
@@ -37345,6 +37351,20 @@
     "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
     "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
     "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",
+    "codexCliNotFound": "No se encontró Codex CLI.",
+    "codexCliCannotRun": "Se encontró Codex CLI, pero no se pudo ejecutar: es posible que Node.js no esté en tu PATH.",
+    "codexLoginExited": "El inicio de sesión de Codex salió con el código {{code}}.",
+    "codexLoginExitedWithoutCode": "El inicio de sesión de Codex salió con un código desconocido.",
+    "codexAppServerTimedOut": "La sesión de codex app-server superó {{limit}}.",
+    "codexNoSignInLink": "Codex no devolvió un enlace de inicio de sesión.",
+    "codexLoginWithoutEmail": "El inicio de sesión de Codex se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
+    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando la cuenta predeterminada del sistema para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
+    "claudeCommandExited": "El comando de Claude salió con el código {{code}}.",
+    "claudeCommandExitedWithoutCode": "El comando de Claude salió con un código desconocido.",
+    "claudeSignInDenied": "Se denegó el inicio de sesión de Claude. Inténtalo de nuevo.",
+    "claudeSignInTimedOut": "El inicio de sesión de Claude tardó demasiado en completarse.",
+    "claudePastedCodeRejected": "Claude no aceptó ese código. Vuelve a iniciar el inicio de sesión.",
+    "claudeLoginWithoutEmail": "El inicio de sesión de Claude se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
     "gitAmInProgress": "Finaliza o cancela el git am en curso antes de hacer commit.",
     "noMergeInProgress": "No hay ninguna fusión en curso.",
     "rebaseStateChanged": "El estado del rebase cambió durante la comprobación.",
@@ -37373,6 +37393,9 @@
     "googleReadinessUnreachable": "No se pudo conectar con Google.",
     "claudeUnrenderableContent": "Claude envió contenido que Orca aún no puede mostrar",
     "commandNotStarted": "El comando aún no se ha iniciado.",
+    "chatCopySaveUnconfirmed": "No se pudo confirmar que esta conversación se haya guardado. Inténtalo de nuevo después de que el agente responda.",
+    "chatCopyNotOnHost": "Este chat no tiene ninguna conversación guardada disponible en este host.",
+    "chatCopyAfterRewind": "Envía un mensaje después de rebobinar este chat y luego ábrelo en una terminal.",
     "piDialogTooLarge": "Pi solicitó un cuadro de diálogo demasiado grande o que superó el límite de cuadros de diálogo abiertos, por lo que Orca lo canceló.",
     "workspacePortInvalidTarget": "Proceso o puerto no válido.",
     "workspacePortCannotStopSelf": "Orca no puede detener su propio proceso.",
