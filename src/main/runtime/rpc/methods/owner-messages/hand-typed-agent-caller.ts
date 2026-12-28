@@ -120,8 +120,9 @@ async function agentRunsUnder(
     const agent = agentOf(row)
     if (agent && isUnderRoot(row)) {
       const observed = await readProcess(row.pid).catch(() => null)
-      if (observed?.verdict === 'live' && !observed.zombie) {
-        if (agentMarkOf(row.pid, observed.startTime, agent) === agentMark) {
+      // A zombie, even with the asker's start, is that asker ended.
+      if (observed?.verdict === 'live') {
+        if (!observed.zombie && agentMarkOf(row.pid, observed.startTime, agent) === agentMark) {
           return true
         }
       } else if (observed?.verdict !== 'exited') {
