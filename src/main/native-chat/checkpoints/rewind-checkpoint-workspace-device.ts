@@ -3,11 +3,25 @@ import { lstat, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
-import { checkpointWslDistro } from './git-checkpoint-env'
+import { checkpointWslDistro, type CheckpointGitTarget } from './git-checkpoint-env'
+import { toHostFsPath } from './git-checkpoint-path-containment'
 import { resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
+import { readWslRepositoryPaths } from './git-checkpoint-wsl-paths'
 import type { RewindCheckpointRow } from './rewind-checkpoint-storage'
 
 type CheckpointWorkspace = Pick<RewindCheckpointRow, 'cwd' | 'wslDistro' | 'gitCommonDir'>
+
+/** The workspace spelled so this computer can open it: Windows cannot follow a distro's symlinks. */
+export async function resolveOpenableWorkspace(
+  target: CheckpointGitTarget
+): Promise<Pick<CheckpointWorkspace, 'cwd' | 'gitCommonDir'>> {
+  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
+  if (!wslDistro) {
+    return { cwd: target.cwd, gitCommonDir: await resolveLocalGitCommonDir(target.cwd) }
+  }
+  const { folder, gitCommonDir } = await readWslRepositoryPaths(target)
+  return { cwd: folder ? toHostFsPath(folder, wslDistro) : target.cwd, gitCommonDir }
+}
 
 /** Folders outside the workspace files, best first, and the first of them on the workspace's device. */
 async function findScratchRoots(
