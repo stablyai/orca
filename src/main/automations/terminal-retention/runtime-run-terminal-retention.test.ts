@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { AgentProcessVerdict } from '../../../shared/agent-status/process/agent-process-presence'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AgentProcessVerdict } from '#shared/agent-status/process/agent-process-presence'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   setupTerminals,
   WORKTREE_ID
@@ -47,7 +47,7 @@ async function finishedRunBesideAnotherTerminal({
     connectionId: null
   })
   const live = new Set([ptyId, other.ptyId])
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,

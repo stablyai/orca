@@ -1,6 +1,6 @@
 // A tidy-up conversation's start and reply, and the History link for its result.
-import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
-import type { Bot } from '../../../shared/bot-types'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
+import type { Bot } from '#shared/bot-types'
 import {
   type BackgroundRunWatch,
   awaitRunEnd,

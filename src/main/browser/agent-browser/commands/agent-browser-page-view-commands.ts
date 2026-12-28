@@ -1,11 +1,11 @@
 import { BrowserError } from '../../browser-error'
-import type { BrowserPageZoomDirection } from '../../../../shared/browser/site-settings/browser-page-zoom'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
-} from '../../../../shared/browser/site-settings/browser-site-display'
+} from '#shared/browser/site-settings/browser-site-display'
 import type { BrowserSiteDisplayController } from '../../site-settings/display/browser-site-display-controller'
-import type { BrowserFindInPageResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserFindInPageResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { resolveUnqueuedTarget, requireUnqueuedWebContents } from './agent-browser-unqueued-target'
 

@@ -9,7 +9,7 @@ import {
   OrcaAccountSignInStartParams,
   OrcaAccountSignInWaitParams,
   OrcaAccountUnsubscribeParams
-} from '../../../../shared/rpc-contract/orca-account-params'
+} from '#shared/rpc-contract/orca-account-params'
 
 // Per-process counter: same-millisecond subscriptions must not evict each other's cleanup.
 let subscriptionSeq = 0

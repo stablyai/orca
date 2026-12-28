@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os'
 import { dirname, join, posix } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { isOrcadExecutableArtifact } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isOrcadExecutableArtifact } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   execCommand,
   isSshCommandExitError,

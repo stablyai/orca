@@ -1,18 +1,15 @@
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
-import type { GitDiffResult } from '../../shared/git/diff/git-diff-compare-types'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,
   type GitRuntimeOptions
 } from '../git/command-runner/git-runtime-options'
 import { gitReportedPath } from '../git/source-control/git-pathspec'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import type { Repo } from '../../shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { hasGitMarker } from '../runtime/files/server-browse/browse-git-repo-marker'

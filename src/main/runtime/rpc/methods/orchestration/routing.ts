@@ -1,5 +1,6 @@
+import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import {
   type MessageType,
   type DispatchContextRow,
@@ -9,7 +10,7 @@ import {
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import '../../../orchestration/db/orchestration-db'
 import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-constants'
-import { isDispatchMutationMessageType } from '../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId } from './messaging/message-payload'
 import { federatedMessageNamesOnlyHome } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
 
@@ -217,7 +218,7 @@ export function interruptedAcknowledgedCheck(
   runId: string,
   acknowledged: string,
   reason: 'consumer_fenced' | 'outcome_unknown'
-): Record<string, unknown> {
+): OrchestrationCheckResult {
   return {
     runId,
     deliveryId: null,

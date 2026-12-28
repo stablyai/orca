@@ -5,7 +5,7 @@ import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/file
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { nativeChatScratchFolderFor } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
-import { sanitizeAgentSessionAttachmentName } from '../../../../shared/agent-session/agent-session-attachments'
+import { sanitizeAgentSessionAttachmentName } from '#shared/agent-session/agent-session-attachments'
 
 export function viewedImageFile(path: string): string | null {
   try {
@@ -19,17 +19,32 @@ export function viewedImageFile(path: string): string | null {
   }
 }
 
+// macOS aliases /tmp and /var under /private. Snapshot reads need a root spelled like the file.
+function rootForFile(root: string, file: string): string {
+  if (process.platform !== 'darwin') {
+    return root
+  }
+  const canonical = root.startsWith('/private/')
+  if (
+    canonical === file.startsWith('/private/') ||
+    !/^\/(?:private\/)?(?:tmp|var)(?:\/|$)/.test(root)
+  ) {
+    return root
+  }
+  return canonical ? root.slice('/private'.length) : `/private${root}`
+}
+
 export function viewedImageScope(stateDirectory: string, sessionId: string, file: string) {
-  const scratch = nativeChatScratchFolderFor(stateDirectory, sessionId)
-  if (isDescendantOrEqualExact(file, stateDirectory)) {
-    return isDescendantOrEqualExact(file, scratch)
+  if (isDescendantOrEqualExact(file, rootForFile(stateDirectory, file))) {
+    const scratch = nativeChatScratchFolderFor(stateDirectory, sessionId)
+    return isDescendantOrEqualExact(file, rootForFile(scratch, file))
       ? { boundary: stateDirectory, scope: scratch }
       : null
   }
   // Only transient host files. A replay must never read a reused temporary name.
-  const roots = [tmpdir(), join(homedir(), '.cache')]
+  const roots = [rootForFile(tmpdir(), file), join(homedir(), '.cache')]
   if (process.platform !== 'win32') {
-    roots.push('/tmp')
+    roots.push(rootForFile('/tmp', file))
   }
   const scope = roots.find(
     (root) =>

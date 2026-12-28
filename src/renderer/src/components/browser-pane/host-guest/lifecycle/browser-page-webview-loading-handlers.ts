@@ -115,11 +115,11 @@ export function createBrowserPageWebviewLoadingHandlers({
     const urlChanged = lastKnownWebviewUrlRef.current !== normalizedUrl
     lastKnownWebviewUrlRef.current = normalizedUrl
     rememberLiveBrowserUrl(browserTabId, browserModelUrl)
-    // Why: don't overwrite in-progress typing (see the browserTab.url sync effect above).
-    if (document.activeElement !== addressBarInputRef.current) {
-      setAddressBarValue(toDisplayUrl(browserModelUrl))
-    }
+    // Replaying a navigation already seen while editing would erase the draft on a later blur.
     if (urlChanged) {
+      if (document.activeElement !== addressBarInputRef.current) {
+        setAddressBarValue(toDisplayUrl(browserModelUrl))
+      }
       onSetUrlRef.current(browserTabId, browserModelUrl)
     }
     if (keepAddressBarFocusRef.current && currentUrl === ORCA_BROWSER_BLANK_URL) {

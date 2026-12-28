@@ -156,6 +156,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       affiliateList: card.affiliateListMode,
       deleteQuickAction: card.showDeleteQuickAction,
       compactLine: card.compactLine,
+      ...(card.threadRows ? { listsThreads: true } : {}),
       lineHostLabel: workerLineHostLabel(card, runtimeHost),
       windowMarkerLabel: card.windowMarkerLabel ?? card.windowMarkerOwnerKey ?? null
     },

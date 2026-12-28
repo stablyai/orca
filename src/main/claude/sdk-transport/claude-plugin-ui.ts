@@ -2,9 +2,9 @@ import {
   agentSessionFailureFact,
   providerDiagnostic,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureSentence } from '../../../shared/agent-session/failures/agent-session-failure-words'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function nonemptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null

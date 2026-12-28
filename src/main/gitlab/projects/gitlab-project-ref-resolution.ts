@@ -1,5 +1,5 @@
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import { isTransientGitProbeError, readRemoteUrl } from '../../git/remotes/remote-url-probe'
 import {
   resolveSshRemoteEndpoint,
@@ -10,6 +10,7 @@ import { hasStoredGlabLogin, isGlabConfiguredForRemoteHost } from './glab-remote
 import { resolveGitLabRemoteProjectPath } from './glab-remote-web-origin'
 import { resolveSshProject } from './glab-ssh-project-ref'
 import {
+  isAuthorizedGlabProject,
   isGitLabSshAlias,
   isPinnedGlabHost,
   rememberGitLabSshAlias,
@@ -273,7 +274,7 @@ export function glabHostnameArgs(
 ): string[] {
   return projectRef?.host &&
     (connectionId ||
-      isPinnedGlabHost(projectRef.host, glabRunKey(repoPath, connectionId, localGitOptions)))
+      isPinnedGlabHost(projectRef, glabRunKey(repoPath, connectionId, localGitOptions)))
     ? ['--hostname', projectRef.host]
     : []
 }
@@ -293,7 +294,7 @@ export function glabHostEnvOptions(projectRef: Pick<ProjectRef, 'host'> | null |
   return { env }
 }
 
-/** Pins only ssh_host mappings, where cwd inference can pick another host; pinning a web port that is no glab host key drops the login. */
+/** Pin authorized overrides and ssh_host mappings. An inferred web port may not be a glab login key. */
 export function glabProjectExecOptions(
   repoPath: string,
   projectRef: Pick<ProjectRef, 'host'> | null | undefined,
@@ -303,7 +304,8 @@ export function glabProjectExecOptions(
   return {
     ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
     ...(projectRef &&
-    getGlabHostWebLocation(projectRef.host, connectionId, localGitOptions)?.sshHost
+    (isAuthorizedGlabProject(projectRef, glabRunKey(repoPath, connectionId, localGitOptions)) ||
+      getGlabHostWebLocation(projectRef.host, connectionId, localGitOptions)?.sshHost)
       ? glabHostEnvOptions(projectRef)
       : {})
   }

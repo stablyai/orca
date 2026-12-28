@@ -38,7 +38,8 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'history-cannot-move',
   'external_login',
   'source_unknown',
-  'not_eligible'
+  'not_eligible',
+  'child_work_active'
 ] as const
 const switchReasons = [
   ...AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS,
@@ -95,6 +96,18 @@ export type AutomaticAccountSwitchContinuedResult = z.infer<
   typeof automaticAccountSwitchContinuedResultSchema
 >
 
+export const AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_REASONS = [
+  'person_or_newer_work',
+  'continue_failed',
+  'upstream_error',
+  'request_refused',
+  'auth_unconfirmed'
+] as const
+export type AutomaticAccountSwitchContinuedReason =
+  | (typeof AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_REASONS)[number]
+  | TerminalHoldReason
+  | 'foreground_retry_recovered'
+
 export const AUTOMATIC_ACCOUNT_SWITCH_RECOVER_MS_BUCKETS = [
   '<10s',
   '10-60s',
@@ -119,6 +132,7 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       previous: z.enum([...switchReasons, 'moved']).optional(),
       outcome: automaticAccountSwitchOutcomeSchema,
       skip_reason: automaticAccountSwitchSkipReasonSchema.optional(),
+      reread: z.enum(['helped', 'no_help', 'timeout']).optional(),
       cooldown_room: z.enum(AUTOMATIC_ACCOUNT_SWITCH_COOLDOWN_ROOMS).optional(),
       failure_class: automaticAccountSwitchFailureClassSchema.optional(),
       onward: z.boolean(),
@@ -158,6 +172,37 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
 )
 export type AutomaticAccountSwitchAttemptProps = z.infer<typeof automaticAccountSwitchAttemptSchema>
 
+const terminalHolds = {
+  foreground: ['foreground_tmux', 'foreground_other', 'foreground_unknown'],
+  pane: ['unsent_input', 'missing_session', 'team_lead', 'shared_session', 'not_local'],
+  selection: ['superseded', 'target_unavailable'],
+  restart: [
+    'move_error',
+    'restart_unavailable',
+    'no_resume_command',
+    'stop_failed',
+    'create_failed'
+  ],
+  timeout: ['move_timeout', 'history_timeout', 'followup_timeout'],
+  launch: [
+    'launch_foreground_shell',
+    'launch_foreground_unknown',
+    'launch_dialog',
+    'launch_unready',
+    'launch_binding'
+  ],
+  delivery: ['new_input', 'submit_withheld', 'send_failed']
+} as const
+const terminalHoldReasons = Object.values(terminalHolds).flat()
+export type TerminalHoldReason = (typeof terminalHoldReasons)[number]
+export function isTerminalHoldReason(value?: string): value is TerminalHoldReason {
+  return terminalHoldReasons.some((reason) => value === reason)
+}
+export type TerminalMoveOutcome =
+  | { outcome: 'unmoved'; reason: TerminalHoldReason; reasonText?: string }
+  | { outcome: 'moved'; continued: false; reason: TerminalHoldReason }
+  | { outcome: 'moved'; continued: true; reason?: 'foreground_retry_recovered' }
+
 export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
   z
     .object({
@@ -166,17 +211,27 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       hop: z.number().int().min(0).max(5),
       onward_cause: z.enum(onwardCauses).optional(),
       reason: z
-        .enum(['person_or_newer_work', 'continue_failed', 'foreground_unknown', 'foreground_other'])
+        .enum([
+          ...AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_REASONS,
+          'foreground_retry_recovered',
+          ...terminalHoldReasons
+        ])
         .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
-    .refine(
-      (payload) =>
-        (payload.reason !== 'foreground_unknown' && payload.reason !== 'foreground_other') ||
-        (payload.result === 'not_continued' && payload.surface === 'terminal')
-    )
+    .refine(({ surface, result, reason }) => {
+      if (surface === 'chat') {
+        return !reason || reason === 'person_or_newer_work' || reason === 'continue_failed'
+      }
+      if (result === 'not_continued') {
+        return isTerminalHoldReason(reason)
+      }
+      return reason === 'foreground_retry_recovered'
+        ? result === 'turn_started'
+        : !isTerminalHoldReason(reason)
+    })
     .refine(
       (payload) =>
         payload.result === 'turn_started' || payload.result === 'turn_completed'
@@ -266,6 +321,26 @@ export const nativeChatResetContinueSchema = lazyZodSchema(() =>
 
 const RES = ['ok', 'closed_early', 'cancelled', 'replaced', 'timeout', 'refused', 'error'] as const
 
+export const CODEX_RESTART_RESULTS = [
+  'moved',
+  'moved_without_screen',
+  'kept_old_account',
+  'not_local',
+  'viewer_cannot_follow',
+  'no_resume_command',
+  'restart_unavailable',
+  'account_preparation_failed',
+  'busy',
+  'saved_layout_differs',
+  'stop_failed',
+  'create_failed',
+  'other'
+] as const
+
+const codexRestartResultSchema = lazyZodSchema(() =>
+  z.object({ result: z.enum(CODEX_RESTART_RESULTS) }).strict()
+)
+
 export const accountSignInResultSchema = lazyZodSchema(() =>
   z
     .object({
@@ -305,5 +380,6 @@ export const automaticAccountSwitchEventSchemas = {
       })
       .strict()
   ),
-  account_sign_in_result: accountSignInResultSchema
+  account_sign_in_result: accountSignInResultSchema,
+  codex_restart_result: codexRestartResultSchema
 } as const

@@ -9,6 +9,13 @@ import {
   useSourceControlSectionActive
 } from '../panel/worktree-scope'
 import { getRuntimeGitSubmoduleStatus } from '@/runtime/source-control/git/runtime-git-status-client'
+import {
+  createCoalescedPollRunner,
+  type CoalescedPollRunner
+} from '@/lib/source-control/refresh/coalesced-poll-runner'
+import { areGitStatusEntriesEqual } from '@/store/slices/editor/git/git-status-reconciliation'
+import { onUnchangedGitStatus } from '@/store/slices/editor/git/unchanged-git-status-listeners'
+import { SLOW_GIT_POLL_BACKOFF } from '../sync/use-worktree-git-status-observation'
 import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
 import {
   getSubmoduleExpansionKey,
@@ -21,7 +28,6 @@ export type UseSourceControlSubmoduleStatusInput = {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
   activeRepoTarget: RuntimeClientTarget | null
-  // Parent status refreshes invalidate expanded children so inner changes stay current.
   entries: readonly GitStatusEntry[]
 }
 
@@ -29,6 +35,20 @@ export type UseSourceControlSubmoduleStatusResult = {
   expandedSubmoduleKeys: Set<string>
   submoduleStatusByKey: Record<string, SubmoduleStatusState>
   toggleSubmodule: (entry: Pick<GitStatusEntry, 'area' | 'path'>) => void
+}
+
+// Equal re-reads keep state identity, so unchanged polls do not re-render the panel.
+function isSameSubmoduleStatus(
+  previous: SubmoduleStatusState,
+  next: SubmoduleStatusState
+): boolean {
+  if (previous.status === 'loaded' && next.status === 'loaded') {
+    return (
+      previous.didHitLimit === next.didHitLimit &&
+      areGitStatusEntriesEqual(previous.entries, next.entries)
+    )
+  }
+  return previous.status === 'error' && next.status === 'error' && previous.error === next.error
 }
 
 /** Load inner status only for expanded submodules so parent polling never recurses. */
@@ -44,10 +64,11 @@ export function useSourceControlSubmoduleStatus(
   const activeConnectionRouteKey = sourceControlConnectionId(scope, activeWorktreeId ?? null) ?? ''
   const submoduleStatusScopeKey = `${activeConnectionRouteKey}\0${activeRuntimeRouteKey}\0${activeWorktreeId ?? ''}\0${worktreePath ?? ''}`
   const nextRequestId = useRef(0)
+  const settledRequestIds = useRef(new Map<string, number>())
   // Returning to the same path after a switch starts a new set of reads.
   const [submoduleStatusStore, setSubmoduleStatusStore] = useState<{
     scope: { key: string }
-    byKey: Record<string, SubmoduleStatusState & { requestId: number }>
+    byKey: Record<string, SubmoduleStatusState>
   }>(() => ({ scope: { key: submoduleStatusScopeKey }, byKey: {} }))
   const { scope: statusScope, byKey: submoduleStatusByKey } = submoduleStatusStore
   // Reset during render so host/worktree switches cannot paint the prior expansion.
@@ -73,21 +94,26 @@ export function useSourceControlSubmoduleStatus(
           ? prev
           : {
               ...prev,
-              byKey: { ...prev.byKey, [expansionKey]: { status: 'loading', requestId } }
+              byKey: { ...prev.byKey, [expansionKey]: { status: 'loading' } }
             }
       )
-      const settle = (result: SubmoduleStatusState, keepLoaded = false): void => {
+      const settle = (
+        resolve: (previous: SubmoduleStatusState | undefined) => SubmoduleStatusState
+      ): void => {
+        // Compare with the last result, so polls slower than the refresh interval still make progress.
+        if ((settledRequestIds.current.get(expansionKey) ?? 0) > requestId) {
+          return
+        }
+        settledRequestIds.current.set(expansionKey, requestId)
         setSubmoduleStatusStore((prev) => {
-          const current = prev.byKey[expansionKey]
-          // Compare with the last result, so polls slower than the refresh interval still make progress.
-          if (prev.scope !== statusScope || (current && current.requestId > requestId)) {
+          if (prev.scope !== statusScope) {
             return prev
           }
-          const next = keepLoaded && current?.status === 'loaded' ? current : result
-          return {
-            ...prev,
-            byKey: { ...prev.byKey, [expansionKey]: { ...next, requestId } }
-          }
+          const current = prev.byKey[expansionKey]
+          const next = resolve(current)
+          return current && isSameSubmoduleStatus(current, next)
+            ? prev
+            : { ...prev, byKey: { ...prev.byKey, [expansionKey]: next } }
         })
       }
       try {
@@ -103,16 +129,29 @@ export function useSourceControlSubmoduleStatus(
           submodulePath,
           area
         )
-        settle({
-          status: 'loaded',
-          entries: result.entries,
-          ...(result.didHitLimit ? { didHitLimit: true } : {})
+        const { entries: innerEntries, didHitLimit, readError, submoduleRangeReadError } = result
+        const error = readError ?? submoduleRangeReadError
+        settle((previous) => {
+          // Only a failed working read makes the new rows incomplete.
+          if (
+            readError !== undefined &&
+            previous?.status === 'loaded' &&
+            previous.entries.length > 0
+          ) {
+            return previous
+          }
+          return error !== undefined && innerEntries.length === 0
+            ? { status: 'error', error }
+            : { status: 'loaded', entries: innerEntries, didHitLimit }
         })
       } catch (error) {
-        // A poll refused for a stopped WSL distro keeps the children already shown.
-        settle(
-          { status: 'error', error: readGitCommandFailureMessage(error) ?? String(error) },
-          isWslDistroNotRunningRefusal(error)
+        const message = readGitCommandFailureMessage(error) ?? String(error)
+        settle((previous) =>
+          // A poll refused for a stopped WSL distro also keeps an empty list.
+          previous?.status === 'loaded' &&
+          (previous.entries.length > 0 || isWslDistroNotRunningRefusal(error))
+            ? previous
+            : { status: 'error', error: message }
         )
       }
     },
@@ -132,29 +171,69 @@ export function useSourceControlSubmoduleStatus(
     })
   }, [])
 
-  useRefreshExpandedSubmodules(entries, expandedSubmoduleKeys, fetchSubmoduleStatus, sectionActive)
+  useRefreshExpandedSubmodules(
+    activeWorktreeId,
+    entries,
+    expandedSubmoduleKeys,
+    fetchSubmoduleStatus,
+    sectionActive
+  )
 
   return { expandedSubmoduleKeys, submoduleStatusByKey, toggleSubmodule }
 }
 
 function useRefreshExpandedSubmodules(
+  worktreeId: string | null | undefined,
   entries: readonly GitStatusEntry[],
   expandedSubmoduleKeys: ReadonlySet<string>,
   fetchSubmoduleStatus: (key: string) => Promise<void>,
   sectionActive: boolean
 ) {
-  // Refresh expanded children when parent entries change; collapsed submodules incur no Git work.
+  const readersRef = useRef(new Map<string, CoalescedPollRunner>())
   useEffect(() => {
-    if (!sectionActive || expandedSubmoduleKeys.size === 0) {
-      return
+    const readers = readersRef.current
+    return () => {
+      for (const reader of readers.values()) {
+        reader.dispose()
+      }
+      readers.clear()
     }
-    const visibleExpandableKeys = new Set(
-      entries.filter(isExpandableSubmoduleEntry).map(getSubmoduleExpansionKey)
+  }, [fetchSubmoduleStatus])
+
+  // Refresh expanded children on every accepted parent status; collapsed submodules incur no Git work.
+  useEffect(() => {
+    const readers = readersRef.current
+    const shownKeys = new Set(
+      sectionActive && expandedSubmoduleKeys.size > 0
+        ? entries
+            .filter(isExpandableSubmoduleEntry)
+            .map(getSubmoduleExpansionKey)
+            .filter((expansionKey) => expandedSubmoduleKeys.has(expansionKey))
+        : []
     )
-    for (const expansionKey of expandedSubmoduleKeys) {
-      if (visibleExpandableKeys.has(expansionKey)) {
-        void fetchSubmoduleStatus(expansionKey)
+    for (const [expansionKey, reader] of readers) {
+      if (!shownKeys.has(expansionKey)) {
+        reader.dispose()
+        readers.delete(expansionKey)
       }
     }
-  }, [expandedSubmoduleKeys, entries, fetchSubmoduleStatus, sectionActive])
+    if (shownKeys.size === 0) {
+      return
+    }
+    const refresh = (): void => {
+      for (const expansionKey of shownKeys) {
+        let reader = readers.get(expansionKey)
+        if (!reader) {
+          reader = createCoalescedPollRunner(() => fetchSubmoduleStatus(expansionKey), {
+            slowTaskBackoff: SLOW_GIT_POLL_BACKOFF
+          })
+          readers.set(expansionKey, reader)
+        }
+        reader.run()
+      }
+    }
+    refresh()
+    // The parent row stays equal while inner files change, so equal reads refresh the children too.
+    return worktreeId ? onUnchangedGitStatus(worktreeId, refresh) : undefined
+  }, [expandedSubmoduleKeys, entries, fetchSubmoduleStatus, sectionActive, worktreeId])
 }

@@ -1,14 +1,14 @@
 // The WSL-backed projects (repos and folder workspaces) the usage snapshot counts.
 import type { Store } from '../persistence/loading-store/store'
 import type { StorePartsPick } from '../persistence/loading-store/store-parts'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   parseExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { resolveFolderWorkspaceRowHost } from '../../shared/folder-workspaces/folder-workspace-execution-host'
+} from '#shared/execution-host/execution-host'
+import { resolveFolderWorkspaceRowHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   resolveLocalLaunchScopeRuntime,
   resolveLocalWorkspaceRuntime
@@ -26,7 +26,14 @@ export type WslUsageStore = Pick<
 > &
   StorePartsPick<{ hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' }> & {
     getSettings: () => Partial<
-      Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry' | 'workspaceDir'>
+      Pick<
+        GlobalSettings,
+        | 'localWindowsRuntimeDefault'
+        | 'telemetry'
+        | 'workspaceDir'
+        | 'experimentalWslHosts'
+        | 'floatingTerminalCwd'
+      >
     >
   }
 

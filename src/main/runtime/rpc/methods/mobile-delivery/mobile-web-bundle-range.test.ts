@@ -11,7 +11,7 @@ import {
   MobileWebBundleBrotliRangeResultSchema,
   MobileWebBundleRangeResultSchema,
   type MobileWebBundleRangeResult
-} from '../../../../../shared/mobile-web-bundle/bundle-rpc-contract'
+} from '#shared/mobile-web-bundle/bundle-rpc-contract'
 
 import type { RpcResponse } from '../../core'
 import type { RpcDispatcher } from '../../dispatcher'

@@ -1,5 +1,5 @@
 import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalInputPlaceStorage } from './journal-index-storage'
 import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'

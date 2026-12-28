@@ -1,5 +1,6 @@
 // Each way a linked automation ends writes one `wait_ended` line on its item, through the real
 // automation store, scheduler tick and delete paths, and the real items store.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -8,16 +9,16 @@ import { tmpdir } from 'node:os'
 import { AutomationService } from '../../automations/automation-service'
 import { createBotAutomationDispatcher } from '../../automations/bot-automation-launch'
 import type { AutomationPrecheckResult } from '#shared/automations/history/automation-run'
-import { EVENT_ONLY_SCHEDULE } from '../../../shared/automation-event-triggers'
-import { WAIT_EXPIRY_MS } from '../../../shared/automation-once'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import { WAIT_EXPIRY_MS } from '#shared/automation-once'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { makeTestBot } from '../core/bot.test-fixture'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
-import { sayAutomationRunEnglish } from '../../../shared/automations/automation-run-row-copy'
-import { automationWaitLabel } from '../../../shared/automations/automation-wait-label'
-import { itemWaitEndedText } from '../../../shared/automations/item-wait-copy'
-import { itemWaitEnded, linkedWaitFacts } from '../../../shared/automations/item-wait-events'
-import { botItemActivity } from '../../../shared/bots/items/bot-item-activity'
+import { englishTranslate } from '#shared/i18n/english-translate'
+import { sayAutomationRunEnglish } from '#shared/automations/automation-run-row-copy'
+import { automationWaitLabel } from '#shared/automations/automation-wait-label'
+import { itemWaitEndedText } from '#shared/automations/item-wait-copy'
+import { itemWaitEnded, linkedWaitFacts } from '#shared/automations/item-wait-events'
+import { botItemActivity } from '#shared/bots/items/bot-item-activity'
 import type { BotItemBotActor } from './bot-items-input'
 import { eventViewOf } from './bot-items-rows'
 import { BotItemsStore } from './bot-items-store'
@@ -235,7 +236,9 @@ describe('a linked automation ending', () => {
         }),
         deliver: async () => ({ status: 'completed', outputSnapshot: null }),
         couldNotStart: () => undefined
-      }
+      },
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
     )
 
     const automation = watch(undefined)

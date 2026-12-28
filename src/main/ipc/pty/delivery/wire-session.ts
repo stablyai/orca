@@ -139,7 +139,7 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     session.pendingDataDropWarnedPtys.delete(id)
   })
   if (session.runtime) {
-    session.runtime.onRemoteTerminalViewPresenceChanged = (id) =>
+    session.runtime.parts.views.onRemoteTerminalViewPresenceChanged = (id) =>
       session.syncPtyBackgroundedDelivery(id, 'remote-view')
   }
 
