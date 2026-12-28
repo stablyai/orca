@@ -37,7 +37,8 @@ import * as codexRewind from '../threads/codex-structured-rewind'
 import { codexQueueBoundaryState } from '../turns/codex-goal-turn'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
 import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
-import { codexSessionLaunchOutgrown } from '../launch/codex-background-compaction'
+import { homeModelRestart } from '../launch/codex-home-context'
+import { codexSessionLaunchOutgrown as outgrown } from '../launch/codex-background-compaction'
 import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
@@ -194,13 +195,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.sessions.get(sessionId)?.backgroundTasks.state
 
   relayOpenWork = backgroundStops.codexRelayOpenWork(this.sessions)
+  requiresModelTransitionRestart = homeModelRestart(this.sessions)
   keptLaunchOutgrown: NonNullable<SessionAdapter['keptLaunchOutgrown']> = (id, outdated, owes) =>
-    codexSessionLaunchOutgrown(
-      this.sessions.get(id),
-      outdated,
-      owes,
-      this.deps.backgroundCompaction
-    )
+    outgrown(this.sessions.get(id), outdated, owes, this.deps.backgroundCompaction)
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
 
   queueBoundaryState = (id: string) => codexQueueBoundaryState(this.sessions.get(id))

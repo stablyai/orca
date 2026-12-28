@@ -84,9 +84,10 @@ export function codexConnectionOpener(
     | 'appBoundGrants'
     | 'ephemeral'
     | 'threadConfig'
+    | 'homeContext'
     | 'launchAccount'
     | 'checkNamed'
-  >,
+  > & { model?: string },
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: {
     attempt?: { readonly cancelled: boolean }
@@ -113,11 +114,13 @@ export function codexConnectionOpener(
     traceRelayFallback('its thread is ephemeral')
   }
   const appBound = launch.appBoundGrants === true || launch.ephemeral === true
-  const wantsShared = deps.sharedServers?.() === true
+  // Dedicated relays record that the kept thread may carry limits, even after the owner clears them.
+  const limits = launch.homeContext?.model === launch.model ? launch.homeContext : undefined
+  const wantsShared = !limits && deps.sharedServers?.() === true
   const launchOwn = spawnRelayedCodexAppServerConnection({
     chatKey: sessionId,
     ...(appBound ? { only: 'reattach' as const } : {}),
-    toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
+    toolsKey: () => codexLaunchToolsKey(launch.threadConfig, limits)
   })
   const own = (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen => {
     const mode = wantsShared ? 'fallback' : 'dedicated'

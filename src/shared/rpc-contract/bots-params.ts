@@ -248,6 +248,7 @@ function membersStillIn(
 export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
+    codexHomeContext,
     launch,
     projectId,
     removeMember,
@@ -337,6 +338,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   if (rest.larkApps) {
     const appIds = rest.larkApps.map((app) => app.appId)
     next.members = membersStillIn(next.members, 'lark', appIds)
+  }
+  if (codexHomeContext === null) {
+    delete next.codexHomeContext
+  } else if (codexHomeContext !== undefined) {
+    next.codexHomeContext = codexHomeContext
   }
   if (permissionMode === null) {
     delete next.permissionMode
