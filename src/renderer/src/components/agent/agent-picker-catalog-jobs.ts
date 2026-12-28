@@ -193,9 +193,12 @@ function projectAgentPickerSupportRead(
       structuredDefaultsUnread: true
     }
   }
+  const refused = !read.value && entry.structuredDefaultsPending !== false
   return {
     structured: read.value || entry.structured,
-    structuredDefaultsPending: !read.value && entry.structuredDefaultsPending !== false
+    structuredDefaultsPending: refused,
+    // The host answered without a seed, so nothing is left to wait for.
+    ...(refused ? { structuredDefaultsUnread: true } : {})
   }
 }
 export function updateAgentPickerCatalog(
