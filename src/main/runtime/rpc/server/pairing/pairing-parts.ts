@@ -70,6 +70,7 @@ export function createPairingParts(host: PairingPartsHost) {
     savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId),
     events: runtime.parts.events,
     sidebar: runtime.parts.sidebar,
+    window: runtime.parts.window,
     workers: runtime.parts.workers,
     workspaces: runtime.parts.workspaces,
     runtime
