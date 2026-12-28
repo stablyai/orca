@@ -61,10 +61,14 @@ export function useMobileNativeChatPageListHandle<
       easeToEnd: () => toEnd(true),
       expectSentRow: () => sendPin.expect(),
       forgetSentRow: () => sendPin.forget(),
-      sentRowAnswered: () => {
-        sendPin.answered()
-        // Its row may be gone already, with no other change to lay out.
-        redraw()
+      sentRowAnswered: (messageId) => {
+        // If its row already left, there may be no other change to lay out.
+        if (
+          sendPin.answered(messageId) &&
+          latest.current.keys.lastIndexOf(sendPin.pinnedRow() ?? '') < 0
+        ) {
+          redraw()
+        }
       },
       scrollToOffset: ({ offset }) => {
         const s = scroller()
