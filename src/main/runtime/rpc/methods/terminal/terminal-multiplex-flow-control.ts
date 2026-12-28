@@ -16,6 +16,7 @@ import {
 } from './terminal-multiplex-ack-window'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import {
+  cutFrameAtSnapshot,
   markYieldedQueriesDiscardedInFrames,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
@@ -78,6 +79,8 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
             !stream.isMobile && runtime.parts.output.isMode2031Subscribed(stream.ptyId),
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
+          // The output that follows may start inside the escape sequence this image ends in.
+          pendingEscapeTailAnsi: serialized.pendingEscapeTailAnsi,
           data: serialized.data
         }
       )
@@ -96,7 +99,9 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
           typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
         markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))
-        const retained = stream.ackPendingOutput.filter((chunk) => !isCovered(chunk))
+        const retained = stream.ackPendingOutput
+          .filter((chunk) => !isCovered(chunk))
+          .map((chunk) => cutFrameAtSnapshot(stream, chunk, snapshotSeq))
         stream.ackPendingOutput = retained
         stream.ackPendingOutputBytes = retained.reduce(
           (total, chunk) => total + chunk.bytes.byteLength,
@@ -106,7 +111,13 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       }
       stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
       stream.ackRecoveryHistoryOwed = !carriesHistory
-      replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
+      replaySnapshotCoveredQueries(
+        state,
+        stream,
+        [],
+        serialized.seq,
+        serialized.pendingEscapeTailAnsi
+      )
     } catch (error) {
       if (!isMultiplexStreamAttached(state, stream) || stream.exitDrainTimer) {
         return

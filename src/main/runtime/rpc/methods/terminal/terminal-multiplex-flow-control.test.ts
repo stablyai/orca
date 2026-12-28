@@ -495,3 +495,56 @@ it('tells a pane hidden meanwhile that the end of its flood was dropped', async 
   // Without the notice the pane reveals the old screen and never asks for a new one.
   expect(opcodes).toContain(TerminalStreamOpcode.PausedOutputDropped)
 })
+
+it.each([
+  ['lines', numberedLines(0, 40), `${numberedLines(40, 45)}$ `],
+  ['wide characters', '日本語 é\r\n日本', '語 ü\r\n$ '],
+  ['an escape sequence', 'plain \x1b[3', '1mred\x1b[0m\r\n$ '],
+  ['a surrogate pair', 'smile \ud83d', '\ude00\r\n$ '],
+  ['a leading byte order mark', '\ufeffone\r\n', 'two\r\n$ ']
+])(
+  'shows each part once when a pushed image splits a held frame at %s',
+  async (_what, shown, rest) => {
+    const connection = connectionWithSixBytesOfCredit()
+    const { state, runtime, receive } = connection
+    state.ackTotalWindowBytes = 8 * 1024 * 1024
+    const stream = await connection.open(1)
+    const viewer = new HeadlessEmulator({ cols: 80, rows: 24, scrollback: 1000 })
+    const expected = new HeadlessEmulator({ cols: 80, rows: 24, scrollback: 1000 })
+    let writes = Promise.resolve()
+    let escapeTail = ''
+    const { sendFrame } = state
+    state.sendFrame = (streamId, opcode, payload, ...frame) => {
+      const text = payload ? decodeTerminalStreamText(payload) : ''
+      if (opcode === TerminalStreamOpcode.SnapshotStart) {
+        escapeTail = JSON.parse(text).pendingEscapeTailAnsi ?? ''
+      } else if (opcode === TerminalStreamOpcode.SnapshotChunk) {
+        writes = writes.then(() => viewer.write(text))
+      } else if (opcode === TerminalStreamOpcode.SnapshotEnd) {
+        writes = writes.then(() => viewer.write(escapeTail))
+      } else if (opcode === TerminalStreamOpcode.Output) {
+        writes = writes.then(() => viewer.write(text))
+      }
+      return sendFrame(streamId, opcode, payload, ...frame)
+    }
+    const { screens } = runtime.parts
+    const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
+    vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementationOnce(
+      async (...args) => {
+        runtime.parts.ingestion.onPtyData(stream.ptyId, shown, Date.now())
+        const image = await serialize(...args)
+        runtime.parts.ingestion.onPtyData(stream.ptyId, rest, Date.now())
+        return image
+      }
+    )
+    stream.ackPendingOutputOverflowed = true
+    await state.sendAckRecoverySnapshot(stream)
+    receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+    await writes
+    await expected.write(shown + rest)
+
+    const screen = (emulator: HeadlessEmulator) =>
+      emulator.getSnapshot({ scrollbackRows: 1000 }).snapshotAnsi
+    expect(screen(viewer)).toBe(screen(expected))
+  }
+)
