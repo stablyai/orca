@@ -135,7 +135,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
       // Unsubscribe can run while an earlier claim is settling. Never re-register a closed viewer.
       const claim = () =>
         isLive(stream) &&
-        runtime.updateRemoteDesktopViewer(
+        runtime.parts.views.updateRemoteDesktopViewer(
           stream.ptyId,
           stream.remoteDesktopSubscriptionKey,
           stream.client!.id,
@@ -182,7 +182,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
         return
       }
       let size = runtime.getTerminalSize(stream.ptyId)
-      let displayMode = runtime.getMobileDisplayMode(stream.ptyId)
+      let displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
       if (stream.pendingOutputOverflowed) {
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
         stream.canDrainSnapshotOutput = false
@@ -192,7 +192,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
           return
         }
         size = runtime.getTerminalSize(stream.ptyId)
-        displayMode = runtime.getMobileDisplayMode(stream.ptyId)
+        displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
         if (stream.pendingOutputOverflowed) {
           snapshotPub.sendSnapshotFrames(
             (opcode, payload) => state.sendFrame(stream.streamId, opcode, payload),

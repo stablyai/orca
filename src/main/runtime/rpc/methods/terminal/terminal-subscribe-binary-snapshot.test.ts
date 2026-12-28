@@ -471,7 +471,7 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
       }
     )
     vi.spyOn(runtime, 'getTerminalSize').mockReturnValue({ cols: 80, rows: 24 })
-    vi.spyOn(runtime, 'getMobileDisplayMode').mockReturnValue('desktop')
+    vi.spyOn(runtime.parts.views, 'getMobileDisplayMode').mockReturnValue('desktop')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stream exercises only the fields touched by sendRequestedSnapshot.
     const stream = {
       streamId: 7,
@@ -554,7 +554,7 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
             }
       }
     )
-    vi.spyOn(runtime, 'getMobileDisplayMode').mockReturnValue('desktop')
+    vi.spyOn(runtime.parts.views, 'getMobileDisplayMode').mockReturnValue('desktop')
     vi.spyOn(runtime.parts.screens, 'isTerminalAlternateScreen').mockImplementation(() => altScreen)
     const coveredChunk = { bytes: new Uint8Array([65]), seq: 100 }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stream exercises only the fields touched by sendAckRecoverySnapshot and flushAckPendingOutput.

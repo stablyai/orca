@@ -336,6 +336,9 @@ export function useNativeChatExternalAttachments({
           return
         }
         const reserved = reserveNativeChatAttachmentChips(chips, paths, serverOwned, insertion)
+        if (reserved.length === 1) {
+          dropOptions?.onImageReserved?.(reserved[0].chipId)
+        }
         if (reserved.length && options?.focus !== false) {
           insertion?.focusIfUnchanged()
         }
