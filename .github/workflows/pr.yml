@@ -804,30 +804,44 @@ jobs:
     if: needs.code_paths.outputs.mobile_web_app == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      MOBILE_WEB_SOURCES: |
+        /mobile/
+        /src/shared/
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
-          # Include the root pnpm workspaces, shared browser sources and both install actions.
+          sparse-checkout-cone-mode: false
           sparse-checkout: |
-            .github
-            config
-            mobile
-            native
-            src/packages
-            src/shared
+            ${{ env.ORCA_INSTALL_PATHS }}
+            /.github/
+            ${{ github.event.repository.private && env.MOBILE_WEB_SOURCES || '' }}
+
+      # The root install only reads the mobile lockfile. Private checkouts need credentials up front.
+      - name: Fetch mobile and shared sources
+        id: mobile-sources
+        if: ${{ !github.event.repository.private }}
+        background: true
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+          GIT_HTTP_LOW_SPEED_TIME: '30'
+        run: |
+          git sparse-checkout add --stdin <<< "$MOBILE_WEB_SOURCES" ||
+            git sparse-checkout add --stdin <<< "$MOBILE_WEB_SOURCES"
 
       # Why no native-runtime: the page builder is plain Node; nothing in this job loads node-pty.
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: none
+          defer-workspace-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
-      # Overlap WebKit apt/browser install (~45s) with mobile deps and bundle build (~55s).
+      # Playwright is ready before the workspace packages build.
       - name: Install WebKit
         id: webkit-install
         background: true
@@ -837,8 +851,17 @@ jobs:
           max_attempts: 3
           command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
 
+      - name: Build internal packages
+        id: workspace-packages
+        background: true
+        run: pnpm run build:packages
+
+      - wait: mobile-sources
+
       # The entry lives in mobile/ so one React resolves; without this every RN import is nothing.
       - uses: ./.github/actions/install-mobile-dependencies
+
+      - wait: workspace-packages
 
       - name: Build the app bundle
         run: *build_mobile_web
