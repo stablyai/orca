@@ -145,9 +145,7 @@ describe('Telegram reply drain', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drain calls only this.
     installLocalItemCards({
       each: () => {},
-      drainOf: (account: string) => ({
-        onConversationSettled: (id: string) => freed.push([account, id, ...sentIds])
-      })
+      replySent: (account: string, id: string) => freed.push([account, id, ...sentIds])
     } as unknown as LocalItemCards)
     cleanups.push(() => installLocalItemCards(null))
     await drain(h, journal)

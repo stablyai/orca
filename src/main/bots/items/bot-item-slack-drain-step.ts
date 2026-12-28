@@ -5,6 +5,7 @@ import { sanitizeSlackItemAskTitle } from '../../connector-cloud/connector-slack
 import { slackAnswerGiven } from './bot-item-answer-format'
 import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
 import {
+  botWantsNoCards,
   cancelConfirm,
   cycleKey,
   noteOnce,
@@ -74,12 +75,16 @@ async function sendAndSettle(
         i,
         num,
         perm
-          ? (res.error ?? 'Slack refused it')
+          ? (res.error ?? `${rt.deps.local?.name ?? 'Slack'} refused it`)
           : `${rt.deps.local?.name ?? 'Orca Cloud'} couldn't post it`
       )
     }
     const r = bo.slackPostFailureReasonForHttpStatus(res.status)
     ctx.postPass?.failIf(done && req.state === 'open', rKey, r)
+    // A local card that can't be closed is given up, so the item's next question still goes out.
+    if (done && rt.deps.local && req.state === 'terminal') {
+      return await store.ackSlackIntent(i.itemUid, i.cycle, i.revision)
+    }
     return false
   }
   const { status, receiptId, error } = res.value
@@ -110,6 +115,10 @@ async function sendAndSettle(
   }
   if (!openOk) {
     return (rt.receipts.delete(cKey), cancelConfirm(rt, cKey), true)
+  }
+  // Silenced while the post was on its way: nothing later would close it.
+  if (botWantsNoCards(rt.deps.bot(i.botId))) {
+    return await retire(ctx, i, 'continue_in_orca')
   }
   if (receiptId) {
     setBounded(rt.receipts, cKey, receiptId)

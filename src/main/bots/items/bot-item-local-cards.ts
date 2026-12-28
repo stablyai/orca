@@ -22,6 +22,7 @@ import {
 } from '../../external-conversations/external-conversation-option-meanings'
 import type { BotItemAnswerDeps, recordBotItemCardAnswer } from './bot-item-answer-admission'
 import type { BotItemSlackDrain, BotItemSlackDrainDeps } from './bot-item-slack-drain'
+import { botWantsNoCards } from './bot-item-slack-drain-confirm'
 import type { BotItemCardSource, BotItemSlackIntentRecord } from './bot-item-slack-origin'
 
 // Longer labels can be cut on a phone's button, so the card also lists them.
@@ -36,9 +37,9 @@ const ShownSchema = lazyZodSchema(() =>
     options: z.array(z.object({ label: z.string(), recommended: z.boolean() }))
   })
 )
-/** The message a card is, and its words: closing it repeats these, not a later private title. */
+/** The message a card is, its question and its words: closing it repeats these, not a later private title. */
 const SavedSchema = lazyZodSchema(() =>
-  ShownSchema.extend({ ref: z.string(), tapped: z.boolean().optional() })
+  ShownSchema.extend({ ref: z.string(), ask: z.number(), tapped: z.boolean().optional() })
 )
 type Saved = z.infer<typeof SavedSchema>
 
@@ -124,13 +125,16 @@ function wordsOf(title: string, content: ConnectorItemAskContent): z.infer<typeo
 }
 
 function closedCard(
-  { options, tapped }: Saved,
+  { ask, options, tapped }: Saved,
   { reason, answer }: Extract<ConnectorItemAskSyncRequest, { state: 'terminal' }>,
   wentOn: boolean
 ): NonNullable<BotItemChatCard['closed']> {
   if (reason !== 'answered') {
     const open = reason === 'continue_in_orca' ? 'answerInOrca' : 'noLongerWaiting'
     return { how: wentOn ? 'answered' : open }
+  }
+  if (answer && answer.askEventId !== ask) {
+    return { how: 'noLongerWaiting' }
   }
   const [picks] = answer?.picks.length === 1 ? answer.picks : []
   const label = picks?.length === 1 ? options[picks[0]!]?.label : undefined
@@ -154,7 +158,16 @@ export class LocalItemCards {
         sync: (request, _signal, intent) =>
           this.show(request, intent).catch((error: unknown) => {
             console.warn('[bots] item card not sent', error)
-            return UNREADABLE_ANSWER
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both apps' errors have these; any other reads as neither.
+            const { lasting, retryAfterSec } = error as {
+              lasting?: boolean
+              retryAfterSec?: number | null
+            }
+            return {
+              ...UNREADABLE_ANSWER,
+              status: lasting ? 400 : null,
+              retryAfterMs: retryAfterSec ? retryAfterSec * 1000 : null
+            }
           }),
         local: { source, name: CONNECTOR_SOURCE_NAMES[source], mask: redactPostStrings }
       })
@@ -168,6 +181,16 @@ export class LocalItemCards {
     const drain = this.drainOf(account)
     drain.onHello()
     void drain.startRecovery()
+  }
+
+  disconnected(account: string): void {
+    this.drains.get(account)?.dispose()
+    this.drains.delete(account)
+  }
+
+  /** A reply went out: the card behind it may follow. */
+  replySent(account: string, externalId: string): void {
+    this.drains.get(account)?.onConversationSettled(externalId)
   }
 
   each(run: (drain: BotItemSlackDrain) => void): void {
@@ -202,7 +225,11 @@ export class LocalItemCards {
       return SIGNED_OUT
     }
     const store = await this.deps.existingStore()
-    await store?.setSlackIntentCard(itemUid, cycle, JSON.stringify({ ...shown, ref }))
+    await store?.setSlackIntentCard(
+      itemUid,
+      cycle,
+      JSON.stringify({ ...shown, ref, ask: request.askEventId })
+    )
     return { ok: true, value: { status: 'posted', cycle, revision } }
   }
 
@@ -218,10 +245,13 @@ export class LocalItemCards {
     }
     const deps = this.deps.answerDeps()
     const hostId = await deps.hostId()
+    const bot = deps.bot(tap.botId)
     if (
       !hostId ||
-      deps.bot(tap.botId)?.paused !== false ||
+      !bot ||
+      botWantsNoCards(bot) ||
       open.desiredEvent !== target?.ask ||
+      saved.ask !== target.ask ||
       open.accountId !== tap.account ||
       open.botId !== tap.botId ||
       saved.ref !== tap.ref ||

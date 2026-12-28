@@ -263,7 +263,7 @@ export async function drainLocalReplies(
       if (await deliver(group[0], ids)) {
         await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
         afterSent?.(group[0], ids)
-        localItemCards()?.drainOf(account).onConversationSettled(group[0].conversation.externalId)
+        localItemCards()?.replySent(account, group[0].conversation.externalId)
       }
     } catch (error) {
       if (!onFailure) {

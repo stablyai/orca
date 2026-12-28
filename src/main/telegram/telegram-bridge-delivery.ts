@@ -18,6 +18,7 @@ import {
   cutTelegramPrompt,
   promptWithStatus,
   retireTelegramPrompts,
+  telegramItemCardRef,
   type PendingTelegramPrompt
 } from './telegram-prompt-format'
 import type { TelegramBotApiClient } from './telegram-bot-api'
@@ -68,17 +69,19 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
   return chain
 }
 
-const answerItemCard = async (cb: TelegramRoutedCallback): Promise<boolean | undefined> =>
-  localItemCards()?.answer({
+const answerItemCard = async (cb: TelegramRoutedCallback): Promise<boolean | undefined> => {
+  const { message } = cb.query
+  return localItemCards()?.answer({
     key: cb.token,
     index: cb.optionIndex ?? -1,
-    ref: String(cb.query.message?.message_id),
+    ref: message ? telegramItemCardRef(message.chat.id, message.message_id) : '',
     account: telegramReplyAccount(cb.botRef.telegramBotId),
     botId: cb.bot.id,
     userId: cb.senderId,
     name: cb.senderName,
     role: cb.role === 'owner' ? 'owner' : 'member'
   })
+}
 
 export async function resolveTelegramCallback(params: {
   cb: TelegramRoutedCallback

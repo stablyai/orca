@@ -226,7 +226,7 @@ async function drainAnswer(
   }
   const ack = async () => {
     await p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
-    localItemCards()?.drainOf(first.account).onConversationSettled(externalId)
+    localItemCards()?.replySent(first.account, externalId)
   }
   try {
     const botName = p.getBot()?.name ?? 'Orca'

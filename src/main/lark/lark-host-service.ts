@@ -127,6 +127,8 @@ export class LarkHostService {
           if (state === 'connected') {
             void this.bridge.drainReplies(appId)
             localItemCards()?.connected(larkReplyAccount(appId))
+          } else if (state === 'disconnected') {
+            localItemCards()?.disconnected(larkReplyAccount(appId))
           }
           this.deps.onStateChanged?.()
         },

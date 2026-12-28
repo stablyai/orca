@@ -9,10 +9,17 @@ import { putLarkItemCard } from '../../lark/lark-prompt-delivery'
 import type { LarkRestClient } from '../../lark/lark-rest-client'
 import { TelegramApiError } from '../../telegram/telegram-api-types'
 import type { TelegramBotApiClient } from '../../telegram/telegram-bot-api'
-import { buildPromptKeyboard, putTelegramItemCard } from '../../telegram/telegram-prompt-format'
+import type { TelegramRoutedCallback } from '../../telegram/telegram-addressing'
+import { resolveTelegramCallback } from '../../telegram/telegram-bridge-delivery'
+import {
+  buildPromptKeyboard,
+  putTelegramItemCard,
+  telegramItemCardRef
+} from '../../telegram/telegram-prompt-format'
 import type { TelegramStateStore } from '../../telegram/telegram-state-store'
 import { recordBotItemCardAnswer, type BotItemAnswerDeps } from './bot-item-answer-admission'
 import {
+  installLocalItemCards,
   LocalItemCards,
   parseBotItemCardKey,
   type BotItemCardTap,
@@ -66,24 +73,34 @@ function setUp() {
   const state: {
     pending: boolean
     paused: boolean
+    asks: boolean
     puts: number
     fails: Error | null
+    /** Only closing a card fails. */
+    failsClosing: boolean
     connected: boolean
+    /** Holds a post until it resolves. */
+    gate: Promise<void> | null
     link: Awaited<ReturnType<BotItemAnswerDeps['linkOfChat']>>
     notes: string[]
+    retryDelaysMs: number[]
   } = {
     pending: false,
     paused: false,
+    asks: true,
     puts: 0,
     fails: null,
+    failsClosing: false,
     connected: true,
+    gate: null,
     link: { ...LINK },
-    notes: []
+    notes: [],
+    retryDelaysMs: []
   }
   const bot = () => ({
     id: 'scout',
     paused: state.paused,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true }
+    notifications: { needsPermission: state.asks, taskComplete: true, couldNotFinish: true }
   })
   const start = () => {
     const linkOfChat = async () => state.link
@@ -101,20 +118,21 @@ function setUp() {
           knownAccountId: () => null,
           cloudFeatures: () => null,
           sync: () => Promise.reject(new Error('not the cloud')),
-          retryDelaysMs: [],
+          retryDelaysMs: state.retryDelaysMs,
           ...local
         }),
       put: async (intent, card, ref) => {
         state.puts += 1
-        if (state.fails) {
+        await state.gate
+        if (state.fails && (!state.failsClosing || card.closed)) {
           throw state.fails
         }
         if (!state.connected) {
           return null
         }
-        const at = ref === undefined ? chat.length : Number(ref)
+        const at = ref === undefined ? chat.length : Number(ref.split('/').at(-1))
         chat[at] = { ...card, to: intent.externalId }
-        return String(at)
+        return telegramItemCardRef(7001, at)
       },
       record: recordBotItemCardAnswer,
       answerDeps: () => ({
@@ -178,13 +196,15 @@ function setUp() {
 const tap = (key: string, index: number, more: Partial<BotItemCardTap> = {}): BotItemCardTap => ({
   key,
   index,
-  ref: '0',
+  ref: '7001/0',
   account: ACCOUNT,
   botId: 'scout',
   userId: '7001',
   role: 'owner',
   ...more
 })
+const telegramError = (httpStatus: number, retryAfterSec?: number) =>
+  new TelegramApiError({ method: 'send', httpStatus, description: 'refused', retryAfterSec })
 // Every step here resolves in-process, so a few turns of the event loop run all of them.
 const settle = async () => {
   for (let i = 0; i < 5; i += 1) {
@@ -300,7 +320,7 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     const cards = start()
     expect(await cards.answer(tap(key, 0, { account: 'telegram:901' }))).toBe(false)
     expect(await cards.answer(tap(key, 0, { botId: 'other' }))).toBe(false)
-    expect(await cards.answer(tap(key, 0, { ref: '4' }))).toBe(false)
+    expect(await cards.answer(tap(key, 0, { ref: '7001/4' }))).toBe(false)
     expect(await cards.answer(tap(key, 7))).toBe(false)
     const member = { role: 'member', userId: '7002', name: 'Ben' } as const
     const got = await Promise.all([cards.answer(tap(key, 1, member)), cards.answer(tap(key, 0))])
@@ -326,6 +346,9 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     state.paused = true
     expect(await cards.answer(tap(key, 0))).toBe(false)
     state.paused = false
+    state.asks = false
+    expect(await cards.answer(tap(key, 0))).toBe(false)
+    state.asks = true
     state.link = null
     expect(await cards.answer(tap(key, 0))).toBe(false)
     state.link = { ...LINK }
@@ -464,15 +487,141 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
           )
       /* oxlint-enable typescript/consistent-type-assertions */
     }
+    expect([lark(1, 503).lasting, lark(230027, 400).lasting]).toEqual([false, true])
     expect(await put(lark(230031, 400), card)).toBe('new')
     expect(await put(lark(230031, 400), closed)).toBe('old')
     await expect(put(lark(1, 503), card)).rejects.toThrow('refused')
     await expect(put(lark(230027, 400), closed)).rejects.toThrow('refused')
     await expect(put(lark(99991663, 400), closed)).rejects.toThrow('refused')
-    expect(await put(telegram('Bad Request: message to edit not found'), card)).toBe('9')
+    expect(await put(telegram('Bad Request: message to edit not found'), card)).toBe('7001/9')
     expect(await put(telegram('Bad Request: message is not modified'), card)).toBe('5')
     await expect(put(telegram('Bad Request: chat not found'), closed)).rejects.toThrow('chat not')
     await expect(put(new Error('offline'), card)).rejects.toThrow('offline')
+  })
+
+  it('names no choice on a card whose question was replaced before the answer', async () => {
+    const { store, chat, state, start, ask, asked } = setUp()
+    const { uid } = await asked()
+    state.connected = false
+    ask(uid, 'Which week?', 'First', 'Second')
+    store.ownerComment(uid, 'First', { kind: 'owner' })
+    state.connected = true
+    start()
+    await vi.waitFor(() =>
+      expect(chat[0]).toMatchObject({ body: 'Which day?', closed: { how: 'noLongerWaiting' } })
+    )
+    expect(chat[0]!.closed).not.toHaveProperty('label')
+  })
+
+  it('refuses a new question’s button while the saved card is still the old one', async () => {
+    const { store, chat, ask, answers, asked } = setUp()
+    const { uid, cards, drain, key } = await asked()
+    const before = store.slackIntentsForItem(uid)[0]!
+    ask(uid, 'Which week?', 'First', 'Second')
+    drain.nudge()
+    await vi.waitFor(() => expect(chat[0]!.key).not.toBe(key))
+    await settle()
+    // Orca stopped after the edit, before saving it.
+    store.setSlackIntentCard(uid, before.cycle, before.card!)
+    expect(await cards.answer(tap(chat[0]!.key, 0))).toBe(false)
+    expect(answers(uid)).toEqual([])
+  })
+
+  it('asks the next question although the last card could not be closed', async () => {
+    const { store, chat, state, ask, asked } = setUp()
+    const { uid, drain } = await asked()
+    state.retryDelaysMs.push(60_000)
+    state.fails = telegramError(400)
+    state.failsClosing = true
+    store.ownerComment(uid, 'Tuesday', { kind: 'owner' })
+    ask(uid, 'Which week?', 'First', 'Second')
+    drain.nudge()
+    await vi.waitFor(() => expect(chat[1]?.body).toBe('Which week?'))
+    const { puts } = state
+    drain.nudge()
+    await settle()
+    expect(state.puts).toBe(puts)
+  })
+
+  it('waits as long as the app asks before it sends again', async () => {
+    const { chat, state, start, add, ask } = setUp()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    cleanups.push(() => vi.useRealTimers())
+    state.retryDelaysMs = [1_000]
+    state.fails = telegramError(429, 90)
+    ask(add('Release notes', CHAT), 'Which day?', 'Tuesday', 'Thursday')
+    start()
+    await settle()
+    const { puts } = state
+    state.fails = null
+    vi.advanceTimersByTime(89_000)
+    await settle()
+    expect(state.puts).toBe(puts)
+    vi.advanceTimersByTime(1_000)
+    await settle()
+    expect(chat).toHaveLength(1)
+  })
+
+  it('closes a card that was still being posted when its assistant was paused', async () => {
+    const { chat, state, start, add, ask } = setUp()
+    ask(add('Release notes', CHAT), 'Which day?', 'Tuesday', 'Thursday')
+    let release = () => {}
+    state.gate = new Promise((resolve) => (release = resolve))
+    const drain = start().drainOf(ACCOUNT)
+    await vi.waitFor(() => expect(state.puts).toBe(1))
+    state.paused = true
+    await drain.startRecovery()
+    release()
+    await vi.waitFor(() => expect(chat[0]?.closed).toEqual({ how: 'answerInOrca' }))
+  })
+
+  it('takes a Telegram tap only from the chat the card is in', async () => {
+    const { answers, asked } = setUp()
+    const { uid, cards, key } = await asked()
+    installLocalItemCards(cards)
+    cleanups.push(() => installLocalItemCards(null))
+    const tapIn = (chatId: number) =>
+      /* oxlint-disable typescript/consistent-type-assertions -- SAFETY: the fields a card's tap reads. */
+      resolveTelegramCallback({
+        cb: {
+          kind: 'callback',
+          action: 'prompt',
+          token: key,
+          optionIndex: 0,
+          senderId: '7001',
+          senderName: 'Ana',
+          role: 'owner',
+          bot: { id: 'scout', members: [] },
+          botRef: { telegramBotId: '900', ownerUserId: '7001' },
+          query: { id: 'q1', message: { message_id: 0, chat: { id: chatId } } }
+        } as unknown as TelegramRoutedCallback,
+        client: { answerCallbackQuery: async () => true } as unknown as TelegramBotApiClient,
+        seam: null,
+        host: () => {
+          throw new Error('not used')
+        },
+        resolveStop: () => undefined,
+        prompts: {} as never,
+        answering: new Set()
+      })
+    /* oxlint-enable typescript/consistent-type-assertions */
+    await tapIn(7002)
+    expect(answers(uid)).toEqual([])
+    await tapIn(7001)
+    expect(answers(uid)).toEqual([['Tuesday', undefined]])
+  })
+
+  it('keeps a queue only for an account that is connected', async () => {
+    const { cards } = await setUp().asked()
+    const queues = () => {
+      let count = 0
+      cards.each(() => (count += 1))
+      return count
+    }
+    cards.replySent('imessage:local', 'imessage:chat-1')
+    expect(queues()).toBe(1)
+    cards.disconnected(ACCOUNT)
+    expect(queues()).toBe(0)
   })
 
   it('waits until the running reply has gone out', async () => {

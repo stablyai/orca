@@ -132,7 +132,11 @@ export async function postTelegramPrompt(
 const answerLine = (where: string, label?: string): string =>
   label ? `✓ ${label} · ${where}` : `✓ ${where}`
 
-/** Posts an item's question card, or rewrites the one at `ref`; its message id. */
+/** Message ids are only unique within their chat. */
+export const telegramItemCardRef = (chatId: number, messageId: number): string =>
+  `${chatId}/${messageId}`
+
+/** Posts an item's question card, or rewrites the one at `ref`; its chat and message id. */
 export async function putTelegramItemCard(
   client: TelegramBotApiClient,
   stateStore: TelegramStateStore,
@@ -165,7 +169,7 @@ export async function putTelegramItemCard(
   }
   if (ref) {
     try {
-      await client.editMessageText({ ...message, messageId: Number(ref) })
+      await client.editMessageText({ ...message, messageId: Number(ref.split('/').at(-1)) })
       return ref
     } catch (error) {
       const why = error instanceof TelegramApiError ? error.description : ''
@@ -190,7 +194,7 @@ export async function putTelegramItemCard(
   await stateStore
     .addMessageToThread(target.telegramBotId, externalId, sent.message_id)
     .catch((error: unknown) => console.warn('[telegram] item card not kept in its thread', error))
-  return String(sent.message_id)
+  return telegramItemCardRef(target.chatId, sent.message_id)
 }
 
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */

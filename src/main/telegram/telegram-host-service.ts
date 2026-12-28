@@ -110,6 +110,8 @@ export class TelegramHostService {
       onStateChange: (id, state) => {
         if (state === 'connected') {
           localItemCards()?.connected(telegramReplyAccount(id))
+        } else if (state === 'disconnected') {
+          localItemCards()?.disconnected(telegramReplyAccount(id))
         }
         deps.onStateChanged?.()
       },

@@ -26,7 +26,10 @@ export type BotItemAnswerDeps = {
   hostId: () => Promise<string | null> | string | null
   bot: (
     botId: string
-  ) => Pick<Bot, 'paused' | 'members' | 'shares' | 'slack' | 'slackApps'> | undefined
+  ) =>
+    | (Pick<Bot, 'paused' | 'members' | 'shares' | 'slack' | 'slackApps'> &
+        Partial<Pick<Bot, 'notifications'>>)
+    | undefined
   linkOfChat: BotItemOriginRuntimeDeps['linkOfChat']
   get: BotItemsRemote['get']
   itemSlackOrigin: BotItemsRemote['itemSlackOrigin']

@@ -61,6 +61,11 @@ export class LarkApiError extends Error {
     this.path = options.path
     this.retryAfterSec = options.retryAfterSec ?? null
   }
+
+  /** Sending it again won't help. */
+  get lasting(): boolean {
+    return !isLarkTransientError(this)
+  }
 }
 
 export const isLarkTokenExpiredError = (error: unknown): boolean =>

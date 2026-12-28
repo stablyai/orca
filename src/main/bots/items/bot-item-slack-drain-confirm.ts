@@ -87,8 +87,9 @@ export type DrainPassCtx = {
 }
 
 /** The assistant is paused, or its owner wants none of its questions. */
-export const botWantsNoCards = (bot: ReturnType<BotItemSlackDrainDeps['bot']>): boolean =>
-  bot?.paused === true || bot?.notifications?.needsPermission === false
+export const botWantsNoCards = (
+  bot: { paused: boolean; notifications?: { needsPermission?: boolean } } | undefined
+): boolean => bot?.paused === true || bot?.notifications?.needsPermission === false
 
 export const cycleKey = (uid: string, cycle: number) => `${uid}:${cycle}`
 export const revKey = (uid: string, cycle: number, rev: number) => `${uid}:${cycle}:${rev}`
