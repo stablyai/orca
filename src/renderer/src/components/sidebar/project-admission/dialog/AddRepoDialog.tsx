@@ -156,12 +156,14 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     onGitRepoReady: completeGitRepoAdd
   })
 
+  const suppressStartStep = modalPaths.entryRequest?.kind === 'picked-local-paths'
   const wslHostOffer = useAddRepoWslHostOffer(isOpen, hostSelection, modalPaths.droppedHostPath)
   const { handleBrowse, resetLocalFolderFlow, handleAddLocalPath } = useAddRepoLocalFolderFlow({
     isOpen,
     droppedLocalPath: modalPaths.droppedLocalPath,
     pickedLocalPaths: modalPaths.pickedLocalPaths,
     onPickedPathsUnsettled: closeModal,
+    onHeldPathUnsettled: hosted && suppressStartStep ? closeModal : undefined,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
     folderConfirmation: admission.folderConfirmation,
     onFolderReady: folderHandoff ? closeForFolderHandoff : undefined,
@@ -272,7 +274,6 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
 
   const startStepNotice = windowsDrive.notice ?? wslHostOffer.notice(handleAddLocalPath)
   const directEntry = modalPaths.entryRequest !== null
-  const suppressStartStep = modalPaths.entryRequest?.kind === 'picked-local-paths'
   const chromeOpen = isOpen && (!suppressStartStep || step !== 'add' || startStepNotice !== null)
 
   const hasUnsavedManageHostsDraft =
