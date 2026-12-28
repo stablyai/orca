@@ -65,7 +65,7 @@ export function registerWorktreeRemovalHandlers(
     // Legacy callers omit hostId; the resolved repo supplies removal ownership.
     const removalHostId = getRepoExecutionHostId(repo)
     if (!args.approvedNestedWorktrees) {
-      context.runtime.assertNoLiveChildWorker(args.worktreeId, removalHostId)
+      context.runtime.parts.workspaces.assertNoLiveChildWorker(args.worktreeId, removalHostId)
     }
     const pending = waitForPendingWorktreeRemoval(args.worktreeId, removalHostId)
     if (pending) {
@@ -170,7 +170,7 @@ export function registerWorktreeRemovalHandlers(
       try {
         return await (repo
           ? runWorkspaceLifecycleCommand(
-              context.runtime.workspaceLifecycle,
+              context.runtime.parts.workspaces.workspaceLifecycle,
               workspaceLifecycleKey(getRepoExecutionHostId(repo), args.worktreeId),
               {
                 kind: 'delete',
