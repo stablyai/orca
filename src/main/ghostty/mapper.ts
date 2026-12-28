@@ -93,24 +93,11 @@ const GHOSTTY_BLANK_RESETS_TO_DEFAULT: ReadonlySet<string> = new Set([
   'unfocused-split-opacity'
 ])
 
-export function mapGhosttyToOrca(
-  parsed: Record<string, string | string[]>,
-  isMacOS = process.platform === 'darwin'
-): {
-  diff: Partial<GlobalSettings>
-  unsupportedKeys: string[]
-} {
-  const diff: Partial<GlobalSettings> = {}
-  const unsupportedKeys: string[] = []
-  const colorOverrides: TerminalColorOverrides = {}
-
-  const FIELD_PARSERS: Record<string, FieldParser> = {
+function createGhosttyFieldParsers(): Record<string, FieldParser> {
+  return {
     ...GHOSTTY_BOOLEAN_FIELD_PARSERS,
 
     'macos-option-as-alt': (v) => {
-      if (!isMacOS) {
-        return null
-      }
       if (v === 'true' || v === 'on') {
         return { key: 'terminalMacOptionAsAlt', value: 'true' }
       }
@@ -293,18 +280,27 @@ export function mapGhosttyToOrca(
       return { key: 'primarySelectionMiddleClickPaste', value: v === 'primary-paste' }
     }
   }
+}
+
+const FIELD_PARSERS = createGhosttyFieldParsers()
+export const GHOSTTY_IMPORT_SETTING_KEYS: ReadonlySet<string> = new Set(Object.keys(FIELD_PARSERS))
+
+export function mapGhosttyToOrca(
+  parsed: Record<string, string | string[]>,
+  isMacOS = process.platform === 'darwin'
+): {
+  diff: Partial<GlobalSettings>
+  unsupportedKeys: string[]
+} {
+  const diff: Partial<GlobalSettings> = {}
+  const unsupportedKeys: string[] = []
+  const colorOverrides: TerminalColorOverrides = {}
 
   for (const [key, rawValue] of Object.entries(parsed)) {
     const value = Array.isArray(rawValue) ? (rawValue.at(-1) ?? '') : rawValue
 
-    // Ghostty lists word members; xterm lists separators, so importing unchanged would invert the meaning.
-    if (key === 'selection-word-chars') {
-      unsupportedKeys.push(key)
-      continue
-    }
-
-    // xterm has no bold-color theme slot, so report this unsupported rather than implying success.
-    if (key === 'bold-color') {
+    // xterm uses word separators and has no bold-color slot.
+    if (key === 'selection-word-chars' || key === 'bold-color') {
       unsupportedKeys.push(key)
       continue
     }
@@ -314,8 +310,8 @@ export function mapGhosttyToOrca(
       continue
     }
 
-    const parser = FIELD_PARSERS[key]
-    if (!parser) {
+    const parser = Object.hasOwn(FIELD_PARSERS, key) ? FIELD_PARSERS[key] : undefined
+    if (!parser || (key === 'macos-option-as-alt' && !isMacOS)) {
       unsupportedKeys.push(key)
       continue
     }
