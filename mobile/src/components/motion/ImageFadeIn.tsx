@@ -15,12 +15,14 @@ const RESERVED_ASPECT_RATIO = 16 / 9
 export function ImageFadeIn({
   uri,
   aspectRatio,
+  resizeMode = 'contain',
   accessibilityLabel,
   onError
 }: {
   /** Not known yet: the box alone. */
   uri?: string
   aspectRatio?: number
+  resizeMode?: 'contain' | 'cover'
   accessibilityLabel?: string
   onError?: () => void
 }) {
@@ -40,7 +42,7 @@ export function ImageFadeIn({
           <Image
             source={{ uri }}
             accessibilityLabel={accessibilityLabel}
-            resizeMode="contain"
+            resizeMode={resizeMode}
             style={styles.image}
             onLoad={() => setLoadedUri(uri)}
             onError={onError}

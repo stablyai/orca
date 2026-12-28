@@ -20,6 +20,7 @@ import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-f
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import { MobileNativeChatImageGrid } from '../message-content/MobileNativeChatImageGrid'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
 import { MobileNativeChatMessageMeta } from './MobileNativeChatMessageMeta'
@@ -335,7 +336,11 @@ function MobileNativeChatMessageImpl({
                 ) : null}
                 {isUser ? (
                   <>
-                    {proseRows(drawnProse.filter(Chat.isImageRefBlock))}
+                    <MobileNativeChatImageGrid
+                      blocks={drawnProse.filter(Chat.isImageRefBlock)}
+                      fontScale={fontScale}
+                      onLongPress={onLongPress}
+                    />
                     <MobileNativeChatUserMessageFold
                       text={deriveNativeChatRowContent(message.blocks).markdown}
                       fontScale={fontScale}
