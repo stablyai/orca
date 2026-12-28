@@ -43,7 +43,12 @@ function cachedHistory(result: AiVaultListResult): AiVaultListResult {
   const sessions = result.sessions.filter((row) => !row.structuredSession?.sideChat)
   return sessions.length === result.sessions.length
     ? result
-    : { ...result, sessions, fingerprint: undefined }
+    : {
+        ...result,
+        sessions,
+        hiddenRowCount: (result.hiddenRowCount ?? 0) + (result.sessions.length - sessions.length),
+        fingerprint: undefined
+      }
 }
 
 export function readCachedAiVaultSessionResult(args: {
