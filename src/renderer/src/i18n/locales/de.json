@@ -4005,6 +4005,7 @@
             "2f6c78a039": "Profil-Authentifizierung konnte nicht aktualisiert werden",
             "a37b5e6d37": "Von Orca abgemeldet",
             "83600521e7": "Abmelden fehlgeschlagen",
+            "signOutProfileChanged": "Das aktive Profil hat sich geändert. Öffne das Profil, von dem du dich abmelden möchtest, und versuche es erneut.",
             "76deec8f58": "Organisation konnte nicht gewechselt werden",
             "7d4bc516ee": "Profil konnte nicht gewechselt werden",
             "f518e89aa5": "Projekt existiert bereits in diesem Profil",

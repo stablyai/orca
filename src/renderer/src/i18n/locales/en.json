@@ -4033,6 +4033,7 @@
             "2f6c78a039": "Failed to refresh profile auth",
             "a37b5e6d37": "Signed out of Orca",
             "83600521e7": "Failed to sign out",
+            "signOutProfileChanged": "The active profile changed. Open the profile you want to sign out of and try again.",
             "76deec8f58": "Failed to switch organization",
             "7d4bc516ee": "Failed to switch profile",
             "f518e89aa5": "Project already exists in that profile",

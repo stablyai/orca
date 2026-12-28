@@ -2942,6 +2942,7 @@
             "2f6c78a039": "Error al actualizar autenticación del perfil",
             "a37b5e6d37": "Sesión cerrada en Orca",
             "83600521e7": "Error al cerrar sesión",
+            "signOutProfileChanged": "El perfil activo ha cambiado. Abre el perfil del que quieres cerrar sesión e inténtalo de nuevo.",
             "76deec8f58": "Error al cambiar organización",
             "7d4bc516ee": "Error al cambiar perfil",
             "f518e89aa5": "El proyecto ya existe en ese perfil",
