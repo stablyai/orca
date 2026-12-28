@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import {
+  botShareGitHubState,
+  botShareLinearState
+} from '../../../../src/main/bots/team-share/bot-share-connector-views'
+import { gitHubStateRead, linearStateRead } from './bot-connector-people-operations'
 import { slackSetPostAs, slackSetUpApp } from './bot-slack-operations'
 
 const rpcReply = (result: unknown) => ({ id: 'rpc-1', ok: true as const, result })
@@ -27,5 +32,36 @@ describe('mobile Slack host refusal parsing', () => {
       error: 'slack_refused',
       detail: 'bad [token] and [token] and [token] and [token]'
     })
+  })
+})
+
+it('reads the GitHub and Linear state a host gives a teammate, with no install address', () => {
+  const account = { userId: '1', login: 'maya' }
+  const installUrl = 'https://example.com/install'
+  const github = botShareGitHubState(
+    {
+      installUrl,
+      account,
+      accounts: [{ ...account, installations: ['7'], defaultBotId: null }],
+      installations: [{ installationId: '7', accountLogin: 'acme', repositories: null }],
+      defaultBotId: null
+    },
+    'bot-shared'
+  )
+  const workspace = {
+    workspaceId: 'L1',
+    name: 'Acme',
+    urlKey: 'acme',
+    installed: true,
+    userId: 'u1',
+    userName: 'Maya',
+    defaultBotId: null
+  }
+  const linear = botShareLinearState({ installUrl, workspaces: [workspace] }, 'bot-shared')
+  expect(gitHubStateRead.interpret(rpcReply({ ok: true, value: github }))).toMatchObject({
+    value: { installUrl: '', installations: [{ installationId: '7', accountLogin: 'acme' }] }
+  })
+  expect(linearStateRead.interpret(rpcReply({ ok: true, value: linear }))).toMatchObject({
+    value: { installUrl: '', workspaces: [{ workspaceId: 'L1' }] }
   })
 })

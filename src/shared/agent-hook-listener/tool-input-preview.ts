@@ -25,7 +25,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     // Kimi Code; lookups are case-sensitive, so FetchURL needs its own entry beside Droid's FetchUrl.
     FetchURL: ['url'],
     ReadMediaFile: ['path'],
-    read_file: ['file_path', 'path', 'target_file'],
+    read_file: ['file_path', 'path', 'filePath', 'target_file'],
     write_file: ['file_path', 'path'],
     read_many_files: ['file_path', 'paths', 'path'],
     edit_file: ['file_path', 'path'],
@@ -104,8 +104,6 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'path',
   'file_path',
   'filePath',
-  'target_file',
-  'target_directory',
   'target',
   'selector',
   'text',
@@ -119,7 +117,9 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'SearchPath',
   'Query',
   'Url',
-  'Prompt'
+  'Prompt',
+  'target_file',
+  'target_directory'
 ] as const
 
 /** Claude AskUserQuestion, Grok ask_user_question and Codex request_user_input send `questions: [{ question }]`, not a string. */

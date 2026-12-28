@@ -20,7 +20,6 @@ export type PushDispatcherOptions = {
   scheduleRetry?: (run: () => void, delayMs: number) => void
   prompt?: DesktopPushPrompt
   coverage?: ExecutionHostPushCoverage
-  onRegistrationsDropped?: () => void
   replyFor?: (event: MobileNotificationEvent) => NotificationReplyTarget | null
   replyCategory?: Pick<PushReplyCategoryGate, 'allows' | 'refresh' | 'refuse'>
 }
@@ -29,5 +28,5 @@ export type PushTarget = {
   deviceId: string
   registration: MobilePushRegistration
   /** The burst slot this push holds, so another host can learn whether it went out. */
-  slot?: string
+  slots?: string[]
 }

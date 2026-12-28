@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
+import { cn } from '@/lib/class-names'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Command,
@@ -18,6 +20,10 @@ type Props = {
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   disabled?: boolean
+  /** The first list is still loading. */
+  listing?: boolean
+  variant?: 'outline' | 'default'
+  className?: string
   /** The paired server that runs these devices; null for this computer. */
   serverLabel?: string | null
   /** Opens, with every group of usable devices expanded, once the devices are listed. */
@@ -31,6 +37,9 @@ export function EmulatorDevicePicker({
   devices,
   selectedUdid,
   disabled,
+  listing,
+  variant = 'outline',
+  className,
   serverLabel,
   openOnMount = false,
   isActive = true,
@@ -121,17 +130,27 @@ export function EmulatorDevicePicker({
     >
       <PopoverTrigger asChild>
         <Button
-          variant="outline"
+          variant={variant}
           size="xs"
           role="combobox"
           aria-expanded={open}
           aria-label={chooseLabel}
           disabled={disabled || devices.length === 0}
-          className="h-7 w-56 min-w-7 shrink justify-between"
+          className={cn(
+            'h-7 min-w-0 grow shrink basis-[120px] max-w-max justify-between',
+            className
+          )}
         >
-          <span className="truncate">
-            {selected ? `${selected.name} · ${emulatorDeviceDescription(selected)}` : chooseLabel}
-          </span>
+          {listing ? (
+            <span
+              aria-hidden="true"
+              className="block h-2.5 w-[120px] min-w-0 shrink rounded bg-foreground/15"
+            />
+          ) : (
+            <span className="max-w-72 truncate">
+              {selected ? `${selected.name} · ${emulatorDeviceDescription(selected)}` : chooseLabel}
+            </span>
+          )}
           <ChevronDown className="size-3.5 shrink-0" />
         </Button>
       </PopoverTrigger>
@@ -164,10 +183,17 @@ export function EmulatorDevicePicker({
                         })
                       : t('emulator.picker.other', 'Other devices on this computer')}{' '}
                     ({groups.other.length})
-                    <ChevronRight className={otherOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
+                    <ChevronRight
+                      className={cn(
+                        'ml-auto transition-transform motion-reduce:transition-none',
+                        otherOpen && 'rotate-90'
+                      )}
+                    />
                   </CommandItem>
                 )}
-                {(search || otherOpen) && groups.other.map(renderDevice)}
+                <Collapse open={Boolean(search || otherOpen)}>
+                  {groups.other.map(renderDevice)}
+                </Collapse>
               </CommandGroup>
             )}
             {groups.unavailable.length > 0 && (
@@ -181,10 +207,17 @@ export function EmulatorDevicePicker({
                   >
                     {t('emulator.picker.unavailable', 'Unavailable runtimes')} (
                     {groups.unavailable.length})
-                    <ChevronRight className={unavailableOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
+                    <ChevronRight
+                      className={cn(
+                        'ml-auto transition-transform motion-reduce:transition-none',
+                        unavailableOpen && 'rotate-90'
+                      )}
+                    />
                   </CommandItem>
                 )}
-                {(search || unavailableOpen) && groups.unavailable.map(renderDevice)}
+                <Collapse open={Boolean(search || unavailableOpen)}>
+                  {groups.unavailable.map(renderDevice)}
+                </Collapse>
               </CommandGroup>
             )}
           </CommandList>

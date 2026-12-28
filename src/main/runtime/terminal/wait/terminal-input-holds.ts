@@ -3,6 +3,7 @@ import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent
 import { isPtyActivelyTyping } from './terminal-delivery-hold'
 import type { PtyInputHold } from './terminal-delivery-hold'
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { showsOpenCodexMenu } from './codex-open-menu'
 import { isCodexAsyncQuestionOpen } from '../../session-lifecycle/projection/codex-async-question-title-hold'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
@@ -54,7 +55,7 @@ export class TerminalInputHolds {
     return this.workerStopPtyIds.delete(ptyId)
   }
 
-  /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Codex question,
+  /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Codex question or menu,
    *  Claude subagent view, or fail-closed agy signal/screen. */
   readForDelivery(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
     if (this.workerStopPtyIds.has(ptyId)) {
@@ -63,7 +64,8 @@ export class TerminalInputHolds {
     if (
       this.hasOpenApproval(ptyId) ||
       this.isClaudeDialogOpen(ptyId, agent) ||
-      this.isCodexQuestionOpen(ptyId, agent)
+      this.isCodexQuestionOpen(ptyId, agent) ||
+      this.isCodexMenuOpenAtRest(ptyId, agent)
     ) {
       return 'prompt'
     }
@@ -129,6 +131,15 @@ export class TerminalInputHolds {
       !!row &&
       isCodexAsyncQuestionOpen(row) &&
       row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1)
+    )
+  }
+
+  /** An idle status, restored ones too, says nothing of a menu opened since the turn ended. */
+  private isCodexMenuOpenAtRest(ptyId: string, agent: TerminalAgent | null): boolean {
+    return (
+      agent === 'codex' &&
+      this.host.getLastAgentStatus(ptyId) === 'idle' &&
+      showsOpenCodexMenu(this.screens.readCaughtUpRuled(ptyId))
     )
   }
 

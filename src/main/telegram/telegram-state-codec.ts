@@ -25,6 +25,8 @@ export type TelegramSeenPerson = {
   userId: string
   name: string
   username?: string
+  /** Another bot, seen in a group. */
+  app?: true
   seenInDm?: boolean
   lastSeenAt: number
 }
@@ -203,6 +205,7 @@ function parsePeople(raw: unknown): Record<string, TelegramSeenPerson> {
         userId: v.userId,
         name: v.name,
         ...(typeof v.username === 'string' ? { username: v.username } : {}),
+        ...(v.app === true ? { app: true as const } : {}),
         ...(typeof v.seenInDm === 'boolean' ? { seenInDm: v.seenInDm } : {}),
         lastSeenAt: typeof v.lastSeenAt === 'number' ? v.lastSeenAt : 0
       }
@@ -273,7 +276,9 @@ export function migrateBotThreads(
     }
   }
   bot.threads = nextThreads
-  bot.knownGroupChatIds = bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id))
+  bot.knownGroupChatIds = [
+    ...new Set(bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id)))
+  ]
   return migrated
 }
 

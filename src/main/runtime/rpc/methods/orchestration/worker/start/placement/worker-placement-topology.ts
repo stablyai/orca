@@ -22,6 +22,7 @@ import type { OrchestrationDb } from '../../../../../../orchestration/db/orchest
 import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { WORKER_SETTLED_STATE_SET } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 
 export type WorkerEffect = {
   kind: 'worktree' | 'terminal' | 'setup' | 'dispatch_input'
@@ -235,6 +236,10 @@ export function monitorWorkerSetup(args: {
       if (!evidence.changed || setupState === 'succeeded') {
         return
       }
+      // Why: a running setup outlives its released worker; closing it then is no news to the coordinator.
+      if (completion.exitCode === null && WORKER_SETTLED_STATE_SET.has(evidence.worker.state)) {
+        return
+      }
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       const message = args.db.messages.insertMessage({
         runId: args.runId,
@@ -249,7 +254,7 @@ export function monitorWorkerSetup(args: {
           terminalHandle: setupTerminal.id
         })
       })
-      args.runtime.notifyMessageArrived(message.to_handle, message.type)
+      args.runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
     })
     .catch(() => undefined)
 }

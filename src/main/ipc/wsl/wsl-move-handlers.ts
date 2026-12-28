@@ -30,6 +30,7 @@ import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/ex
 import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
 import { notingLeftBehind } from './wsl-move-left-behind-hold'
+import { noteUserMoveResult } from './wsl-move-user-failed-hold'
 import { runTrackedWslMovePreview } from '../../telemetry/wsl-move-preview-telemetry'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { readWslBridgeDistroRegistrations } from '../../wsl/discovery/wsl-bridge-distro-registrations'
@@ -136,16 +137,13 @@ function registerWslMoveDriverHandlers(
       if (refused || !parsed || !driverDeps) {
         return refused ?? invalidRequest()
       }
-      return offerReplacedDistro(
-        parsed.distro,
-        notingLeftBehind(
-          parsed.distro,
-          await runTrackedWslMovePreview(parsed.distro, 'user', () =>
-            previewWslMove(driverDeps(), parsed)
-          ),
-          wholeDistro(parsed)
-        )
+      const preview = await runTrackedWslMovePreview(parsed.distro, 'user', () =>
+        previewWslMove(driverDeps(), parsed)
       )
+      currentWslMoveOrchestrator()?.userPreviewed(parsed.distro, preview)
+      notingLeftBehind(parsed.distro, preview, wholeDistro(parsed))
+      noteUserMoveResult(parsed.distro, preview, false)
+      return offerReplacedDistro(parsed.distro, preview)
     }
   )
   ipcMain.handle(
@@ -160,6 +158,7 @@ function registerWslMoveDriverHandlers(
         moveProjectsToWslHost(deps, parsed)
       )
       notingLeftBehind(parsed.distro, result, wholeDistro(parsed))
+      noteUserMoveResult(parsed.distro, result, true)
       // A move from a project's menu bypasses the orchestrator, which must still watch for its distro being replaced.
       if (result.outcome === 'moved') {
         currentWslMoveOrchestrator()?.userMoveEnded(parsed.distro, 'moved')

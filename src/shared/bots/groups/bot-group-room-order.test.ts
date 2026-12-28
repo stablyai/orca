@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { botGroupRoomTimeline } from './bot-group-room-order'
+import { botGroupRoomTimeline, phoneRowHasPeerLine } from './bot-group-room-order'
 import type { BotGroupMessage, BotGroupPostedReply, BotGroupTurn } from './bot-group-schema'
 import { botGroupTurnEndFields } from './bot-group-turn-end'
 
@@ -221,4 +221,24 @@ it('counts an answer from another computer as standing between a question and it
     }
   ])
   expect(rows.at(-1)?.question?.id).toBe('q')
+})
+
+it('says on the phone who followed up over a local line, not over an answer from another computer', () => {
+  const own = line('own', 2, [])
+  const remoteAsks: BotGroupMessage['remoteAsks'] = [
+    {
+      environmentId: 'env',
+      botId: 'atlas',
+      chatSessionId: 'chat',
+      computer: 'Build Box',
+      joinedAfter: 0,
+      name: 'Atlas',
+      avatar: null,
+      agent: 'claude',
+      requestId: 'q',
+      state: 'unknown',
+      reply: { kind: 'answer', text: 'Hi' }
+    }
+  ]
+  expect([own, { ...own, turns: [], remoteAsks }].map(phoneRowHasPeerLine)).toEqual([true, false])
 })

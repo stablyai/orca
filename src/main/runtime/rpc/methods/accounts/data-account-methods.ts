@@ -24,8 +24,13 @@ export const DATA_ACCOUNT_METHODS = [
       if (clientKind !== undefined) {
         throw new Error('Adding accounts is only available on the Orca host runtime.')
       }
-      const { provider, sourceDataHome, label } = params
-      const state = await runtime.addDataAccountFromHome(provider, sourceDataHome, label)
+      const { provider, sourceDataHome, sourceConfigHome, label } = params
+      const state = await runtime.addDataAccountFromHome(
+        provider,
+        sourceDataHome,
+        label,
+        sourceConfigHome
+      )
       const settings = runtime.peekStore()?.getSettings()
       if (settings && provider === 'opencode') {
         // A native chat can use the account before a terminal launch puts its server plugin in place.

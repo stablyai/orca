@@ -38,8 +38,7 @@ export type PaneRestarts = {
     beforeStop?: (current: RuntimePtyWorktreeRecord) => boolean
   ): Promise<AgentPaneRestartResult>
   restartCodexPane(
-    command: Extract<WindowLayoutCommand, { type: 'restartPane' }>,
-    ordinary: () => Promise<LayoutApplyReply>
+    command: Extract<WindowLayoutCommand, { type: 'restartPane' }>
   ): Promise<LayoutApplyReply | null>
   replacedPaneStopOf(command: WindowLayoutCommand): PreKillPaneResume | undefined
   isPaneReplacing(worktreeId: string, tabId: string, leafId: string): boolean

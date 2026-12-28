@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { canRevealRightSidebar } from '@/store/slices/right-sidebar/right-sidebar-visibility'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { getSelectedTextForFileSearch } from '@/lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
@@ -75,7 +76,6 @@ export function useGlobalKeybindings(args: {
   const shortcutState: Omit<AppShortcutState, 'activeWorktreeId'> = {
     activeView: layout.activeView,
     actions,
-    creationLayoutActive: layout.creationLayoutActive,
     floatingWorkspaceShortcutsActive,
     floatingTerminalOpen: floatingWorkspace.open,
     floatingVisibleTabCount: floatingWorkspace.visibleTabCount,
@@ -138,7 +138,6 @@ export function useGlobalKeybindings(args: {
         activeView,
         activeWorktreeId,
         actions,
-        creationLayoutActive,
         floatingWorkspaceShortcutsActive,
         floatingTerminalOpen,
         floatingVisibleTabCount,
@@ -177,7 +176,10 @@ export function useGlobalKeybindings(args: {
       const notifyCapture = (actionId: KeybindingActionId): void =>
         notifyTerminalCapture(actionId, context, state)
 
-      const rightSidebarRevealable = canRevealRightSidebar({ activeView, creationLayoutActive })
+      const rightSidebarRevealable = canRevealRightSidebar({
+        activeView,
+        creationLayoutActive: selectPendingCreationShown(useAppStore.getState())
+      })
 
       if (matchShortcut('sidebar.search.toggle') && rightSidebarRevealable) {
         // Find in Folder uses the selected folder as an include pattern.

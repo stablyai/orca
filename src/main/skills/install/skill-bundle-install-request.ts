@@ -105,6 +105,7 @@ async function executeParsedSkillBundleInstallRequest(
       conflictDecisions: new Map(
         request.conflictDecisions.map((decision) => [decision.skillId, decision.resolution])
       ),
+      knownDigests: request.knownDigests,
       scope: destination.scope,
       homeDirectory: destination.homeDirectory,
       workspaceDirectory: destination.workspaceDirectory,

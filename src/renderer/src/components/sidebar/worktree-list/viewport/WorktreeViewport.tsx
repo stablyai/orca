@@ -1,4 +1,5 @@
 import React, { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import HiddenProjectsSection from '../../hidden-projects/HiddenProjectsSection'
 import { useTranslate } from '@/i18n/use-translate'
 import type { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import { WorktreeViewportChunk as Viewport } from '../listing/worktree-list-chunks'
@@ -121,6 +122,7 @@ export const WorktreeViewport = React.memo(function WorktreeViewport({
             reveal={reveal}
           />
         )}
+        <HiddenProjectsSection />
       </div>
     </div>
   )

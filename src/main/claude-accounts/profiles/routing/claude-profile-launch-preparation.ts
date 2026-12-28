@@ -6,6 +6,7 @@ import {
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import { hostSkipsClaudePermissionGuard } from '../../../claude/hooks/claude-permission-hook-placement'
 import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-helper-state'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
 import { runClaudeProfileSetupInWorker } from '../setup/claude-profile-setup-worker'
@@ -182,6 +183,7 @@ export class ClaudeProfileSetup {
     const claudeVersion = hooks
       ? await probeRecentClaudeCliVersion(await resolveClaudeCommandAsync())
       : null
+    const skipsPermissionGuard = hooks && (await hostSkipsClaudePermissionGuard(settings))
     if (
       resumeHooksOnly &&
       (!hooks ||
@@ -202,6 +204,7 @@ export class ClaudeProfileSetup {
         ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),
         claudeVersion: claudeVersion ?? undefined,
+        ...(skipsPermissionGuard && { skipsPermissionGuard }),
         ...(isWindowsClaudeHookHelperBlocked() ? { windowsHookHelperBlocked: true } : {})
       })
       if (report.outcome === 'prepared') {

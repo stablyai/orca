@@ -42,6 +42,7 @@ export type OpenPerformanceCountKey =
   | `workspace_repeat_${OpenTimingBand}`
   | `chat_failed_${ChatOpenFailureReason}`
   | 'chat_failed_recovered'
+  | 'chat_writer_replaced_readonly'
   | `workspace_failed_${WorkspaceOpenFailureReason}`
   | `host_folders_${HostFoldersTimingBand}`
   | `host_folders_failed_${HostFoldersFailureReason}`
@@ -118,6 +119,7 @@ export const openPerformanceSummarySchema = lazyZodSchema(() => {
       chat_failed_read_error: count,
       chat_failed_timed_out: count,
       chat_failed_recovered: count,
+      chat_writer_replaced_readonly: count,
       workspace_failed_missing: count,
       workspace_failed_path_blocked: count,
       workspace_failed_stalled: count,
