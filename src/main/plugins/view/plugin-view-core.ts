@@ -1,9 +1,7 @@
-import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
-import { listPluginsForClients } from '../discovery/plugin-client-list'
+import type { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
 import type { PluginDevAction } from '../plugin-desktop-snapshot'
 import type { PluginService } from '../plugin-service'
 import type { PluginViewDesktop } from './plugin-view-desktop'
-import { resolvePluginViewLive } from './plugin-view-target'
 
 export function pluginDevTools(
   service: PluginService,
@@ -12,6 +10,10 @@ export function pluginDevTools(
   async function request<T>(action: PluginDevAction): Promise<T> {
     const { pluginKey } = action.params
     if (action.method !== 'shotReplay') {
+      const [{ listPluginsForClients }, { resolvePluginViewLive }] = await Promise.all([
+        import('../discovery/plugin-client-list'),
+        import('./plugin-view-target')
+      ])
       await resolvePluginViewLive(
         {
           list: () => listPluginsForClients(service),
@@ -26,6 +28,7 @@ export function pluginDevTools(
       | { failure: Pick<PluginCliError, 'code' | 'message' | 'data'> }
     if ('failure' in reply) {
       const { code, message, data } = reply.failure
+      const { PluginCliError } = await import('#shared/plugins/approval/plugin-cli-approval')
       throw new PluginCliError(code, message, data)
     }
     return reply.result
