@@ -1,6 +1,6 @@
 import { quoteWindowsArgumentLikeLibuv } from '@orca/process-host/windows-command-line'
 import { describe, expect, it } from 'vitest'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { buildSystemSshPortForwardArgs } from './system-ssh-forward-process'
 import {
   findOrphanedOrcaSshForward,

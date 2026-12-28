@@ -60,7 +60,7 @@ export class LayoutCommandWrites {
           command.type === 'restartPane' &&
           this.keepingOfflineBinding(command).type === 'restartPane'
         ) {
-          return (await this.deps.restarts().restartCodexPane(command, ordered)) ?? ordered()
+          return (await this.deps.restarts().restartCodexPane(command)) ?? ordered()
         }
         return changesWhatRuns(command)
           ? ordered()

@@ -6,7 +6,7 @@ import {
   START_TIME_TOLERANCE_MS,
   startTimesWithinTolerance
 } from '../../daemon/endpoint/identity/daemon-process-start-time'
-import { readWindowsProcessCreationTime } from '../../windows/windows-process-table'
+import { readWindowsProcessCreationTimeAnyOwner } from '../../windows/windows-process-table'
 
 export type OrcadProcessIncarnation = {
   linuxStartTicks: string
@@ -36,7 +36,7 @@ export type OrcadProcessIdentityReaders = {
 
 export function readOrcadProcessStartedAtMs(pid: number): number | null {
   return process.platform === 'win32'
-    ? readWindowsProcessCreationTime(pid)
+    ? readWindowsProcessCreationTimeAnyOwner(pid)
     : getProcessStartedAtMs(pid)
 }
 

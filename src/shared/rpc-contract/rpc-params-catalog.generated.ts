@@ -210,6 +210,7 @@ import {
   ComposioStartSetup
 } from './bots-composio-params'
 import {
+  BotConnectionSet,
   BotDiscordDefaultBot,
   BotDiscordGuild,
   BotDiscordPeople,
@@ -237,6 +238,8 @@ import {
   BotSlackTeam,
   BotTeamsBot,
   BotTeamsCompany,
+  BotTeamsLinkMe,
+  BotTeamsPeople,
   BotTeamsSetUp,
   BotTelegramConnectToken,
   BotTelegramDisconnect,
@@ -557,10 +560,11 @@ import {
   FileSaveCommit,
   FileUploadCommit
 } from './filesystem/files-staged-save-params'
-import { FileOpen, FileWatch, WorktreeSelector } from './filesystem/files-target-params'
+import { FileOpen, FileRead, FileWatch, WorktreeSelector } from './filesystem/files-target-params'
 import {
   TerminalArtifactFile,
   TerminalArtifactFileChunk,
+  TerminalArtifactFileRead,
   TerminalArtifactFileWrite
 } from './filesystem/files-terminal-artifact-params'
 import { BindableAccounts, ValidateAccountBinding } from './github/github-account-binding-params'
@@ -1215,6 +1219,7 @@ import {
   TerminalResizeForClient,
   TerminalSubscribe
 } from './terminal/terminal-stream-params'
+import { TerminalSubmitInput } from './terminal/terminal-submit-input-params'
 import {
   AgentTeamsPrepareLaunch,
   AgentTeamsTmuxCompat,
@@ -1577,6 +1582,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.connect.redeem': ConnectorConnectRedeemParams,
   'bots.connect.start': ConnectorConnectStart,
   'bots.connect.wait': ConnectorConnectWait,
+  'bots.connection.set': BotConnectionSet,
   'bots.connector.offer': BotConnectorOffer,
   'bots.connectors': BotConnectors,
   'bots.create': BotCreate,
@@ -1693,6 +1699,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesRemove,
   'bots.teams.disconnect': BotTeamsCompany,
+  'bots.teams.file': BotTeamsCompany,
+  'bots.teams.linkMe': BotTeamsLinkMe,
+  'bots.teams.name': BotTeamsCompany,
+  'bots.teams.people': BotTeamsPeople,
   'bots.teams.setUp': BotTeamsSetUp,
   'bots.teams.state': BotTeamsBot,
   'bots.telegram.cancelPairing': BotTelegramPairingId,
@@ -1955,14 +1965,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.open': FileOpenTab,
   'files.openDiff': FileOpenDiff,
   'files.pathsExist': FilePathsExist,
-  'files.read': FileOpen,
+  'files.read': FileRead,
   'files.readChatImage': ChatImageRead,
   'files.readChunk': FileReadChunk,
   'files.readDir': FileDirRead,
   'files.readDocPreview': DocPreviewFileRead,
   'files.readDocPreviewChunk': DocPreviewFileReadChunk,
   'files.readPreview': FileOpen,
-  'files.readTerminalArtifact': TerminalArtifactFile,
+  'files.readTerminalArtifact': TerminalArtifactFileRead,
   'files.readTerminalArtifactChunk': TerminalArtifactFileChunk,
   'files.readTerminalArtifactPreview': TerminalArtifactFile,
   'files.rename': FileRename,
@@ -2643,6 +2653,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.split': TerminalSplit,
   'terminal.stop': TerminalCloseAll,
   'terminal.stopExact': TerminalStopExact,
+  'terminal.submitInput': TerminalSubmitInput,
   'terminal.subscribe': TerminalSubscribe,
   'terminal.subscribeClaudeAgentViews': null,
   'terminal.unsubscribe': TerminalUnsubscribe,

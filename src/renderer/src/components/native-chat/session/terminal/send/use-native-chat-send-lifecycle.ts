@@ -15,7 +15,7 @@ export function useNativeChatSendLifecycle(
     inputOwnedByCard: boolean
     /** Settles the echo of a send the card retired; it keeps the user's text visible. */
     onPendingSendRetired?: (pendingId: string) => void
-    /** Settles the echo of a send its composer or terminal left behind; it returns the user's text to the draft. */
+    /** Settles the echo of a send its composer or terminal left behind, or the user stopped before its Enter; it returns the user's text to the draft. */
     onPendingSendAbandoned?: (pendingId: string) => void
   }
 ): NativeChatSendLifecycle {
@@ -26,7 +26,10 @@ export function useNativeChatSendLifecycle(
     >()
   )
   const settlePendingSends = useCallback(
-    (onSettled?: (pendingId: string) => void, keepInput = false) => {
+    (
+      settlementFor: (handle: NativeChatSendHandle) => ((pendingId: string) => void) | undefined,
+      keepInput = false
+    ) => {
       for (const [handle, entry] of pendingSendHandlesRef.current) {
         const { cleanupTimer, pendingId } = entry
         if (cleanupTimer !== null) {
@@ -34,16 +37,21 @@ export function useNativeChatSendLifecycle(
         }
         handle.cancel(keepInput)
         if (pendingId) {
-          onSettled?.(pendingId)
+          settlementFor(handle)?.(pendingId)
         }
       }
       pendingSendHandlesRef.current.clear()
     },
     []
   )
+  const onPendingSendAbandoned = cardOwnership?.onPendingSendAbandoned ?? onPendingSendCanceled
+  // Before its Enter the agent never got the message, so it goes back to the box.
   const cancelPendingSends = useCallback(
-    () => settlePendingSends(onPendingSendCanceled),
-    [settlePendingSends, onPendingSendCanceled]
+    () =>
+      settlePendingSends((handle) =>
+        handle.enterSent?.() ? onPendingSendCanceled : onPendingSendAbandoned
+      ),
+    [settlePendingSends, onPendingSendCanceled, onPendingSendAbandoned]
   )
   const trackPendingSend = useCallback((handle: NativeChatSendHandle, pendingId?: string) => {
     const entry = {
@@ -64,7 +72,6 @@ export function useNativeChatSendLifecycle(
     }, handle.settleAfterMs)
   }, [])
 
-  const onPendingSendAbandoned = cardOwnership?.onPendingSendAbandoned ?? onPendingSendCanceled
   // Cancel delayed Enter/image writes during commit before a swapped PTY can close or be reused.
   useLayoutEffect(
     () => () => {
@@ -74,7 +81,7 @@ export function useNativeChatSendLifecycle(
           pendingSendHandlesRef.current.delete(handle)
         }
       }
-      settlePendingSends(onPendingSendAbandoned)
+      settlePendingSends(() => onPendingSendAbandoned)
     },
     [settlePendingSends, onPendingSendAbandoned, targetPtyId, terminalTabId]
   )
@@ -84,7 +91,7 @@ export function useNativeChatSendLifecycle(
   // Card ownership makes a pending Enter an answer; retire it without typing a line-clear under the dialog.
   useLayoutEffect(() => {
     if (inputOwnedByCard) {
-      settlePendingSends(onPendingSendRetired, true)
+      settlePendingSends(() => onPendingSendRetired, true)
     }
   }, [inputOwnedByCard, onPendingSendRetired, settlePendingSends])
 
