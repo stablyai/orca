@@ -21690,7 +21690,7 @@
         "emptyState": {
           "unknownHost": "bu sunucu",
           "hostLoading": "Sunucu yükleniyor…",
-          "hostLoadingDetail": "{{hostLabel}}: Kendi otomasyonlarını bildirmesi bekleniyor.",
+          "hostLoadingDetail": "Otomasyonlarını bildirmesi bekleniyor: {{hostLabel}}.",
           "hostError": "Otomasyonlar şuradan yüklenemedi: {{hostLabel}}",
           "hostUnavailableDetail": "Sunucuya ulaşılamadığı için otomasyonları bilinmiyor.",
           "hostIncompatibleDetail": "Bu sunucu, otomasyonları sunucuya göre kapsamlandırmak için çok eski.",
@@ -30886,7 +30886,7 @@
       "agentDidNotReceiveQueuedPrompt": "{{agent}} kuyruktaki bu istemi almadı. Tekrar çalıştırmadan önce sohbeti açın.",
       "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} bu çalıştırmanın istemini doğrulayamadı. Tekrar çalıştırmadan önce sohbeti açın.",
       "agentCouldNotConfirmPromptOpenChat": "{{agent}} bu çalıştırmanın istemini doğrulayamadı. Tekrar çalıştırmadan önce sohbeti açın.",
-      "agentCouldNotConfirmPromptOpenRun": "{{agent}} bu çalıştırmanın istemini doğrulayamadı. Yeniden denemeden önce çalıştırmayı açın.",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} bu çalıştırmanın istemini doğrulayamadı. Tekrar denemeden önce çalıştırmayı açın.",
       "agentInterruptedOpenChat": "{{agent}} kesintiye uğradı. Sohbeti açın veya otomasyonu tekrar çalıştırın.",
       "agentDidNotComplete": "{{agent}} bu çalıştırmayı tamamlamadı. Sohbeti açın ve tekrar deneyin.",
       "agentDidNotStartSlept": "{{agent}} başlamadı (bilgisayar uyku moduna geçmiş veya başlatma zaman aşımına uğramış olabilir), bu nedenle bu çalıştırmanın istemini hiç almadı. Otomasyonu tekrar çalıştırın.",
