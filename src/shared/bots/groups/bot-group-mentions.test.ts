@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { blankMarkdown } from '../../markdown/blank-markdown'
 import {
   botGroupAudience,
   botGroupDraftAudience,
+  botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
 import { botGroupPostReach } from './bot-group-post-reach'
@@ -191,5 +192,44 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
       expect(sendTo(text, roster)).toEqual(send)
       expect(replyTo(text, roster)).toEqual(reply)
     }
+  })
+})
+
+describe.each(['tr-TR', 'en-US'])('bot names on a %s system', (systemLocale) => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const useSystemLocale = () => {
+    const lower = String.prototype.toLocaleLowerCase
+    vi.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(function (
+      this: string,
+      locales?: Intl.LocalesArgument
+    ) {
+      return lower.call(this, locales ?? systemLocale)
+    })
+  }
+  const roomOf = (names: string[]) => ({
+    members: names.map((name) => ({ botId: name, sessionId: name })),
+    replyMode: { kind: 'all' as const }
+  })
+  const named = (names: string[]) => names.map((name) => ({ id: name, name }))
+
+  it.each([
+    ['IssueBot', '@issuebot'],
+    ['İstanbul', '@istanbul'],
+    ['Işık', '@ışık'],
+    ['IŞIK', '@ışık']
+  ])('%s is reached by %s', (name, mention) => {
+    useSystemLocale()
+    const names = [name, 'Helper']
+    expect(botGroupAudience(`${mention} check`, roomOf(names), named(names))).toEqual([name])
+  })
+
+  it('keeps a reply from completing a longer name that differs only in case', () => {
+    useSystemLocale()
+    const names = ['IssueBot', 'issuebot helper']
+    const draft = botGroupReplyDraft('IssueBot', 'helper check', roomOf(names), named(names))
+    expect(botGroupAudience(draft, roomOf(names), named(names))).toEqual(['IssueBot'])
   })
 })
