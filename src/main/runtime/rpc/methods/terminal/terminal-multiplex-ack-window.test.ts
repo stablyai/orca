@@ -18,7 +18,7 @@ import { installMultiplexFlowControl } from './terminal-multiplex-flow-control'
 import {
   decodeTerminalStreamFrame,
   TerminalStreamOpcode
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 
 function stream(): TerminalMultiplexStream {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these fields cover ACK delivery/accounting; other stream services are unused.
