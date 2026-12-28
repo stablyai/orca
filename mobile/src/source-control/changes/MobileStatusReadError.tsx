@@ -36,10 +36,13 @@ function GitMessage({ text, centered }: { text: string; centered?: boolean }) {
 /** Above listed files, read aloud as it appears. */
 export function MobileStatusReadErrorNote({
   error,
-  status
+  status,
+  visible = true
 }: {
   error: string
   status: MobileGitStatusHostPayload | null
+  /** False on a tab that is mounted but hidden, which stays silent until it is shown. */
+  visible?: boolean
 }) {
   const t = useMobileTranslation()
   // With no read that worked, the files listed are committed ones and none of them is out of date.
@@ -53,10 +56,10 @@ export function MobileStatusReadErrorNote({
   const text = `${warning}\n${error}`
   useEffect(() => {
     // Android reads the live region; iOS has none.
-    if (hostOs() === 'ios') {
+    if (visible && hostOs() === 'ios') {
       AccessibilityInfo.announceForAccessibility(text)
     }
-  }, [text])
+  }, [text, visible])
   return (
     <View accessibilityLiveRegion="polite">
       <GitMessage text={text} />

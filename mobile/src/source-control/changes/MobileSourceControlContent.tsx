@@ -186,7 +186,7 @@ export function MobileSourceControlContent({
           </View>
         ) : null}
         {readError !== undefined && hasVisibleChanges ? (
-          <MobileStatusReadErrorNote error={readError} status={status} />
+          <MobileStatusReadErrorNote error={readError} status={status} visible={visible} />
         ) : null}
         {commitFailureRecovery ? (
           <MobileCommitFailurePanel

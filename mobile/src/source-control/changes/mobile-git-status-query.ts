@@ -27,16 +27,24 @@ export function gitStatusOpenKey(worktreeId: string): string {
 }
 
 export type GitStatusRead =
-  | { kind: 'ready'; status: MobileGitStatusHostPayload }
-  | { kind: 'unavailable' }
+  // `keptRows`: the newest read failed, and the rows are from the last one that worked.
+  { kind: 'ready'; status: MobileGitStatusHostPayload; keptRows?: true } | { kind: 'unavailable' }
 
 // As desktop: a failed read proves nothing about the tree, so the last known rows stay, flagged.
 function keepLastRead(read: GitStatusRead, previous: GitStatusRead | undefined): GitStatusRead {
   if (previous?.kind !== 'ready' || read.kind !== 'ready' || read.status.readError === undefined) {
     return read
   }
+  // No read has worked yet, so the newest one's partial rows are the best known.
+  if (previous.status.readError !== undefined && !previous.keptRows) {
+    return read
+  }
   const { readError, conflictOperation } = read.status
-  return { kind: 'ready', status: { ...previous.status, readError, conflictOperation } }
+  return {
+    kind: 'ready',
+    status: { ...previous.status, readError, conflictOperation },
+    keptRows: true
+  }
 }
 
 async function readGitStatus(
@@ -116,7 +124,11 @@ export const gitStatusQuery = defineHostQuery({
   persist: {
     version: 1,
     dataSchema: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('ready'), status: gitStatusHostPayloadSchema }),
+      z.object({
+        kind: z.literal('ready'),
+        status: gitStatusHostPayloadSchema,
+        keptRows: z.literal(true).optional()
+      }),
       z.object({ kind: z.literal('unavailable') })
     ])
   }
