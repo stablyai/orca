@@ -27449,7 +27449,6 @@
         "folderArchiveFieldDescription": "Запускается перед удалением рабочего пространства.",
         "orcaYamlApprovalTitle": "Скрипты orca.yaml",
         "orcaYamlApprovalDescription": "Разрешить запуск общих скриптов репозитория без запроса подтверждения.",
-        "orcaYamlApproved": "Одобрено",
         "orcaYamlApprovalUnavailable": "Статус одобрения недоступен",
         "orcaYamlNeedsApproval": "Требуется одобрение",
         "approveOrcaYaml": "Одобрить",

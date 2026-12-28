@@ -25619,7 +25619,6 @@
         "keywordTrust": "confianza",
         "orcaYamlApprovalDescription": "Aprueba los scripts compartidos del repositorio para que se puedan ejecutar sin pedir confirmación.",
         "orcaYamlApprovalTitle": "Scripts de orca.yaml",
-        "orcaYamlApproved": "Aprobados",
         "orcaYamlApprovalUnavailable": "Estado de aprobación no disponible",
         "orcaYamlNeedsApproval": "Requieren aprobación",
         "revokeOrcaYamlApproval": "Revocar",

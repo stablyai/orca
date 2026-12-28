@@ -6,6 +6,7 @@ export const WorkspaceHookSettingsSchema = lazyZodSchema(() =>
     mode: z.enum(['auto', 'override']),
     setupRunPolicy: z.enum(['ask', 'run-by-default', 'skip-by-default']).optional(),
     setupAgentStartupPolicy: z.enum(['start-immediately', 'wait-for-setup']).optional(),
+    setupTrustPolicy: z.enum(['always', 'per-version']).optional(),
     commandSourcePolicy: z.enum(['shared-only', 'local-only', 'run-both']).optional(),
     scripts: z.object({
       setup: z.string(),

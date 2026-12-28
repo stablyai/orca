@@ -240,7 +240,10 @@ export function AutomationRunSetupSkippedNotice({
     >
       <span className="min-w-0 flex-1">
         {!review
-          ? t('automations.setupTrust.listSkipped', 'Setup skipped')
+          ? t(
+              'automations.setupTrust.skippedReviewSettings',
+              'Setup was skipped. Review the current setup commands in Repository Settings or select setup again in the automation editor. Approval only affects future runs.'
+            )
           : review === 'approved'
             ? t(
                 'automations.setupTrust.skippedSinceApproved',

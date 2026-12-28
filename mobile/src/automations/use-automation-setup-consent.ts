@@ -4,6 +4,7 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentProps } from 'react'
+import type { OrcaHookTrustRepoRef } from '../../../src/shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { PersistedTrustedOrcaHooks } from '../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type {
   OrcaHookTrustDrawer,
@@ -20,7 +21,7 @@ type Consent = {
   client: RpcClient
   executionHost?: ExecutionHostId
   trust: PersistedTrustedOrcaHooks
-  repos: readonly { id: string }[]
+  repos: readonly OrcaHookTrustRepoRef[]
   current: () => boolean
   resolve: (decision: 'run' | 'skip' | null) => void
   reject: (failure: unknown) => void
@@ -72,7 +73,8 @@ export function useAutomationSetupConsent(
           repos: consent.repos,
           repoId: consent.prompt.repoId,
           contentHash: consent.prompt.contentHash,
-          alwaysTrust
+          alwaysTrust: alwaysTrust && !consent.prompt.versionOnly,
+          saveVersion: false
         })
       }
       if (pending.current === consent) {
