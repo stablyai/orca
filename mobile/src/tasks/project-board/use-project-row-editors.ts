@@ -71,8 +71,8 @@ export function useProjectRowEditors(
   }
 }
 
-/** What only this owner uses: loading the choices, the busy mark and the draft reset. */
-type OwnerOnly =
+/** Not for the sheets: loading the choices, the busy mark and the draft reset. */
+type NotForSheets =
   | 'projectIssueTypeRepository'
   | 'projectMetadataRepository'
   | 'projectMetadataSeedLogins'
@@ -88,4 +88,4 @@ type OwnerOnly =
   | 'setProjectLabelsLoading'
   | 'setProjectMutating'
 
-export type ProjectRowEditors = Omit<ReturnType<typeof useProjectRowEditors>, OwnerOnly>
+export type ProjectRowEditors = Omit<ReturnType<typeof useProjectRowEditors>, NotForSheets>
