@@ -258,7 +258,7 @@ it('deletes an unissued pending send locally and waits for recorded before delet
   const calls: { method: string; messageId: unknown }[] = []
   const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
     calls.push({ method, messageId: fields.messageId })
-    return { deleted: true, messageId: String(fields.messageId) } as never
+    return null
   }
 
   // Unissued: cancelled locally without issuing queuedMessageDelete.
@@ -273,7 +273,7 @@ it('deletes an unissued pending send locally and waits for recorded before delet
   expect(getStructuredAgentSessionPendingSends(sessionId)).toEqual([])
   expect(view.result.current.pending(unissued.clientMessageId)).toBeNull()
 
-  // Issued: holds delete inFlight until recorded, then issues queuedMessageDelete once and clears the local echo.
+  // Issued: holds delete inFlight until recorded, then issues queuedMessageDelete once.
   const issued = startPendingQueuedSend(sessionId, 'already-on-wire', true)
   view.rerender(pendingQueueArgs(sessionId, mutateSpy))
   await act(async () => {
@@ -283,13 +283,12 @@ it('deletes an unissued pending send locally and waits for recorded before delet
   expect(calls).toEqual([])
 
   await act(async () => {
-    finish(issued, 'recorded', { phase: 'recorded', recordedDisposition: 'queued' }, 'queued')
+    finish(issued, 'recorded', undefined, 'queued')
     await Promise.resolve()
   })
   expect(calls).toEqual([
     { method: 'agentSession.queuedMessageDelete', messageId: issued.clientMessageId }
   ])
-  expect(getStructuredAgentSessionPendingSends(sessionId)).toEqual([])
   expect(view.result.current.pending(issued.clientMessageId)).toBeNull()
 })
 

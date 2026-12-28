@@ -37,6 +37,7 @@ import {
 } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import { deleteQueuedMessageCard } from '@/components/native-chat/queue/structured-agent-session-sending-queued-cards'
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import { connectedRuntimeStatus } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { useAppStore } from '@/store/index'
@@ -196,6 +197,30 @@ describe('structured agent session message sender', () => {
         }
       })
       expect(await withdrawn.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+      expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
+
+      // Deleting a recorded queued send before queuedMessages arrives clears the local echo once confirmed.
+      const deleted = send('delete before list', { delivery: 'queue-if-active' })
+      await flush()
+      calls[2]!.resolve({
+        ok: true,
+        replayed: false,
+        fence: 4,
+        cursor: { epoch: 'e', sequence: 5 },
+        value: {
+          clientMessageId: deleted.clientMessageId,
+          queued: { messageId: deleted.clientMessageId, position: 1, state: 'waiting' }
+        }
+      })
+      expect(await deleted.settlement).toEqual({ outcome: 'recorded', disposition: 'queued' })
+      await deleteQueuedMessageCard({
+        sessionId: SESSION,
+        messageId: deleted.clientMessageId,
+        cards: [],
+        queuedMessages: [],
+        isCurrent: () => true,
+        mutate: async () => ({ deleted: true, messageId: deleted.clientMessageId }) as never
+      })
       expect(getStructuredAgentSessionPendingSends(SESSION)).toEqual([])
     } finally {
       unsubscribe()
