@@ -27,9 +27,14 @@ export function addressBotReply(name: string, draft: string, room: readonly Name
     const opening = foldSearchText(`${name}${mark}`)
     return room.some((member) => foldSearchText(member.name).startsWith(opening))
   }
-  if (!continues(' ')) {
-    return `@${name} ${draft}`
+  // Keep the existing line break where both separators collide, including for later typing.
+  if (continues(' ') && continues(',')) {
+    return `@${name}\n${draft}`
   }
-  // Names may hold spaces and commas, but never a line break.
-  return `@${name}${continues(',') ? '\n' : ', '}${draft}`
+  return botGroupMentionToken(name) + draft
+}
+
+// Tabs separate words in the parser and cannot appear in local or paired bot names.
+export function botGroupMentionToken(name: string): string {
+  return `@${name}\t`
 }

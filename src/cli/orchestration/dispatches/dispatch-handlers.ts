@@ -14,12 +14,7 @@ export const ORCHESTRATION_DISPATCH_HANDLER: Record<string, CommandHandler> = {
     const returnPreamble = flags.has('return-preamble') ? true : undefined
     const toFlag = dryRun ? getOptionalStringFlag(flags, 'to') : getRequiredStringFlag(flags, 'to')
     const to = toFlag ? await resolveRecipientReference(client, toFlag) : toFlag
-    const result = await callOrchestrationMutation<{
-      dispatch: { id: string; task_id: string; status: string } | null
-      injected?: boolean
-      dryRun?: boolean
-      preamble?: string
-    }>(client, flags, 'orchestration.dispatch', {
+    const result = await callOrchestrationMutation(client, flags, 'orchestration.dispatch', {
       task: getRequiredStringFlag(flags, 'task'),
       run: getOptionalStringFlag(flags, 'run'),
       to,
@@ -48,10 +43,7 @@ export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandH
         injectedSessionAddress() ??
         (await resolveCoordinatorTerminalHandle(flags, client)))
       : undefined
-    const result = await client.call<{
-      dispatch: { id: string; task_id: string; status: string } | null
-      preamble?: string
-    }>('orchestration.dispatchShow', {
+    const result = await client.call('orchestration.dispatchShow', {
       task: getRequiredStringFlag(flags, 'task'),
       preamble: showPreamble,
       from,
@@ -69,12 +61,7 @@ export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandH
   },
 
   'orchestration brief': async ({ flags, client, json }) => {
-    const result = await client.call<{
-      dispatchId: string
-      taskId: string
-      fetchedAt: string | null
-      preamble: string
-    }>('orchestration.brief', {
+    const result = await client.call('orchestration.brief', {
       dispatch: getRequiredStringFlag(flags, 'dispatch'),
       devMode: isDevCliInvocation()
     })

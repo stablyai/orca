@@ -2854,16 +2854,14 @@
               }
             }
           },
-          "localBaseRefShallowHistoryTitle": "{{value0}} local no actualizada: clon superficial",
-          "localBaseRefShallowHistoryNamed": "\"{{value0}}\" se creó a partir de {{value1}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value2}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value2}} local solo esté por detrás. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
-          "localBaseRefShallowHistory": "Tu espacio de trabajo se creó a partir de {{value0}} y no se ve afectado. Orca no pudo actualizar además tu rama local {{value1}} porque este clon solo tiene el historial reciente, así que Git no puede confirmar que {{value1}} local solo esté por detrás. Para solucionarlo en todos los espacios de trabajo nuevos, ejecuta una vez:",
-          "localBaseRefRefreshTurnOff": "Desactivar comprobación",
-          "localBaseRefRefreshTurnOffHelp": "Qué hace Desactivar comprobación",
           "localBaseRefRefreshDisable": "Desactivar",
           "localBaseRefRefreshDisableTooltip": "Dejar de comprobar {{value0}}",
           "localBaseRefClose": "Cerrar",
-          "localBaseRefRefreshTurnOffTooltip": "Desactiva el ajuste de Orca {{value0}}. Orca dejará de actualizar {{value1}} local al crear un espacio de trabajo y esta advertencia dejará de aparecer. Los espacios de trabajo nuevos no se ven afectados. Vuelve a activarlo cuando quieras en Ajustes › Git y revisión.",
-          "localBaseRefUnshallow": "Obtener historial completo",
+          "localBaseRefShallowTitle": "No se pudo actualizar {{value0}} local",
+          "localBaseRefShallowReason": "Solo se descargó una parte del historial de este repositorio. Descarga el resto para que Orca pueda mantener {{value0}} al día.",
+          "localBaseRefShallowDetail": "Tu nuevo espacio de trabajo no se ve afectado. La descarga se ejecuta en una terminal y puede tardar en repositorios grandes. Orca volverá a intentar actualizar {{value0}} la próxima vez que crees un espacio de trabajo.",
+          "localBaseRefUnshallow": "Descargar",
+          "localBaseRefUnshallowTooltip": "Ejecuta {{value0}} en una terminal",
           "localBaseRefUnshallowFailed": "No se pudo abrir una terminal para este espacio de trabajo",
           "localBaseRefUnshallowFailedDescription": "En su lugar, ejecuta {{value0}} en una terminal de este repositorio.",
           "localBaseRefRefreshTurnedOff": "Orca ya no actualizará {{value0}} local",
@@ -16520,9 +16518,6 @@
             "d7a5942e41": "{{value0}}: {{value1}} sin resolver",
             "c56ba7fa06": "Diff",
             "94c42b252e": "MD",
-            "b6922abb13": "No se pudo cargar la comparación de ramas.",
-            "715d229c86": "Comparación de ramas no disponible",
-            "97d8b03cdf": "Error en la comparación de ramas",
             "834cb3f23d": "Corregir con IA",
             "60bd988f0b": "Corrección de IA",
             "461575b9bc": "Generar mensaje de commit con IA",
@@ -16720,7 +16715,10 @@
             "operationRunUnknown": "No se puede saber qué ejecución está en pausa, así que Abortar no está disponible aquí. Actualiza el control de código fuente o abórtala en una terminal.",
             "generateCommitFailed": "Error al generar el mensaje de commit",
             "loadCommitsFailed": "Error al cargar los commits",
-            "pullAutostashConflict": "Pull completado. Tus cambios sin commit no se pudieron volver a aplicar limpiamente; están guardados en el stash."
+            "pullAutostashConflict": "Pull completado. Tus cambios sin commit no se pudieron volver a aplicar limpiamente; están guardados en el stash.",
+            "compareUnavailableWith": "No se puede comparar con {{ref}}",
+            "compareBaseNotFound": "No se encontró {{ref}}",
+            "compareUnbornHead": "Esta rama aún no tiene commits"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "No se pudo iniciar el agente seleccionado.",
@@ -22740,8 +22738,8 @@
           "medium": "Medio",
           "xhigh": "Muy alto"
         },
-        "sessionAttachmentsFailed": "No se pudo abrir el chat de {{agent}}. Usa «Reintentar» en el chat y vuelve a adjuntar los archivos.",
-        "sessionAttachmentsStarting": "El chat de {{agent}} aún se está abriendo. Espera a que se abra y vuelve a adjuntar los archivos.",
+        "sessionAttachmentsFailed": "No se pudo abrir el chat de {{agent}}. Pulsa Reintentar en el chat y vuelve a enviar el mensaje.",
+        "sessionAttachmentsStarting": "El chat de {{agent}} aún se está abriendo. Vuelve a enviar el mensaje cuando se abra.",
         "moreControls": "Más controles de chat",
         "exitPlanMode": "Salir del modo de planificación",
         "permissionAppliesNextMessage": "{{saved}} se aplica a tu próximo mensaje; actualmente se usa {{active}}",
@@ -23047,7 +23045,6 @@
         "stepOf": "{{value0}} de {{value1}}",
         "back": "Atrás",
         "skipAndSubmit": "Omitir y enviar",
-        "needsAnswer": "Necesita tu respuesta",
         "questionStepLabel": "{{value0}}, {{value1}} de {{value2}}",
         "attach": "Adjuntar archivos",
         "tooManyAttachments": "Una respuesta admite hasta {{count}} archivos.",
@@ -23065,7 +23062,6 @@
         "cancel": "Cancelar",
         "reason": "Motivo",
         "reasonSentAsMessage": "Motivo, enviado como mensaje",
-        "needsApproval": "Necesita tu aprobación",
         "needsAccess": "Necesita acceso a",
         "needsNewerOrca": "Esta solicitud necesita una versión más reciente de Orca.",
         "denyAndSend": "Denegar y enviar",
@@ -24805,7 +24801,8 @@
       },
       "needsYou": {
         "tag": "Te necesita",
-        "answered": "Respondida"
+        "answered": "Respondida",
+        "count": "Te necesita · {{count}}"
       },
       "botFold": {
         "count": "{{count}} actualizaciones",
@@ -29863,6 +29860,7 @@
       "notPending": "Ya no está pendiente de eliminación.",
       "checkedOut": "Está activa en otro worktree.",
       "moved": "Cambió desde que se eliminó el espacio de trabajo.",
+      "unverified": "No se pudo verificar la rama predeterminada. Revísala en Git.",
       "hostAmbiguous": "Coincide con más de un host.",
       "projectUnavailable": "No se encontró el proyecto.",
       "runtimeUnavailable": "El host no está disponible.",
@@ -29876,6 +29874,12 @@
       "retry": "Reintentar",
       "batchRow": "<branch/>: <reason/>"
     },
+    "reviewKeptBranches": "Revisar las ramas conservadas",
+    "reviewKeptBranchesWarning": "Eliminar una rama puede descartar commits no fusionados.",
+    "protectedBranchLabel": "Protegida",
+    "unverifiedBranchLabel": "Predeterminada desconocida",
+    "protectedBranchDescription": "Esta rama está protegida.",
+    "unverifiedBranchDescription": "Orca no pudo verificar la rama predeterminada.",
     "preservedBranchDescription": "Git no pudo eliminarla de forma segura.",
     "detachedCommitsWorkspaceTitle": "Espacio de trabajo eliminado, commits guardados",
     "detachedCommitsWorktreeTitle": "Worktree eliminado, commits guardados",
@@ -35506,7 +35510,11 @@
       "composioKeyCantCreateSessions": "Esta clave de Composio no puede crear sesiones. Necesita {{permission}}.",
       "composioKeyNeedsPermission": "A esta clave de Composio le falta un permiso. Necesita {{permission}}.",
       "composioKeyMissingPermission": "A esta clave de Composio le falta un permiso que Orca necesita.",
-      "itemsReadOnly": "Este Orca es más antiguo que el que modificó tus elementos por última vez. Actualiza Orca para editarlos."
+      "itemsReadOnly": "Este Orca es más antiguo que el que modificó tus elementos por última vez. Actualiza Orca para editarlos.",
+      "toolsChanged": "Las herramientas han cambiado desde que abriste este editor. Ciérralo y vuelve a abrirlo antes de guardar.",
+      "mcpServerGone": "Este servidor ya no está en este host.",
+      "mcpServerNameTaken": "Este host ya tiene un servidor llamado {{name}}.",
+      "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar."
     },
     "lookAroundEvery": {
       "every4h": "Cada 4 horas, de 8:00 a 20:00",
@@ -35793,7 +35801,8 @@
         "noKeyring": "Este equipo no tiene llavero del sistema, así que Orca no puede guardar un inicio de sesión aquí.",
         "denied": "No se permitió el acceso.",
         "expired": "El inicio de sesión caducó. Inténtalo de nuevo.",
-        "couldNotSignIn": "No se pudo iniciar sesión. Inténtalo de nuevo."
+        "couldNotSignIn": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+        "forServer": "{{server}}: {{message}}"
       },
       "lostLogin": "Falta el inicio de sesión o la clave guardada"
     },
@@ -37468,7 +37477,7 @@
     "location": "Nuevo hilo en…",
     "search": "Buscar espacios de trabajo…",
     "noMatch": "No hay espacios de trabajo que coincidan",
-    "home": "Inicio",
+    "home": "Sin proyecto",
     "currentLabel": "Actual",
     "noResume": "Este agente de terminal no proporcionó una conversación que se pueda reanudar.",
     "findOlder": "¿Buscar en todo el historial de sesiones?",
@@ -37477,8 +37486,8 @@
     "missing": "Esta conversación no está disponible en el historial de sesiones.",
     "unavailable": "Este espacio de trabajo no está disponible. Elige otro.",
     "loading": "Espera a que se cargue la configuración y vuelve a intentarlo.",
-    "host": "Inicio no está disponible en este host. Inicia el hilo en un espacio de trabajo abierto.",
-    "homeError": "No se pudo abrir Inicio.",
+    "host": "Los hilos sin proyecto no están disponibles en este host. Empieza en un espacio de trabajo abierto.",
+    "homeError": "No se pudo iniciar un hilo sin proyecto.",
     "noAgent": "Para iniciar un hilo, elige un agente predeterminado disponible en Ajustes.",
     "moved": "El host del espacio de trabajo ha cambiado. Vuelve a intentarlo.",
     "display": "Visualización de hilos",

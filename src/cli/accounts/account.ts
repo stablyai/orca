@@ -84,7 +84,8 @@ async function runAgentLoginInTerminal(
   args: string[],
   extraEnv: Record<string, string>,
   json: boolean,
-  session: InteractiveLoginSession
+  session: InteractiveLoginSession,
+  pathPrefix: string | null = null
 ): Promise<void> {
   if (command === 'opencode') {
     command = await resolveOpenCodeLoginCommand(
@@ -99,6 +100,10 @@ async function runAgentLoginInTerminal(
       resolvedCommand,
       addAgentNodePaths({ ...stripElectronRunAsNode(process.env), ...extraEnv })
     )
+    if (pathPrefix) {
+      // After the pairing above, which can move /usr/bin to the front.
+      env.PATH = [pathPrefix, env.PATH].filter(Boolean).join(delimiter)
+    }
     const consoleStdio = stdioForWindowsInteractiveChild(json)
     let child: ReturnType<typeof spawnProcess>
     try {

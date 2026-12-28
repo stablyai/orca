@@ -20,23 +20,45 @@ export const pickerModels = (entry: AgentPickerEntry): AgentPickerModel[] => {
 }
 
 // Why: projected models are kept per entry, so each model is normalized once rather than per keystroke.
-const normalizedModels = new WeakMap<AgentPickerModel, string[]>()
+export type ModelTokens = { words: string[]; versions: string[] }
+const normalizedModels = new WeakMap<AgentPickerModel, ModelTokens>()
 const matchTargets = new WeakMap<AgentPickerModel, PickerMatchTarget>()
 const lowerIds = new WeakMap<AgentPickerModel, string>()
 
-export const modelTokens = (model: AgentPickerModel): string[] => {
-  let words = normalizedModels.get(model)
-  if (!words) {
-    words = agentPickerSearchTokens([model.id, model.label].join(' '))
-    normalizedModels.set(model, words)
+const CHAR_0 = 48
+const CHAR_9 = 57
+const CHAR_A = 97
+const CHAR_Z = 122
+
+// Versions glued to a letter, such as the 3.2 in `k3.2`.
+const versionTokens = (words: readonly string[]): string[] => {
+  const versions = new Set<string>()
+  for (const word of words) {
+    for (let i = 1; i < word.length; i += 1) {
+      const prev = word.charCodeAt(i - 1)
+      const curr = word.charCodeAt(i)
+      if (prev >= CHAR_A && prev <= CHAR_Z && curr >= CHAR_0 && curr <= CHAR_9) {
+        versions.add(word.slice(i))
+      }
+    }
   }
-  return words
+  return [...versions]
+}
+
+export const modelTokens = (model: AgentPickerModel): ModelTokens => {
+  let normalized = normalizedModels.get(model)
+  if (!normalized) {
+    const words = agentPickerSearchTokens([model.id, model.label].join(' '))
+    normalized = { words, versions: versionTokens(words) }
+    normalizedModels.set(model, normalized)
+  }
+  return normalized
 }
 
 export const modelTarget = (model: AgentPickerModel): PickerMatchTarget => {
   let target = matchTargets.get(model)
   if (!target) {
-    target = pickerMatchTarget(modelTokens(model))
+    target = pickerMatchTarget(modelTokens(model).words)
     matchTargets.set(model, target)
   }
   return target
@@ -70,7 +92,7 @@ export const entryIndex = (entry: AgentPickerEntry): PickerEntryIndex => {
     const exact = new Map<string, number[]>()
     const effortWords = new Set<string>()
     pickerModels(entry).forEach((model, at) => {
-      for (const word of new Set(modelTokens(model))) {
+      for (const word of new Set(modelTokens(model).words)) {
         const models = exact.get(word)
         if (models) {
           models.push(at)

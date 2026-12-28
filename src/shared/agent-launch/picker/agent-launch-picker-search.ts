@@ -16,6 +16,7 @@ import {
   modelIdLower,
   modelTokens,
   pickerModels,
+  type ModelTokens,
   type PickerEffort
 } from './agent-launch-picker-model-words'
 import { searchAgentPickerModelsFuzzy } from './agent-launch-picker-fuzzy-search'
@@ -65,13 +66,17 @@ const score = (word: string, values: readonly string[]): number =>
       ? 1
       : 0
 
-const modelWordScore = (word: string, values: readonly string[]): number => {
-  const direct = score(word, values)
+// Versions glued to a letter score below 1, the weakest score of a whole-token match.
+const modelWordScore = (word: string, { words, versions }: ModelTokens): number => {
+  const direct = score(word, words)
   if (direct) {
     return direct
   }
   const alias = pickerModelWordAlias(word)
-  return alias && values.includes(alias) ? 2 : 0
+  if (alias && words.includes(alias)) {
+    return 2
+  }
+  return score(word, versions) / 4
 }
 
 const patternWeight = (word: string): number =>
@@ -175,7 +180,9 @@ function rankEntryMatches(
       if (values.includes(0)) {
         continue
       }
-      const total = values.reduce((a, b) => a + b, 0) + literalBonus
+      // A glued version ranks its match below every match without one, whatever the other words score.
+      const penalty = values.some((value) => value < 1) ? 2 * words.length : 0
+      const total = values.reduce((a, b) => a + b, 0) + literalBonus - penalty
       // Full, a match no stronger than the last kept one can't displace it: one comparison, no record.
       if (!fullAt(best, limit, total)) {
         keepBest(best, { entry, model, effort, score: total }, limit)
@@ -267,19 +274,35 @@ function shareNamedLiteralMatches(
   }
 }
 
+// Glued-version matches score below zero.
+const isDirect = ({ score: total }: RankedSetup): boolean => total > 0
+
+/** Current models before legacy ones, with every glued-version match after the direct ones. */
+function orderRankedSetups(ranked: readonly RankedSetup[], query: string): AgentPickerSetup[] {
+  const ordered = (matches: readonly RankedSetup[]) =>
+    orderSearchedAgentPickerSetups(
+      matches.map(({ setup }) => setup),
+      query
+    )
+  return [
+    ...ordered(ranked.filter(isDirect)),
+    ...ordered(ranked.filter((match) => !isDirect(match)))
+  ]
+}
+
+/** `directOnly` leaves out glued-version matches, for lists where a weak match would take Enter. */
 export function searchAgentPickerSetups(
   entries: readonly AgentPickerEntry[],
   query: string,
-  limit = 8
+  { limit = 8, directOnly = false }: { limit?: number; directOnly?: boolean } = {}
 ): AgentPickerSetup[] {
   const words = tokens(query)
+  if (!words.length) {
+    return []
+  }
   // Why sequential: the launch menu lists agents default first, so their order decides equal scores.
-  return words.length
-    ? orderSearchedAgentPickerSetups(
-        rankAgentPickerSetups(entries, words, limit).map(({ setup }) => setup),
-        query
-      )
-    : []
+  const ranked = rankAgentPickerSetups(entries, words, limit)
+  return orderRankedSetups(directOnly ? ranked.filter(isDirect) : ranked, query)
 }
 
 /** The most rows one search shows: past a few screens, a longer query finds a model faster than scrolling. */
@@ -344,19 +367,16 @@ function searchNamedAgentModels(
       )
       .sort((a, b) => b.score - a.score)
   }
+  // Glued-version matches only fill rows left over by the named agents.
   const reserve = Math.min(
     MATCH_ROWS,
-    unlisted(allocate(limit - Math.min(MATCH_ROWS, others.length))).length
+    unlisted(allocate(limit - Math.min(MATCH_ROWS, others.filter(isDirect).length))).filter(
+      isDirect
+    ).length
   )
   const named = allocate(limit - reserve)
   const rest = unlisted(named).slice(0, limit - named.length)
-  return [
-    ...named,
-    ...orderSearchedAgentPickerSetups(
-      rest.map(({ setup }) => setup),
-      query
-    )
-  ]
+  return [...named, ...orderRankedSetups(rest, query)]
 }
 
 /** Whether the query explicitly names an agent other than the active tab. */
@@ -434,18 +454,17 @@ export function searchAgentPickerModels(
       shareNamedLiteralMatches(namedAgents),
       literalTerms
     )
-    const setups = matches.map(({ setup }) => setup)
     if (namedAgents.size) {
       const orderNamed = (named: boolean) =>
-        orderSearchedAgentPickerSetups(
-          setups.filter(({ entry }) => namedAgents.has(entry.agent) === named),
+        orderRankedSetups(
+          matches.filter(({ setup }) => namedAgents.has(setup.entry.agent) === named),
           query
         )
       // Why: keep current-before-legacy ordering inside each group; sorting all rows together would
       // let another agent's current model move ahead of the explicitly named agent's legacy one.
       results = [...orderNamed(true), ...orderNamed(false)]
     } else {
-      results = orderSearchedAgentPickerSetups(setups, query)
+      results = orderRankedSetups(matches, query)
     }
   } else if (priorityAgents.length) {
     const priority = new Set(priorityAgents)
@@ -461,10 +480,7 @@ export function searchAgentPickerModels(
         shareAgentPickerMatches,
         literalTerms
       )
-      const ordered = orderSearchedAgentPickerSetups(
-        matches.map(({ setup }) => setup),
-        query
-      ).slice(0, remaining)
+      const ordered = orderRankedSetups(matches, query).slice(0, remaining)
       results.push(...ordered)
       remaining -= ordered.length
     }
@@ -476,12 +492,7 @@ export function searchAgentPickerModels(
         shareAgentPickerMatches,
         literalTerms
       )
-      results.push(
-        ...orderSearchedAgentPickerSetups(
-          otherMatches.map(({ setup }) => setup),
-          query
-        ).slice(0, remaining)
-      )
+      results.push(...orderRankedSetups(otherMatches, query).slice(0, remaining))
     }
   } else {
     const matches = rankAgentPickerSetups(
@@ -491,10 +502,7 @@ export function searchAgentPickerModels(
       shareAgentPickerMatches,
       literalTerms
     )
-    results = orderSearchedAgentPickerSetups(
-      matches.map(({ setup }) => setup),
-      query
-    )
+    results = orderRankedSetups(matches, query)
   }
   return results.length
     ? results
