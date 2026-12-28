@@ -1,33 +1,33 @@
 // Project a clean sliced command commit directly from committed.model + stored beside records, skipping slice + structuredClone + full Loader reload.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   DesktopLayoutView,
   LayoutContentFacts
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   addLoadedShareRefs,
   storedShareRefs,
   workspaceMembership
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import { loadEditorViews } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-workspace'
-import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import { loadEditorViews } from '#shared/workspace-layout/persistence/workspace-layout-load-workspace'
+import type { WorkspaceLayoutLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   readStoredBrowserTabState,
   readStoredEditorDraft,
   readStoredGroupViews,
   readStoredPaneScrollback,
   readStoredTerminalRowFacts
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-stored-views'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/persistence/workspace-layout-stored-views'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
   tabsInOrder,
   type LayoutLeaf,
   type WorkspaceLayout
-} from '../../../../shared/workspace-layout/workspace-layout-model'
-import { pruneGroupLayout } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/workspace-layout-model'
+import { pruneGroupLayout } from '#shared/workspace-session/workspace-session-terminal-tab-close'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { committedSliceFor } from '../../../persistence/terminal-topology/pane-admission/committed-slice-projection'
 import type { PartitionRefs, WorkspacePartialSlice } from './deferred-partition-merge'
 

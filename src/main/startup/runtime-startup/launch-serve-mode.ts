@@ -70,16 +70,16 @@ export async function launchServeMode(
   void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
   // Main places unshown live terminals before any client attaches.
 
-  await placeUnshownLiveTerminalsBestEffort(runtime)
+  await placeUnshownLiveTerminalsBestEffort(runtime.parts.queries)
 
   // Headless hosts need display-backed offscreen WebContents; advertise browser capability only when usable.
   if (state.headlessBrowserDisplayAvailable && !e2eHeadlessServeWithoutBrowser()) {
     const { OffscreenBrowserBackend, browserManager, memorySaverIdleMs } = await loadBrowserHub()
-    runtime.setOffscreenBrowserBackend(
+    runtime.parts.browser.setOffscreenBrowserBackend(
       new OffscreenBrowserBackend(browserManager, {
         getAgentBrowserBridge: () => state.agentBrowserBridge,
-        onPageNavigated: (page) => runtime.serveBrowserPageNavigated(page),
-        isPageSaved: (page) => runtime.serveBrowserTabs.isSaved(page),
+        onPageNavigated: (page) => runtime.parts.browser.serveBrowserPageNavigated(page),
+        isPageSaved: (page) => runtime.parts.browser.serveBrowserTabs.isSaved(page),
         idleFreeMs: () => memorySaverIdleMs(state.store?.getSettings())
       })
     )

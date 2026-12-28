@@ -1,12 +1,12 @@
 import { join, posix, win32 } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath,
   type GitMetadataPathOptions
-} from '../../../../shared/git/metadata/git-metadata-path'
+} from '#shared/git/metadata/git-metadata-path'
 import { lstatBigInt, readUtf8File } from '../../../filesystem/asar-transparent-fs'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import {

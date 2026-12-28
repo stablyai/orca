@@ -8,10 +8,8 @@ export type ClaudeRateLimitFetchOptions = {
   allowPtyFallback?: boolean
   allowUsagePanelSupplement?: boolean
   networkProxySettings?: ClaudeUsageProxySettings
-  includeResetGrants?: boolean
   explicit?: boolean
   requestedAt?: number
-  previousReading?: ProviderRateLimits | null
   paceBeforeDispatch?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
   onAdmissionOutcome?: (outcome: ClaudeUsageAdmissionOutcome, retryAtMs?: number) => void

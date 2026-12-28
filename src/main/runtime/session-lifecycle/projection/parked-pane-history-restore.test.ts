@@ -3,11 +3,11 @@ import { open as fsOpen } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isMovedPaneHistorySessionId } from '../../../../shared/orcad-migration/orcad-migration-terminal-history'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { isMovedPaneHistorySessionId } from '#shared/orcad-migration/orcad-migration-terminal-history'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { coldRestorePayloadFromInfo } from '../../../daemon/history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
@@ -195,7 +195,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () =>
       new Set(daemonSeededBySessionId.keys())
 
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async (args) => {
         spawnedCalls.push({
           sessionId: args.sessionId,

@@ -39,6 +39,7 @@ export type AppRelaunchReason =
   | 'installed-bundle-replaced'
   | 'profile-switch'
   | 'profile-transfer'
+  | 'renderer-launch-failed'
   | 'renderer-request'
   | 'windows-administrator'
   | 'wsl-drive-conversion'

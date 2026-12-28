@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync } from 'node:fs'
-import { chmod, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { OrcadCandidateProcess } from '../../../../main/managed-server/activation/orcad-foreground-candidate-process'
@@ -21,6 +21,7 @@ import {
   writeOrcadActivationTransaction
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
 import { acquireProfileStateRuntimeAdmission } from '../../../../main/persistence/profile-state/access/profile-state-access'
+import { writeOrcadUpdateFailureNotice } from './serve-orcad-pending-intent'
 import {
   reserveSupervisedProfileState,
   supervisedOrcadRecoveryOptions,
@@ -39,6 +40,35 @@ import {
   STRANDED_SERVER,
   type CandidateProfile
 } from './testing/supervised-orcad-profile-fixture'
+
+/** What the next server reads, once, as it starts. */
+async function failureNotice(profile: CandidateProfile): Promise<unknown> {
+  return existsSync(profile.paths.notice)
+    ? JSON.parse(await readFile(profile.paths.notice, 'utf8'))
+    : null
+}
+
+/** The request a server leaves when it accepts an update. */
+function acceptUpdate(profile: CandidateProfile, incumbentPid: number): Promise<void> {
+  return writeFile(
+    profile.paths.intent,
+    JSON.stringify({
+      schemaVersion: 1,
+      candidateVersion: CANDIDATE,
+      candidateAppVersion: '1.4.301',
+      buildHash: 'feedfacefeedface',
+      fromVersion: '1.4.300',
+      requestedAt: '2026-12-01T00:00:00.000Z',
+      incumbentPid
+    })
+  )
+}
+
+async function exitedPid(): Promise<number> {
+  const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })
+  await once(child, 'exit')
+  return child.pid!
+}
 
 /** The durable state a supervisor killed mid-cutover leaves behind, with a server still holding the profile. */
 async function strandCutover(
@@ -331,6 +361,59 @@ describe.skipIf(process.platform === 'win32')(
         acquireProfileStateRuntimeAdmission(profile.userDataPath).release()
       }
     )
+
+    it('tells the next server that an update cut off after it was accepted failed, whichever step was reached', async () => {
+      // Real pids: one that is gone, as after a kill, and one still running whose supervisor may yet act.
+      const gone = await exitedPid()
+      const failed = { failurePhase: 'install', targetVersion: '1.4.301' }
+
+      const beforeCutover = await createCandidateProfile()
+      await acceptUpdate(beforeCutover, gone)
+      expect(await beforeCutover.select()).toMatchObject({ slot: { version: ACTIVE } })
+      expect(await failureNotice(beforeCutover)).toMatchObject({
+        ...failed,
+        message: 'Update to 1.4.301 was not installed: the server that requested it stopped first.'
+      })
+      expect(existsSync(beforeCutover.paths.intent)).toBe(false)
+
+      const duringCutover = await createCandidateProfile()
+      await strandCutover(duringCutover, { changesState: true })
+      expect(await duringCutover.select()).toMatchObject({ slot: { version: ACTIVE } })
+      expect(await failureNotice(duringCutover)).toMatchObject({
+        ...failed,
+        message:
+          'Update to 1.4.301 failed and was rolled back to 1.4.300: the server was stopped during the cutover.'
+      })
+
+      const committed = await createCandidateProfile()
+      await strandCutover(committed, { committed: 'journal-only' })
+      expect(await committed.select()).toMatchObject({ slot: { version: CANDIDATE } })
+      expect(await failureNotice(committed)).toBeNull()
+
+      const stillServing = await createCandidateProfile()
+      await acceptUpdate(stillServing, process.pid)
+      await stillServing.select()
+      expect(await failureNotice(stillServing)).toBeNull()
+      expect(existsSync(stillServing.paths.intent)).toBe(true)
+    })
+
+    it('keeps the exact reason a failed cutover already left', async () => {
+      const profile = await createCandidateProfile()
+      await strandCutover(profile, { changesState: true })
+      await acceptUpdate(profile, await exitedPid())
+      await writeOrcadUpdateFailureNotice(profile.userDataPath, '1.4.301', 'the disk was full')
+      await profile.select()
+      expect(await failureNotice(profile)).toMatchObject({ message: 'the disk was full' })
+      expect(existsSync(profile.paths.intent)).toBe(false)
+    })
+
+    it('still starts the previous server when the failure cannot be written down', async () => {
+      const profile = await createCandidateProfile()
+      await strandCutover(profile, { changesState: true })
+      await mkdir(`${profile.paths.notice}.${process.pid}.tmp`)
+      expect(await profile.select()).toMatchObject({ slot: { version: ACTIVE } })
+      expect(await failureNotice(profile)).toBeNull()
+    })
 
     it('stops a committed candidate that never heard its commit, then boots the committed slot', async () => {
       const profile = await createCandidateProfile()

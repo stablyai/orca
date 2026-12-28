@@ -11,9 +11,15 @@ import {
   useWslBridgeOfflineActions,
   type WslBridgeOfflineAction
 } from './wsl-bridge-offline-actions'
+import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
 
-type HostWayOut = { wayOutHint: string | null; wayOutActions: WslBridgeOfflineAction[] }
+type HostWayOut = {
+  wayOutHint: string | null
+  wayOutActions: WslBridgeOfflineAction[]
+  /** How it opens from Windows again; null once only the restart is left. */
+  wayBack: string | null
+}
 
 /**
  * How an offline workspace inside WSL opens on its distro's host: as a project of its own, since no
@@ -23,6 +29,7 @@ export function useOfflineWorkspaceHostWayOut(distro: string, path: string): Hos
   const t = useTranslate()
   useWslBridgeDistroRegistryWatch()
   const { step } = useWslBridgeOfflineStep({ distro, drive: null, why: () => '' })
+  const wayBack = useWslBridgeWayBack()
   const serverFilesMissing = useWslHostServerFilesMissing()
   const stepActions = useWslBridgeOfflineActions(step, {
     distro,
@@ -40,18 +47,16 @@ export function useOfflineWorkspaceHostWayOut(distro: string, path: string): Hos
         'wslMove.offline.workspaceRestart',
         'WSL hosts are off. Restart Orca to open this workspace from Windows again. Your files stay where they are.'
       ),
-      wayOutActions: stepActions
+      wayOutActions: stepActions,
+      wayBack: null
     }
   }
   // No host can run here; the Add dialog would try this computer instead.
   if (serverFilesMissing) {
-    const wayBack = t(
-      'wslMove.offline.wayBack',
-      'To open WSL projects from Windows for now, turn off WSL hosts in Settings, then restart Orca.'
-    )
     return {
-      wayOutHint: `${getWslHostServerFilesMissingLabel(t)} ${wayBack}`,
-      wayOutActions: [openSettings]
+      wayOutHint: getWslHostServerFilesMissingLabel(t),
+      wayOutActions: [openSettings],
+      wayBack
     }
   }
   if (step === 'convert') {
@@ -61,7 +66,8 @@ export function useOfflineWorkspaceHostWayOut(distro: string, path: string): Hos
         '{{distro}} uses WSL 1, which can’t run an Orca host. Convert it with {{command}}, and you can add this folder on its host. Its tabs and chats stay with this entry.',
         { distro, command: wslSetVersion2Command(distro) }
       ),
-      wayOutActions: stepActions
+      wayOutActions: stepActions,
+      wayBack
     }
   }
   // The Add dialog can't connect a host whose Remove didn't finish.
@@ -72,11 +78,12 @@ export function useOfflineWorkspaceHostWayOut(distro: string, path: string): Hos
         'Orca couldn’t finish removing the {{distro}} host. Remove it again in WSL hosts settings, and you can add this folder on it. Its tabs and chats stay with this entry.',
         { distro }
       ),
-      wayOutActions: [openSettings]
+      wayOutActions: [openSettings],
+      wayBack
     }
   }
   if (step !== 'move') {
-    return { wayOutHint: null, wayOutActions: [] }
+    return { wayOutHint: null, wayOutActions: [], wayBack }
   }
   return {
     wayOutHint: t(
@@ -90,6 +97,7 @@ export function useOfflineWorkspaceHostWayOut(distro: string, path: string): Hos
         label: t('wslMove.offline.addOnHost', 'Add on {{distro}} host…', { distro }),
         run: () => appStoreActions.openModal('add-repo', { droppedLocalPath: path })
       }
-    ]
+    ],
+    wayBack
   }
 }
