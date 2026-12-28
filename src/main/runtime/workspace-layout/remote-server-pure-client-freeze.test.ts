@@ -6,21 +6,21 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
-} from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { toRemoteRuntimePtyId } from '../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-layout/published-layout/layout-intents-capability'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
 import {
   REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
   RemoteServerDesktopOverlayStore
@@ -389,8 +389,7 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       flushPendingOrThrowAsync: async () => {}
     }
     const runtime = {
-      parts: { layout: { remoteServerLayouts: manager } },
-      windowOwnership: undefined
+      parts: { layout: { remoteServerLayouts: manager }, window: { windowOwnership: undefined } }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test store/runtime stub for registerSessionHandlers.
     registerSessionHandlers(store as never, runtime as never, ipcMain)
@@ -565,7 +564,9 @@ describe('pure-client runtime:* freeze, cache exclusion, and display-only last-s
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
       { flushPendingOrThrowAsync: async () => {} } as unknown as Store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session:flush reads only this member.
-      { parts: { layout: { remoteServerLayouts: manager } } } as unknown as OrcaRuntimeService,
+      {
+        parts: { layout: { remoteServerLayouts: manager }, window: { windowOwnership: undefined } }
+      } as unknown as OrcaRuntimeService,
       () => {},
       ipcMain
     )

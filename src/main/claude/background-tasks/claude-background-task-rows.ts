@@ -257,6 +257,13 @@ export class ClaudeBackgroundTaskRows {
     }
     const wasLive = !isSettledBackgroundTaskState(row.block.state)
     finalizeClaudeBackgroundTaskRow(row, message, this.now())
+    if (row.block.usageLimitedAgents) {
+      // wakeClaudeTaskNotification has already opened the reply when Claude was idle.
+      const scope = this.deps.turnScope()
+      if (scope.kind === 'turn') {
+        row.block.usageLimitTurnItemId = scope.turnItemId
+      }
+    }
     this.write(id, wasLive)
     return true
   }

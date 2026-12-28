@@ -175,10 +175,15 @@ export function BotWslSetupCard({
                   </Button>
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {t(
-                    'bots.new.wslSetup.subtitle',
-                    'About a minute the first time. Your Windows files and other distros aren’t touched.'
-                  )}
+                  {shown.phase === 'running' && shown.downloading
+                    ? t(
+                        'bots.new.wslSetup.subtitleDownloading',
+                        'Your Windows files and other distros aren’t touched.'
+                      )
+                    : t(
+                        'bots.new.wslSetup.subtitle',
+                        'About a minute the first time. Your Windows files and other distros aren’t touched.'
+                      )}
                 </p>
                 <SetupSteps state={shown} />
               </div>

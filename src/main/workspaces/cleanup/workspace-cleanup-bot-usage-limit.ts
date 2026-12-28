@@ -1,8 +1,8 @@
 // Bounded, cancellable, non-promoting cold usage-limit wait hold for workspace cleanup.
 // Runs ONLY for workspaces that have already passed all cheaper checks and would otherwise be removed.
 import { lstat } from 'node:fs/promises'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {

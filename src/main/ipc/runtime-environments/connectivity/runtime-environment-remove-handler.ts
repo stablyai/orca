@@ -2,11 +2,11 @@ import { ipcMain } from 'electron'
 import {
   removeEnvironment,
   resolveEnvironment
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type RuntimeEnvironmentRemoval
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { removeThroughOwningService } from '../../../runtime/environments/connectivity/runtime-environment-host-service-ops'
 import { retireRemovedRuntimeEnvironment } from '../../../runtime/environments/catalog/runtime-environment-removal-cleanup'
 import { runBeforeRuntimeEnvironmentRemoval } from '../../../runtime/environments/catalog/runtime-environment-removal-hooks'

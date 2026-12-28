@@ -1,5 +1,5 @@
 // Telegram adapter over shared LocalTurnUi: typing refresh, liveness check, status message, Stop, and orphan sweep.
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'

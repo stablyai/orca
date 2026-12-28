@@ -10,20 +10,20 @@ import {
 } from '../../db/worker-presence/worker-presence-store'
 import { workerMailCutoff } from '../../db/messages/worker-mail-cutoff'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { BACKGROUND_WAKE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
 import { presenceReportId } from './worker-turn-stop-report'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { structuredAgentSessionStartFailure } from '../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import { tuiAgentDisplayName } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { chatRequestError, type ChatRequestError } from './chat-worker-error-words'
 import type {
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 /** Capture pending output before the first await. */
 export async function readChatRequestFailure(request: StructuredAgentSessionRequestFailure) {

@@ -15,6 +15,7 @@ import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-set
 // oxfmt-ignore
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useShallow } from '@/store/shallow'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { RepositoryHooksSection } from './hooks/RepositoryHooksSection'
 import { RepositoryMcpSection } from './mcp/RepositoryMcpSection'
 import { WorktreeSymlinksSection } from './worktrees/WorktreeSymlinksSection'
@@ -281,7 +282,10 @@ export function RepositoryPane({
     ) : null,
     !isFolder &&
     (forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, sparsePresetEntries)) ? (
-      <SparsePresetSettingsSection key={`sparse-presets:${repo.id}`} repoId={repo.id} />
+      <SparsePresetSettingsSection
+        key={`sparse-presets:${getRepoHostIdentity(repo)}`}
+        repo={repo}
+      />
     ) : null,
     forceFullPaneForRepoMatch || matchesSettingsSearch(searchQuery, mcpEntries) ? (
       <RepositoryMcpSection key={`mcp-configs:${selectedHostId}:${repo.id}`} repo={repo} />

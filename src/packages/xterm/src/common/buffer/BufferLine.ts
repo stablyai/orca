@@ -64,13 +64,18 @@ class SparseCells<T> {
     this._values[col - this._start] = value;
   }
 
-  public trim(cols: number): void {
+  public trim(cols: number): this | undefined {
+    // Writes left of the first entry have negative offsets, outside the array's length.
+    let retained = false;
     for (const key of Object.keys(this._values)) {
       const offset = Number(key);
       if (this._start + offset >= cols) {
         delete this._values[offset];
+      } else {
+        retained = true;
       }
     }
+    return retained ? this : undefined;
   }
 }
 
@@ -166,9 +171,9 @@ export class BufferLine implements IBufferLine {
   public _compactFg = 0;
   public _compactBg = 0;
   /** Sparse cache; lazily allocated and only read when `IS_COMBINED_MASK` is set in `_data`. */
-  public _combined: SparseCells<string> | undefined;
+  public _combined: SparseCells<string> | undefined = undefined; // Orca: else the built code adds it later and lines get two layouts. Not for Bun, see typed-source.mjs.
   /** Sparse cache; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
-  public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined;
+  public _extendedAttrs: SparseCells<IExtendedAttrs> | undefined = undefined; // Orca: same.
   public length: number;
 
   // INTERNAL - if modifying, use Buffer.setWrapped.
@@ -896,8 +901,12 @@ export class BufferLine implements IBufferLine {
         this._data = this._data.subarray(0, uint32Cells);
       }
       // Remove any cut off combined data
-      this._combined?.trim(cols);
-      this._extendedAttrs?.trim(cols);
+      if (this._combined) {
+        this._combined = this._combined.trim(cols);
+      }
+      if (this._extendedAttrs) {
+        this._extendedAttrs = this._extendedAttrs.trim(cols);
+      }
       // handle fullwidth at line end: reset last cell if it is first cell of a wide char
       if (cols && this.getWidth(cols - 1) === 2) {
         this.setCellFromCodepoint(cols - 1, 0, 1, fillCellData);

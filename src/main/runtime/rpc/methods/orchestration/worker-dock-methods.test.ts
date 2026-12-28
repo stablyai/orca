@@ -3,7 +3,7 @@ import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import type { RpcContext } from '../../core'
 import type { RpcCallerIdentity } from '../../callers/rpc-caller-identity'
 import { ORCHESTRATION_WORKER_DOCK_METHODS } from './worker-dock-methods'
-import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 
 // The worker's own process is the only fake: fence and settle run on the real database, and each
 // stop that got past the fence counts one kill.

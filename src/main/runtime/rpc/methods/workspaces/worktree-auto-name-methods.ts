@@ -1,8 +1,8 @@
 import {
   WorktreeAutoNameParams,
   WorktreeAutoNameWaitParams
-} from '../../../../../shared/rpc-contract/workspaces/worktree-params'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/rpc-contract/workspaces/worktree-params'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   firstWorkDismissDeps,
   firstWorkRenameDeps,
@@ -14,7 +14,7 @@ import {
 } from '../../../../agent-hooks/first-work/first-work-rename-retry'
 import { dismissFirstWorkRename } from '../../../../agent-hooks/first-work/first-work-rename-dismiss'
 import { waitForFirstWorkAttempt } from '../../../../agent-hooks/first-work/first-work-rename-attempts'
-import { AUTO_NAME_RPC_METHODS } from '../../../../../shared/worktree/branch-auto-rename-attempt'
+import { AUTO_NAME_RPC_METHODS } from '#shared/worktree/branch-auto-rename-attempt'
 import { defineMethod } from '../../core'
 
 // A paired client's Try again and Dismiss: the same local actions, run against this host's store.

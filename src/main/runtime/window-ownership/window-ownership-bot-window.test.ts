@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
@@ -10,10 +10,10 @@ import {
   type BotWindowClaim,
   type WindowOwnershipPayload,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { FolderLineageRecordOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
-import type { Worktree } from '../../../shared/worktree/types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import type { FolderLineageRecordOf } from '#shared/worktree/lineage/folder-lineage-parents'
+import type { Worktree } from '#shared/worktree/types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 

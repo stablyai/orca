@@ -18,6 +18,7 @@ import {
   type MacStableLaunchFallbackReason
 } from './macos-daemon-fork-reason'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
+import { removeBunDaemonRun } from '../../launch/bun-daemon-run-record'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import * as macBundle from './macos-daemon-bundle'
 import * as bundleRetire from './macos-daemon-bundle-retirement'
@@ -309,6 +310,7 @@ export async function launchMacDaemonJob(
       identity?.startedAtMs &&
       Math.abs(identity.startedAtMs - owner.startedAtMs) <= START_TIME_TOLERANCE_MS
     ) {
+      await removeBunDaemonRun(options.runtimeDir, owner.launchNonce ?? null)
       await jobState.stopMacDaemonJob(service)
     }
   }

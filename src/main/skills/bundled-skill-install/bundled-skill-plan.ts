@@ -5,7 +5,7 @@ import type {
   BundledSkillOpKind,
   BundledSkillPlan,
   BundledSkillPlanEntry
-} from '../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillSource } from './bundled-skill-sources'
 import {
   hasCloudReceipt,

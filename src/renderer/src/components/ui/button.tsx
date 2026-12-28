@@ -57,6 +57,9 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         'chat-ghost':
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
+        // The mic while dictating: a faint grey under a strong icon, so it never competes with Send.
+        'dictation-active':
+          'bg-muted-foreground/25 text-foreground hover:bg-muted-foreground/35 dark:bg-muted-foreground/18 dark:hover:bg-muted-foreground/28 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
@@ -66,6 +69,8 @@ const buttonVariants = cva(
           'text-muted-foreground hover:bg-accent hover:text-destructive dark:hover:bg-accent/50',
         // `ghost-muted` for a Details toggle that stays filled while its list is open.
         'ghost-muted-disclosure': `${mutedGhostButtonClasses} aria-expanded:bg-accent aria-expanded:text-accent-foreground`,
+        // `ghost-muted` at body weight for a choice under the start page's box, filled while its list is open.
+        'choice-chip': `${mutedGhostButtonClasses} font-normal aria-expanded:bg-accent aria-expanded:text-foreground`,
         // `outline` for a toggle that stays filled while its panel is open.
         'outline-disclosure': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent`,
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
@@ -105,6 +110,10 @@ const buttonVariants = cva(
         // A quiet row's Remove: text only until hover, so it does not compete with the row's actions.
         'ghost-destructive':
           'text-destructive hover:bg-destructive/10 hover:text-destructive dark:hover:bg-destructive/15',
+        'ghost-success':
+          'text-status-success hover:bg-status-success/10 hover:text-status-success dark:hover:bg-status-success/15',
+        'ghost-warning':
+          'text-status-warning-text hover:bg-status-warning/10 hover:text-status-warning-text dark:hover:bg-status-warning/15',
         // A status that is also its fix, e.g. "Update in Slack": loud colour, link weight.
         'warning-link': 'text-status-warning-foreground underline-offset-4 hover:underline',
         // An inline action in a menu row, e.g. an account's Sign in: accent text, underlined while hovered or highlighted.
@@ -156,6 +165,10 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
+        'menu-header':
+          'h-9 justify-start gap-2.5 rounded-none border-b border-border px-3.5 text-[13px] font-normal has-[>svg]:px-3.5',
+        'menu-row':
+          "h-7 justify-start gap-2 px-2 text-[13px] font-normal has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 11px with tighter horizontal padding for equal-width paired buttons in narrow sidebars.
         'xs-tight': "h-6 gap-1 rounded-md px-1 text-2xs [&_svg:not([class*='size-'])]:size-3",

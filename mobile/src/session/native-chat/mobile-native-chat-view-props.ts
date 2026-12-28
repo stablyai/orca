@@ -11,6 +11,7 @@ import type { PendingNativeChatImage } from './composer/attachments/mobile-nativ
 import type { MobilePastedImages } from './composer/attachments/mobile-native-chat-composer-paste'
 import type { MobileNativeChatStructuredComposer } from './composer/commands/mobile-native-chat-structured-composer'
 import type { MobileNativeChatSessionOptionPickersProps } from './input/session-options/MobileNativeChatSessionOptionPickers'
+import type { MobileChatAttentionRead } from './status/use-mobile-chat-attention-read'
 import type { MobileNativeChatStatus } from './status/mobile-native-chat-session-status'
 import type { OlderPagePhase } from './transcript/ingestion/use-mobile-older-page-loader'
 import type {
@@ -56,6 +57,8 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     showsTurnDiffs?: boolean
     /** A stored copy or the first read, until a live frame confirms the transcript. */
     transcriptLoading?: boolean
+    /** Sent once the transcript's end is on screen; null where showing the chat reads nothing. */
+    attentionRead?: MobileChatAttentionRead | null
     receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
     actionablePromptIds?: readonly string[]
     onStop?: () => void
@@ -63,7 +66,7 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     streaming: string | null
     hasMore?: boolean
     olderPages?: OlderPagePhase
-    onLoadEarlier?: () => void
+    onLoadEarlier?: (maxPages?: number) => void
     // Fence send completion by route identity after tab/view switches.
     sendSurfaceId: string
     /** The structured session this chat shows, where its cards' answers go; null before it has one. */

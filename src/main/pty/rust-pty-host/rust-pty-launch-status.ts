@@ -1,5 +1,5 @@
-import type { RustNativeDaemonLaunchDetail } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { RustNativeDaemonLaunchDetail } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type RustPtyHostLaunchReason =
   | 'ok'

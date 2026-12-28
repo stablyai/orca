@@ -1,15 +1,15 @@
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
-import { getAgentResumeArgv } from '../../../../shared/agent-launch/startup/agent-resume-argv'
-import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { sameOpenCodeStatusAgent } from '../../../../shared/agent-status/identity/agent-status-identity'
+import { getAgentResumeArgv } from '#shared/agent-launch/startup/agent-resume-argv'
+import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { sameOpenCodeStatusAgent } from '#shared/agent-status/identity/agent-status-identity'
 import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
 import {
   matchesHookStatusClear,
   resumeStatusFromHookRow,
   type TrackedHookStatus
 } from '../stop/hook-status-resume-records'
-import type { AgentStatusClearIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusClearIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 
 type HookAgentType = EnrichedAgentHookEventPayload['payload']['agentType']
 

@@ -2,9 +2,9 @@ import type { OptionalStorePartsPick } from '../../persistence/loading-store/sto
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { forgottenPathUpdate } from '../../persistence/tracking-repos/forgotten-path-update'
 

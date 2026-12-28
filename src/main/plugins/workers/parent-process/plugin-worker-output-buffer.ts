@@ -1,6 +1,6 @@
 import type { Readable } from 'node:stream'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 type PluginWorkerOutputSink = (level: 'info' | 'warn' | 'error', line: string) => void
 

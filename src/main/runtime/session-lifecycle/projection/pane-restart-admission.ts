@@ -1,4 +1,3 @@
-import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
@@ -20,7 +19,6 @@ import type { ProviderSessionHolders } from './provider-session-holders'
 import { indexedPaneBinding } from './stored-pane-binding'
 
 type CodexRestart = {
-  fallback?: Promise<LayoutApplyReply>
   pty: RuntimePtyWorktreeRecord
   result: Promise<AgentPaneRestartResult | null>
 }

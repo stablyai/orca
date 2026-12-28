@@ -1,6 +1,7 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PtyHostPart } from '../../runtime/terminal/lifecycle/pty-host-part'
 import type { AutomationService } from '../automation-service'
 import {
   createRunTerminalRetention,
@@ -11,9 +12,10 @@ import { runPaneKeepsRunPty, runTabWasFocused } from './run-terminal-workspace-s
 
 export type RunOwnHandleRuntime = Pick<
   OrcaRuntimeService,
-  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'getPtyLivenessVerdict'
->
+  'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle'
+> & { parts: { ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'> } }
 
+/** Reject reused pane handles whose PTY no longer belongs to this run, or has exited. */
 export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): string | null {
   const handle = run.terminalPaneKey
     ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey)
@@ -22,7 +24,7 @@ export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): 
   return handle &&
     run.terminalPtyId &&
     runtime.getTerminalPtyIdForHandle(handle) === run.terminalPtyId &&
-    runtime.getPtyLivenessVerdict(run.terminalPtyId)?.status !== 'exited'
+    runtime.parts.ptyHost.getPtyLivenessVerdict(run.terminalPtyId)?.status !== 'exited'
     ? handle
     : null
 }
@@ -36,11 +38,13 @@ export function createRuntimeRunTerminalRetention(
     if (runTabWasFocused(runtime.parts.sessions, run)) {
       return 'used'
     }
-    return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
+    return run.terminalPtyId
+      ? runtime.parts.views.readTerminalClientUse(run.terminalPtyId)
+      : 'unknown'
   }
   const runPaneHoldsLiveWork = (run: AutomationRun): boolean =>
     !!run.terminalPaneKey &&
-    runtime
+    runtime.parts.agents
       .getAgentStatusRowsForPane(run.terminalPaneKey)
       .some((row) => !row.providerSessionOnly && row.state !== 'done')
 
@@ -52,7 +56,7 @@ export function createRuntimeRunTerminalRetention(
     runPaneHoldsLiveWork,
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
-        ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
+        ? runtime.parts.agents.confirmTerminalShellAlone(run.terminalPtyId)
         : Promise.resolve(false),
     closeRunTerminal: async (run) => {
       const handle = runOwnHandle(runtime, run)

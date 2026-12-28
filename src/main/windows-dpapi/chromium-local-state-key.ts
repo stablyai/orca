@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const DPAPI_KEY_PREFIX = Buffer.from('DPAPI', 'utf-8')
 

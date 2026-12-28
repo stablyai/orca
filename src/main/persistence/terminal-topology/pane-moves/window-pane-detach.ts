@@ -1,18 +1,18 @@
 // Validate every holder before any partition writes a renderer-requested detach.
 
 import { randomUUID } from 'node:crypto'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
 import {
   collectLayoutLeafIdsInOrder,
   layoutContainsLeafId
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { findTerminal } from '../../../../shared/workspace-layout/commands/workspace-layout-command-steps'
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { findTerminal } from '#shared/workspace-layout/commands/workspace-layout-command-steps'
 import type {
   CommandOf,
   LayoutRefusalCode,
   WindowPaneDetach
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import { loadPaneCommandLayout } from '../pane-admission/pane-admission-slice-load'
 import { leafHeldByOtherTab } from './terminal-leaf-move'
 import {

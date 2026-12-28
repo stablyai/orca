@@ -3,22 +3,22 @@
  * waiting for its host, with the phase it reached, a reason code and duration and size buckets.
  * Every raw code is narrowed onto the schema's enums here; nothing a user or host named leaves.
  */
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   WSL_MOVE_LEFT_OUT_REASON_VALUES,
   WSL_MOVE_REFUSAL_VALUES
-} from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import type {
   WslMoveRefusal,
   WslMoveRefusedProject,
   WslMoveRefusalCode,
   WslMoveResult
-} from '../../shared/wsl-move/wsl-move-driver-types'
-import { errorMessage } from '../../shared/errors/error-message'
-import type { WslMoveCutoverPhase, WslMoveInitiator } from '../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { WslMoveCutoverPhase, WslMoveInitiator } from '#shared/wsl-move/wsl-move-cutover'
 import type { WslMoveDriverDeps } from '../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { track } from './client'
-import { wslMoveErrorCode } from '../../shared/wsl-move/wsl-move-error-code'
+import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 
 type Props = EventProps<'wsl_move'>

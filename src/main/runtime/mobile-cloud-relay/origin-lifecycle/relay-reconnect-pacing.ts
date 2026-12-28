@@ -1,4 +1,4 @@
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../shared/remote-runtime/relay/mobile-relay-close-codes'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
 import { RelayRetrySchedule } from '../authentication/relay-retry-schedule'
 
 // An edge restart or drain drops every host on it in the same instant; reconnecting at once turns

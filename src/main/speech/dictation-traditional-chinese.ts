@@ -1,11 +1,11 @@
-import { UI_LANGUAGE_CHINESE_TRADITIONAL, UI_LANGUAGE_SYSTEM } from '../../shared/i18n/ui-language'
-import { resolveUiLocale } from '../../shared/i18n/ui-locale'
-import type { DictationTextSettings } from '../../shared/speech/dictation/dictation-text-pipeline'
+import { UI_LANGUAGE_CHINESE_TRADITIONAL, UI_LANGUAGE_SYSTEM } from '#shared/i18n/ui-language'
+import { resolveUiLocale } from '#shared/i18n/ui-locale'
+import type { DictationTextSettings } from '#shared/speech/dictation/dictation-text-pipeline'
 import {
   DICTATION_LANGUAGE_AUTO,
   DICTATION_LANGUAGE_TRADITIONAL_CHINESE
-} from '../../shared/speech/models/dictation-language'
-import type { SpeechModelManifest } from '../../shared/speech/speech-types'
+} from '#shared/speech/models/dictation-language'
+import type { SpeechModelManifest } from '#shared/speech/speech-types'
 import { getSpeechHostSystemLocale } from './speech-runtime-service'
 
 type Convert = (text: string) => string

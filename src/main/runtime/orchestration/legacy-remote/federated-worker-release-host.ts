@@ -1,5 +1,5 @@
-import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { describeUnconfirmedAgentStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import type {
   WorkerTerminalArchiveRow,

@@ -264,7 +264,7 @@ async function createPairedApprovalRig() {
     agent: 'claude'
   })
 
-  localRuntime.ensureOrchestrationPeerMailRelay(REMOTE_ENV_ID)
+  localRuntime.parts.mail.ensureOrchestrationPeerMailRelay(REMOTE_ENV_ID)
 
   const triggerRemoteApproval = async (
     toolUseId: string,
@@ -348,7 +348,7 @@ async function createPairedApprovalRig() {
       {
         getDb: () => remoteDb,
         isWaitingForMail: () => false,
-        notify: (handle, type) => remoteRuntime.notifyMessageArrived(handle, type)
+        notify: (handle, type) => remoteRuntime.parts.mail.notifyMessageArrived(handle, type)
       }
     )
     expect(sent).toBe(true)

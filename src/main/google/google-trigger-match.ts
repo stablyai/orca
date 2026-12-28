@@ -122,8 +122,12 @@ export function isCalendarTarget(
   return target.rule.source === 'calendar'
 }
 
-// An entry with @ is one address; without, a domain and its subdomains.
+// An entry with @ is one address, or everyone at exactly that domain when it starts with it; without,
+// a domain and its subdomains.
 function addressMatches(address: string, wanted: string): boolean {
+  if (wanted.startsWith('@')) {
+    return address.endsWith(wanted)
+  }
   if (wanted.includes('@')) {
     return address === wanted
   }

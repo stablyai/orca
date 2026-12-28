@@ -186,7 +186,11 @@ export function useDroppedLocalPathAutoAdd({
   addPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
 }): void {
   useEffect(() => {
-    if (!isOpen || !droppedLocalPath || droppedLocalPathHandledRef.current === droppedLocalPath) {
+    if (!isOpen) {
+      droppedLocalPathHandledRef.current = null
+      return
+    }
+    if (!droppedLocalPath || droppedLocalPathHandledRef.current === droppedLocalPath) {
       return
     }
     droppedLocalPathHandledRef.current = droppedLocalPath
@@ -226,7 +230,11 @@ export function usePickedLocalPathsAutoAdd({
   onFinishAttempt: () => void
 }): void {
   useEffect(() => {
-    if (!isOpen || !pickedLocalPaths || pickedLocalPaths.length === 0) {
+    if (!isOpen) {
+      pickedLocalPathsHandledRef.current = null
+      return
+    }
+    if (!pickedLocalPaths || pickedLocalPaths.length === 0) {
       return
     }
     if (pickedLocalPathsHandledRef.current === pickedLocalPaths) {

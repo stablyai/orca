@@ -1,21 +1,21 @@
 // Local desktop chat-action adapter contract and registry.
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type {
   BotConnectorWorkspace,
   LocalChatConnectorState
-} from '../../shared/bots/connectors/bot-connectors-view'
+} from '#shared/bots/connectors/bot-connectors-view'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse,
   ConnectorActionVerb
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ReplyTarget } from '../external-conversations/external-conversation-types'
 import type { LocalConnectorSource } from './admission'
 import type { LocalTriggerRef, LocalTriggerRole } from './message-trigger-refs'
-import type { PostToOwnerRuntime } from './post-to-owner'
+import type { OwnerPlaceRuntime } from './post-to-owner'
 
-export type LocalChatActionRuntime = Partial<PostToOwnerRuntime> & {
+export type LocalChatActionRuntime = OwnerPlaceRuntime & {
   getExternalConversationSeam?: () => Pick<ExternalConversationSeam, 'replyTarget'> | null
 }
 

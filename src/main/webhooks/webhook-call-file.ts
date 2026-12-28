@@ -12,11 +12,11 @@ import {
 import {
   MAX_AUTOMATION_EVENT_TEXT_LENGTH,
   type AutomationWebhookTrigger
-} from '../../shared/automation-event-triggers'
-import { WEBHOOK_CALL_ID_PATTERN } from '../../shared/connector-webhook-contract'
-import { writeSecureFile } from '../../shared/secure-storage/secure-file'
-import type { WebhookEnvelope } from '../../shared/connector-webhook-routes'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+} from '#shared/automation-event-triggers'
+import { WEBHOOK_CALL_ID_PATTERN } from '#shared/connector-webhook-contract'
+import { writeSecureFile } from '#shared/secure-storage/secure-file'
+import type { WebhookEnvelope } from '#shared/connector-webhook-routes'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const CALLS_DIR = 'webhook-calls'
 const TRUNCATED = '… (cut; the whole call is in its file)'

@@ -5,7 +5,7 @@
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 const IN_FLIGHT = new Set<WslMoveOrchestratorState['kind']>([
   'pending',
@@ -54,6 +54,7 @@ export function sameWslMoveOrchestratorRecord(
     a !== undefined &&
     a.attempts === b.attempts &&
     a.appVersion === b.appVersion &&
+    JSON.stringify(a.failing) === JSON.stringify(b.failing) &&
     a.userAsked === b.userAsked &&
     a.userAskedAt === b.userAskedAt &&
     JSON.stringify(a.acceptedDistro) === JSON.stringify(b.acceptedDistro) &&

@@ -1,7 +1,7 @@
 /** IPC for texts an older move left behind. Reads this computer's files only: no host is asked or woken. */
 import { ipcMain, type WebContents } from 'electron'
-import type { WslMoveKeptEdit } from '../../../shared/wsl-move/wsl-move-kept-edit'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { WslMoveKeptEdit } from '#shared/wsl-move/wsl-move-kept-edit'
+import { errorMessage } from '#shared/errors/error-message'
 import type { Store } from '../../persistence/loading-store/store'
 import { listWslMoveKeptEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-kept-edits'
 import { hasStayingTextGoneOver } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-staying-hand-over'

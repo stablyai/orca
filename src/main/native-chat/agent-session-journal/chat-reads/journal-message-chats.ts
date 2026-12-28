@@ -1,6 +1,6 @@
 // Finds messages across every chat, without opening any.
 import type Database from '../../../sqlite/sync-database'
-import { structuredAgentSessionMessageSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QUEUE_CARD_AUTOMATION_ID_SQL } from '../database/journal-submission-window-indexes'
 import { readJournalDomainQueueRow } from '../journal-domain-queue-rows'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'

@@ -1,5 +1,5 @@
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { beginTerminalInstall } from '../../workspaces/removal/watcher-removal-gate'
 

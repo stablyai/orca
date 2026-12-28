@@ -24,8 +24,18 @@ import {
   turnOnDroppedWslMoveRetake,
   withWslMoveOwnWaitDropped
 } from './wsl-move-orchestrator-retake'
+import {
+  withoutWslMoveFailedTries,
+  withWslMoveFailedTry,
+  wslHostNotAtFault
+} from './wsl-move-orchestrator-failing'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { withWslMoveOrchestratorState, wslMoveIsWaiting } from './wsl-move-orchestrator-transitions'
+import {
+  hostSetupWait,
+  isHostSetupError,
+  withHostSetupWaitEnded
+} from './wsl-move-orchestrator-host-setup-wait'
 
 export type WslMoveSettleStep = Pick<
   WslMoveOrchestratorStepContext,
@@ -74,7 +84,11 @@ export function adoptWslMoveRecord(
   ports: WslMoveOrchestratorPorts,
   record: WslMoveOrchestratorRecord
 ): WslMoveOrchestratorRecord {
-  const settled = settleWslMoveOrchestratorRecord(record, ports.now())
+  // Each app start tries again, as it did before a failed set-up was stored.
+  const settled = settleWslMoveOrchestratorRecord(
+    withHostSetupWaitEnded(record, ports.now()),
+    ports.now()
+  )
   return turnOnDroppedWslMoveRetake(ports, record, withWslMoveOwnWaitDropped(ports, settled))
 }
 
@@ -122,6 +136,21 @@ async function settleInDoubtMove(
           .prepareHost(distro, () => !changedUnder(record), nobodyActed, true)
           .catch((): WslMoveHostReadiness => 'unverifiable')
       : 'failed'
+    // A park is the user's to end, and a move waiting for its host says so until it connects.
+    const retried = state.kind !== 'parked' && state.kind !== 'waiting-for-host'
+    if (isHostSetupError(readiness) && retried && !changedUnder(record)) {
+      const { refused, waits } = hostSetupWait(record, readiness, (refusal) =>
+        apply(record, refusal)
+      )
+      commit(waits, refused)
+    } else if (
+      isHostSetupError(readiness) &&
+      state.kind === 'waiting-for-host' &&
+      !changedUnder(record)
+    ) {
+      commit(withWslMoveFailedTry(record, wslHostNotAtFault(readiness.failed), ports.now()))
+      return null
+    }
     if (readiness !== 'ready' || changedUnder(record)) {
       return null
     }
@@ -144,7 +173,11 @@ async function settleInDoubtMove(
   const waitedForThis =
     state.kind === 'parked' && (state.reason === 'stuck' || state.reason === 'host-update-required')
   if (!refused) {
-    return waitedForThis || state.kind === 'waiting-for-host' ? moveTo({ kind: 'pending' }) : record
+    const met = withoutWslMoveFailedTries(record, ports.now())
+    if (waitedForThis || state.kind === 'waiting-for-host') {
+      return commit(withWslMoveOrchestratorState(met, { kind: 'pending' }, ports.now()))
+    }
+    return met === record ? record : commit(met)
   }
   const outcome = classifyWslMoveOutcome(refused)
   if (state.kind !== 'parked' || (waitedForThis && outcome.next === 'parked')) {

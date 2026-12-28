@@ -1,5 +1,5 @@
 import type { SshConnection } from '../connection/ssh-connection'
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type {
   PortForwardCloseReason,
   PortForwardConnection,

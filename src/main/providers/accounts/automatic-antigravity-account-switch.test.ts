@@ -371,6 +371,15 @@ async function runModelRefusalFallback(
           )
         ).toBe(true)
       })
+      if (scenario === 'reset-during-prepare') {
+        // The refusal can be recorded after a sweep has already started.
+        await eventually(async () => {
+          if (!prepareFired) {
+            await tick(0)
+          }
+          expect(prepareFired).toBe(true)
+        })
+      }
       await tick()
       await tick()
       expect(h.vault().selectedAccountId).toBe('b')

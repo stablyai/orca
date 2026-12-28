@@ -1,7 +1,7 @@
 import { serialize } from 'node:v8'
 import { afterEach, expect, it } from 'vitest'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlPointReadResult } from '../journal-sql-point-read'
 import {
   PREVIEW_TARGET,

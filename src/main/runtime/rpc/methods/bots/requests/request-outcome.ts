@@ -1,7 +1,7 @@
 // How a bot request named by a card in the chat that sent it has ended, and its answer, from Orca's record.
-import { BotRequestOutcomeParams } from '../../../../../../shared/rpc-contract/bots-look-around-params'
-import type { BotRequestCardReading } from '../../../../../../shared/bots/requests/bot-request-card'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { BotRequestOutcomeParams } from '#shared/rpc-contract/bots-look-around-params'
+import type { BotRequestCardReading } from '#shared/bots/requests/bot-request-card'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { isBotAnswerTo } from '../../orchestration/messaging/bot-request-outcome'
 import { readClientAskOutcome } from '../../orchestration/messaging/client-ask-card'

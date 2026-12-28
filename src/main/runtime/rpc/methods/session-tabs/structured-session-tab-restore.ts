@@ -7,8 +7,8 @@ export function prepareStructuredTabsIfSupported(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>
 ): Promise<void> | undefined {
   const shouldRestore = context.clientKind === 'mobile' || supportsStructuredAgentSessions(context)
-  if (shouldRestore && typeof context.runtime.restoreStructuredAgentSessionTabs === 'function') {
-    return context.runtime.restoreStructuredAgentSessionTabs()
+  if (shouldRestore) {
+    return context.runtime.parts.chats.restoreStructuredAgentSessionTabs()
   }
   // Nothing to restore: callers skip the await, so a stream's setup keeps its timing.
   return undefined

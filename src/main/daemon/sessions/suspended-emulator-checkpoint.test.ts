@@ -11,6 +11,31 @@ function emitChunk(plane: SessionOutputPlane, data: string, seq: { n: number }):
 }
 
 describe('idle emulator checkpoint suspension', () => {
+  it('keeps the PTY bytes but withholds an incomplete screen from handover', () => {
+    const live = new SessionOutputPlane({ cols: 32, rows: 4, idleSuspendMs: null })
+    const seq = { n: 0 }
+    let output = ''
+    try {
+      live.attachClient({
+        onData: (data) => {
+          output += data
+        },
+        onExit: () => {}
+      })
+      live.responderParser.registerCsiHandler({ final: 'm' }, () => {
+        throw new Error('failed SGR')
+      })
+      emitChunk(live, 'one\x1b[mTWO', seq)
+      emitChunk(live, 'three', seq)
+      expect(output).toBe('one\x1b[mTWOthree')
+      expect(live.getSnapshot()).toBeNull()
+      expect(live.getVisibleProjection()).toBeNull()
+      expect(live.exportHandoverState()).toBeNull()
+    } finally {
+      live.disposeEmulator()
+    }
+  })
+
   it.each([
     { name: 'C1', chunks: ['abc\x9b3'] },
     { name: 'capped CSI', chunks: [`abc\x1b[${'0'.repeat(4096)}`, '3'] }

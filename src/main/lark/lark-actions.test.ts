@@ -10,7 +10,7 @@ import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { handleLarkAttach } from './lark-action-attach'
 import { LarkApiError } from './lark-http-transport'
 import { LarkRestClient, type LarkListedMessage } from './lark-rest-client'
-import { invalidateLarkDirectory } from './lark-people-directory'
+import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
 import { normalizeLarkEmoji } from './lark-emoji'
@@ -147,6 +147,39 @@ afterEach(() => {
 })
 
 describe('Feishu / Lark local actions', () => {
+  it('keeps inline and standalone mentions of the reading bot, filling in a missing name', async () => {
+    const { context, client } = makeFakeRig()
+    const mention = { key: '@_user_1', openId: BOT_OPEN_ID }
+    client.listMessages.mockResolvedValueOnce({
+      items: [
+        {
+          messageId: 'om_ping',
+          msgType: 'text',
+          bodyContent: JSON.stringify({ text: '@_user_1' }),
+          mentions: [mention]
+        },
+        {
+          messageId: 'om_ask',
+          msgType: 'text',
+          bodyContent: JSON.stringify({ text: 'Please ask @_user_1 before release' }),
+          mentions: [{ ...mention, name: 'Release Scout' }]
+        }
+      ],
+      hasMore: false
+    })
+
+    const read = await larkChatActions.act(
+      { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: {} },
+      context
+    )
+    expect(read).toMatchObject({
+      ok: true,
+      result: {
+        messages: [{ text: 'Please ask @Release Scout before release' }, { text: '@Scout' }]
+      }
+    })
+  })
+
   it('enforces own-message-only on edit and delete and supports emoji add/remove', async () => {
     const { context, client } = makeFakeRig()
     expect(normalizeLarkEmoji('👍')).toBe('THUMBSUP')
@@ -453,5 +486,23 @@ describe('Feishu / Lark local actions', () => {
     if (!commentTimeout.ok) {
       expect(commentTimeout.message).not.toContain('Nothing sent')
     }
+  })
+
+  it('marks the Lark directory incomplete when the app has no REST client', async () => {
+    const { host, context } = makeFakeRig()
+    host.getRestClient = () => null
+
+    const candidates = await listLarkCandidatePeople(host, APP_ID, [], '')
+    expect(candidates.complete).toBe(false)
+    expect(candidates.groups).toEqual([])
+    expect(candidates.people).toEqual([{ openId: 'ou_nora', name: 'Nora' }])
+
+    const found = await larkChatActions.act({ verb: 'find', ref: '', args: {} }, context)
+    expect(found).toMatchObject({
+      ok: true,
+      result: {
+        note: expect.stringContaining('some groups or members could not be loaded')
+      }
+    })
   })
 })

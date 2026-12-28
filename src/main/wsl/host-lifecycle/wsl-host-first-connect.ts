@@ -3,7 +3,13 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import type { WslHostConnector } from './wsl-host-connector-contract'
-import { WslOrcadLaunchDeferredError } from '../orcad/wsl-orcad-connection-errors'
+import {
+  WslDistroNotRunningError,
+  WslDistroStoppedInSetUpError,
+  WslDistroUnverifiableConnectError,
+  WslOrcadLaunchDeferredError
+} from '../orcad/wsl-orcad-connection-errors'
+import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
 import {
   offersSetAsideLeftovers,
@@ -31,6 +37,25 @@ const NODE_DOWNLOAD_REFUSAL = {
 
 type AddConnector = Pick<WslHostConnector, 'connect' | 'disconnect' | 'releaseHolder'>
 
+/** What a no-boot step of an Add found instead of a running distro; null for any other error. */
+export function wslHostAddNotStartedRefusal(
+  error: unknown,
+  distro: string
+): WslHostAddRefusal | null {
+  if (error instanceof WslDistroStoppedInSetUpError) {
+    return wslHostAddRefusal('distro-stopped', 'distroStoppedInSetUp', { distro })
+  }
+  if (error instanceof WslDistroNotRunningError) {
+    return wslHostAddRefusal('distro-stopped', 'distroStopped', { distro })
+  }
+  return error instanceof WslDistroUnverifiableConnectError
+    ? {
+        ...wslHostAddRefusal('failed', 'distroUnverifiable', { distro }),
+        failureReason: 'wsl_not_ready'
+      }
+    : null
+}
+
 export async function abandonWslHostAdd(connector: AddConnector, distro: string): Promise<void> {
   await connector.disconnect(distro).catch(() => {})
   await connector.releaseHolder(distro).catch(() => {})
@@ -41,13 +66,23 @@ export async function connectForWslHostAdd(
   connector: AddConnector,
   distro: string,
   lateRefusal: () => WslHostAddRefusal | null,
-  options: Pick<WslOrcadConnectIntent, 'setAsideLeftovers'> = {}
+  options: Pick<WslOrcadConnectIntent, 'setAsideLeftovers' | 'noBoot'> = {}
 ): Promise<{ connection: WslOrcadConnection } | WslHostAddRefusal> {
   let connection: WslOrcadConnection
   try {
-    connection = await connector.connect(distro, options)
+    connection = await connector.connect(distro, {
+      ...options,
+      ...(options.noBoot ? {} : { endOnStop: true })
+    })
   } catch (error) {
+    // Before the abandon, which lets the distro stop.
+    const stillWanted = (): boolean => lateRefusal() === null
+    void noteWslHostSetupError(distro, error, { adding: true, stillWanted })
     await abandonWslHostAdd(connector, distro)
+    const notStarted = wslHostAddNotStartedRefusal(error, distro)
+    if (notStarted) {
+      return notStarted
+    }
     if (error instanceof WslSetAsideRefusedError) {
       const { text, code, params } = error.coded
       return {

@@ -1,7 +1,7 @@
 // A message still waiting to start: a Stop, a removal or a disconnect keeps it from its chat.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConversationBots } from '../external-conversations/external-conversation-bots'
 import type {
   ConversationChat,

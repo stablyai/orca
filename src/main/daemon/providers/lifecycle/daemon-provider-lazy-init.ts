@@ -51,6 +51,7 @@ let deferredInitializer: DeferredDaemonProviderInitializer | null = null
 let deferredOnTimeout: ((error: Error) => void) | null = null
 let inFlightInit: ActiveAttempt | null = null
 const drainingAttempts = new Set<ActiveAttempt>()
+let failedStartupLaunch: Promise<unknown> | null = null
 let lifecycleEpoch = 0
 let initFailed = false
 
@@ -60,7 +61,11 @@ export const hasDeferredDaemonInitFailed = (): boolean => initFailed
 /** Registers the lazy desktop daemon initializer when boot probes prove zero live daemon/PTY work. */
 export function registerDeferredDaemonProviderInitializer(
   initializer: DeferredDaemonProviderInitializer,
-  options: { onTimeout?: (error: Error) => void } = {}
+  options: {
+    onTimeout?: (error: Error) => void
+    /** A failed startup launch: only a manual restart retries, once this has settled. */
+    failedLaunch?: Promise<unknown>
+  } = {}
 ): void {
   lifecycleEpoch += 1
   expireDeferredDaemonPreview()
@@ -71,7 +76,17 @@ export function registerDeferredDaemonProviderInitializer(
   }
   deferredInitializer = initializer
   deferredOnTimeout = options.onTimeout ?? null
-  initFailed = false
+  const { failedLaunch } = options
+  initFailed = failedLaunch !== undefined
+  if (failedLaunch) {
+    failedStartupLaunch = failedLaunch
+    const settle = (): void => {
+      if (failedStartupLaunch === failedLaunch) {
+        failedStartupLaunch = null
+      }
+    }
+    void failedLaunch.then(settle, settle)
+  }
 }
 
 export function clearDeferredDaemonProviderInitializer(): void {
@@ -108,11 +123,15 @@ export const getInFlightDaemonProviderInit = (): Promise<void> | undefined =>
 export async function waitForDrainingDaemonInits(
   timeoutMs = MANUAL_RETRY_DRAIN_WAIT_MS
 ): Promise<boolean> {
-  if (drainingAttempts.size === 0) {
+  const isDrained = (): boolean => drainingAttempts.size === 0 && failedStartupLaunch === null
+  if (isDrained()) {
     return true
   }
-  const pending = [...drainingAttempts].map((attempt) => attempt.workPromise)
-  const drained = Promise.allSettled(pending).then(() => drainingAttempts.size === 0)
+  const pending: Promise<unknown>[] = [...drainingAttempts].map((attempt) => attempt.workPromise)
+  if (failedStartupLaunch) {
+    pending.push(failedStartupLaunch)
+  }
+  const drained = Promise.allSettled(pending).then(isDrained)
   return withTimeout(drained, timeoutMs, false)
 }
 

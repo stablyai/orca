@@ -1,6 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { hydrateJournalStoredItem } from '../items/journal-stored-output-rows'
 
 export type JournalSqlReadWork = { rows: number; decodedBytes: number }

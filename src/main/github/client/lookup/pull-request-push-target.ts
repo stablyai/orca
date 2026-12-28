@@ -6,12 +6,14 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import { isSafePushTargetRemoteUrl } from '#shared/git/remotes/git-push-target-validation'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 
 import { getGitHubApiRepositoryForRemote } from '../../repositories/github-api-repository-remote-probe'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
+import { remoteUrlUsesSshTransport } from '../../repositories/github-remote-identity-parsing'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { isNotFoundGhError } from './../gh-error-predicates'
@@ -28,7 +30,8 @@ export function pickPushRemoteUrl(args: {
   // Enterprise SSH-over-443 hosts can use ssh.<enterprise-host>, not just ssh.github.com.
   if (
     originUrl &&
-    (/^(?:git@|(?:git\+)?ssh:)/.test(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./.test(originUrl))
+    (remoteUrlUsesSshTransport(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./i.test(originUrl)) &&
+    isSafePushTargetRemoteUrl(sshUrl)
   ) {
     return sshUrl
   }

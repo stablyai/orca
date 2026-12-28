@@ -107,18 +107,23 @@ export function moduleCacheResolutionKey(): Plugin {
     configureVitest({ vitest, project, defineCacheKeyGenerator }) {
       const config = project.vite.config
       const fingerprint = createResolutionFingerprint(config.root, config.resolve.alias)
-      defineCacheKeyGenerator(({ id, sourceCode }) =>
-        hasExpandedImport(sourceCode) ? false : fingerprint(id, sourceCode)
-      )
+      let shared = false
       if (process.env.ORCA_UNIT_MODULE_CACHE_SHARED === '1') {
-        // The shared key replaces Vitest's, which held every generator's answer.
         const compilerKey = createReactCompilerCacheKey()
-        shareModuleCacheAcrossRoots(
+        shared = shareModuleCacheAcrossRoots(
           vitest,
+          project.config,
           config.root,
           (id, source) => `${compilerKey(id)}\n${fingerprint(id, source)}`
         )
       }
+      defineCacheKeyGenerator(({ id, sourceCode }) => {
+        if (hasExpandedImport(sourceCode)) {
+          return false
+        }
+        // The shared key replaces Vitest's, so resolve each specifier only in the key we keep.
+        return shared ? '' : fingerprint(id, sourceCode)
+      })
     }
   }
 }

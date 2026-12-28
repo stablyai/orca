@@ -1,5 +1,5 @@
-import { parseExactHostId } from '../../../shared/window-ownership/window-claim-codec'
-import { parseWindowClaim } from '../../../shared/window-ownership/window-claims'
+import { parseExactHostId } from '#shared/window-ownership/window-claim-codec'
+import { parseWindowClaim } from '#shared/window-ownership/window-claims'
 import {
   WINDOW_DROP_LABEL_MAX_CHARS,
   type WindowDropHighlightItem,
@@ -7,8 +7,8 @@ import {
   type WindowDropLabel,
   type WindowDropTab,
   type WindowMovePlanAvailability
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/window-ownership/window-ownership-contracts'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function parseWindowDropLabel(raw: unknown): WindowDropLabel | null {
   if (!isPlainRecord(raw)) {
