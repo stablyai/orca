@@ -179,9 +179,12 @@ export class CodexAccountService {
     return this.pendingLoginUrl
   }
 
-  /** Listeners live for the process lifetime; no teardown is returned. */
-  onPendingLoginUrlChanged(listener: (url: string | null) => void): void {
+  /** Subscribe to pending sign-in link updates; returns a teardown function. */
+  onPendingLoginUrlChanged(listener: (url: string | null) => void): () => void {
     this.pendingLoginUrlListeners.add(listener)
+    return () => {
+      this.pendingLoginUrlListeners.delete(listener)
+    }
   }
 
   /** The desktop supplies a WSL link opener; orcad leaves it unset. */

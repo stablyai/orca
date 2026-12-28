@@ -280,6 +280,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('resetMacFolderAccess'),
       cwdClass: z.enum(['documents', 'desktop', 'downloads']),
       canonicalPath: z.string().min(1)
+    }),
+    z.object({
+      op: z.literal('openAccountSignInLink'),
+      provider: z.enum(['claude', 'codex']),
+      signInLink: z.string().min(1).max(16_384)
     })
   ])
 )

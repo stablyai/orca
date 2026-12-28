@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/backend/backend-window-host-contract'
 import { mainI18n, translateMain } from '../../i18n/main-i18n'
 import {
+  appWindowFocusRank,
   fullAppWindows,
   isAppWindowRendererCrashed,
   onAppWindowsChanged,
@@ -14,23 +15,39 @@ import {
   type AppWindowEntry
 } from '../../window/app-window-registry'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
+import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
+import type { WindowListUIStore } from '../../window/window-list/window-list-metadata'
+import { isAnyWindowStatusBarVisible } from '../../window/window-list/window-status-bar-visibility'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export function windowTableRowOf(
   entry: AppWindowEntry | null,
-  isLoading?: (windowId: number) => boolean
+  isLoading?: (windowId: number) => boolean,
+  options?: { readonly focused?: boolean }
 ): BackendWindowTableRow | undefined {
   if (!entry || !isFullAppWindowKind(entry.kind)) {
     return undefined
   }
   const windowId = typeof entry.window.id === 'number' ? entry.window.id : 0
+  const destroyed =
+    typeof entry.window.isDestroyed === 'function' ? entry.window.isDestroyed() : false
   return {
     windowKey: entry.windowKey,
     kind: entry.kind,
     rendererId: entry.webContentsId,
     windowId,
     crashed: isAppWindowRendererCrashed(entry),
-    focused: typeof entry.window.isFocused === 'function' ? entry.window.isFocused() : false,
+    focusRank: appWindowFocusRank(entry),
+    focused:
+      !destroyed &&
+      (options?.focused === true ||
+        (typeof entry.window.isFocused === 'function' ? entry.window.isFocused() : false)),
+    visible:
+      !destroyed &&
+      (typeof entry.window.isVisible === 'function' ? entry.window.isVisible() : false),
+    minimized:
+      !destroyed &&
+      (typeof entry.window.isMinimized === 'function' ? entry.window.isMinimized() : false),
     loading: isLoading?.(windowId) ?? false
   }
 }
@@ -74,7 +91,7 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
   const rows = state.windows
     .map(
       (r) =>
-        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${+r.loading}`
+        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}\0${r.focusRank}\0${+(r.visible ?? false)}\0${+(r.minimized ?? false)}\0${+r.loading}`
     )
     .join('|')
   const labels = [
@@ -83,26 +100,32 @@ function serializeVisibilityState(state: BackendWindowVisibilityState): string {
     state.labels?.locale ?? '',
     serializeAndMoreForms(state.labels?.andMoreForms)
   ].join('\0')
-  return `${+state.live}|${+state.visible}|${+state.battery}|${labels}|${rows}`
+  const statusBar = state.statusBarVisible
+    ? `${+state.statusBarVisible.whenMainVisible}:${+state.statusBarVisible.whenMainHidden}`
+    : ''
+  return `${+state.live}|${+state.visible}|${+state.focused}|${+state.battery}|${statusBar}|${labels}|${rows}`
 }
 
 export function installBackendWorktreeVisibility(
   backend: BackendRuntimeControlClient,
-  isLoading?: (windowId: number) => boolean
+  isLoading?: (windowId: number) => boolean,
+  windowUIStore: Pick<WindowListUIStore, 'get' | 'getPayload' | 'onChanged'> = appWindowList.ui
 ) {
   const shown = new WeakSet<BrowserWindow>()
   const contents = new WeakMap<BrowserWindow, WebContents>()
-  let connected = false
+  let connection: AbortController | null = null
   let lastSerialized: string | null = null
   let publishSeq = 0
-  const publish = (focusedEvent = false, reconnected = false): void => {
-    if (!connected) {
+  const publish = (focusedWindow: BrowserWindow | null = null, reconnected = false): void => {
+    if (!connection) {
       return
     }
     const allFull = fullAppWindows()
     const liveWindows = allFull.filter((e) => !isAppWindowRendererCrashed(e))
     const rows = allFull
-      .map((entry) => windowTableRowOf(entry, isLoading))
+      .map((entry) =>
+        windowTableRowOf(entry, isLoading, { focused: entry.window === focusedWindow })
+      )
       .filter((row): row is BackendWindowTableRow => row !== undefined)
       .sort((a, b) => a.windowKey.localeCompare(b.windowKey))
     let battery = false
@@ -112,7 +135,7 @@ export function installBackendWorktreeVisibility(
     const state: BackendWindowVisibilityState = {
       live: liveWindows.length > 0,
       visible: liveWindows.some(({ window }) => shown.has(window) && isMainWindowVisible(window)),
-      focused: focusedEvent || rows.some((row) => row.focused),
+      focused: focusedWindow !== null || rows.some((row) => row.focused),
       battery,
       ...(reconnected ? { reconnected: true } : {}),
       labels: {
@@ -120,6 +143,16 @@ export function installBackendWorktreeVisibility(
         floatingTerminal: translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
         locale: mainI18n.language || 'en',
         andMoreForms: buildLocalizedAndMoreForms()
+      },
+      statusBarVisible: {
+        whenMainVisible: isAnyWindowStatusBarVisible(true, {
+          fullWindows: () => allFull,
+          windowUIStore
+        }),
+        whenMainHidden: isAnyWindowStatusBarVisible(false, {
+          fullWindows: () => allFull,
+          windowUIStore
+        })
       },
       windows: rows
     }
@@ -130,13 +163,17 @@ export function installBackendWorktreeVisibility(
     const seq = ++publishSeq
     lastSerialized = serialized
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel: 'window:visibility',
-        senderId: 0,
-        args: [state]
-      })
+      .callRuntimeControl(
+        BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+        {
+          channel: 'window:visibility',
+          senderId: 0,
+          args: [state]
+        },
+        undefined,
+        { windowVisibility: true, waitSignal: connection.signal }
+      )
       .catch(() => {
-        // Refused only when 256+4,096 control calls are queued; the next window event reconciles.
         if (publishSeq === seq) {
           lastSerialized = null
         }
@@ -149,7 +186,7 @@ export function installBackendWorktreeVisibility(
   }
   function focus(this: BrowserWindow) {
     shown.add(this)
-    publish(true)
+    publish(this)
   }
   function watch(window: BrowserWindow) {
     window.on('show', reveal)
@@ -186,6 +223,7 @@ export function installBackendWorktreeVisibility(
     }
     publish()
   })
+  const unsubscribeWindowUI = windowUIStore.onChanged(refresh)
   powerMonitor.on('on-battery', refresh)
   powerMonitor.on('on-ac', refresh)
   mainI18n.on('languageChanged', refresh)
@@ -195,18 +233,22 @@ export function installBackendWorktreeVisibility(
       lastSerialized = null
     },
     connectionChanged(next: boolean, reconnected = false) {
-      connected = next
       if (!next) {
+        connection?.abort()
+        connection = null
         publishSeq += 1
         lastSerialized = null
         return
       }
-      publish(false, reconnected)
+      connection ??= new AbortController()
+      publish(null, reconnected)
     },
     dispose() {
-      connected = false
+      connection?.abort()
+      connection = null
       lastSerialized = null
       unsubscribe()
+      unsubscribeWindowUI()
       powerMonitor.off('on-battery', refresh)
       powerMonitor.off('on-ac', refresh)
       mainI18n.off('languageChanged', refresh)
