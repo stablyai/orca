@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import {
   azureDevOpsViewSelectionKey,
@@ -17,9 +17,9 @@ import type {
   AzureDevOpsBacklogPage,
   AzureDevOpsTeam,
   AzureDevOpsTeamConfiguration
-} from '../../../shared/azure-devops/boards-types'
-import type { AzureDevOpsTeamRoute } from '../../../shared/azure-devops/boards-repo-resolution'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { AzureDevOpsTeamRoute } from '#shared/azure-devops/boards-repo-resolution'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AzureDevOpsRepoIdentity } from '../store/slices/azure-devops-boards'
 import { resolveAzureDevOpsBacklogColumns } from './task-page-azure-devops-backlog-columns'
 import {
@@ -83,19 +83,9 @@ export function useAzureDevOpsBacklogLoader(args: {
         : { id: repoId, path: repoPath, connectionId: repoConnectionId },
     [repoId, repoPath, repoConnectionId]
   )
-  const {
-    azureDevOpsTeamsByRepo,
-    loadAzureDevOpsTeams,
-    loadAzureDevOpsConfiguration,
-    isAzureDevOpsAuthenticated
-  } = useAppStore(
-    useShallow((s) => ({
-      azureDevOpsTeamsByRepo: s.azureDevOpsTeamsByRepo,
-      loadAzureDevOpsTeams: s.loadAzureDevOpsTeams,
-      loadAzureDevOpsConfiguration: s.loadAzureDevOpsConfiguration,
-      isAzureDevOpsAuthenticated: s.isAzureDevOpsAuthenticated
-    }))
-  )
+  const azureDevOpsTeamsByRepo = useAppStoreKey('azureDevOpsTeamsByRepo')
+  const { loadAzureDevOpsTeams, loadAzureDevOpsConfiguration, isAzureDevOpsAuthenticated } =
+    appStoreActions
 
   const [status, setStatus] = useState<AzureDevOpsViewsStatus>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)

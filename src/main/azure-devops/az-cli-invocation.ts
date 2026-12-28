@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
-import { getSpawnArgsForWindows } from '../../shared/shell/launch/windows-batch-spawn'
+import { getSpawnArgsForWindows } from '#shared/shell/launch/windows-batch-spawn'
 
 // Why: az is a Python CLI — cold starts routinely exceed the API request timeout.
 const AZ_TIMEOUT_MS = 20_000

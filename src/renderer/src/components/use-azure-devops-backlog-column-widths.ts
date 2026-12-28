@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { AzureDevOpsBacklogColumnField } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBacklogColumnField } from '#shared/azure-devops/boards-types'
 import { applyAzureDevOpsColumnWidths } from './task-page-azure-devops-backlog-columns'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type AzureDevOpsColumnWidthSettings = {
   azureDevOpsBacklogColumnWidths: Record<string, Record<string, number>> | null
@@ -44,7 +45,7 @@ export function useAzureDevOpsBacklogColumnWidths(args: {
           translate(
             'auto.components.TaskPage.azureDevOps.columnWidthsSaveFailed',
             'Couldn’t save the column widths: {{value0}}',
-            { value0: error instanceof Error ? error.message : String(error) }
+            { value0: errorMessage(error) }
           )
         )
       })

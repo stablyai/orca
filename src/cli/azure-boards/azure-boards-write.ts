@@ -1,5 +1,5 @@
-import { AZURE_BOARDS_AGENT_WRITE_RUNTIME_CAPABILITY } from '../../shared/azure-devops/azure-boards-agent-types'
-import type { AzureDevOpsWorkItem } from '../../shared/azure-devops/boards-types'
+import { AZURE_BOARDS_AGENT_WRITE_RUNTIME_CAPABILITY } from '#shared/azure-devops/azure-boards-agent-types'
+import type { AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,

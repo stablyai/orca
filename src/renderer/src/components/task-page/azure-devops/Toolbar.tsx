@@ -21,10 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type {
-  AzureDevOpsBacklogLevel,
-  AzureDevOpsTeam
-} from '../../../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBacklogLevel, AzureDevOpsTeam } from '#shared/azure-devops/boards-types'
 import type { AzureDevOpsTaskView } from '@/components/task-page-azure-devops-team-selection-persistence'
 
 export type AzureDevOpsToolbarProps = {

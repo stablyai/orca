@@ -6,7 +6,7 @@ import {
   type AzureDevOpsPrFiles,
   type AzureDevOpsPrSummary,
   type AzureDevOpsPrThread
-} from '../../shared/azure-devops/azure-devops-pr-review-types'
+} from '#shared/azure-devops/azure-devops-pr-review-types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,

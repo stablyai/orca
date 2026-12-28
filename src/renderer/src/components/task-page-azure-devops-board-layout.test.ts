@@ -5,7 +5,7 @@ import type {
   AzureDevOpsBoardRow,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import { boardCellKey, buildAzureDevOpsBoardLayout } from './task-page-azure-devops-board-layout'
 
 const COLUMN_FIELD = 'Project.Kanban.Column'

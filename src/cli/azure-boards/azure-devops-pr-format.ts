@@ -5,7 +5,7 @@ import type {
   AzureDevOpsPrFiles,
   AzureDevOpsPrSummary,
   AzureDevOpsPrThread
-} from '../../shared/azure-devops/azure-devops-pr-review-types'
+} from '#shared/azure-devops/azure-devops-pr-review-types'
 
 export function formatAzureDevOpsPrList(prs: AzureDevOpsPrSummary[]): string {
   if (prs.length === 0) {

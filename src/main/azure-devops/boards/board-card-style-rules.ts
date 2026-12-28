@@ -1,4 +1,4 @@
-import type { AzureDevOpsBoardStyleRule } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBoardStyleRule } from '#shared/azure-devops/boards-types'
 
 type RawRuleSettings = { 'background-color'?: string; 'title-color'?: string }
 type RawClause = {

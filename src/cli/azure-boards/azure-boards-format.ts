@@ -2,13 +2,13 @@ import type {
   AzureBoardsConnection,
   AzureDevOpsWorkItemComment,
   AzureDevOpsWorkItemSearchPage
-} from '../../shared/azure-devops/azure-boards-agent-types'
+} from '#shared/azure-devops/azure-boards-agent-types'
 import type {
   AzureDevOpsAssignedWorkItemsPage,
   AzureDevOpsTeam,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemDetail
-} from '../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 
 const ENTITIES: Record<string, string> = {
   '&nbsp;': ' ',

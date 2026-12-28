@@ -1,10 +1,10 @@
 import { translate } from '@/i18n/i18n'
-import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
-import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   WORKTREE_LINKED_WORK_ITEM_AZURE_DEVOPS_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY
-} from '../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 
 export type LinkedWorkItemCapabilityGate = {
   environmentId: string

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AzureDevOpsBacklogLevel,
   AzureDevOpsBoardConfiguration
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import {
   buildAzureDevOpsBoardWiql,
   loadAzureDevOpsBoardPage,

@@ -2,7 +2,7 @@ import type { TaskPageGroups } from './task-page/task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import { useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AzureDevOpsBacklogLevel } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBacklogLevel } from '#shared/azure-devops/boards-types'
 import {
   EMPTY_BACKLOG_FILTERS,
   filterBacklogPage,
@@ -21,14 +21,8 @@ import {
 } from '@/components/task-page/azure-devops/Filters'
 import { buildAzureDevOpsContentProps } from './task-page-azure-devops-content-props'
 import { resolveAzureDevOpsDetailRelations } from './task-page-azure-devops-detail-relations'
-import {
-  useAzureDevOpsBacklogLoader,
-  type AzureDevOpsTeamSelectionSettings
-} from './use-azure-devops-backlog-loader'
-import {
-  useAzureDevOpsBacklogColumnWidths,
-  type AzureDevOpsColumnWidthSettings
-} from './use-azure-devops-backlog-column-widths'
+import { useAzureDevOpsBacklogLoader } from './use-azure-devops-backlog-loader'
+import { useAzureDevOpsBacklogColumnWidths } from './use-azure-devops-backlog-column-widths'
 import { useAzureDevOpsBoardView } from './use-azure-devops-board-view'
 import { useAzureDevOpsWorkItemWorktreeAction } from './use-azure-devops-work-item-worktree-action'
 import {
@@ -36,10 +30,7 @@ import {
   type AzureDevOpsWorkItemsErrorStatus
 } from './use-azure-devops-work-items-loader'
 import type { AzureDevOpsBoardErrorStatus } from './use-azure-devops-board-loader'
-import type {
-  AzureDevOpsTaskView,
-  AzureDevOpsViewSelectionSettings
-} from './task-page-azure-devops-team-selection-persistence'
+import type { AzureDevOpsTaskView } from './task-page-azure-devops-team-selection-persistence'
 import { useAzureDevOpsViewStateSeeding } from './use-azure-devops-view-state-seeding'
 import { useAzureDevOpsWorkItemDetail } from './use-azure-devops-work-item-detail'
 import {
@@ -81,10 +72,6 @@ export type AzureDevOpsContentProps = {
   table: AzureDevOpsBacklogTableProps
   dialog: AzureDevOpsWorkItemDialogProps
 }
-
-export type AzureDevOpsViewSettings = AzureDevOpsTeamSelectionSettings &
-  AzureDevOpsColumnWidthSettings &
-  AzureDevOpsViewSelectionSettings
 
 const EMPTY_PAGE_PARTS = { items: [], childrenByParent: {}, children: [], parents: [] }
 

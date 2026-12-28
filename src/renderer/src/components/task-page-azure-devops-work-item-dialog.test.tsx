@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { describe, expect, it, vi, afterEach } from 'vitest'
-import type { AzureDevOpsWorkItemDetail } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsWorkItemDetail } from '#shared/azure-devops/boards-types'
 import {
   AzureDevOpsWorkItemDialog,
   sanitizeAzureDevOpsHtml

@@ -1,5 +1,5 @@
 import type { TaskPageGroups } from './task-page-groups'
-import { isRepoBackedTaskProvider } from '../../../../shared/work-items/task-providers'
+import { isRepoBackedTaskProvider } from '#shared/work-items/task-providers'
 import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { getJiraAccountLabel } from '@/lib/work-items/jira/jira-account-label'

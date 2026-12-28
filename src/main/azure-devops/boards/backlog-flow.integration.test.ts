@@ -10,8 +10,8 @@ import type {
   AzureDevOpsTeam,
   AzureDevOpsTeamConfiguration,
   AzureDevOpsWorkItemDetail
-} from '../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { _resetAzureDevOpsRepoRefCache } from '../repository-ref'
 import {

@@ -1,7 +1,7 @@
 import type {
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemDetail
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 
 /**
  * The dialog's Parent and Children rows. The active view's items come first, so

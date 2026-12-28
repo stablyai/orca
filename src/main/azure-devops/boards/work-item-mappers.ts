@@ -1,7 +1,4 @@
-import type {
-  AzureDevOpsIdentityRef,
-  AzureDevOpsWorkItem
-} from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsIdentityRef, AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 
 export type RawRelation = { rel?: string; url?: string; attributes?: Record<string, unknown> }
 export type RawAzureDevOpsWorkItem = {

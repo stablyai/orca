@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import type { AzureDevOpsWorkItem } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 import { AzureDevOpsWorkItemsArea } from '@/components/task-page/azure-devops/Content'
 import type { AzureDevOpsContentProps } from '@/components/use-task-page-azure-devops-state'
 import {

@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { useMemo } from 'react'
 import { buildGitHubRepoUrl } from '../../../../shared/github/repositories/links'
-import { getTaskSourceContextSummary } from './source-selection/task-source-context-summary'
+import { getTaskSourceContextSummary } from './source-selection/task-source-context-summary-by-provider'
 import { getGitHubProjectSourceSummary } from './task-page-source-context'
 
 /** The Tasks source claims (summary, repo link) come from the list's resolved sources once mode and kind are known. */

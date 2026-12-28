@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
-import type { AzureDevOpsPrReviewer } from '../../../../../../shared/azure-devops/azure-devops-pr-review-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { AzureDevOpsPrReviewer } from '#shared/azure-devops/azure-devops-pr-review-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   azureDevOpsChecksToPRChecks,
   azureDevOpsThreadsToPRComments
-} from '../../../../../../shared/source-control/checks/azure-devops/azure-devops-pr-checks'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/source-control/checks/azure-devops/azure-devops-pr-checks'
+import { errorMessage } from '#shared/errors/error-message'
 import { fetchAzureDevOpsReviewSnapshot } from './azure-devops-review-client'
 
 export type AzureDevOpsReviewData = {

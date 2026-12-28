@@ -27924,8 +27924,8 @@
       },
       "baseHeadTitleRequired": "base branch, head branch, and title are required.",
       "baseAndTitleRequired": "base branch and title are required.",
-      "authRequiredAzureDevOps": "{{providerName}} is not authenticated. Next step: run az login, or set {{variable}} in this environment.",
-      "signInHintAzureDevOps": "Run az login or set {{variable}} in this environment"
+      "authRequiredAzureDevOps": "Azure DevOps is not authenticated. Next step: run az login, or set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).",
+      "signInHintAzureDevOps": "Run az login, or set ORCA_AZURE_DEVOPS_TOKEN (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers)"
     },
     "variables": {
       "basePrompt": "Orca’s built-in prompt for this action, including the context Orca knows how to gather safely.",

@@ -5,7 +5,7 @@ import type {
   AzureDevOpsPrFiles,
   AzureDevOpsPrSummary,
   AzureDevOpsPrThread
-} from '../../../../shared/azure-devops/azure-devops-pr-review-types'
+} from '#shared/azure-devops/azure-devops-pr-review-types'
 import { getAzureDevOpsPullRequestBuild } from '../../../azure-devops/pull-request-review/pr-build-client'
 import {
   listAzureDevOpsPullRequestChecks,

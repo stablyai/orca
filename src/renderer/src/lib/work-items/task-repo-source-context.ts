@@ -1,6 +1,6 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitLabProjectRef } from '../../../../shared/gitlab/gitlab-types'
-import type { AzureDevOpsTaskProviderIdentity } from '../../../../shared/work-items/task-provider-identity'
+import type { AzureDevOpsTaskProviderIdentity } from '#shared/work-items/task-provider-identity'
 import {
   normalizeTaskSourceContext,
   type TaskSourceContext

@@ -7,8 +7,8 @@ import type {
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemDetail,
   AzureDevOpsTeamConfiguration
-} from '../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { appStoreActions } from '@/store/actions'
 import { getAzureDevOpsWorkItemWorkspaceSeed } from './task-page/task-page-source-context'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'

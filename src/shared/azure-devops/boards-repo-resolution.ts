@@ -1,3 +1,5 @@
+import { errorMessage } from '../errors/error-message'
+
 /** Thrown by the boards IPC when the probe ran and the remote is not Azure DevOps. */
 export const AZURE_DEVOPS_REMOTE_REQUIRED_ERROR = 'azure_devops_remote_required'
 /**
@@ -23,7 +25,7 @@ export function azureDevOpsTeamRouteSegment(team: AzureDevOpsTeamRoute): string 
 export function classifyAzureDevOpsRepoError(
   error: unknown
 ): 'remote-required' | 'unverifiable' | null {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (message.includes(AZURE_DEVOPS_REPO_UNVERIFIABLE_ERROR)) {
     return 'unverifiable'
   }

@@ -3,7 +3,7 @@ import type {
   AzureDevOpsBoardStyleClause,
   AzureDevOpsBoardStyleRule,
   AzureDevOpsWorkItem
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import { resolveAzureDevOpsCardStyle } from './task-page-azure-devops-card-style'
 
 function item(fields: Record<string, unknown> = {}): AzureDevOpsWorkItem {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemDetail
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import { resolveAzureDevOpsDetailRelations } from './task-page-azure-devops-detail-relations'
 
 function item(id: number, title = `Item ${id}`): AzureDevOpsWorkItem {

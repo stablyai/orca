@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { useAppStore } from '@/store'
-import type { AzureDevOpsWorkItem } from '../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { useAzureDevOpsWorkItemDetail } from './use-azure-devops-work-item-detail'
 
 const api = { getWorkItem: vi.fn() }

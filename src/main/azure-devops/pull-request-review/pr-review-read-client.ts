@@ -1,7 +1,7 @@
 import type {
   AzureDevOpsPrDetail,
   AzureDevOpsPrSummary
-} from '../../../shared/azure-devops/azure-devops-pr-review-types'
+} from '#shared/azure-devops/azure-devops-pr-review-types'
 import { requestAzureDevOpsJsonAtBase } from '../azure-devops-api-request'
 import { resolveAzureDevOpsApiBases } from '../boards/api-bases'
 import type { AzureDevOpsRepoRef } from '../repository-ref'

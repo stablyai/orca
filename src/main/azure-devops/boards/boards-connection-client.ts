@@ -1,4 +1,4 @@
-import type { AzureBoardsConnection } from '../../../shared/azure-devops/azure-boards-agent-types'
+import type { AzureBoardsConnection } from '#shared/azure-devops/azure-boards-agent-types'
 import { getAzCliAzureDevOpsAccessToken } from '../az-cli-access-token'
 import {
   azureDevOpsTokenConfigured,

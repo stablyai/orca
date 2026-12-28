@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AzureDevOpsBacklogLevel } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBacklogLevel } from '#shared/azure-devops/boards-types'
 import {
   getAzureDevOpsBacklogViewSettings,
   mapAzureDevOpsBacklogViewSettings,

@@ -6,8 +6,8 @@ import { useAppStore } from '@/store'
 import type {
   AzureDevOpsBacklogLevel,
   AzureDevOpsTeamConfiguration
-} from '../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { useAzureDevOpsBacklogLoader } from './use-azure-devops-backlog-loader'
 
 const toastError = vi.hoisted(() => vi.fn())

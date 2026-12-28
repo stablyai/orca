@@ -3,7 +3,7 @@ import type {
   AzureDevOpsBacklogPage,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import {
   excludeInProgressItems,
   isInProgressWorkItem

@@ -2,19 +2,19 @@ import type {
   AzureBoardsConnection,
   AzureDevOpsWorkItemComment,
   AzureDevOpsWorkItemSearchPage
-} from '../../../../shared/azure-devops/azure-boards-agent-types'
+} from '#shared/azure-devops/azure-boards-agent-types'
 import type {
   AzureDevOpsAssignedWorkItemsPage,
   AzureDevOpsTeam,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemDetail
-} from '../../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import {
   AZURE_DEVOPS_REMOTE_REQUIRED_ERROR,
   AZURE_DEVOPS_REPO_UNVERIFIABLE_ERROR
-} from '../../../../shared/azure-devops/boards-repo-resolution'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-repo-resolution'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { loadAzureDevOpsAssignedWorkItems } from '../../../azure-devops/boards/assigned-work-items-client'
 import { getAzureBoardsConnection } from '../../../azure-devops/boards/boards-connection-client'
 import { listAzureDevOpsTeams } from '../../../azure-devops/boards/team-resolution'

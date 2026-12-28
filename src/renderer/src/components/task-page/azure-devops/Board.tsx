@@ -8,7 +8,7 @@ import type {
   AzureDevOpsBoardConfiguration,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import {
   boardCellKey,
   type BoardCell,

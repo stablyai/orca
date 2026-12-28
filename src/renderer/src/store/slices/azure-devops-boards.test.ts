@@ -2,8 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { create } from 'zustand'
-import type { AzureDevOpsBacklogLevel } from '../../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { AzureDevOpsBacklogLevel } from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   AZURE_DEVOPS_BACKLOG_CACHE_TTL,
   azureDevOpsBacklogKey,

@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type {
-  AzureDevOpsBacklogPage,
-  AzureDevOpsWorkItem
-} from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBacklogPage, AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 import { buildBacklogRows } from './task-page-azure-devops-backlog-tree'
 
 function item(id: number, type: string, parentId: number | null = null): AzureDevOpsWorkItem {

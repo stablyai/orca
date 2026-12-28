@@ -1,4 +1,4 @@
-import type { AzureDevOpsWorkItemSearchPage } from '../../../shared/azure-devops/azure-boards-agent-types'
+import type { AzureDevOpsWorkItemSearchPage } from '#shared/azure-devops/azure-boards-agent-types'
 import { requestAzureDevOpsJsonAtBase } from '../azure-devops-api-request'
 import type { AzureDevOpsRepoRef } from '../repository-ref'
 import { resolveAzureDevOpsApiBases } from './api-bases'

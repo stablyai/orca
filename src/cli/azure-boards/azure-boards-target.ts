@@ -1,5 +1,4 @@
-import { AZURE_BOARDS_AGENT_ACCESS_RUNTIME_CAPABILITY } from '../../shared/azure-devops/azure-boards-agent-types'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { AZURE_BOARDS_AGENT_ACCESS_RUNTIME_CAPABILITY } from '#shared/azure-devops/azure-boards-agent-types'
 import { getOptionalStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -10,7 +9,7 @@ export async function resolveAzureBoardsRepo(
   context: HandlerContext,
   capability: string = AZURE_BOARDS_AGENT_ACCESS_RUNTIME_CAPABILITY
 ): Promise<string> {
-  const runtime = await context.client.call<RuntimeStatus>('status.get')
+  const runtime = await context.client.call('status.get')
   if (!runtime.result.capabilities?.includes(capability)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

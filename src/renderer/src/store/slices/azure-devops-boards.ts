@@ -7,12 +7,12 @@ import type {
   AzureDevOpsTeam,
   AzureDevOpsTeamConfiguration,
   AzureDevOpsWorkItemDetail
-} from '../../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import type {
   AzureDevOpsBoardsRepoArgs,
   AzureDevOpsTeamRoute
-} from '../../../../shared/azure-devops/boards-repo-resolution'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-repo-resolution'
+import type { Repo } from '#shared/repository/repo-types'
 import { WORK_ITEMS_CACHE_TTL } from '../github/cache/cache-policy'
 import type { AppState } from '../types'
 

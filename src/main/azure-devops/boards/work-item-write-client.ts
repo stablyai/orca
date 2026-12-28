@@ -1,4 +1,4 @@
-import type { AzureDevOpsWorkItem } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 import { requestAzureDevOpsJsonAtBase } from '../azure-devops-api-request'
 import { reserveAzureDevOpsWrite } from '../azure-devops-write-budget'
 import type { AzureDevOpsRepoRef } from '../repository-ref'

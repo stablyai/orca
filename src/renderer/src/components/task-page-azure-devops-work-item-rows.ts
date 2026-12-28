@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import type {
   AzureDevOpsBacklogColumnField,
   AzureDevOpsWorkItem
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import type { BacklogRow } from './task-page-azure-devops-backlog-tree'
 import { STATE_FIELD, TITLE_FIELD } from './task-page-azure-devops-backlog-columns'
 

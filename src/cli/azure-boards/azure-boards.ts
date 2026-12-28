@@ -2,12 +2,12 @@ import type {
   AzureBoardsConnection,
   AzureDevOpsWorkItemComment,
   AzureDevOpsWorkItemSearchPage
-} from '../../shared/azure-devops/azure-boards-agent-types'
+} from '#shared/azure-devops/azure-boards-agent-types'
 import type {
   AzureDevOpsAssignedWorkItemsPage,
   AzureDevOpsTeam,
   AzureDevOpsWorkItemDetail
-} from '../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import { getOptionalPositiveIntegerFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'

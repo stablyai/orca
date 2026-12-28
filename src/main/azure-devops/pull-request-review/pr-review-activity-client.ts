@@ -2,7 +2,7 @@ import type {
   AzureDevOpsPrCheck,
   AzureDevOpsPrFiles,
   AzureDevOpsPrThread
-} from '../../../shared/azure-devops/azure-devops-pr-review-types'
+} from '#shared/azure-devops/azure-devops-pr-review-types'
 import { requestAzureDevOpsJsonAtBase } from '../azure-devops-api-request'
 import {
   mapChecks,

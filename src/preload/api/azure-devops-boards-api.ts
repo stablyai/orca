@@ -6,11 +6,11 @@ import type {
   AzureDevOpsTeam,
   AzureDevOpsTeamConfiguration,
   AzureDevOpsWorkItemDetail
-} from '../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import type {
   AzureDevOpsBoardsRepoArgs,
   AzureDevOpsTeamRoute
-} from '../../shared/azure-devops/boards-repo-resolution'
+} from '#shared/azure-devops/boards-repo-resolution'
 
 export type AzureDevOpsBoardsApi = {
   isAuthenticated: (args: AzureDevOpsBoardsRepoArgs) => Promise<boolean>

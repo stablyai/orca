@@ -7,9 +7,9 @@ import type {
   AzureDevOpsPrCheck,
   AzureDevOpsPrDetail,
   AzureDevOpsPrThread
-} from '../../../../../../shared/azure-devops/azure-devops-pr-review-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/azure-devops/azure-devops-pr-review-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 
 const AZURE_DEVOPS_REVIEW_TIMEOUT_MS = 30_000
 

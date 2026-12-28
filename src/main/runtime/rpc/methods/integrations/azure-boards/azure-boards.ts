@@ -6,7 +6,7 @@ import {
   AzureBoardsWorkItemCommentAdd,
   AzureBoardsWorkItemComments,
   AzureBoardsWorkItemStateSet
-} from '../../../../../../shared/rpc-contract/azure-boards/azure-boards-params'
+} from '#shared/rpc-contract/azure-boards/azure-boards-params'
 import { defineMethod } from '../../../core'
 
 // Calls read and write with this host owner's own Azure DevOps sign-in, so only the owner may make them.

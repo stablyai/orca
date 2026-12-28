@@ -3,7 +3,7 @@ import { fireEvent, render, screen, cleanup } from '@testing-library/react'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { getIntlLocale } from '@/i18n/i18n'
-import type { AzureDevOpsWorkItem } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 import {
   AzureDevOpsBacklogTable,
   formatBacklogCell,

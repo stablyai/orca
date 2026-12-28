@@ -9,7 +9,7 @@ import type {
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemDetail,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import { WorkItemStateDot, WorkItemTagChip, WorkItemTypeBadge } from './WorkItemVisuals'
 
 export type AzureDevOpsWorkItemDialogProps = {

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import type { AzureDevOpsWorkItem } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 import { EMPTY_BACKLOG_FILTERS } from './task-page-azure-devops-backlog-filters'
 import {
   TaskPageAzureDevOpsFilters,

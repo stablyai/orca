@@ -1,7 +1,4 @@
-import type {
-  AzureDevOpsBacklogPage,
-  AzureDevOpsWorkItem
-} from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBacklogPage, AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 
 export type BacklogFilters = {
   keyword: string

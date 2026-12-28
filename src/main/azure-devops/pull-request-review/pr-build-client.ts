@@ -2,7 +2,7 @@ import type {
   AzureDevOpsBuildLog,
   AzureDevOpsBuildStep,
   AzureDevOpsPrBuild
-} from '../../../shared/azure-devops/azure-devops-pr-review-types'
+} from '#shared/azure-devops/azure-devops-pr-review-types'
 import { requestAzureDevOpsJsonAtBase } from '../azure-devops-api-request'
 import type { PullRequestLocation } from './pr-review-read-client'
 

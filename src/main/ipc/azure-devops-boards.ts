@@ -8,15 +8,15 @@ import type {
   AzureDevOpsTeam,
   AzureDevOpsTeamConfiguration,
   AzureDevOpsWorkItemDetail
-} from '../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import {
   AZURE_DEVOPS_REMOTE_REQUIRED_ERROR,
   AZURE_DEVOPS_REPO_UNVERIFIABLE_ERROR,
   azureDevOpsTeamRouteSegment,
   type AzureDevOpsBoardsRepoArgs,
   type AzureDevOpsTeamRoute
-} from '../../shared/azure-devops/boards-repo-resolution'
-import type { Repo } from '../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-repo-resolution'
+import type { Repo } from '#shared/repository/repo-types'
 import { loadAzureDevOpsAssignedWorkItems } from '../azure-devops/boards/assigned-work-items-client'
 import { loadAzureDevOpsBacklogPage } from '../azure-devops/boards/backlog-client'
 import { loadAzureDevOpsBoardPage } from '../azure-devops/boards/board-items-client'
@@ -36,7 +36,7 @@ import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/
 import {
   getRepoRoutingConnectionId,
   isRepoOnCatalogHost
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 /** The same path can exist locally and on a remote host; the registration must match both. */
 function findRegisteredRepo(store: Store, args: AzureDevOpsBoardsRepoArgs): Repo | null {

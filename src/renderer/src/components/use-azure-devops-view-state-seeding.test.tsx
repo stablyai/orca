@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   AzureDevOpsBacklogPage,
   AzureDevOpsBacklogViewSettings
-} from '../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { EMPTY_BACKLOG_FILTERS } from './task-page-azure-devops-backlog-filters'
 import { useAzureDevOpsViewStateSeeding } from './use-azure-devops-view-state-seeding'
 

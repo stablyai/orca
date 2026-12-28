@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import {
   azureDevOpsBoardKey,
   type AzureDevOpsRepoIdentity
@@ -8,9 +7,9 @@ import {
 import type {
   AzureDevOpsBacklogLevel,
   AzureDevOpsBoardPage
-} from '../../../shared/azure-devops/boards-types'
-import type { AzureDevOpsTeamRoute } from '../../../shared/azure-devops/boards-repo-resolution'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { AzureDevOpsTeamRoute } from '#shared/azure-devops/boards-repo-resolution'
+import type { Repo } from '#shared/repository/repo-types'
 import { resolveAzureDevOpsLoadFailure } from './task-page-azure-devops-backlog-level-selection'
 import type { AzureDevOpsTaskView } from './task-page-azure-devops-team-selection-persistence'
 
@@ -62,12 +61,7 @@ export function useAzureDevOpsBoardLoader(args: {
         : { id: repoId, path: repoPath, connectionId: repoConnectionId },
     [repoId, repoPath, repoConnectionId]
   )
-  const { readAzureDevOpsBoard, loadAzureDevOpsBoard } = useAppStore(
-    useShallow((s) => ({
-      readAzureDevOpsBoard: s.readAzureDevOpsBoard,
-      loadAzureDevOpsBoard: s.loadAzureDevOpsBoard
-    }))
-  )
+  const { readAzureDevOpsBoard, loadAzureDevOpsBoard } = appStoreActions
 
   const [loaded, setLoaded] = useState<KeyedBoard | null>(null)
   const [lanes, setLanes] = useState<{ key: string; ids: ReadonlySet<string> } | null>(null)

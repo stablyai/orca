@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { useAppStore } from '@/store'
-import type { AzureDevOpsAssignedWorkItemsPage } from '../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { AzureDevOpsAssignedWorkItemsPage } from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AzureDevOpsTaskView } from './task-page-azure-devops-team-selection-persistence'
 import { useAzureDevOpsWorkItemsLoader } from './use-azure-devops-work-items-loader'
 

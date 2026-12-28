@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState, type MutableRefObject } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type {
   AzureDevOpsBacklogColumnField,
   AzureDevOpsBacklogLevel,
   AzureDevOpsBacklogPage
-} from '../../../shared/azure-devops/boards-types'
-import type { AzureDevOpsTeamRoute } from '../../../shared/azure-devops/boards-repo-resolution'
+} from '#shared/azure-devops/boards-types'
+import type { AzureDevOpsTeamRoute } from '#shared/azure-devops/boards-repo-resolution'
 import type { AzureDevOpsRepoIdentity } from '@/store/slices/azure-devops-boards'
 import type { AzureDevOpsTaskView } from './task-page-azure-devops-team-selection-persistence'
 import type { AzureDevOpsViewsStatus } from './task-page-azure-devops-backlog-level-selection'
@@ -54,12 +53,7 @@ export function useAzureDevOpsBacklogPageLoader(args: {
     setErrorMessage,
     applyFailure
   } = args
-  const { readAzureDevOpsBacklog, loadAzureDevOpsBacklog } = useAppStore(
-    useShallow((s) => ({
-      readAzureDevOpsBacklog: s.readAzureDevOpsBacklog,
-      loadAzureDevOpsBacklog: s.loadAzureDevOpsBacklog
-    }))
-  )
+  const { readAzureDevOpsBacklog, loadAzureDevOpsBacklog } = appStoreActions
   const [loaded, setLoaded] = useState<KeyedPage | null>(null)
   const repoId = repo?.id ?? null
   const current = loaded !== null && loaded.repoId === repoId ? loaded : null

@@ -14,14 +14,3 @@ export const DEFAULT_AZURE_DEVOPS_BOARDS_SETTINGS: AzureDevOpsBoardsSettings = {
   azureDevOpsViewSelection: null,
   azureDevOpsBacklogColumnWidths: null
 }
-
-/** The view settings a paired client receives; settings from older hosts lack them. */
-export function pickAzureDevOpsBoardsSettings(
-  settings: Partial<AzureDevOpsBoardsSettings>
-): AzureDevOpsBoardsSettings {
-  return {
-    azureDevOpsTeamSelection: settings.azureDevOpsTeamSelection ?? null,
-    azureDevOpsViewSelection: settings.azureDevOpsViewSelection ?? null,
-    azureDevOpsBacklogColumnWidths: settings.azureDevOpsBacklogColumnWidths ?? null
-  }
-}

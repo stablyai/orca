@@ -99,11 +99,11 @@ export function BacklogColumnResizeHandle(props: Props): React.JSX.Element {
         background: dragging ? 'rgba(59,130,246,0.25)' : 'transparent'
       }}
       onMouseEnter={(e) => {
-        ;(e.currentTarget as HTMLDivElement).style.background = 'rgba(59,130,246,0.25)'
+        e.currentTarget.style.background = 'rgba(59,130,246,0.25)'
       }}
       onMouseLeave={(e) => {
         if (!dragging) {
-          ;(e.currentTarget as HTMLDivElement).style.background = 'transparent'
+          e.currentTarget.style.background = 'transparent'
         }
       }}
     />

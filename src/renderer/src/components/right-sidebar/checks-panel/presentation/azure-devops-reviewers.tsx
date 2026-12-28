@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   AzureDevOpsPrReviewer,
   AzureDevOpsVoteLabel
-} from '../../../../../../shared/azure-devops/azure-devops-pr-review-types'
+} from '#shared/azure-devops/azure-devops-pr-review-types'
 
 const VOTE_ICON: Record<AzureDevOpsVoteLabel, React.ComponentType<{ className?: string }>> = {
   approved: CircleCheck,

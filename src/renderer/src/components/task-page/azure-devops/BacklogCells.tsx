@@ -7,7 +7,7 @@ import { cn } from '@/lib/class-names'
 import type {
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import type { BacklogItemRow } from '@/components/task-page-azure-devops-backlog-tree'
 import { WorkItemStateDot, WorkItemTagChip, WorkItemTypeIcon } from './WorkItemVisuals'
 

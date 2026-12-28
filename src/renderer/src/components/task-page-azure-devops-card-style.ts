@@ -2,7 +2,7 @@ import type {
   AzureDevOpsBoardStyleClause,
   AzureDevOpsBoardStyleRule,
   AzureDevOpsWorkItem
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 
 export type CardStyle = { backgroundColor: string | null; titleColor: string | null }
 

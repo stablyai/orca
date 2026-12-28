@@ -7,7 +7,7 @@ import type {
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemDetail,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import type { AzureDevOpsFilterOptions } from '@/components/task-page/azure-devops/Filters'
 import type { AzureDevOpsBoardProps } from '@/components/task-page/azure-devops/Board'
 import { buildAzureDevOpsBoardLayout } from './task-page-azure-devops-board-layout'

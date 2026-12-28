@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { AzureDevOpsRepoIdentity } from '@/store/slices/azure-devops-boards'
 import type {
   AzureDevOpsAssignedWorkItemsPage,
   AzureDevOpsWorkItem
-} from '../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { resolveAzureDevOpsLoadFailure } from './task-page-azure-devops-backlog-level-selection'
 import type { AzureDevOpsTaskView } from './task-page-azure-devops-team-selection-persistence'
 
@@ -59,12 +58,7 @@ export function useAzureDevOpsWorkItemsLoader(args: {
         : { id: repoId, path: repoPath, connectionId: repoConnectionId },
     [repoId, repoPath, repoConnectionId]
   )
-  const { readAzureDevOpsAssignedWorkItems, loadAzureDevOpsAssignedWorkItems } = useAppStore(
-    useShallow((s) => ({
-      readAzureDevOpsAssignedWorkItems: s.readAzureDevOpsAssignedWorkItems,
-      loadAzureDevOpsAssignedWorkItems: s.loadAzureDevOpsAssignedWorkItems
-    }))
-  )
+  const { readAzureDevOpsAssignedWorkItems, loadAzureDevOpsAssignedWorkItems } = appStoreActions
 
   const [loaded, setLoaded] = useState<KeyedWorkItems | null>(null)
   const [refreshNonce, setRefreshNonce] = useState(0)

@@ -1,4 +1,4 @@
-import { AZURE_DEVOPS_PR_REVIEW_WRITE_RUNTIME_CAPABILITY } from '../../shared/azure-devops/azure-devops-pr-review-types'
+import { AZURE_DEVOPS_PR_REVIEW_WRITE_RUNTIME_CAPABILITY } from '#shared/azure-devops/azure-devops-pr-review-types'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,

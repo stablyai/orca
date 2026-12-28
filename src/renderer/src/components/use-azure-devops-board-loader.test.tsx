@@ -6,9 +6,9 @@ import { useAppStore } from '@/store'
 import type {
   AzureDevOpsBacklogLevel,
   AzureDevOpsBoardPage
-} from '../../../shared/azure-devops/boards-types'
-import type { AzureDevOpsTeamRoute } from '../../../shared/azure-devops/boards-repo-resolution'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { AzureDevOpsTeamRoute } from '#shared/azure-devops/boards-repo-resolution'
+import type { Repo } from '#shared/repository/repo-types'
 import { useAzureDevOpsBoardLoader } from './use-azure-devops-board-loader'
 
 const api = { loadBoard: vi.fn() }

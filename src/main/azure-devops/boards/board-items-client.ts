@@ -4,7 +4,7 @@ import type {
   AzureDevOpsBoardPage,
   AzureDevOpsBoardSummary,
   AzureDevOpsTeamAreaPaths
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import { requestAzureDevOpsJsonAtBase } from '../azure-devops-api-request'
 import type { AzureDevOpsRepoRef } from '../repository-ref'
 import { resolveAzureDevOpsApiBases } from './api-bases'

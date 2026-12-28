@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AzureDevOpsWorkItem } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 import {
   matchesBacklogFilters,
   UNASSIGNED_FILTER_VALUE

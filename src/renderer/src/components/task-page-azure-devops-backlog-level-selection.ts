@@ -1,5 +1,6 @@
-import type { AzureDevOpsBacklogLevel } from '../../../shared/azure-devops/boards-types'
-import { classifyAzureDevOpsRepoError } from '../../../shared/azure-devops/boards-repo-resolution'
+import type { AzureDevOpsBacklogLevel } from '#shared/azure-devops/boards-types'
+import { classifyAzureDevOpsRepoError } from '#shared/azure-devops/boards-repo-resolution'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type AzureDevOpsViewsStatus =
   | 'idle'
@@ -16,7 +17,7 @@ export function resolveAzureDevOpsLoadFailure(error: unknown): {
   status: Extract<AzureDevOpsViewsStatus, 'not-azure-remote' | 'host-unreachable' | 'error'>
   message: string
 } {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   const kind = classifyAzureDevOpsRepoError(error)
   if (kind === 'remote-required') {
     return { status: 'not-azure-remote', message }

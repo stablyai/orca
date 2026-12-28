@@ -4,7 +4,7 @@ import type {
   AzureDevOpsBoardPage,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import { buildAzureDevOpsContentProps } from './task-page-azure-devops-content-props'
 import { boardCellKey } from './task-page-azure-devops-board-layout'
 import {

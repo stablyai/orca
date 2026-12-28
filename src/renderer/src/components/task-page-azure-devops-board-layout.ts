@@ -4,7 +4,7 @@ import type {
   AzureDevOpsBoardRow,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 
 export type BoardCell = {
   columnId: string

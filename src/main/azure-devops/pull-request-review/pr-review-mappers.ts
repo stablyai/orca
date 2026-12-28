@@ -6,7 +6,7 @@ import type {
   AzureDevOpsPrThread,
   AzureDevOpsPullRequestStatus,
   AzureDevOpsVoteLabel
-} from '../../../shared/azure-devops/azure-devops-pr-review-types'
+} from '#shared/azure-devops/azure-devops-pr-review-types'
 
 type RawIdentity = {
   id?: string | null

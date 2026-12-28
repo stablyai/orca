@@ -3,7 +3,7 @@ import type {
   AzureDevOpsBacklogColumnField,
   AzureDevOpsBacklogLevel,
   AzureDevOpsBacklogViewSettings
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 
 export const TITLE_FIELD = 'System.Title'
 export const STATE_FIELD = 'System.State'

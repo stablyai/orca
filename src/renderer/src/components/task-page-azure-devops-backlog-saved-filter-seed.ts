@@ -1,7 +1,7 @@
 import type {
   AzureDevOpsBacklogSavedFilter,
   AzureDevOpsWorkItem
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import {
   EMPTY_BACKLOG_FILTERS,
   UNASSIGNED_FILTER_VALUE,

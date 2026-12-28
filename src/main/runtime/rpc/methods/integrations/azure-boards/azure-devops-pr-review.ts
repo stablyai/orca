@@ -1,4 +1,4 @@
-import { AzureBoardsRepo } from '../../../../../../shared/rpc-contract/azure-boards/azure-boards-params'
+import { AzureBoardsRepo } from '#shared/rpc-contract/azure-boards/azure-boards-params'
 import {
   AzureDevOpsPr,
   AzureDevOpsPrBranch,
@@ -6,7 +6,7 @@ import {
   AzureDevOpsPrComment,
   AzureDevOpsPrFiles,
   AzureDevOpsPrVote
-} from '../../../../../../shared/rpc-contract/azure-boards/azure-devops-pr-review-params'
+} from '#shared/rpc-contract/azure-boards/azure-devops-pr-review-params'
 import { defineMethod } from '../../../core'
 
 // Calls read and write with this host owner's own Azure DevOps sign-in, so only the owner may make them.

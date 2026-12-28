@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   AzureDevOpsBacklogLevel,
   AzureDevOpsBacklogViewSettings
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import {
   applyAzureDevOpsColumnWidths,
   azureDevOpsColumnWidthKey,

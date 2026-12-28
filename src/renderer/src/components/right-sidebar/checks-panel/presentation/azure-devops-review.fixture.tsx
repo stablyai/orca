@@ -2,7 +2,7 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import {
   azureDevOpsChecksToPRChecks,
   azureDevOpsThreadsToPRComments
-} from '../../../../../../shared/source-control/checks/azure-devops/azure-devops-pr-checks'
+} from '#shared/source-control/checks/azure-devops/azure-devops-pr-checks'
 import { PRCommentsList } from '../comments/comments-list'
 import { AzureDevOpsReviewers } from './azure-devops-reviewers'
 import { ChecksList } from './checks-list'

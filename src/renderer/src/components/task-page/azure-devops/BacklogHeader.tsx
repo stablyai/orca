@@ -1,7 +1,7 @@
 import React from 'react'
 import { BacklogColumnResizeHandle } from './BacklogColumnResizeHandle'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AzureDevOpsBacklogColumnField } from '../../../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBacklogColumnField } from '#shared/azure-devops/boards-types'
 import { MIN_BACKLOG_COLUMN_WIDTH } from '@/components/task-page-azure-devops-backlog-columns'
 
 export type AzureDevOpsBacklogHeaderProps = {

@@ -8,7 +8,7 @@ import type {
   AzureDevOpsBoardStyleRule,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import {
   AzureDevOpsBoardCard,
   type AzureDevOpsBoardCardProps

@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 import type {
   AzureDevOpsBacklogPage,
   AzureDevOpsBacklogViewSettings
-} from '../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { BacklogFilters } from './task-page-azure-devops-backlog-filters'
 import { EMPTY_BACKLOG_FILTERS } from './task-page-azure-devops-backlog-filters'
 import { seedBacklogFiltersFromSaved } from './task-page-azure-devops-backlog-saved-filter-seed'

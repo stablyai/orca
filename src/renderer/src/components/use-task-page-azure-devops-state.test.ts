@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AzureDevOpsBacklogLevel } from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBacklogLevel } from '#shared/azure-devops/boards-types'
 import {
   azureDevOpsTeamSelectionKey,
   pickDefaultAzureDevOpsLevel

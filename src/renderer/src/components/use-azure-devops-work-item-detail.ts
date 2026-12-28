@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import type {
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemDetail
-} from '../../../shared/azure-devops/boards-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/azure-devops/boards-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { errorMessage } from '#shared/errors/error-message'
 
 /**
  * Loads the dialog's work item whenever `detailId` changes; results after a
@@ -22,7 +23,7 @@ export function useAzureDevOpsWorkItemDetail(
   detailLoading: boolean
   detailError: string | null
 } {
-  const loadAzureDevOpsWorkItem = useAppStore((s) => s.loadAzureDevOpsWorkItem)
+  const { loadAzureDevOpsWorkItem } = appStoreActions
   const [detailId, setDetailId] = useState<number | null>(null)
   const [detail, setDetail] = useState<AzureDevOpsWorkItemDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -56,7 +57,7 @@ export function useAzureDevOpsWorkItemDetail(
       })
       .catch((error: unknown) => {
         if (!cancelled) {
-          setDetailError(error instanceof Error ? error.message : String(error))
+          setDetailError(errorMessage(error))
         }
       })
       .finally(() => {

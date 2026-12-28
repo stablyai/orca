@@ -6,7 +6,7 @@ import type {
   AzureDevOpsBacklogColumnField,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import {
   BACKLOG_CELL_CLASS,
   ParentCell,

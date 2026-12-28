@@ -1,8 +1,8 @@
-import type { ExecutionHostScope } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostScope } from '#shared/execution-host/execution-host'
 import type { Translate } from '@/i18n/use-translate'
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
-import type { TaskProviderIdentity } from '../../../../../shared/work-items/task-provider-identity'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { TaskProvider } from '#shared/work-items/task-providers'
+import type { TaskProviderIdentity } from '#shared/work-items/task-provider-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
   getAccountBackedTaskSourceSummary,
   getRepoBackedTaskSourceSummary,

@@ -3,13 +3,13 @@ import { AlertCircle, Play } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
+import { isTerminalBackgroundLight } from '#shared/terminal-themes/terminal-title-contrast'
 import type {
   AzureDevOpsBoardCardField,
   AzureDevOpsBoardConfiguration,
   AzureDevOpsWorkItem,
   AzureDevOpsWorkItemTypeMetadata
-} from '../../../../../shared/azure-devops/boards-types'
+} from '#shared/azure-devops/boards-types'
 import { resolveAzureDevOpsCardStyle } from '@/components/task-page-azure-devops-card-style'
 import {
   PARENT_FIELD,

@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { azureDevOpsTeamSelectionKey } from './task-page-azure-devops-backlog-level-selection'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type AzureDevOpsTeamSelectionSettings = {
   azureDevOpsTeamSelection: Record<string, string> | null
@@ -52,7 +53,7 @@ export function persistAzureDevOpsViewSelection(args: {
         translate(
           'auto.components.TaskPage.azureDevOps.board.viewSelectionSaveFailed',
           'Couldn’t save the view selection: {{value0}}',
-          { value0: error instanceof Error ? error.message : String(error) }
+          { value0: errorMessage(error) }
         )
       )
     })
@@ -78,7 +79,7 @@ export function persistAzureDevOpsTeamSelection(args: {
         translate(
           'auto.components.TaskPage.azureDevOps.teamSelectionSaveFailed',
           'Couldn’t save the team selection: {{value0}}',
-          { value0: error instanceof Error ? error.message : String(error) }
+          { value0: errorMessage(error) }
         )
       )
     })

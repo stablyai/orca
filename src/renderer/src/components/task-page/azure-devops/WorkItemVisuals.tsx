@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import { Bug, ClipboardList, Crown, List, Trophy, type LucideIcon } from 'lucide-react'
-import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
+import { isTerminalBackgroundLight } from '#shared/terminal-themes/terminal-title-contrast'
 import { cn } from '@/lib/class-names'
-import type { AzureDevOpsWorkItemTypeMetadata } from '../../../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsWorkItemTypeMetadata } from '#shared/azure-devops/boards-types'
 
 // Why: ADO icon ids are a fixed catalogue; map the common ones and fall back to a list glyph.
 const ICONS: Record<string, LucideIcon> = {

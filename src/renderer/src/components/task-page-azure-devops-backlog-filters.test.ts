@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type {
-  AzureDevOpsBacklogPage,
-  AzureDevOpsWorkItem
-} from '../../../shared/azure-devops/boards-types'
+import type { AzureDevOpsBacklogPage, AzureDevOpsWorkItem } from '#shared/azure-devops/boards-types'
 import {
   EMPTY_BACKLOG_FILTERS,
   filterBacklogPage,
