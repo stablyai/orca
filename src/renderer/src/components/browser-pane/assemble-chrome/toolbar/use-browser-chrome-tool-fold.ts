@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { BROWSER_CHROME_ADDRESS_SLOT_ATTRIBUTE } from '../address-bar/browser-chrome-address-slot'
 
 /** Compaction stages run in priority order (lowest priority folds first) so the address bar keeps room. */
@@ -107,8 +107,9 @@ export function useBrowserChromeToolFold(
     pending: null
   })
 
-  const checkRef = useRef<() => void>(() => {})
-  checkRef.current = () => {
+  // Bound synchronous retries even when fractional measurements disagree across commits.
+  const steps = useRef(0)
+  const check = useEffectEvent(() => {
     if (memoryRef.current.stagesKey !== stagesKey) {
       memoryRef.current = { stagesKey, unfoldSlack: [], pending: null }
     }
@@ -123,13 +124,22 @@ export function useBrowserChromeToolFold(
       memory: memoryRef.current
     })
     if (nextLevel !== level) {
+      if (steps.current >= stages.length * 2) {
+        return
+      }
+      if (steps.current === 0) {
+        queueMicrotask(() => {
+          steps.current = 0
+        })
+      }
+      steps.current++
       setFoldedCount(nextLevel)
     }
-  }
+  })
 
   // Why layout effect: each fold step re-measures before paint, so a squeeze never flashes clipped.
   useLayoutEffect(() => {
-    checkRef.current()
+    check()
   }, [level, stagesKey])
 
   useLayoutEffect(() => {
@@ -139,7 +149,7 @@ export function useBrowserChromeToolFold(
       return
     }
     // Observe row and slot: tool changes resize the slot, but overflow can continue after it reaches zero.
-    const observer = new ResizeObserver(() => checkRef.current())
+    const observer = new ResizeObserver(() => check())
     observer.observe(row)
     if (slot) {
       observer.observe(slot)

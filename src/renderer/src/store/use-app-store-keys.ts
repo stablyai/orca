@@ -64,6 +64,27 @@ export function useAppStoreKeyWhen<K extends AppStoreKey, R, F = R>(
   return useKey<K, R | F>(key, selector, enabled ? undefined : paused)
 }
 
+// React retries a fresh selector result forever. Cache by snapshot without pinning old roots.
+const snapshotTokens = new WeakMap<AppState, object>()
+
+function snapshotReader<R>(getState: () => AppState, select: (state: AppState) => R): () => R {
+  let lastToken: object | undefined
+  let result: R
+  return () => {
+    const state = getState()
+    let token = snapshotTokens.get(state)
+    if (!token) {
+      token = {}
+      snapshotTokens.set(state, token)
+    }
+    if (token !== lastToken) {
+      result = select(state)
+      lastToken = token
+    }
+    return result
+  }
+}
+
 function useKey<K extends AppStoreKey, R>(
   key: K,
   selector: (value: AppState[K]) => R,
@@ -74,7 +95,10 @@ function useKey<K extends AppStoreKey, R>(
     (listener: () => void) => subscribeAppStoreKeys([key], listener),
     [key]
   )
-  const read = useCallback(() => selector(view.getState()[key]), [view, key, selector])
+  const read = useMemo(
+    () => snapshotReader(view.getState, (state) => selector(state[key])),
+    [view, key, selector]
+  )
   const initial = useCallback(() => selector(initialState(view)[key]), [view, key, selector])
   return useSyncExternalStore(
     !paused && isLive(view) ? subscribe : subscribeToNothing,
@@ -163,7 +187,10 @@ function useFields<K extends AppStoreKey, R>(
   paused?: () => R
 ): R {
   const view = useAppStateView()
-  const read = useCallback(() => selector(pick(view.getState())), [view, pick, selector])
+  const read = useMemo(
+    () => snapshotReader(view.getState, (state) => selector(pick(state))),
+    [view, pick, selector]
+  )
   const initial = useCallback(() => selector(pick(initialState(view))), [view, pick, selector])
   return useSyncExternalStore(
     !paused && isLive(view) ? subscribe : subscribeToNothing,
@@ -212,8 +239,8 @@ export function useAppStoreEntry<K extends RecordField, R>(
     [field, id]
   )
   const select = selector ?? identity
-  const read = useCallback(
-    () => select(readEntry(view.getState(), field, id)),
+  const read = useMemo(
+    () => snapshotReader(view.getState, (state) => select(readEntry(state, field, id))),
     [view, field, id, select]
   )
   const initial = useCallback(
