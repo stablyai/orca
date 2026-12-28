@@ -1,6 +1,7 @@
 import { claudeLaunchSettingsSkipPermissionGuard } from '#shared/agent-launch/permissions/claude-permission-guard-skip'
 import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import { captureAgentHookLaunch } from './agent-hook-launch-state'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
@@ -46,7 +47,14 @@ export function watchClaudePermissionHookSettings(
       }
       const { updateInstalledClaudeApproval } =
         await import('../../claude/hooks/claude-installed-approval')
-      await updateInstalledClaudeApproval(active.configPath, store.getSettings(), valid)
+      const retire = await updateInstalledClaudeApproval(
+        active.configPath,
+        store.getSettings(),
+        valid
+      )
+      if (retire !== undefined && valid()) {
+        await getClaudeProfileRouter()?.updateTerminalApproval(retire, valid)
+      }
     })
   }
   const unsubscribe = store.onSettingsChanged?.((_updates, settings) => {

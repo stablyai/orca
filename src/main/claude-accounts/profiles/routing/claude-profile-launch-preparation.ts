@@ -1,11 +1,17 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { dedupeInFlightRun } from '../../../../shared/concurrency/in-flight-run-dedupe'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { captureAgentHookLaunch } from '../../../agent-hooks/installation/agent-hook-launch-state'
 import {
   isHookStartupQuitting,
   pendingAgentHookBirthProof
 } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
+import {
+  claudeHasPermissionGuardSkip,
+  probeRecentClaudeCliVersion
+} from '../../../claude/cli-capabilities/claude-hook-event-versions'
 import { hostSkipsClaudePermissionGuard } from '../../../claude/hooks/claude-permission-hook-placement'
 import { isWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-helper-state'
 import { resolveClaudeCommandAsync } from '../../../codex-cli/command'
@@ -84,7 +90,8 @@ export type ClaudeSetupRunner = typeof runClaudeProfileSetupInWorker
 
 export class ClaudeProfileSetup {
   private readonly setups = new Map<string, Promise<ClaudeProfileSetupReport>>()
-  private readonly releases = new Map<string, Promise<ClaudeProfileSetupReport>>()
+  private readonly writes = new Map<string, Promise<void>>()
+  private readonly terminalHooks = new Map<string, () => boolean>()
   private readonly removalLock = createAccountRemovalLock()
 
   constructor(
@@ -99,7 +106,8 @@ export class ClaudeProfileSetup {
   ) {}
 
   removeAccount(accountId: string, check?: Promise<unknown>): Promise<void> {
-    const pending = this.setups.get(accountId) ?? this.releases.get(accountId)
+    this.terminalHooks.delete(accountId)
+    const pending = this.writes.get(accountId)
     return this.removalLock.remove(
       this.args.dataRoot,
       accountId,
@@ -120,52 +128,74 @@ export class ClaudeProfileSetup {
     profile: ClaudeProfileDescriptor,
     resumeHooksOnly = false
   ): Promise<ClaudeProfileSetupReport> {
-    const jobs = resumeHooksOnly ? this.releases : this.setups
-    const running = jobs.get(profile.accountId)
-    if (running) {
-      return running
+    const id = profile.accountId
+    const start = () => {
+      // Capture before queueing. A later removal waits for this write.
+      const removal = this.removalLock.wait(id)
+      const launch = resumeHooksOnly ? captureAgentHookLaunch('claude') : undefined
+      return runKeyedSerializedOperation(this.writes, id, async () => {
+        await removal?.catch(() => {})
+        return this.runSetup(profile, launch)
+      })
     }
-    const run = this.runSetup(profile, resumeHooksOnly).finally(() => {
-      jobs.delete(profile.accountId)
+    return resumeHooksOnly ? start() : dedupeInFlightRun(this.setups, id, start)
+  }
+
+  async updateTerminalApproval(
+    profile: ClaudeProfileDescriptor,
+    retire: boolean,
+    current: () => boolean
+  ): Promise<void> {
+    const id = profile.accountId
+    const launched = this.terminalHooks.get(id)
+    if (!launched?.()) {
+      return
+    }
+    const valid = () =>
+      current() &&
+      launched() &&
+      this.terminalHooks.get(id) === launched &&
+      this.router.selectedProfile()?.accountId === id
+    await runKeyedSerializedOperation(this.writes, id, async () => {
+      if (valid()) {
+        const { updateClaudeProfileApproval } =
+          await import('../../../claude/hooks/claude-installed-approval')
+        await updateClaudeProfileApproval(profile.home, retire, valid)
+      }
     })
-    jobs.set(profile.accountId, run)
-    return run
   }
 
   private async runSetup(
     profile: ClaudeProfileDescriptor,
-    resumeHooksOnly: boolean
+    launch?: () => boolean
   ): Promise<ClaudeProfileSetupReport> {
-    // Captured before any await: the job started first never waits on the later one.
     const check = this.router.checkAddress(profile.accountId)
-    const other = (resumeHooksOnly ? this.setups : this.releases).get(profile.accountId)
-    await this.removalLock.wait(profile.accountId)?.catch(() => {})
-    if (other) {
-      await other.catch(() => {})
-    }
     await this.envReady
     if ((await withTimeout(check, 60_000, 'timeout')) === 'timeout') {
       return { outcome: 'refused', surfaces: {}, warnings: [] }
     }
     const settings = this.args.getSettings()
     const hooks =
-      resumeHooksOnly &&
+      launch?.() === true &&
       !pendingAgentHookBirthProof() &&
       isAgentStatusHooksEnabledForAgent(settings, 'claude')
-    const skipManagedHooks = !hooks
     const claudeVersion = hooks
       ? await probeRecentClaudeCliVersion(await resolveClaudeCommandAsync())
       : null
     const skipsPermissionGuard = hooks && (await hostSkipsClaudePermissionGuard(settings))
     if (
-      resumeHooksOnly &&
+      launch &&
       (!hooks ||
+        !launch() ||
         isHookStartupQuitting() ||
         this.removalLock.wait(profile.accountId) ||
         this.router.selectedProfile()?.accountId !== profile.accountId ||
         !isAgentStatusHooksEnabledForAgent(this.args.getSettings(), 'claude'))
     ) {
       return { outcome: 'refused', surfaces: {}, warnings: [] }
+    }
+    if (launch) {
+      this.terminalHooks.delete(profile.accountId)
     }
     try {
       const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
@@ -174,13 +204,20 @@ export class ClaudeProfileSetup {
         userHome: this.router.userHome,
         userConfigDir: this.router.userConfigDir(),
         hooks,
-        ...(resumeHooksOnly && { resumeHooksOnly }),
-        ...(skipManagedHooks && { skipManagedHooks }),
+        ...(hooks ? { resumeHooksOnly: true } : { skipManagedHooks: true }),
         claudeVersion: claudeVersion ?? undefined,
         ...(skipsPermissionGuard && { skipsPermissionGuard }),
         ...(isWindowsClaudeHookHelperBlocked() ? { windowsHookHelperBlocked: true } : {})
       })
-      if (report.outcome === 'prepared' && hooks) {
+      if (report.outcome === 'prepared' && launch) {
+        if (
+          launch() &&
+          report.surfaces.hooks === 'merged' &&
+          claudeHasPermissionGuardSkip(claudeVersion) &&
+          !this.removalLock.wait(profile.accountId)
+        ) {
+          this.terminalHooks.set(profile.accountId, launch)
+        }
         await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
       }
       if (report.outcome === 'refused' || report.warnings.length > 0) {

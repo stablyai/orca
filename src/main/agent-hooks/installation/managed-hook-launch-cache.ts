@@ -5,6 +5,7 @@ import type {
   AgentHookTarget
 } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { hasClaudeHookPlugin } from '../../claude/hooks/claude-hook-plugin'
 import { getConfigPath as claudeConfigPath } from '../../claude/hooks/hook-settings'
 import type { probeClaudeHookVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { getDshManagedHooksPath } from '../../dsh/hook-settings'
@@ -97,6 +98,7 @@ export function reuseTerminalHookInstall({
           prior &&
           prior.until > Date.now() &&
           lastHookOutcome(agent) === prior.status &&
+          (agent !== 'claude' || (await hasClaudeHookPlugin())) &&
           (await installStamp(prior.status, prior.scripts, settings, claudeHome, hermesProfile)) ===
             prior.stamp &&
           shouldContinue()

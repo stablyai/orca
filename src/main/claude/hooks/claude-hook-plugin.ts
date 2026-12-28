@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -23,30 +23,70 @@ const PLUGIN_MANIFEST = {
 }
 
 // One write at a time, and only the latest request waits: a quick on/off toggle lands in order and a burst costs one pass.
-let running = false
-let pending: { label: string; run: () => Promise<void> } | null = null
+type PluginWrite = {
+  label: 'publish' | 'removal' | 'refresh'
+  run: () => Promise<void>
+  refresh?: () => Promise<void>
+}
+let running: PluginWrite['label'] | undefined
+let pending: PluginWrite | null = null
 
-function enqueue(label: string, run: () => Promise<void>): void {
+function enqueue(label: PluginWrite['label'], run: () => Promise<void>): void {
+  if (label === 'refresh' && pending) {
+    if (pending.label === 'publish') {
+      pending.refresh = run
+      return
+    }
+    if (pending.label === 'removal') {
+      return
+    }
+  }
   pending = { label, run }
   if (running) {
     return
   }
-  running = true
   void (async () => {
     while (pending) {
-      const next: { label: string; run: () => Promise<void> } = pending
+      const next: PluginWrite = pending
       pending = null
-      await next.run().catch((error: unknown) => {
+      running = next.label
+      try {
+        await next.run()
+        await next.refresh?.()
+      } catch (error) {
         console.warn(`[agent-hooks] Claude hook plugin ${next.label} failed`, error)
-      })
+      }
     }
-    running = false
+    running = undefined
   })()
+}
+
+export function refreshClaudeHookPlugin(edit: (configPath: string) => Promise<void>): void {
+  const { config } = claudeHookPluginFiles()
+  enqueue('refresh', () => edit(config))
 }
 
 /** Fixed path, so a pane's env stays valid while the hook set changes underneath it. */
 export function getClaudeHookPluginDir(userDataPath: string): string {
   return join(userDataPath, 'claude-hook-plugin', CLAUDE_HOOK_PLUGIN_NAME)
+}
+
+function claudeHookPluginFiles() {
+  const root = getClaudeHookPluginDir(getAppEnvironment().getPath('userData'))
+  return {
+    manifest: join(root, '.claude-plugin', 'plugin.json'),
+    config: join(root, 'hooks', 'hooks.json')
+  }
+}
+
+/** Publication can outlive the first launch. A later launch should repair a missing plugin. */
+export async function hasClaudeHookPlugin(): Promise<boolean> {
+  if (running === 'publish' || pending?.label === 'publish') {
+    return true
+  }
+  const files = Object.values(claudeHookPluginFiles())
+  const entries = await Promise.all(files.map((path) => stat(path).catch(() => null)))
+  return entries.every((entry) => entry?.isFile() && entry.size > 0)
 }
 
 /** Reuse Orca's merged entries, keeping already-installed managed events when version lookup failed. */
@@ -92,10 +132,10 @@ export function publishClaudeHookPlugin(
   if (service.agent !== 'claude') {
     return
   }
-  const root = getClaudeHookPluginDir(getAppEnvironment().getPath('userData'))
+  const { manifest, config } = claudeHookPluginFiles()
   enqueue('publish', async () => {
-    await writeHooksJsonAsync(join(root, '.claude-plugin', 'plugin.json'), PLUGIN_MANIFEST)
-    await writeHooksJsonAsync(join(root, 'hooks', 'hooks.json'), {
+    await writeHooksJsonAsync(manifest, PLUGIN_MANIFEST)
+    await writeHooksJsonAsync(config, {
       hooks: buildClaudeHookPluginHooks(merged, plan, (eventName) =>
         getInstalledManagedEventHookForms(eventName, scriptPath, service.settings, exePath)
       )

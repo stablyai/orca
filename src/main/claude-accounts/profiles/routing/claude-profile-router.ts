@@ -304,6 +304,13 @@ export class ClaudeProfileRouter {
     )
   }
 
+  async updateTerminalApproval(retire: boolean, current: () => boolean): Promise<void> {
+    const profile = this.routedProfile()
+    if (profile) {
+      await this.setup.updateTerminalApproval(profile, retire, current)
+    }
+  }
+
   launchEnv(): ClaudeEnvPatch {
     return claudeHostLaunchEnv(this.pointerPath, this.routedHome())
   }

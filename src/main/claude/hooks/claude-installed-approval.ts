@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises'
+import { lstat, readFile, stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
@@ -7,7 +8,7 @@ import {
   isClaudeApprovalHookRetired,
   setClaudeApprovalHookRetired
 } from '../../agent-hooks/server/program-status/claude-approval-hook-state'
-import { publishClaudeHookPlugin } from './claude-hook-plugin'
+import { refreshClaudeHookPlugin } from './claude-hook-plugin'
 import { getInstalledManagedEventHookForms } from './claude-managed-event-hook'
 import { CLAUDE_EVENTS, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
 import { hostSkipsClaudePermissionGuard } from './claude-permission-hook-placement'
@@ -22,6 +23,9 @@ import {
 import { getWindowsClaudeHookExecutablePath } from './windows-hook-files'
 
 async function readInstallation(configPath: string) {
+  if (!(await stat(configPath).catch(() => null))?.isFile()) {
+    return
+  }
   const raw = await readFile(configPath, 'utf8').catch(() => null)
   const config = raw ? parseHooksJsonText(raw) : null
   if (!config || !isPlainRecord(config.hooks)) {
@@ -44,8 +48,6 @@ async function readInstallation(configPath: string) {
   return {
     raw,
     config,
-    scriptPath,
-    exePath,
     forms,
     launcher,
     retired: match('PermissionRequest') === undefined
@@ -66,16 +68,47 @@ export async function updateInstalledClaudeApproval(
   configPath: string,
   settings: AgentLaunchProfileSettings,
   current: () => boolean
-): Promise<void> {
+): Promise<boolean | undefined> {
   const retire = await hostSkipsClaudePermissionGuard(settings)
   if (retire === isClaudeApprovalHookRetired() || configPath !== getConfigPath() || !current()) {
     return
   }
-  const installed = await readInstallation(configPath)
-  if (!installed || installed.retired === retire || !current()) {
+  if (!(await editApproval(configPath, retire, current))) {
     return
   }
-  const { raw, config, forms, launcher, scriptPath, exePath } = installed
+  setClaudeApprovalHookRetired(retire)
+  refreshClaudeHookPlugin((path) => editInstalledCopy(path, retire, current))
+  return retire
+}
+
+export async function updateClaudeProfileApproval(
+  home: string,
+  retire: boolean,
+  current: () => boolean
+): Promise<void> {
+  await editInstalledCopy(getConfigPath(undefined, home), retire, current)
+}
+
+// Both copies live three directories below userData. Never follow a replacement link.
+async function editInstalledCopy(configPath: string, retire: boolean, current: () => boolean) {
+  const dir = dirname(configPath)
+  const paths = [configPath, dir, dirname(dir), dirname(dirname(dir))]
+  const [file, ...parents] = await Promise.all(paths.map((path) => lstat(path).catch(() => null)))
+  if (file?.isFile() && parents.every((entry) => entry?.isDirectory()) && current()) {
+    await editApproval(configPath, retire, current)
+  }
+}
+
+async function editApproval(
+  configPath: string,
+  retire: boolean,
+  current: () => boolean
+): Promise<boolean> {
+  const installed = await readInstallation(configPath)
+  if (!installed || installed.retired === retire || !current()) {
+    return false
+  }
+  const { raw, config, forms, launcher } = installed
   const plan: ClaudeManagedHookPlan = {
     install: retire ? [] : approval,
     retire: retire ? approval : [],
@@ -88,14 +121,5 @@ export async function updateInstalledClaudeApproval(
     plan,
     process.platform !== 'win32'
   )
-  if (await writeHooksJsonAsync(configPath, next, { expectedRaw: raw, shouldContinue: current })) {
-    setClaudeApprovalHookRetired(retire)
-    publishClaudeHookPlugin(
-      { agent: 'claude', settings: CLAUDE_HOOK_SETTINGS },
-      next.hooks ?? {},
-      plan,
-      scriptPath,
-      exePath
-    )
-  }
+  return writeHooksJsonAsync(configPath, next, { expectedRaw: raw, shouldContinue: current })
 }
