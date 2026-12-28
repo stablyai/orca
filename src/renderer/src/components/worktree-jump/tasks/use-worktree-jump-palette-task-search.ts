@@ -259,7 +259,7 @@ export function useWorktreeJumpPaletteTaskSearch({
     let index = 0
     return (current?.results ?? EMPTY_RESULTS).flatMap((raw) => {
       const issue = raw.task.provider === 'github' ? projected[index++] : undefined
-      if (issue && issue.state !== 'open') {
+      if (issue && issue.state !== 'open' && !issue.namedBySearch) {
         return []
       }
       const result =

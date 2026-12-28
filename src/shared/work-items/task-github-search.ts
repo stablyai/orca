@@ -1,4 +1,5 @@
 import { getTaskPresetQuery, isTaskViewPresetId } from './task-preset-query'
+import { parseGitHubIssueOrPRLink } from '../github/repositories/links'
 import { hasExplicitTaskScope, parseTaskQuery, withTaskScope } from './task-query'
 import type { TaskResumeState, TaskViewPresetId } from '../ui-chrome/ui-chrome-types'
 export type GitHubTaskKind = 'issues' | 'prs'
@@ -68,6 +69,7 @@ export function scopeGitHubTaskSearch(query: string, kind: GitHubTaskKind): stri
       ? withTaskScope(trimmed, kind === 'prs' ? 'pr' : 'issue')
       : trimmed
   }
-  const inferredKind = parsed.scope === 'pr' ? 'prs' : parsed.scope === 'issue' ? 'issues' : kind
+  const scope = parsed.scope === 'all' ? parseGitHubIssueOrPRLink(trimmed)?.type : parsed.scope
+  const inferredKind = scope === 'pr' ? 'prs' : scope === 'issue' ? 'issues' : kind
   return `${inferredKind === 'prs' ? 'is:pr' : 'is:issue'} ${trimmed}`
 }

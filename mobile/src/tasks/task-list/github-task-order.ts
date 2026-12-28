@@ -83,7 +83,7 @@ export function refreshGitHubTasks(
   // Within a repo numbers follow creation, so a row the page should have held but didn't has left.
   // A page that isn't full is all the repo has.
   const lastRead = new Map(
-    [...byRepo(firstPage)]
+    [...byRepo(firstPage.filter((item) => !item.source.namedBySearch))]
       .filter(([, rows]) => rows.length >= perRepoLimit)
       .map(([repo, rows]) => [repo, Math.min(...rows.map((item) => item.source.number))])
   )
