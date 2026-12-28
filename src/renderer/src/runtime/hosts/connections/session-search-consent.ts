@@ -7,6 +7,7 @@ import {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveAiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
 import { createListenerSet } from '#shared/collections/listener-set'
@@ -18,6 +19,7 @@ type Consent = { contact: RuntimeHostContact; enabled: boolean; serial: number }
 const consents = new Map<string, Consent>()
 const followers = createListenerSet()
 let serial = 0
+let localSerial = 0
 
 /** The computer's answer, while it is connected and until it reports a change or reconnects. */
 function currentConsent(environmentId: string): Consent | undefined {
@@ -42,7 +44,9 @@ export function sessionSearchPermit(hostId: string): string | undefined {
     return consent?.enabled && isConnected(host.environmentId) ? `${consent.serial}` : undefined
   }
   const { enabled } = resolveAiVaultSearchSettings(useAppStore.getState().settings)
-  return host?.kind === 'local' && !isWebClientLocation() && enabled ? 'local' : undefined
+  // Read on every settings change, so each time it is turned on has its own name.
+  localSerial = enabled ? localSerial : ++serial
+  return enabled && host?.kind === 'local' && !isWebClientLocation() ? `${localSerial}` : undefined
 }
 
 /** Asks once per connection; a computer that fails to answer counts as off until it is back. */
@@ -80,8 +84,8 @@ export function endSessionSearchPermit(hostId: string): void {
   }
 }
 
-/** The permit of each computer that may be searched now; asks those not yet known. `statuses` and
- *  the settings are read from the store, so the caller must render again when they change. */
+/** The permit of each computer that may be searched now; asks those not yet known. `statuses` is
+ *  read from its store, so the caller must render again when it changes. */
 export function useSessionSearchPermits(
   hostIds: readonly ExecutionHostId[],
   statuses: unknown
@@ -91,6 +95,7 @@ export function useSessionSearchPermits(
     ask()
     return followers.subscribe(ask)
   }, [hostIds, statuses])
+  useEffect(() => subscribeAppStoreKeys(['settings'], followers.notify), [])
   const sameUnlessChanged = useShallow((permits: ReadonlyMap<ExecutionHostId, string>) => permits)
   return useSyncExternalStore(followers.subscribe, () =>
     sameUnlessChanged(

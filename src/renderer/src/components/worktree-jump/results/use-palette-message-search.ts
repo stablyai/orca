@@ -32,11 +32,11 @@ import {
 
 const DEBOUNCE_MS = 120
 const SLOW_MS = 300
-/** After the first computer answered or failed, how long the others may still be ranked among them. */
+/** After the first answer or failure, how long the others may still be ranked among them. */
 const OTHERS_MS = 250
 /** Then names take the rows kept for messages. Later matches are still added. */
 const KEEP_ROWS_MS = 1_000
-/** Then a computer counts as not answering, and the palette stops saying that it searches. */
+/** When nobody has answered: the palette stops saying that it searches. */
 const NOT_ANSWERING_MS = 5_000
 /** Pages taken unasked while nothing before them could be listed. */
 const EXTRA_PAGES = 2
@@ -49,11 +49,7 @@ type Answer = {
   permit: string
   mayGoOn: boolean
 }
-const MESSAGES_ONLY = {
-  freshness: 'indexed' as const,
-  titles: false,
-  limit: SESSION_SEARCH_LIMIT_MAX
-}
+const TEXT_ONLY = { freshness: 'indexed' as const, titles: false, limit: SESSION_SEARCH_LIMIT_MAX }
 const NO_ANSWERS: ReadonlyMap<ExecutionHostId, Answer> = new Map()
 const NO_CHATS: readonly PaletteChat[] = []
 
@@ -76,7 +72,7 @@ export function HostMessageSearch({
   send: AiVaultSearchSend
   onAnswer: (asked: Asked, hostId: ExecutionHostId, answer: Answer) => void
 }): null {
-  const request = useMemo(() => ({ ...MESSAGES_ONLY, query: asked.query }), [asked])
+  const request = useMemo(() => ({ ...TEXT_ONLY, query: asked.query }), [asked])
   const search = useAiVaultSearch(request, hostId, '', DEBOUNCE_MS, send)
   const { answered, error, hits, response } = search
   const goneOnFrom = useRef<unknown[]>([])
@@ -143,9 +139,9 @@ function createSender(
     const askedAt = performance.now() - DEBOUNCE_MS
     const permit = sessionSearchPermit(hostId)
     return run(hostId, 'latest', async () => {
-      const isAllowed = (): boolean => isWanted() && sessionSearchPermit(hostId) === permit
+      const holdsPermit = (): boolean => !!permit && sessionSearchPermit(hostId) === permit
       // Checked now, since the words may have waited while the permit was withdrawn.
-      if (!permit || !isAllowed()) {
+      if (!isWanted() || !holdsPermit()) {
         throw new Error('superseded')
       }
       const timer = setTimeout(onSlow, SLOW_MS)
@@ -156,19 +152,32 @@ function createSender(
           outcome = 'completed'
         } else if (response.reason === 'disabled') {
           outcome = null
-          if (isAllowed()) {
+          // Even if these words are no longer wanted, the next ones wait behind them.
+          if (holdsPermit()) {
             endSessionSearchPermit(hostId)
           }
         }
         return response
       } finally {
         clearTimeout(timer)
-        if (outcome && !request.cursor && isAllowed()) {
+        if (outcome && !request.cursor && isWanted() && holdsPermit()) {
           countOutcome(outcome, performance.now() - askedAt > SLOW_OUTCOME_MS)
         }
       }
     })
   }
+}
+
+/** Runs once `ms` have passed for `asked`; null waits for nothing. */
+function useAfter(ms: number | null, asked: Asked, run: () => void): void {
+  const onTime = useEffectEvent(run)
+  useEffect(() => {
+    if (ms !== null) {
+      const timer = setTimeout(onTime, ms)
+      return () => clearTimeout(timer)
+    }
+    return undefined
+  }, [asked, ms])
 }
 
 /** Searches inside messages on the computers that permit it, and no others. */
@@ -233,30 +242,16 @@ export function usePaletteMessageSearch({
   if (slow && !searching) {
     setSlow(false)
   }
-  const settleMs = byHost.size > 0 ? OTHERS_MS : DEBOUNCE_MS + KEEP_ROWS_MS
-  useEffect(() => {
-    if (!searching) {
-      return
-    }
-    const settle = (): void =>
-      setDeadline((last) => (last?.asked === asked ? last : { asked, over: false }))
-    const timer = setTimeout(settle, settleMs)
-    return () => clearTimeout(timer)
-  }, [asked, searching, settleMs])
-  useEffect(() => {
-    if (!searching) {
-      return
-    }
-    const over = (): void => setDeadline({ asked, over: true })
-    const timer = setTimeout(over, DEBOUNCE_MS + NOT_ANSWERING_MS)
-    return () => clearTimeout(timer)
-  }, [asked, searching])
-
+  const reach = (over: boolean): void => setDeadline({ asked, over: over || !!passed?.over })
+  useAfter(searching ? DEBOUNCE_MS + KEEP_ROWS_MS : null, asked, () => reach(false))
+  useAfter(searching ? DEBOUNCE_MS + NOT_ANSWERING_MS : null, asked, () => reach(true))
+  useAfter(searching && byHost.size > 0 ? OTHERS_MS : null, asked, () => reach(true))
   return {
     state: active ? (settled ? ('settled' as const) : ('waiting' as const)) : ('off' as const),
     chats: settled ? found : NO_CHATS,
-    hasMore: settled && byHost.values().some(({ more }) => more),
-    searching,
+    hasMore:
+      settled && searches.some(({ hostId, skipped }) => !skipped && byHost.get(hostId)?.more),
+    searching: searching || searches.some(({ skipped }) => skipped),
     slow: slow && searching,
     searches
   }
