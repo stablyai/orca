@@ -131,11 +131,11 @@ class Reader {
     const found: Post[] = []
     for (const { id, last_post_at } of channels) {
       const last = seen.chats[id]?.sentAt ?? seen.since
-      if (last_post_at > last) {
-        // `since` also brings old posts that were edited.
-        const path = `/channels/${id}/posts?since=${last}`
+      if (last !== undefined && last_post_at >= last) {
+        // Only later than `since`, and also old posts that were edited.
+        const path = `/channels/${id}/posts?since=${last - 1}`
         const { posts } = await this.api.call<{ posts: Record<string, Post> }>(path)
-        found.push(...Object.values(posts).filter((post) => post.create_at > last))
+        found.push(...Object.values(posts).filter((post) => post.create_at >= last))
       }
     }
     return found.sort((a, b) => a.create_at - b.create_at)
