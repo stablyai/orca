@@ -65,29 +65,10 @@ export function mapBitbucketPullRequestState(
   }
 }
 
-export function deriveBitbucketBuildStatus(
-  statuses: readonly RawBitbucketBuildStatus[]
-): CheckStatus {
-  if (statuses.length === 0) {
-    return 'neutral'
-  }
-  const states = statuses.map((status) => status.state?.trim().toUpperCase() ?? '')
-  if (states.some((state) => state === 'FAILED' || state === 'STOPPED' || state === 'ERROR')) {
-    return 'failure'
-  }
-  if (states.some((state) => state === 'INPROGRESS' || state === 'PENDING')) {
-    return 'pending'
-  }
-  if (states.every((state) => state === 'SUCCESSFUL')) {
-    return 'success'
-  }
-  return 'neutral'
-}
-
 export function summarizeBitbucketBuildStatuses(
   statuses: readonly RawBitbucketBuildStatus[]
 ): ProviderCheckSummary {
-  const summary = summarizeProviderChecks(
+  return summarizeProviderChecks(
     statuses.map(({ state }) => ({
       status: 'completed',
       conclusion:
@@ -101,7 +82,13 @@ export function summarizeBitbucketBuildStatuses(
         }[state?.trim().toUpperCase() ?? ''] ?? 'neutral'
     }))
   )
-  return { ...summary, state: statuses.length ? deriveBitbucketBuildStatus(statuses) : 'none' }
+}
+
+export function deriveBitbucketBuildStatus(
+  statuses: readonly RawBitbucketBuildStatus[]
+): CheckStatus {
+  const { state } = summarizeBitbucketBuildStatuses(statuses)
+  return state === 'none' ? 'neutral' : state
 }
 
 export function mapBitbucketPullRequest(
