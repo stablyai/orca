@@ -60,7 +60,7 @@ async function claudeWithMail() {
     }
     return true
   })
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   await paint(claudeComposer())
   await vi.advanceTimersByTimeAsync(4_000)
   const run = createBoundRun(db, 'Unsent draft')
@@ -71,7 +71,7 @@ async function claudeWithMail() {
     paint,
     sendMail: () => {
       const message = insertDirectRunMessage(db, run.id, 'Worker finished')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       return () => db.inbox.getMessageById(message.id)?.delivered_at ?? null
     }
   }

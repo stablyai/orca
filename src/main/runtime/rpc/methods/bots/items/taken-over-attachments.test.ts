@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -133,11 +134,17 @@ beforeEach(async () => {
     getOrchestrationDb: () => mail,
     getExistingOrchestrationDb: () => mail,
     ensureStructuredAgentSessionHost: async () => {},
-    publishStructuredAgentSessionTab: async () => {},
-    chatTabPersonOf: () => 'owner',
-    notifyMessageArrived: () => {},
+    parts: {
+      chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
+      mail: { notifyMessageArrived: () => {} }
+    },
     lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
-    bots: { list: () => [MAKER, FIXER], assertEnabled: () => {}, setHome: async () => MAKER },
+    bots: {
+      list: () => [MAKER, FIXER],
+      assertEnabled: () => {},
+      setHome: async () => MAKER,
+      workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+    },
     botItems: {
       store: () => memoryBotItemsRemote(items),
       showView: async (item: BotItemRecord, after: number, limit: number) => {

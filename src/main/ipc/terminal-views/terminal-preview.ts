@@ -49,7 +49,7 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
     if (claimed.size === 0) {
       fitClaimsByContents.delete(contentsId)
     }
-    void runtime
+    void runtime.parts.views
       .unregisterRemoteDesktopViewer(ptyId, previewViewerKey(contentsId))
       .catch(() => undefined)
   }
@@ -105,15 +105,15 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
       const subscription = new TerminalPreviewOutputStream(
         event.sender,
         ptyId,
-        runtime.registerRawTerminalViewSubscriber(ptyId),
+        runtime.parts.views.registerRawTerminalViewSubscriber(ptyId),
         removeSubscription
       )
-      const unsubscribeData = runtime.subscribeToTerminalData(ptyId, (data, meta) =>
+      const unsubscribeData = runtime.parts.output.subscribeToTerminalData(ptyId, (data, meta) =>
         subscription.append(data, meta)
       )
-      let previewSize = runtime.getTerminalSize(ptyId)
+      let previewSize = runtime.parts.ptyHost.getTerminalSize(ptyId)
       // Grid changes invalidate parsing at the old width; reconnect from a new authoritative snapshot.
-      const unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
+      const unsubscribeResize = runtime.parts.views.subscribeToTerminalResize(ptyId, (event) => {
         if (previewSize?.cols === event.cols && previewSize.rows === event.rows) {
           return
         }
@@ -230,7 +230,7 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
       claimed.set(ptyId, claimToken)
       const viewerKey = previewViewerKey(event.sender.id)
       try {
-        const applied = await runtime.updateRemoteDesktopViewer(
+        const applied = await runtime.parts.views.updateRemoteDesktopViewer(
           ptyId,
           viewerKey,
           viewerKey,
@@ -250,7 +250,7 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
         }
         return null
       }
-      return runtime.getTerminalSize(ptyId)
+      return runtime.parts.ptyHost.getTerminalSize(ptyId)
     }
   )
 

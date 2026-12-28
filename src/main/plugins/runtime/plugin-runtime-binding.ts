@@ -25,6 +25,7 @@ import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { AgentWorkersPart } from '../../runtime/orchestration/workers/agent-workers-part'
 import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-input-part'
+import type { TerminalQueriesPart } from '../../runtime/terminal/query/terminal-queries-part'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
 import {
   pluginWorkspaceTerminal,
@@ -47,6 +48,7 @@ type RuntimeDelegateSource = Omit<
   | 'listAgentTaskTitles'
   | 'callRuntime'
   | 'resolveActiveWorktreeContext'
+  | 'listTerminals'
   | 'sendTerminal'
   | 'resolveCommandWorkspace'
 > & {
@@ -55,6 +57,7 @@ type RuntimeDelegateSource = Omit<
     commands?: PluginCommandWorkspaceSource
     crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
     input: Pick<TerminalInputPart, 'sendTerminal'>
+    queries: Pick<TerminalQueriesPart, 'listTerminals'>
     workers: Pick<AgentWorkersPart, 'resolveActiveWorktreeContext'>
   }
 }
@@ -107,7 +110,7 @@ export function pluginRuntimeDelegate(
       ? { resolveCommandWorkspace: pluginCommandWorkspaceResolver(runtime.parts.commands) }
       : {}),
     resolveActiveWorktreeContext: () => runtime.parts.workers.resolveActiveWorktreeContext(),
-    listTerminals: (...args) => runtime.listTerminals(...args),
+    listTerminals: (...args) => runtime.parts.queries.listTerminals(...args),
     sendTerminal: (...args) => runtime.parts.input.sendTerminal(...args),
     // Under the notifications switch, as an owner notice is: off reaches neither the desktop nor phones.
     dispatchPluginNotification: async (input) =>

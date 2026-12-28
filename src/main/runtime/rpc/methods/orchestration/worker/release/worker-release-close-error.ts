@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 function isTransientWorkerTerminalCloseError(reason: string): boolean {
   return /not connected|unavailable/i.test(reason)
