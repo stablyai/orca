@@ -50,13 +50,14 @@ import {
   readRuntimeHostedReviewForBranch,
   type RuntimeHostedReviewForBranchArgs
 } from './runtime-hosted-review-for-branch'
+import type { HostedReviewCheckouts } from '../../workspaces/source-control/hosted-review-checkouts'
 import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
 
 type RuntimeHostedReviewCommandsDeps = {
   resolveRepo: (selector: string) => Promise<Repo>
-  resolveTarget: (args: HostedReviewTargetArgs) => Promise<{ repo: Repo; repoPath: string }>
+  resolveTarget: HostedReviewCheckouts['targetOf']
   getExecutionOptions: (
     repo: Repo,
     admissionTier?: GitAdmissionTier
@@ -207,7 +208,7 @@ export class RuntimeHostedReviewCommands {
   async getHostedReviewCreationEligibility(
     args: Omit<HostedReviewCreationEligibilityArgs, 'repoPath'> & HostedReviewTargetArgs
   ): Promise<HostedReviewCreationEligibility> {
-    const { repo, repoPath } = await this.deps.resolveTarget(args)
+    const { repo, repoPath, baseRef } = await this.deps.resolveTarget(args)
     const executionOptions = this.deps.getExecutionOptions(repo, 'interactive')
     const wake = args.wakeWslDistro === true
     // A paired client's Source Control asks on mount; it must not start a stopped distro.
@@ -223,6 +224,10 @@ export class RuntimeHostedReviewCommands {
               executionHostId: getStoredRepoExecutionHostId(repo),
               branch: args.branch,
               base: args.base ?? null,
+              savedBases:
+                args.worktreeSelector && args.base == null
+                  ? [baseRef, repo.worktreeBaseRef]
+                  : undefined,
               hasUncommittedChanges: args.hasUncommittedChanges,
               hasUpstream: args.hasUpstream,
               ahead: args.ahead,

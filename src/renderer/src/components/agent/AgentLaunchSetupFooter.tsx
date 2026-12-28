@@ -59,7 +59,7 @@ export function AgentLaunchSetupSelectFooter({
   children?: ReactNode
 }): React.JSX.Element | null {
   if (density === 'switcher') {
-    return (
+    const options = (
       <div className="flex h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
         <AgentLaunchSetupOptionBar
           {...{ entry, currentModel, optionWriteInFlight, onEdit }}
@@ -67,6 +67,14 @@ export function AgentLaunchSetupSelectFooter({
           alwaysShow
         />
       </div>
+    )
+    return children && installed && !searching ? (
+      <>
+        {options}
+        <div className="shrink-0 border-t border-border px-1.5 py-2">{children}</div>
+      </>
+    ) : (
+      options
     )
   }
   const showOptions = installed && !searching
