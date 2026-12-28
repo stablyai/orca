@@ -2,7 +2,7 @@ import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { Terminal, type IBuffer } from '@xterm/headless'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { activateOrcaTerminalUnicodeProvider } from '../../../../../shared/terminal/appearance/terminal-unicode-provider'
+import { activateOrcaTerminalUnicodeProvider } from '#shared/terminal/appearance/terminal-unicode-provider'
 import { captureTerminalShutdownLayout } from './terminal-shutdown-layout-capture'
 
 vi.mock('@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler', () => ({
