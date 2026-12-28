@@ -96,6 +96,9 @@ export class QuestionStore extends OrchestrationStore {
     options?: string[]
     /** The asker's report mailbox; the Run when omitted. */
     to?: string
+    /** `to` is a chat or terminal outside the Run. Its mail names no Run: a former coordinator's
+     *  would be routed back to the Run it left. */
+    outsideRun?: boolean
   }): { question: QuestionRow; message: MessageRow } {
     return this.notifyCrewAfter('createQuestion', params, () =>
       this.inOneWrite(() => {
@@ -126,7 +129,7 @@ export class QuestionStore extends OrchestrationStore {
             options: params.options ?? []
           }),
           senderDispatchId: dispatch.id,
-          runId: params.runId
+          runId: params.outsideRun ? undefined : params.runId
         })
         this.db
           .prepare(
@@ -164,6 +167,8 @@ export class QuestionStore extends OrchestrationStore {
       | { consumerGeneration: number }
       /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
       | { answeredBy: { dispatchId: string; consumerGeneration: number } }
+      /** The chat or terminal outside the Run that it was addressed to. */
+      | { addressee: string }
     )
   ): {
     question: QuestionRow
@@ -176,6 +181,7 @@ export class QuestionStore extends OrchestrationStore {
       this.inOneWrite(() => {
         const answeredBy = 'answeredBy' in params ? params.answeredBy : null
         const byDispatch = answeredBy?.dispatchId ?? null
+        const addressee = 'addressee' in params ? params.addressee : null
         const generation = 'consumerGeneration' in params ? params.consumerGeneration : null
         if (generation !== null) {
           this.orchestration.runDeliveries.requireCurrentConsumer(params.runId, generation)
@@ -202,6 +208,15 @@ export class QuestionStore extends OrchestrationStore {
               `Question ${params.messageId} was not asked of active Dispatch ${answeredBy.dispatchId}.`
             )
           }
+        }
+        if (
+          addressee !== null &&
+          this.orchestration.inbox.getMessageById(question.message_id)?.to_handle !== addressee
+        ) {
+          throw new OrchestrationError(
+            'consumer_fenced',
+            `Question ${params.messageId} was not asked of ${addressee}.`
+          )
         }
         const continuesWorker =
           question.status !== 'pending' &&
@@ -253,7 +268,8 @@ export class QuestionStore extends OrchestrationStore {
 
         this.orchestration.workerDockSources.changedDispatchProgress(question.dispatch_id)
         const message = this.orchestration.messages.insertMessage({
-          from: byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`,
+          from:
+            addressee ?? (byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`),
           to: `dispatch:${question.dispatch_id}`,
           subject: 'Re: Question',
           answerSenderSnapshot: params.captureSender?.(),
