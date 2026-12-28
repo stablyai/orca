@@ -203,7 +203,9 @@ it('sends in one thread while another one waits, and one post at a time in a cha
   let most = 0
   app = async ({ thread }) => {
     most = Math.max(most, ++open)
-    await Promise.resolve()
+    for (let turn = 0; turn < 200; turn += 1) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
     open -= 1
     return thread === 't1' ? { kind: 'later', afterMs: HOUR / 2 } : { kind: 'done' }
   }

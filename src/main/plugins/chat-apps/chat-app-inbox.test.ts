@@ -472,6 +472,7 @@ it('tells somebody once that they may not ask', async () => {
 it.each([
   ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
   ['other words in the group', {}, false],
+  ['a reply to something else', { replyTo: { id: 'post-0' } }, false],
   ['words in a direct chat', { chat: { id: 'dm', kind: 'direct' as const } }, true],
   [
     'words written before the question',
