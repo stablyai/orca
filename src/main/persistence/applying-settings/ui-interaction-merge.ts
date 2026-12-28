@@ -57,11 +57,11 @@ export function stripMainOwnedTelemetryMarkerFromUI(
   if (!value || typeof value !== 'object') {
     return {}
   }
-  const ui = { ...value } as Partial<PersistedState['ui']> & {
+  const ui: Partial<PersistedState['ui']> & {
     featureInteractionTelemetryBuckets?: unknown
     botFolderOrigins?: unknown
     savedBotFolderFolds?: unknown
-  }
+  } = { ...value }
   delete ui.featureInteractionTelemetryBuckets
   delete ui.botFolderOrigins
   delete ui.savedBotFolderFolds
