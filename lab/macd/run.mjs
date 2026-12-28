@@ -367,5 +367,12 @@ if (what === 'identity') {
     }
   }
 }
+say(
+  'registered helpers at the end:',
+  all('/bin/sh', [
+    '-c',
+    "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | grep '^path: .*/Orca Agents.app' | sed 's/  */ /g'"
+  ])
+)
 say(`${what}: ${bad ? `${bad} FAILED` : 'all passed'}`)
 process.exit(bad ? 1 : 0)

@@ -146,5 +146,8 @@ export async function proveOneCrash(crash: 'SIGKILL' | 'SIGSEGV'): Promise<void>
     await retireUnusedMacDaemonCopy(join(root, name))
   }
   check(copies().length === 0, 'the copies of this profile are deleted')
-  check(registeredHelpers().length === 0, `no copy stays registered after ${crash}`)
+  check(
+    registeredHelpers().length === 0,
+    `no copy stays registered after ${crash}: ${registeredHelpers().join(' ')}`
+  )
 }
