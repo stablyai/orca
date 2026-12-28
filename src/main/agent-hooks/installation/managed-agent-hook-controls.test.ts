@@ -125,6 +125,7 @@ function managedScriptFileName(agent: string): string {
 it('distinguishes a Codex wrapper separator from a prompt or an unrelated command', () => {
   const settings = () => ({ agentCmdOverrides: { codex: 'runner -- codex' } })
   const parse = (command: string) => terminalHookAgent('codex', command, {}, undefined, settings)
+  expect(parse('')).toBeUndefined()
   expect(parse('echo -- codex')).toBeUndefined()
   expect(parse('runner -- codex --profile work exec task')).toBeUndefined()
   expect(parse('runner -- codex --profile work -- exec')).toBe('codex')

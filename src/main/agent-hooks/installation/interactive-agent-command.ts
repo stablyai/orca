@@ -229,27 +229,27 @@ export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly s
   if (isAgentToolCommand(agent, args) || isHeadlessOneShotAgentCommand(agent, words)) {
     return false
   }
-  switch (agent) {
-    case 'hermes':
-      return args.includes('--tui') || !findOptionOccurrence(args, ['-q', '--query'], true)
-    case 'kiro':
-      return findOptionOccurrence(args, ['--output-format'], true)?.value !== 'stream-json'
-    case 'qwen-code':
-      return !qwenRunsQuery(args, words.length > args.length + 2)
-    case 'antigravity':
-      return !args.some((arg) => /^-(?:p|prompt|print)(?:=|$)/.test(arg))
-    case 'opencode':
-    case 'opencode2':
-      return !isOpenCodeRunCommand(words)
-    case 'pi':
-    case 'omp': {
-      const mode = findOptionOccurrence(args, ['--mode'], true)?.value
-      return (
-        !(mode && ['rpc', 'rpc-ui', 'json', 'acp'].includes(mode)) &&
-        !isPrintModeHeadlessOneShotCommand(words)
-      )
-    }
-    default:
-      return true
+  if (agent === 'hermes') {
+    return args.includes('--tui') || !findOptionOccurrence(args, ['-q', '--query'], true)
   }
+  if (agent === 'kiro') {
+    return findOptionOccurrence(args, ['--output-format'], true)?.value !== 'stream-json'
+  }
+  if (agent === 'qwen-code') {
+    return !qwenRunsQuery(args, words.length > args.length + 2)
+  }
+  if (agent === 'antigravity') {
+    return !args.some((arg) => /^-(?:p|prompt|print)(?:=|$)/.test(arg))
+  }
+  if (agent === 'opencode' || agent === 'opencode2') {
+    return !isOpenCodeRunCommand(words)
+  }
+  if (agent === 'pi' || agent === 'omp') {
+    const mode = findOptionOccurrence(args, ['--mode'], true)?.value
+    return (
+      !(mode && ['rpc', 'rpc-ui', 'json', 'acp'].includes(mode)) &&
+      !isPrintModeHeadlessOneShotCommand(words)
+    )
+  }
+  return true
 }

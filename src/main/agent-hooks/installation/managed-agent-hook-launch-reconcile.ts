@@ -151,9 +151,9 @@ export function terminalHookAgent(
     return undefined
   }
   const startup = resolveSetupAgentSequenceLaunchCommand(env ?? {}, command)?.trim()
-  // Renderer-delivered startup commands have only a launch identity here.
+  // A pane label alone cannot distinguish an agent launch from an empty shell.
   if (!startup) {
-    return planned
+    return undefined
   }
   const shell =
     resolveLocalWindowsAgentStartupShell({
