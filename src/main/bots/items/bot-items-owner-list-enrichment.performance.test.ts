@@ -22,7 +22,6 @@ const wholeList = { whole: true, more: false, parts: [] }
 const BOT = makeTestBot({ id: 'bot-1' })
 beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }))
 afterEach(() => void (vi.useRealTimers(), vi.restoreAllMocks()))
-
 function makeHost(count: number): BotItemsHost {
   const store = BotItemsStore.open(':memory:')
   onTestFinished(() => store.dispose())
@@ -57,7 +56,6 @@ function makeHost(count: number): BotItemsHost {
     sendMail: async () => true
   })
 }
-
 async function callOwnerList(
   host: BotItemsHost,
   rawParams: Record<string, unknown> = {},
@@ -219,7 +217,6 @@ async function drain() {
     await new Promise((resolve) => setImmediate(resolve))
   }
 }
-
 function workers(count: number) {
   const db = new OrchestrationDb(':memory:')
   onTestFinished(() => db.close())
@@ -355,20 +352,25 @@ it.each([10, 100])(
     }
   }
 )
-
 it('suppresses stale and unbound idle during a stalled PR read', async () => {
   const { ids, join } = workers(2)
   const edge = join.phases.notifier(() => null, vi.fn())
   const held = Promise.withResolvers<null>()
-  let stall = true
+  const started = Promise.withResolvers<void>()
+  let stall = false
   spyProbes(join).mockImplementation((worker) => {
     Object.assign(worker, { state: 'working', phaseKey: worker.dispatchId, turnEnded: true })
     if (stall && worker.dispatchId === ids[0]) {
       edge(worker.dispatchId, null, true)
+    } else if (stall) {
+      started.resolve()
     }
     return stall ? held.promise : Promise.resolve(null)
   })
+  await join.readLinkedWorkers([ids[0]!], { ownerList: true })
+  stall = true
   const list = join.readLinkedWorkers(ids, { ownerList: true })
+  await started.promise
   await vi.advanceTimersByTimeAsync(6000)
   const timedOut = await list
   expect(timedOut.get(ids[0]!)?.worker?.turnEnded).toBe(false)
