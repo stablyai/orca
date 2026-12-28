@@ -1,28 +1,28 @@
 // Compares partial partition reloads and incremental layout stream frames against full recomputes.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { getDecorativeTitleGateKey } from '#shared/agent-status/title/agent-decorative-title-signature'
 import {
   diffJsonValues,
   diffStringOrder,
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
 import {
   loadWorkspaceLayoutWithoutReport,
   workspaceKeys
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+} from '#shared/workspace-layout/persistence/workspace-layout-load'
 import type {
   LoadedWorkspaceLayoutRead,
   WorkspaceLayoutLoadContext
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   publishWorkspaceLayout,
   type PublishedWorkspaceLayout
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { applyWorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
-import type { WorkspaceLayoutRecordsFrame } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { applyWorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
+import type { WorkspaceLayoutRecordsFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled

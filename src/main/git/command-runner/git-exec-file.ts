@@ -13,6 +13,7 @@ import { execFileCapture, execFileCaptureToTermination } from './process-capture
 import {
   pendingWslDirectGitReadEnvironment,
   directWslGitExitCode,
+  isMissingShowRef,
   isQuietGitControlFlowExit,
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
@@ -126,6 +127,7 @@ async function gitExecFileAsyncUnlocked(
                 : nonInteractiveGitEnv(effectiveOptions.env),
               mode: 'default'
             }
+      options.timeoutForAttempt?.()
       const grant = options.admissionExempt
         ? { queueWaitMs: 0, release: () => {} }
         : await acquireGitAdmission({
@@ -139,7 +141,7 @@ async function gitExecFileAsyncUnlocked(
       span?.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
       // Which Git ran: a project's runtime can route it into a distro whatever its cwd.
       span?.setAttribute('git.runs_in', gitRunsIn(resolved))
-      const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
+      const commandTimeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
       // ls-remote is network but writes nothing, so like a read it holds no fence past its worker.
       const holdsNoFence = readOnly || args[findGitSubcommandIndex(args)] === 'ls-remote'
       // Set once a child's worker is lost: its permit is back in the pool, so nothing may replay on it.
@@ -148,6 +150,7 @@ async function gitExecFileAsyncUnlocked(
         command: ResolvedCommand
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
         throwIfWslStopTripped()
+        const timeoutMs = options.timeoutForAttempt?.() ?? commandTimeoutMs
         options.observeGitRuntime?.(gitRunsIn(command).toLowerCase())
         let reportTerminated: () => void = () => {}
         terminationState.current = new Promise<void>((resolve) => {
@@ -218,6 +221,7 @@ async function gitExecFileAsyncUnlocked(
             // A WSL service failure says nothing about the direct git environment.
             !isTransientWslFailure(error) &&
             !isQuietGitControlFlowExit(error) &&
+            !(args[0] === 'show-ref' && args[1] === '--exists' && isMissingShowRef(error)) &&
             !options.signal?.aborted
           ) {
             await terminationState.current
@@ -247,6 +251,7 @@ async function gitExecFileAsyncUnlocked(
         }
       }
       try {
+        options.observeQueueWait?.(grant.queueWaitMs)
         options.admissionSignal?.throwIfAborted()
         if (options.canStart?.() === false || (await options.beforeStart?.()) === false) {
           throw createAbortError()

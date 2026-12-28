@@ -11,7 +11,7 @@ import { cn } from '@/lib/class-names'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
 import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
-import { useSaveOnClose } from './use-save-on-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 const SOUL_FILE = 'SOUL.md'
 
@@ -66,7 +66,7 @@ export function BotSoulEditor({
       conflictStoppedClose.current = false
     }
   }, [changedOnDisk])
-  useSaveBeforeWindowClose(draft, async () => {
+  useSaveBeforeWindowClose(draft, async (automatic) => {
     if (!dirty && !unsaved) {
       return true
     }
@@ -77,6 +77,10 @@ export function BotSoulEditor({
       if ((await lastWrite.current) !== 'changed-on-disk') {
         return true
       }
+    }
+    // Nobody saw this stop, so it must not let the owner's next close through.
+    if (automatic) {
+      return false
     }
     const stoppedBefore = conflictStoppedClose.current
     conflictStoppedClose.current = true

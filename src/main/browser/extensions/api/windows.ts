@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,
@@ -12,6 +12,10 @@ import {
   listBrowserExtensionTabs,
   requireCallerWindow
 } from '../tabs-and-windows/browser-extension-tab-model'
+import {
+  describeBrowserExtensionDiscardedTab,
+  listBrowserExtensionDiscardedTabs
+} from '../tabs-and-windows/browser-extension-discarded-tab-model'
 import {
   WINDOW_ID_CURRENT,
   createBrowserExtensionPopout,
@@ -74,12 +78,21 @@ function describe(
   entry: BrowserExtensionWindowEntry,
   options: QueryOptions | undefined
 ): chrome.windows.Window {
-  const tabs = options?.populate
-    ? listBrowserExtensionTabs(caller.session)
+  if (!options?.populate) {
+    return describeBrowserExtensionWindow(entry)
+  }
+  const loaded = listBrowserExtensionTabs(caller.session)
+    .filter((tab) => tab.windowId === entry.window.id)
+    .map((tab) => describeBrowserExtensionTab(caller.extension, tab))
+  const discarded = entry.isMain
+    ? listBrowserExtensionDiscardedTabs(caller.session)
         .filter((tab) => tab.windowId === entry.window.id)
-        .map((tab) => describeBrowserExtensionTab(caller.extension, tab))
-    : undefined
-  return describeBrowserExtensionWindow(entry, tabs)
+        .map((tab) => describeBrowserExtensionDiscardedTab(caller.extension, tab))
+    : []
+  return describeBrowserExtensionWindow(
+    entry,
+    [...loaded, ...discarded].sort((a, b) => a.index - b.index)
+  )
 }
 
 function applyWindowState(
@@ -111,13 +124,20 @@ function applyWindowUpdate(
     if (!byAgent || info.state === 'minimized') {
       applyWindowState(window, info.state)
     }
-    const bounds = window.getBounds()
-    window.setBounds({
-      x: info.left ?? bounds.x,
-      y: info.top ?? bounds.y,
-      width: info.width ?? bounds.width,
-      height: info.height ?? bounds.height
-    })
+    if (
+      info.left !== undefined ||
+      info.top !== undefined ||
+      info.width !== undefined ||
+      info.height !== undefined
+    ) {
+      const bounds = window.getBounds()
+      window.setBounds({
+        x: info.left ?? bounds.x,
+        y: info.top ?? bounds.y,
+        width: info.width ?? bounds.width,
+        height: info.height ?? bounds.height
+      })
+    }
   }
   if (info.drawAttention !== undefined) {
     window.flashFrame(info.drawAttention)

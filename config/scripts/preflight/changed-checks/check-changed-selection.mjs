@@ -46,22 +46,37 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
   'src/preload/',
   'src/packages/',
   'src/cli/',
+  LOCALES,
+  'cloud/packages/',
+  'tsconfig.json',
   'config/build-plugins/',
   'config/main-blocking-worker-entries.json',
+  'config/scripts/static-analysis/module-requests/',
   'config/scripts/static-analysis/process-boundaries/main-blocking-source-paths.mjs',
-  'config/scripts/workspace/source-exports/'
+  'config/scripts/static-analysis/process-boundaries/test-only-source-path.mjs',
+  'config/scripts/static-analysis/ratchet-baseline/',
+  'config/scripts/static-analysis/ratchet-runner/',
+  'config/scripts/static-analysis/tree-snapshot/',
+  'config/scripts/workspace/source-exports/',
+  'config/scripts/workspace/source-imports/'
 ]
 
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
   'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
+  'check-compat-tag-ratchet.mjs': ['src/', 'mobile/', 'cloud/'],
   'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
   'check-host-list-render-ratchet.mjs': ['src/renderer/src/'],
   'check-id-only-store-write-ratchet.mjs': ['src/main/persistence/'],
+  'check-ipc-rpc-twin-ratchet.mjs': [
+    'src/preload/',
+    'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
+  ],
   'check-layout-writer-ratchets.mjs': ['src/main/', 'src/renderer/src/'],
-  // Both build the event-loop import graph, so anything that changes graph edges selects them.
+  // All three use the same event-loop import graph to exclude worker-only code.
+  'check-main-blocking-api-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-blocking-helper-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-sync-fs-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-sync-spawn-ratchet.mjs': [
@@ -76,6 +91,7 @@ const RATCHET_INPUTS = {
     'mobile/src/',
     'mobile/web-entry/'
   ],
+  'check-older-host-reply-ratchet.mjs': ['src/shared/'],
   'check-react-compiler-compat-ratchet.mjs': ['src/renderer/src/'],
   'check-recurring-timer-ratchet.mjs': [
     'src/main/',
@@ -272,7 +288,7 @@ export const VERIFY_CHECKS = [
     name: 'localization extraction',
     args: [
       'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
-      '--translation-calls-only'
+      '--changed-only'
     ],
     matches: (files, { readVersions }) => {
       const evidence = translationEvidence(readVersions)
@@ -300,8 +316,10 @@ export const VERIFY_CHECKS = [
     args: ['config/scripts/ci/unit-selection/check-test-file-runners.mjs'],
     inputs: [
       'config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs',
+      'config/scripts/node-server/qualification/node-server-test-paths.mjs',
       'tests/playwright.config.ts',
-      'mobile/vitest.config.ts'
+      'mobile/vitest.config.ts',
+      CLONE_RESULT_CACHE
     ],
     matches: (files) =>
       files.some((file) => TEST_FILE.test(file) || /vitest[^/]*\.config/.test(file))
@@ -329,6 +347,8 @@ export const VERIFY_CHECKS = [
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.
     name: 'compiled :has() restyle scope',
+    runtime: 'bun',
+    fallback: 'node',
     args: ['config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs'],
     inputs: ['electron.vite.config.ts'],
     matches: (files) =>
@@ -360,6 +380,7 @@ const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
 
 function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
   if (typeof value === 'string') {
+    keys.add(prefix)
     keys.add(prefix.replace(/_(?:zero|one|two|few|many|other)$/, ''))
   } else if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
@@ -466,11 +487,14 @@ const MAIN_BLOCKING_RATCHET_SCRIPTS = [
 ]
 
 const FILE_COUNT_RATCHETS = [
+  'check-daemon-blocking-call-ratchet.mjs',
   'check-layout-writer-ratchets.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]
 const CLONE_CACHED_RATCHETS = [
   ...FILE_COUNT_RATCHETS,
+  ...MAIN_BLOCKING_RATCHET_SCRIPTS,
+  'check-mobile-react-compiler-hazard-ratchet.mjs',
   'check-react-compiler-compat-ratchet.mjs',
   'check-unused-export-ratchet.mjs',
   'check-whole-hot-map-selector-ratchet.mjs',
@@ -480,10 +504,8 @@ const CLONE_CACHED_RATCHETS = [
 // Shared analysis modules select every ratchet built on them.
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
-    'check-main-blocking-api-ratchet.mjs',
-    'check-main-blocking-helper-ratchet.mjs',
+    ...MAIN_BLOCKING_RATCHET_SCRIPTS,
     'check-daemon-blocking-call-ratchet.mjs',
-    'check-main-sync-fs-ratchet.mjs',
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],
@@ -524,7 +546,7 @@ const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': CLONE_CACHED_RATCHETS,
   'config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs': CLONE_CACHED_RATCHETS,
   'config/scripts/static-analysis/clone-result-cache/cached-file-counts.mjs': FILE_COUNT_RATCHETS,
-  'config/scripts/static-analysis/clone-result-cache/change-stamp.mjs': [
+  'config/scripts/static-analysis/structural-scan/indexed-file-scan.mjs': [
     'check-whole-hot-map-selector-ratchet.mjs',
     'check-zod-prefer-lazy-ratchet.mjs'
   ],

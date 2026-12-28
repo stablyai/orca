@@ -72,6 +72,33 @@ export function botGroupHostMemberBots<B extends ListedBotRef>(
   return group.members.flatMap((member) => listedBotOnHost(bots, hostId, member.botId) ?? [])
 }
 
+/** The listed bot a saved remote member names. `environmentId` is the group's computer's own pairing, so
+ *  any other viewer matches by bot id alone, its own bot first; the saved Home Chat id goes stale. */
+export function resolveRemoteMemberInCatalog<B extends ListedBotRef>(
+  group: { hostId?: string },
+  member: Pick<BotGroupRemoteMember, 'environmentId' | 'botId'>,
+  bots: readonly B[]
+): B | undefined {
+  const groupHostId = group.hostId ?? LOCAL_EXECUTION_HOST_ID
+  if (groupHostId === LOCAL_EXECUTION_HOST_ID) {
+    return listedBotOnHost(bots, toRuntimeExecutionHostId(member.environmentId), member.botId)
+  }
+  let match: B | undefined
+  for (const bot of bots) {
+    if (bot.id !== member.botId) {
+      continue
+    }
+    const botHostId = bot.hostId ?? LOCAL_EXECUTION_HOST_ID
+    if (botHostId === LOCAL_EXECUTION_HOST_ID) {
+      return bot
+    }
+    if (botHostId !== groupHostId) {
+      match ??= bot
+    }
+  }
+  return match
+}
+
 /** Every member's bot: the group's own host's first, then paired computers' ones, each matched by host
  *  and id; a paired computer's member its listing lacks (offline, unpaired) is drawn as the room saved it. */
 export function botGroupMemberBots<B extends ListedBotRef>(
@@ -82,14 +109,11 @@ export function botGroupMemberBots<B extends ListedBotRef>(
   if (remote.length === 0) {
     return botGroupHostMemberBots(group, bots)
   }
-  // Environment ids are the room's computer's own; only a room here names this computer's pairings.
   const here = (group.hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
   return [
     ...botGroupHostMemberBots(group, bots),
     ...remote.map((member) => {
-      const listed = here
-        ? listedBotOnHost(bots, toRuntimeExecutionHostId(member.environmentId), member.botId)
-        : undefined
+      const listed = resolveRemoteMemberInCatalog(group, member, bots)
       return listed ?? savedRemoteMemberBot(member, here)
     })
   ]

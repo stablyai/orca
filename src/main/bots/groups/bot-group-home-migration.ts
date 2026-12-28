@@ -1,4 +1,4 @@
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { pendingBotWorkResume } from '../../runtime/construction/bot-work-allowed'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'

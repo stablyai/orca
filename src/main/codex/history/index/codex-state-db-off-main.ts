@@ -1,5 +1,5 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { CodexStateDbBackfillRead } from '../../../foreign-sqlite-readers/codex-state-db-backfill-result'
 import {
   readCodexStateDbBackfillFromWorker,

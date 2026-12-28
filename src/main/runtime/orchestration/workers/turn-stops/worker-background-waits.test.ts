@@ -389,6 +389,7 @@ describe('a worker waiting on its own background task', () => {
         })
         const restart = () =>
           new RestartWorkerStopReporter({
+            runtimeId: 'test-runtime',
             launch,
             getDb: () => db,
             reportDeps: { getDb: () => db, isWaitingForMail: () => false, notify: () => {} },

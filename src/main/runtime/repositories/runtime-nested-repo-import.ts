@@ -80,13 +80,16 @@ export class RuntimeNestedRepoImport {
     })
   }
 
-  private async runImport(args: NestedImportArgs): Promise<ProjectGroupImportResult> {
-    await refuseWslHostWindowsDrivePath(args.parentPath)
-    await awaitWindowsHostGitEnvironmentReady({ cwd: args.parentPath })
+  private async runImport(requested: NestedImportArgs): Promise<ProjectGroupImportResult> {
+    await refuseWslHostWindowsDrivePath(requested.parentPath)
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
     }
+    const { admitNestedImport } =
+      await import('../../wsl/host-lifecycle/wsl-offline-project-admission')
+    const { args, savedThroughWsl } = await admitNestedImport(store, requested)
+    await awaitWindowsHostGitEnvironmentReady({ cwd: args.parentPath })
     if (!isAbsolute(args.parentPath)) {
       throw new Error('Project path must be an absolute path')
     }
@@ -113,7 +116,8 @@ export class RuntimeNestedRepoImport {
         parentPath: scan.selectedPath,
         projectName: args.groupName,
         selectedPaths: selection.selectedPaths,
-        rejectedPaths: selection.rejectedPaths
+        rejectedPaths: selection.rejectedPaths,
+        savedThroughWsl
       })
       if (result.importedCount + result.alreadyKnownCount > 0) {
         for (const entry of result.projects) {
@@ -191,7 +195,7 @@ export class RuntimeNestedRepoImport {
                   getRepoRoutingConnectionId(repo) === null &&
                   !getRepoExecutionHostId(repo).startsWith('ssh:') &&
                   normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
-          )
+          ) ?? savedThroughWsl(importRepoPath)
         const group = groupResolver.getGroupForRepo(repoPath)
         // This host scanned the folder; runtime: is the paired-client address, not another machine.
         const detected = findExisting()

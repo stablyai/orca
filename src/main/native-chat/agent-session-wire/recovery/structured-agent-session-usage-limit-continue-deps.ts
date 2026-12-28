@@ -28,6 +28,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
     HostDeps,
     'usageLimitAutoContinue' | 'logger' | 'launchAccountHome' | 'ephemeralSession' | 'isBotHome'
   > & {
+    adapter?: Pick<HostDeps['adapter'], 'usageLimitResetRead'>
     store: Pick<
       AgentSessionRecordStore,
       | 'listVisibleSessionIds'

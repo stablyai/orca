@@ -1,7 +1,4 @@
-import type {
-  InstallReadiness,
-  QuitAndInstallAdmission
-} from '../../../shared/updater/update-status-types'
+import type { InstallReadiness, QuitAndInstallAdmission } from '#shared/updater/update-status-types'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { AvailableUpdate } from '../lifecycle/available-update'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'

@@ -15,7 +15,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
   handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
     const acknowledgement =
       params.acknowledgeAttention === true && params.isUnread === false
-        ? await runtime.workspaceChatRecords
+        ? await runtime.parts.chats.workspaceChatRecords
             .attentionAcknowledgement(params.worktree)
             .catch((error: unknown) => {
               console.warn('[notifications] Could not capture workspace read boundary', error)
@@ -30,9 +30,9 @@ export const WORKTREE_SET_METHOD = defineMethod({
         (await runtime.readStoreInstallationId().catch(() => undefined))
         ? params.botOwner
         : undefined
-    const readStatuses = (): unknown => runtime.getUIState().workspaceStatuses
+    const readStatuses = (): unknown => runtime.parts.commands.getUIState().workspaceStatuses
     const workspaceStatus = resolveWorkspaceStatusInput(params.workspaceStatus, readStatuses)
-    const worktree = await runtime
+    const worktree = await runtime.parts.workspaces
       .updateManagedWorktreeMeta(
         params.worktree,
         {

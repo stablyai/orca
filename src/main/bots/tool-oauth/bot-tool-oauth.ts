@@ -3,9 +3,9 @@
 // (RFC 7636), a client ID metadata document or dynamic registration (RFC 7591), resource indicators
 // (RFC 8707), issuer checks (RFC 9207) and revocation (RFC 7009), following the MCP authorization
 // spec. This file holds what the sign-in, token and revocation modules share.
-import type { BotToolSignInFailed, BotToolSignInFailure } from '../../../shared/bot-tool-sign-in'
+import type { BotToolSignInFailed, BotToolSignInFailure } from '#shared/bot-tool-sign-in'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AuthorizationServerMetadata } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { canSeal } from '../tools/bot-tool-credential-envelope'
 import {

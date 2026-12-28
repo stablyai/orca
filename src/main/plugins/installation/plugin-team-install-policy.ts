@@ -1,13 +1,13 @@
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS as flags } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { allowsTeamCatalogSource } from '../catalog/plugin-marketplace-team-policy'
 import type {
   PluginBlockNotice,
   PluginKillListEntry
-} from '../../../shared/plugins/catalog/plugin-kill-list'
+} from '#shared/plugins/catalog/plugin-kill-list'
 import type {
   PluginInstallSource,
   PluginLockEntry
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+} from '#shared/plugins/installation/plugin-install-lockfile'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { requiredPluginInstallError } from './required-plugin-release-policy'
 

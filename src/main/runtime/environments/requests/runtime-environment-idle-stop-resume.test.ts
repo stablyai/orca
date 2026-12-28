@@ -1,7 +1,7 @@
 // #46567: only a user's call that the idle stop never dispatched is sent again.
 import { describe, expect, it } from 'vitest'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
 
 const ok: RuntimeRpcResponse<string> = {

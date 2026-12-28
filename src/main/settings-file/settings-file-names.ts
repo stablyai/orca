@@ -7,7 +7,7 @@ import {
   portableSettingNamed,
   toSettingsFileValue,
   type PortableSettingKey
-} from '../../shared/settings/settings-file/portable-settings'
+} from '#shared/settings/settings-file/portable-settings'
 
 /** What the file holds, by the names and words written in it. */
 export type SettingsFileEntries = ReadonlyMap<string, unknown>

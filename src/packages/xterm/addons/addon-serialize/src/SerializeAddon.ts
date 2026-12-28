@@ -12,11 +12,13 @@ import { IAttributeData } from 'common/buffer/Types';
 import { DEFAULT_ANSI_COLORS } from 'browser/Types';
 import { Attributes, UnderlineStyle } from 'common/buffer/Constants';
 
+type NormalBufferWrapHandler = ISerializeOptions['onNormalBufferWrap'];
 type OscLinkData = { id?: string; uri: string };
 type OscLinkedCell = { extended?: { urlId?: number } };
 type TerminalWithCursorState = Terminal & {
   _core?: {
     buffer?: { savedCurAttrData?: IAttributeData };
+    buffers?: { normal?: { savedCurAttrData?: IAttributeData } };
     _inputHandler?: { _curAttrData?: IAttributeData & OscLinkedCell };
     _oscLinkService?: { getLinkData: (linkId: number) => OscLinkData | undefined };
   };
@@ -51,6 +53,8 @@ function isClippedWideCell(line: IBufferLine, col: number, cols: number, cell: I
 }
 
 type RawBufferLine = IBufferLine & {
+  getSameStyleText?: (start: number, limit: number) => string | undefined;
+  getStoredLength?: () => number;
   getNoBgTrimmedLength?: () => number;
   getWidth?: (col: number) => number;
   getFg?: (col: number) => number;
@@ -60,6 +64,10 @@ const INVERSE_FG_FLAG = 0x4000000;
 
 // PATCH(orca): start of the unpainted cells that end [startCol, endCol); most scrollback is these.
 function findBlankTail(line: RawBufferLine, startCol: number, endCol: number): number {
+  const stored = line.getStoredLength?.() ?? endCol;
+  if (stored < endCol) {
+    return Math.max(startCol, stored);
+  }
   if (!line.getNoBgTrimmedLength || !line.getWidth || !line.getFg) {
     return endCol;
   }
@@ -100,7 +108,7 @@ abstract class BaseSerializeHandler {
   ) {
   }
 
-  public serialize(range: IBufferRange, excludeFinalCursorPosition?: boolean): string {
+  public serialize(range: IBufferRange, excludeFinalCursorPosition?: boolean, onNormalBufferWrap?: NormalBufferWrapHandler): string {
     // we need two of them to flip between old and new cell
     const cell1 = this._buffer.getNullCell();
     const cell2 = this._buffer.getNullCell();
@@ -133,7 +141,10 @@ abstract class BaseSerializeHandler {
           if (isClippedWideCell(line, col, this._terminal.cols, c)) {
             c = blankClippedWideCell(c);
           }
-          this._nextCell(c, oldCell, row, col);
+          const extra = this._nextCell(c, oldCell, row, col, line, blankTail);
+          if (extra) {
+            col += extra;
+          }
           oldCell = c;
         }
       }
@@ -142,15 +153,15 @@ abstract class BaseSerializeHandler {
 
     this._afterSerialize();
 
-    return this._serializeString(excludeFinalCursorPosition);
+    return this._serializeString(excludeFinalCursorPosition, onNormalBufferWrap);
   }
 
-  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number): void { }
+  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number, line: RawBufferLine, limit: number): number | void { }
   protected _skipBlankCells(count: number): boolean { return false; }
   protected _rowEnd(row: number, isLastRow: boolean): void { }
   protected _beforeSerialize(rows: number, startRow: number, endRow: number): void { }
   protected _afterSerialize(): void { }
-  protected _serializeString(excludeFinalCursorPosition?: boolean): string { return ''; }
+  protected _serializeString(excludeFinalCursorPosition?: boolean, onNormalBufferWrap?: NormalBufferWrapHandler): string { return ''; }
 }
 
 function equalFg(cell1: IBufferCell | IAttributeData, cell2: IBufferCell): boolean {
@@ -212,8 +223,10 @@ function attributesEquals(cell1: IBufferCell | IAttributeData, cell2: IBufferCel
     && equalFlags(cell1, cell2);
 }
 
-// Shared by unchanged cells. Only actual style changes need an SGR array.
-const NO_STYLE_CHANGE: readonly number[] = [];
+// Orca: xterm exposes DECSCA on its internal cells but omits it from visual attribute equality.
+function isProtected(cell: IBufferCell | IAttributeData): boolean {
+  return !!(cell as Partial<IAttributeData>).isProtected?.();
+}
 
 class StringSerializeHandler extends BaseSerializeHandler {
   private _rowIndex: number = 0;
@@ -373,9 +386,14 @@ class StringSerializeHandler extends BaseSerializeHandler {
     this._nullCellCount = 0;
   }
 
-  private _diffStyle(cell: IBufferCell | IAttributeData, oldCell: IBufferCell): readonly (number | string)[] {
-    if ((cell.isAttributeDefault() && oldCell.isAttributeDefault()) || attributesEquals(cell, oldCell)) {
-      return NO_STYLE_CHANGE;
+  private _diffStyle(cell: IBufferCell | IAttributeData, oldCell: IBufferCell): string {
+    if (cell.isAttributeDefault() && oldCell.isAttributeDefault()) {
+      return '';
+    }
+    const protect = isProtected(cell);
+    const protection = protect === isProtected(oldCell) ? '' : protect ? '\u001b[1"q' : '\u001b[0"q';
+    if (attributesEquals(cell, oldCell)) {
+      return protection;
     }
     const sgrSeq: (number | string)[] = [];
     const fgChanged = !equalFg(cell, oldCell);
@@ -451,7 +469,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
       }
     }
 
-    return sgrSeq;
+    return sgrSeq.length ? `\u001b[${sgrSeq.join(';')}m${protection}` : protection;
   }
 
   private _setOscLink(linkId: number): string {
@@ -473,7 +491,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
     return true;
   }
 
-  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number): void {
+  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number, line: RawBufferLine, limit: number): number | void {
     // a width 0 cell don't need to be count because it is just a placeholder after a CJK character;
     // PATCH(orca): unless it has text. A zero-width character right after an escape takes a column of its own.
     const width = cell.getWidth();
@@ -484,7 +502,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
     }
 
     // this cell don't have content
-    const chars = cell.getChars();
+    const first = cell.getChars();
+    const run = width === 1 && first.length === 1 ? line.getSameStyleText?.(col, limit) : undefined;
+    const chars = run ?? first;
     const isEmptyCell = chars === '';
     const nextLine = isEmptyCell && cell.isInverse() ? this._buffer.getLine(row + 1) : undefined;
     const nextRowFirstCell = nextLine?.getCell(0, this._nextRowFirstChar);
@@ -502,8 +522,8 @@ class StringSerializeHandler extends BaseSerializeHandler {
       this._nullCellCount += cell.getWidth();
       return;
     }
-    const sgrSeq = this._diffStyle(cell, this._cursorStyle);
-    const styleChanged = skipBlank || sgrSeq.length > 0;
+    const style = this._diffStyle(cell, this._cursorStyle);
+    const styleChanged = skipBlank || style.length > 0;
 
     /**
      *  handles style change
@@ -523,15 +543,12 @@ class StringSerializeHandler extends BaseSerializeHandler {
       this._lastContentCursorRow = this._lastCursorRow = row;
       this._lastContentCursorCol = this._lastCursorCol = col;
 
-      this._currentRow += `\u001b[${sgrSeq.join(';')}m`;
+      this._currentRow += style;
 
       // update the last cursor style
-      const line = this._buffer.getLine(row);
-      if (line !== undefined) {
-        line.getCell(col, this._cursorStyle);
-        this._cursorStyleRow = row;
-        this._cursorStyleCol = col;
-      }
+      line.getCell(col, this._cursorStyle);
+      this._cursorStyleRow = row;
+      this._cursorStyleCol = col;
     }
 
     /**
@@ -563,8 +580,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
         }
         this._currentRow += ' '.repeat(cell.getWidth());
         if (hasDecoration) {
-          const restoreSgrSeq = this._diffStyle(cell, this._defaultCell);
-          this._currentRow += `\u001b[0m\u001b[${restoreSgrSeq.join(';')}m`;
+          this._currentRow += '\u001b[0m' + this._diffStyle(cell, this._defaultCell);
         }
       } else {
         // PATCH(orca): setting the blink state again changes nothing, but keeps it from joining the previous character.
@@ -573,21 +589,57 @@ class StringSerializeHandler extends BaseSerializeHandler {
 
       // update cursor
       this._lastContentCursorRow = this._lastCursorRow = row;
-      this._lastContentCursorCol = this._lastCursorCol = col + (width || 1);
+      this._lastContentCursorCol = this._lastCursorCol = col + (run?.length ?? (width || 1));
+      if (run) {
+        return run.length - 1;
+      }
     }
   }
 
-  protected _serializeString(excludeFinalCursorPosition: boolean): string {
+  // Orca: the character whose printing left the cursor past the last column, if it can be printed again.
+  private _loadPendingWrapCell(): IBufferCell | undefined {
+    const cols = this._terminal.cols;
+    if (this._buffer.cursorX < cols) {
+      return undefined;
+    }
+    const line = this._buffer.getLine(this._buffer.baseY + this._buffer.cursorY);
+    const last = line?.getCell(cols - 1);
+    if (!line || !last || isClippedWideCell(line, cols - 1, cols, last)) {
+      return undefined;
+    }
+    const cell = last.getWidth() === 0 && !last.getChars() ? line.getCell(cols - 2) : last;
+    return cell?.getChars() && cell.getWidth() > 0 ? cell : undefined;
+  }
+
+  // Orca: after reflow the repaint can repair text anywhere between the cursor and the final row.
+  private _canSkipWrapRepaint(row: number, rowEnd: number): boolean {
+    const first = row - this._firstRow;
+    if (this._buffer.cursorX !== this._terminal.cols || this._buffer.getLine(row)?.isWrapped !== false ||
+      first + 1 >= rowEnd) {
+      return false;
+    }
+    for (let i = first; i < rowEnd; i++) {
+      if (i + 1 < rowEnd && this._allRowSeparators[i] !== '\r\n') {
+        return false;
+      }
+      // Skip joiners, blank runs (CUF/ECH) and the blink barriers for standalone zero-width cells.
+      if (/\u200d|\x1b\[(?:\d+[CX]|2?5m)/.test(this._allRows[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  protected _serializeString(excludeFinalCursorPosition: boolean, onNormalBufferWrap?: NormalBufferWrapHandler): string {
     let rowEnd = this._allRows.length;
 
     // the fixup is only required for data without scrollback
     // because it will always be placed at last line otherwise
     if (this._buffer.length - this._firstRow <= this._terminal.rows) {
-      // PATCH(orca): keep trailing background-only rows, unless the cursor is wrap-pending:
-      // relative moves back from those rows cannot re-create that state.
+      // PATCH(orca): keep trailing background-only rows, unless moving back from them would lose a pending wrap.
       if (
         this._lastBackgroundCursorRow > this._lastContentCursorRow &&
-        this._buffer.cursorX < this._terminal.cols
+        (this._buffer.cursorX < this._terminal.cols || this._loadPendingWrapCell())
       ) {
         this._lastContentCursorRow = this._lastBackgroundCursorRow;
         this._lastContentCursorCol = this._lastBackgroundCursorCol;
@@ -633,7 +685,22 @@ class StringSerializeHandler extends BaseSerializeHandler {
 
       if (cursorMoved) {
         moveDown(realCursorRow - this._lastCursorRow);
-        moveRight(realCursorCol - this._lastCursorCol);
+        const wrapCell = this._loadPendingWrapCell();
+        if (wrapCell) {
+          const start = content.length;
+          moveRight(realCursorCol - wrapCell.getWidth() - Math.min(this._lastCursorCol, this._terminal.cols - 1));
+          // Orca: only printing in the last column leaves a wrap pending.
+          const style = this._diffStyle(wrapCell, this._cursorStyle);
+          content += style;
+          content += this._setOscLink(getOscLinkId(wrapCell)) + wrapCell.getChars() + this._setOscLink(0);
+          if (onNormalBufferWrap && this._canSkipWrapRepaint(realCursorRow, rowEnd)) {
+            const advance = realCursorCol - this._lastCursorCol;
+            onNormalBufferWrap(start, content.length, (advance > 0 ? `\u001b[${advance}C` : '') + style);
+          }
+          this._cursorStyle = wrapCell;
+        } else {
+          moveRight(realCursorCol - this._lastCursorCol);
+        }
       }
     }
 
@@ -651,14 +718,13 @@ class StringSerializeHandler extends BaseSerializeHandler {
       attrs.extended.urlId = 0;
       attrs.updateExtended();
     }
-    const sgr = this._diffStyle(attrs, from);
-    let style = sgr.length ? `\u001b[${sgr.join(';')}m` : '';
+    let style = this._diffStyle(attrs, from);
     // SGR 58 survives SGR 24 in the pen, even when the buffer has no extended attributes.
     const color = attrs.extended.underlineColor;
     if (color && !attrs.isUnderline()) {
       style += '\u001b[' + underlineColorSgr(color, (color & Attributes.CM_MASK) === Attributes.CM_RGB) + 'm';
     }
-    return attrs.isProtected() ? style + '\u001b[1"q' : style;
+    return style;
   }
 }
 
@@ -691,21 +757,21 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     return save;
   }
 
-  private _serializeBufferByScrollback(terminal: Terminal, buffer: IBuffer, scrollback?: number): string {
+  private _serializeBufferByScrollback(terminal: Terminal, buffer: IBuffer, scrollback?: number, onNormalBufferWrap?: NormalBufferWrapHandler): string {
     const maxRows = buffer.length;
     const correctRows = (scrollback === undefined) ? maxRows : constrain(scrollback + terminal.rows, 0, maxRows);
     return this._serializeBufferByRange(terminal, buffer, {
       start: maxRows - correctRows,
       end: maxRows - 1
-    }, false);
+    }, false, onNormalBufferWrap);
   }
 
-  private _serializeBufferByRange(terminal: Terminal, buffer: IBuffer, range: ISerializeRange, excludeFinalCursorPosition: boolean): string {
+  private _serializeBufferByRange(terminal: Terminal, buffer: IBuffer, range: ISerializeRange, excludeFinalCursorPosition: boolean, onNormalBufferWrap?: NormalBufferWrapHandler): string {
     const handler = new StringSerializeHandler(buffer, terminal);
     return handler.serialize({
       start: { x: 0,             y: typeof range.start === 'number' ? range.start : range.start.line },
       end:   { x: terminal.cols, y: typeof range.end   === 'number' ? range.end   : range.end.line   }
-    }, excludeFinalCursorPosition);
+    }, excludeFinalCursorPosition, onNormalBufferWrap);
   }
 
   private _serializeBufferAsHTML(terminal: Terminal, options: Partial<IHTMLSerializeOptions>): string {
@@ -804,16 +870,27 @@ export class SerializeAddon implements ITerminalAddon, ISerializeApi {
     // Normal buffer
     let content = options?.range
       ? this._serializeBufferByRange(this._terminal, this._terminal.buffer.normal, options.range, true)
-      : this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.normal, options?.scrollback);
+      : this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.normal, options?.scrollback, options?.onNormalBufferWrap);
 
     // Alternate buffer
     if (!options?.excludeAltBuffer) {
       if (this._terminal.buffer.active.type === 'alternate') {
         const alternativeScreenContent = this._serializeBufferByScrollback(this._terminal, this._terminal.buffer.alternate, undefined);
-        // PATCH(orca): the normal buffer ends in the cursor's style. Entering would save it for the shell and fill the alternate buffer with it.
-        const curAttrData: IAttributeData = (this._terminal as any)._core._inputHandler._curAttrData;
-        const reset = isDefaultPen(curAttrData) ? '' : '\u001b[0m';
-        content += `${reset}\u001b[?1049h\u001b[H${alternativeScreenContent}`;
+        // Orca: ?1049h saves the shell pen and fills alt with its background.
+        const core = (this._terminal as TerminalWithCursorState)._core;
+        const saved = core?.buffers?.normal?.savedCurAttrData;
+        const live = core?._inputHandler?._curAttrData;
+        const shellStyle = saved && !isDefaultPen(saved)
+          ? new StringSerializeHandler(this._terminal.buffer.normal, this._terminal).serializeStyle(saved)
+          : '';
+        if (shellStyle || (live && !isDefaultPen(live))) {
+          content += '\u001b[0m';
+        }
+        // DECSC lets split replays retain the shell pen across their own mode resets.
+        if (shellStyle) content += shellStyle + '\u001b7';
+        content += '\u001b[?1049h';
+        if (shellStyle) content += '\u001b[0m\u001b[2J';
+        content += '\u001b[H' + alternativeScreenContent;
       }
     }
 

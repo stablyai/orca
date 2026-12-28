@@ -10,7 +10,7 @@ import {
 import { compactAutomationRunsDocument } from './profile-state-automation-runs-storage'
 import { parseAutomationRunIdentity } from './profile-state-automation-runs-validation'
 import type { ValidatedAutomationRunPatchEntry } from './profile-state-automation-runs-patch-codec'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const LOOKUP_CHUNK_SIZE = 256
 const MIN_CHECKPOINT_STRIDE = 64

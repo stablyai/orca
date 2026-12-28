@@ -80,7 +80,7 @@ export async function patchBotAutomationUpdate(
   // A deleted bot still lets its automation be paused or renamed.
   const bot = updates.bot
     ? requireAutomationBot(store, updates.bot)
-    : store.getBots?.().find((entry) => entry.id === current.bot.botId)
+    : store.getBots().find((entry) => entry.id === current.bot.botId)
   // A new target decides the agent and is refused with a setup in a chat; any other edit, such as
   // pausing it, keeps the saved one as it is.
   const agent = !bot

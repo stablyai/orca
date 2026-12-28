@@ -14,7 +14,10 @@ import {
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
 import { main as verifyRuntimeCatalog } from './generate-runtime-required-english-catalog.mjs'
-import { main as verifyProtectedCopyKeys } from './protected-copy-keys.mjs'
+import {
+  main as verifyProtectedCopyKeys,
+  recordProtectedCopySource
+} from './protected-copy-keys.mjs'
 
 async function catalogFiles(root) {
   const { localesDir, runtimeRequiredPath } = LOCALIZATION_SURFACES.desktop
@@ -46,13 +49,7 @@ async function catalogInputsKey(root, references) {
 }
 
 /** Checks the catalogs unless these exact inputs already passed. */
-async function verifyCatalogsOnce(root, references) {
-  const passes = openCloneResultCache(root, {
-    name: 'localization-catalog-passes-v2',
-    disableVariable: 'ORCA_LOCALIZATION_CATALOG_PASSES',
-    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
-    maxEntries: 500
-  })
+async function verifyCatalogsOnce(root, references, passes) {
   const stamps = await catalogStamps(root)
   const key = await catalogInputsKey(root, references)
   if (passes.get(key)) {
@@ -72,14 +69,26 @@ async function verifyCatalogsOnce(root, references) {
 }
 
 export async function main(root = process.cwd()) {
+  // Opened before the slow scan: its name must describe the check code already loaded.
+  const passes = openCloneResultCache(root, {
+    name: 'localization-catalog-passes-v2',
+    disableVariable: 'ORCA_LOCALIZATION_CATALOG_PASSES',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 500
+  })
   // Share only this invocation's scan, never cached evidence from another checkout.
-  const references = await collectLocalizationReferences(root)
+  const protectedSources = new Map()
+  const references = await collectLocalizationReferences(
+    root,
+    LOCALIZATION_SURFACES.desktop.sourceRoots,
+    (file, text) => recordProtectedCopySource(protectedSources, file, text)
+  )
   if (reportRawElementTranslationViolations(references)) {
     return 1
   }
   const results = await Promise.allSettled([
-    verifyCatalogsOnce(root, references),
-    verifyProtectedCopyKeys(root, [])
+    verifyCatalogsOnce(root, references, passes),
+    verifyProtectedCopyKeys(root, [], protectedSources)
   ])
   let exitCode = 0
   for (const result of results) {
