@@ -31,16 +31,33 @@ vi.mock('./rewind-checkpoint-folder-target', async (importOriginal) => ({
   readRewindCheckpointFolderTarget: () => target.read()
 }))
 
-// A distro's /mnt/<drive>, whose device /tmp does not share, and a share that ignores new file times.
-const disk = vi.hoisted((): { otherDevice: string[]; ignoresIndexTime: boolean } => ({
-  otherDevice: [],
-  ignoresIndexTime: false
-}))
+// How Windows sees a distro: other devices, symlinks it cannot follow, file times that do not stick.
+const disk = vi.hoisted(
+  (): { otherDevice: string[]; unfollowedLink: string | null; ignoresIndexTime: boolean } => ({
+    otherDevice: [],
+    unfollowedLink: null,
+    ignoresIndexTime: false
+  })
+)
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
+  const assertReachable = (file: string) => {
+    if (disk.unfollowedLink !== null && file.startsWith(disk.unfollowedLink)) {
+      throw Object.assign(new Error(`ENOENT: ${file}`), { code: 'ENOENT' })
+    }
+  }
   const mocked = {
     ...actual,
+    lstat: async (file: string, options: { bigint: true }) => {
+      assertReachable(file)
+      return actual.lstat(file, options)
+    },
+    realpath: async (file: string) => {
+      assertReachable(file)
+      return actual.realpath(file)
+    },
     stat: async (file: string, options: { bigint: true }) => {
+      assertReachable(file)
       const stats = await actual.stat(file, options)
       if (disk.otherDevice.includes(file)) {
         stats.dev += 1n
@@ -59,6 +76,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
   disk.otherDevice = []
+  disk.unfollowedLink = null
   disk.ignoresIndexTime = false
   await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()))
 })
@@ -184,7 +202,7 @@ function wslRepository(root: string) {
 }
 
 it.skipIf(process.platform === 'win32')(
-  "keeps the user's ignored files on a rewind in a distro folder that Git spells differently",
+  "removes the agent's files and keeps the user's in a distro folder reached through a symlink",
   async () => {
     const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-wsl-clock-')))
     cleanups.push(() => rm(root, { recursive: true, force: true }))
@@ -203,13 +221,16 @@ it.skipIf(process.platform === 'win32')(
     git('commit', '-qm', 'initial')
     await symlink(path.join(repo, 'app'), path.join(root, 'link'))
     disk.otherDevice = ['/tmp', tmpdir()]
+    disk.unfollowedLink = path.join(root, 'link')
 
     await capture(path.join(root, 'link'))
     await rename(uploads, path.join(repo, 'app', 'storage'))
     await writeFile(exclude, '')
     await writeFile(path.join(repo, 'app', 'code.txt'), 'agent\n')
+    await writeFile(path.join(repo, 'app', 'new.txt'), 'agent\n')
 
     await expect(restore()).resolves.toEqual({ ok: true })
+    await expect(readFile(path.join(repo, 'app', 'new.txt'))).rejects.toThrow('ENOENT')
     await expect(readFile(path.join(repo, 'app', 'code.txt'), 'utf8')).resolves.toBe('code\n')
     await expect(readFile(path.join(repo, 'app', 'storage', 'photo.txt'), 'utf8')).resolves.toBe(
       'photo\n'

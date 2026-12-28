@@ -21,6 +21,8 @@ export async function readWslRepositoryPaths(target: CheckpointGitTarget): Promi
   gitCommonDir: string | null
   indexPath: string | null
   topLevel: string | null
+  /** The target's own folder, without the symlinks its spelling may go through. */
+  folder: string | null
 }> {
   const result = await runCheckpointGit(
     target,
@@ -32,6 +34,7 @@ export async function readWslRepositoryPaths(target: CheckpointGitTarget): Promi
   return {
     gitCommonDir: resolveWslRevParsePath(common, topLevel, prefix),
     indexPath: resolveWslRevParsePath(index, topLevel, prefix),
-    topLevel: topLevel || null
+    topLevel: topLevel || null,
+    folder: resolveWslRevParsePath('.', topLevel, prefix)
   }
 }
