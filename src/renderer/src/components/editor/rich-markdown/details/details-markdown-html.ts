@@ -167,8 +167,9 @@ export function matchDetailsHtmlBlock(
       }
       // Titles are parsed apart from their body, so a backtick in one must not hide the closing tag.
       isRescan = true
-      checkInlineCode = false
+      checkInlineCode = true
       depth = 0
+      titleEnd = -1
       detailsTagPattern.lastIndex = start
       continue
     }
@@ -184,13 +185,17 @@ export function matchDetailsHtmlBlock(
         continue
       }
       if (checkInlineCode && isInlineCodeTag(tagMatch.index)) {
-        titleHidClosingTag ||= isClosingTag && titleEnd !== -1 && isInlineCodeTag(titleEnd)
-        continue
+        const hiddenByTitle = isClosingTag && titleEnd !== -1 && isInlineCodeTag(titleEnd)
+        titleHidClosingTag ||= hiddenByTitle
+        if (!isRescan || !hiddenByTitle) {
+          continue
+        }
       }
     }
 
     if (isClosingTag) {
       depth -= 1
+      titleEnd = -1
       if (depth === 0) {
         const closingEnd = tagMatch.index + tag.length
         return {

@@ -185,9 +185,9 @@ describe('rich markdown round trip', () => {
 
   it('keeps both sections closed when a literal backtick in the inner title has a match outside', () => {
     const source =
-      '<details><summary>Outer</summary>\n\n<details><summary>Use `</summary><p>Body</p></details> and ` outside\n\n</details>'
+      '<details><summary>Outer</summary>\n\nUse `</details>` to close.\n\n<details><summary>Use `</summary><p>Body</p></details> and ` outside\n\nUse `</details>` to close.\n\n</details>'
     expect(markdownAfterTextReplace(source, 'Body', 'Edited')).toBe(
-      '<details>\n<summary>Outer</summary>\n\n<details>\n<summary>Use \\`</summary>\n\nEdited\n\n</details>\n\n and \\` outside\n\n</details>'
+      '<details>\n<summary>Outer</summary>\n\nUse `</details>` to close.\n\n<details>\n<summary>Use `</summary>\n\nEdited\n\n</details>\n\n and \\` outside\n\nUse `</details>` to close.\n\n</details>'
     )
   })
 
