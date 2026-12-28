@@ -95,7 +95,10 @@ const WSL_RETIREMENT_COUNTS = [
   'bridge_projects_windows_drive',
   'bridge_projects_distro_worktrees',
   'projects_wsl_windows_drive',
-  'distros_wsl1'
+  'distros_wsl1',
+  'gh_from_default_distro',
+  'glab_from_default_distro',
+  'floating_folder_in_distro'
 ] as const satisfies readonly (keyof EventProps<'wsl_usage_snapshot'>)[]
 const NO_SAMPLE_RESETS: ReadonlySet<unknown> = new Set(['no_reset', 'reset_found'])
 
@@ -162,7 +165,9 @@ export function telemetryEventSampleRate(
   }
   if (
     name === 'wsl_usage_snapshot' &&
-    WSL_RETIREMENT_COUNTS.some((key) => props[key] !== undefined && props[key] !== '0')
+    WSL_RETIREMENT_COUNTS.some(
+      (key) => props[key] !== undefined && props[key] !== '0' && props[key] !== false
+    )
   ) {
     return 1
   }

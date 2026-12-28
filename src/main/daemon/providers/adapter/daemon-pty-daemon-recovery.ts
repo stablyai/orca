@@ -26,6 +26,7 @@ export class DaemonPtyDaemonRecovery {
   private readonly awaitingSessionIds = new Set<string>()
   private writeRecoveryPromise: Promise<void> | null = null
   private writeRecoveryAttempted = false
+  private replacementInventoryConnection: number | null = null
 
   constructor(private readonly parts: DaemonRecoveryParts) {}
 
@@ -33,8 +34,8 @@ export class DaemonPtyDaemonRecovery {
     return [...this.awaitingSessionIds]
   }
 
-  get isAwaitingAny(): boolean {
-    return this.awaitingSessionIds.size > 0
+  get needsReplacementInventory(): boolean {
+    return this.replacementInventoryConnection !== null
   }
 
   isAwaitingRecovery(sessionId: string): boolean {
@@ -51,6 +52,7 @@ export class DaemonPtyDaemonRecovery {
 
   reset(): void {
     this.awaitingSessionIds.clear()
+    this.replacementInventoryConnection = null
     this.writeRecoveryAttempted = false
   }
 
@@ -127,13 +129,24 @@ export class DaemonPtyDaemonRecovery {
   clearSessionAwaitingRecovery(sessionId: string): void {
     this.awaitingSessionIds.delete(sessionId)
     if (this.awaitingSessionIds.size === 0) {
+      this.replacementInventoryConnection = null
       this.writeRecoveryAttempted = false
     }
   }
 
   // A replacement can inherit running PTYs. Only missing panes need a cold restore.
   async reconcileReplacementSessions(): Promise<void> {
-    const connection = daemonConnectionOrdinal(this.parts.client)
+    const connection = this.parts.client.getAuthenticatedConnectionGeneration()
+    if (
+      connection === null ||
+      connection === this.replacementInventoryConnection ||
+      this.parts.closure.adoptionClosed ||
+      this.awaitingSessionIds.size === 0
+    ) {
+      return
+    }
+    // A dropped reply is still owed when the same replacement reconnects.
+    this.replacementInventoryConnection = connection
     const pending = [...this.awaitingSessionIds].map(
       (id) => [id, this.parts.sessions.incarnations.get(id)] as const
     )
@@ -143,11 +156,11 @@ export class DaemonPtyDaemonRecovery {
     )
     if (
       this.parts.closure.adoptionClosed ||
-      !this.parts.client.isConnected() ||
-      daemonConnectionOrdinal(this.parts.client) !== connection
+      this.parts.client.getAuthenticatedConnectionGeneration() !== connection
     ) {
       return
     }
+    this.replacementInventoryConnection = null
     const alive = new Set(
       sessions.filter((session) => session.isAlive).map((session) => session.sessionId)
     )

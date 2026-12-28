@@ -8,11 +8,13 @@ import {
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
 import {
+  NativeChatFindFoldContext,
   NativeChatFindQueryContext,
   nativeChatFindQuery
 } from './viewport/find/native-chat-find-query'
 import { NativeChatSessionHistoryScopeContext } from './native-chat-session-history-scope'
 import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
+import type { NativeChatHostFind } from './viewport/find/native-chat-host-find'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
 import { NativeChatModPaneLayout } from './mod-panes/NativeChatModPanePanel'
 import { NativeChatModThemeContext } from './mod-panes/theme/NativeChatAppLook'
@@ -23,12 +25,14 @@ import { NativeChatVideoNotesHost } from './media/notes/video/NativeChatVideoNot
  *  the link handler its rows read, and the Session History its composer's `/resume` opens. */
 export function NativeChatSurface({
   surface,
+  findFoldMode = 'turkish-i',
   working,
   children,
   className,
   ...dataAttributes
 }: {
   surface: NativeChatSurfaceState
+  findFoldMode?: NativeChatHostFind['foldSearchVariants']
   working: boolean
   children: ReactNode
   /** Extra root classes, e.g. `relative` for panes with a sliding sheet layer. */
@@ -83,13 +87,15 @@ export function NativeChatSurface({
         <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
           <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>
             <NativeChatFindQueryContext value={find.isOpen ? nativeChatFindQuery(find.query) : ''}>
-              {modPanes ? (
-                <NativeChatModThemeContext value={modTheme}>
-                  <NativeChatModPaneLayout panes={modPanes}>{children}</NativeChatModPaneLayout>
-                </NativeChatModThemeContext>
-              ) : (
-                children
-              )}
+              <NativeChatFindFoldContext value={findFoldMode}>
+                {modPanes ? (
+                  <NativeChatModThemeContext value={modTheme}>
+                    <NativeChatModPaneLayout panes={modPanes}>{children}</NativeChatModPaneLayout>
+                  </NativeChatModThemeContext>
+                ) : (
+                  children
+                )}
+              </NativeChatFindFoldContext>
             </NativeChatFindQueryContext>
           </NativeChatSessionHistoryScopeContext.Provider>
         </NativeChatLinkProviders>

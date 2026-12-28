@@ -132,9 +132,12 @@ export function readWorkPeople(
   // No database yet: no stamped chat, Dispatch or Task.
   const db = sources.getExistingOrchestrationDb()
   const chats = ids.chats ?? []
+  // Both an unstamped chat and one stamped solely for the owner read as the owner, even in a teammate's list.
   const stamps = readBotConversationActsForMany(
     sources,
-    chats.filter((chat) => !chat.whoseHome).map((chat) => chat.chatId)
+    chats.filter((chat) => !chat.whoseHome).map((chat) => chat.chatId),
+    db,
+    'work-person'
   )
   const people = <K>(rows: Map<K, string | null>) =>
     new Map([...rows].map(([key, starter]) => [key, runWorkPerson(starter)]))

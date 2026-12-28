@@ -22,6 +22,7 @@ export function createLocalWorkerStartDispatch(
     existingTask,
     orchestrationMutation,
     helperCreator,
+    itemWaitEvent,
     followUp,
     chatLineage
   }: Parameters<typeof startLocalWorker>[0],
@@ -60,7 +61,7 @@ export function createLocalWorkerStartDispatch(
   // No await from the native tab and claim checks through the Dispatch insert.
   const retained = followUp?.retainedChat
     ? prepareRetainedWorkerChat(
-        runtime,
+        runtime.parts.chats,
         db,
         followUp.retainedChat,
         resolvedWorktreeId,
@@ -82,6 +83,7 @@ export function createLocalWorkerStartDispatch(
       ]
     : []
   const startOptions = {
+    itemWaitEvent,
     worktree: requestedWorktree,
     mode,
     resolvedWorktreeId: resolvedWorktreeId ?? null,
