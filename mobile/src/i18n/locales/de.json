@@ -557,7 +557,6 @@
     },
     "contextUsage": {
       "title": "Kontext",
-      "left": "{{percent}} % Kontext übrig",
       "used": "{{percent}} % genutzt",
       "compact": "Komprimieren"
     },

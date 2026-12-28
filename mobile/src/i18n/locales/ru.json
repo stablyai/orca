@@ -496,7 +496,6 @@
     },
     "contextUsage": {
       "title": "Контекст",
-      "left": "Осталось {{percent}}% контекста",
       "used": "Использовано {{percent}}%",
       "compact": "Сократить"
     },

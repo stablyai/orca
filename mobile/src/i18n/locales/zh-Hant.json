@@ -486,7 +486,6 @@
     },
     "contextUsage": {
       "title": "上下文",
-      "left": "上下文剩餘 {{percent}}%",
       "used": "已用 {{percent}}%",
       "compact": "壓縮"
     },

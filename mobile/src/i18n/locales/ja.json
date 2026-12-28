@@ -556,7 +556,6 @@
     },
     "contextUsage": {
       "title": "コンテキスト",
-      "left": "コンテキスト残り {{percent}}%",
       "used": "{{percent}}% 使用済み",
       "compact": "圧縮"
     },

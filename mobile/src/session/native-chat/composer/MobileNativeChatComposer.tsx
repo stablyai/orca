@@ -7,7 +7,7 @@ import {
   useMobileComposerFocus
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -30,10 +30,6 @@ import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatCom
 import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
 import { MobileNativeChatEditActions } from './field/MobileNativeChatEditActions'
-import {
-  MobileNativeChatContextLimitLine,
-  mobileNativeChatContextNearLimit
-} from './commands/MobileNativeChatContextUsage'
 import { mobileNativeChatComposerModes } from './commands/mobile-native-chat-composer-modes'
 import type { MobileNativeChatSendIntent } from './delivery/mobile-native-chat-send'
 import { MobileNativeChatComposerMic } from './dictation/MobileNativeChatComposerMic'
@@ -57,6 +53,35 @@ const NO_FILES: PendingNativeChatFile[] = []
 
 /** What a chat's composer sends through, which the chat view hands down from its route. */
 export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
+
+const FOLDED_MODE_ROW = { display: 'none' } as const
+
+/** The mode row reads a staged agent's models as it mounts, so once opened for that agent, folding hides the row and
+ *  opening it again reads no list. Hidden, it keeps the last shown model: one picked elsewhere is read when it shows. */
+function useModeRow(
+  collapsed: boolean,
+  sessionOptions: Props['sessionOptions']
+): { shows: boolean; options: Props['sessionOptions'] } {
+  const harnessSwitch = sessionOptions?.harnessSwitch
+  const context = sessionOptions?.harnessSwitchContext
+  const staged = context?.connected ? harnessSwitch?.pendingSwitch : null
+  // As the picker keys its reads, so chats of one workspace share them.
+  const row = staged ? `${context?.hostId}\n${context?.worktreeId}\n${staged.agent}` : null
+  const [opened, setOpened] = useState<{ row: string; model?: string } | null>(null)
+  const hidden = collapsed && row !== null && row === opened?.row
+  const next = hidden ? opened : collapsed || row === null ? null : { row, model: staged?.model }
+  if (next?.row !== opened?.row || next?.model !== opened?.model) {
+    setOpened(next)
+  }
+  if (!hidden || !staged || !harnessSwitch) {
+    return { shows: !collapsed, options: sessionOptions }
+  }
+  const pendingSwitch = { ...staged, model: opened?.model }
+  return {
+    shows: true,
+    options: { ...sessionOptions, harnessSwitch: { ...harnessSwitch, pendingSwitch } }
+  }
+}
 
 export function MobileNativeChatComposer({
   roomReplies,
@@ -261,14 +286,10 @@ export function MobileNativeChatComposer({
     !isAttaching &&
     !micLive &&
     suggestions.length === 0
-  // Idle and empty, the composer is one pill; focus, a draft, an attachment, an open picker or a context warning keeps it whole.
-  const collapsed =
-    composerIdle &&
-    !focused &&
-    !dictationFailed &&
-    pickerState[0] == null &&
-    !mobileNativeChatContextNearLimit(modes.context.usage)
+  // Idle and empty, the composer is one pill; focus, a draft, an attachment, or an open picker keeps it whole.
+  const collapsed = composerIdle && !focused && !dictationFailed && pickerState[0] == null
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
+  const modeRow = useModeRow(collapsed, sessionOptions)
   const fieldPlaceholder =
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
   const followUp = goal.sendFollowUp(sendFollowUp)
@@ -308,7 +329,6 @@ export function MobileNativeChatComposer({
             style={[styles.barContent, collapsed && styles.barContentPill]}
             onLayout={collapse.onContentLayout}
           >
-            {collapsed ? null : <MobileNativeChatContextLimitLine {...modes.context} />}
             <MobileNativeChatComposerAttachments
               {...{ images: attachments, files, imageSource }}
               onRemoveImage={readOnly || editSession?.locked ? undefined : onRemoveAttachment}
@@ -369,17 +389,18 @@ export function MobileNativeChatComposer({
                   plan={modes.plan}
                   onGoal={modes.onGoal}
                 />
-                {collapsed ? null : (
+                {modeRow.shows ? (
                   <MobileNativeChatComposerModeRow
-                    fade={collapse.fade}
-                    {...{ roomReplies, sessionOptions, focused, fieldRef }}
+                    fade={collapsed ? FOLDED_MODE_ROW : collapse.fade}
+                    {...{ roomReplies, focused, fieldRef }}
+                    sessionOptions={modeRow.options}
                     title={tuiAgentDisplayName(agent ?? '') ?? undefined}
                     context={modes.context}
                     sendInFlight={sending || isAttaching}
                     picker={pickerState}
                     goalChip={goal.chip}
                   />
-                )}
+                ) : null}
               </MobileNativeChatDictationLeading>
               {editSession ? mic : null}
               {editSession ? (
