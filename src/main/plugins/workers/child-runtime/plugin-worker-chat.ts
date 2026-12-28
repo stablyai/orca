@@ -15,7 +15,8 @@ import {
   chatStatusSchema,
   readChatConnected,
   readChatIncoming,
-  readChatSendResult
+  readChatSendResult,
+  type ChatStatus
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import { PLUGIN_CHAT_APP_LIMIT } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import { pluginIdSchema } from '#shared/plugins/manifest/plugin-manifest-fields'
@@ -28,7 +29,6 @@ type Attempt = {
   stop: AbortController
   /** What `connect` returned, unchecked, so that whatever can be closed is closed. */
   opened: Promise<unknown>
-  hide: (text: string) => string
   isOpen: boolean
   closing?: Promise<void>
 }
@@ -56,7 +56,7 @@ export function createPluginWorkerChat(
   let registering = true
 
   // Only the known fields leave this process: a library's own object may hold what cannot be sent.
-  function chatFor(connection: string, hide: Attempt['hide']) {
+  function chatFor(connection: string) {
     return Object.freeze({
       received(message: unknown): Promise<void> {
         const read = readChatIncoming(message)
@@ -73,23 +73,20 @@ export function createPluginWorkerChat(
       },
       // Never rejects: plugins report a lost connection without waiting, also while it closes.
       async status(value: unknown): Promise<void> {
-        const report = chatStatusSchema.safeParse(value)
-        if (!report.success) {
+        let report: ChatStatus
+        try {
+          report = chatStatusSchema.parse(value)
+        } catch {
           send(pluginWorkerLog('warn', 'orca.chat.status needs an object with a state'))
           return
         }
-        const { state, text } = report.data
-        await hostCall(CHAT_HOST_METHODS.status, {
-          connection,
-          report: { state, text: text === undefined ? undefined : hide(text) }
-        }).catch(() => undefined)
+        await hostCall(CHAT_HOST_METHODS.status, { connection, report }).catch(() => undefined)
       }
     })
   }
 
   async function connect(params: unknown, signal: AbortSignal): Promise<unknown> {
-    const { connection, app, account, login, secretKeys } = chatConnectParamsSchema.parse(params)
-    const hide = hidingSecrets(secretKeys.map((key) => login[key]))
+    const { connection, app, account, login } = chatConnectParamsSchema.parse(params)
     const chatApp = apps.get(app)
     if (!chatApp) {
       throw new Error(`no chat app is registered as ${app}`)
@@ -99,11 +96,11 @@ export function createPluginWorkerChat(
       chatApp.connect({
         account,
         login,
-        chat: chatFor(connection, hide),
+        chat: chatFor(connection),
         signal: AbortSignal.any([signal, stop.signal])
       })
     )
-    const attempt: Attempt = { stop, opened, hide, isOpen: false }
+    const attempt: Attempt = { stop, opened, isOpen: false }
     attempts.set(connection, attempt)
     const live = await opened
     attempt.isOpen = true
@@ -115,15 +112,11 @@ export function createPluginWorkerChat(
 
   async function sendPost(params: unknown, signal: AbortSignal): Promise<unknown> {
     const { connection, post } = chatSendParamsSchema.parse(params)
-    const attempt = attempts.get(connection)
-    const live = await attempt?.opened
-    if (!attempt || !hasFunction(live, 'send')) {
+    const live = await attempts.get(connection)?.opened
+    if (!hasFunction(live, 'send')) {
       throw new Error('the connection is closed')
     }
-    const result = readChatSendResult(await live.send(post, signal))
-    return result.kind === 'never' && result.text !== undefined
-      ? { ...result, text: attempt.hide(result.text) }
-      : result
+    return readChatSendResult(await live.send(post, signal))
   }
 
   function close(connection: string): Promise<void> {
@@ -176,8 +169,7 @@ export function createPluginWorkerChat(
         try {
           send(pluginResult(id, await run(params, signal)))
         } catch (error) {
-          const hide = attempts.get(connectionOf(params))?.hide ?? ((text: string) => text)
-          send(pluginFailure(id, pluginError('action_failed', hide(errorMessage(error)))))
+          send(pluginFailure(id, pluginError('action_failed', errorMessage(error))))
         }
       }
     },
@@ -204,18 +196,6 @@ async function closeAttempt({ stop, opened, isOpen }: Attempt): Promise<void> {
     throw new TypeError('connect() returned something that cannot be closed')
   }
   await live.value.close()
-}
-
-/** Chat libraries like to put the address they called, with the token in it, into their errors. */
-function hidingSecrets(values: (string | undefined)[]): (text: string) => string {
-  const secrets = values
-    .flatMap((value) => (value ? [value, encodeURIComponent(value)] : []))
-    .toSorted((a, b) => b.length - a.length)
-  return (text) => secrets.reduce((shown, secret) => shown.replaceAll(secret, '[hidden]'), text)
-}
-
-function connectionOf(params: unknown): string {
-  return chatCloseParamsSchema.safeParse(params).data?.connection ?? ''
 }
 
 function hasFunction<K extends string>(value: unknown, name: K): value is Record<K, AnyFunction> {

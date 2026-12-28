@@ -30,7 +30,7 @@ export const CHAT_CLOSE_TIMEOUT_MS = 5_000
 
 const ID_MAX_LENGTH = 512
 const LABEL_MAX_LENGTH = 200
-const OWNER_TEXT_MAX_LENGTH = 1_000
+export const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
 const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
@@ -97,6 +97,15 @@ export const chatRefusedParamsSchema = lazyZodSchema(() =>
 )
 
 export function readChatIncoming(message: unknown): ChatIncoming | { refusal: ChatRefusal } {
+  try {
+    return parseChatIncoming(message)
+  } catch {
+    // A field of a library's own object threw when it was read.
+    return { refusal: { why: 'unreadable', detail: 'message: its fields could not be read' } }
+  }
+}
+
+function parseChatIncoming(message: unknown): ChatIncoming | { refusal: ChatRefusal } {
   const parsed = incomingSchema.safeParse(message)
   if (parsed.success) {
     return parsed.data
@@ -112,12 +121,8 @@ export function readChatIncoming(message: unknown): ChatIncoming | { refusal: Ch
   }
 }
 
-// Texts for the owner stay whole here: the worker first takes the secrets out, then Orca cuts them.
+// A text for the owner stays whole here: `createOwnerText` needs all of it to find the secrets.
 const ownerText = () => z.string().optional().catch(undefined)
-
-export function cutOwnerText(text: string): string {
-  return sliceAtCodeUnitLimit(text, OWNER_TEXT_MAX_LENGTH)
-}
 
 export const chatStatusSchema = lazyZodSchema(() =>
   z.object({
@@ -198,9 +203,7 @@ export const chatConnectParamsSchema = lazyZodSchema(() =>
     connection: connectionId(),
     app: z.string(),
     account: z.string(),
-    login: z.record(z.string(), z.string()),
-    /** Keys of `login` whose values must not get into any text. */
-    secretKeys: z.array(z.string())
+    login: z.record(z.string(), z.string())
   })
 )
 export const chatSendParamsSchema = lazyZodSchema(() =>

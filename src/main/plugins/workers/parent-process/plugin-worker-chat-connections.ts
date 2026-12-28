@@ -16,7 +16,6 @@ import {
   chatReceivedParamsSchema,
   chatRefusedParamsSchema,
   chatStatusParamsSchema,
-  cutOwnerText,
   readChatConnected,
   readChatSendResult,
   type ChatConnected,
@@ -27,6 +26,7 @@ import {
   type ChatSendResult,
   type ChatStatus
 } from '#shared/plugins/workers/plugin-chat-protocol'
+import { createOwnerText } from './plugin-chat-owner-text'
 import type { PluginWorkerLogSink } from './plugin-host-process-types'
 import {
   requestError,
@@ -77,6 +77,8 @@ export type PluginChatConnection = ChatConnected & {
 type Live = {
   id: string
   input: PluginChatConnectInput
+  /** Makes a text of the plugin fit to be logged, shown or passed on. */
+  ownerText: (text: string) => string
   /** Messages wait for it, from the first moment of `connect` on. */
   started: PromiseWithResolvers<void>
   opened: boolean
@@ -123,9 +125,12 @@ export function createPluginWorkerChatConnections(
         await request('close', { connection: live.id }, CHAT_CLOSE_TIMEOUT_MS)
       } catch (error) {
         // Only a proper close proves that it is gone; else it could stay connected beside the next
-        // one, until the process has ended. `unavailable`: the process is already ending.
-        if (errorCode(error) !== 'unavailable') {
-          log('error', `${live.input.app}: ending the plugin: ${errorMessage(error)}`)
+        // one, until the process has ended.
+        if (channel.isRunning()) {
+          log(
+            'error',
+            `${live.input.app}: ending the plugin: ${live.ownerText(errorMessage(error))}`
+          )
           worker.kill()
         }
         await worker.gone
@@ -146,10 +151,10 @@ export function createPluginWorkerChatConnections(
         await request('send', { connection: live.id, post }, CHAT_CALL_TIMEOUT_MS, live.gone.signal)
       )
       return result.kind === 'never' && result.text !== undefined
-        ? { ...result, text: cutOwnerText(result.text) }
+        ? { ...result, text: live.ownerText(result.text) }
         : result
     } catch (error) {
-      log('warn', `${live.input.app}: send failed: ${errorMessage(error)}`)
+      log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
       return { kind: 'unknown' }
     }
   }
@@ -213,9 +218,15 @@ export function createPluginWorkerChatConnections(
   return {
     /** Rejects when the plugin did not connect; by then nothing of the try is left. */
     async connect(input: PluginChatConnectInput): Promise<PluginChatConnection> {
+      const { app, account, login, secretKeys, signal } = input
+      if (signal?.aborted) {
+        // Before anything is sent: there is nothing to close, and nobody else to disturb.
+        throw requestError('cancelled', 'connect was cancelled')
+      }
       const live: Live = {
         id: randomUUID(),
         input,
+        ownerText: createOwnerText(secretKeys.map((key) => login[key] ?? '')),
         started: Promise.withResolvers<void>(),
         opened: false,
         over: false,
@@ -227,10 +238,9 @@ export function createPluginWorkerChatConnections(
       }
       connections.set(live.id, live)
       try {
-        const { app, account, login, secretKeys, signal } = input
         const answer = await request(
           'connect',
-          { connection: live.id, app, account, login, secretKeys },
+          { connection: live.id, app, account, login },
           CHAT_CONNECT_TIMEOUT_MS,
           signal
         )
@@ -247,7 +257,8 @@ export function createPluginWorkerChatConnections(
         }
       } catch (error) {
         await close(live)
-        throw requestError(normalizePluginErrorCode(errorCode(error)), errorMessage(error))
+        const text = live.ownerText(errorMessage(error))
+        throw requestError(normalizePluginErrorCode(errorCode(error)), text)
       }
     },
 
@@ -262,8 +273,11 @@ export function createPluginWorkerChatConnections(
       if (method === CHAT_HOST_METHODS.refused) {
         const call = read(method, chatRefusedParamsSchema, params)
         if (!('refusal' in call)) {
-          log('warn', `a message was not taken: ${call.params.refusal.detail}`)
-          call.live.input.listener.refused(call.params.refusal)
+          const { live, params: refused } = call
+          log('warn', `a message was not taken: ${refused.refusal.detail}`)
+          void live.started.promise.then(
+            () => live.over || live.input.listener.refused(refused.refusal)
+          )
         }
         return Promise.resolve(CLOSED)
       }
@@ -274,7 +288,7 @@ export function createPluginWorkerChatConnections(
         }
         const { state, text } = call.params.report
         call.live.input.listener.status(
-          text === undefined ? { state } : { state, text: cutOwnerText(text) }
+          text === undefined ? { state } : { state, text: call.live.ownerText(text) }
         )
         return Promise.resolve({ ok: true, value: null })
       }
