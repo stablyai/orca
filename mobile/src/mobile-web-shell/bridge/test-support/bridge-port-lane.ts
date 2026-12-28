@@ -107,6 +107,8 @@ export function defaultVerbAnswer(verb: BridgeNativeVerb): unknown {
       return { released: false }
     case 'native.media.name':
       return { name: null }
+    case 'native.media.skipped':
+      return { count: 0, reason: null }
     case 'native.audio.start':
       return { started: true, sampleRate: 16_000, permission: 'granted' }
     case 'native.audio.read':

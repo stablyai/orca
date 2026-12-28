@@ -28,8 +28,35 @@ export function getLifecycleGroupRecipientError(type: DispatchMutationMessageTyp
   return `${type} messages belong to one exact Dispatch and cannot target a group address.`
 }
 
+export const INTERRUPT_UNAVAILABLE = 'not available for this agent (delivered as normal mail)'
+
+export type SendInterruptStatus =
+  | 'stopped current turn'
+  | 'stop requested'
+  | typeof INTERRUPT_UNAVAILABLE
+
+export function sendInterruptArgumentError(params: {
+  type?: string
+  to?: string
+  on?: string
+  onClient?: string
+}): string | undefined {
+  if (isDispatchMutationMessageType(params.type)) {
+    return `--interrupt cannot be used with --type ${params.type}.`
+  }
+  if (params.on !== undefined || params.onClient !== undefined) {
+    return '--interrupt targets a worker Dispatch (`--to dispatch:<id>`), not --on or --on-client peer mail.'
+  }
+  if (!params.to?.startsWith('dispatch:') || params.to.length <= 'dispatch:'.length) {
+    return '--interrupt requires --to dispatch:<id>.'
+  }
+  return undefined
+}
+
 export const WORKER_DONE_BLANK_BODY_ERROR =
   'worker_done body is empty, so nothing was sent. Pass the completion summary with --body or --body-file.'
+
+export const SEND_FOR_QUESTION_EMPTY_ERROR = '--for needs a message id.'
 
 export const CheckParams = lazyZodSchema(() =>
   z
@@ -49,6 +76,8 @@ export const CheckParams = lazyZodSchema(() =>
       compatibilityQuestionAck: OptionalString,
       compatibilityCliCommand: z.enum(['orca', 'orca-ide', 'orca-dev']).optional(),
       run: OptionalString,
+      /** The worker Dispatch to read when the caller also coordinates a helper Run. */
+      dispatch: OptionalString,
       wait: OptionalBoolean,
       timeoutMs: OptionalFiniteNumber
     })
@@ -65,13 +94,22 @@ export const CheckParams = lazyZodSchema(() =>
           message: 'Choose at most one message read mode: --unread, --peek, or --all.'
         })
       }
+      if (params.dispatch && params.run) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Choose either --dispatch or --run.'
+        })
+      }
     })
 )
 
 export const ReplyParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing --id'),
-    body: requiredString('Missing --body'),
+    body: requiredString('Missing --body').refine(
+      (body) => body.trim().length > 0,
+      'Missing --body'
+    ),
     from: OptionalString,
     run: OptionalString,
     // Optional check: mail from a paired server always answers there.
@@ -85,7 +123,9 @@ export const InboxParams = lazyZodSchema(() =>
     // Filter inbox by handle to agree with check --all.
     terminal: OptionalString,
     // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.
-    run: OptionalString
+    run: OptionalString,
+    // Only worker questions no one has answered yet, even ones check already returned.
+    pendingQuestions: OptionalBoolean
   })
 )
 
@@ -155,6 +195,13 @@ export const DispatchShowParams = lazyZodSchema(() =>
     task: OptionalString,
     preamble: OptionalBoolean,
     from: OptionalString,
+    devMode: OptionalBoolean
+  })
+)
+
+export const BriefParams = lazyZodSchema(() =>
+  z.object({
+    dispatch: requiredString('Missing --dispatch'),
     devMode: OptionalBoolean
   })
 )

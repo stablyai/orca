@@ -25,6 +25,7 @@ import {
   hasDeclarativePluginContributions,
   requiresPluginContentApproval
 } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { validateDeclaredPluginArtifacts } from '../artifacts/plugin-artifact-validation'
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
@@ -32,6 +33,7 @@ import { readPluginCurrentPointer } from '../installation/plugin-current-pointer
 import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { hashDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
+import { recordPluginDevManifest } from '../development/plugin-dev-nested-worktrees'
 import { pluginDevChangeCount } from '../development/plugin-dev-revision'
 import {
   getRequiredTeamPlugins,
@@ -114,7 +116,7 @@ async function readManifestDir(
   } catch (error) {
     return {
       rootDir,
-      error: `invalid JSON in ${PLUGIN_MANIFEST_FILENAME}: ${error instanceof Error ? error.message : String(error)}`,
+      error: `invalid JSON in ${PLUGIN_MANIFEST_FILENAME}: ${errorMessage(error)}`,
       isDev
     }
   }
@@ -130,6 +132,7 @@ async function readManifestDir(
   )
   const pluginKey = qualifiedPluginKey(manifest)
   logPluginManifestWarnings(rootDir, pluginKey, parsed.warnings ?? [])
+  const manifestPaths = isDev ? recordPluginDevManifest(rootDir, manifest) : undefined
   if (!satisfiesOrcaEngineRange(hostVersion, manifest.engines.orca)) {
     return {
       pluginKey,
@@ -142,12 +145,7 @@ async function readManifestDir(
     allowCaseMismatch: !isDev
   })
   if (!artifacts.ok) {
-    return {
-      pluginKey,
-      rootDir,
-      error: `invalid declared artifact: ${artifacts.error}`,
-      isDev
-    }
+    return { pluginKey, rootDir, error: `invalid declared artifact: ${artifacts.error}`, isDev }
   }
   // Why dev only: install already ran this on installed trees, which never change in place.
   const fonts = isDev ? await validatePluginFontArtifacts(rootDir, manifest) : { ok: true as const }
@@ -167,7 +165,7 @@ async function readManifestDir(
   }
   let devRevision: string | null = null
   if (isDev && manifest.main) {
-    const treeHash = await hashPluginTree(rootDir, { devFolder: true })
+    const treeHash = await hashPluginTree(rootDir, { devFolder: true, manifestPaths })
     // Why not an error: an oversized tree still runs; only edit-triggered restarts are lost.
     devRevision = treeHash.ok ? treeHash.hash : null
   }
@@ -270,6 +268,7 @@ export async function discoverPlugins(options: {
   devPluginPaths: readonly string[]
   hostVersion: string
   requiredPluginKeys?: readonly string[] | undefined
+  persistLockfileRecovery?: boolean
 }): Promise<DiscoveredPlugin[]> {
   const discovered: DiscoveredPlugin[] = []
   let entries: Dirent[] = []
@@ -287,7 +286,9 @@ export async function discoverPlugins(options: {
   )
   const requiredKeys = new Set(options.requiredPluginKeys ?? getRequiredTeamPlugins())
   if (requiredKeys.size > 0) {
-    const lock = await readPluginLockfile(options.pluginsDir)
+    const lock = await readPluginLockfile(options.pluginsDir, {
+      persistRecovery: options.persistLockfileRecovery
+    })
     for (const plugin of discovered) {
       if (!isInvalidDiscoveredPlugin(plugin) && requiredKeys.has(plugin.pluginKey)) {
         const entry = lock.plugins[plugin.pluginKey]

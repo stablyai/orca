@@ -6,11 +6,31 @@ import {
   CommentMarkdownClosingFenceContext,
   MARKDOWN_CLOSING_FENCE
 } from './comment-markdown-code-fence'
+import { commentMarkdownUrlTransform, isTrustedCompactImageSrc } from './comment-markdown-sanitize'
+import {
+  isMarkdownCarouselLanguage,
+  parseMarkdownImageCarousel,
+  type MarkdownCarouselImage
+} from '../../../../shared/markdown/markdown-carousel'
+import { MarkdownImageCarousel } from '@/components/editor/document-images/MarkdownImageCarousel'
+import { getMarkdownPreviewTreeText } from '@/components/editor/markdown-preview/render-tree/markdown-preview-tree-content'
 
 import {
   CommentMarkdownMermaidContext,
   CommentMarkdownMermaidSourceContext
 } from './comment-markdown-mermaid-policy'
+
+export type CommentMarkdownCarouselImageRenderer = (image: MarkdownCarouselImage) => React.ReactNode
+export const CommentMarkdownCarouselImageContext = createContext<
+  CommentMarkdownCarouselImageRenderer | false | null
+>(null)
+
+const IMG_TRANSFORM_NODE: Element = {
+  type: 'element',
+  tagName: 'img',
+  properties: {},
+  children: []
+}
 
 // overflow-x-auto alone computes overflow-y to auto; the Expand button overhanging a short, wide
 // diagram then makes this a vertical scroller that traps chat wheel scrolls.
@@ -28,12 +48,15 @@ export function CommentMarkdownDocumentCode({
   children?: React.ReactNode
 }): React.JSX.Element {
   const renderMermaid = useContext(CommentMarkdownMermaidContext)
-  const keepSource = useContext(CommentMarkdownMermaidSourceContext)
-  if (renderMermaid && !keepSource && isMermaidFence(className)) {
+  const renderDrawnSource = useContext(CommentMarkdownMermaidSourceContext)
+  if (renderMermaid && !renderDrawnSource && isMermaidFence(className)) {
     return renderMermaidFence(children, diagramClassName)
   }
   return (
-    <code className="rounded bg-accent px-1.5 py-0.5 font-mono text-[0.92em] [overflow-wrap:anywhere]">
+    <code
+      dir="ltr"
+      className="rounded bg-accent px-1.5 py-0.5 font-mono text-[0.92em] [overflow-wrap:anywhere]"
+    >
       {children}
     </code>
   )
@@ -42,17 +65,20 @@ export function CommentMarkdownDocumentCode({
 export function CommentMarkdownDocumentPre({
   children,
   renderCodeBlock,
+  renderDefaultCarouselImage,
   node
 }: {
   children?: React.ReactNode
   renderCodeBlock?: DocumentCodeBlockRenderer
+  renderDefaultCarouselImage?: CommentMarkdownCarouselImageRenderer
   node?: Element
 }): React.JSX.Element {
   const renderMermaid = useContext(CommentMarkdownMermaidContext)
-  const keepSource = useContext(CommentMarkdownMermaidSourceContext)
+  const renderDrawnSource = useContext(CommentMarkdownMermaidSourceContext)
   const blockStartLine = useContext(CommentMarkdownBlockLineContext)
   const isConfirmed = useContext(CommentMarkdownClosingFenceContext)
-  if (renderMermaid && !keepSource && isMermaidPre(children)) {
+  const customCarouselImage = useContext(CommentMarkdownCarouselImageContext)
+  if (renderMermaid && !renderDrawnSource && isMermaidPre(children)) {
     return <>{children}</>
   }
   const child = React.Children.toArray(children)[0]
@@ -61,6 +87,30 @@ export function CommentMarkdownDocumentPre({
     : undefined
   const blockLine = node?.position?.start.line
   const parsedCode = node?.children[0]
+  if (renderMermaid && isMarkdownCarouselLanguage(language)) {
+    const rawSource =
+      parsedCode?.type === 'element'
+        ? getMarkdownPreviewTreeText(parsedCode, false)
+        : React.isValidElement<{ children?: React.ReactNode }>(child)
+          ? String(child.props.children ?? '')
+          : ''
+    const images = parseMarkdownImageCarousel(rawSource)
+    const renderCarouselImage =
+      customCarouselImage === false
+        ? null
+        : (customCarouselImage ??
+          (renderDefaultCarouselImage &&
+          images?.every(
+            (image) =>
+              (/^https?:\/\//i.test(image.src) || isTrustedCompactImageSrc(image.src)) &&
+              Boolean(commentMarkdownUrlTransform(image.src, 'src', IMG_TRANSFORM_NODE))
+          )
+            ? renderDefaultCarouselImage
+            : null))
+    if (images && renderCarouselImage) {
+      return <MarkdownImageCarousel images={images} renderImage={renderCarouselImage} />
+    }
+  }
   const fenceClosed =
     isConfirmed !== null &&
     parsedCode?.type === 'element' &&
@@ -77,13 +127,22 @@ export function CommentMarkdownDocumentPre({
       {children}
     </CodeBlock>
   ) : (
-    <pre className="my-3 max-h-80 max-w-full overflow-x-auto rounded-md bg-accent p-3 font-mono text-[12px]">
+    <pre
+      dir="ltr"
+      className="my-3 max-h-80 max-w-full overflow-x-auto rounded-md bg-accent p-3 font-mono text-[12px]"
+    >
       {children}
     </pre>
   )
-  return keepSource &&
+  return renderDrawnSource &&
     isMermaidPre(children) &&
     React.isValidElement<{ children?: React.ReactNode }>(child)
-    ? renderMermaidFence(child.props.children, diagramClassName, code, renderMermaid)
+    ? renderMermaidFence(
+        child.props.children,
+        diagramClassName,
+        code,
+        renderMermaid,
+        renderDrawnSource(String(child.props.children), code)
+      )
     : code
 }

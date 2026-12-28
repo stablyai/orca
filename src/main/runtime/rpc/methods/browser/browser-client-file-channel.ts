@@ -1,13 +1,12 @@
+import { toWireWorkspaceId } from '../../../session-tabs/person/person-workspace-target'
 import {
   BrowserClientFileChannelAbortParams,
   BrowserClientFileChannelBeginParams,
   BrowserClientFileChannelReadParams,
   BrowserClientFileChannelWriteParams
 } from '../../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { getBrowserClientDownloadTransferStore } from '../../../browser/downloads/browser-client-download-transfer-store'
-import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../../browser/client-pages/runtime-browser-page-registry'
 import {
   abortClaimedClientDownload,
@@ -43,7 +42,7 @@ function requireFileChannelPage(
   if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
     throw new Error('browser_client_host_authority_mismatch')
   }
-  const leases = getBrowserHostLeaseRegistry(runtime)
+  const leases = runtime.parts.browser.hostLeases
   const placement = {
     kind: 'client' as const,
     browserHostClientId: params.browserHostClientId,
@@ -78,14 +77,26 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
   defineMethod({
     name: 'browser.clientHost.fileChannel.read',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelReadParams,
     handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
       const { workspaceRelativePath: path, offset, length } = params
       // An agent's upload on this host may name any file it can read, as on this host's own pages.
       const chunk = isClientPageUploadReadGranted(page.browserPageId, path)
-        ? await context.runtime.readHostFileChunk(page.workspaceId, path, offset, length)
-        : await context.runtime.readFileExplorerChunk(page.workspaceId, path, offset, length)
+        ? await context.runtime.readHostFileChunk(
+            toWireWorkspaceId(page.workspaceId),
+            path,
+            offset,
+            length
+          )
+        : await context.runtime.readFileExplorerChunk(
+            toWireWorkspaceId(page.workspaceId),
+            path,
+            offset,
+            length
+          )
       const totalBytes = offset + chunk.bytesRead
       return {
         contentBase64: chunk.contentBase64,
@@ -98,6 +109,8 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
   defineMethod({
     name: 'browser.clientHost.fileChannel.begin',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelBeginParams,
     handler: (params, context) => {
       const page = requireFileChannelPage(params, context)
@@ -109,7 +122,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
         params.transferId,
         {
           browserPageId: page.browserPageId,
-          workspaceId: page.workspaceId,
+          workspaceId: toWireWorkspaceId(page.workspaceId),
           pageHostGeneration: params.pageHostGeneration,
           filename: params.filename,
           documentUrl: params.documentUrl,
@@ -135,6 +148,8 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
   defineMethod({
     name: 'browser.clientHost.fileChannel.write',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelWriteParams,
     handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
@@ -146,7 +161,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
         transferId: params.transferId,
         browserPageId: params.browserPageId,
         pageHostGeneration: params.pageHostGeneration,
-        workspaceId: page.workspaceId,
+        workspaceId: toWireWorkspaceId(page.workspaceId),
         filename: params.filename,
         contentBase64: params.contentBase64,
         offset: params.offset,
@@ -157,7 +172,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
         return { accepted: true as const }
       }
       recordClientDownloadCommit({
-        workspaceId: page.workspaceId,
+        workspaceId: toWireWorkspaceId(page.workspaceId),
         browserPageId: page.browserPageId,
         workspaceRelativePath: commit.workspaceRelativePath,
         committedAt: Date.now()
@@ -168,6 +183,8 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
   defineMethod({
     name: 'browser.clientHost.fileChannel.abort',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelAbortParams,
     handler: async (params, context) => {
       requireFileChannelPage(params, context)

@@ -21,6 +21,7 @@ import type {
   StructuredNotificationRead
 } from '../../../shared/notifications/notification-settings-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 
 export type NotificationsApi = {
   getDesktopAwayState: () => Promise<boolean | undefined>
@@ -39,12 +40,17 @@ export type NotificationsApi = {
   settleStructuredPrompts: (
     scope: AgentSessionExecutionLocation,
     sessionId: string,
-    executionHost?: NotificationDispatchRequest['executionHost']
+    executionHost?: NotificationDispatchRequest['executionHost'],
+    /** The newest settled prompt's journal position; a prompt raised later keeps its banner. */
+    journalCursor?: AgentJournalCursor
   ) => Promise<void>
+  structuredChatClosed: (paneKey: string) => Promise<void>
   openSystemSettings: () => Promise<void>
   getPermissionStatus: () => Promise<NotificationPermissionStatusResult>
   probeDelivery: (args?: { force?: boolean }) => Promise<NotificationDeliveryProbeResult>
   playSound: (options?: { force?: boolean; volume?: number }) => Promise<NotificationSoundResult>
+  /** Main showed a banner silent for a sound chosen in Settings; play it here. */
+  onPlayRequested: (callback: (soundId: string, volume: number) => void) => () => void
 }
 
 export type MacosTccPromptsApi = {

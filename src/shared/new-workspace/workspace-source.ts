@@ -1,11 +1,12 @@
+import { parseJiraIssueUrl } from '../jira/jira-issue-url'
 import { getLinearOrganizationUrlKeyFromIssueUrl } from '../linear/links'
 import { branchRefLabel } from '../git/refs/branch-ref-label'
 import type { WorkspaceLinkedItem as FolderWorkspaceLinkedTask } from '../worktree/types'
 import type { JiraIssue } from '../jira/jira-types'
 import type { LinearIssue } from '../linear/issue-types'
 import {
-  getLinkedWorkItemSuggestedName,
   getLinkedWorkItemWorkspaceName,
+  type WorkspaceIntentName,
   type WorkspaceIntentWorkItem
 } from '../workspace/naming/workspace-name'
 import { isWorkItemLookupText } from './work-item-lookup-text'
@@ -68,15 +69,7 @@ export function isGitLabIssueUrl(url: string): boolean {
 }
 
 function isJiraIssueUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url)
-    return (
-      /\.atlassian\.net$/i.test(parsed.hostname) ||
-      /\/browse\/[A-Z][A-Z0-9]+-\d+/i.test(parsed.pathname)
-    )
-  } catch {
-    return false
-  }
+  return parseJiraIssueUrl(url) !== null
 }
 
 export function getWorkspaceSourceProvider(item: WorkspaceSourceItemLike): WorkspaceSourceProvider {
@@ -174,16 +167,8 @@ function toWorkspaceIntentItem(item: WorkspaceSourceItemLike): WorkspaceIntentWo
   return { ...item, provider: getWorkspaceSourceProvider(item) }
 }
 
-export function getWorkspaceSourceName(item: WorkspaceSourceItemLike): {
-  seedName: string
-  displayName: string
-} {
-  const normalized = toWorkspaceIntentItem(item)
-  const resolved = getLinkedWorkItemWorkspaceName(normalized)
-  return {
-    seedName: resolved?.seedName ?? getLinkedWorkItemSuggestedName(normalized),
-    displayName: resolved?.displayName ?? item.title.trim()
-  }
+export function getWorkspaceSourceName(item: WorkspaceSourceItemLike): WorkspaceIntentName {
+  return getLinkedWorkItemWorkspaceName(toWorkspaceIntentItem(item))
 }
 
 export function buildWorkspaceSourceSelection(args: {

@@ -1,4 +1,4 @@
-import type { JournalKeyedMap, JournalKeyedSet } from '../journal-keyed-storage'
+import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keyed-storage'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { AgentJournalTurnScopeSchema } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
@@ -74,7 +74,15 @@ const card = lazyZodSchema(() =>
     returnedRejection: storedFailureFact.nullable(),
     consumedAs: z.string().nullable(),
     queuedAt: cursor.nullable(),
-    options: AgentSessionExecutionOptionsSchema.optional()
+    options: AgentSessionExecutionOptionsSchema.optional(),
+    optionsAgent: z.string().optional(),
+    targetSelection: z
+      .object({
+        agent: z.string(),
+        options: z.record(z.string(), z.string()).optional(),
+        permissionMode: z.string().optional()
+      })
+      .optional()
   })
 )
 const receipt = lazyZodSchema(() =>
@@ -124,7 +132,7 @@ export const outcomeFormat1StoredScalars = z.object({
 })
 
 /** Keyed collections, in the order the golden fixture pins. */
-export const OUTCOME_FORMAT_1_COLLECTIONS = [
+const OUTCOME_FORMAT_1_COLLECTIONS = [
   'items',
   'itemFences',
   'itemExecutionOwners',
@@ -198,10 +206,6 @@ export const outcomeFormat1Fields = {
   queue: z.object({ revision: number, cards: z.array(p['queue.cards']) }),
   historyOrigin: checked<State['historyOrigin']>(scalar.historyOrigin)
 }
-export const outcomeFormat1Scalars = outcomeFormat1StoredScalars.extend({
-  queuePauseMarks: outcomeFormat1Fields.queuePauseMarks,
-  historyOrigin: outcomeFormat1Fields.historyOrigin
-})
 
 /** The scalars as a whole, strict: a chat with no input prefix holds every one. */
 export const outcomeFormat1StrictScalars = strictStorage(outcomeFormat1StoredScalars)
@@ -269,15 +273,24 @@ type StoredIn<F> = F extends 'items'
         string,
         Omit<
           Cards extends JournalKeyedMap<string, infer V> ? V : never,
-          'recovers' | 'deliveryMode' | 'unattended'
+          | 'recovers'
+          | 'deliveryMode'
+          | 'unattended'
+          | 'steerIntoTurnItemId'
+          | 'steerWithRunningTurnOptions'
+          | 'followsChatModel'
         >
       ]
     : F extends keyof State
       ? Stored<State[F]>
       : never
 type Marks = State['queuePauseMarks']
-// Live Stop settlement is never stored (durableQueuePauseMarks).
-type StoredMarks = Omit<Marks, 'latestStop' | 'manualStop'> & {
+// Live Stop settlement is never stored.
+// The cause split lives only in the domain database; importing these layouts writes their marks as held.
+type StoredMarks = Omit<
+  Marks,
+  'latestStop' | 'manualStop' | 'heldSequence' | 'restartReleasedSequence'
+> & {
   latestStop: { sequence: number; event: JournalStopEvent } | null
 }
 type Scalars = z.output<typeof outcomeFormat1StoredScalars>

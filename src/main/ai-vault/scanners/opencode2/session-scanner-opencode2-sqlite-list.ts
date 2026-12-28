@@ -26,7 +26,7 @@ function openReadonlyDatabase(dbPath: string): SyncDatabase {
   return db
 }
 
-function canReadOpenCode2Sessions(db: SyncDatabase): boolean {
+export function canReadOpenCode2Sessions(db: SyncDatabase): boolean {
   return (
     tableExists(db, OPENCODE2_SESSION_TABLE) &&
     columnExists(db, OPENCODE2_SESSION_TABLE, 'time_created') &&

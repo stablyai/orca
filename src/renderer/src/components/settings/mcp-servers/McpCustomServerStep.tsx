@@ -3,7 +3,7 @@
 import React from 'react'
 import { DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotToolEditor } from '@/components/bots/BotToolEditor'
+import { BotToolEditor } from '@/components/bots/tools/BotToolEditor'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotToolInput, BotToolServer } from '../../../../../shared/bot-tools'
 import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'
@@ -52,14 +52,20 @@ export function McpCustomServerStep({
             const prefix = headerPrefixes[row.key]
             // Only the catalog app's own address, and only a bare token: a value that already
             // names a scheme ("bearer …", "token …") stays as typed.
-            return prefix &&
+            if (
+              prefix &&
               initial &&
               'url' in initial &&
               config.url === initial.url &&
               'value' in row &&
-              /^\S+$/.test(row.value ?? '')
-              ? { ...row, value: `${prefix}${row.value}` }
-              : row
+              row.value !== undefined
+            ) {
+              const trimmed = row.value.trim()
+              return /^\S+$/.test(trimmed)
+                ? { ...row, value: `${prefix}${trimmed}` }
+                : { ...row, value: trimmed }
+            }
+            return row
           })
         }
       : config

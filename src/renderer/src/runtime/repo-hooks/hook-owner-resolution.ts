@@ -1,15 +1,27 @@
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { AppState } from '@/store/types'
 import {
   projectGroupHookOwner,
-  projectGroupHookTrustKey
+  projectGroupHookTrustKey,
+  type WorkspaceHookOwner
 } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   getRepoExecutionHostId,
+  getRepoSshConnectionId,
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 
-export function findHookRepo(state: AppState, repoId: string, hostId?: ExecutionHostId) {
+export function findHookRepo(
+  state: Pick<AppState, 'repos' | 'projectGroups'>,
+  repoId: string,
+  hostId?: ExecutionHostId
+) {
   const group = state.projectGroups.find(
     (entry) =>
       projectGroupHookTrustKey(entry) === repoId &&
@@ -21,6 +33,29 @@ export function findHookRepo(state: AppState, repoId: string, hostId?: Execution
   return hostId
     ? state.repos.find((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === hostId)
     : state.repos.find((repo) => repo.id === repoId)
+}
+
+export function hookExecutionHostLabel(
+  state: AppState,
+  repo: WorkspaceHookOwner | undefined,
+  inspectedHostId?: ExecutionHostId
+): string | null {
+  const host = parseExecutionHostId(inspectedHostId ?? (repo && getRepoExecutionHostId(repo)))
+  if (!host) {
+    return null
+  }
+  if (host.kind === 'local') {
+    const wsl = repo && getRendererAppPlatform() === 'win32' ? parseWslUncPath(repo.path) : null
+    return wsl ? wslHostEnvironmentLabel(wsl.distro) : null
+  }
+  // An SSH target behind a server has its own name in that server's catalog.
+  if (host.kind === 'runtime' && repo) {
+    const target = getRepoSshConnectionId(repo)
+    if (target) {
+      return selectRuntimeAwareSshTargetLabel(state, host.environmentId, target).trim() || target
+    }
+  }
+  return selectExecutionHostDisplayLabel(state, host.id).trim() || host.id
 }
 
 /** Inspect on the captured runtime owner, then explicit host, then repo owner; never substitute focused host, including server-owned SSH repos. */

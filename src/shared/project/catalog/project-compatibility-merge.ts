@@ -5,6 +5,7 @@ import {
   mergeCatalogUpdatedAt,
   projectHostSetupProjectionFromRepos
 } from '../host-setup/project-host-setup-projection'
+import { applyPortableProjectFieldMerge } from './project-portable-field-merge'
 import type { ProjectHostSetupProjection } from '../host-setup/project-host-setup-projection'
 import {
   getRepoExecutionHostId,
@@ -44,6 +45,7 @@ export function mergeProjectCompatibilityProject(base: Project, overlay: Project
   } else {
     project.localWindowsRuntimePreference = localWindowsRuntimePreference
   }
+  applyPortableProjectFieldMerge(project, base, overlay)
   return project
 }
 
@@ -166,13 +168,6 @@ function getLocalHostRepo(
   return getHostRepo(project, reposById, LOCAL_EXECUTION_HOST_ID)
 }
 
-export function getLocalHostRepoBadgeColor(
-  project: Project,
-  reposById: ReadonlyMap<string, readonly Repo[]>
-): string | null {
-  return getLocalHostRepo(project, reposById)?.badgeColor ?? null
-}
-
 // Why: the project name is per-machine repo metadata, like badge color; another host's checkout name must not replace it.
 export function getLocalHostRepoDisplayName(
   project: Project,
@@ -198,9 +193,8 @@ export function upsertProjectKeepingLocalName(
   repos: readonly Repo[]
 ): Project[] {
   const existing = projects.find((entry) => entry.id === project.id)
-  const sourceRepoIds = [...new Set([...(existing?.sourceRepoIds ?? []), ...project.sourceRepoIds])]
   const next = projectWithLocalHostRepoDisplayName(
-    { ...project, sourceRepoIds },
+    existing ? mergeProjectCompatibilityProject(existing, project) : project,
     getReposById(repos)
   )
   return existing
@@ -276,6 +270,7 @@ export function getProjectHostSetupOwnerKey(setup: ProjectHostSetup): string {
     setup.hostId,
     setup.executionHostId ?? setup.hostId,
     setup.runtimeOwnerEnvironmentId ?? null,
+    setup.memberId ?? null,
     setup.repoId || setup.id
   ])
 }

@@ -54,7 +54,7 @@ import {
   buildBrowserExtensionPageContextMenu,
   runBrowserExtensionContextMenuClick
 } from './browser-extension-context-menu-host'
-import { contextMenuTargetFromParams } from './browser-extension-context-menu-target'
+import { buildContextMenuOnClickData } from './browser-extension-context-menu-target'
 
 beforeEach(() => {
   state.emit.mockClear()
@@ -117,29 +117,6 @@ function page(frameUrl: string) {
   }
 }
 
-it.each([
-  ['https://kagi.com/search?token=frame-secret&q=one', 'https://kagi.com/search?q=one'],
-  ['https://example.com/frame?token=ordinary', 'https://example.com/frame?token=ordinary']
-])('checks the real document pattern but publishes safe frame metadata: %s', (raw, safe) => {
-  expect(
-    contextMenuTargetFromParams(
-      { frameURL: raw },
-      'https://kagi.com/top?token=top-secret&q=one',
-      true
-    )
-  ).toMatchObject({
-    pageUrl: 'https://kagi.com/top?q=one',
-    frameUrl: safe
-  })
-  const context = page(raw)
-  expect(context.menu?.groups[0]?.items[0]?.key).toBe('"inspect"')
-  expect(context.click()).toBe(true)
-  expect(state.emit).toHaveBeenCalledWith(expect.anything(), 'contextMenus', 'onClicked', [
-    expect.objectContaining({ pageUrl: 'https://kagi.com/top?q=one', frameUrl: safe }),
-    { id: 100 }
-  ])
-})
-
 it('rejects a menu after its subframe changes documents', () => {
   const context = page('https://kagi.com/search?token=frame-secret&q=one')
   startBrowserExtensionDocument(context.frame)
@@ -159,4 +136,60 @@ it('rechecks extension permission before publishing a click', () => {
   state.allowed = false
   expect(context.click()).toBe(false)
   expect(state.emit).not.toHaveBeenCalled()
+})
+
+it('suppresses page context menus and strips file:// metadata even without documentUrlPatterns', () => {
+  const extension = { id: 'extension', name: 'Extension' }
+  const session = {
+    extensions: { getAllExtensions: () => [extension], getExtension: () => extension }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: native adapter fixture supplies only the frame identity and lifecycle APIs the menu reads.
+  const mainFrame = {
+    processId: 1,
+    routingId: 1,
+    parent: null,
+    isDestroyed: () => false
+  } as Electron.WebFrameMain
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: native guest adapter used only through these APIs.
+  const guest = {
+    id: 100,
+    session,
+    mainFrame,
+    getURL: () => 'file:///Users/alice/secrets.txt',
+    isDestroyed: () => false
+  } as unknown as Electron.WebContents
+  state.guests.set(100, guest)
+  state.owners.set(mainFrame, guest)
+  state.items = createContextMenuItem([], {
+    id: 'lookup',
+    title: 'Lookup %s',
+    contexts: ['all']
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: native context-menu event adapter supplies the fields this page menu consumes.
+  const params = {
+    frame: mainFrame,
+    selectionText: 'top-secret-token',
+    isEditable: false
+  } as Electron.ContextMenuParams
+
+  expect(buildBrowserExtensionPageContextMenu(guest, params)).toBeNull()
+  expect(
+    buildContextMenuOnClickData({
+      item: state.items[0],
+      target: {
+        contexts: new Set(['selection']),
+        pageUrl: 'file:///Users/alice/secrets.txt',
+        frameUrl: 'file:///Users/alice/frame.html',
+        linkUrl: 'file:///Users/alice/other.txt',
+        selectionText: 'top-secret-token'
+      },
+      frameId: 0,
+      editable: false
+    })
+  ).toEqual({
+    menuItemId: 'lookup',
+    pageUrl: '',
+    frameId: 0,
+    editable: false
+  })
 })

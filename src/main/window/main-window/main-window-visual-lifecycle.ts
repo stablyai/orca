@@ -1,5 +1,9 @@
-import { ipcMain, type BrowserWindow } from 'electron'
+import { ipcMain, nativeTheme, type BrowserWindow } from 'electron'
 import { isMacosTahoeOrNewer } from '../desktop-integration/macos-tahoe-release'
+import {
+  titleBarOverlayOptions,
+  type TitleBarOverlayColors
+} from '../presentation/window-title-bar-overlay'
 
 const activeRepaintJiggles = new WeakSet<BrowserWindow>()
 export function forceRepaint(window: BrowserWindow): void {
@@ -99,10 +103,73 @@ export const TRAFFIC_LIGHT_X = 16
 export const MIN_WIDTH = 600
 export const MIN_HEIGHT = 400
 
-export function syncTrafficLightPosition(win: BrowserWindow, zoomFactor: number): void {
-  if (process.platform !== 'darwin' || win.isDestroyed()) {
+type WindowChromeState = TitleBarOverlayColors & { zoomFactor: number; dark: boolean }
+const windowChromeStates = new WeakMap<BrowserWindow, WindowChromeState>()
+const titleBarOverlayWindows = new WeakSet<BrowserWindow>()
+
+function trafficLightPosition(zoomFactor: number): Electron.Point {
+  return {
+    x: TRAFFIC_LIGHT_X,
+    y: Math.round(TITLEBAR_CSS_CENTER * zoomFactor - TRAFFIC_LIGHT_RADIUS)
+  }
+}
+
+/** Native window controls do not scale with webFrame zoom; keep them aligned with the zoomed CSS titlebar. */
+export function syncWindowChrome(
+  win: BrowserWindow,
+  reportedZoomFactor: number,
+  colors?: TitleBarOverlayColors
+): void {
+  if (win.isDestroyed() || !Number.isFinite(reportedZoomFactor) || reportedZoomFactor <= 0) {
     return
   }
-  const y = Math.round(TITLEBAR_CSS_CENTER * zoomFactor - TRAFFIC_LIGHT_RADIUS)
-  win.setWindowButtonPosition({ x: TRAFFIC_LIGHT_X, y })
+  if (process.platform !== 'darwin' && !titleBarOverlayWindows.has(win)) {
+    return
+  }
+  const previous = windowChromeStates.get(win)
+  // A palette update can carry a zoom sampled before dom-ready restored this window.
+  const zoomFactor = colors && previous ? previous.zoomFactor : reportedZoomFactor
+  const dark = nativeTheme.shouldUseDarkColors
+  // A zoom-only sync keeps the painted colors. An explicit empty palette clears them.
+  const { color, symbolColor } = colors ?? previous ?? {}
+  const unchanged =
+    previous?.zoomFactor === zoomFactor &&
+    previous.dark === dark &&
+    previous.color === color &&
+    previous.symbolColor === symbolColor
+  if (process.platform === 'darwin') {
+    const position = trafficLightPosition(zoomFactor)
+    const current = unchanged ? win.getWindowButtonPosition() : null
+    if (current?.x === position.x && current.y === position.y) {
+      return
+    }
+    win.setWindowButtonPosition(position)
+    if (!previous) {
+      // AppKit can recreate the buttons on fullscreen exit, including after a display change.
+      win.on('leave-full-screen', () => {
+        const state = windowChromeStates.get(win)
+        if (state && !win.isDestroyed()) {
+          win.setWindowButtonPosition(trafficLightPosition(state.zoomFactor))
+        }
+      })
+    }
+  } else {
+    if (unchanged) {
+      return
+    }
+    win.setTitleBarOverlay(titleBarOverlayOptions(dark, zoomFactor, { color, symbolColor }))
+  }
+  windowChromeStates.set(win, { zoomFactor, dark, color, symbolColor })
+}
+
+/** Repaint the overlay buttons when the app theme flips, keeping the current zoom height. */
+export function installTitleBarOverlaySync(win: BrowserWindow): void {
+  titleBarOverlayWindows.add(win)
+  const onThemeUpdated = (): void => {
+    syncWindowChrome(win, windowChromeStates.get(win)?.zoomFactor ?? 1)
+  }
+  nativeTheme.on('updated', onThemeUpdated)
+  win.on('closed', () => {
+    nativeTheme.removeListener('updated', onThemeUpdated)
+  })
 }

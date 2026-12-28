@@ -3,9 +3,14 @@ title: Session restore
 description: Quit Orca, reopen it, and pick up exactly where you left off — worktrees, splits, scrollback, focused tab.
 ---
 
-import { Callout } from '@/components/docs/prose'
+import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
 When you close Orca, the next launch rehydrates the whole workspace: every open worktree, every terminal split, the scrollback in each pane, and the tab you had focused. You shouldn't have to remember which agents you had running on which branches — that's Orca's job.
+
+<ImagePlaceholder
+  src="/docs/videos/session-that-survives-restart.mp4"
+  caption="Restart Orca and the session — terminals, splits, scrollback, focused tab — comes back intact."
+/>
 
 ## What gets restored
 
@@ -14,6 +19,8 @@ When you close Orca, the next launch rehydrates the whole workspace: every open 
 - **Running agent processes** — agents you had running keep running across an Orca quit. A background daemon owns the PTYs, so closing the app window doesn't kill Claude Code, Codex, or any other agent CLI mid-task. On next launch, Orca warm-reattaches to the same processes. To end them instead, use **Quit Completely** (see [When restore runs](#when-restore-runs)).
 - **Terminal scrollback** — the buffer in each terminal, including output produced while Orca was closed.
 - **Focused worktree and tab** — Orca opens to the same view you closed.
+
+On macOS and Linux, if a terminal's shell has stopped, Orca can restore its saved output with a new prompt below it. Panes also remember the last directory you changed to across restarts, including in folder workspaces.
 
 ## What doesn't get restored
 

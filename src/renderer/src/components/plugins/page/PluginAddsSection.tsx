@@ -1,6 +1,10 @@
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
-import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
+import {
+  boardAwareInactiveActionIds,
+  isPluginCommandUnavailableBoardAlias,
+  useWorkspaceBoardAvailable
+} from '@/lib/plugins/commands/plugin-command-board-alias'
 import { Fragment } from 'react'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import {
@@ -26,6 +30,7 @@ import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/pl
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
@@ -122,9 +127,10 @@ function CommandRow({
   onOpenShortcuts: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const overrides = useAppStore((state) => state.keybindings)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const overrides = useAppStoreKey('keybindings')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
+  const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   const platform = getShortcutPlatform()
   const binding = command.keybindings[0]
   const shadowed = binding
@@ -132,13 +138,17 @@ function CommandRow({
         binding.key,
         platform,
         overrides,
-        inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
+        boardAwareInactiveActionIds(floatingWorkspaceShortcutsActive, workspaceBoardAvailable)
       )
     : []
-  // An alias of an inactive floating action cannot run, so it offers no Run control.
+  // An alias of an inactive floating action, or of a board this profile lacks, cannot run: no Run control.
   const runnable =
     command.live !== undefined &&
-    !isPluginCommandInactiveFloatingWorkspaceAlias(command.live, floatingWorkspaceShortcutsActive)
+    !isPluginCommandInactiveFloatingWorkspaceAlias(
+      command.live,
+      floatingWorkspaceShortcutsActive
+    ) &&
+    !isPluginCommandUnavailableBoardAlias(command.live, workspaceBoardAvailable)
   const unavailableReason = command.live
     ? pluginCommandUnavailableReason(command.live, activeWorktreeId, t)
     : null

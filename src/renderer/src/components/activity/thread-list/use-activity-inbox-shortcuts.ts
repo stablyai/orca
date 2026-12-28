@@ -6,12 +6,9 @@ import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-pol
 import { isNativeChatPromptTarget } from '@/lib/text-input/focus/editable-target'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import {
-  keybindingMatchesAction,
-  matchKeybindingDigitIndex
-} from '../../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
-import { getKeybindingContext } from '../../terminal/workbench/terminal-workspace-model'
+import { keybindingMatchesAction, matchKeybindingDigitIndex } from '#shared/keybindings/matching'
+import type { KeybindingActionId } from '#shared/keybindings/types'
+import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
 import { clearCompletedActivity, isClearableActivityThread } from './activity-clear-completed'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { useActivityThreadSelection } from './use-activity-thread-selection'

@@ -25,7 +25,7 @@ export function AgentDashboardExperimentalSetting({
       title={t('auto.components.settings.ExperimentalPane.agentDashboard.title', 'Agent Dashboard')}
       description={t(
         'auto.components.settings.ExperimentalPane.agentDashboard.description',
-        'Kanban board for monitoring agents across worktrees, in-window or as a pop-out.'
+        'Track agents across worktrees on a board or in a separate window.'
       )}
       keywords={getExperimentalSearchEntry().agentDashboard.keywords}
       className="space-y-3 py-3"
@@ -49,7 +49,12 @@ export function AgentDashboardExperimentalSetting({
             'auto.components.settings.ExperimentalPane.agentDashboard.toggleLabel',
             'Toggle Agent Dashboard'
           )}
-          onCheckedChange={() => updateSettings({ experimentalAgentDashboardPopout: !enabled })}
+          onCheckedChange={() =>
+            updateSettings({
+              experimentalAgentDashboardPopout: !enabled,
+              experimentalAgentDashboardEverEnabled: true
+            })
+          }
         />
       </div>
       {enabled && canOpenAgentDashboardPopout() ? (

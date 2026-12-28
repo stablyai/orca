@@ -5,6 +5,7 @@ import {
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   currentGoogleSetupStep,
+  googleSetupAwaitsPath,
   GOOGLE_SETUP_STEPS,
   type GoogleSetupRun
 } from '../../shared/google/google-setup-run'
@@ -14,7 +15,11 @@ import {
   type GoogleSetupBlocker
 } from '../../shared/google/google-setup-blocker'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots } from './bot'
@@ -49,6 +54,12 @@ function ownerLines(run: GoogleSetupRun, blocker: GoogleSetupBlocker | null): st
     return [
       'Waiting on your owner: sign in on the Connect Google card.',
       "Your owner's card shows: Sign in to Google"
+    ]
+  }
+  // The bot may be in another of its chats, where the card isn't.
+  if (googleSetupAwaitsPath(run)) {
+    return [
+      "Waiting on your owner: pick a path on the Google setup card in the Home Chat where the setup's cards are. Only they can pick Do it for me."
     ]
   }
   return []
@@ -148,7 +159,7 @@ export const BOT_GOOGLE_SETUP_HANDLERS: Record<string, CommandHandler> = {
     })(context),
   'bot google-setup set': (context) => {
     const fields = defined({
-      account: getOptionalStringFlag(context.flags, 'account'),
+      account: getPresentStringFlag(context.flags, 'account'),
       accounts: list(getOptionalStringFlag(context.flags, 'accounts')),
       kind: getOptionalStringFlag(context.flags, 'kind'),
       projectId: getOptionalStringFlag(context.flags, 'project'),

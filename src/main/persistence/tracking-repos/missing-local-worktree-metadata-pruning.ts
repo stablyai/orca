@@ -8,11 +8,11 @@ import { getRepoKind } from '../../../shared/repository/repo-kind'
 import { sshRemotePtyLeaseAllowsReattach } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 import {
-  addPersistedSessionWorktreeOwners,
+  addMatchingPersistedSessionWorktreeOwners,
   createWorktreeOwnerCandidateCollector,
   type WorktreeOwnerCandidateCollector
 } from '../restoring-sessions/session-worktree-ownership'
@@ -25,18 +25,18 @@ import {
 } from './local-worktree-metadata-scan-expectation'
 
 export { captureNativeLocalWorktreeMetadataScanExpectation } from './local-worktree-metadata-scan-expectation'
-export type {
-  LocalWorktreeMetadataPruneExpectation,
-  NativeLocalWorktreeMetadataScanExpectation
-} from './local-worktree-metadata-scan-expectation'
+export type { NativeLocalWorktreeMetadataScanExpectation } from './local-worktree-metadata-scan-expectation'
 
 function collectPersistedWorkspaceOwners(
   state: PersistedState,
   candidateIds: ReadonlySet<string>,
   platform: NodeJS.Platform
 ): Set<string> {
-  const collector = createWorktreeOwnerCandidateCollector(candidateIds, platform)
-  addPersistedSessionWorktreeOwners(state, collector)
+  const owners = addMatchingPersistedSessionWorktreeOwners(state, candidateIds, platform)
+  if (owners.size === candidateIds.size) {
+    return owners
+  }
+  const collector = createWorktreeOwnerCandidateCollector(candidateIds, platform, owners)
   addNonSessionWorkspaceOwners(state, collector)
   return collector.owners
 }
@@ -118,13 +118,17 @@ export function isValidCandidateId(
   return Boolean(
     parsed?.repoId === repoId &&
     parsed.worktreePath.length > 0 &&
-    !isWslUncPath(parsed.worktreePath) &&
+    !isWslBackedPath(parsed.worktreePath) &&
     (platform === 'win32'
       ? isWindowsAbsolutePathLike(parsed.worktreePath)
       : parsed.worktreePath.startsWith('/')) &&
     !worktreeId.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)
   )
 }
+
+/** The row is the receipt of tabs taken after a move; without it a repeat would reopen closed ones. */
+const holdsStayedTabsReceipt = (state: PersistedState, worktreeId: string): boolean =>
+  state.worktreeMeta[worktreeId]?.stayedTabsFromMigration !== undefined
 
 /** Prefilter before stat; authoritative deletion rechecks everything, so this cannot widen removal. */
 export function selectProbeableLocalWorktreeMetadataCandidates(
@@ -141,6 +145,7 @@ export function selectProbeableLocalWorktreeMetadataCandidates(
   return scan.metadata.filter(
     ({ worktreeId }) =>
       isValidCandidateId(scan.repo.id, worktreeId, platform) &&
+      !holdsStayedTabsReceipt(state, worktreeId) &&
       !sessionOwners.has(worktreeId) &&
       isLocallyRemovableWorktreeMetadataRow(
         state,
@@ -173,6 +178,7 @@ export function pruneSessionlessMissingLocalWorktreeMetadataForRepo(
     const { worktreeId } = expectation
     if (
       !isValidCandidateId(scan.repo.id, worktreeId, platform) ||
+      holdsStayedTabsReceipt(state, worktreeId) ||
       sessionOwners.has(worktreeId) ||
       !removeRevalidatedLocalWorktreeMetadata(
         state,

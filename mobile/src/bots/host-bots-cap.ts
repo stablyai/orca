@@ -1,4 +1,5 @@
 import type { Section, WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
+import { visibleWithOverflow } from '../../../src/shared/list-overflow'
 import type { DrawnBotEntry } from './host-bot-entries'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
@@ -16,19 +17,16 @@ export function capHostBotEntries(
   entries: readonly { entry: DrawnBotEntry; items: WorkspaceListItem[] }[],
   now: number
 ): HostBotsCap | null {
-  if (entries.length <= HOST_BOTS_SHOWN) {
-    return null
-  }
-  const kept = entries.filter(
-    ({ entry, items }, index) =>
-      index < HOST_BOTS_SHOWN ||
-      entry.activity.needsYou ||
+  const { visible: kept, hiddenCount: hidden } = visibleWithOverflow(
+    entries,
+    HOST_BOTS_SHOWN,
+    ({ entry, items }) =>
+      entry.activity.signal === 'attention' ||
       (entry.preview !== undefined &&
         mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
       entry.live ||
       items.some((item) => item.row.isActive === true)
   )
-  const hidden = entries.length - kept.length
   if (hidden === 0) {
     return null
   }

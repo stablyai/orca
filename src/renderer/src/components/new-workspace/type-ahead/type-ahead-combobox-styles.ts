@@ -11,3 +11,8 @@ export const COMBOBOX_POPOVER_SURFACE =
 /** Matches the agent model picker's 36px row height (10 + 16 + 10). */
 export const COMBOBOX_MENU_ROW =
   'flex cursor-default items-center gap-2 rounded-md px-2.5 py-2.5 text-[13px] leading-4 font-normal select-none'
+
+/** Advanced section pickers (Nest under, Checkout): title + subtitle lines of a 40px row. */
+export const PICKER_ROW_TITLE_CLASS = 'truncate text-[13px] leading-4'
+export const PICKER_ROW_SUBTITLE_CLASS =
+  'mt-0.5 truncate text-[11px] leading-[14px] text-muted-foreground'

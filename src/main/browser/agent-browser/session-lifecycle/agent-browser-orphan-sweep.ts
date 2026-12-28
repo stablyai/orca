@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import type { ProcessResult } from '@orca/process-host/process-spec'
 import { ORCA_TAB_SESSION_PREFIX } from './agent-browser-session-name'
 
 const SWEEP_TIMEOUT_MS = 5_000
@@ -6,6 +7,10 @@ const SWEEP_MAX_OUTPUT_BYTES = 256 * 1024
 
 type SessionListEnvelope = {
   data?: { sessions?: unknown }
+}
+
+function didProcessSucceed(result: ProcessResult): boolean {
+  return result.code === 0 && !result.signal && !result.timedOut
 }
 
 function parseSessionNames(stdout: string): string[] {
@@ -41,7 +46,7 @@ export async function sweepOrphanedAgentBrowserSessions(options: {
       timeoutMs: SWEEP_TIMEOUT_MS,
       maxOutputBytes: SWEEP_MAX_OUTPUT_BYTES
     })
-    listed = result.timedOut ? [] : parseSessionNames(result.stdout)
+    listed = didProcessSucceed(result) ? parseSessionNames(result.stdout) : []
   } catch {
     return []
   }
@@ -52,14 +57,16 @@ export async function sweepOrphanedAgentBrowserSessions(options: {
       continue
     }
     try {
-      await runProcess({
+      const result = await runProcess({
         program: options.binaryPath,
         args: ['--session', sessionName, 'close'],
         env: options.env,
         timeoutMs: SWEEP_TIMEOUT_MS,
         maxOutputBytes: SWEEP_MAX_OUTPUT_BYTES
       })
-      closed.push(sessionName)
+      if (didProcessSucceed(result)) {
+        closed.push(sessionName)
+      }
     } catch {}
   }
   return closed

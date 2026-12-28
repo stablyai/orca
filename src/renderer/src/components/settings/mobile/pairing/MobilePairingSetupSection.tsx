@@ -8,6 +8,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NetworkInterfacePicker } from '../../../mobile/NetworkInterfacePicker'
+import { MobilePairingLocalPathSwitch } from '../../../mobile/MobilePairingLocalPathSwitch'
+import { useMobilePairingRelayLocalPath } from '../../../mobile/use-mobile-pairing-relay-local-path'
 import type { PairingNetworkInterface } from '../../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import type { MobilePairingConnectionMode } from '../../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 
@@ -54,6 +56,7 @@ export function MobilePairingSetupSection({
 }: MobilePairingSetupSectionProps): React.JSX.Element {
   const t = useTranslate()
   const usingRelay = connectionMode === 'automatic'
+  const relayLocalPath = useMobilePairingRelayLocalPath()
   const [addressDisclosureOpen, setAddressDisclosureOpen] = useState(false)
   const addressRevealRef = useSettingsTargetReveal<HTMLDivElement>(() =>
     setAddressDisclosureOpen(true)
@@ -110,13 +113,19 @@ export function MobilePairingSetupSection({
         {usingRelay
           ? t(
               'auto.components.settings.MobilePairingSetupSection.step2RelayDescription',
-              'Optional. Pick the Wi‑Fi or Tailscale address your phone should use when nearby — usually faster than Relay. Relay still works when you’re away.'
+              'Choose a faster nearby connection over Wi-Fi or Tailscale. Relay still works when you’re away.'
             )
           : t(
               'auto.components.settings.MobilePairingSetupSection.step2LocalDescription',
               'The phone must be able to reach this address on Tailscale or Wi‑Fi.'
             )}
       </p>
+    </div>
+  )
+  const relayPathControls = (
+    <div className="space-y-3">
+      <MobilePairingLocalPathSwitch />
+      {relayLocalPath ? addressControls : null}
     </div>
   )
 
@@ -145,7 +154,7 @@ export function MobilePairingSetupSection({
         <div className="space-y-2">
           <p className="text-xs font-medium text-foreground">{relayAddressLabel}</p>
           <div className="rounded-md border border-border/60 bg-muted/20 px-3 py-3">
-            {addressControls}
+            {relayPathControls}
           </div>
         </div>
       ) : usingRelay ? (
@@ -174,7 +183,7 @@ export function MobilePairingSetupSection({
           {/* Mounted while closed so a settings jump can find and reveal the address picker. */}
           <CollapsibleContent forceMount className="data-[state=closed]:hidden">
             <div className="mt-2 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
-              {addressControls}
+              {relayPathControls}
             </div>
           </CollapsibleContent>
         </Collapsible>

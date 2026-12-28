@@ -1,6 +1,6 @@
 import type { OpenFile } from '../types/open-file'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import { resolveEditorModelOwner } from '@/components/editor/model-lifetime/identity/editor-model-owner'
+import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'

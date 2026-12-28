@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { describePluginError } from './declarative-error-location'
 
 // Why: an update loop must not flood the host; ~one render per display frame is plenty.
@@ -8,7 +9,7 @@ export const MAX_RETAINED_RENDERS = 32
 export const HYDRATION_TIMEOUT_MS = 3000
 
 export function errorMessage(error: unknown): string {
-  return describePluginError(error).slice(0, 4096)
+  return sliceAtCodeUnitLimit(describePluginError(error), 4096)
 }
 
 export function defaultSchedule(flush: () => void, delayMs: number): void {

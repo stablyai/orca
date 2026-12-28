@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
 import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
 import type {
   JiraIssue,
@@ -21,6 +21,7 @@ import {
   enqueueJiraIssueMutation,
   jiraIssueRequestScope
 } from '../issue-workspace/jira-issue-mutation-queue'
+import { appStoreActions } from '@/store/actions'
 
 type Props = {
   issues: JiraIssue[]
@@ -53,7 +54,7 @@ export function TaskPageJiraBoardView({
   onRefresh
 }: Props): React.JSX.Element {
   const t = useTranslate()
-  const patchJiraIssue = useAppStore((state) => state.patchJiraIssue)
+  const patchJiraIssue = appStoreActions.patchJiraIssue
   const [prompt, setPrompt] = useState<JiraBoardMovePrompt | null>(null)
   const [pending, setPending] = useState(false)
   const lockedIssueRef = useRef<string | null>(null)
@@ -129,12 +130,11 @@ export function TaskPageJiraBoardView({
               ...current,
               selected: transition,
               error:
-                error instanceof Error
-                  ? error.message
-                  : t(
-                      'auto.components.taskPageJiraBoard.changeStatusFailed',
-                      'Failed to change status.'
-                    )
+                readIpcErrorDetail(error) ??
+                t(
+                  'auto.components.taskPageJiraBoard.changeStatusFailed',
+                  'Failed to change status.'
+                )
             }
           : null
       )
@@ -212,12 +212,8 @@ export function TaskPageJiraBoardView({
         transitions: [],
         loading: false,
         error:
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.jiraIssue.loadStatusChangesFailed',
-                'Failed to load status changes.'
-              )
+          readIpcErrorDetail(error) ??
+          t('auto.components.jiraIssue.loadStatusChangesFailed', 'Failed to load status changes.')
       })
     }
   }
@@ -248,6 +244,9 @@ export function TaskPageJiraBoardView({
         prompt={prompt}
         pending={pending}
         onClose={close}
+        onBack={() =>
+          setPrompt((current) => (current ? { ...current, selected: null, error: null } : null))
+        }
         onChoose={(transition) => {
           if (prompt) {
             void choose(prompt.issue, transition)

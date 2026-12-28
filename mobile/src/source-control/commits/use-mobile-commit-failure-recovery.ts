@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { translate } from '../../i18n/mobile-i18n'
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import {
@@ -101,6 +101,7 @@ export function useMobileCommitFailureRecovery({
     }
     inFlightRef.current = true
     setLaunching(true)
+    triggerSelection()
     setLaunchError(null)
     setHostUpdate(false)
     setWarning(null)
@@ -117,9 +118,7 @@ export function useMobileCommitFailureRecovery({
         launchSource: 'source_control_recovery'
       })
       const notice = promptedLaunchNotice(result, workspaceLabel)
-      if (notice.succeeded) {
-        triggerSuccess()
-      } else {
+      if (!notice.succeeded) {
         triggerError()
       }
       setLaunchError(notice.error)

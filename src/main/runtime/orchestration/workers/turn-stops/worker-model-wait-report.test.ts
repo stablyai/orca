@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
@@ -10,6 +11,8 @@ import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import '../../../../agent-hooks/server/agent-hook-server'
 
 const SESSION = testOrcaSessionId('5d2b8c41-7e6a-4f13-9b0d-2c4e6a8f1b37')
 const MINUTE = 60_000
@@ -56,13 +59,13 @@ describe('the model-wait notice', () => {
 
   it('keeps a chat worker’s retry words, redacted, folded and then capped, in both notices', async () => {
     const db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'ship',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
     })
     const handle = formatOrcaSessionAddress(SESSION)
-    const taskId = db.createTask({ spec: 'work', runId: run.id }).id
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
     const dispatchId = createRootDispatch(db, taskId, handle).id
     // Credentials and repeated whitespace early; one sentinel just inside the 300-character line
     // the notice keeps, one just past it, and a long tail after that.
@@ -80,53 +83,54 @@ describe('the model-wait notice', () => {
     // Capping before redacting or folding would keep neither the same line nor the inside sentinel.
     expect(words.slice(0, kept)).not.toContain(inside)
 
-    const body = {
+    const body: AgentJournalItemBody = {
       kind: 'status',
       tone: 'warning',
-      text: words,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: inject hostile saved retry text to exercise redaction after the read.
+      text: words as AgentSessionFailureSentence,
       failure: { kind: 'providerRetrying' }
     }
-    const feed: { onItems?: (ids: readonly string[] | null) => void } = {}
+    const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
     const journal: ChatModelWaitJournal = {
       observe: (_sessionId, listener) => {
         feed.onItems = listener
         return () => {}
-      },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the watch reads only these fields.
-      item: async (_sessionId, itemId) => ({ itemId, body }) as unknown as AgentJournalRenderItem
+      }
     }
+    const wakes: { handle: string; type: string }[] = []
     const watch = new ChatWorkerModelWait(
-      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false },
+      {
+        getDb: () => db,
+        notify: (to, type) => {
+          wakes.push({ handle: to, type })
+        },
+        isWaitingForMail: () => false
+      },
       journal
     )
     watch.observe(SESSION, 'working')
-    feed.onItems?.(['retry-1'])
+    feed.onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
     await vi.advanceTimersByTimeAsync(0)
 
-    const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
-    // The retry is told at once, as a notice.
-    const [retrying] = mail()
-    expect(mail()).toHaveLength(1)
-    expect(retrying).toMatchObject({ from_handle: handle, type: 'status', priority: 'normal' })
-    expect(JSON.parse(retrying.payload ?? '{}')).toEqual({
-      taskId,
-      dispatchId,
-      handle,
-      modelWait: 'retrying',
-      lastSeen: expected
-    })
-    expect(lastSeenField(retrying.body)).toBe(expected)
-    expectOnlySanitized([retrying.body, retrying.payload ?? ''], inside, past)
+    const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation', 'status'])
+    // The retry is recorded passively on the dispatch without inserting mail or waking the coordinator.
+    expect(mail()).toHaveLength(0)
+    expect(wakes).toEqual([])
+    const dispatchRow = db.dispatches.getDispatchContextById(dispatchId)
+    expect(dispatchRow?.progress_note).toBe(`Retrying the model API: ${expected}`)
+    expect(dispatchRow?.progress_updated_at).toEqual(expect.any(String))
+    expectOnlySanitized([dispatchRow?.progress_note ?? ''], inside, past)
 
-    // Ten quiet minutes later the wait itself goes up as an escalation, with the same retry line.
+    // Ten quiet minutes later the wait itself goes up as a waking escalation, with the same retry line.
     await vi.advanceTimersByTimeAsync(10 * MINUTE)
     const later = mail()
-    expect(later).toHaveLength(2)
-    const waiting = later.find((message) => message.id !== retrying.id)
+    expect(later).toHaveLength(1)
+    const [waiting] = later
     if (!waiting) {
       throw new Error('no waiting notice')
     }
     expect(waiting).toMatchObject({ from_handle: handle, type: 'escalation', priority: 'high' })
+    expect(wakes).toEqual([{ handle: `run:${run.id}`, type: 'escalation' }])
     expect(JSON.parse(waiting.payload ?? '{}')).toEqual({
       taskId,
       dispatchId,

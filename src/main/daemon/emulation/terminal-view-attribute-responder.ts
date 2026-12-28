@@ -5,12 +5,21 @@ import {
   parseXColorSpec,
   terminalColorSchemeReport,
   TERMINAL_VIEW_ANSI_COLOR_COUNT,
+  type TerminalColorState,
   type TerminalViewAttributes,
   type TerminalViewRgb
 } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import {
+  SPECIAL_COLOR_IDENTS,
+  type TerminalOscSpecialColorSlot
+} from '../../../shared/terminal/protocol/queries/terminal-osc-appearance-query'
+import { installMode2031QueryResponder } from '../../../shared/terminal/protocol/queries/terminal-mode-2031-query-responder'
 import { installProgramStatusQueryResponder } from '../../../shared/program-status/query-responder'
 
-type ViewAttributeParser = Pick<Terminal['parser'], 'registerOscHandler' | 'registerCsiHandler'>
+type ViewAttributeParser = Pick<
+  Terminal['parser'],
+  'registerOscHandler' | 'registerCsiHandler' | 'registerEscHandler'
+>
 
 export type TerminalViewAttributeResponderDeps = {
   parser: ViewAttributeParser
@@ -23,17 +32,12 @@ export type TerminalViewAttributeResponderDeps = {
 export type TerminalViewAttributeResponder = {
   /** Clear OSC overrides on changed renderer attributes, matching visible xterm theme replacement. */
   clearColorOverrides: () => void
+  /** Sets and resets for every slot touched since the last clear; serialized images never carry them. */
+  exportColorState: () => TerminalColorState | undefined
 }
-
-type SpecialColorSlot = 'foreground' | 'background' | 'cursor'
 
 // Extra OSC 10/11/12 parameters address consecutive slots: OSC 10;?;? queries foreground then background.
-const SPECIAL_COLOR_SLOTS: SpecialColorSlot[] = ['foreground', 'background', 'cursor']
-const SPECIAL_COLOR_IDENTS: Record<SpecialColorSlot, string> = {
-  foreground: '10',
-  background: '11',
-  cursor: '12'
-}
+const SPECIAL_COLOR_SLOTS: TerminalOscSpecialColorSlot[] = ['foreground', 'background', 'cursor']
 
 function isValidColorIndex(value: number): boolean {
   return value >= 0 && value < TERMINAL_VIEW_ANSI_COLOR_COUNT
@@ -43,8 +47,10 @@ export function installTerminalViewAttributeResponder(
   deps: TerminalViewAttributeResponderDeps
 ): TerminalViewAttributeResponder {
   // Preserve per-PTY OSC colors across visibility changes even though snapshot replay loses visible palette mutations.
-  const ansiOverrides = new Map<number, TerminalViewRgb>()
-  const specialOverrides = new Map<SpecialColorSlot, TerminalViewRgb>()
+  // null records a reset, so a restore can undo an override the renderer still holds; untouched slots stay unknown.
+  const ansiOverrides = new Map<number, TerminalViewRgb | null>()
+  const specialOverrides = new Map<TerminalOscSpecialColorSlot, TerminalViewRgb | null>()
+  let ansiPaletteReset = false
 
   const reportColor = (ident: string, rgb: TerminalViewRgb): void => {
     // Match renderer xterm replies byte-for-byte: ST termination and 16-bit channels.
@@ -101,6 +107,7 @@ export function installTerminalViewAttributeResponder(
     return true
   })
   installProgramStatusQueryResponder({ parser: deps.parser, emitReply: deps.emitReply })
+  installMode2031QueryResponder({ parser: deps.parser, emitReply: deps.emitReply })
   deps.parser.registerOscHandler(10, (data) => handleSpecialColor(data, 0))
   deps.parser.registerOscHandler(11, (data) => handleSpecialColor(data, 1))
   deps.parser.registerOscHandler(12, (data) => handleSpecialColor(data, 2))
@@ -109,25 +116,29 @@ export function installTerminalViewAttributeResponder(
   deps.parser.registerOscHandler(104, (data) => {
     if (!data) {
       ansiOverrides.clear()
+      ansiPaletteReset = true
       return true
     }
     for (const slot of data.split(';')) {
       if (/^\d+$/.test(slot)) {
-        ansiOverrides.delete(Number.parseInt(slot, 10))
+        const index = Number.parseInt(slot, 10)
+        if (isValidColorIndex(index)) {
+          ansiOverrides.set(index, null)
+        }
       }
     }
     return true
   })
   deps.parser.registerOscHandler(110, () => {
-    specialOverrides.delete('foreground')
+    specialOverrides.set('foreground', null)
     return true
   })
   deps.parser.registerOscHandler(111, () => {
-    specialOverrides.delete('background')
+    specialOverrides.set('background', null)
     return true
   })
   deps.parser.registerOscHandler(112, () => {
-    specialOverrides.delete('cursor')
+    specialOverrides.set('cursor', null)
     return true
   })
 
@@ -152,6 +163,11 @@ export function installTerminalViewAttributeResponder(
     clearColorOverrides: () => {
       ansiOverrides.clear()
       specialOverrides.clear()
-    }
+      ansiPaletteReset = false
+    },
+    exportColorState: () =>
+      ansiPaletteReset || ansiOverrides.size > 0 || specialOverrides.size > 0
+        ? { ansiReset: ansiPaletteReset, ansi: [...ansiOverrides], special: [...specialOverrides] }
+        : undefined
   }
 }

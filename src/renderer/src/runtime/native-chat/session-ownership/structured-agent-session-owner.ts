@@ -93,8 +93,30 @@ export function structuredAgentSessionCatalogOwnerInputs(
     selectFolderWorkspaces(state),
     state.projectGroups,
     state.runtimeEnvironments,
-    state.runtimeEnvironmentCatalogHydrated
+    state.runtimeEnvironmentCatalogHydrated,
+    state.wslMovedProjects
   ]
+}
+
+/** Narrow copy of owner inputs so memoized selectors never retain full store snapshots. */
+export function snapshotStructuredAgentSessionOwnerInputs(
+  state: WorktreeRuntimeOwnerState
+): WorktreeRuntimeOwnerState {
+  return {
+    repos: state.repos,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+    folderWorkspaces: selectFolderWorkspaces(state),
+    projectGroups: state.projectGroups,
+    runtimeEnvironments: state.runtimeEnvironments,
+    runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
+    settings: state.settings,
+    restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
+    removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    wslMovedProjects: state.wslMovedProjects,
+    activeWorktreeId: state.activeWorktreeId,
+    activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
+  }
 }
 
 /** Zero-allocation equality check matching `structuredAgentSessionOwnerInputs`. */
@@ -114,28 +136,13 @@ export function sameStructuredAgentSessionOwnerInputs(
     left.restoredRuntimeHostIdByWorkspaceSessionKey ===
       right.restoredRuntimeHostIdByWorkspaceSessionKey &&
     left.removedRuntimeEnvironmentIds === right.removedRuntimeEnvironmentIds &&
+    left.wslMovedProjects === right.wslMovedProjects &&
     left.activeWorktreeId === right.activeWorktreeId &&
     left.activeWorkspaceExecutionHostId === right.activeWorkspaceExecutionHostId
   )
 }
 
-/** Inputs to the legacy workspace-owner resolver, compared before scanning chat tabs. */
-export function structuredAgentSessionOwnerInputs(state: WorktreeRuntimeOwnerState): unknown[] {
-  return [
-    state.repos,
-    selectWorktreesByRepo(state),
-    selectDetectedWorktreesByRepo(state),
-    selectFolderWorkspaces(state),
-    state.projectGroups,
-    state.runtimeEnvironments,
-    state.runtimeEnvironmentCatalogHydrated,
-    state.settings,
-    state.restoredRuntimeHostIdByWorkspaceSessionKey,
-    state.removedRuntimeEnvironmentIds,
-    state.activeWorktreeId,
-    state.activeWorkspaceExecutionHostId
-  ]
-}
+export { workspaceOwnerInputs as structuredAgentSessionOwnerInputs } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
 /** The host a runtime target serves, for bookkeeping keyed by host. */
 export function executionHostIdForStructuredTarget(target: RuntimeClientTarget): ExecutionHostId {

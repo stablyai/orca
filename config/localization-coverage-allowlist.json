@@ -168,35 +168,35 @@
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Slack",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Discord",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Google",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "Linear",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "filePath": "src/renderer/src/components/bots/connectors/bot-connectors.ts",
     "kind": "object-property:label",
     "text": "GitHub",
     "dynamic": false,
@@ -315,142 +315,173 @@
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "filePath": "src/shared/bots/create/bot-create-offer-view.ts",
     "kind": "object-property:label",
     "text": "watches",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "filePath": "src/shared/bots/create/bot-create-offer-view.ts",
     "kind": "object-property:label",
     "text": "does",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "filePath": "src/shared/bots/create/bot-create-offer-view.ts",
     "kind": "object-property:label",
     "text": "reports",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "filePath": "src/shared/bots/create/bot-create-offer-view.ts",
     "kind": "object-property:label",
     "text": "willPropose",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "filePath": "src/shared/bots/create/bot-create-offer-view.ts",
     "kind": "object-property:label",
     "text": "takesOver",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "filePath": "src/shared/bots/create/bot-create-offer-view.ts",
     "kind": "object-property:label",
     "text": "template",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "filePath": "src/shared/bots/connectors/bot-mcp-apps.ts",
     "kind": "object-property:label",
     "text": "Datadog site",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "filePath": "src/shared/bots/connectors/bot-mcp-apps.ts",
     "kind": "object-property:label",
     "text": "GitLab address (optional)",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "filePath": "src/shared/bots/connectors/bot-mcp-apps.ts",
     "kind": "object-property:label",
     "text": "Intercom region",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "filePath": "src/shared/bots/connectors/bot-mcp-apps.ts",
     "kind": "object-property:placeholder",
     "text": "gitlab.example.com",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "filePath": "src/shared/bots/sidebar/bot-sidebar-view.ts",
     "kind": "object-property:label",
     "text": "Manual",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "filePath": "src/shared/bots/sidebar/bot-sidebar-view.ts",
     "kind": "object-property:description",
     "text": "Drag bots to arrange them. New bots go on top.",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "filePath": "src/shared/bots/sidebar/bot-sidebar-view.ts",
     "kind": "object-property:label",
     "text": "Agent Activity",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "filePath": "src/shared/bots/sidebar/bot-sidebar-view.ts",
     "kind": "object-property:description",
     "text": "Bots that need you, then most recent activity.",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "filePath": "src/shared/bots/sidebar/bot-sidebar-view.ts",
     "kind": "object-property:label",
     "text": "Recent",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "filePath": "src/shared/bots/sidebar/bot-sidebar-view.ts",
     "kind": "object-property:label",
     "text": "Name",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/webhook-card-view.ts",
+    "filePath": "src/shared/bots/connectors/webhook-card-view.ts",
     "kind": "object-property:title",
     "text": "Webhook",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-connector-offer.ts",
+    "filePath": "src/shared/bots/connectors/bot-connector-offer.ts",
     "reason": "Agent-facing: the RPC result the bot reads after offering a card."
   },
   {
-    "filePath": "src/shared/bots/bot-connectors-view.ts",
+    "filePath": "src/shared/bots/connectors/bot-connectors-view.ts",
     "reason": "CLI and agent text for orca bot connectors."
   },
   {
-    "filePath": "src/shared/bots/bot-work-list.ts",
+    "filePath": "src/shared/bots/work/bot-work-list.ts",
     "reason": "CLI and agent text."
   },
   {
-    "filePath": "src/shared/bots/bot-item-ask.ts",
+    "filePath": "src/shared/bots/items/bot-item-ask.ts",
     "reason": "Agent mail for item asks."
   },
   {
-    "filePath": "src/shared/bots/bot-item-ask-advice.ts",
+    "filePath": "src/shared/bots/items/bot-item-ask-advice.ts",
     "reason": "Agent mail for item asks."
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/telegram/BotTelegramSetupSteps.tsx",
+    "kind": "jsx-text",
+    "text": "@BotFather",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Telegram account handle; the link must read exactly as it does in Telegram."
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/telegram/BotTelegramSetupSteps.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "123456789:ABC…",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Shape of a Telegram bot token, not prose."
+  },
+  {
+    "filePath": "src/renderer/src/components/task-page/linear/issue-workspace/LinearIssueLinkPopover.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "https://",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/emulator-pane/devices/emulator-open-url-form.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "myapp://path",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Shape of a deep link, not prose."
   }
 ]

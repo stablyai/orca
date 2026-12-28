@@ -21,7 +21,7 @@ export const TerminalSplit = lazyZodSchema(() =>
       telemetrySource: z.enum(TERMINAL_PANE_SPLIT_SOURCES).optional(),
       // Timed-out split identity, gated on TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY; reject blank rather than treating it as a fresh split.
       retrySplit: z.string().min(1, 'Missing split id').optional(),
-      // Layout-owner build: a window names its own pane; main writes the split and starts it.
+      // A window names its own pane; main writes the split and starts it.
       pane: z
         .object({
           worktreeId: requiredString('Missing worktree'),
@@ -31,6 +31,8 @@ export const TerminalSplit = lazyZodSchema(() =>
         .optional(),
       newLeafId: OptionalString,
       cwd: OptionalString,
+      // Without `cwd`: main starts in the source pane's live cwd, else `fallback`.
+      inheritCwd: z.object({ fallback: OptionalString }).optional(),
       initialSize: z
         .object({
           cols: z.number().int().min(1).max(1000),

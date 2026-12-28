@@ -1,24 +1,29 @@
 /** Outside callers require linger: logout can stop the user manager while their own cgroup survives (#24201). */
-import { readFileSync } from 'node:fs'
-import { runProcessSync } from '@orca/process-host'
+import { readFile } from 'node:fs/promises'
+import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 
 const LINGER_PROBE_TIMEOUT_MS = 2_000
 
 export type LingerProbe = (
   uid: number,
-  timeoutMs: number
-) => Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>
+  timeoutMs: number,
+  signal?: AbortSignal
+) =>
+  | Promise<Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>>
+  | Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>
 
 function runLoginctlLingerProbe(
   uid: number,
-  timeoutMs: number
-): Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'> {
-  return runProcessSync({
+  timeoutMs: number,
+  signal?: AbortSignal
+): Promise<Pick<ProcessResult, 'code' | 'timedOut' | 'stdout'>> {
+  return runProcess({
     program: 'loginctl',
     args: ['show-user', String(uid), '-p', 'Linger', '--value'],
     stdio: ['ignore', 'pipe', 'ignore'],
-    timeoutMs
+    timeoutMs,
+    signal
   })
 }
 
@@ -35,13 +40,16 @@ export function cgroupIsInsideUserManager(contents: string, uid: number): boolea
 }
 
 export type UserManagerLifetimeProbeOptions = {
+  signal?: AbortSignal
   uid?: number | null
   cgroupPath?: string
   runLingerProbe?: LingerProbe
   log?: (message: string) => void
 }
 
-export function userManagerOutlivesCaller(options: UserManagerLifetimeProbeOptions = {}): boolean {
+export async function userManagerOutlivesCaller(
+  options: UserManagerLifetimeProbeOptions = {}
+): Promise<boolean> {
   const uid = options.uid !== undefined ? options.uid : (process.getuid?.() ?? null)
   if (uid === null) {
     return false
@@ -49,7 +57,7 @@ export function userManagerOutlivesCaller(options: UserManagerLifetimeProbeOptio
   try {
     if (
       cgroupIsInsideUserManager(
-        readFileSync(options.cgroupPath ?? '/proc/self/cgroup', 'utf8'),
+        await readFile(options.cgroupPath ?? '/proc/self/cgroup', 'utf8'),
         uid
       )
     ) {
@@ -58,13 +66,19 @@ export function userManagerOutlivesCaller(options: UserManagerLifetimeProbeOptio
   } catch {
     // Unreadable membership proves nothing; linger alone decides.
   }
+  options.signal?.throwIfAborted()
   let lingering = false
   try {
-    const probe = (options.runLingerProbe ?? runLoginctlLingerProbe)(uid, LINGER_PROBE_TIMEOUT_MS)
+    const probe = await (options.runLingerProbe ?? runLoginctlLingerProbe)(
+      uid,
+      LINGER_PROBE_TIMEOUT_MS,
+      options.signal
+    )
     lingering = probe.code === 0 && !probe.timedOut && probe.stdout.trim() === 'yes'
   } catch {
     // An unavailable linger probe cannot establish durable scope ownership.
   }
+  options.signal?.throwIfAborted()
   if (!lingering) {
     ;(options.log ?? console.warn)(
       '[daemon] daemon-scope-unavailable: linger off; the terminal daemon stays in this ' +

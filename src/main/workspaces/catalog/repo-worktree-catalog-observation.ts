@@ -1,8 +1,9 @@
 import type { GitWorktreeInfo, WorktreeHeadIdentity } from '../../../shared/worktree/types'
+import { parseWorktreePreparationPathOwnerPid } from '../../../shared/worktree/creation/create-preparation'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
-/** One `git worktree list`; a confirmed missing/non-repo stays distinct from a failed run. */
+/** One `git worktree list`; a successful empty catalog stays distinct from a failed run. */
 export type WorktreeCatalogOutcome =
   | { kind: 'rows'; worktrees: GitWorktreeInfo[] }
   | { kind: 'true-empty' }
@@ -33,14 +34,23 @@ export type WorktreeCatalogObservation = {
   readonly adminFingerprint: string | null
   readonly startedBy: WorktreeCatalogReaderKind
   witness: WorktreeCatalogWitness | undefined
-  /** Scan end (scan start when fingerprinted before the scan), or the latest verifier answer that let a reader reuse these rows. */
+  /** Scan end (start if fingerprinted), or a matching verifier probe. */
   confirmedAt: number
+  /** A timeout can delay the next listing probe without renewing evidence for other consumers. */
+  timeoutReuseAt?: number
+  /** Git was seen past these rows: readers need a scan started since then. Unlike an invalidation,
+   * the rows stay the fallback when that scan fails. */
+  outdatedAt?: number
+  /** Consecutive unavailable-root failures on this entry; drives desktop and runtime backoff reuse. */
+  unavailableRootFailureCount?: number
+  unavailableRootBackoffMs?: number
 }
 
 export type WorktreeCatalogFlightPlan = {
   scan: () => Promise<WorktreeCatalogOutcome>
   captureWitness?: () => WorktreeCatalogWitness | undefined
-  observed?: (observation: WorktreeCatalogObservation) => void
+  observerId?: symbol
+  observed?: (observation: WorktreeCatalogObservation, announceListingChange?: boolean) => void
 }
 
 /** A settled probe (null: admin state unreadable), or 'timeout' once its budget expired. */
@@ -50,8 +60,9 @@ export type WorktreeCatalogVerifier = {
   /** Full-list ceiling measured from scan start. */
   ceilingMs: number
   /** One outstanding probe per repo, shared by concurrent callers and bounded by its own budget;
-   * 'timeout' reuses rows without proving them (#19312). */
-  probe: () => Promise<WorktreeAdminProbeResult>
+   * 'timeout' reuses rows without proving them (#19312). `fresh` never joins a probe that began
+   * before the call, so its answer describes admin state after anything the caller captured first. */
+  probe: (options?: { fresh?: boolean }) => Promise<WorktreeAdminProbeResult>
   onUnknown?: (reason: string) => void
 }
 
@@ -61,8 +72,12 @@ export type WorktreeCatalogRequirement = {
   kind: WorktreeCatalogReaderKind
   /** Oldest confirmation this reader accepts; a fresher demand refreshes the shared observation. */
   maxAgeMs: number
+  /** Require a new probe or listing for this read, even when a scan is already in flight. */
+  verifyNow?: boolean
   /** Reuse failures only from this reader kind's own attempts; another kind's failure never blacks out a retry. */
   reusesFailure?: boolean
+  /** How long after it ends a failure is reused before a retry; defaults to `maxAgeMs`. */
+  failureMaxAgeMs?: number
   verifier?: WorktreeCatalogVerifier
   /** Trailing flights this read follows when mutations overtake it; callers with their own rescan loop keep 1. */
   overtakenFlights?: number
@@ -94,7 +109,12 @@ export function patchWorktreeObservationHeads(
   }
   const updates = new Map<string, { identity: WorktreeHeadIdentity; required: boolean }>()
   for (const identity of changed) {
-    updates.set(canonicalWorktreePath(identity.worktreePath), { identity, required: true })
+    // Hidden `.orca-preparing/<pid>-<uuid>` checkouts are filtered out of visible catalog rows,
+    // so HEAD moves inside them patch only if listed rather than failing as a structural mismatch.
+    updates.set(canonicalWorktreePath(identity.worktreePath), {
+      identity,
+      required: parseWorktreePreparationPathOwnerPid(identity.worktreePath) === null
+    })
   }
   for (const identity of fresh) {
     const key = canonicalWorktreePath(identity.worktreePath)
@@ -146,6 +166,7 @@ export function patchMatchingCatalogEntries<
     repoId: string
     flight: unknown
     success: WorktreeCatalogObservation | null
+    failure: WorktreeCatalogObservation | null
   }
 >(
   entries: Iterable<TEntry>,
@@ -167,6 +188,10 @@ export function patchMatchingCatalogEntries<
       continue
     }
     if (entry.flight !== null || !entry.success || !isCurrentEntry(entry, entry.success)) {
+      return false
+    }
+    // A current failure answers readers before the success; only a full invalidation recovers it.
+    if (entry.failure && isCurrentEntry(entry, entry.failure)) {
       return false
     }
     const patched = patchWorktreeObservationHeads(entry.success, changed, fresh)

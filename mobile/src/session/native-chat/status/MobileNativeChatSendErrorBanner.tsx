@@ -1,7 +1,10 @@
 import { Pressable, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { pressedStyle } from '../../../theme/mobile-theme'
+import { paddedIconButton } from '../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
+import { chatMetaType } from '../transcript/messages/mobile-native-chat-message-styles'
 import { stylesSheet } from '../mobile-native-chat-view-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -17,6 +20,7 @@ export function MobileNativeChatSendErrorBanner({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const fontScale = useNativeChatFontScale()
   if (!message) {
     return null
   }
@@ -24,16 +28,15 @@ export function MobileNativeChatSendErrorBanner({
     // This banner is the only channel for a send failure — announce it.
     <View style={styles.sendError} accessibilityRole="alert" accessibilityLiveRegion="assertive">
       <View style={styles.sendErrorRow}>
-        <Text style={styles.sendErrorText}>{message}</Text>
+        <Text style={[styles.sendErrorText, chatMetaType(fontScale)]}>{message}</Text>
         {onDismiss ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('chat.sendError.dismiss', 'Dismiss')}
-            hitSlop={8}
             onPress={onDismiss}
-            style={({ pressed }) => pressed && pressedStyle}
+            style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
           >
-            <X size={14} color={colors.textMuted} />
+            <X size={16} color={colors.textMuted} />
           </Pressable>
         ) : null}
       </View>
