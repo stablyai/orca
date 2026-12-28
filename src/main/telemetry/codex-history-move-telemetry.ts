@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { isTelemetryEnabled, track } from './client'
 
 type Props = EventProps<'codex_history_move_status'>

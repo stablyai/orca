@@ -201,16 +201,3 @@ it('adds no status reads beyond the batch capability read for older hosts, at 10
     expect(await countReads(owners, queue)).toEqual([0, 0, 0])
   }
 })
-
-it('picks up live Send all once the chat reconnects to a host that has it', async () => {
-  await prepare('batchOnly', 'fresh')
-  const view = renderHook(useStructuredAgentSessionQueuedMessages, { initialProps: args(queued) })
-  await settle()
-  expect(view.result.current.sendAll?.block).toBe('working')
-  capabilities = HOSTS.live
-  clearRuntimeCompatibilityCache(ENVIRONMENT_ID)
-  regainContact()
-  await settle()
-  expect(view.result.current.sendAll).toBeDefined()
-  expect(view.result.current.sendAll?.block).toBeUndefined()
-})

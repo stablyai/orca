@@ -9,12 +9,9 @@ import { spawnProcess } from '@orca/process-host'
 import { access, constants } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { z } from 'zod'
-import { legacyJournalDeleteFailureSchema } from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
-import { isBunStandaloneRuntime } from '../../../../shared/runtime/bun-compiled-executable'
-import {
-  installSiblingDir,
-  installSiblingRequire
-} from '../../../../shared/runtime/install-sibling-require'
+import { legacyJournalDeleteFailureSchema } from '#shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import { installSiblingDir, installSiblingRequire } from '#shared/runtime/install-sibling-require'
 import {
   currentWorkerEntryLayout,
   resolveDevCheckoutRoot

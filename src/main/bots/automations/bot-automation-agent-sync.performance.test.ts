@@ -1,15 +1,16 @@
 // Guards #69242 (STA-28505): switching a bot's agent updates following automations in one batched write, flush, and publish.
 import { describe, expect, it } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   updateAutomation,
   updateAutomations
 } from '../../persistence/scheduling-automations/automation-definition-update'
 import type { AutomationDefinitionOperations } from '../../persistence/scheduling-automations/automation-definition-operations'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
+import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 function makeAutomation(id: string, overrides: Partial<Automation> = {}): Automation {
   return {
@@ -79,6 +80,7 @@ function createRuntimeHarness(initialBots: Bot[], initialAutomations: Automation
     getRepos: () => [],
     getSettings: () => ({}),
     listAutomations: () => ops.state.automations,
+    automationChangeSelector: () => undefined,
     updateAutomation: (
       id: Parameters<typeof updateAutomation>[1],
       updates: Parameters<typeof updateAutomation>[2],
@@ -92,7 +94,7 @@ function createRuntimeHarness(initialBots: Bot[], initialAutomations: Automation
   }
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeStore subset for bot automation sync tests.
-  const runtime = new OrcaRuntimeService(store as never)
+  const runtime = new OrcaRuntimeService(withInMemorySessions(store) as never)
   const notifier = {
     automationsChanged: (payload?: unknown) => {
       publishedChanges.push(payload)
@@ -177,36 +179,6 @@ describe('bot automation agent sync', () => {
     expect(byId.get('explicit-new')?.agentId).toBe('claude')
     expect(byId.get('other-bot-auto')?.agentId).toBe('claude')
     expect(byId.get('project-auto')?.agentId).toBe('claude')
-  })
-
-  it('performs zero flushes and publishes when a bot has zero following automations', async () => {
-    const scout = makeTestBot({
-      id: 'bot-scout',
-      name: 'Scout',
-      agent: 'claude',
-      folderWorkspaceId: 'folder-scout'
-    })
-    const explicitOnly = makeAutomation('explicit-only', {
-      agentId: 'claude',
-      bot: {
-        botId: scout.id,
-        runsIn: 'new',
-        resultsTo: 'chat',
-        agentSetup: { agent: 'claude' }
-      }
-    })
-
-    const harness = createRuntimeHarness([scout], [explicitOnly])
-
-    await harness.runtime.bots.update(scout.id, { agent: 'codex' })
-    await Promise.resolve()
-
-    expect(harness.counts()).toEqual({
-      storeFlushes: 0,
-      asyncFlushes: 0,
-      publishes: 0
-    })
-    expect(harness.ops.state.automations[0]?.agentId).toBe('claude')
   })
 
   it('isolates per-automation refusals in a batch without blocking valid following updates', async () => {

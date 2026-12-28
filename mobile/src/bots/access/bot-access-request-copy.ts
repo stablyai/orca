@@ -1,16 +1,16 @@
 // The desktop's Request access wording, from the shared table, for the phone's bot sheet.
-import type { BotAccessHost } from '../../../../src/shared/bots/bot-access-copy'
+import type { BotAccessHost } from '../../../../src/shared/bots/access/bot-access-copy'
 import {
   accessRequestIdentity,
   accessRequestPerson
-} from '../../../../src/shared/bots/bot-access-request'
+} from '../../../../src/shared/bots/access/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import {
   botAccessApproval,
   botAccessGrantFacts,
   botAccessScope,
   botAccessTitleId
-} from '../../../../src/shared/bots/bot-access-grant'
+} from '../../../../src/shared/bots/access/bot-access-grant'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import { normalizeMachineName } from '../../../../src/shared/remote-runtime/host-metadata/machine-name'
@@ -21,7 +21,7 @@ import {
   botStartingPermission,
   type BotAccessConfirmRow,
   type BotAccessConnector
-} from '../../../../src/shared/bots/bot-access-reach'
+} from '../../../../src/shared/bots/access/bot-access-reach'
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   mobileBotAccessCopy,

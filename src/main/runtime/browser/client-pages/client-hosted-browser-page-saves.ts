@@ -1,19 +1,18 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { RuntimeBrowserClientPage } from './runtime-browser-client-page'
 import type { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 import {
   persistClientHostedBrowserPages,
   rehydrateClientHostedBrowserPages
 } from './client-hosted-browser-page-persistence'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export type ClientHostedBrowserPageSavesHost = {
   getStore(): RuntimeStore | null
@@ -33,12 +32,12 @@ export class ClientHostedBrowserPageSaves {
    * Startup owns ordering and I/O so runtime construction stays free of persistence reads. */
   rehydrate(): void {
     const store = this.host.getStore()
-    if (!store?.getWorkspaceSession) {
+    if (!store) {
       return
     }
     try {
       const registry = this.host.getRegistry()
-      const liveRepoIds = new Set((store.getRepos?.() ?? []).map((repo) => repo.id))
+      const liveRepoIds = new Set(store.getRepos().map((repo) => repo.id))
       rehydrateClientHostedBrowserPages(registry, {
         listWorkspaceSessions: () => this.listSessionPartitions(),
         // Match hydration's repo discriminant: stale sessions for removed repos must not resurrect tabs.
@@ -58,7 +57,6 @@ export class ClientHostedBrowserPageSaves {
   /** Skip session reads for workspaces without client pages on this hot terminal/editor-change seam.
    *  A Home saves its teammates' own workspaces' pages too, each in their partition. */
   save(worktreeId: string): void {
-    const registry = this.host.getRegistry()
     const lists = new Set([worktreeId])
     for (const id of this.listsToSave()) {
       if (toWireWorkspaceId(id) === worktreeId) {
@@ -66,11 +64,12 @@ export class ClientHostedBrowserPageSaves {
       }
     }
     for (const list of lists) {
-      this.saveList(list, registry.pagesOf(list))
+      this.saveList(list)
     }
   }
 
-  private saveList(list: string, pages: readonly RuntimeBrowserClientPage[]): void {
+  saveList(list: string): void {
+    const pages = this.host.getRegistry().pagesOf(list)
     const hasPages = pages.length > 0
     if (!hasPages && !this.savedLists.has(list)) {
       return
@@ -85,12 +84,12 @@ export class ClientHostedBrowserPageSaves {
 
   private listSessionPartitions(): WorkspaceSessionState[] {
     const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
-    for (const repo of this.host.getStore()?.getRepos?.() ?? []) {
+    for (const repo of this.host.getStore()?.getRepos() ?? []) {
       hostIds.add(getRepoExecutionHostId(repo))
     }
     // The teammates' partition saves their own workspaces' pages.
     return [...hostIds, TEAMMATE_HOMES_SESSION_PARTITION].flatMap((hostId) => {
-      const session = this.host.getStore()?.getWorkspaceSession?.(hostId)
+      const session = this.host.getStore()?.getWorkspaceSession(hostId)
       return session ? [session] : []
     })
   }

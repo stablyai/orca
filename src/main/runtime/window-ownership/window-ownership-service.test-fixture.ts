@@ -1,7 +1,7 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
@@ -11,12 +11,12 @@ import {
   type WindowOwnershipPayload,
   type WindowWorkspaceRef,
   type WorkspaceWindowClaim
-} from '../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { FolderLineageRecordOf } from '../../../shared/worktree/lineage/folder-lineage-parents'
-import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { FolderLineageRecordOf } from '#shared/worktree/lineage/folder-lineage-parents'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 

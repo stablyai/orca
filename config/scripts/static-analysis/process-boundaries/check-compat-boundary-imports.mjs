@@ -25,8 +25,8 @@ export const COMPAT_FOLDERS = [
     entries: ['remote-layout-snapshot-persistence', 'remote-layout-snapshot-recorder'],
     importers: [
       'src/main/ipc/runtime-environments/runtime-environments.ts',
-      'src/main/ipc/runtime-environments/catalog/runtime-environment-removal-cleanup.ts',
-      'src/main/persistence/loading-store/store-domain-composition.ts'
+      'src/main/runtime/environments/catalog/runtime-environment-removal-cleanup.ts',
+      'src/main/persistence/loading-store/store-parts.ts'
     ]
   }
 ]

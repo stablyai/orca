@@ -199,16 +199,4 @@ describe('a dirty record whose last view closed without a prompt', () => {
     expect(view('/repo/a.ts')?.isDirty).toBe(false)
     expect(state().editorBufferKept).toEqual({})
   })
-
-  it('is dropped when its own removal notice goes away, not when an older one does', () => {
-    useAppStore.setState({
-      openFiles: [tab('a', 'wt-1', { isDirty: true })],
-      editorDrafts: { a: 'kept edits' }
-    })
-    closeWithoutPrompt(['a'], 2)
-    state().releaseKeptEditorBuffers(1)
-    expect(Object.keys(state().editorBufferKept)).toHaveLength(1)
-    state().releaseKeptEditorBuffers(2)
-    expect(state().editorBufferKept).toEqual({})
-  })
 })

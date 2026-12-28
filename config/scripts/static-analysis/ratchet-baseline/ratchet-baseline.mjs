@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
 
 // Entry baselines allow one item per line; count baselines use <count> <path> [# note]. Both ignore blank/# lines.
 
@@ -16,25 +17,69 @@ export function listTrackedFiles(root, pathspecs) {
 }
 
 /** Tracked files with their text; one deleted in the working tree is skipped. */
-export function readTrackedSources(root, pathspecs, include = () => true) {
-  const sources = new Map()
-  for (const rel of listTrackedFiles(root, pathspecs).filter(include)) {
-    try {
-      sources.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
-    } catch {
-      // Deleted in the working tree but still tracked.
-    }
-  }
-  return sources
+export function readTrackedSources(root, pathspecs, include) {
+  return new Map(trackedSourceEntries(root, pathspecs, include))
 }
 
-/** Tracked files containing any literal string in `needles`; skips reading non-matching files from disk. */
+export function* trackedSourceEntries(root, pathspecs, include = () => true) {
+  // An unmerged path appears once per index stage, but has one working-tree version.
+  const files = new Set(listTrackedFiles(root, pathspecs).filter(include))
+  const snapshot = openTreeSnapshot(root)
+  if (snapshot) {
+    yield* snapshot.entries(files)
+    return
+  }
+  for (const rel of files) {
+    let text
+    try {
+      text = fs.readFileSync(path.join(root, rel), 'utf8')
+    } catch {
+      continue
+    }
+    yield [rel, text]
+  }
+}
+
+// A cold cache makes each read a disk wait; overlapping them turned a minute of sequential waits into seconds.
+const CONCURRENT_READS = 64
+
+/** `readTrackedSources` for whole trees: same files, order and text, with overlapping reads. */
+export async function readTrackedSourcesConcurrently(root, pathspecs, include = () => true) {
+  const files = listTrackedFiles(root, pathspecs).filter(include)
+  const snapshot = openTreeSnapshot(root)
+  if (snapshot) {
+    return snapshot.read(files)
+  }
+  const texts = Array.from({ length: files.length })
+  let next = 0
+  const readNext = async () => {
+    while (next < files.length) {
+      const index = next++
+      try {
+        texts[index] = await fs.promises.readFile(path.join(root, files[index]), 'utf8')
+      } catch {
+        // Deleted in the working tree but still tracked.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: CONCURRENT_READS }, readNext))
+  return new Map(
+    files.map((file, index) => [file, texts[index]]).filter(([, text]) => text !== undefined)
+  )
+}
+
+/** Tracked files containing any literal string in `needles`. */
 export function readTrackedSourcesMatching(root, pathspecs, needles, include = () => true) {
   const uniqueNeedles = [...new Set(needles)].filter(Boolean)
   if (uniqueNeedles.length === 0) {
     return new Map()
   }
-  const args = ['grep', '-l', '-F', '-z', '-a']
+  const snapshot = openTreeSnapshot(root)
+  if (snapshot) {
+    return snapshot.read(listTrackedFiles(root, pathspecs).filter(include), uniqueNeedles)
+  }
+  // A developer's color.grep=always would put colour codes in the paths, so none could be read.
+  const args = ['grep', '--no-color', '-l', '-F', '-z', '-a']
   for (const needle of uniqueNeedles) {
     args.push('-e', needle)
   }
@@ -58,13 +103,6 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
     }
   }
   return sources
-}
-
-// Block and line comments; `://` inside a string (a URL) is not a line comment.
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
-
-export function stripComments(text) {
-  return text.replace(COMMENT, ' ')
 }
 
 /** TypeScript that ships: no tests, fixtures or test support. */

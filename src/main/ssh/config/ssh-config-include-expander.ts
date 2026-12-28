@@ -43,9 +43,10 @@ function expandSshConfigFile(
   filePath: string,
   context: IncludeExpansionContext,
   activeStack: string[],
-  enclosingBlock = 'Host *'
+  enclosingBlock = 'Host *',
+  isCanonical = false
 ): string[] {
-  const canonicalPath = getCanonicalPath(filePath)
+  const canonicalPath = isCanonical ? filePath : getCanonicalPath(filePath)
   if (!canonicalPath || activeStack.includes(canonicalPath)) {
     return []
   }
@@ -73,8 +74,10 @@ function expandSshConfigFile(
     // Host/Match block (readconf.c restores activep), so no file's options may attach to the
     // last Host of the file before it.
     for (const includeArg of splitOpenSshArguments(directive.rawValue)) {
-      for (const matchedPath of resolveIncludePaths(includeArg, context)) {
-        const includedLines = expandSshConfigFile(matchedPath, context, nextStack, currentBlock)
+      const paths = resolveIncludePaths(includeArg, context)
+      const isGlob = Array.isArray(paths)
+      for (const path of isGlob ? paths : [paths]) {
+        const includedLines = expandSshConfigFile(path, context, nextStack, currentBlock, isGlob)
         if (includedLines.length > 0) {
           appendExpandedLines(expandedLines, includedLines)
           expandedLines.push(currentBlock)
@@ -119,7 +122,8 @@ function readCachedFile(filePath: string, context: IncludeExpansionContext): str
   }
 }
 
-function resolveIncludePaths(pattern: string, context: IncludeExpansionContext): string[] {
+// A literal still needs resolution. Glob matches are already canonical from deduplication.
+function resolveIncludePaths(pattern: string, context: IncludeExpansionContext): string | string[] {
   const withEnv = expandEnvironmentVariables(pattern)
   if (withEnv === null) {
     return []
@@ -147,21 +151,26 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
           // OpenSSH glob(3) orders matches bytewise, not by locale collation.
           .sort((a, b) => compareCodePoints(a + end, b + end))
         // Later repeats through a link change no host, so they must not multiply work or fill the cap.
-        const firstPaths = new Map<string, string>()
+        const seen = new Set<string>()
+        matches = []
         for (const path of found) {
-          const realPath = getCanonicalPath(path) ?? path
-          if (firstPaths.has(realPath)) {
+          const canonicalPath = getCanonicalPath(path)
+          const key = canonicalPath ?? path
+          if (seen.has(key)) {
             continue
           }
-          if (isLast && firstPaths.size === MAX_INCLUDE_GLOB_MATCHES) {
+          if (isLast && seen.size === MAX_INCLUDE_GLOB_MATCHES) {
             console.warn(
               `[ssh] Include pattern "${absolutePattern}" matched ${found.length} files; processing first ${MAX_INCLUDE_GLOB_MATCHES}`
             )
             break
           }
-          firstPaths.set(realPath, path)
+          seen.add(key)
+          const match = isLast ? canonicalPath : path
+          if (match !== null) {
+            matches.push(match)
+          }
         }
-        matches = [...firstPaths.values()]
       }
       return matches
     } catch {
@@ -169,7 +178,7 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
     }
   }
 
-  return existsSync(absolutePattern) ? [absolutePattern] : []
+  return existsSync(absolutePattern) ? absolutePattern : []
 }
 
 function expandEnvironmentVariables(input: string): string | null {

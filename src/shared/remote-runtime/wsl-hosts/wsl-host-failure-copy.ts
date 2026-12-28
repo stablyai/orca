@@ -6,13 +6,25 @@ export const WSL_HOST_ADD_REFUSAL_COPY = {
   serverFilesMissing: 'This build of Orca can’t run WSL hosts (server files missing).',
   alreadyAdded: '{{distro}} is already a host.',
   distroStopped: '{{distro}} stopped since the list was read. Choose Start and add to start it.',
+  distroStoppedInSetUp:
+    '{{distro}} stopped while Orca was setting it up. Add it again to start it.',
   distroUnverifiable:
     'WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.',
+  distroListUnavailable:
+    'Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.',
   wsl1: '{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}',
   notRegistered:
     '{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.',
   sshManaged:
-    '{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.'
+    '{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.',
+  nodeDownload:
+    'Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.',
+  nodeDownloadMirrorTried:
+    'Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.',
+  nodeDownloadNoMirror:
+    'Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again.',
+  diskFull:
+    '{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.'
 } as const
 
 export type WslHostAddRefusalCode = keyof typeof WSL_HOST_ADD_REFUSAL_COPY
@@ -44,6 +56,10 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
   },
   installLockWaitHolderGone:
     'The other Orca install in this distro stopped. Orca takes over in a few seconds.',
+  downloadingNode:
+    'Downloading Node.js, which the Orca server needs. This can take several minutes on a slow connection.',
+  downloadingNodeSized:
+    'Downloading Node.js ({{mb}} MB), which the Orca server needs. This can take several minutes on a slow connection.',
   setAsideServerRunning:
     'An Orca server is still running in {{distro}} (process {{pid}}). Close Orca anywhere else it’s connected to {{distro}}. If the server keeps running, stop it with `kill {{pid}}` in {{distro}}. That also ends its open terminals and agents. Then try again.',
   setAsidePortHere: 'A program in {{distro}} is using port {{port}}. Close it, then try again.',
@@ -79,7 +95,7 @@ export type WslHostCodedText = { text: string; code: string; params?: WslHostCop
 export const WSL_LIST_DISTROS_COMMAND = 'wsl --list --verbose'
 
 export function wslSetVersion2Command(distro: string): string {
-  return `wsl --set-version ${distro} 2`
+  return `wsl --set-version ${/^[\w.-]+$/.test(distro) ? distro : `"${distro}"`} 2`
 }
 
 // One pass, so a distro name containing "{{detail}}" stays verbatim.
@@ -134,6 +150,14 @@ export function wslHostInstallLockWaitText(wait: {
   return wait.takeoverInMs === null
     ? wslHostStatusDetailText('installLockWaitGivesUp', { count: minutes(wait.givesUpInMs) })
     : wslHostStatusDetailText('installLockWait', { count: minutes(wait.takeoverInMs) })
+}
+
+export function wslHostNodeDownloadText(totalBytes: number | null): WslHostCodedText {
+  return totalBytes === null
+    ? wslHostStatusDetailText('downloadingNode')
+    : wslHostStatusDetailText('downloadingNodeSized', {
+        mb: Math.max(1, Math.round(totalBytes / 1_000_000))
+      })
 }
 
 /** A coded Remove stop reason: English `reason` for older readers, code and params to translate it. */

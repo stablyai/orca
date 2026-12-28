@@ -6,7 +6,7 @@ import type {
   AssignedRelayAssignment,
   AssignOptions,
   RelayAssignment
-} from '../assignment/assignment-store.js'
+} from '../assignment/assignment-types.js'
 import {
   ReservePaceError,
   type ReservePlan
@@ -128,7 +128,8 @@ export function registerAssignRoute(
       })
     }
     // Reserve placement: switched-on cells answer from the map; anything else keeps today's path below.
-    let step5: Pick<AssignOptions, 'epochFloor' | 'placeFresh' | 'regionReserve' | 'reserveSpill'> = {}
+    let step5: Pick<AssignOptions, 'epochFloor' | 'placeFresh' | 'regionReserve' | 'reserveSpill'> =
+      {}
     if (operations.reservePlacement && body.data.regionCorrection?.action !== 'report') {
       let plan: ReservePlan
       try {

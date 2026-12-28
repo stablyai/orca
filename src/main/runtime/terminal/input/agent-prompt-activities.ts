@@ -74,6 +74,7 @@ export class AgentPromptActivities {
       // A prompt starts the main agent's turn; child work can hold the row working across it.
       explicitWorkingStartedAt:
         explicit?.status === 'working' ? explicit.mainAgentWorkingStartedAt : null,
+      explicitRestedAt: explicit?.mainAgentRestedAt ?? null,
       outputSequence,
       status
     }

@@ -10,11 +10,11 @@ export function scanRestoredMailboxes(
   let handles: Set<string>
   let settling: Set<string>
   try {
-    settling = new Set(db?.getStructuredMailSendMailboxes?.())
+    settling = new Set(db?.structuredMailSends.getStructuredMailSendMailboxes?.())
     // Pointer-phase rows are excluded from the undelivered scan, so they need their own.
     handles = new Set([
-      ...(db?.getUndeliveredUnreadMailboxHandles?.() ?? []),
-      ...(db?.getPendingMailboxPointerHandles?.() ?? []),
+      ...(db?.inbox.getUndeliveredUnreadMailboxHandles() ?? []),
+      ...(db?.mailboxPointers.getPendingMailboxPointerHandles() ?? []),
       ...settling
     ])
   } catch (error) {

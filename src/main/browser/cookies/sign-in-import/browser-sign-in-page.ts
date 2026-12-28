@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 import type { WebContents } from 'electron'
-import { cookieImportSite } from '../../../../shared/browser/cookies/cookie-import-sites'
+import { cookieImportSite } from '#shared/browser/cookies/cookie-import-sites'
 
 export const SIGN_IN_PATH_SEGMENTS = new Set([
   'login',

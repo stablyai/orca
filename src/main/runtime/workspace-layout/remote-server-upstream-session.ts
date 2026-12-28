@@ -1,10 +1,10 @@
 // Single paired-server upstream layout.subscribe session: owns cache, window fanout, resync/backoff, and seq waiters.
 
-import { hasRuntimeRpcErrorCode } from '../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   isKnownWorkspaceLayoutFrameType,
   readWorkspaceLayoutStreamFrame
-} from '../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { RemoteServerLayoutCache } from './remote-server-layout-cache'
 import {
   capturePrevPaneHandles,

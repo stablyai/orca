@@ -36,6 +36,8 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   let state: PhoneAccountState = 'unknown'
   /** Whether the service takes phone sign-ins: undefined until first asked, null when it couldn't say. */
   let open: boolean | null | undefined
+  /** Not stored, so the next start of the app says nothing of it. */
+  let signedOutByService = false
   let signingIn = false
   let returned: Returned | null = null
   /** The return whose outcome `takeReturn` has already given, as a root remount asks again. */
@@ -50,6 +52,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       state = {
         methods: METHODS,
         account,
+        signedOutByService: signedOutByService && !account,
         lastProblem: lastProblem && signInProblemOf(lastProblem)
       }
     } else {
@@ -146,6 +149,7 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       return session
     }
     if (kept) {
+      signedOutByService = false
       void reportEnded()
       return 'signed-in'
     }
@@ -172,6 +176,8 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     if (!after || after === 'unavailable' || store.current.session !== before) {
       return
     }
+    // Before the wait, as signing out during it is the person's own.
+    signedOutByService = after === 'ended'
     await store.change({ session: after === 'ended' ? null : after }).catch(() => {})
     if (after === 'ended') {
       open = true
@@ -212,12 +218,17 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
   }
 
   async function signOut(gone = false): Promise<void> {
+    const told = signedOutByService
+    signedOutByService = false
     const { session } = store.current
     if (session) {
       open = true
       const written = endSession(session, gone)
       show()
       await written
+    } else if (told) {
+      open = true
+      show()
     }
   }
 
@@ -273,12 +284,15 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
       return signInProblemOf(result)
     },
     freshToken,
+    heldSession: () => store.current.session,
     signOut: async () => {
       if (await store.load()) {
         // Only the person's own sign-out also gives up a sign-in that is under way.
         await Promise.all([store.change({ attempt: null }).catch(() => {}), signOut()])
       }
     },
+    signInKey: () => store.signInKey(),
+    load: () => store.load(),
     ...phoneAccountDeletion(service, store, freshToken, signOut)
   }
 }

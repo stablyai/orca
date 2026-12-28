@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import type { ExecutionHostRegistryEntry } from '../../execution-host/execution-host-registry-entry'
+import { parseRelayedWslHostEnvironmentId } from './relayed-wsl-host-id'
 import { englishTranslate, type CopyTranslate } from '../../i18n/english-translate'
 import type { RelayedWslHostView } from './relayed-wsl-host-view'
 
@@ -183,6 +184,30 @@ export function relayedWslHostOf(hostId: string | null | undefined): RelayedWslH
   return host?.kind === 'runtime' ? (views.get(host.environmentId) ?? null) : null
 }
 
+/** Its machine's latest list no longer names it: removed there, so nothing will bring it back here. */
+export function isRemovedRelayedWslHost(environmentId: string | null): boolean {
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  return (
+    target !== null &&
+    environmentId !== null &&
+    answeredMachines.has(target.pairedEnvironmentId) &&
+    !views.has(environmentId)
+  )
+}
+
+/** The distro of a relayed WSL host, listed or not: its id names it too. */
+export function relayedWslDistroOf(hostId: string | null | undefined): string | null {
+  const host = parseExecutionHostId(hostId)
+  if (host?.kind !== 'runtime') {
+    return null
+  }
+  return (
+    views.get(host.environmentId)?.distro ??
+    (parseRelayedWslHostEnvironmentId(host.environmentId)?.hostEnvironmentId.replace(/^wsl:/, '') ||
+      null)
+  )
+}
+
 /** A machine lists a host it stopped idle as not relayable (nothing answers until it wakes), yet
  *  it sleeps on purpose and a person's call wakes it: asleep, muted like a suspended VM, while its
  *  machine is connected to wake it. */
@@ -219,6 +244,7 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
   for (const [hostId, host] of hosts) {
     const view = relayedWslHostOf(hostId)
     if (!view) {
+      annotateUnlistedRelayedWslHost(hosts, host)
       continue
     }
     const paired = hosts.get(toRuntimeExecutionHostId(view.pairedEnvironmentId))
@@ -232,4 +258,25 @@ export function annotateRelayedWslHosts(hosts: Map<ExecutionHostId, ExecutionHos
         : { health: relayedWslHostHealth(view, paired?.health) })
     })
   }
+}
+
+/** Projects and chats still name a host its machine doesn't list: never show them its raw id. */
+function annotateUnlistedRelayedWslHost(
+  hosts: Map<ExecutionHostId, ExecutionHostRegistryEntry>,
+  host: ExecutionHostRegistryEntry
+): void {
+  const parsed = parseExecutionHostId(host.id)
+  const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : null
+  const target = parseRelayedWslHostEnvironmentId(environmentId)
+  const distro = relayedWslDistroOf(host.id)
+  const machine = target && hosts.get(toRuntimeExecutionHostId(target.pairedEnvironmentId))
+  if (!target || !distro || !machine) {
+    return
+  }
+  hosts.set(host.id, {
+    ...host,
+    label: formatRelayedWslHostLabel(distro, machine.label),
+    detail: RELAYED_WSL_HOST_DETAIL,
+    ...(isRemovedRelayedWslHost(environmentId) ? { health: 'disconnected' as const } : {})
+  })
 }

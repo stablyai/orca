@@ -43,12 +43,16 @@ const PhoneAccountRecord = lazyZodSchema(() =>
     session: PhoneSession.nullable(),
     attempt: SignInAttempt.nullable(),
     /** Refresh tokens of sign-ins that ended here and that the service has not heard of yet. */
-    ended: z.array(z.string())
+    ended: z.array(z.string()),
+    /** The phone lost what it had stored, so having no session says nothing about a sign-out. */
+    lost: z.literal(true).optional()
   })
 )
 type PhoneAccountRecord = z.infer<typeof PhoneAccountRecord>
 
 const EMPTY: PhoneAccountRecord = { session: null, attempt: null, ended: [] }
+
+const LOST: PhoneAccountRecord = { ...EMPTY, lost: true }
 
 async function read(): Promise<PhoneAccountRecord> {
   if ((await AsyncStorage.getItem(IN_USE_KEY)) === null) {
@@ -56,18 +60,18 @@ async function read(): Promise<PhoneAccountRecord> {
   }
   const raw = await readPairingKeychainItem(KEYCHAIN_KEY)
   if (raw === null) {
-    return EMPTY
+    return LOST
   }
   try {
     return PhoneAccountRecord.parse(JSON.parse(raw))
   } catch {
     // A parse error quotes what it read; keep it out of any log.
-    return EMPTY
+    return LOST
   }
 }
 
 async function write(record: PhoneAccountRecord): Promise<void> {
-  if (record.session || record.attempt || record.ended.length > 0) {
+  if (record.session || record.attempt || record.ended.length > 0 || record.lost) {
     await writePairingKeychainItem(KEYCHAIN_KEY, JSON.stringify(record))
     // Last: set before a write that fails, it would bring back what an earlier install left there.
     await AsyncStorage.setItem(IN_USE_KEY, '1')
@@ -87,6 +91,11 @@ export class PhoneAccountStore {
   /** Empty until `load` has answered true. */
   get current(): PhoneAccountRecord {
     return this.record ?? EMPTY
+  }
+
+  signInKey(): string | null | undefined {
+    const none = this.record && !this.record.lost ? null : undefined
+    return this.current.session?.phoneKey.publicKeyB64 ?? none
   }
 
   /** False while the keychain can't be read, which says nothing about being signed in; ask again later. */
@@ -111,7 +120,8 @@ export class PhoneAccountStore {
 
   /** Counts at once, stored or not: a sign-out holds on a phone that can't write. Rejects if it can't. */
   change(change: Partial<PhoneAccountRecord>): Promise<void> {
-    const next = { ...this.current, ...change }
+    // Only a new sign-in or a sign-out settles what was lost.
+    const next = { ...this.current, ...change, ...('session' in change && { lost: undefined }) }
     this.record = next
     const written = this.writes.then(async () => {
       await write(next)

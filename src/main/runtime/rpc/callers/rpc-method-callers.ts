@@ -1,0 +1,37 @@
+import type { MobileRpcMethodRoute } from '../server/runtime-rpc-mobile-method-routing'
+
+/** Which host answers a phone's call; `refused` keeps the method from phones. */
+export type RpcPhoneAccess = MobileRpcMethodRoute | 'refused'
+
+/** When a teammate's call stays off the host's own window; teammate-rules.ts has each check. */
+export type HostWindowCondition =
+  | 'activatesOnlyForCaller'
+  | 'callerNavigation'
+  | 'clientPlacement'
+  | 'ownClientPage'
+  | 'unfocusedInOwnList'
+  | 'namedTerminal'
+  | 'ownOrShownHostPage'
+
+/** What a teammate may do with a method they reach. teammate-rules.ts explains each value. */
+export type RpcTeammateReach = {
+  readonly class: 'scoped' | 'filtered' | 'own'
+  /** When it moves the host's own window, which refuses the call: never, on every call, or unless the condition holds. */
+  readonly hostWindow: 'none' | 'always' | HostWindowCondition
+  /** Set when it writes the tab list of the workspace it names: the host's, or the caller's own. */
+  readonly homeTabs?: 'hostList' | 'ownWorkspace'
+}
+
+/** `accountWide` is refused too, whatever `share` says: it would change the owner's other agents. */
+export type RpcTeammateAccess = 'refused' | 'accountWide' | RpcTeammateReach
+
+/** Who besides the owner and paired computers may call a method; see `permission` and `share` for those. */
+export type RpcMethodCallers = {
+  readonly phone: RpcPhoneAccess
+  /** Set when a phone's call may name a file in any of a task's folders. */
+  readonly phoneTaskFiles?: true
+  readonly teammate: RpcTeammateAccess
+  /** Set when a window viewing a teammate's workspace does not call it as that teammate's device:
+   *  it reads a fact of the viewer's own host, or opens a stream that stays silent. */
+  readonly viewWindow?: 'own-fact' | 'quiet-stream'
+}

@@ -5,7 +5,7 @@ import {
   normalizeBotChatFolds,
   withBotChatFold,
   type BotChatFold
-} from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 
 // The phone's manual chat folds, kept like the desktop's (each client keeps its own) and read by every Activity sheet.
 const STORAGE_KEY = 'orca.bots.chatFolds'

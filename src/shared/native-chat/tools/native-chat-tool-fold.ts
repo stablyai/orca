@@ -85,6 +85,11 @@ export type NativeChatToolFoldKind =
   | 'pass'
   | 'boundary'
 
+export type NativeChatToolFoldKinds = Pick<
+  ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  'get'
+>
+
 export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatToolFoldKind {
   if (message.unpairedToolResults) {
     return 'orphan'
@@ -106,11 +111,16 @@ export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatTo
     : 'boundary'
 }
 
+/** Tool rows never join a reply from another turn: a turn the agent starts itself has no prompt row between. */
+export function nativeChatTurnsMayJoin(head: string | undefined, row: string | undefined): boolean {
+  return head === row || head === undefined || row === undefined
+}
+
 /** Fold consecutive tool-only messages into their preceding assistant turn. */
 export function foldToolMessages(
   messages: readonly NativeChatMessage[],
   allocatedIds?: ReadonlySet<string>,
-  kinds?: ReadonlyMap<NativeChatMessage, NativeChatToolFoldKind>,
+  kinds?: NativeChatToolFoldKinds,
   recordOrphan?: (origin: NativeChatOrphanOrigin) => void
 ): NativeChatMessage[] {
   const output: NativeChatMessage[] = []
@@ -124,6 +134,16 @@ export function foldToolMessages(
       mutableAssistantIndex = -1
       clonedAssistantIndex = -1
       continue
+    }
+    // Grouped rows bring their kinds, and grouping has already split them by turn.
+    if (
+      !kinds &&
+      (kind === 'tool' || kind === 'sidecar') &&
+      mutableAssistantIndex >= 0 &&
+      !nativeChatTurnsMayJoin(output[mutableAssistantIndex]!.turnItemId, message.turnItemId)
+    ) {
+      mutableAssistantIndex = -1
+      clonedAssistantIndex = -1
     }
     if (kind === 'sidecar' && mutableAssistantIndex >= 0) {
       const index = mutableAssistantIndex

@@ -1,4 +1,4 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { commandMarkAgent } from '../output/command-finish-arbiter'
 import { TerminalCommandPaint, type CommandPaintMarks } from './terminal-command-paint'
 import { agentPaintSignal } from './terminal-agent-paint-signal'
@@ -56,6 +56,10 @@ export function vouchTerminalSpawn(record: TerminalCommandPaintRecord | null | u
     record.commandPaint ??= new TerminalCommandPaint()
     record.commandPaint.vouchSpawn()
   }
+}
+
+export function sawTerminalSpawn(record: TerminalCommandPaintRecord): boolean {
+  return record.commandPaint?.sawSpawn() ?? false
 }
 
 /** Without a command boundary or reattach to fence on, every report counts, as before. */

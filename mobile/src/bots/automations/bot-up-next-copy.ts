@@ -1,5 +1,5 @@
 // Up next and Look around wording on the phone, as the desktop words them.
-import { lookedDay } from '../../../../src/shared/bots/bot-look-around'
+import { lookedDay } from '../../../../src/shared/bots/look-around/bot-look-around'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 
 /** "4:12 PM" today, "yesterday 4:12 PM", then "Oct 29". */

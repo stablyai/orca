@@ -6,7 +6,8 @@ import {
 import { lazyZodSchema } from '../../../src/shared/schema/lazy-zod-schema'
 import type { PhoneAccount } from './phone-account'
 import type { PhoneAccountStore, PhoneSession } from './phone-account-store'
-import type { ServiceAnswer, SignInService } from './sign-in-service'
+import type { ServiceAnswer } from './service-request'
+import type { SignInService } from './sign-in-service'
 
 type Deletion = Pick<PhoneAccount, 'previewDeletion' | 'startDeletion'>
 

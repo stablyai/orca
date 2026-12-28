@@ -1,18 +1,18 @@
 import {
   leafIdsOf,
   locatePane
-} from '../../../../shared/workspace-layout/commands/workspace-layout-command-steps'
-import { layoutContainsLeafId } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/commands/workspace-layout-command-steps'
+import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type {
   CommandOf,
   LayoutApplyOutcome,
   LayoutCommand,
   LayoutRefusalCode
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import {
   paneKeyOf,
   type WorkspaceLayoutModel
-} from '../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/workspace-layout-model'
 
 /**
  * A create naming a tab main holds. Its own pane exists; any other pane left the tab (closed, or a

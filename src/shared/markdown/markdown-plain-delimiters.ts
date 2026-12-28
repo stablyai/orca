@@ -1,3 +1,4 @@
+import { decodeMarkdownEntity } from '../text/html-entities'
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
 const PUNCTUATION = /[\p{P}\p{S}]/u
@@ -7,15 +8,25 @@ const ASCII_ALNUM = /[A-Za-z0-9]/
 const WORD_CHAR = /\w/
 
 export type DelimToken = {
+  start: number
   char: '*' | '_' | '~'
   count: number
   origCount: number
   canOpen: boolean
   canClose: boolean
+  literal?: { start: number; entities: { index: number; value: string }[] }
 }
 
 export type InlineToken = string | DelimToken
 type OpenerEntry = { tokenIndex: number; token: DelimToken }
+
+function isEscapedAt(text: string, index: number): boolean {
+  let start = index
+  while (start > 0 && text[start - 1] === '\\') {
+    start -= 1
+  }
+  return (index - start) % 2 === 1
+}
 
 /** O(n) precomputed code-span end offsets: escaped backticks cannot open, but can close a span. */
 export function indexCodeSpans(text: string): Map<number, number> {
@@ -31,15 +42,11 @@ export function indexCodeSpans(text: string): Map<number, number> {
       continue
     }
     const start = i
-    let backslashes = 0
-    while (start - 1 - backslashes >= 0 && text[start - 1 - backslashes] === '\\') {
-      backslashes += 1
-    }
     while (i < text.length && text[i] === '`') {
       i += 1
     }
     const length = i - start
-    runs.push({ start, length, escaped: backslashes % 2 === 1 })
+    runs.push({ start, length, escaped: isEscapedAt(text, start) })
     const list = runsByLength.get(length) ?? []
     if (list.length === 0) {
       runsByLength.set(length, list)
@@ -47,9 +54,17 @@ export function indexCodeSpans(text: string): Map<number, number> {
     list.push(start)
   }
   const cursorByLength = new Map<number, number>()
+  const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
+  let commentAt = lastCommentClose === -1 ? -1 : text.indexOf('<!--')
   let minStart = 0
   for (const { start, length, escaped } of runs) {
     const openStart = escaped ? start + 1 : start
+    while (commentAt !== -1 && commentAt < openStart) {
+      if (commentAt >= minStart && !isEscapedAt(text, commentAt)) {
+        minStart = Math.max(minStart, findHtmlCommentEnd(text, commentAt, lastCommentClose))
+      }
+      commentAt = text.indexOf('<!--', Math.max(commentAt + 4, minStart))
+    }
     const openLength = start + length - openStart
     const list = openStart >= minStart && openLength > 0 ? runsByLength.get(openLength) : undefined
     if (!list) {
@@ -139,11 +154,12 @@ export function classifyDelimiter(text: string, start: number, end: number, char
       return null
     }
   }
-  return canOpen || canClose ? { char, count, origCount: count, canOpen, canClose } : null
+  return canOpen || canClose ? { start, char, count, origCount: count, canOpen, canClose } : null
 }
 
 /** O(n) CommonMark delimiter stack with monotonic token-index watermarks (`openersBottom`). */
-export function resolveDelimiters(tokens: InlineToken[]): string {
+export function matchDelimiters(tokens: InlineToken[], boundary?: number): number {
+  let spanEnd = 0
   const openers: OpenerEntry[] = []
   const openersBottom = new Map<string, number>()
   for (let closerIdx = 0; closerIdx < tokens.length; closerIdx += 1) {
@@ -162,6 +178,16 @@ export function resolveDelimiters(tokens: InlineToken[]): string {
         break
       }
       const opener = openers[slot].token
+      if (boundary !== undefined && opener.start < boundary && closer.start >= boundary) {
+        spanEnd = closer.start + closer.origCount
+      }
+      // A matched closing mark ends a wrapped URL. Keep URL-internal marks and references literal.
+      if (closer.literal && opener.start < closer.literal.start) {
+        for (const entity of closer.literal.entities) {
+          tokens[entity.index] = entity.value
+        }
+        closer.literal.entities.length = 0
+      }
       const used = opener.count >= 2 && closer.count >= 2 ? 2 : 1
       opener.count -= used
       closer.count -= used
@@ -172,6 +198,11 @@ export function resolveDelimiters(tokens: InlineToken[]): string {
       openers.push({ tokenIndex: closerIdx, token: closer })
     }
   }
+  return spanEnd
+}
+
+export function resolveDelimiters(tokens: InlineToken[]): string {
+  matchDelimiters(tokens)
   return tokens
     .map((t) => (typeof t === 'string' ? t : t.count > 0 ? t.char.repeat(t.count) : ''))
     .join('')
@@ -208,4 +239,60 @@ function findOpener(
   // Exclude only tokens strictly before closerIdx so a both-flanking token can still open for later closers.
   bottoms.set(key, closerIdx - 1)
   return -1
+}
+
+const BR_TAG = /<br\s*\/?>/iy
+const AUTOLINK = /<((?:[a-z][a-z0-9+.-]{1,31}:\/\/|mailto:)[^\s<>]+)>/iy
+const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
+// Use the same bounded CommonMark grammar in prose and Slack labels.
+const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/iy
+
+export function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
+  regex.lastIndex = index
+  return regex.exec(text)
+}
+
+/** End offset after a closed HTML comment starting at `start` (`<!--...-->`, `<!-->`, `<!--->`), or -1. */
+export function findHtmlCommentEnd(text: string, start: number, lastClose: number): number {
+  if (text.startsWith('<!-->', start)) {
+    return start + 5
+  }
+  if (text.startsWith('<!--->', start)) {
+    return start + 6
+  }
+  if (start + 4 > lastClose) {
+    return -1
+  }
+  const close = text.indexOf('-->', start + 4)
+  return close === -1 ? -1 : close + 3
+}
+
+/** Matches an inline HTML comment, entity, `<br>`, Slack link, or autolink at `index`, or null. */
+export function matchAngleToken(
+  text: string,
+  index: number,
+  lastCommentClose: number
+): { replacement: string; end: number; slackLabel?: boolean } | null {
+  if (text[index] === '&') {
+    const entity = execAt(HTML_ENTITY, text, index)
+    return entity
+      ? { replacement: decodeMarkdownEntity(entity[0]), end: index + entity[0].length }
+      : null
+  }
+  if (text.startsWith('<!--', index)) {
+    const end = findHtmlCommentEnd(text, index, lastCommentClose)
+    if (end !== -1) {
+      return { replacement: '', end }
+    }
+  }
+  const slack = execAt(SLACK_LABELED_LINK, text, index)
+  const match = slack ?? execAt(BR_TAG, text, index) ?? execAt(AUTOLINK, text, index)
+  if (!match) {
+    return null
+  }
+  return {
+    replacement: match[1]?.trim() ?? ' ',
+    slackLabel: Boolean(slack),
+    end: index + match[0].length
+  }
 }

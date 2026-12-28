@@ -1,6 +1,6 @@
 // Turns an `orca lark` ref or name into one Feishu / Lark destination, or says why it can't.
-import { botLarkApps, type Bot } from '../../shared/bot-types'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import { botLarkApps, type Bot } from '#shared/bot-types'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import type { LarkActionHost } from './lark-action-context'
 import {
   formatLarkChatRef,
@@ -15,7 +15,7 @@ type MatchCandidate = {
   label: string
   exact: boolean
   personName?: string
-  /** Known only from a group list a failed request cut short: others may share the name. */
+  /** A failed group listing may have hidden another destination with this name. */
   nameUnsure?: true
 }
 
@@ -54,10 +54,15 @@ export async function findLarkCandidates(
   }
   const trimmed = rawQuery.trim()
   const personOnly = trimmed.startsWith('@')
+  const groupOnly = trimmed.startsWith('#')
   const query = trimmed.replace(/^[@#]/, '').trim()
   const needle = query.toLowerCase()
+  // A group's own name may start with "#".
+  const typed = trimmed.toLowerCase()
   const multi = apps.length > 1
   const matches: MatchCandidate[] = []
+  const groupNameMatches: MatchCandidate[] = []
+  let groupsCutShort = false
   let incomplete = false
   let mayMissGroups = false
   for (const app of targetApps) {
@@ -68,15 +73,23 @@ export async function findLarkCandidates(
     }
     if (!personOnly) {
       mayMissGroups ||= !dir.groupsComplete
+      groupsCutShort ||= dir.groupsCutShort
       for (const group of dir.groups ?? []) {
         const byId = group.chatId.toLowerCase() === needle
-        matches.push({
+        const name = group.name.toLowerCase()
+        const candidate: MatchCandidate = {
           ref: formatLarkChatRef(app.appId, group.chatId),
           label: `${group.name} (Feishu group${suffix ? ` · ${appDisplayName(app)}` : ''})`,
-          exact: byId || group.name.toLowerCase() === needle,
-          ...(!byId && dir.groupsCutShort ? { nameUnsure: true as const } : {})
-        })
+          exact: byId || name === needle || name === typed
+        }
+        matches.push(candidate)
+        if (candidate.exact && !byId) {
+          groupNameMatches.push(candidate)
+        }
       }
+    }
+    if (groupOnly) {
+      continue
     }
     const seenByName = new Set(
       host.stateStore
@@ -104,6 +117,11 @@ export async function findLarkCandidates(
           ? { nameUnsure: true as const }
           : {})
       })
+    }
+  }
+  if (groupsCutShort) {
+    for (const match of groupNameMatches) {
+      match.nameUnsure = true
     }
   }
   matches.sort((a, b) => Number(b.exact) - Number(a.exact))
@@ -180,11 +198,15 @@ export async function resolveLarkTarget(
     .slice(0, 8)
     .map((m) => `  ${m.ref}  ${m.label}`)
     .join('\n')
+  const message =
+    found.matches.length === 1 && exact.length === 0
+      ? `No exact match was found for "${rawRef.trim()}" in Feishu / Lark. Nothing sent. If you meant this destination, pass the ref below.\n${choices}`
+      : `"${rawRef.trim()}" matches more than one Feishu / Lark destination. Nothing sent. Choose one ref:\n${choices}`
   return {
     refusal: {
       ok: false,
       refusal: 'ambiguous',
-      message: `"${rawRef.trim()}" matches more than one Feishu / Lark destination. Nothing sent. Choose one ref:\n${choices}`
+      message
     }
   }
 }

@@ -9,12 +9,13 @@ import {
   type TextInputInstance,
   type ViewStyle
 } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { X } from 'lucide-react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { hexToRgb } from '../../../../src/shared/color/rgba-contrast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
+import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -27,6 +28,7 @@ import { MENU_SHADOW } from '../../ui/theme/ui-theme'
 const FADE_TOP_HEIGHT = 36
 const BUTTON_SIZE = 44
 const LEADING_SLIDE_MS = 220
+const LIGHT_RIM = 'inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9)'
 
 function transparentColor(color: string): string {
   if (color.startsWith('#')) {
@@ -57,6 +59,8 @@ type BottomSearchBarProps = {
   placeholder: string
   /** Bottom safe-area inset of the screen. */
   bottomInset: number
+  /** The container already ends above the navigation bar, e.g. Automations' padded screen. */
+  aboveNavigationBar?: boolean
   /** Usually filters or view options. Hidden while searching. */
   leading?: BarButton
   /** Filters that narrow a search, e.g. Tasks': the leading button returns once the keyboard is down. */
@@ -81,7 +85,7 @@ type BottomSearchBarProps = {
   grouped?: boolean
   /** True while kept mounted inside a display:none container (e.g. collapsed embedded sidebar). */
   hidden?: boolean
-  /** A screen's main entry point, e.g. Feed's: the field and its buttons float with a lit rim. */
+  /** Emphasize the field and buttons over a grouped background, as on Feed. */
   prominent?: boolean
 }
 
@@ -91,6 +95,7 @@ export function BottomSearchBar({
   onChangeText,
   placeholder,
   bottomInset,
+  aboveNavigationBar = false,
   leading,
   leadingWithSearch = false,
   primary,
@@ -110,7 +115,8 @@ export function BottomSearchBar({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const rawKeyboardHeight = useKeyboardOcclusion()
+  const insets = useSafeAreaInsets()
+  const rawKeyboardHeight = useWindowBottomKeyboardHeight(aboveNavigationBar ? 0 : insets.bottom)
   const keyboardHeight = hidden ? 0 : rawKeyboardHeight
   const keyboardUp = keyboardHeight > 0
   const fadeId = `bottom-search-bar-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
@@ -359,17 +365,19 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.composerBorder
   },
-  // A white inner edge lit from above over the menu tier's lift; dark keeps the rim, drops the shadow.
+  // In light mode, compiling the rim and border shaders can stall Android's first frame back on Feed.
   prominent:
     scheme === 'dark'
       ? {
           borderColor: 'rgba(255, 255, 255, 0.16)',
           boxShadow: 'inset 0px 1px 0px rgba(255, 255, 255, 0.14)'
         }
-      : {
-          borderColor: 'rgba(0, 0, 0, 0.06)',
-          boxShadow: `inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9), ${MENU_SHADOW}`
-        },
+      : Platform.OS === 'android'
+        ? { borderWidth: 0, backgroundColor: colors.sheetGroup }
+        : {
+            borderColor: 'rgba(0, 0, 0, 0.06)',
+            boxShadow: `${LIGHT_RIM}, ${MENU_SHADOW}`
+          },
   buttonEmphasis: {
     backgroundColor: colors.createActionFill,
     borderColor: 'transparent'

@@ -6,7 +6,7 @@ import {
   lastInputAtByPty,
   SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS
 } from './visibility-state'
-import { allocatePtyLifecycleSequence } from '../host-env/types'
+import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
 import { pendingPtyDataText } from './pending-pty-chunks'

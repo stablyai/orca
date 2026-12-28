@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { History, SlidersHorizontal } from 'lucide-react-native'
+import { History, ListFilter } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -22,6 +22,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
 import { automationRunPrecheckSkipText } from './automation-run-precheck-text'
 
@@ -143,13 +144,12 @@ export function AutomationRunsView(props: {
 }) {
   const t = useMobileTranslation()
   const { history, outcome } = props
-  const query = props.query.trim().toLocaleLowerCase()
+  const query = foldSearchText(props.query.trim())
   const visible = useMemo(
     () =>
       history.runs.filter(
         (run) =>
-          runMatchesOutcome(run, outcome) &&
-          (!query || run.title.toLocaleLowerCase().includes(query))
+          runMatchesOutcome(run, outcome) && (!query || foldSearchText(run.title).includes(query))
       ),
     [history.runs, outcome, query]
   )
@@ -251,8 +251,9 @@ export function AutomationRunsBar(props: {
         onChangeText={filters.setQuery}
         placeholder={t('automations.mobile.searchRuns', 'Search runs')}
         bottomInset={insets.bottom}
+        aboveNavigationBar
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel:
             count === 0
               ? t('automations.mobile.filter', 'Filter')

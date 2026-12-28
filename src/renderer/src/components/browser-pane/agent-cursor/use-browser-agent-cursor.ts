@@ -5,7 +5,7 @@ import { createDeferredCursorReplay } from './agent-cursor-measurable-retry'
 import {
   attachBrowserAgentCursorSink,
   notifyBrowserAgentPageRevealed
-} from './browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { forceLayoutReflow } from '@/lib/overlay-interaction/force-layout-reflow'
 
