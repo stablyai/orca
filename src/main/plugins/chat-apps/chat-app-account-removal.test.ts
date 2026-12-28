@@ -283,7 +283,8 @@ describe('Removing the accounts of a chat app', () => {
     // An add that was on its way lets nobody in.
     await update('bot-1', { addMembers: [members[0]!] })
     expect(bots[0]!.members).toEqual([members[1]])
-    expect(await connect('first')).toMatchObject({ ok: true })
+    // Refused as in use until the login of before is deleted.
+    await vi.waitFor(async () => expect(await connect('first')).toMatchObject({ ok: true }))
     expect(bots[0]!.pluginAccounts).toEqual([second, first])
   })
 
