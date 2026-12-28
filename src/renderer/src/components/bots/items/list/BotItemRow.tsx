@@ -82,7 +82,7 @@ function linkedRuns(item: BotItem) {
     if (link.kind !== 'dispatch') {
       continue
     }
-    if (link.state === 'working') {
+    if (link.state === 'working' && !link.idle) {
       count++
       if (link.startedAt != null) {
         starts.push(link.startedAt)
