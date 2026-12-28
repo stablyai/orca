@@ -3,6 +3,7 @@ import type { AgentJournalSubmission } from '../../../../../shared/agent-session
 import type {
   AgentSessionHistoryResult,
   AgentSessionMutationResult,
+  AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
 } from '../../../../../shared/agent-session/agent-session-wire'
 import {
@@ -76,6 +77,7 @@ export type StructuredAgentSessionSendAttempt =
       kind: 'answered'
       evidence: StructuredAgentSessionSendEvidence
       submission: AgentJournalSubmission | null
+      queuedState: AgentSessionQueuedSendReceipt['state'] | null
       cursor: AgentJournalCursor | null
       /** The refusal a thrown answer carried: what the host said, though it proves nothing. */
       thrownRefusal: AgentSessionWriteFailure | null
@@ -216,6 +218,7 @@ export async function attemptStructuredAgentSessionSend(args: {
     kind: 'answered',
     evidence: structuredAgentSessionSendEvidence(answer),
     submission: value && 'submission' in value ? value.submission : null,
+    queuedState: value && 'queued' in value ? value.queued.state : null,
     cursor: answer.kind === 'result' && answer.result.ok ? answer.result.cursor : null,
     thrownRefusal:
       answer.kind === 'thrown' && readAgentSessionErrorRefusal(answer.error)

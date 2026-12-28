@@ -224,7 +224,6 @@ export function RemoteBrowserPageViewport({
             onPointerDown={handleRemotePointerDown}
             onPointerMove={handleRemotePointerMove}
             onPointerLeave={handleRemotePointerMove}
-            onPointerCancel={handleRemotePointerMove}
             onPointerUp={handleRemotePointerUp}
             onContextMenu={handleRemoteContextMenu}
             // Keyboard focus belongs to the proxy, so a Tab or a focus call on the frame lands there.

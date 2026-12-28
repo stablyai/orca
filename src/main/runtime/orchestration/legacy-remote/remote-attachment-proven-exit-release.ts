@@ -44,7 +44,7 @@ export async function settleProvenExitedRemoteAttachmentRelease(args: {
     ) {
       return null
     }
-    const liveness = await runtime
+    const liveness = await runtime.parts.ptyHost
       .inspectTerminalProcessIncarnationLiveness(incarnation, resource.host_scope)
       .catch(() => 'unverifiable' as const)
     if (liveness !== 'exited') {

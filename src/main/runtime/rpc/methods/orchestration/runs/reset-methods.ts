@@ -17,7 +17,7 @@ export const ORCHESTRATION_RESET_METHODS = [
       // Removed mail may still wait as cards in chats; their send records outlive the reset until
       // those cards are deleted, and the reset never waits on that.
       const resetting = <T>(result: T): T => {
-        runtime.withdrawStaleChatMail()
+        runtime.parts.mail.withdrawStaleChatMail()
         runtime.parts.workers.releaseUsageLimitStalls()
         return result
       }

@@ -36,11 +36,15 @@ import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type {
+  OrchestrationSendResult,
+  OrchestrationUnsentResult
+} from '#shared/orchestration/mailbox/orchestration-send-result'
 import {
   buildSendCallOptions,
   formatSendAgentReceipt,
-  resolveSendDeliveryOptions,
-  type OrchestrationSendResult
+  resolveSendDeliveryOptions
 } from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
@@ -160,7 +164,10 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       deliveryRuntimeId,
       sendParams
     )
-    const response = await callOrchestrationMutation<OrchestrationSendResult>(
+    // Known gap: repeating a bot request whose first message is gone gets the excluded reply and fails below.
+    const response = await callOrchestrationMutation<
+      Exclude<RpcResultByMethod['orchestration.send'], OrchestrationUnsentResult>
+    >(
       client,
       flags,
       'orchestration.send',

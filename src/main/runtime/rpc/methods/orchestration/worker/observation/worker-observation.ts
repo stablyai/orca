@@ -87,7 +87,7 @@ export async function inspectWorkerTerminal(
       if (
         resource?.process_incarnation === processIncarnation &&
         // Lost contact looks the same here; only the host's own answer proves the process ended.
-        (await runtime.inspectTerminalProcessIncarnationLiveness(
+        (await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
           processIncarnation,
           resource.host_scope
         )) === 'exited'

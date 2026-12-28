@@ -132,7 +132,7 @@ export type MailboxNotificationHarness = {
 }
 
 export async function createRuntime(
-  db: OrchestrationDb,
+  db: OrchestrationDb | null,
   options: {
     connectionId?: string
     isWsl?: boolean
@@ -172,8 +172,10 @@ export async function createRuntime(
   const size = options.size
   const foregroundProcess = options.foregroundProcess
   const observation = options.foregroundObservation
-  runtime.parts.crew.setOrchestrationDb(db)
-  runtime.setPtyController({
+  if (db) {
+    runtime.parts.crew.setOrchestrationDb(db)
+  }
+  runtime.parts.ptyHost.setPtyController({
     write,
     writeWithSettlement: settledWriteStub(write),
     kill: vi.fn(),

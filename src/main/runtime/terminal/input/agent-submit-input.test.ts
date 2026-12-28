@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
-  createDatabase,
   createRuntime,
   PANE_KEY,
   PTY_ID,
@@ -33,7 +32,7 @@ async function claudePane(
     join(configDir, 'keybindings.json'),
     JSON.stringify({ bindings: [{ context: 'Chat', bindings }] })
   )
-  const { runtime, write } = await createRuntime(createDatabase('orca-submit-input-'), {
+  const { runtime, write } = await createRuntime(null, {
     launchAgent: 'claude',
     foregroundProcess: 'claude',
     checkHookAgentPresence: async () => presence,

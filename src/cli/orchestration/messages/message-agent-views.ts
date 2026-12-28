@@ -161,7 +161,7 @@ type CheckFields = {
   messages: MessageView[]
   deliveryId?: string
   replayed?: true
-  acknowledged?: string
+  acknowledged?: string | string[]
   timedOut?: true
   cancelled?: true
   connectionLost?: true
