@@ -1,5 +1,6 @@
 import type { AccountRpcResults } from './accounts/account-rpc-results'
 import type { ArtifactRpcResults } from './artifacts/artifact-rpc-results'
+import type { AutomationRpcResults } from './automations/automation-rpc-results'
 import type { BotRpcResults } from './bots-rpc-results'
 import type { BrowserRpcResults } from './browser/browser-rpc-results'
 import type { ComputerRpcResults } from './computer/computer-rpc-results'
@@ -28,6 +29,7 @@ import type { WorktreeRpcResults } from './workspaces/worktree-rpc-results'
 export type RpcResultByMethod = AccountRpcResults &
   AgentSessionRpcResults &
   ArtifactRpcResults &
+  AutomationRpcResults &
   BotRpcResults &
   BrowserRpcResults &
   ComputerRpcResults &
