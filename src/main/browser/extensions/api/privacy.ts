@@ -64,7 +64,12 @@ export function resolvePrivacySetting(
   let winner: { extensionId: string; value: unknown; setAt: number } | null = null
   for (const [candidateId, state] of Object.entries(stateByExtension)) {
     const entry = state.privacy[setting]
-    if (entry && (!winner || entry.setAt > winner.setAt)) {
+    if (
+      entry &&
+      (!winner ||
+        entry.setAt > winner.setAt ||
+        (entry.setAt === winner.setAt && candidateId < winner.extensionId))
+    ) {
       winner = { extensionId: candidateId, value: entry.value, setAt: entry.setAt }
     }
   }
@@ -168,20 +173,22 @@ function emitPrivacyTransition(
   }
 }
 
-const observedSessions = new WeakSet<Electron.Session>()
+const sessionActivityChecks = new WeakMap<Electron.Session, (profileId: string) => boolean>()
 
 /** Emits privacy onChange when an extension loads or unloads in an active profile session. */
 export function observeBrowserExtensionPrivacySession(
   sess: Electron.Session,
   isSessionActive: (profileId: string) => boolean = () => true
 ): void {
-  if (observedSessions.has(sess)) {
+  const alreadyObserved = sessionActivityChecks.has(sess)
+  sessionActivityChecks.set(sess, isSessionActive)
+  if (alreadyObserved) {
     return
   }
-  observedSessions.add(sess)
   const onLifecycle = (extension: Electron.Extension, loaded: boolean): void => {
     const profileId = getBrowserExtensionProfileIdForSession(sess)
-    if (!profileId || !isSessionActive(profileId)) {
+    const activeCheck = sessionActivityChecks.get(sess)
+    if (!profileId || (activeCheck && !activeCheck(profileId))) {
       return
     }
     const saved = getBrowserExtensionProfileStateStore().readProfile(profileId)
@@ -202,7 +209,8 @@ export function notifyBrowserExtensionPrivacyPermissionChanged(
   extension: Electron.Extension,
   granted: boolean
 ): void {
-  if (!session.extensions.getExtension(extension.id)) {
+  const activeCheck = sessionActivityChecks.get(session)
+  if ((activeCheck && !activeCheck(profileId)) || !session.extensions.getExtension(extension.id)) {
     return
   }
   const saved = getBrowserExtensionProfileStateStore().readProfile(profileId)
