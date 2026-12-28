@@ -5,7 +5,8 @@ import {
   type HostedReviewExecutionOptions
 } from '../../../source-control/hosted-review-git-options'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+
 export async function findOpenPRByHeadBase(args: {
   repoPath: string
   repo: GitHubApiRepository
@@ -31,16 +32,21 @@ export async function findOpenPRByHeadBase(args: {
       '--limit',
       '2',
       '--json',
-      'number,url'
+      'number,url,isCrossRepository'
     ],
     {
       ...ghRepoExecOptions(context),
       ...githubHostExecOptions(args.repo)
     }
   )
-  const list = JSON.parse(stdout) as { number?: number; url?: string }[]
-  if (list.length !== 1 || !list[0]?.number || !list[0]?.url) {
+  const list = JSON.parse(stdout) as {
+    number?: number
+    url?: string
+    isCrossRepository?: boolean
+  }[]
+  const matches = list.filter((pr) => pr.isCrossRepository === false)
+  if (matches.length !== 1 || !matches[0]?.number || !matches[0]?.url) {
     return null
   }
-  return { number: list[0].number, url: list[0].url }
+  return { number: matches[0].number, url: matches[0].url }
 }
