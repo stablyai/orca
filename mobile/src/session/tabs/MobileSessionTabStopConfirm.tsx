@@ -20,7 +20,7 @@ export function useMobileSessionTabStopConfirm(
   rows: readonly MobileSessionTabSummary[]
 ) {
   const t = useMobileTranslation()
-  const { activeSessionTabId: activeTabId } = controller.tabState
+  const { activeSessionTabId: activeTabId, sessionTabsRef } = controller.tabState
   // The confirm answers after the sheet has gone; a named tab may have started working, or closed, since.
   const latestRef = useRef({ rows, activeTabId })
   useEffect(() => {
@@ -101,6 +101,7 @@ export function useMobileSessionTabStopConfirm(
         if (!finished && closing.length !== named.length) {
           unavailable()
         }
+        const probing = !finished && hostMatches === undefined
         const ids = closing.map((tab) => tab.id)
         void (async () => {
           for (const tab of closing) {
@@ -113,7 +114,7 @@ export function useMobileSessionTabStopConfirm(
               expectedTerminal:
                 includeHandle && tab.type === 'terminal' ? (tab.terminal ?? undefined) : undefined
             })
-            if (!closed && !finished && hostMatches === undefined) {
+            if (!closed && probing && sessionTabsRef.current.some((row) => row.id === tab.id)) {
               break
             }
           }

@@ -133,10 +133,8 @@ export class ListedTabClose {
         }
       }
       const current = refusals.expectedTerminal(latest)
-      return (
-        current?.ptyId === stop.terminal.ptyId &&
-        current.incarnationId === stop.terminal.incarnationId
-      )
+      const { ptyId, incarnationId } = stop.terminal
+      return current?.ptyId === ptyId && current.incarnationId === incarnationId
     }
     const guarded = stop && { ...stop, stillCurrent }
     const main = await mainRows.close(worktreeId, tabId, tab, options, guarded)
