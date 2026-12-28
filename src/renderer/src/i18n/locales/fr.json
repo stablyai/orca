@@ -8194,7 +8194,7 @@
           "4acd6d68ec": "Aucun skill trouvé",
           "6a62a0168c": "Aucun résultat",
           "cd7893fbc1": "Analyse des skills",
-          "35b9a724a0": "Disponibles",
+          "35b9a724a0": "Disponible",
           "c13b82793c": "Gérer les installations",
           "aee7b99cc6": "Installer depuis un lien",
           "filterProvider": "Filtrer par agent",
@@ -8236,7 +8236,7 @@
           "hideFolders": "Masquer les dossiers",
           "showFolders": "Afficher les dossiers",
           "upToDateOne": "{{value0}} est à jour.",
-          "updatedSkipped": "{{value0}} · {{value1}} ignorées",
+          "updatedSkipped": "{{value0}} · Ignorés : {{value1}}",
           "noUpdates": "Aucune mise à jour disponible",
           "updateServer": "Mettez à jour Orca sur le serveur pour mettre à jour ses skills Orca.",
           "connectHost": "Connectez-vous à cet hôte SSH pour vérifier ses skills Orca.",
@@ -8287,7 +8287,7 @@
           "30985d4fc0": "Annuler",
           "3af85f6add": "Terminé",
           "publishBundle": "Publier le bundle",
-          "cancelRequestFailed": "Orca n'a pas pu envoyer la demande d'annulation. Le téléchargement peut encore se terminer."
+          "cancelRequestFailed": "Orca n'a pas pu envoyer la demande d'annulation. Le téléversement peut encore se terminer."
         },
         "SkillCard": {
           "d25a1b8ae6": "Partager le skill",
@@ -8391,7 +8391,7 @@
           "01c5a15e02": "Partager des skills",
           "01c5a15e06": "Ouvrez ce skill sur la machine qui l'héberge pour le partager.",
           "01c5a15e07": "Installez ce skill avant de le partager.",
-          "01c5a15e08": "Seuls les skills home et espace de travail peuvent être partagés.",
+          "01c5a15e08": "Seuls les skills du dossier personnel et des espaces de travail peuvent être partagés.",
           "01c5a15e09": "Un skill portant ce nom est déjà sélectionné depuis une autre source."
         },
         "skill-install-progress-state": {
@@ -8420,7 +8420,7 @@
           "heading": "Dossiers de skills"
         },
         "sourceKind": {
-          "home": "Home",
+          "home": "Dossier personnel",
           "workspace": "Espace de travail",
           "bundled": "Intégré",
           "plugin": "Plugin"
@@ -8506,7 +8506,7 @@
           "reviewRunnableFiles": "Inclut des scripts ou des fichiers binaires",
           "reviewSupportingFiles": "Vérifiez les fichiers annexes",
           "reviewInstructions": "À propos de ce skill",
-          "supportingFileWarning": "Les skills sélectionnés incluent {{fileCount}} fichiers en plus de SKILL.md.",
+          "supportingFileWarning": "Les skills sélectionnés incluent {{fileCount}} en plus de SKILL.md.",
           "agentAccessWarning": "Les skills contiennent des instructions que votre agent pourrait suivre. Ne continuez que si vous faites confiance à la source de ce lien de partage.",
           "fileBinary": "binaire",
           "fileRunnable": "exécutable",
@@ -8533,7 +8533,7 @@
           "versionHistoryUnavailable": "L'historique des versions n'est pas disponible pour cette compétence.",
           "bundleSkillsMissing": "Cette version ne contient aucune des compétences du bundle installées.",
           "reconnectBeforeVersionChange": "Reconnectez votre compte Orca avant de changer de version.",
-          "removeFailed": "Orca ne pouvait pas supprimer cette compétence en toute sécurité.",
+          "removeFailed": "Orca n’a pas pu supprimer cette compétence en toute sécurité.",
           "namesAndMore": "{{names}} et {{count}} de plus",
           "agentCount_one": "{{count}} agent",
           "agentCount_other": "{{count}} agents",
@@ -8623,7 +8623,7 @@
           "hostUnresolved": "La machine qui héberge ces skills est encore en cours d'identification.",
           "hostUpdateRequired": "Mettez à jour Orca sur la machine sélectionnée pour supprimer des skills.",
           "nothingOne": "Ce skill ne peut pas être supprimé depuis ici.",
-          "placementSummaryParts": "Supprime {{parts}} répartis sur {{roots}}.",
+          "placementSummaryParts": "Supprime {{parts}} dans {{roots}}.",
           "placementJoin": " et ",
           "retainedSource": "Le skill lui-même reste à {{path}}.",
           "nothing_other": "Aucun des {{count}} skills sélectionnés ne peut être supprimé ici.",
@@ -14556,7 +14556,7 @@
           "activeTaskSingular": "{{count}} tâche active",
           "activeTaskPlural": "{{count}} tâches actives",
           "runtimeSessionJoin": "{{value0}} et {{value1}}",
-          "runtimeSessionWarning": "{{value0}} continuera de s'exécuter dans le runtime actuel. Laissez les tâches se terminer ou redémarrez les terminaux avant de continuer.",
+          "runtimeSessionWarning": "Le runtime actuel continuera d’exécuter {{value0}}. Laissez les tâches se terminer ou redémarrez les terminaux avant de continuer.",
           "pendingRuntimeChange": "Changement de runtime en attente. Le nouveau travail sur le projet utilisera le runtime sélectionné après application.",
           "cancel": "Annuler",
           "applyRuntimeChange": "Appliquer le changement de runtime",
@@ -14808,7 +14808,7 @@
         "MobilePairingConnectionOptions": {
           "ready": "Prêt",
           "connecting": "Connexion",
-          "available": "Disponibles",
+          "available": "Disponible",
           "reconnecting": "Reconnexion",
           "unavailable": "Indisponible",
           "pathGroup": "Comment le téléphone joint cet ordinateur",
@@ -15148,7 +15148,7 @@
           "resume": "Reprendre",
           "destroy": "Détruire",
           "heading": "Commandes de recette de VM",
-          "commandLabel": "{{value0}} · {{value1}} commande"
+          "commandLabel": "{{value0}} · commande {{value1}}"
         },
         "PluginThemeUseNow": {
           "label": "Utiliser maintenant :",
@@ -15240,7 +15240,7 @@
           "setupTitle": "Checklist de configuration",
           "setupBody": "Terminez les trois étapes pour utiliser Linear avec les agents dans Tâches.",
           "setupReady": "Tout est prêt",
-          "setupProgress": "{{done}} sur {{total}} prêts",
+          "setupProgress": "Prêtes : {{done}} sur {{total}}",
           "notesTitle": "Bon à savoir",
           "notesIntro": "Quelques rappels une fois Linear connecté et la skill installée.",
           "noteLinkedTitle": "Partir d'une issue Linear",
@@ -15281,7 +15281,7 @@
           "d2d9e9707b": "Masqué dans Tâches"
         },
         "TaskSourceShowInTasksStep": {
-          "shown": "Affichée",
+          "shown": "Affiché",
           "show": "Afficher",
           "hide": "Masquer",
           "hideProviderAction": "Masquer {{provider}} dans Tâches",
@@ -15640,10 +15640,10 @@
           "signedOut": "Aucune connexion Cursor trouvée sur cet ordinateur",
           "signedOutHelp": "Connectez-vous avec Cursor IDE, ou exécutez cursor-agent login dans un terminal, puis cliquez ici sur Actualiser l'utilisation.",
           "source": {
-            "cli": "Fichier d'authentification du CLI Cursor",
+            "cli": "le fichier d'authentification du CLI Cursor",
             "desktop": "Cursor IDE",
-            "keychain": "Trousseau macOS (cursor-agent)",
-            "keyring": "Trousseau Linux (cursor-agent)"
+            "keychain": "le trousseau macOS (cursor-agent)",
+            "keyring": "le trousseau Linux (cursor-agent)"
           },
           "staleUsage": "Dernière utilisation connue — la dernière actualisation a échoué : {{reason}}",
           "subtitle": "Orca lit l’utilisation du forfait depuis votre connexion Cursor locale sans la modifier.",
@@ -15658,7 +15658,7 @@
           "machinesDescription": "Choisissez les machines autorisées à vous notifier ici. Chaque serveur associé inclut le travail qui transite par lui."
         },
         "UnsealedCredentialNotice": {
-          "body": "{{credential}} est stocké non crypté : ce système n'a pas de trousseau de clés de système d'exploitation qu'Orca peut utiliser. Toute personne pouvant lire votre disque ou une sauvegarde de celui-ci peut lire les informations d'identification. Installez et déverrouillez gnome-keyring ou kwallet, puis enregistrez-le à nouveau pour le sceller."
+          "body": "{{credential}} : stockage non crypté. Ce système n'a pas de trousseau de clés de système d'exploitation qu'Orca peut utiliser. Toute personne pouvant lire votre disque ou une sauvegarde de celui-ci peut lire les informations d'identification. Installez et déverrouillez gnome-keyring ou kwallet, puis enregistrez à nouveau ces informations d'identification pour les sceller."
         },
         "ZcodePlanAccountsSection": {
           "site": {
@@ -16411,7 +16411,7 @@
           "opensFileTypes": "Ouvre de nouveaux types de fichiers : {{value0}}",
           "becomesDefaultEditor": "Devient l’éditeur par défaut pour {{value0}}",
           "needApproval": "Nécessitent votre approbation",
-          "readyToUpdate": "Prêtes à être mises à jour",
+          "readyToUpdate": "Prêts à être mis à jour",
           "movedRepository": "Provient d’un autre dépôt",
           "readsRawBytes": "Peut désormais lire et modifier les fichiers non textuels qu’il ouvre, tels que les images",
           "changesContentKind": "Traite désormais différemment les fichiers qu’il ouvre"
@@ -16496,7 +16496,7 @@
           "off": "Désactivé",
           "running": "En cours",
           "on": "Activé",
-          "blocked": "Bloquée"
+          "blocked": "Bloqué"
         },
         "notification": {
           "settings": {
