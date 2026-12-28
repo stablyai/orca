@@ -27,7 +27,8 @@ import {
   ANTIGRAVITY_UNIFIED_SESSION_FILE,
   antigravityTokenFileForSlot,
   resolveActiveAntigravitySlot,
-  writeUnifiedSessionFlag
+  writeUnifiedSessionFlag,
+  type AntigravityCredentialSlot
 } from '../credentials/native-credential-slot'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
@@ -101,6 +102,7 @@ export async function agyDiscoveryHomeArgs(
     env?: NodeJS.ProcessEnv
     /** Whose `~/.gemini` holds a keyring host's unified flag when `sourceHome` is an Orca home. */
     userHome?: string
+    onSlot?: (slot: AntigravityCredentialSlot) => void
   }
 ): Promise<string[]> {
   const home = join(folder, 'agy-home')
@@ -142,6 +144,7 @@ export async function agyDiscoveryHomeArgs(
     if (slot === 'unreadable') {
       throw new Error("Antigravity's login could not be read; try again in a moment.")
     }
+    options?.onSlot?.(slot)
     const tokenName = antigravityTokenFileForSlot(slot)
     const tokenSource = join(from, tokenName)
     const tokenCopy = join(target, tokenName)

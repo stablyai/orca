@@ -2,6 +2,10 @@
 
 import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import {
+  applyAntigravitySlotUnifiedLoginToEnv,
+  type AntigravityCredentialSlot
+} from '../credentials/native-credential-slot'
+import {
   createAcpAgentConnection,
   type AcpAgentConnection
 } from '../../acp/process/acp-agent-connection'
@@ -51,19 +55,26 @@ async function initializeFromDisposableFolder(
   let connection: AcpAgentConnection | undefined
   const outcome: InitializeOutcome = { initialized: null, failed: false, failure: null }
   try {
+    const childEnv = resolveProviderChildEnv(launch, process.env)
+    let slot: AntigravityCredentialSlot | undefined
     const args = [
       ...launch.args,
       ...(await agyDiscoveryHomeArgs(folder.path, home.sourceHome, {
         includeUserGatewayConfig: home.includeUserGatewayConfig,
-        env: resolveProviderChildEnv(launch, process.env)
+        env: childEnv,
+        onSlot: (resolvedSlot) => {
+          slot = resolvedSlot
+        }
       }))
     ]
+    const probeEnv = { ...launch.env }
+    applyAntigravitySlotUnifiedLoginToEnv(probeEnv, childEnv, slot)
     const probeAbort = new AbortController()
     const launchedAtMs = Date.now()
     outcome.initialized = await runAgentModelCatalogSession(
       () => {
         connection = createAcpAgentConnection(
-          { ...launch, args, cwd: folder.path },
+          { ...launch, env: probeEnv, args, cwd: folder.path },
           { clientInfo: ORCA_ACP_CLIENT_INFO }
         )
         return connection

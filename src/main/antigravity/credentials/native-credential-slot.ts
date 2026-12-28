@@ -56,6 +56,54 @@ export function antigravityUnifiedLoginEnabled(
   return ['', '1', 'true', 'on'].includes((raw ?? '').trim().toLowerCase())
 }
 
+/**
+ * Ensures agy 1.5.32+ (where unset/empty `AGY_UNIFIED_LOGIN` defaults to legacy) loads the unified
+ * slot when Orca's resolved slot is `'unified'`, without overriding an explicit non-empty value.
+ */
+export function envWithAntigravitySlotUnifiedLogin(
+  env: NodeJS.ProcessEnv,
+  slot: AntigravityCredentialSlot | null | undefined,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  if (slot !== 'unified' || envValue(env, 'AGY_UNIFIED_LOGIN', platform)?.trim()) {
+    return env
+  }
+  const next: NodeJS.ProcessEnv = { ...env }
+  if (platform === 'win32') {
+    for (const key of Object.keys(next)) {
+      if (key !== 'AGY_UNIFIED_LOGIN' && key.toUpperCase() === 'AGY_UNIFIED_LOGIN') {
+        delete next[key]
+      }
+    }
+  }
+  next.AGY_UNIFIED_LOGIN = '1'
+  return next
+}
+
+/**
+ * Sets `AGY_UNIFIED_LOGIN=1` on a mutable launch env overlay when `slot === 'unified'` and the
+ * effective env (overlay + inherited) leaves `AGY_UNIFIED_LOGIN` unset or empty.
+ */
+export function applyAntigravitySlotUnifiedLoginToEnv(
+  overlay: NodeJS.ProcessEnv,
+  effectiveEnv: Readonly<Record<string, string | undefined>>,
+  slot: AntigravityCredentialSlot | null | undefined,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  if (slot !== 'unified' || envValue(effectiveEnv, 'AGY_UNIFIED_LOGIN', platform)?.trim()) {
+    return false
+  }
+  if (platform === 'win32') {
+    for (const key of Object.keys(overlay)) {
+      if (key !== 'AGY_UNIFIED_LOGIN' && key.toUpperCase() === 'AGY_UNIFIED_LOGIN') {
+        delete overlay[key]
+      }
+    }
+  }
+  overlay.AGY_UNIFIED_LOGIN = '1'
+  return true
+}
+
 export type AntigravitySlotLocation = {
   userHome: string
   /** Where agy keeps its login files; `<userHome>/.gemini/antigravity-cli` unless given. */

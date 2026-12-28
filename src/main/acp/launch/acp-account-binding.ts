@@ -26,7 +26,7 @@ export type AcpAccountBinding = {
   environment(home: AgentSessionAccountHome, env: Record<string, string>): Record<string, string>
   /** Runs before every spawn, never on reads; `listing` for a model listing, not a chat. */
   prepare?(
-    env: Readonly<Record<string, string>>,
+    env: Record<string, string>,
     antigravityChatAuth?: AntigravityChatAuthConfig,
     assertCurrent?: () => void,
     purpose?: 'chat' | 'listing',

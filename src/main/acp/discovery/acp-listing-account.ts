@@ -42,7 +42,7 @@ export function resolveAcpListingInvocation(
  *  stale, stops here. */
 export async function prepareAcpListingAccount(
   spec: Pick<AcpLaunchSpec, 'account' | 'launchAccount'>,
-  env: Readonly<Record<string, string>>,
+  env: Record<string, string>,
   antigravityChatAuth: AntigravityChatAuthConfig | undefined,
   assertCurrent: () => void,
   envToDelete?: readonly string[],
@@ -68,7 +68,7 @@ export type AcpListingAccountLaunch = {
   command?: string
   prefixArgs?: readonly string[]
   configuredProgram?: string
-  env: Readonly<Record<string, string>>
+  env: Record<string, string>
   envToDelete?: readonly string[]
   antigravityChatAuth?: AntigravityChatAuthConfig
 }

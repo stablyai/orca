@@ -133,6 +133,7 @@ describe('antigravity-inactive-account-usage', () => {
     }
     expect(observedEnv.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
     expect(observedEnv.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
+    expect(observedEnv.AGY_UNIFIED_LOGIN).toBeUndefined()
     if (process.platform !== 'win32') {
       expect(observedTokenMode).toBe(0o600)
     }
@@ -204,5 +205,32 @@ describe('antigravity-inactive-account-usage', () => {
     const missingId = await fetchInactiveAntigravityAccountUsage(noId, makeRunner(skipSpy), opts)
     expect(missingId).toEqual({ kind: 'skipped' })
     expect(skipSpy).not.toHaveBeenCalled()
+  })
+
+  it('passes AGY_UNIFIED_LOGIN=1 and writes the unified token + session flag for unified credentials', async () => {
+    const unifiedCred = makeCredential({ unified: true })
+    let observedEnv: NodeJS.ProcessEnv = {}
+    let observedFiles: string[] = []
+
+    const runner = makeRunner(async (_args, _timeoutMs, opts) => {
+      observedEnv = opts?.env ?? {}
+      const cliDir = join(observedEnv.HOME ?? '', '.gemini', 'antigravity-cli')
+      observedFiles = [
+        await readFile(join(cliDir, 'antigravity-oauth-token-unified'), 'utf8'),
+        await readFile(join(cliDir, 'antigravity-oauth-token-unified-session'), 'utf8')
+      ]
+      return probeResult(VALID_USAGE_STDOUT)
+    }, '1.5.32')
+    runner.env = { ...runner.env, AGY_UNIFIED_LOGIN: '0' }
+
+    const result = await fetchInactiveAntigravityAccountUsage(
+      { id: 'acct-unified', credentials: unifiedCred },
+      runner,
+      { usageRootDir: usageRoot, now: () => 1_700_000_000_000 }
+    )
+
+    expect(result.kind).toBe('ok')
+    expect(observedEnv.AGY_UNIFIED_LOGIN).toBe('1')
+    expect(observedFiles).toEqual([unifiedCred, ''])
   })
 })

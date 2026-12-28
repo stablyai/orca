@@ -1,10 +1,14 @@
 import { join } from 'node:path'
+import { envSelectsAgyAdcAuth, envValue } from '../chat/antigravity-chat-credential'
+import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
 import {
   antigravityTokenFileForSlot,
+  applyAntigravitySlotUnifiedLoginToEnv,
   probeLinuxAppDataUnifiedFlag,
   resolveActiveAntigravitySlot,
   type AntigravityActiveSlot
 } from '../credentials/native-credential-slot'
+import { antigravityUsesFileStoreAsync } from '../credentials/native-file-credentials'
 import { hasCrossProcessAntigravityCredentialSwitch } from '../credentials/native-file-credential-switch-wait'
 import { readAntigravityLinuxCredential } from '../credentials/native-linux-credentials'
 import {
@@ -84,4 +88,40 @@ export async function resolveAgyCopySlot(input: {
     return { slot: 'legacy', needsFlag: false }
   }
   return { slot: 'unified', needsFlag: true }
+}
+
+/** Sets `AGY_UNIFIED_LOGIN=1` on `targetEnvs` when the launch's effective env resolves to a unified slot. */
+export async function applyActiveAntigravityUnifiedLoginEnv(
+  targetEnvs: readonly (NodeJS.ProcessEnv | undefined)[],
+  effectiveEnv: Readonly<Record<string, string | undefined>>,
+  platform: NodeJS.Platform = process.platform
+): Promise<boolean> {
+  if (
+    envSelectsAgyAdcAuth(effectiveEnv, platform) ||
+    envValue(effectiveEnv, 'AGY_UNIFIED_LOGIN', platform)?.trim()
+  ) {
+    return false
+  }
+  const userHome =
+    platform === 'win32'
+      ? (envValue(effectiveEnv, 'USERPROFILE', platform) ??
+        antigravityUserHome(effectiveEnv, platform))
+      : antigravityUserHome(effectiveEnv, platform)
+  const keyringBypassed = await antigravityUsesFileStoreAsync(effectiveEnv, platform)
+  const { slot } = await resolveAgyCopySlot({
+    userHome,
+    keyringBypassed,
+    env: effectiveEnv,
+    platform
+  })
+  if (slot !== 'unified') {
+    return false
+  }
+  let applied = false
+  for (const target of targetEnvs) {
+    if (target && applyAntigravitySlotUnifiedLoginToEnv(target, effectiveEnv, slot, platform)) {
+      applied = true
+    }
+  }
+  return applied
 }

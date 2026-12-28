@@ -47,9 +47,15 @@ it('refuses quota from a different Windows credential store regardless of select
     vi.stubEnv(flag, '')
   }
   expect(agySharesHostCredentialInputs({}, 'C:\\qa', 'win32')).toBe(true)
+  expect(agySharesHostCredentialInputs({ AGY_UNIFIED_LOGIN: '1' }, 'C:\\qa', 'win32')).toBe(true)
   expect(agySharesHostCredentialInputs({ ssh_connection: 'fixture' }, 'C:\\qa', 'win32')).toBe(
     false
   )
+})
+
+it('treats injected AGY_UNIFIED_LOGIN=1 as matching an unset host AGY_UNIFIED_LOGIN', async () => {
+  expect(await agyLaunchIsForeign({ ...HOST, AGY_UNIFIED_LOGIN: '1' }, linux)).toBe(false)
+  expect(await agyLaunchIsForeign({ ...HOST, AGY_UNIFIED_LOGIN: '0' }, linux)).toBe(true)
 })
 
 it('reads a launch on the same session bus, however its address is spelled, as the host login', async () => {

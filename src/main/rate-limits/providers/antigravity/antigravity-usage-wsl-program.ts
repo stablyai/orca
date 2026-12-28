@@ -16,6 +16,7 @@ import {
   resolveWslHostProxyGateway,
   rewriteEnvLoopbackProxyUrls
 } from '../../../wsl/networking/wsl-host-proxy-gateway'
+import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES
@@ -45,6 +46,9 @@ const GUEST_PASSIVE_COOLDOWN_MS = 10 * 60_000
 const ROUTE_HINT_TTL_MS = 30 * 60_000
 const MAX_HINTS = 16
 const DEFAULT_KEY = {}
+// agy 1.5.32+ defaults unset/empty AGY_UNIFIED_LOGIN to legacy; set inside the guest only when unset/empty.
+const WSL_UNIFIED_LOGIN_EXPORT =
+  'case "${AGY_UNIFIED_LOGIN:-}" in *[![:space:]]*) ;; *) export AGY_UNIFIED_LOGIN=1 ;; esac'
 type RouteHint = { fingerprint: string; kind: WslAttemptKind; expiresAt: number }
 const routeHintsByRunner = new WeakMap<object, Map<string, RouteHint>>()
 const guestProbeCooldownByRunner = new WeakMap<object, Map<string, number>>()
@@ -83,7 +87,8 @@ export function prepareWslAntigravityRunner(options: {
   const runWithEnv = (
     args: readonly string[],
     timeoutMs: number,
-    env: Readonly<Record<string, string>>
+    env: Readonly<Record<string, string>>,
+    activeSlot?: AntigravityCredentialSlot
   ) => {
     const carrier = buildCasePreservingWslProxyScript(env)
     const base = {
@@ -93,13 +98,23 @@ export function prepareWslAntigravityRunner(options: {
       maxOutputBytes: ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
       signal
     }
-    return carrier
+    const unified = activeSlot === 'unified'
+    if (carrier) {
+      return runWsl({
+        ...base,
+        shell: 'sh',
+        script: unified ? `${WSL_UNIFIED_LOGIN_EXPORT}; ${carrier.script}` : carrier.script,
+        args: [command, ...args],
+        env: carrier.env
+      })
+    }
+    return unified
       ? runWsl({
           ...base,
           shell: 'sh',
-          script: carrier.script,
+          script: `${WSL_UNIFIED_LOGIN_EXPORT}; exec "$@"`,
           args: [command, ...args],
-          env: carrier.env
+          env
         })
       : runWsl({ ...base, program: command, args, env })
   }
@@ -145,8 +160,10 @@ export function prepareWslAntigravityRunner(options: {
 
   const runUsage = async (
     args: readonly string[],
-    timeoutMs: number
+    timeoutMs: number,
+    runOptions?: { activeSlot?: AntigravityCredentialSlot }
   ): Promise<WslUsageProbeResult> => {
+    const activeSlot = runOptions?.activeSlot
     const deadline = now() + timeoutMs
     const cachedGuest = peekWslGuestEnvironment(distro)
     let guestProxyEnv = cachedGuest?.proxyEnv
@@ -170,10 +187,15 @@ export function prepareWslAntigravityRunner(options: {
       if (remaining <= 0) {
         return emptyWslProbeResult({ timedOut: true })
       }
-      const first = await runWithEnv(args, remaining, {
-        ...guestProxyEnv,
-        ...ANTIGRAVITY_PROBE_ENV
-      })
+      const first = await runWithEnv(
+        args,
+        remaining,
+        {
+          ...guestProxyEnv,
+          ...ANTIGRAVITY_PROBE_ENV
+        },
+        activeSlot
+      )
       if (
         guestRefreshed ||
         !cachedGuest ||
@@ -193,7 +215,12 @@ export function prepareWslAntigravityRunner(options: {
       if (hasGoHttpsProxy(fresh.proxyEnv)) {
         return sameEnvRecord(fresh.proxyEnv, guestProxyEnv)
           ? first
-          : runWithEnv(args, deadline - now(), { ...fresh.proxyEnv, ...ANTIGRAVITY_PROBE_ENV })
+          : runWithEnv(
+              args,
+              deadline - now(),
+              { ...fresh.proxyEnv, ...ANTIGRAVITY_PROBE_ENV },
+              activeSlot
+            )
       }
       guestProxyEnv = fresh.proxyEnv
     }
@@ -282,7 +309,7 @@ export function prepareWslAntigravityRunner(options: {
             setBounded(hints, distroKey, { fingerprint: fp, kind, expiresAt })
           }
         : undefined,
-      runAttempt: (attemptEnv, remainingMs) => runWithEnv(args, remainingMs, attemptEnv)
+      runAttempt: (attemptEnv, remainingMs) => runWithEnv(args, remainingMs, attemptEnv, activeSlot)
     })
   }
 

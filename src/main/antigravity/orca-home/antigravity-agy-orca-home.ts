@@ -29,6 +29,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { hasAntigravityChatApiKey } from '../chat/antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from '../chat/antigravity-chat-credential'
 import { copyAgyLoginIntoOrcaHome } from '../login/agy-login-copy'
+import { applyActiveAntigravityUnifiedLoginEnv } from '../login/agy-login-copy-slot'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   agyUserConfigPath,
@@ -222,12 +223,8 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
         role === 'chat' && isGoogle(auth.method)
           ? await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
           : undefined
-      const copied = await copyAgyLoginIntoOrcaHome(
-        home,
-        user,
-        isGoogle(auth.method),
-        resolveProviderChildEnv({ env, envToDelete }, process.env)
-      )
+      const childEnv = resolveProviderChildEnv({ env, envToDelete }, process.env)
+      const copied = await copyAgyLoginIntoOrcaHome(home, user, isGoogle(auth.method), childEnv)
       if (copied === 'pending') {
         const error = new Error('Antigravity is switching accounts; try again in a moment.')
         failListingBoundary(purpose, error)
@@ -239,6 +236,9 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
       // A fresh naming home has no earlier copy to fall back on.
       if (!copied && role === 'naming') {
         throw new Error("agy's login could not be copied into the naming home")
+      }
+      if (isGoogle(auth.method)) {
+        await applyActiveAntigravityUnifiedLoginEnv([env], childEnv)
       }
       return login
     }

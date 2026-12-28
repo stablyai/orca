@@ -350,7 +350,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     targetSessionId?: string
     providerSessionId: string
     accountHome?: AgentSessionAccountHome
-    env: Readonly<Record<string, string>>
+    env: Record<string, string>
     antigravityChatAuth?: AntigravityChatAuthConfig
     assertCurrent: () => void
   }): Promise<{

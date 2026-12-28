@@ -99,6 +99,8 @@ export function runProfileLogin(
       env.GEMINI_HOME = dir
       if (!capability.supportsUnified || wasUnified === false) {
         env.AGY_UNIFIED_LOGIN = 'false'
+      } else if (wasUnified === true) {
+        env.AGY_UNIFIED_LOGIN = '1'
       }
       await assertReserved()
       signal.throwIfAborted()

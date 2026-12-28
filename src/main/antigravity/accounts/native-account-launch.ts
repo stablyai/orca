@@ -16,6 +16,7 @@ import {
   agyTerminalIsForeign,
   noteAgyTerminalAuthority
 } from '../credentials/agy-terminal-authority'
+import { applyActiveAntigravityUnifiedLoginEnv } from '../login/agy-login-copy-slot'
 
 function deleteEnvKeys(
   env: NodeJS.ProcessEnv,
@@ -215,6 +216,8 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
   connectionId?: string | null
   isWsl?: boolean
   env?: NodeJS.ProcessEnv
+  /** Additional env overlay to receive `AGY_UNIFIED_LOGIN=1` when `spawnOptions.env` is a separate copy. */
+  extraEnv?: NodeJS.ProcessEnv
   envIsComplete?: boolean
   envToDelete?: readonly string[]
 }): Promise<AgyPreparedLogin | { foreign: true } | undefined> {
@@ -239,8 +242,11 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
   if (envSelectsAgyAdcAuth(launchEnv)) {
     return { foreign: true }
   }
+  const targetEnvs =
+    args.extraEnv && args.extraEnv !== args.env ? [args.env, args.extraEnv] : [args.env]
   // Skip waiting on foreign-authority probes and vault selection when no saved vault exists.
   if (!(await credentialFileExists(getAntigravityAccountVaultPath()))) {
+    await applyActiveAntigravityUnifiedLoginEnv(targetEnvs, launchEnv)
     return undefined
   }
   if (
@@ -248,14 +254,17 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
       ? agyTerminalIsForeign(paneKey)
       : agyLaunchIsForeign(launchEnv, { envToDelete: args.envToDelete }))
   ) {
+    await applyActiveAntigravityUnifiedLoginEnv(targetEnvs, launchEnv)
     return { foreign: true }
   }
-  return restoreSelectedAntigravityAccount(args.env ?? {}, args.envToDelete, {
+  const login = await restoreSelectedAntigravityAccount(args.env ?? {}, args.envToDelete, {
     envIsComplete: args.envIsComplete,
     source: 'terminal',
     skipNotePane: true,
     authorityVerified: true
   })
+  await applyActiveAntigravityUnifiedLoginEnv(targetEnvs, launchEnv)
+  return login
 }
 
 /** Notice payload when a terminal agy launch fell back to agy's current login. */
@@ -288,10 +297,13 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
   env?: NodeJS.ProcessEnv
   envToDelete?: readonly string[]
   isDaemonHostSpawn: boolean
-  spawnOptions: { antigravityAccountPrepared?: true }
+  spawnOptions: { antigravityAccountPrepared?: true; env?: Record<string, string> }
   onAccountPrepared?: (accountId: string, selectionRevision: number) => void
 }): Promise<AntigravityTerminalAccountNotice | undefined> {
-  const prepared = await prepareAntigravityAccountForTerminalLaunch(args)
+  const prepared = await prepareAntigravityAccountForTerminalLaunch({
+    ...args,
+    extraEnv: args.spawnOptions.env
+  })
   if (!args.connectionId && !args.isDaemonHostSpawn) {
     args.spawnOptions.antigravityAccountPrepared = true
   }

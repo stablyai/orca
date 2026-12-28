@@ -3,6 +3,8 @@
 
 import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
+import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
+import { applyActiveAntigravityUnifiedLoginEnv } from '../login/agy-login-copy-slot'
 import {
   antigravityAgyOrcaHomeRevision,
   antigravityChatRunsOnAgyHome,
@@ -179,7 +181,12 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       if (purpose !== 'listing') {
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
       }
-      return restoreSelectedAntigravityAccount(env, envToDelete, invocation)
+      const login = await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
+      await applyActiveAntigravityUnifiedLoginEnv(
+        [env],
+        resolveProviderChildEnv({ env, envToDelete }, process.env)
+      )
+      return login
     }
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],

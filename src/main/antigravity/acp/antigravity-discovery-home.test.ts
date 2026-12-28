@@ -29,8 +29,10 @@ vi.mock('../chat/antigravity-chat-api-key-store', () => ({
   readAntigravityChatApiKey: async () => null
 }))
 
+const observedLaunches: ProviderProcessLaunch[] = []
 const roots: string[] = []
 afterEach(() => {
+  observedLaunches.splice(0)
   forgetAntigravityHostAcpChecks()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
@@ -51,6 +53,7 @@ function fakeHost() {
 }
 
 function connect(launch: ProviderProcessLaunch) {
+  observedLaunches.push(launch)
   const flag = (name: string) => {
     const i = launch.args.indexOf(name)
     return i === -1 ? undefined : launch.args[i + 1]
@@ -78,7 +81,11 @@ function connect(launch: ProviderProcessLaunch) {
     const configPath = join(home, 'config', 'config.json')
     const hasConfigGateway =
       existsSync(configPath) && Boolean(JSON.parse(readFileSync(configPath, 'utf8')).gateway?.url)
-    if (existsSync(join(data, 'antigravity-oauth-token')) || hasConfigGateway) {
+    const hasToken =
+      existsSync(join(data, 'antigravity-oauth-token')) ||
+      (launch.env?.AGY_UNIFIED_LOGIN === '1' &&
+        existsSync(join(data, 'antigravity-oauth-token-unified')))
+    if (hasToken || hasConfigGateway) {
       child.agent.reply(frame, { sessions: [] })
     } else {
       child.agent.fail(frame, -32000, 'Authentication required')
@@ -168,4 +175,27 @@ it('preserves another host’s in-flight probe under the same profile', async ()
     )
   ).toBe('ready')
   expect(existsSync(state)).toBe(true)
+})
+
+it('passes AGY_UNIFIED_LOGIN=1 when probing a host with an active unified session flag', async () => {
+  const host = fakeHost()
+  rmSync(host.login)
+  const data = join(host.home, 'antigravity-cli')
+  writeFileSync(join(data, 'antigravity-oauth-token-unified'), '{"unified":true}')
+  writeFileSync(join(data, 'antigravity-oauth-token-unified-session'), '')
+  const env: Record<string, string> = { ...host.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+  expect(
+    await checkAntigravityHostAcp(
+      {
+        command: process.execPath,
+        env,
+        envToDelete: [],
+        homePath: host.root,
+        stateDirectory: host.root
+      },
+      { sessions: true }
+    )
+  ).toBe('ready')
+  expect(observedLaunches.at(-1)?.env?.AGY_UNIFIED_LOGIN).toBe('1')
+  expect(env.AGY_UNIFIED_LOGIN).toBeUndefined()
 })

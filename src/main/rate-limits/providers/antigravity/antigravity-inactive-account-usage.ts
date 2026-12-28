@@ -10,7 +10,9 @@ import {
   antigravityCredentialSlotOf,
   antigravityTokenFileForSlot,
   antigravityUnifiedSessionFlagPath,
-  writeUnifiedSessionFlag
+  envWithAntigravitySlotUnifiedLogin,
+  writeUnifiedSessionFlag,
+  type AntigravityCredentialSlot
 } from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
@@ -101,7 +103,8 @@ export function isEligibleInactiveAntigravityCredential(credentials: string): bo
 /** Keeps agy on the private copied token file and off the OS keyring and Google key/ADC env. */
 export function buildInactiveAntigravityProbeEnv(
   baseEnv: NodeJS.ProcessEnv,
-  privateHome: string
+  privateHome: string,
+  slot: AntigravityCredentialSlot = 'legacy'
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(baseEnv)) {
@@ -109,13 +112,16 @@ export function buildInactiveAntigravityProbeEnv(
       env[key] = value
     }
   }
-  return {
-    ...env,
-    HOME: privateHome,
-    USERPROFILE: privateHome,
-    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
-    ...ANTIGRAVITY_PROBE_ENV
-  }
+  return envWithAntigravitySlotUnifiedLogin(
+    {
+      ...env,
+      HOME: privateHome,
+      USERPROFILE: privateHome,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+      ...ANTIGRAVITY_PROBE_ENV
+    },
+    slot
+  )
 }
 
 const usageRootPath = (dir?: string): string =>
@@ -232,7 +238,7 @@ export async function fetchInactiveAntigravityAccountUsage(
       return { kind: 'skipped' }
     }
 
-    const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
+    const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome, slot)
     const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
     const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
       env: privateEnv,

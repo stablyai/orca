@@ -16,6 +16,7 @@ import {
   savedChatAuthUsesAgyLogin
 } from '../chat/antigravity-chat-route'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
+import { applyActiveAntigravityUnifiedLoginEnv } from '../login/agy-login-copy-slot'
 import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
 import { stageAntigravitySessionMigration } from './antigravity-session-migration'
 import {
@@ -224,9 +225,15 @@ export const ANTIGRAVITY_SESSION_STORE_HOOKS: Pick<
       discardMigration
     }
   },
-  prepareCopyStore: ({ accountHome, env, antigravityChatAuth, ...rest }) =>
-    prepareAntigravityCopySlot({
-      ...resolveAgyStoreContext(accountHome, env, antigravityChatAuth),
+  prepareCopyStore: async ({ accountHome, env, antigravityChatAuth, ...rest }) => {
+    const ctx = resolveAgyStoreContext(accountHome, env, antigravityChatAuth)
+    const slot = await prepareAntigravityCopySlot({
+      ...ctx,
       ...rest
     })
+    if (ctx.isGoogleLogin) {
+      await applyActiveAntigravityUnifiedLoginEnv([env], ctx.env)
+    }
+    return slot
+  }
 }

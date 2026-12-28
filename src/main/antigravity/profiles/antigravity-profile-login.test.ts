@@ -366,3 +366,28 @@ posixIt('retries temp unlink after link and never reports a 2-link commit as suc
   const recovered = await files.createAntigravityFileCredentialBackend(path).read()
   expect([recovered?.contents, (await stat(path)).nlink]).toEqual([credential(), 1])
 })
+
+it('passes AGY_UNIFIED_LOGIN=1 when reauthenticating a unified profile and false for legacy', async () => {
+  const legacyRow = await add()
+  const legacyFlow = await begin(legacyRow)
+  expect(legacyFlow.env.AGY_UNIFIED_LOGIN).toBe('false')
+  expect(await finish(legacyFlow)).toBe('signedIn')
+
+  const unifiedGrant = JSON.stringify({ token: JSON.parse(oldGrant()), unified: true })
+  const unifiedFirst = await begin()
+  await writeFile(join(unifiedFirst.dir, cli, `${token}-unified`), unifiedGrant)
+  await writeFile(join(unifiedFirst.dir, cli, `${token}-unified-session`), '')
+  unifiedFirst.child.emit('close', 0, null)
+  await signIn.antigravitySignInReleased()
+  expect(phase()).toBe('signedIn')
+  const unifiedRow = saved.at(-1)!
+
+  const unifiedReauth = await begin(unifiedRow)
+  expect(unifiedReauth.env.AGY_UNIFIED_LOGIN).toBe('1')
+  const refreshedUnified = JSON.stringify({ token: JSON.parse(credential()), unified: true })
+  await writeFile(join(unifiedReauth.dir, cli, `${token}-unified`), refreshedUnified)
+  await writeFile(join(unifiedReauth.dir, cli, `${token}-unified-session`), '')
+  unifiedReauth.child.emit('close', 0, null)
+  await signIn.antigravitySignInReleased()
+  expect(phase()).toBe('signedIn')
+})

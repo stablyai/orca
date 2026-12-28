@@ -15,7 +15,10 @@ import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-
 import type { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
-import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
+import {
+  envWithAntigravitySlotUnifiedLogin,
+  type AntigravityCredentialSlot
+} from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
@@ -99,7 +102,11 @@ type AgyResult = Pick<ProcessResult, 'code' | 'stdout' | 'stderr' | 'timedOut'> 
   proxyError?: string
   sawModelTurn?: boolean
 }
-type AgyRun = (args: readonly string[], timeoutMs: number) => Promise<AgyResult>
+type AgyRun = (
+  args: readonly string[],
+  timeoutMs: number,
+  activeSlot?: AntigravityCredentialSlot
+) => Promise<AgyResult>
 
 // Read agy’s weekly Antigravity pools, not Gemini’s 60-minute per-model quota mislabeled as Antigravity (#9122,#22511); no Gemini CLI dependency.
 // Run on execution owner’s machine; caller must not query local agy for a remote workspace.
@@ -203,7 +210,8 @@ async function readAntigravityUsage(
       signal: options.signal,
       now
     })
-    run = wslRunner.runUsage
+    run = (args, timeoutMs, slot) =>
+      wslRunner.runUsage(args, timeoutMs, slot ? { activeSlot: slot } : undefined)
     runWslVersion = wslRunner.runVersion
   } else {
     const hostRunner = await prepareHostAntigravityRunner(command, options)
@@ -233,7 +241,14 @@ async function readAntigravityUsage(
     if (hostBlocked) {
       return hostBlocked
     }
-    run = hostRunner.run
+    run = (args, timeoutMs, slot) => {
+      const usageEnv = envWithAntigravitySlotUnifiedLogin(hostRunner.env, slot, hostRunner.platform)
+      return hostRunner.run(
+        args,
+        timeoutMs,
+        usageEnv !== hostRunner.env ? { env: usageEnv } : undefined
+      )
+    }
     verifyVersion = hostRunner.verifyVersion
   }
   if (options.signal?.aborted) {
@@ -272,8 +287,9 @@ async function readAntigravityUsage(
     return versionGate.limits
   }
 
+  const beforeResult = options.beforeUsage ? await options.beforeUsage(target) : undefined
   const beforeBlocked = await checkAntigravityBeforeUsageGate({
-    beforeResult: options.beforeUsage ? await options.beforeUsage(target) : undefined,
+    beforeResult,
     detectedVersion: versionGate.version,
     hostSlotLocation,
     signal: options.signal,
@@ -282,9 +298,13 @@ async function readAntigravityUsage(
   if (beforeBlocked) {
     return beforeBlocked
   }
+  if (beforeResult && typeof beforeResult === 'object' && beforeResult.activeSlot) {
+    activeSlot = beforeResult.activeSlot
+  }
   const result = await run(
     antigravityUsageArgsForVersion(versionGate.version),
-    ANTIGRAVITY_USAGE_TIMEOUT_MS
+    ANTIGRAVITY_USAGE_TIMEOUT_MS,
+    activeSlot
   )
 
   const reading = parseAntigravityUsageStdout(result.stdout)
