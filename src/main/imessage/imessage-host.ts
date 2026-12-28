@@ -137,7 +137,10 @@ export function installIMessageHost(options: ConnectorHostOptions) {
       rollback = binding.generation
       const removed = () => cancelled || !store.getBots().some((bot) => bot.id === binding.botId)
       if (!removed()) {
-        await Promise.race([runtime.ensureStructuredAgentSessionHost(), cancellation.promise])
+        await Promise.race([
+          runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
+          cancellation.promise
+        ])
       }
       cancelled = removed()
       const seam = !cancelled && enabled() && runtime.getExternalConversationSeam()

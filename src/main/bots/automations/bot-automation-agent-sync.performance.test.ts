@@ -103,7 +103,7 @@ function createRuntimeHarness(initialBots: Bot[], initialAutomations: Automation
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeNotifier subset for automation publish counting.
-  runtime.setNotifier(notifier as never)
+  runtime.parts.window.setNotifier(notifier as never)
 
   return {
     runtime,

@@ -119,3 +119,19 @@ it.each([
   })
   expect(launch.mock.calls[0]?.[0].spawnArgs).toEqual(args)
 })
+
+it('opens an extensionless WSL file as a file in VS Code', async () => {
+  runProcess.mockResolvedValue({ code: 0, stdout: 'D:\\App\\Makefile\n' })
+  const request = {
+    path: '/mnt/d/App/Makefile',
+    ownerHostId: 'runtime:wsl-ubuntu',
+    command: VS_CODE
+  }
+  await expect(invoke('shell:openInExternalEditor', request)).resolves.toEqual({ ok: true })
+  expect(launch.mock.calls[0]?.[0].spawnArgs).toEqual([
+    '--remote',
+    'wsl+Ubuntu',
+    '--goto',
+    '/mnt/d/App/Makefile'
+  ])
+})
