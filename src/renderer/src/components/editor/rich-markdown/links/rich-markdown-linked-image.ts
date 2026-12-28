@@ -10,6 +10,22 @@ export const RichMarkdownImage = Image.extend({
     // An earlier incomplete image must not consume a link or another image as its alt text.
     const [rule] = this.parent!()
     rule.find = /(?:^|\s)(!\[((?:(?!\]\(|!\[).)*)\]\((\S+)(?:\s+["'](\S+)["'])?\))$/
+    // A declined link can leave an unmatched '[' in the proposed alt text.
+    const { handler } = rule
+    rule.handler = (props) => {
+      const alt = props.match[2]
+      let depth = 0
+      for (let i = 0; i < alt.length; i++) {
+        if (alt[i] === '\\') {
+          i++
+        } else if (alt[i] === '[') {
+          depth++
+        } else if (alt[i] === ']' && depth > 0) {
+          depth--
+        }
+      }
+      return depth === 0 ? handler(props) : null
+    }
     return [rule]
   },
   renderMarkdown(node, helpers, context) {

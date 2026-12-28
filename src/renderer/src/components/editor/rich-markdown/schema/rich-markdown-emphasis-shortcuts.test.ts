@@ -5,10 +5,10 @@ import { expect, it } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownExtensions } from './rich-markdown-extensions'
 
-function savedAfter(edit: (view: Editor['view']) => void): string {
+function editMarkdown(content: string, edit: (view: Editor['view']) => void): string {
   const element = document.createElement('div')
   const extensions = createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() })
-  const editor = new Editor({ element, extensions, content: '', contentType: 'markdown' })
+  const editor = new Editor({ element, extensions, content, contentType: 'markdown' })
   try {
     edit(editor.view)
     return editor.getMarkdown().trimEnd()
@@ -31,11 +31,11 @@ function typeText(view: Editor['view'], text: string): void {
 }
 
 function savedAfterTyping(text: string): string {
-  return savedAfter((view) => typeText(view, text))
+  return editMarkdown('', (view) => typeText(view, text))
 }
 
 function savedAfterPasting(text: string): string {
-  return savedAfter((view) => view.pasteText(text))
+  return editMarkdown('', (view) => view.pasteText(text))
 }
 
 it('saves `**` and `~~` typed after CJK text as typed, without escaping or dropping any', () => {
@@ -107,7 +107,7 @@ it('keeps typed links and the surrounding text when other input rules run', () =
 
 it('does not fold a link into the alt text of a later image', () => {
   const line = '![alt](my file.png) see [docs](https://e.com/x) ![b](b.png) z'
-  const markdown = savedAfter((view) => {
+  const markdown = editMarkdown('', (view) => {
     typeText(view, line)
     // A single image with the link in its alt text can serialize to the same string.
     expect(view.state.doc.firstChild?.textContent).toBe('![alt](my file.png) see docs  z')
@@ -115,11 +115,27 @@ it('does not fold a link into the alt text of a later image', () => {
   expect(markdown).toBe(line)
 })
 
+it('keeps a declined link in unfinished image syntax as text', () => {
+  const line = '![unfinished [docs](https://a<b)'
+  const markdown = editMarkdown('', (view) => {
+    typeText(view, line)
+    expect(view.state.doc.firstChild?.toJSON().content).toEqual([{ type: 'text', text: line }])
+  })
+  editMarkdown(markdown, (view) => {
+    expect(view.state.doc.firstChild?.textContent).toBe(line)
+  })
+})
+
 it('keeps syntax typed inside a link literal when its label is parsed again', () => {
-  const markdown = savedAfter((view) => {
+  const markdown = editMarkdown('', (view) => {
     typeText(view, '[label](original)')
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)))
     typeText(view, '[a](u)')
   })
   expect(markdown).toBe('[la\\[a&#93;(u)bel](original)')
+  editMarkdown(markdown, (view) => {
+    expect(view.state.doc.firstChild?.toJSON().content).toMatchObject([
+      { text: 'la[a](u)bel', marks: [{ type: 'link', attrs: { href: 'original' } }] }
+    ])
+  })
 })
