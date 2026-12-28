@@ -136,6 +136,30 @@ describe('installPluginFromLocalPath', () => {
     })
   })
 
+  it('preserves the original manifest bytes when decoding replaces an invalid UTF-8 byte', async () => {
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    await writePluginSource(sourcePath)
+    const file = join(sourcePath, 'orca-plugin.json')
+    const bytes = await readFile(file)
+    bytes[bytes.indexOf('Demo')] = 0xff
+    await writeFile(file, bytes)
+
+    const result = await installPluginFromLocalPath({
+      pluginsDir,
+      sourcePath,
+      hostVersion: '1.4.325'
+    })
+    if (!result.ok) {
+      throw new Error(result.error)
+    }
+    const installed = await readFile(
+      join(pluginsDir, result.pluginKey, result.contentHash, 'orca-plugin.json')
+    )
+    expect(installed).toHaveLength(bytes.length)
+    expect(installed.equals(bytes)).toBe(true)
+  })
+
   it('does not publish an old file selection with a manifest saved before hashing', async () => {
     const sourcePath = await tempRoot('orca-plugin-source-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')

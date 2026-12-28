@@ -2,6 +2,11 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
+import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
+import {
+  PLUGIN_MANIFEST_FILENAME,
+  type PluginManifest
+} from '#shared/plugins/manifest/plugin-manifest'
 import { pluginPathSegmentError } from '../../../shared/plugins/installation/plugin-path-safety'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isNestedWorktree } from './plugin-nested-worktree'
@@ -165,6 +170,28 @@ export async function hashPluginTree(
   } catch (error) {
     return { ok: false, error: errorMessage(error) }
   }
+}
+
+/** The file selection must come from the same manifest bytes included in the source hash. */
+export async function hashPluginSourceTree(
+  root: string,
+  manifest: PluginManifest,
+  manifestBytes: Uint8Array
+): Promise<PluginTreeHashResult> {
+  const fileDigests = new Map<string, string>()
+  const result = await hashPluginTree(root, {
+    fileDigests,
+    include: pluginInstallFiles(manifest)?.includes
+  })
+  if (!result.ok) {
+    return result
+  }
+  const digest =
+    fileDigests.get(PLUGIN_MANIFEST_FILENAME) ??
+    [...fileDigests].find(([path]) => path.toLowerCase() === PLUGIN_MANIFEST_FILENAME)?.[1]
+  return digest === createHash('sha256').update(manifestBytes).digest('hex')
+    ? result
+    : { ok: false, error: 'plugin manifest changed during inspection; try again' }
 }
 
 function hashLength(hash: ReturnType<typeof createHash>, length: number): void {

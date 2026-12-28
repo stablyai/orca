@@ -23,10 +23,9 @@ import {
   materializePluginGitTree,
   type PluginGitBytesRunner
 } from '../installation/plugin-git-tree'
-import { hashPluginTree } from '../artifacts/plugin-content-hash'
-import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
+import { hashPluginSourceTree } from '../artifacts/plugin-content-hash'
 import {
-  readPluginManifestFileText,
+  readPluginManifestFileBytes,
   readPluginManifestText
 } from '../artifacts/plugin-manifest-file'
 import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
@@ -116,11 +115,13 @@ async function committedReleaseEntry(
     // Why: the tree is a deleted temp copy, so its paths only confuse the author.
     const withoutTree = (message: string) => message.replaceAll(`${tree}${sep}`, '')
     let rawManifest: unknown
+    let manifestBytes: Buffer
     let encodingErrors: string[]
     try {
       // Why strict: catalog CI and older Orca reject a BOM the tolerant runtime reader strips.
+      manifestBytes = await readPluginManifestFileBytes(tree)
       ;({ raw: rawManifest, errors: encodingErrors } = parsePluginFileText(
-        await readPluginManifestFileText(tree)
+        manifestBytes.toString('utf8')
       ))
     } catch (error) {
       const detail = withoutTree(errorMessage(error))
@@ -138,9 +139,7 @@ async function committedReleaseEntry(
     if (!parsed.ok) {
       return notInstallable(parsed.error)
     }
-    const hashed = await hashPluginTree(tree, {
-      include: pluginInstallFiles(parsed.manifest)?.includes
-    })
+    const hashed = await hashPluginSourceTree(tree, parsed.manifest, manifestBytes)
     if (!hashed.ok) {
       return notInstallable(hashed.error)
     }

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { lstat, mkdir, realpath, rm } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import {
@@ -27,12 +26,12 @@ import {
   type PluginInstallTreeKind
 } from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
-import { hashPluginTree } from '../artifacts/plugin-content-hash'
+import { hashPluginSourceTree, hashPluginTree } from '../artifacts/plugin-content-hash'
 import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
 import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
 import { publishPluginInstall } from './plugin-install-publication'
 import { discardUnpublishedPluginVersion } from './plugin-install-provenance'
-import { readPluginManifestFileText } from '../artifacts/plugin-manifest-file'
+import { readPluginManifestFileBytes } from '../artifacts/plugin-manifest-file'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
@@ -64,12 +63,12 @@ export type PluginInstallInspection =
 async function readInstallManifest(
   rootDir: string,
   hostVersion: string
-): Promise<{ ok: true; manifest: PluginManifest; text: string } | { ok: false; error: string }> {
-  let text: string
+): Promise<{ ok: true; manifest: PluginManifest; bytes: Buffer } | { ok: false; error: string }> {
+  let bytes: Buffer
   let raw: unknown
   try {
-    text = await readPluginManifestFileText(rootDir)
-    raw = JSON.parse(withoutByteOrderMark(text))
+    bytes = await readPluginManifestFileBytes(rootDir)
+    raw = JSON.parse(withoutByteOrderMark(bytes.toString('utf8')))
   } catch (error) {
     return {
       ok: false,
@@ -87,7 +86,7 @@ async function readInstallManifest(
       error: `plugin requires Orca ${parsed.manifest.engines.orca} (this is ${hostVersion})`
     }
   }
-  return { ok: true, manifest: parsed.manifest, text }
+  return { ok: true, manifest: parsed.manifest, bytes }
 }
 
 /** Who names the install: a listing's exact key, or a publisher derived from the source. */
@@ -125,22 +124,12 @@ export async function inspectPluginInstallTree(input: {
   if (!declaredArtifacts.ok) {
     return { ok: false, error: `invalid declared artifact: ${declaredArtifacts.error}` }
   }
-  const fileDigests = input.tree === 'source' ? new Map<string, string>() : undefined
-  const treeHash = await hashPluginTree(input.rootDir, {
-    fileDigests,
-    include: input.tree === 'source' ? pluginInstallFiles(manifest)?.includes : undefined
-  })
+  const treeHash =
+    input.tree === 'source'
+      ? await hashPluginSourceTree(input.rootDir, manifest, sourceManifest.bytes)
+      : await hashPluginTree(input.rootDir)
   if (!treeHash.ok) {
-    return { ok: false, error: treeHash.error }
-  }
-  // Pin the selection to the manifest bytes hashed with the tree, even if an editor saves mid-install.
-  if (fileDigests) {
-    const digest =
-      fileDigests.get(PLUGIN_MANIFEST_FILENAME) ??
-      [...fileDigests].find(([path]) => path.toLowerCase() === PLUGIN_MANIFEST_FILENAME)?.[1]
-    if (digest !== createHash('sha256').update(sourceManifest.text).digest('hex')) {
-      return { ok: false, error: 'plugin manifest changed during inspection; try again' }
-    }
+    return treeHash
   }
   const releaseError =
     input.release &&
