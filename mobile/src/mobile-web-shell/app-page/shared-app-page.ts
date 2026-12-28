@@ -42,10 +42,14 @@ export function refuseAppPageScreen(pathname: string, buildId: string): void {
 /** Null when this computer's screen is better drawn by the page that computer serves. */
 export async function sharedAppPageFor(
   hostId: string,
-  gates: MobileWebShellGates | null,
-  screen: { readonly pathname: string; readonly wide: boolean } | null
+  /** Read after the wait below, in which the computer's own state can move. */
+  read: () => {
+    readonly gates: MobileWebShellGates | null
+    readonly screen: { readonly pathname: string; readonly wide: boolean } | null
+  }
 ): Promise<ActiveGeneration | null> {
   await decided
+  const { gates, screen } = read()
   const page = shown
   if (page === null || refused.has(refusalKey(hostId, page.buildId))) {
     return null

@@ -41,8 +41,10 @@ export function createSharedPageEffects({ hostId, session }: Screen): SharedPage
   return {
     run: async (effect, { flow, send }) => {
       if (effect.kind === 'open-cache') {
-        const { gates, routePathname: pathname, wide } = session()
-        using = await sharedAppPageFor(hostId, gates, { pathname, wide })
+        using = await sharedAppPageFor(hostId, () => {
+          const { gates, routePathname: pathname, wide } = session()
+          return { gates, screen: { pathname, wide } }
+        })
         if (using !== null) {
           send({ type: 'cache-read', flow, generation: heldGenerationOf(using) })
         }
