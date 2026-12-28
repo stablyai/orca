@@ -16,6 +16,7 @@ import { requestPluginBrowse } from '@/store/plugins/navigation/plugin-preview-r
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { LanguageRowModel } from './LanguagePackRow'
 import { LanguagePickerView } from './LanguagePickerView'
+import { languageBrowserMatches } from './language-browser-search'
 import { previousUiLanguageName } from './previous-ui-language-name'
 import {
   availableCatalogPacks,
@@ -99,9 +100,7 @@ export function LanguageBrowser({
       setLastAttempt({ id, kind })
       run()
     }
-  const needle = query.trim().toLocaleLowerCase()
-  const matches = (...terms: string[]): boolean =>
-    terms.join(' ').toLocaleLowerCase().includes(needle)
+  const matches = (...terms: string[]): boolean => languageBrowserMatches(query, ...terms)
 
   const systemName = t('settings.appearance.language.system', 'System')
   const systemNames = languageNames(detection.locale)
