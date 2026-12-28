@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { RpcDispatcher } from '../../../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
 import { JIRA_METHODS } from './jira'
+import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
 
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -44,6 +45,7 @@ it('refuses Jira credential changes from a CLI over a pairing while leaving read
   })
   const runtime = {
     getRuntimeId: () => 'runtime-test',
+    parts: { browser: noClientBrowserPages },
     jiraConnect: vi.fn(okViewer),
     jiraDisconnect: vi.fn(async () => undefined),
     jiraSelectSite: vi.fn(async () => ({ connected: true, viewer: null })),

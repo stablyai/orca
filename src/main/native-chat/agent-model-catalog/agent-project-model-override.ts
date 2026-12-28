@@ -210,7 +210,11 @@ export function ancestry(cwd: string): string[] {
 // These agents pick models from the account's configuration in every workspace.
 export function agentReadsProjectModelConfig(agent: string): boolean {
   return (
-    agent !== 'grok' && agent !== 'antigravity' && agent !== 'hermes' && agent !== 'minimax-code'
+    agent !== 'grok' &&
+    agent !== 'antigravity' &&
+    agent !== 'hermes' &&
+    agent !== 'minimax-code' &&
+    agent !== 'zcode'
   )
 }
 

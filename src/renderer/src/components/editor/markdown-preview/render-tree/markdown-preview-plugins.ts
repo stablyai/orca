@@ -257,6 +257,10 @@ function rehypeKatexSkipHighlightedCode() {
   }
 }
 
+export const MARKDOWN_REHYPE_MATH_ONLY_EXPANSION_PLUGINS: MarkdownPluginList = [
+  rehypeKatexSkipHighlightedCode
+]
+
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
   rehypePierreHighlight,
   rehypeKatexSkipHighlightedCode
