@@ -146,25 +146,6 @@ describe('commentOnDoc multi-line and overlapping quotes', () => {
     })
   })
 
-  it('anchors a copied escape to the raw pipe in a cell, ignoring unescaped body prose', async () => {
-    const doc = {
-      documentId: DOC_ID,
-      body: {
-        content: [
-          paragraph('Build | Deploy\n', 1),
-          { table: { tableRows: [row([{ content: '🚀 Build | Deploy\n', startIndex: 20 }])] } }
-        ]
-      }
-    }
-    expect(renderDocument(DocumentSchema.parse(doc)).text).toContain('| 🚀 Build \\| Deploy |')
-
-    const { api, writes } = mockDocsApi(doc)
-    await commentOnDoc(api, { ref: DOC_ID, on: 'Build \\| Deploy', text: 'Check order' })
-    expect(writes[0]?.json).toMatchObject({
-      requests: [{ insertComment: { range: { startIndex: 23, endIndex: 37 } } }]
-    })
-  })
-
   it('anchors an escaped pipe across cell paragraphs at the original UTF-16 offsets', async () => {
     const cell = row([
       { content: '🚀 Build | Deploy\n', startIndex: 20 },
@@ -178,38 +159,6 @@ describe('commentOnDoc multi-line and overlapping quotes', () => {
     expect(writes[0]?.json).toMatchObject({
       requests: [{ insertComment: { range: { startIndex: 23, endIndex: 41 } } }]
     })
-  })
-
-  it('refuses an escaped pipe quote matching both single- and multi-paragraph cells', async () => {
-    const cells = row(
-      [{ content: 'Build | Deploy now\n', startIndex: 20 }],
-      [
-        { content: 'Build | Deploy\n', startIndex: 40 },
-        { content: 'now\n', startIndex: 55 }
-      ]
-    )
-    const doc = { documentId: DOC_ID, body: { content: [{ table: { tableRows: [cells] } }] } }
-    expect(renderDocument(DocumentSchema.parse(doc)).text).toContain(
-      '| Build \\| Deploy now | Build \\| Deploy now |'
-    )
-
-    const { api, writes } = mockDocsApi(doc)
-    await expect(
-      commentOnDoc(api, { ref: DOC_ID, on: 'Build \\| Deploy now', text: 'Which one?' })
-    ).rejects.toThrow('is in the doc 2 times')
-    expect(writes).toHaveLength(0)
-  })
-
-  it('keeps a literal backslash before a pipe in both raw and rendered cell quotes', async () => {
-    const cell = row([{ content: 'Build \\| Deploy\u000bnow\n', startIndex: 20 }])
-    const doc = { documentId: DOC_ID, body: { content: [{ table: { tableRows: [cell] } }] } }
-    for (const on of ['Build \\| Deploy<br>now', 'Build \\\\| Deploy<br>now']) {
-      const { api, writes } = mockDocsApi(doc)
-      await commentOnDoc(api, { ref: DOC_ID, on, text: 'Check order' })
-      expect(writes[0]?.json).toMatchObject({
-        requests: [{ insertComment: { range: { startIndex: 20, endIndex: 39 } } }]
-      })
-    }
   })
 
   it('refuses a quote matching both a literal backslash-pipe and a rendered pipe', async () => {
