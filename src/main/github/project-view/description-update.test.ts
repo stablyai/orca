@@ -40,3 +40,22 @@ it('keeps adjacent checklist updates on both sides of a locally edited line', as
   )
   expect(merged).toBe('- [x] tax\nToday\n- [x] cart\n- [ ] verify total\n- [x] tax')
 })
+
+it('does not repeat an item when they put another one in the place of a line we ticked', async () => {
+  const merged = await mergeDescriptionEdit(
+    { baseBody: '- [ ] a\n- [ ] b', body: '- [x] a\n- [ ] b' },
+    '- [ ] T96\n- [ ] a T6'
+  )
+  expect(merged).toBe('- [x] a\n- [ ] b')
+})
+
+it('keeps their tick on a repeated item when both sides removed its twin', async () => {
+  const merged = await mergeDescriptionEdit(
+    {
+      baseBody: '- [ ] a\n- [ ] c\n- [x] a\n- [x] c\n- [x] c',
+      body: '- [x] a\n- [ ] c\n- [x] c'
+    },
+    '- [x] a\n- [ ] c\n- [ ] c'
+  )
+  expect(merged).toBe('- [x] a\n- [ ] c\n- [ ] c')
+})
