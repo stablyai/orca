@@ -200,3 +200,46 @@ it.each([
     }
   }
 )
+
+it('re-applies the saved mode at ready when open switched away and the user switched back before ready', async () => {
+  let running: AgentChatPermissionChoice = 'auto'
+  const applied: AgentChatPermissionChoice[] = []
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true
+  })
+  try {
+    const fence = rig.store.getConversation(SESSION)!.currentFence
+    await rig.store.replaceSessionOptions({
+      sessionId: SESSION,
+      fence,
+      permissionMode: 'auto',
+      now: 1_700_000_000_000
+    })
+    const originalOpen = rig.adapter.open
+    rig.adapter.runningPermissionMode = () => running
+    rig.adapter.applyPermissionMode = async ({ mode }) => {
+      applied.push(mode)
+      running = mode
+    }
+    vi.spyOn(rig.adapter, 'open').mockImplementationOnce(async (input) => {
+      // Simulate picking Full access during open(), then switching back to Auto before ready.
+      running = 'full-access'
+      const result = await originalOpen(input)
+      await rig.store.replaceSessionOptions({
+        sessionId: SESSION,
+        fence: rig.store.getConversation(SESSION)!.currentFence,
+        permissionMode: 'auto',
+        now: 1_700_000_000_001
+      })
+      return result
+    })
+    const sent = rig.send('Hello')
+    expect(await sent.result).toMatchObject({ ok: true })
+    await eventually(() => expect(applied).toEqual(['auto']))
+    expect(running).toBe('auto')
+  } finally {
+    vi.restoreAllMocks()
+    await rig.dispose()
+  }
+})
