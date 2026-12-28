@@ -1,3 +1,4 @@
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import {
   workerFederationProtocol,
   type FederatedWorkerStartRequest
@@ -44,7 +45,9 @@ import {
   workerLaunchAgent
 } from '../workers/launch/worker-launch-observation'
 
-export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
+export async function startFederatedWorker(
+  args: FederatedWorkerStartRequest
+): Promise<WorkerStartReceipt> {
   const { params, runtime, db, task, orchestrationMutation } = args
   const { workerDispatches } = db
   const recordStart = await prepareWorkerStartCard(runtime, args.callerSession)
@@ -71,10 +74,13 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const createsWorktree = createMode !== undefined
   assertWorkerLaunchPreferencesCreateTerminal(params)
   validateFederatedWorkerStartPlacement(params, createsWorktree)
-  const server = await runtime.resolveOrchestrationWorkerServer(params.on as string)
+  const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(
+    params.on as string
+  )
   const pairingFence = { expectedEnvironmentPairingRevision: server.pairingRevision }
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
-  const status = (await runtime.callOrchestrationWorkerServer(
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus.
+  const status = (await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'status.get',
     undefined,
@@ -121,7 +127,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const runId = args.bindRunId()
   const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, args.callerSession, args.callerScope),
-    maxDepth: runtime.getNestedWorkerMaxDepth(),
+    maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: task?.id,
     taskSpec: params.spec,
     taskTitle: params.taskTitle,
@@ -172,7 +178,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const notifyArrival = (h: string, t: string) => runtime.parts.mail.notifyMessageArrived(h, t)
   const childWarning = childParent && 'warning' in childParent ? childParent.warning : undefined
   let warning = joinWorkerStartWarnings(launchPlan.warning, childWarning)
-  let readyResult: unknown
+  let readyResult: WorkerStartReceipt
   let launch = requestedLaunch
   try {
     const called = await callRemoteStartWithRetryLaunchFallback({
@@ -184,7 +190,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         warning = joinWorkerStartWarnings(dropped.warning, childWarning)
       },
       send: ({ model, effort }) =>
-        runtime.callOrchestrationWorkerServer(
+        runtime.parts.orchestration.callOrchestrationWorkerServer(
           server.environmentId,
           'orchestration.federationAttachStart',
           {
@@ -236,7 +242,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     if (isReadyRemoteFederatedWorkerStartReceipt(remote)) {
       recordReadyFederatedDispatch(db, started.dispatch.id, remote)
       const readyWorker = workerDispatches.markWorkerDispatchReady(started.dispatch.id)
-      runtime.ensureOrchestrationFederationRelay(runId)
+      runtime.parts.orchestration.ensureOrchestrationFederationRelay(runId)
       const reportsTurnStops = status.capabilities?.includes(
         ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
       )
@@ -261,7 +267,9 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
               name: server.name,
               dispatchId: started.dispatch.id,
               cli: params.from
-                ? agentOrcaCli(runtime.getTerminalOrchestrationCliTarget(params.from))
+                ? agentOrcaCli(
+                    runtime.parts.orchestration.getTerminalOrchestrationCliTarget(params.from)
+                  )
                 : 'orca'
             }
       )

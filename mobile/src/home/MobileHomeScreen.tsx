@@ -1,9 +1,10 @@
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Alert, BackHandler, View } from 'react-native'
+import { Alert, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
 import { AccountStartScreen } from '../account/screens/AccountStartScreen'
@@ -49,6 +50,8 @@ import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
+import { BotOpeningToast } from './bots/BotOpeningToast'
+import { botLinkPublishGeneration, subscribeToPendingBotLink } from '../bots/links/pending-bot-link'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
@@ -59,10 +62,33 @@ import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
+function useHomeFocus(cancelBot: () => void): boolean {
+  const [focused, setFocused] = useState(true)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      let generation = botLinkPublishGeneration()
+      const unsubscribe = subscribeToPendingBotLink(() => {
+        const latest = botLinkPublishGeneration()
+        if (latest !== generation) {
+          generation = latest
+          cancelBot()
+        }
+      })
+      return () => {
+        unsubscribe()
+        cancelBot()
+        setFocused(false)
+      }
+    }, [cancelBot])
+  )
+  return focused
+}
+
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { tab, visitedTabs, selectTab } = useHomeTabs()
+  const { tab, visitedTabs, selectTab: switchTab } = useHomeTabs()
   const data = useMobileHomeData({ readAllBotAsks: tab === 'bots' })
   const signInFirst = startsWithSignIn(usePhoneAccountState())
   // A list that could not be read is empty too, but not proof that nothing is paired.
@@ -87,18 +113,22 @@ export function MobileHomeScreen() {
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
-  const [focused, setFocused] = useState(true)
-  // The newest bot tap: an older one, or one Home was left during, opens nothing once its store read lands.
+  // An older tap cannot open a chat after leaving Home or making another choice.
   const botTap = useRef(0)
-  useFocusEffect(
-    useCallback(() => {
-      setFocused(true)
-      return () => {
-        botTap.current += 1
-        setFocused(false)
-      }
-    }, [])
+  const [openingBot, setOpeningBot] = useState(false)
+  const cancelBot = useCallback(() => {
+    botTap.current += 1
+    setOpeningBot(false)
+  }, [])
+  const cancelOpening = openingBot ? cancelBot : null
+  const selectTab = useCallback(
+    (next: HomeTabId) => {
+      cancelBot()
+      switchTab(next)
+    },
+    [cancelBot, switchTab]
   )
+  const focused = useHomeFocus(cancelBot)
   // What Home's bottom chrome covers: the tab bar, plus the Feed, Agents or Bots bar above it.
   const barHeights: Partial<Record<HomeTabId, number>> = {
     feed: data.hostCatalog.length ? feedBarHeight : 0,
@@ -108,20 +138,21 @@ export function MobileHomeScreen() {
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused && !atStart ? bottomCovered : 0)
-  const agentActions = useAgentListRowActions(bottomCovered, sortedHosts, applyAgentActivity)
+  const agentActions = useAgentListRowActions(sortedHosts, applyAgentActivity)
 
   // Android Back from another tab returns to Feed before it leaves the app.
-  useFocusEffect(
-    useCallback(() => {
-      if (tab === 'feed' || atStart) {
-        return undefined
-      }
-      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        selectTab('feed')
-        return true
-      })
-      return () => subscription.remove()
-    }, [atStart, selectTab, tab])
+  useBackClaim(
+    focused && !atStart && (openingBot || tab !== 'feed')
+      ? () => {
+          if (openingBot) {
+            cancelBot()
+          } else {
+            selectTab('feed')
+          }
+          return true
+        }
+      : null,
+    'screen-guard'
   )
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
@@ -203,6 +234,7 @@ export function MobileHomeScreen() {
   const openBot = useCallback(
     async (row: HomeBotRow, paneKey?: string) => {
       const tap = ++botTap.current
+      setOpeningBot(false)
       if (row.kind === 'shared') {
         // A shared agent opens while its owner's computer is away: its page says so.
         router.push(
@@ -227,6 +259,7 @@ export function MobileHomeScreen() {
       if (row.kind === 'bot') {
         openBotHome(row, row.bot, {
           ...(row.offline ? { offline: true } : { paneKey }),
+          onWaiting: setOpeningBot,
           current: () => tap === botTap.current
         })
       } else {
@@ -291,6 +324,7 @@ export function MobileHomeScreen() {
                   />
                 ) : id === 'bots' ? (
                   <MobileHomeBotsTab
+                    onCancelOpening={id === tab && !agentActions.message ? cancelOpening : null}
                     data={data}
                     bottomInset={spacing.xl}
                     active={id === tab}
@@ -448,6 +482,11 @@ export function MobileHomeScreen() {
           onCancel={() => setConfirmRemove(null)}
         />
       </SafeAreaView>
+      <BotOpeningToast
+        message={agentActions.message}
+        onCancel={tab === 'bots' ? null : cancelOpening}
+        bottomInset={bottomCovered}
+      />
     </GestureHandlerRootView>
   )
 }
