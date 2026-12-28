@@ -345,6 +345,7 @@ it('keeps an already-saved thread draft when an earlier room draft expands past 
   await vi.waitFor(async () =>
     expect(await AsyncStorage.getItem(STORAGE_KEY)).not.toBe(beforeMainExpand)
   )
+  expect(mainRoom.box()).toBe(expandedMainDraft)
   mainRoom.unmount()
 
   threadRoom = await openRoom(posts, 'thread-1')

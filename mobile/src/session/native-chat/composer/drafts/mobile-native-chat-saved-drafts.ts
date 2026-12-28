@@ -290,6 +290,126 @@ export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSav
 const draftContentKey = ({ sessionId: _sessionId, ...rest }: MobileNativeChatSavedDraft): string =>
   JSON.stringify(rest)
 
+function resolveMovedTab(
+  movedTabs: ReadonlyMap<string, string>,
+  tabId: string
+): { target: string; hops: number } {
+  let current = tabId
+  let hops = 0
+  const seen = new Set<string>()
+  while (movedTabs.has(current) && !seen.has(current)) {
+    seen.add(current)
+    current = movedTabs.get(current)!
+    hops += 1
+  }
+  return { target: current, hops }
+}
+
+function rekeyMovedDrafts(
+  movedTabs: ReadonlyMap<string, string>,
+  drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): Map<string, MobileNativeChatSavedDraft> {
+  if (movedTabs.size === 0) {
+    return new Map(drafts)
+  }
+  const rekeyed = new Map<string, MobileNativeChatSavedDraft>()
+  const bestHops = new Map<string, number>()
+  for (const [tabId, draft] of drafts) {
+    const { target, hops } = resolveMovedTab(movedTabs, tabId)
+    if (hops < (bestHops.get(target) ?? Infinity)) {
+      bestHops.set(target, hops)
+      rekeyed.set(target, draft)
+    }
+  }
+  return rekeyed
+}
+
+export type PersistedDraftTracker = {
+  current: () => ReadonlyMap<string, MobileNativeChatSavedDraft>
+  movedTabs: () => ReadonlyMap<string, string>
+  writeSeq: () => number
+  hasAmbiguousWrite: () => boolean
+  isCurrentCommit: (seq: number) => boolean
+  beginWrite: () => number
+  commit: (seq: number, kept: ReadonlyMap<string, MobileNativeChatSavedDraft>) => boolean
+  markAmbiguous: (seq: number) => void
+  resetFromRead: (drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>) => void
+  reconcile: (readAtSeq: number, live: ReadonlyMap<string, MobileNativeChatSavedDraft>) => void
+  moveTabs: (moved: ReadonlyMap<string, string>) => void
+}
+
+export function createPersistedDraftTracker(): PersistedDraftTracker {
+  let persisted: ReadonlyMap<string, MobileNativeChatSavedDraft> = new Map()
+  const movedTabs = new Map<string, string>()
+  let writeSeq = 0
+  let persistedWriteSeq = 0
+  let ambiguousWriteSeq = 0
+  return {
+    current: () => persisted,
+    movedTabs: () => movedTabs,
+    writeSeq: () => writeSeq,
+    hasAmbiguousWrite: () => ambiguousWriteSeq > persistedWriteSeq,
+    isCurrentCommit: (seq) => seq === persistedWriteSeq && ambiguousWriteSeq <= persistedWriteSeq,
+    beginWrite: () => ++writeSeq,
+    commit: (seq, kept) => {
+      if (seq >= persistedWriteSeq && seq >= ambiguousWriteSeq) {
+        persistedWriteSeq = seq
+        persisted = rekeyMovedDrafts(movedTabs, kept)
+        return true
+      }
+      return false
+    },
+    markAmbiguous: (seq) => {
+      if (seq > ambiguousWriteSeq) {
+        ambiguousWriteSeq = seq
+      }
+    },
+    resetFromRead: (drafts) => {
+      persisted = rekeyMovedDrafts(movedTabs, drafts)
+      ambiguousWriteSeq = persistedWriteSeq
+    },
+    reconcile: (readAtSeq, live) => {
+      if (persistedWriteSeq <= readAtSeq && ambiguousWriteSeq <= readAtSeq) {
+        persisted = rekeyMovedDrafts(movedTabs, live)
+        persistedWriteSeq = Math.max(persistedWriteSeq, readAtSeq)
+      }
+    },
+    moveTabs: (moved) => {
+      if (moved.size === 0) {
+        return
+      }
+      for (const [from, to] of moved) {
+        movedTabs.delete(to)
+        movedTabs.set(from, to)
+      }
+      persisted = rekeyMovedDrafts(movedTabs, persisted)
+    }
+  }
+}
+
+export function remainingUnmigratedLegacyDrafts(
+  unmigratedLegacy: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  movedTabs: ReadonlyMap<string, string>,
+  value: unknown,
+  kept: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): Map<string, MobileNativeChatSavedDraft> {
+  const liveDrafts = parseSavedDrafts(value)
+  const remaining = new Map<string, MobileNativeChatSavedDraft>()
+  for (const [tabId, legacyDraft] of unmigratedLegacy) {
+    const { target } = resolveMovedTab(movedTabs, tabId)
+    const current = liveDrafts.get(target)
+    if (
+      current !== undefined &&
+      !kept.has(target) &&
+      legacyDraft.text === current.text &&
+      draftContentKey(legacyDraft) === draftContentKey(current)
+    ) {
+      remaining.set(target, legacyDraft)
+    }
+  }
+  return remaining
+}
+
 // Fit untouched saved drafts first, then modified (smallest first), then added, so an expanded edit does not evict other saved drafts.
 function orderDraftsForFit(
   drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>,
