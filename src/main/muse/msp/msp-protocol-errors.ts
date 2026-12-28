@@ -9,7 +9,8 @@ let lastUuidSeq = 0
 export function mintMspCommandId(nowMs = Date.now()): string {
   const bytes = randomBytes(16)
   let ms = nowMs
-  if (ms === lastUuidMs) {
+  if (ms <= lastUuidMs) {
+    ms = lastUuidMs
     lastUuidSeq += 1
     if (lastUuidSeq > 0x0fff) {
       ms += 1
