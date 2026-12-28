@@ -40,6 +40,13 @@ export type RunRemoteActionResult =
   | { status: 'superseded' }
   | { status: 'skipped' }
 
+export function remoteActionCompletionStatus(
+  sequence: number,
+  currentSequence: number
+): 'ok' | 'superseded' {
+  return sequence === currentSequence ? 'ok' : 'superseded'
+}
+
 /** Store slices own failure toasts; swallow remote-action errors here. */
 export function useSourceControlRemoteActionRunner({
   activeRepoTarget,
@@ -124,6 +131,9 @@ export function useSourceControlRemoteActionRunner({
         : []
       const recoveryEntrySnapshot = captureSourceControlRecoveryEntrySnapshot(entries)
       const failureBranchName = targetIsActiveWorktree ? branchName || null : null
+      const isSuperseded = (): boolean =>
+        remoteActionCompletionStatus(sequence, operationStore.getState().remoteActionSequence) ===
+        'superseded'
       // A push or pull that lands reconciles with the remote, so the post-rebase Pull hiding retires.
       // A rejected one leaves the divergence the rebase made, so the marker stays.
       const retireOrcaRebaseMarker = (): void => {
@@ -170,6 +180,9 @@ export function useSourceControlRemoteActionRunner({
                   }
                 )
               }
+              if (isSuperseded()) {
+                return { status: 'superseded' }
+              }
               retireOrcaRebaseMarker()
               return { status: 'ok' }
             }
@@ -181,6 +194,9 @@ export function useSourceControlRemoteActionRunner({
                 target.pushTarget,
                 { runtimeTarget: target.target }
               )
+              if (isSuperseded()) {
+                return { status: 'superseded' }
+              }
               retireOrcaRebaseMarker()
               return { status: 'ok' }
             }
@@ -192,6 +208,9 @@ export function useSourceControlRemoteActionRunner({
                 target.pushTarget,
                 { runtimeTarget: target.target }
               )
+              if (isSuperseded()) {
+                return { status: 'superseded' }
+              }
               retireOrcaRebaseMarker()
               return { status: 'ok', autostashConflict: result.autostashConflict === true }
             }
@@ -203,7 +222,7 @@ export function useSourceControlRemoteActionRunner({
                 target.pushTarget,
                 { runtimeTarget: target.target }
               )
-              return { status: 'ok' }
+              return isSuperseded() ? { status: 'superseded' } : { status: 'ok' }
             }
             if (kind === 'rebase') {
               // A new rebase replaces any earlier marker, whether or not it completes.
@@ -220,6 +239,9 @@ export function useSourceControlRemoteActionRunner({
                 target.pushTarget,
                 { runtimeTarget: target.target }
               )
+              if (isSuperseded()) {
+                return { status: 'superseded' }
+              }
               // Main reports the upstream tip only when this rebase integrated it, so only then hide Pull.
               // The store is the active worktree's; another target's rebase must not touch its marker.
               if (targetIsActiveWorktree) {
@@ -244,6 +266,9 @@ export function useSourceControlRemoteActionRunner({
                   : {})
               }
             )
+            if (isSuperseded()) {
+              return { status: 'superseded' }
+            }
             retireOrcaRebaseMarker()
             if (operationStore.getState().remoteActionSequence === sequence) {
               operationStore.setState({ remoteActionError: null })
