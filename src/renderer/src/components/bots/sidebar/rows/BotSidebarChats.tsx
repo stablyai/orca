@@ -70,7 +70,10 @@ export function BotSidebarChats({
   onToggleOlder,
   onOpen,
   onFrontRowShown,
-  onShortcutWorkersChange
+  onShortcutWorkersChange,
+  homeStatus = null,
+  onNewHomeChat,
+  onOpenBotSettings
 }: {
   bot: Bot
   tree: BotChatTree
@@ -91,6 +94,10 @@ export function BotSidebarChats({
   /** Whether one of the rows drawn here is the chat in front. */
   onFrontRowShown?: (shown: boolean) => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
+  /** Surfaced on the Home Chat row when embedded flat under a Project without a Bot header card. */
+  homeStatus?: 'error' | 'paused' | null
+  onNewHomeChat?: () => void
+  onOpenBotSettings?: () => void
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
@@ -256,6 +263,9 @@ export function BotSidebarChats({
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
       onStep={(next) => onStep(chatView.chat.chatId, next)}
       onOpen={onOpen}
+      homeStatus={chatView.chat.origin === 'home' ? homeStatus : null}
+      onNewChat={chatView.chat.origin === 'home' ? onNewHomeChat : undefined}
+      onOpenSettings={chatView.chat.origin === 'home' ? onOpenBotSettings : undefined}
     />
   )
   // One keyed list, toggle included, so a chat moving between recent and older keeps its row (focus,
@@ -311,7 +321,10 @@ function BotSidebarChat({
   others,
   lineageChildrenByParentIdentity,
   onStep,
-  onOpen
+  onOpen,
+  homeStatus = null,
+  onNewChat,
+  onOpenSettings
 }: {
   bot: Bot
   view: BotSidebarChatView<Worktree>
@@ -326,12 +339,21 @@ function BotSidebarChat({
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   onStep: (steps: number) => void
   onOpen: () => void
+  homeStatus?: 'error' | 'paused' | null
+  onNewChat?: () => void
+  onOpenSettings?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const { waiting, running, beside, label } = useBotChatAsks(bot, view, title, others)
+  const homeStatusLabel =
+    !waiting && !running && homeStatus === 'error' ? (
+      <span className="text-destructive">{t('bots.chats.failedState', 'Failed')}</span>
+    ) : !waiting && !running && homeStatus === 'paused' ? (
+      <span>{t('bots.row.paused', 'Paused')}</span>
+    ) : null
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
   // its chat is already in front, it flashes that chat's pane so the press visibly lands.
   const pressRow = (event: { detail: number; repeat?: boolean }): void => {
@@ -355,7 +377,13 @@ function BotSidebarChat({
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}
     >
-      <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
+      <BotChatContextMenu
+        bot={bot}
+        chat={chat}
+        onOpen={() => pressRow({ detail: 1 })}
+        onNewChat={onNewChat}
+        onOpenSettings={onOpenSettings}
+      >
         {/* Its label names the slot's kind and state. */}
         <div
           role="button"
@@ -378,9 +406,9 @@ function BotSidebarChat({
             }
           }}
         >
-          <BotChatStatusSlot chat={chat} />
+          <BotChatStatusSlot chat={chat} failed={homeStatus === 'error'} />
           <BotRowText
-            value={waiting && !running ? null : beside}
+            value={waiting && !running ? null : (homeStatusLabel ?? beside)}
             badge={waiting ? <BotNeedsYouBadge count={waiting} /> : null}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
             menu={
@@ -389,6 +417,8 @@ function BotSidebarChat({
                   bot={bot}
                   chat={chat}
                   onOpen={() => pressRow({ detail: 1 })}
+                  onNewChat={onNewChat}
+                  onOpenSettings={onOpenSettings}
                   // The line shows it, with the chevron.
                   className={cn('opacity-100', !foldable && '-mr-1.25')}
                 />

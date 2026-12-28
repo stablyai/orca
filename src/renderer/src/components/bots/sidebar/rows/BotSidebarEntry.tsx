@@ -1,9 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react'
-import { ChevronDown, GitBranch } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { ChevronDown, GitBranch, House } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { openBotHomeTab } from '@/lib/bot-catalog'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -15,8 +18,16 @@ import {
   capBotWorkspaceLines,
   countLiveBotWorkspaces
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+import { botErrorMessage } from '../../core/bot-presentation'
+import { startAndOpenBotChat } from '../../chats/bot-session-open'
+import { useBotHomeStatus } from '../../home-chat/use-bot-home-status'
+import {
+  resolveWorkspaceAction,
+  startWorkspaceAgentSession
+} from '../../work/workspace-agent-target'
 import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
+import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../../../shared/bots/sidebar/bot-sidebar-tree'
@@ -47,6 +58,77 @@ export const BOT_WORKSPACE_LINE_INDENT = 16
 
 export { useBotSidebarEntryWorkspaces }
 
+function startSideChatForBot(bot: Bot): void {
+  const resolved = resolveWorkspaceAction(bot)
+  startAndOpenBotChat(
+    resolved.agent,
+    () => startWorkspaceAgentSession(resolved.agent, { agent: bot.agent }, resolved.workspaceId),
+    (error) => void toast.error(botErrorMessage(error))
+  )
+}
+
+/** Flat fallback Home Chat row shown under a Project when the chat tree is loading, empty, or offline. */
+function EmbeddedProjectBotHomeRow({
+  bot,
+  isActive,
+  offline,
+  homeStatus
+}: {
+  bot: Bot
+  isActive: boolean
+  offline: boolean
+  homeStatus: 'error' | 'paused' | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  const title = t('bots.chats.home', 'Home Chat')
+  const open = (event: { detail: number; repeat?: boolean }): void => {
+    if (event.detail > 1 || event.repeat) {
+      return
+    }
+    void openBotHomeTab(bot)
+  }
+  const statusLabel = offline ? (
+    <span>{t('bots.row.offline', 'Offline')}</span>
+  ) : homeStatus === 'error' ? (
+    <span className="text-destructive">{t('bots.chats.failedState', 'Failed')}</span>
+  ) : homeStatus === 'paused' ? (
+    <span>{t('bots.row.paused', 'Paused')}</span>
+  ) : null
+  return (
+    <div
+      role="button"
+      data-bot-sidebar-chat="home-fallback"
+      aria-label={title}
+      aria-current={isActive ? 'true' : undefined}
+      tabIndex={0}
+      className={cn(
+        'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        BOT_ROW_END_CLASS_NAME.line,
+        isActive ? 'bg-worktree-sidebar-foreground/10' : 'worktree-sidebar-card-hover'
+      )}
+      onClick={open}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          open(event)
+        }
+      }}
+    >
+      <span className="relative flex size-3 shrink-0 items-center justify-center" aria-hidden>
+        <House className="size-3 text-muted-foreground" />
+        {!offline && homeStatus === 'error' ? (
+          <span className="absolute -right-[3px] -bottom-[3px] block size-[7px] rounded-full bg-destructive" />
+        ) : null}
+      </span>
+      <BotRowText value={statusLabel}>
+        <span className={cn('min-w-0 truncate text-foreground', isActive && 'font-semibold')}>
+          {title}
+        </span>
+      </BotRowText>
+    </div>
+  )
+}
+
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
 export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   bot,
@@ -59,6 +141,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   beginRename = false,
   onBeginRenameConsumed,
   alwaysExpanded = false,
+  embeddedInProject = false,
   ignoreSleepingWorkers = false,
   onShortcutWorkersChange,
   selection,
@@ -75,6 +158,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   alwaysExpanded?: boolean
+  /** Renders flat Home Chat and child chats directly under a Project header without a nested Bot header card. */
+  embeddedInProject?: boolean
   ignoreSleepingWorkers?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   selection?: BotSidebarRowSelection
@@ -89,10 +174,22 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(groupKey)
   )
-  const folded = alwaysExpanded ? false : foldedInStore
+  const folded = alwaysExpanded || embeddedInProject ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
+  const homeActivityStatus = useBotHomeStatus(bot, homeKey, {
+    skipHostReads: !embeddedInProject || Boolean(windowMarkerKey)
+  })
+  const embeddedHomeStatus: 'error' | 'paused' | null = !embeddedInProject
+    ? null
+    : homeActivityStatus === 'failed'
+      ? 'error'
+      : bot.paused
+        ? 'paused'
+        : null
+  const handleNewHomeChat = useCallback(() => startSideChatForBot(bot), [bot])
+  const handleOpenBotSettings = useCallback(() => openBotSettings(bot), [bot])
   // The fold lists every worker; its counts are the viewer's own work alone.
   const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
   const workspaceIds = useMemo(
@@ -135,6 +232,45 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
       toggleCollapsedGroup(groupKey)
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
+  if (embeddedInProject) {
+    const fallbackHomeRow = (
+      <EmbeddedProjectBotHomeRow
+        bot={bot}
+        isActive={isActive}
+        offline={offline}
+        homeStatus={embeddedHomeStatus}
+      />
+    )
+    return (
+      <div
+        className={cn(
+          'flex flex-col gap-0.5 py-0.5 transition-opacity duration-200',
+          bot.paused && 'opacity-60'
+        )}
+      >
+        {!listsUnderRow ? (
+          fallbackHomeRow
+        ) : (
+          <BotSidebarList
+            bot={bot}
+            workspaces={workspaces}
+            allWorkspaces={ordered}
+            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+            activeLine={activeLine}
+            lineLive={lineLive}
+            allowFold={false}
+            onOpen={onOpen}
+            onFrontRowShown={setFrontRowShown}
+            onShortcutWorkersChange={onShortcutWorkersChange}
+            homeStatus={embeddedHomeStatus}
+            onNewHomeChat={handleNewHomeChat}
+            onOpenBotSettings={handleOpenBotSettings}
+            fallbackHomeRow={fallbackHomeRow}
+          />
+        )}
+      </div>
+    )
+  }
   return (
     <BotSidebarDragFrame id={entryKey} dragIndex={dragIndex} offline={offline} rowRef={rowRef}>
       <BotRow
@@ -208,7 +344,11 @@ export function BotSidebarList({
   onOpen,
   onFrontRowShown,
   allowFold = true,
-  onShortcutWorkersChange
+  onShortcutWorkersChange,
+  homeStatus = null,
+  onNewHomeChat,
+  onOpenBotSettings,
+  fallbackHomeRow = null
 }: {
   bot: Bot
   workspaces: Worktree[]
@@ -222,6 +362,10 @@ export function BotSidebarList({
   onFrontRowShown: (shown: boolean) => void
   allowFold?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
+  homeStatus?: 'error' | 'paused' | null
+  onNewHomeChat?: () => void
+  onOpenBotSettings?: () => void
+  fallbackHomeRow?: React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
   const chatTree = useBotOwnChatTree(bot)
@@ -254,7 +398,7 @@ export function BotSidebarList({
     lineageChildrenByParentIdentity
   )
   if (loading) {
-    return null
+    return fallbackHomeRow ? <>{fallbackHomeRow}</> : null
   }
   if (hasChats) {
     return (
@@ -274,14 +418,18 @@ export function BotSidebarList({
         onOpen={onOpen}
         onFrontRowShown={onFrontRowShown}
         onShortcutWorkersChange={onShortcutWorkersChange}
+        homeStatus={homeStatus}
+        onNewHomeChat={onNewHomeChat}
+        onOpenBotSettings={onOpenBotSettings}
       />
     )
   }
   if (workspaces.length === 0 || !capped || !shown) {
-    return null
+    return fallbackHomeRow ? <>{fallbackHomeRow}</> : null
   }
   return (
     <>
+      {fallbackHomeRow}
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
       {allowFold && onFoldBot ? (
         <button

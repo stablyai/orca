@@ -27,6 +27,7 @@ import {
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
+import { RepoHeaderProjectBotBadge } from './RepoHeaderProjectBotBadge'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 import { FolderGroupWslBridgeOfflineIndicator } from './FolderGroupWslBridgeOfflineIndicator'
 import {
@@ -244,6 +245,9 @@ export function renderWorktreeSectionHeaderRow(
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                     {label}
                   </div>
+                  {isRepoHeader ? (
+                    <RepoHeaderProjectBotBadge repo={row.repo!} headerHostId={row.hostId} />
+                  ) : null}
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                   <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />

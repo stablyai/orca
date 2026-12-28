@@ -55,13 +55,15 @@ export function renderProjectBotVirtualRow(args: {
       className="absolute left-0 right-0 top-0"
       style={{ transform: getWorktreeVirtualRowTransform(vItem.start, 0) }}
     >
-      <div className="pr-1.5 pb-1.5" style={{ paddingLeft: surfaceInset + 4 }}>
+      <div className="pr-2 pb-0.5" style={{ paddingLeft: surfaceInset + 4 }}>
         <LazyBotSidebarEntry.WithFallback
-          fallback={<div className="h-12" aria-hidden="true" />}
+          fallback={<div className="h-6" aria-hidden="true" />}
           recoveryEnabled
           bot={row.bot}
           home={row.home}
           isActive={isActive}
+          alwaysExpanded
+          embeddedInProject
           onOpen={onOpen ?? NOOP}
         />
       </div>

@@ -452,7 +452,9 @@
     "workspaceChangeNotSaved": "Couldn't save the change. Try again.",
     "projectBot": {
       "open": "Open Project Bot",
-      "enable": "Enable Project Bot"
+      "enable": "Enable Project Bot",
+      "newChat": "New Project Bot Chat",
+      "settings": "Project Bot Settings"
     }
   },
   "app": {
@@ -31673,7 +31675,8 @@
       "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
-      "permissionNeeded": "Permission needed"
+      "permissionNeeded": "Permission needed",
+      "offline": "Offline"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -34530,7 +34533,8 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      "emptyHint": "New chats, automation runs, and their workers will appear here.",
+      "failedState": "Failed"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",

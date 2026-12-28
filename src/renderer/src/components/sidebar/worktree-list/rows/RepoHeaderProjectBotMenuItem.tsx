@@ -1,12 +1,13 @@
 import React, { useState } from 'react'
-import { Bot as BotIcon } from 'lucide-react'
+import { Bot as BotIcon, MessageSquarePlus, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { createBot, readHostBots, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotHostHas } from '@/lib/bot-host-status'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { openCreatedBot } from '@/components/bots/create/bot-create-open'
-import { botErrorText } from '@/components/bots/core/bot-presentation'
+import { botErrorMessage, botErrorText } from '@/components/bots/core/bot-presentation'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
@@ -34,6 +35,20 @@ function openProjectBotFromMenu(bot: Bot): void {
       return
     }
     openBotFromSidebar(bot, NOOP)
+  })
+}
+
+function startProjectBotNewChat(bot: Bot): void {
+  void Promise.all([
+    import('@/components/bots/chats/bot-session-open'),
+    import('@/components/bots/work/workspace-agent-target')
+  ]).then(([{ startAndOpenBotChat }, { resolveWorkspaceAction, startWorkspaceAgentSession }]) => {
+    const resolved = resolveWorkspaceAction(bot)
+    startAndOpenBotChat(
+      resolved.agent,
+      () => startWorkspaceAgentSession(resolved.agent, { agent: bot.agent }, resolved.workspaceId),
+      (error) => void toast.error(botErrorMessage(error))
+    )
   })
 }
 
@@ -69,7 +84,7 @@ async function enableProjectBot(args: {
   }
 }
 
-/** Project header menu action to open an existing Project Bot or enable one in a single click. */
+/** Project header menu actions to enable, open, start a chat with, or configure a Project Bot. */
 export function RepoHeaderProjectBotMenuItem({ repo }: { repo: Repo }): React.JSX.Element | null {
   const t = useTranslate()
   const botsEnabled = useBotsEnabled()
@@ -93,10 +108,20 @@ export function RepoHeaderProjectBotMenuItem({ repo }: { repo: Repo }): React.JS
   const existingBot = findProjectBot(bots, project.id, targetHostId)
   if (existingBot) {
     return (
-      <DropdownMenuItem onSelect={() => openProjectBotFromMenu(existingBot)}>
-        <BotIcon className="size-3.5" />
-        {t('sidebar.projectBot.open', 'Open Project Bot')}
-      </DropdownMenuItem>
+      <>
+        <DropdownMenuItem onSelect={() => openProjectBotFromMenu(existingBot)}>
+          <BotIcon className="size-3.5" />
+          {t('sidebar.projectBot.open', 'Open Project Bot')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => startProjectBotNewChat(existingBot)}>
+          <MessageSquarePlus className="size-3.5" />
+          {t('sidebar.projectBot.newChat', 'New Project Bot Chat')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => openBotSettings(existingBot)}>
+          <Settings className="size-3.5" />
+          {t('sidebar.projectBot.settings', 'Project Bot Settings')}
+        </DropdownMenuItem>
+      </>
     )
   }
 
