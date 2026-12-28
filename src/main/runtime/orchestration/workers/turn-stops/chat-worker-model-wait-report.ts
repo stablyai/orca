@@ -44,6 +44,8 @@ type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   lastRetry?: string
   earlyWaitingReported: boolean
   quietReported: boolean
+  /** The last tool scan failed: no tool seen running proves no hang. */
+  toolsUnread?: boolean
 }
 
 export function reportChatWorkerModelWaitElapsed(
@@ -73,6 +75,7 @@ export function reportChatWorkerModelWaitElapsed(
     waitedMs,
     ...(toolName ? { toolName } : followup ? {} : { lastSeen: state.lastRetry }),
     stillSilent: () => chatSleepEndAfter(deps, sessionId, activityAt) === undefined,
+    ...(state.toolsUnread ? { toolsUnread: true as const } : {}),
     onStallRecorded: (clear) => state.clearStalls.add(clear)
   })
   if (!toolName && !followup && sent) {

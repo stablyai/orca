@@ -30,6 +30,8 @@ export type WorkerModelWaitNotice = {
   toolReturnedAt?: number
   /** Asked whenever the recorded stall is read: false once the worker sleeps as planned. */
   stillSilent?: () => boolean
+  /** The chat's running tools could not be read, so silence may be a quiet tool, never a hang. */
+  toolsUnread?: true
   /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
   onStallRecorded?: (clear: () => void) => void
   /** Receives a disposer that puts back the progress note this retry replaced. */
@@ -166,6 +168,7 @@ export function reportWorkerModelWait(
     if (
       notice.kind === 'waiting' &&
       !notice.lastSeen &&
+      !notice.toolsUnread &&
       // Nothing here is stored for later: the notice counts once the move takes it.
       deps.agentFallback?.(db, dispatch, hung, write, () => {})
     ) {

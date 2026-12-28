@@ -367,4 +367,34 @@ describe('the model-wait notice', () => {
     watch.dispose()
     db.close()
   })
+
+  it('tells the coordinator of a silent worker whose tool scan failed, but never moves it as hung', async () => {
+    const db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'ship',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const handle = formatOrcaSessionAddress(SESSION)
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
+    createRootDispatch(db, taskId, handle)
+    const journal: ChatModelWaitJournal = {
+      observe: (_sessionId, _onItems, onSeed) => {
+        onSeed('incomplete')
+        return () => {}
+      }
+    }
+    const agentFallback = vi.fn(() => true)
+    const watch = new ChatWorkerModelWait(
+      { getDb: () => db, notify: () => {}, isWaitingForMail: () => false, agentFallback },
+      journal
+    )
+    watch.observe(SESSION, 'working')
+    await vi.advanceTimersByTimeAsync(10 * MINUTE)
+    expect(agentFallback).not.toHaveBeenCalled()
+    const mail = db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
+    expect(mail.map((row) => JSON.parse(row.payload ?? '{}').modelWait)).toEqual(['waiting'])
+    watch.dispose()
+    db.close()
+  })
 })
