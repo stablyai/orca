@@ -191,6 +191,10 @@ export class ChatAppInbox {
       state.take(account.id, chat.id, message.id, known ? externalId : null, now())
       return
     }
+    if (thread && known && !state.conversationOf(account.id, chat.id, thread)) {
+      // Opened under a post of the chain, so the answer goes there as well.
+      state.threadOpened(account.id, chat.id, thread, externalId)
+    }
     // A chain that goes on has said it all before; whatever else is in the group is not about it.
     const earlier = isGroup && !(ongoing && inChain) ? this.heard(account.id, place) : []
     const input = this.startInput(
@@ -216,17 +220,14 @@ export class ChatAppInbox {
   /** `known`: it goes on in a chain, or in a thread that the app opened for one. */
   private conversationOf(
     account: string,
-    { id, chat, thread, replyTo }: ChatIncoming,
+    { id, chat, thread, threadStart, replyTo }: ChatIncoming,
     isGroup: boolean
   ): { externalId: string; known: boolean } {
     const { state } = this.deps
-    const start = thread === undefined ? replyTo?.id : thread
+    // Without a start the thread may have the id of its first message.
+    const start = thread === undefined ? replyTo?.id : (threadStart?.id ?? thread)
     const chain = isGroup && start ? state.chainOf(account, chat.id, start) : undefined
     const known = (thread && state.conversationOf(account, chat.id, thread)) || chain
-    if (thread && known && known === chain) {
-      // Somebody opened it under a post of the chain, so the answer goes there as well.
-      state.threadOpened(account, chat.id, thread, known)
-    }
     if (known) {
       return { externalId: known, known: true }
     }

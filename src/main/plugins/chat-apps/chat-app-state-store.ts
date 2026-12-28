@@ -15,6 +15,7 @@ const MAX_GROUPS = 5_000
 const MAX_LAST = 5_000
 /** One of a chat that was deleted meanwhile stays behind. */
 const MAX_PLANS = 1_000
+const MAX_QUESTIONS = 1_000
 /** What must be safe is flushed; the rest may wait, as each write is the whole file. */
 const WRITE_AFTER_MS = 2_000
 
@@ -34,17 +35,6 @@ const planSchema = lazyZodSchema(() =>
 /** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
  *  whether it arrived. */
 export type ChatAppPlan = z.infer<typeof planSchema>
-const questionSchema = lazyZodSchema(() =>
-  z.object({
-    promptId: z.string(),
-    post: z.string().optional(),
-    sentAt: z.number().optional(),
-    choices: z.array(z.object({ id: z.string(), label: z.string() })).optional(),
-    isAside: z.boolean()
-  })
-)
-/** An open question of the assistant, as it was posted. */
-export type ChatAppShownQuestion = z.infer<typeof questionSchema>
 const accountSchema = lazyZodSchema(() =>
   z.object({
     seen: z.array(z.tuple([z.string(), z.number()])),
@@ -53,7 +43,8 @@ const accountSchema = lazyZodSchema(() =>
     groups: z.array(z.string()),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
     plans: z.array(z.tuple([z.string(), planSchema])).default([]),
-    questions: z.array(z.tuple([z.string(), questionSchema])).default([]),
+    questions: z.array(z.tuple([z.string(), z.literal(true)])).default([]),
+    datesPosts: z.boolean().optional(),
     since: z.number().optional(),
     last: z
       .array(
@@ -78,8 +69,10 @@ class AccountState {
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
   readonly threads: Map<string, string>
   readonly plans: Map<string, ChatAppPlan>
-  /** The last question of each conversation. */
-  readonly questions: Map<string, ChatAppShownQuestion>
+  /** Posts that showed a question: a reply to a closed one must not become an order. */
+  readonly questions: Map<string, true>
+  /** Whether the app says when a post was sent. */
+  datesPosts: boolean | undefined
   /** When the first message that Orca took was written, by the clock of the app. */
   since: number | undefined
   /** The newest message that Orca took in each chat. */
@@ -93,6 +86,7 @@ class AccountState {
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
     this.questions = new Map(saved?.questions)
+    this.datesPosts = saved?.datesPosts
     this.since = saved?.since
     this.last = new Map(saved?.last)
   }
@@ -106,6 +100,7 @@ class AccountState {
       threads: [...this.threads],
       plans: [...this.plans],
       questions: [...this.questions],
+      datesPosts: this.datesPosts,
       since: this.since,
       last: [...this.last]
     }
@@ -227,21 +222,28 @@ export class ChatAppStateStore {
     this.file.changed()
   }
 
-  question(account: string, conversation: string): ChatAppShownQuestion | undefined {
-    return this.accounts.get(account)?.questions.get(conversation)
+  wasQuestion(account: string, chat: string, post: string): boolean {
+    return this.accounts.get(account)?.questions.has(messageKey(chat, post)) ?? false
   }
 
-  asked(account: string, conversation: string, question: ChatAppShownQuestion): void {
-    keep(this.of(account).questions, conversation, question, MAX_PLANS)
+  asked(account: string, chat: string, post: string): void {
+    keep(this.of(account).questions, messageKey(chat, post), true, MAX_QUESTIONS)
     this.file.changed()
   }
 
-  /** Unless another one was asked meanwhile. */
-  settled(account: string, conversation: string, promptId: string): void {
-    if (this.question(account, conversation)?.promptId === promptId) {
-      this.of(account).questions.delete(conversation)
+  posted(account: string, sentAt: number | undefined): void {
+    // Never `of`: the account may be gone by now.
+    const state = this.accounts.get(account)
+    if (state && state.datesPosts !== (sentAt !== undefined)) {
+      state.datesPosts = sentAt !== undefined
       this.file.changed()
     }
+  }
+
+  /** Whether the app says when messages were written, theirs and ours. */
+  datesAll(account: string): boolean {
+    const state = this.accounts.get(account)
+    return state?.since !== undefined && state.datesPosts === true
   }
 
   threadOpened(account: string, chat: string, thread: string, conversation: string): void {

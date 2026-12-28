@@ -20,7 +20,7 @@ declare module 'orca/chat' {
     connect(input: {
       account: string // a random key for this login; start your storage keys with it
       login: Login // what the person typed, by the key of the field
-      seen?: Seen // left out the first time: then nothing was missed
+      seen?: Seen // left out until Orca took a first message: it cannot tell what was missed
       chat: Chat
       signal: AbortSignal
     }): Promise<Connection>

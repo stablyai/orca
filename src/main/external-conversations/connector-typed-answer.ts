@@ -46,14 +46,10 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   message: Pick<ConnectorMessage, 'text' | 'asker' | 'reply'>
   /** Whether its sender may answer, and wrote it after seeing `card`. */
   mayAnswer: (card: C) => boolean
-  /** The question, when it was shown before a restart and `cards` does not have it. */
-  shownBefore?: C
   /** Its answer travels as a message of its own, which has the receipt of this delivery. */
   sendsItself?: (card: C) => boolean
   /** Which of its choices the words name, null for none; left out when any words are the answer. */
   choice?: (card: C) => string | null | undefined
-  /** How it is answered, for words that name none of its choices. */
-  how?: string
   retire: (cards: readonly C[], why: PromptCardRetirement) => Promise<void>
   say: (notice: string) => Promise<unknown>
 }): Promise<boolean> {
@@ -62,17 +58,13 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   if (seam.receipts.known(key, deliveryId)) {
     return true
   }
-  const card = cards.awaitingWords(key.externalId) ?? input.shownBefore
+  const card = cards.awaitingWords(key.externalId)
   if (!card || !message.text.trim() || !input.mayAnswer(card)) {
     return false
   }
   const optionId = input.choice?.(card)
   if (optionId === null) {
-    if (card === input.shownBefore) {
-      // It may be long closed, and must not stand in the way of what people write.
-      return false
-    }
-    await input.say(['That is none of the choices.', input.how].filter(Boolean).join(' '))
+    await input.say('That is none of the choices. Answer the question with a number or the words.')
     return true
   }
   const { text, asker, reply } = message
@@ -88,7 +80,7 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   const accepted = result.outcome === 'accepted'
   // Not pending: somebody was faster, and the words still reach the chat.
   if (accepted || (result.outcome === 'refused' && result.reason === 'prompt_not_pending')) {
-    if (cards.drop(card) || card === input.shownBefore) {
+    if (cards.drop(card)) {
       await input.retire([card], { kind: accepted ? 'answered_here' : 'closed' })
     }
     if (!accepted && optionId) {

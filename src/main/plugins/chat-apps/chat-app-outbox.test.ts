@@ -125,7 +125,7 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   }
   app = () => ({ kind: 'unknown' })
   const { outbox } = startOrca()
-  const state = { ready: async () => undefined, question: () => undefined }
+  const state = { ready: async () => undefined, datesAll: () => true }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
   const deps = { seam: () => seam, host: () => ({}), outbox, state } as never
   const questions = new ChatAppQuestions(deps)

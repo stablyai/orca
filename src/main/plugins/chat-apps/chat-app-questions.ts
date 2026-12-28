@@ -18,14 +18,25 @@ import type { ExternalConversationSeam } from '../../external-conversations/exte
 import type { ConnectorStartInput } from '../../external-conversations/external-conversation-types'
 import { rewatchLocal } from '../../external-conversations/external-conversation-watch-audiences'
 import type { ChatAppOutbox } from './chat-app-outbox'
-import type { ChatAppShownQuestion, ChatAppStateStore } from './chat-app-state-store'
+import type { ChatAppStateStore } from './chat-app-state-store'
 
 /** A question that the assistant asked in the chat, as a post. */
-type Card = ChatAppShownQuestion & { externalId: string }
+type Card = {
+  externalId: string
+  promptId: string
+  post?: string
+  sentAt?: number
+  choices?: readonly { id: string; label: string }[]
+  /** The assistant works on meanwhile, so other words are for it. */
+  isAside: boolean
+}
 
 /** Says only what `answered` takes in that place. */
-function howToAnswer(isDirect: boolean, hasChoices: boolean): string {
-  const what = hasChoices ? 'the number or the words of your choice' : 'your answer'
+function howToAnswer(isDirect: boolean, datesAll: boolean, what: string): string {
+  if (!datesAll) {
+    // Not every app has replies either.
+    return `Reply to this message with ${what}, or answer in Orca.`
+  }
   return isDirect ? `Type ${what} here.` : `Reply to this message and mention me with ${what}.`
 }
 
@@ -72,7 +83,7 @@ export class ChatAppQuestions {
   }
 
   /** True when the message was the answer to a question, and needs nothing more. */
-  answered(
+  async answered(
     seam: ExternalConversationSeam,
     key: { source: 'plugin'; externalId: string },
     deliveryId: string,
@@ -84,7 +95,17 @@ export class ChatAppQuestions {
     const { kind, account } = parsePluginConversation(key.externalId)
     const isDirect = kind === 'direct'
     const text = message.text.trim()
-    const shown = this.deps.state.question(account, key.externalId)
+    if (
+      replyTo &&
+      this.deps.state.wasQuestion(account, message.chat.id, replyTo.id) &&
+      this.cards.awaitingWords(key.externalId)?.post !== replyTo.id
+    ) {
+      await this.say(
+        key.externalId,
+        'That question can no longer be answered here. Write what you want as a new message.'
+      )
+      return true
+    }
     const choice = ({ choices }: Card) => choices && typedChoice(choices, text)
     return answerByTyping({
       cards: this.cards,
@@ -98,13 +119,11 @@ export class ChatAppQuestions {
         !sender.bot &&
         (replyTo
           ? replyTo.id === card.post
-          : (isDirect || addressed === 'me') && !(Number(sentAt) <= Number(card.sentAt))) &&
+          : (isDirect || addressed === 'me') && Number(sentAt) > Number(card.sentAt)) &&
         !(card.isAside && choice(card) === null),
-      shownBefore: shown && { ...shown, externalId: key.externalId },
       sendsItself: ({ isAside }) => isAside,
       choice,
-      how: howToAnswer(isDirect, true),
-      retire: async (cards) => this.settle(cards),
+      retire: async () => undefined,
       say: (text) => this.say(key.externalId, text)
     })
   }
@@ -113,13 +132,10 @@ export class ChatAppQuestions {
     const { externalId } = conversation
     return {
       post: async (prompt) => {
-        const { kind, account } = parsePluginConversation(externalId)
+        const { kind, account, chat } = parsePluginConversation(externalId)
         const isDirect = kind === 'direct'
-        await this.deps.state.ready()
-        const shown = this.deps.state.question(account, externalId)
-        if (shown?.promptId === prompt.promptId) {
-          return { ...shown, externalId }
-        }
+        const { state } = this.deps
+        await state.ready()
         const { masked, text } = connectorPromptText(prompt, isDirect)
         const choices = takesTypedChoice(prompt) ? prompt.options : undefined
         const list = fitOptionMeanings((room) =>
@@ -127,7 +143,11 @@ export class ChatAppQuestions {
         )
         const takesWords = choices || (prompt.kind === 'unsupported' && prompt.byReply)
         const how = takesWords
-          ? howToAnswer(isDirect, choices !== undefined)
+          ? howToAnswer(
+              isDirect,
+              state.datesAll(account),
+              choices ? 'the number or the words of your choice' : 'your answer'
+            )
           : connectorPromptText(prompt, isDirect).how
         const asksIn = this.deps.seam()?.linkedChat(conversation)?.sessionId
         const result = await this.say(
@@ -147,26 +167,18 @@ export class ChatAppQuestions {
           return null
         }
         const isAside = isAsyncQuestionPrompt(prompt)
-        const card = { promptId: prompt.promptId, post, sentAt, choices, isAside }
-        if (takesWords) {
-          this.deps.state.asked(account, externalId, card)
+        if (takesWords && post) {
+          state.asked(account, chat, post)
+          await state.saved().catch(() => undefined)
         }
-        return { ...card, externalId }
+        return { externalId, promptId: prompt.promptId, post, sentAt, choices, isAside }
       },
       onShown: (promptId) => this.deps.seam()?.promptShown?.(conversation, promptId),
       retire: async (cards, why) => {
-        this.settle(cards)
         if (why.kind === 'answered') {
           await Promise.all(cards.map((card) => this.say(card.externalId, '✓ Answered in Orca')))
         }
       }
-    }
-  }
-
-  private settle(cards: readonly Card[]): void {
-    for (const { externalId, promptId } of cards) {
-      const { account } = parsePluginConversation(externalId)
-      this.deps.state.settled(account, externalId, promptId)
     }
   }
 
