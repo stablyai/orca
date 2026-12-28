@@ -28,7 +28,11 @@ export async function addLocalRepoFromPath(
   requestedPath: string,
   kind: 'git' | 'folder' = 'git',
   displayName?: string,
-  options?: { preserveExistingKind?: boolean; keepFolderKind?: boolean }
+  options?: {
+    preserveExistingKind?: boolean
+    keepFolderKind?: boolean
+    requireExistingFolder?: boolean
+  }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
   const repoKind = kind === 'folder' ? 'folder' : 'git'
   let admitted: ProjectFolderAdmission
@@ -41,6 +45,15 @@ export async function addLocalRepoFromPath(
     return { repo: admitted.saved, alreadyExisted: true }
   }
   const path = admitted.folder
+  if (repoKind === 'folder' && options?.requireExistingFolder) {
+    try {
+      const { assertExistingLocalFolder } =
+        await import('../../workspaces/catalog/existing-local-folder')
+      await assertExistingLocalFolder(path, store)
+    } catch (error) {
+      return { error: errorMessage(error) }
+    }
+  }
   if (repoKind === 'git') {
     await awaitWindowsHostGitEnvironmentReady({ cwd: path })
   }

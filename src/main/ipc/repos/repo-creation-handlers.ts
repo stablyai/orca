@@ -63,7 +63,9 @@ export function registerRepoCreationHandlers(
       _event,
       args: { path: string; kind?: 'git' | 'folder'; displayName?: string }
     ): Promise<{ repo: Repo } | { error: string }> => {
-      const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName)
+      const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName, {
+        requireExistingFolder: true
+      })
       if ('error' in result) {
         return result
       }
