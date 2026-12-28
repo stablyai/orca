@@ -286,7 +286,7 @@ export async function provisionClaudeProfile(args: {
       let render: ((raw: Buffer, current?: Buffer) => Buffer) | undefined
       if (personalOnly) {
         render = (raw, current) =>
-          accountKeybindings(raw, marker(defaultHome), current, args.profileHome)
+          accountKeybindings(raw, marker(defaultHome), current, current && marker(args.profileHome))
       } else if (memoryImport) {
         render = () => Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT)
       }

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { parseHooksJsonText } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJsonAsync } from '../../../agent-hooks/installation/configuration/hooks-json-write-async'
 import {
   markerName,
@@ -13,9 +14,9 @@ import {
   removeClaudeAgentViewBindings,
   serializeClaudeAgentViewBindings
 } from '../../../claude/agent-view/agent-view-keybindings'
-import { readClaudeProfileObject, type ClaudeProfileRead } from '../claude-profile-paths'
+import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
+import type { ClaudeProfileRead } from '../claude-profile-paths'
 import { ClaudeProfileSurfaceError } from '../claude-profile-report'
-import { lstatIfPresent } from './claude-profile-prompt-history'
 
 export function personalKeybindings(
   source: Buffer,
@@ -35,28 +36,31 @@ export function personalKeybindings(
     : { keys: source, removed: removedClaudeAgentViewShortcut(config, marker.value) }
 }
 
+async function readShortcutMarker(dir: string) {
+  const path = join(dir, markerName)
+  return (await lstatIfPresent(path))?.isFile()
+    ? parseHooksJsonText(await readFile(path, 'utf8'))
+    : null
+}
+
 // Deleting the whole file leaves no source for the usual copy. Keep the account's own keys.
 export async function syncMissingKeybindings(
   personalDir: string,
   accountDir: string
 ): Promise<void> {
-  const markerPath = join(personalDir, markerName)
-  if (
-    lstatIfPresent(join(personalDir, 'keybindings.json')) ||
-    !lstatIfPresent(markerPath)?.isFile()
-  ) {
+  if (await lstatIfPresent(join(personalDir, 'keybindings.json'))) {
     return
   }
-  const personal = readClaudeProfileObject(markerPath)
-  if (personal.kind !== 'present' || !removedClaudeAgentViewShortcut({}, personal.value)) {
+  const personal = await readShortcutMarker(personalDir)
+  if (!personal || !removedClaudeAgentViewShortcut({}, personal)) {
     return
   }
   const path = join(accountDir, 'keybindings.json')
-  if (!lstatIfPresent(path)?.isFile()) {
+  if (!(await lstatIfPresent(path))?.isFile()) {
     return
   }
-  const marker = readClaudeProfileObject(join(accountDir, markerName))
-  if (marker.kind !== 'present' || marker.value.setup !== 'attempted') {
+  const marker = await readShortcutMarker(accountDir)
+  if (marker?.setup !== 'attempted') {
     return
   }
   const raw = await readFile(path, 'utf8')
@@ -64,7 +68,7 @@ export async function syncMissingKeybindings(
   if (!config) {
     return
   }
-  const plan = planOwnedBindingRemoval(config, marker.value)
+  const plan = planOwnedBindingRemoval(config, marker)
   if (plan.removals.length) {
     await writeHooksJsonAsync(path, plan.config, {
       serialized: removeClaudeAgentViewBindings(raw, plan.removals),
@@ -77,14 +81,10 @@ export function accountKeybindings(
   source: Buffer,
   personalMarker: ClaudeProfileRead<Record<string, unknown>>,
   current: Buffer | undefined,
-  accountDir: string
+  marker: ClaudeProfileRead<Record<string, unknown>> | undefined
 ): Buffer {
   const { keys: personal, removed } = personalKeybindings(source, personalMarker)
-  if (!current || removed) {
-    return personal
-  }
-  const marker = readClaudeProfileObject(join(accountDir, markerName))
-  if (marker.kind !== 'present' || marker.value.setup !== 'attempted') {
+  if (!current || removed || marker?.kind !== 'present' || marker.value.setup !== 'attempted') {
     return personal
   }
   const binding = marker.value.binding
