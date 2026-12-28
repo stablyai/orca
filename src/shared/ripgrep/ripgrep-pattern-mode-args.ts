@@ -35,12 +35,14 @@ function withPortableCodePoints(query: string): string {
 
 // Every spelling of LF that rg's engines accept, once \u and \U are spelled \x.
 const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*[aA]\})/y
-const INLINE_FLAGS = /\(\?([a-zA-Z]*)(?:-([a-zA-Z]*))?([:)])/y
+const INLINE_FLAGS = /\(\?(\^?[a-zA-Z]*)(?:-([a-zA-Z]*))?([:)])/y
 const EXTENDED_COMMENT = /#[^\n]*/y
 const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
 
 // PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
-const QUOTED_TEXT_OR_COMMENT = /\\Q[^]*?(?:\\E|$)|\(\?#[^)]*(?:\)|$)/y
+const PCRE_LITERAL = /\\Q[^]*?(?:\\E|$)|\\c[ -~]|\((?:\?#|\*[A-Z]*:)[^)]*(?:\)|$)/y
+// A PCRE2 callout string may contain parentheses and doubles its closing delimiter to escape it.
+const CALLOUT = /\(\?C(?:\{(?:[^}]|}})*}|(["'^%#$`])(?:(?!\1)[^]|\1\1)*\1)\)/y
 const POSIX_CLASS = /\[:\^?\w+:\]/y
 
 function matchAt(pattern: RegExp, text: string, index: number): string | undefined {
@@ -65,7 +67,8 @@ function multilineRegex(query: string): string | null {
       (extended && ch === '#' && classStart === -1
         ? matchAt(EXTENDED_COMMENT, query, index)
         : undefined) ??
-      matchAt(classStart === -1 ? QUOTED_TEXT_OR_COMMENT : POSIX_CLASS, query, index) ??
+      (ch === '(' && classStart === -1 ? matchAt(CALLOUT, query, index) : undefined) ??
+      matchAt(classStart === -1 ? PCRE_LITERAL : POSIX_CLASS, query, index) ??
       (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
     index += token.length - 1
@@ -91,7 +94,9 @@ function multilineRegex(query: string): string | null {
         }
         if (flags) {
           namesLineBreak ||= flags[1].includes('s')
-          extended = !flags[2]?.includes('x') && (flags[1].includes('x') || extended)
+          extended =
+            !flags[2]?.includes('x') &&
+            (flags[1].includes('x') || (extended && !flags[1].startsWith('^')))
           token = flags[0]
           index += token.length - 1
         }
