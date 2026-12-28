@@ -2,7 +2,37 @@
   "adhoc": "1.4.325",
   "helper_run": "",
   "check": [
-    { "os": "macos-15", "part": "updater", "smoke": true },
-    { "os": "macos-15-intel", "part": "updater", "smoke": true }
+    {
+      "os": "macos-15",
+      "part": "identity proof"
+    },
+    {
+      "os": "macos-26",
+      "part": "identity proof"
+    },
+    {
+      "os": "xcode-27",
+      "part": "identity proof"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "identity proof"
+    },
+    {
+      "os": "macos-15",
+      "part": "privacy"
+    },
+    {
+      "os": "macos-26",
+      "part": "privacy"
+    },
+    {
+      "os": "xcode-27",
+      "part": "privacy"
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "privacy"
+    }
   ]
 }

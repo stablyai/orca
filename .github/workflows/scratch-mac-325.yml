@@ -21,7 +21,7 @@ jobs:
     strategy:
       {
         fail-fast: false,
-        max-parallel: 5,
+        max-parallel: 3,
         matrix: { job: '${{ fromJSON(needs.plan.outputs.j).check }}' }
       }
     name: ${{ matrix.job.os }} ${{ matrix.job.part }}
