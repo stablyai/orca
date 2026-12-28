@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 
 /**
  * glibc keeps the ~70 MB V8 frees after compiling orcad's bundle stranded in its main arena; serving
@@ -33,12 +33,12 @@ export function rememberDaemonMallocTunables(value: string): void {
 }
 
 /** Blocks round up to a page, so 16 or 64 KB pages (some arm64 kernels) could cost memory instead. */
-function hasSmallPages(): boolean {
+async function hasSmallPages(): Promise<boolean> {
   if (process.arch === 'x64') {
     return true
   }
   try {
-    const auxv = readFileSync('/proc/self/auxv')
+    const auxv = await readFile('/proc/self/auxv')
     for (let at = 0; at + 16 <= auxv.length; at += 16) {
       if (auxv.readBigUInt64LE(at) === AT_PAGESZ) {
         return auxv.readBigUInt64LE(at + 8) === 4096n
@@ -54,13 +54,15 @@ function hasSmallPages(): boolean {
  * The daemon passes on what this process claimed; otherwise a Linux daemon on plain Node gets the
  * setting here. Servers launch without it: it slows typing beside heavy output by 1-2 ms.
  */
-export function hostMallocTunablesDaemonEnv(daemonOnPlainNode: boolean): Record<string, string> {
+export async function hostMallocTunablesDaemonEnv(
+  daemonOnPlainNode: boolean
+): Promise<Record<string, string>> {
   const value =
     claimed ??
     (daemonOnPlainNode &&
     process.platform === 'linux' &&
     process.env[GLIBC_TUNABLES_ENV] === undefined &&
-    hasSmallPages()
+    (await hasSmallPages())
       ? HOST_MALLOC_TUNABLES
       : null)
   return value === null ? {} : { [GLIBC_TUNABLES_ENV]: value, [HOST_MALLOC_TUNABLES_ENV]: value }
