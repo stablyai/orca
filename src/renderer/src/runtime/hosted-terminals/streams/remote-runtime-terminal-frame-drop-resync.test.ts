@@ -173,6 +173,22 @@ class FakeMultiplexServer {
     this.sendSnapshot(undefined, options)
   }
 
+  /** The host dropped output for this slow viewer and repaints it unasked. */
+  pushRecovery(): void {
+    this.send(
+      TerminalStreamOpcode.SnapshotStart,
+      encodeTerminalStreamJson({
+        cols: 80,
+        rows: 24,
+        seq: this.cursorUnits,
+        reason: 'ack-pending-overflow'
+      }),
+      0
+    )
+    this.send(TerminalStreamOpcode.SnapshotChunk, encodeTerminalStreamText('PUSHED'), 0)
+    this.send(TerminalStreamOpcode.SnapshotEnd, new Uint8Array(), 0)
+  }
+
   /** Emit an Output chunk, honoring simulated websocket backpressure. */
   output(text: string): void {
     const startSeq = this.cursorUnits
@@ -503,5 +519,18 @@ describe('remote terminal frame-drop resync', () => {
     } finally {
       client.stream.close()
     }
+  })
+
+  it('paints an image the host pushed instead of taking it as the answer to a repaint', async () => {
+    const { snapshots, stream } = await subscribeClient()
+    server.output('aaa')
+    server.holdNextManualSnapshot = true
+    const asked = stream.serializeBufferOutcome!({ scrollbackRows: 100, repaintsPane: true })
+    await Promise.resolve()
+    server.pushRecovery()
+    server.flushHeldManualSnapshot()
+
+    expect((await asked).snapshot?.data).toBe('MANUAL')
+    expect(snapshots.at(-1)).toContain('PUSHED')
   })
 })

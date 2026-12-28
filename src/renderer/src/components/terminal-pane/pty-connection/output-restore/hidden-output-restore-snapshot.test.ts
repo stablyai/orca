@@ -23,7 +23,7 @@ it('restores buffer and modes without erasing painted text for an escape-only al
       pane: { id: 1, terminal: term },
       deps: { isVisibleRef: { current: false } },
       transport: { getPtyId: () => 'pty-1' },
-      hiddenRestore: { generation: 0 },
+      hiddenRestore: { generation: 0, paintedPast: () => undefined },
       hiddenOutputSnapshotScrollRestore: null,
       hiddenRendererStateDirty: true,
       kittyKeyboardModes,

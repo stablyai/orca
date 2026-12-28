@@ -86,8 +86,8 @@ export class RateLimitService {
     return this.parts.publisher.revision
   }
 
-  getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
-    return [this.parts.claude.generation, this.parts.codex.generation]
+  getAccountRefreshGenerations(): readonly [claude: number, codex: number, muse: number] {
+    return [this.parts.claude.generation, this.parts.codex.generation, this.parts.muse.generation]
   }
 
   async refresh(
@@ -189,6 +189,17 @@ export class RateLimitService {
 
   refreshForCodexAccountChange(...args: Args<Parts['selectedAccounts'], 'changeCodexAccount'>) {
     return this.parts.selectedAccounts.changeCodexAccount(...args)
+  }
+
+  refreshForMuseAccountChange(...args: Args<Parts['selectedAccounts'], 'changeMuseAccount'>) {
+    return this.parts.selectedAccounts.changeMuseAccount(...args)
+  }
+
+  syncMuseAccountSelection(
+    activeAccountId: string | null,
+    options?: { skipFetch?: boolean }
+  ): void {
+    this.parts.selectedAccounts.syncMuseAccountSelection(activeAccountId, options)
   }
 
   refreshCodexForTarget(...args: Args<Parts['selectedAccounts'], 'refreshCodexForTarget'>) {

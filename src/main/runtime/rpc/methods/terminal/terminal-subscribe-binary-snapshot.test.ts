@@ -470,7 +470,7 @@ describe('alt-screen snapshot budgeting and tagged pending output ordering', () 
         }
       }
     )
-    vi.spyOn(runtime, 'getTerminalSize').mockReturnValue({ cols: 80, rows: 24 })
+    vi.spyOn(runtime.parts.ptyHost, 'getTerminalSize').mockReturnValue({ cols: 80, rows: 24 })
     vi.spyOn(runtime.parts.views, 'getMobileDisplayMode').mockReturnValue('desktop')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stream exercises only the fields touched by sendRequestedSnapshot.
     const stream = {

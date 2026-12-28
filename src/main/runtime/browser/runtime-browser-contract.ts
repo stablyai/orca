@@ -100,34 +100,3 @@ export type RuntimeBrowserDeps = {
   >
   workspaceCreation: Late<WorkspaceCreations, 'forgetWorktreeCreate'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_BROWSER_API = [
-  'browserRpcRouting',
-  'createOwnListBrowserTab',
-  'describeClientHostedBrowserPage',
-  'emulatorPortsWatchedBy',
-  'ensureAgentBrowserBridge',
-  'flushBrowserMetadataChanges',
-  'getAgentBrowserBridge',
-  'getBrowserRemoteViewerPages',
-  'getEmulatorBridge',
-  'getOffscreenBrowserBackend',
-  'listClientHostedBrowserRows',
-  'notifyBrowserPageList',
-  'notifyBrowserProfilesChanged',
-  'rehydrateClientHostedBrowserPages',
-  'releaseRemovedWorktreeHostSessions',
-  'republishClientHostedBrowserRows',
-  'retireRuntimeOwnedBrowserSessionTab',
-  'serveBrowserPageNavigated',
-  'serveBrowserTabs',
-  'setAgentBrowserBridge',
-  'setAgentBrowserBridgeLoader',
-  'setBrowserTabLiveRowReader',
-  'setEmulatorBridge',
-  'setEmulatorBridgeLoader',
-  'setOffscreenBrowserBackend',
-  'showServerPagePopupToClient',
-  'windowBrowserPageChanged'
-] as const

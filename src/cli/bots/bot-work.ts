@@ -58,7 +58,7 @@ export const BOT_WORK_HANDLERS: Record<string, CommandHandler> = {
   'bot work list': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots<BotWorkListResult>(client, 'bots.work.list', {
+    const result = await callBots(client, 'bots.work.list', {
       ...callerChat(),
       ...(botId ? { botId } : {})
     })
@@ -69,7 +69,11 @@ export const BOT_WORK_HANDLERS: Record<string, CommandHandler> = {
     })
   },
   'bot work forget': async ({ client, json }) => {
-    const result = await callBots<{ forgotten: boolean }>(client, 'bots.work.forget', callerChat())
+    const result = await callBots<'bots.work.forget', Record<string, unknown>>(
+      client,
+      'bots.work.forget',
+      callerChat()
+    )
     printResult(result, json, (value) =>
       value.forgotten
         ? "Forgot this conversation's work; its next request starts fresh."

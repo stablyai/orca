@@ -38,7 +38,8 @@ export type HiddenOutputRestoreSnapshot = {
   writeAbandonedRestoreGap: () => void
   writeRestoreUnavailableWarning: () => void
   ackHiddenOutputRestoreApplied: (ptyId: string, hiddenDropEpisode: number | null) => void
-  applyMainBufferSnapshot: (snapshot: PtyBufferSnapshot) => Promise<void>
+  /** Resolves with the seq of the newer image the pane kept instead, or undefined once painted. */
+  applyMainBufferSnapshot: (snapshot: PtyBufferSnapshot) => Promise<number | undefined>
 }
 
 export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnapshotSession): void {
@@ -96,7 +97,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     terminalOwner?: 'shell'
     lastTitle?: string
     colorState?: TerminalColorState
-  }): Promise<void> {
+  }): Promise<number | undefined> {
     const restorePtyId = session.transport.getPtyId()
     const restoreGeneration = session.hiddenRestore.generation
     if (session.hiddenOutputSnapshotScrollRestore) {
@@ -113,6 +114,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
     const rowsBeforeReplay = session.pane.terminal.rows
     const hasSnapshotDimensions = hasPositiveTerminalDimensions(snapshot.cols, snapshot.rows)
     let skippedAltFrame = false
+    let newerImageSeq: number | undefined
     try {
       await session.structuralReplayCoordinator.run(
         async () => {
@@ -122,6 +124,12 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
             session.transport.getPtyId() !== scrollRestore.ptyId ||
             session.hiddenRestore.generation !== scrollRestore.generation
           ) {
+            return
+          }
+          // Decided here, in paint order: the host can push a newer image while this answer waits its turn.
+          newerImageSeq = session.hiddenRestore.paintedPast(snapshot.seq)
+          if (newerImageSeq !== undefined) {
+            writeTerminalColorState(session.pane.terminal, snapshot.colorState)
             return
           }
           scrollRestore.started = true
@@ -252,7 +260,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
               !session.disposed &&
               session.transport.getPtyId() === scrollRestore.ptyId &&
               session.hiddenRestore.generation === scrollRestore.generation
-            if (!isCurrentRestore()) {
+            if (!isCurrentRestore() || newerImageSeq !== undefined) {
               return
             }
             const currentPtyId = session.transport.getPtyId()
@@ -321,5 +329,6 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
         session.hiddenOutputSnapshotScrollRestore = null
       }
     }
+    return newerImageSeq
   }
 }

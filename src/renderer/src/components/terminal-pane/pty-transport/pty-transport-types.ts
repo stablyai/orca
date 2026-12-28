@@ -80,8 +80,7 @@ export type PtyReplayDataMeta = {
   pendingEscapeTailAnsi?: string
   /** Owner-proven Kitty flags at snapshotSeq; omission remains unknown rather than known zero. */
   kittyKeyboardFlags?: number
-  /** The boundary `kittyKeyboardFlags` describes, recorded as the renderer's
-   *  ordered high-water so a quiet pane can still publish a coherent snapshot. */
+  /** The output seq this image shows the terminal at; absent from hosts that do not number output. */
   snapshotSeq?: number
   alternateScreen?: boolean
   terminalOwner?: 'shell'
