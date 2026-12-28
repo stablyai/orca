@@ -51,4 +51,17 @@ describe('pruneAutomationRuns', () => {
       ...newerReal
     ])
   })
+
+  it('keeps a finished run whose chat still waits on its close timer', () => {
+    const chat = {
+      ...makeRuns('completed', 1, 0)[0],
+      id: 'open-chat',
+      sessionKind: 'chat' as const,
+      chatSessionId: 'chat-1',
+      session: { phase: 'idle' as const, since: 0 }
+    }
+    const later = makeRuns('completed', 100, 10)
+
+    expect(pruneAutomationRuns([chat, ...later])).toEqual([chat, ...later.slice(1)])
+  })
 })

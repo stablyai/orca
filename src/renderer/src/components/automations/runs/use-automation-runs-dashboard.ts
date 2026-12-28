@@ -23,6 +23,7 @@ import {
   type AutomationRunsDashboardFailure
 } from './automation-runs-dashboard-model'
 import { subscribeAutomationHostInvalidation } from '../hosts/automation-host-invalidation-window-events'
+import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
 
 const FETCH_CONCURRENCY = 4
 // Fetch the persistence bound of 100 final runs per automation to keep summary cards complete without another scan.
@@ -96,7 +97,13 @@ export function useAutomationRunsDashboard({
       return
     }
     return subscribeAutomationHostInvalidation((event) => {
-      if (event.reason !== 'run') {
+      const { rows: shown, authorityForRow: authorityOf } = inputRef.current
+      const changed = automationAuthorityCatalogKey(event.authority)
+      // Another host's run writes leave every shown row's history as it was.
+      if (
+        event.reason !== 'run' ||
+        !shown.some((row) => automationAuthorityCatalogKey(authorityOf(row)) === changed)
+      ) {
         return
       }
       if (loadingRef.current) {
