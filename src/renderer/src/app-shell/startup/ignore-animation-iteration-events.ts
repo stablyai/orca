@@ -1,7 +1,7 @@
 /**
  * React subscribes every root to `animationiteration`, and Chromium then wakes the page several
- * times per round of each looping animation, even one that runs without it. Nothing in Orca uses
- * the event. Call before the first root is created, as one listener is enough.
+ * times per round of each looping animation, even one that otherwise runs without it. Nothing in Orca
+ * uses the event. Call before the first root is created, as one listener is enough.
  */
 export function ignoreAnimationIterationEvents(): void {
   const { addEventListener } = EventTarget.prototype
