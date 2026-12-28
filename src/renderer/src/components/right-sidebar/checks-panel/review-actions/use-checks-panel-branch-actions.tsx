@@ -47,13 +47,9 @@ export function useChecksPanelBranchActions({
         return resolveRemoteOperationErrorMessage(error, { isPush: true })
       }
       // The push landed; a failed status read must not make Create push again.
-      await fetchUpstreamStatus(
-        activeWorktreeId,
-        path,
-        connectionId,
-        publish ? pushTarget : undefined,
-        options
-      ).catch(() => undefined)
+      const target = publish ? pushTarget : undefined
+      const status = fetchUpstreamStatus(activeWorktreeId, path, connectionId, target, options)
+      await status.catch(() => undefined)
       return null
     },
     [

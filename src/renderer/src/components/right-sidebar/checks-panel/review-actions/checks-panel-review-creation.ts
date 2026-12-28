@@ -26,11 +26,8 @@ export async function readBranchIsEmpty(
 ): Promise<boolean> {
   const base = hostedReviewBaseLabel(baseRef)
   const cached = useAppStore.getState().gitBranchCompareSummaryByWorktree[worktreeId ?? '']
-  if (
-    cached?.status === 'ready' &&
-    cached.headOid === headOid &&
-    hostedReviewBaseLabel(cached.baseRef) === base
-  ) {
+  const cachedBase = cached?.status === 'ready' ? hostedReviewBaseLabel(cached.baseRef) : null
+  if (cached?.headOid === headOid && cachedBase === base) {
     return cached.commitsAhead === 0
   }
   const copy = worktreeId && mayRunGit ? resolveWorktreeGitCopyNow(worktreeId) : null
@@ -40,12 +37,19 @@ export async function readBranchIsEmpty(
   const key = JSON.stringify([copy.hostId, worktreeId, headOid, base])
   if (lastCompare?.key !== key) {
     const context = { ...copy, target: copy.transport, worktreePath }
-    const isEmpty = getRuntimeGitBranchCompare(context, baseRef).then(({ summary }) => {
-      if (summary.headOid !== headOid || !['ready', 'no-merge-base'].includes(summary.status)) {
-        throw new Error(summary.errorMessage ?? 'Branch compare failed')
+    const isEmpty = (async () => {
+      // The picker drops the remote's name, so a base never checked out here resolves only through it.
+      for (const ref of [baseRef, `refs/remotes/origin/${base}`, `refs/remotes/upstream/${base}`]) {
+        const { summary } = await getRuntimeGitBranchCompare(context, ref)
+        if (summary.headOid === headOid && ['ready', 'no-merge-base'].includes(summary.status)) {
+          return summary.commitsAhead === 0
+        }
+        if (summary.status !== 'invalid-base') {
+          throw new Error(summary.errorMessage ?? 'Branch compare failed')
+        }
       }
-      return summary.commitsAhead === 0
-    })
+      throw new Error(`Base ref ${base} could not be resolved in this repository.`)
+    })()
     lastCompare = { key, isEmpty }
     isEmpty.catch(() => (lastCompare = null))
   }
