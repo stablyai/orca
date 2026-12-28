@@ -234,7 +234,11 @@ function scanRipgrepPaths(args: {
       if (foundPathTooLarge) {
         killSpawnedRipgrepProcess(child)
         finish(new Error('Quick Open file path exceeds the listing limit'))
+        return
       }
+      // libuv reads up to 32 chunks in a row; one per turn keeps the main thread responsive.
+      child.stdout?.pause()
+      setImmediate(() => child.stdout?.resume())
     }
     const handleStderrData = (): void => {
       /* drain */
