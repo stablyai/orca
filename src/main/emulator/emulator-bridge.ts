@@ -323,11 +323,7 @@ export class EmulatorBridge {
   }
 
   private async backendForDevice(device: string): Promise<EmulatorBackend> {
-    const exact = this.sessionRegistry.getSession(device)
-    const normalized = exact
-      ? undefined
-      : this.sessionRegistry.getSession(normalizeSimulatorUdid(device))
-    const registered = exact ?? (normalized?.backend === 'ios' ? normalized : undefined)
+    const registered = this.sessionRegistry.getSession(normalizeSimulatorUdid(device))
     for (const backend of this.backends) {
       if (registered ? backend.kind === registered.backend : await backend.ownsDevice(device)) {
         return backend

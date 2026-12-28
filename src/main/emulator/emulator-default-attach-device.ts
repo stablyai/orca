@@ -2,7 +2,6 @@ import type { EmulatorBridge } from './emulator-bridge'
 import type { EmulatorDevice } from './backends/emulator-backend'
 import { EmulatorError } from './emulator-errors'
 import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
-import { normalizeSimulatorUdid } from './simctl-simulator-devices'
 
 const isIphone = (device: EmulatorDevice): boolean =>
   device.backend === 'ios' && /iPhone/i.test(device.name)
@@ -15,14 +14,8 @@ export function findBootedWorkspaceDevice(
   devices: EmulatorDevice[],
   current?: string
 ): EmulatorDevice | undefined {
-  if (!current) {
-    return undefined
-  }
   return devices.find(
-    (device) =>
-      device.id === (device.backend === 'ios' ? normalizeSimulatorUdid(current) : current) &&
-      device.isAvailable &&
-      device.state === 'booted'
+    (device) => device.id === current && device.isAvailable && device.state === 'booted'
   )
 }
 

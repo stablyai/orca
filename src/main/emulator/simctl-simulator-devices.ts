@@ -31,7 +31,7 @@ type SimctlDeviceList = {
 
 const UDID_RE = /^[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}$/i
 
-/** Canonicalize UUID-shaped simulator UDIDs to simctl's uppercase form; leave names untouched. */
+/** simctl prints UDIDs in uppercase; device names pass through unchanged. */
 export function normalizeSimulatorUdid(value: string): string {
   return UDID_RE.test(value) ? value.toUpperCase() : value
 }
@@ -44,10 +44,9 @@ function parseSimctlDevices(stdout: string): SimulatorDevice[] {
       if (!device.udid) {
         continue
       }
-      const udid = normalizeSimulatorUdid(device.udid)
       devices.push({
-        name: device.name ?? udid,
-        udid,
+        name: device.name ?? device.udid,
+        udid: device.udid,
         state: device.state ?? 'unknown',
         runtime,
         isAvailable: device.isAvailable,
@@ -114,8 +113,7 @@ export function selectSimulatorDevice(
   devices: readonly SimulatorDevice[],
   deviceOrName: string
 ): SimulatorDevice | undefined {
-  const normalizedUdid = normalizeSimulatorUdid(deviceOrName)
-  const byUdid = devices.find((device) => normalizeSimulatorUdid(device.udid) === normalizedUdid)
+  const byUdid = devices.find((device) => device.udid === deviceOrName)
   if (byUdid) {
     return byUdid
   }
@@ -143,7 +141,7 @@ export async function resolveSimulatorUdid(
   serveSimExecutable: ServeSimExecutable
 ): Promise<string> {
   if (UDID_RE.test(deviceOrName)) {
-    return deviceOrName.toUpperCase()
+    return normalizeSimulatorUdid(deviceOrName)
   }
   try {
     const devices = await listSimulatorDevices()
@@ -163,7 +161,7 @@ export async function resolveSimulatorUdid(
     if (raw && typeof raw === 'object') {
       const device = (raw as { device?: unknown }).device
       if (typeof device === 'string' && device.toLowerCase().includes(deviceOrName.toLowerCase())) {
-        return normalizeSimulatorUdid(device)
+        return device
       }
     }
   } catch {}
@@ -175,13 +173,12 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
   if (platform() !== 'darwin') {
     throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
   }
-  const normalizedUdid = normalizeSimulatorUdid(udid)
   const devices = await listSimulatorDevices()
-  const device = devices.find((candidate) => candidate.udid === normalizedUdid)
+  const device = devices.find((candidate) => candidate.udid === udid)
   if (!device) {
     throw new EmulatorError(
       'emulator_device_not_found',
-      emulatorFailureText('simulatorNotFound', { udid: normalizedUdid })
+      emulatorFailureText('simulatorNotFound', { udid })
     )
   }
   if (device.state === 'Booted') {
@@ -189,7 +186,7 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
   }
 
   const startedBoot = await new Promise<boolean>((resolve) => {
-    execFile('xcrun', ['simctl', 'boot', device.udid], { timeout: 45_000 }, (error) => {
+    execFile('xcrun', ['simctl', 'boot', udid], { timeout: 45_000 }, (error) => {
       // Boot can already be in progress or finished; the poll below is the source of truth.
       resolve(!error)
     })
@@ -200,7 +197,7 @@ export async function ensureSimulatorBooted(udid: string): Promise<boolean> {
     await new Promise((resolve) => setTimeout(resolve, 700))
     try {
       const fresh = await listSimulatorDevices()
-      if (fresh.find((candidate) => candidate.udid === normalizedUdid)?.state === 'Booted') {
+      if (fresh.find((candidate) => candidate.udid === udid)?.state === 'Booted') {
         return startedBoot
       }
     } catch {
@@ -214,12 +211,11 @@ export async function shutdownSimulatorDevice(udid: string): Promise<void> {
   if (platform() !== 'darwin') {
     throw new EmulatorError('emulator_not_macos', emulatorFailureText('requiresMacosXcode'))
   }
-  const normalizedUdid = normalizeSimulatorUdid(udid)
 
   await new Promise<void>((resolve, reject) => {
     execFile(
       'xcrun',
-      ['simctl', 'shutdown', normalizedUdid],
+      ['simctl', 'shutdown', udid],
       { timeout: 30_000 },
       (error, _stdout, stderr) => {
         if (!error) {

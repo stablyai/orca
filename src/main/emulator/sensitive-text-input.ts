@@ -11,14 +11,8 @@ export async function assertExactRunningDevice(
   device: string | undefined
 ): Promise<void> {
   const devices = device ? await backend.listDevices() : []
-  if (
-    !device ||
-    !devices.some(
-      ({ id, state, backend: deviceBackend }) =>
-        state === 'booted' &&
-        id === (deviceBackend === 'ios' ? normalizeSimulatorUdid(device) : device)
-    )
-  ) {
+  const exactId = device && backend.kind === 'ios' ? normalizeSimulatorUdid(device) : device
+  if (!devices.some(({ id, state }) => id === exactId && state === 'booted')) {
     throw new EmulatorError(
       'emulator_device_not_found',
       'Nothing was typed: --text-stdin needs --device with the exact UDID or serial of a running device. See `orca emulator devices`.'

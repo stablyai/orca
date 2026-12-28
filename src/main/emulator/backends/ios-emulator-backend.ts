@@ -105,12 +105,10 @@ export class IosEmulatorBackend implements EmulatorBackend {
       return false
     }
     try {
-      const normalizedId = normalizeSimulatorUdid(id)
+      const udid = normalizeSimulatorUdid(id)
       const needle = id.toLowerCase()
       const devices = await listSimulatorDevices()
-      return devices.some(
-        (device) => device.udid === normalizedId || device.name.toLowerCase() === needle
-      )
+      return devices.some((device) => device.udid === udid || device.name.toLowerCase() === needle)
     } catch {
       return false
     }
@@ -184,7 +182,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>
-    this.hardwareKeyboardSync.restore(normalizeSimulatorUdid(deviceId))
+    this.hardwareKeyboardSync.restore(deviceId)
   async syncHardwareKeyboardLayout(deviceId: string): Promise<boolean> {
     return this.hardwareKeyboardSync.sync(await this.resolveDeviceId(deviceId))
   }
@@ -315,12 +313,11 @@ export class IosEmulatorBackend implements EmulatorBackend {
     deviceId: string,
     options: { helperPid?: number; includeOrphaned?: boolean } = {}
   ): Promise<void> {
-    const udid = normalizeSimulatorUdid(deviceId)
     // The pane is detaching, so the simulator gets back the keyboard layout it had before Orca.
-    const restoreKeyboardLayout = this.hardwareKeyboardSync.restore(udid)
-    await this.execServeSim(serveSimKillArgs(udid)).catch(() => {})
+    const restoreKeyboardLayout = this.hardwareKeyboardSync.restore(deviceId)
+    await this.execServeSim(serveSimKillArgs(deviceId)).catch(() => {})
     // Stale helpers can outlive the state file that serve-sim --kill relies on.
-    await killServeSimHelperProcessesForDevice(udid, options).catch(() => {})
+    await killServeSimHelperProcessesForDevice(deviceId, options).catch(() => {})
     await restoreKeyboardLayout
   }
 

@@ -2,11 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ChildProcess from 'node:child_process'
 import type * as NodeOs from 'node:os'
 import { SimulatorBootOwnership } from './simulator-boot-ownership'
-import { IosEmulatorBackend } from './backends/ios-emulator-backend'
-import { EmulatorBridge } from './emulator-bridge'
-import { resolveEmulatorOpeningPreference } from './emulator-opening-preference'
-import { assertExactRunningDevice } from './sensitive-text-input'
-import { resolveSimulatorUdid, selectSimulatorDevice } from './simctl-simulator-devices'
 
 const UDID = '6F1C2A3B-4D5E-4F60-8172-93A4B5C6D7E8'
 
@@ -99,57 +94,5 @@ describe('SimulatorBootOwnership', () => {
     await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
 
     expect(simctl.commands).toContain('shutdown')
-  })
-
-  it('normalizes lowercase iOS simulator UDIDs across boot ownership, resolution, session reuse, and exact-device checks', async () => {
-    const lowerUdid = UDID.toLowerCase()
-    simctl.states = ['Shutdown', 'Booted', 'Booted']
-    simctl.bootResults = [null]
-    const ownership = new SimulatorBootOwnership()
-
-    expect(
-      await resolveSimulatorUdid(lowerUdid, {
-        command: 'serve-sim',
-        baseArgs: [],
-        usesElectronAsNode: false
-      })
-    ).toBe(UDID)
-    expect(
-      selectSimulatorDevice(
-        [{ name: 'iPhone 17', udid: UDID, state: 'Booted', runtime: 'iOS-27-2' }],
-        lowerUdid
-      )?.udid
-    ).toBe(UDID)
-
-    const booted = ownership.boot(lowerUdid)
-    await vi.runAllTimersAsync()
-    await booted
-    await ownership.shutdown(UDID, { onlyIfBootedByOrca: true })
-    expect(simctl.commands).toContain('shutdown')
-
-    const backend = new IosEmulatorBackend()
-    expect(await backend.ownsDevice(lowerUdid)).toBe(true)
-    await expect(assertExactRunningDevice(backend, lowerUdid)).resolves.toBeUndefined()
-    await expect(assertExactRunningDevice(backend, 'iPhone 17')).rejects.toThrow(/--text-stdin/)
-
-    expect(
-      resolveEmulatorOpeningPreference(
-        {
-          mobileEmulatorOpeningMode: 'specific',
-          mobileEmulatorDefaultDeviceUdid: lowerUdid,
-          mobileEmulatorRecentDevices: []
-        },
-        await backend.listDevices()
-      )
-    ).toEqual({ device: UDID })
-
-    const bridge = new EmulatorBridge({ waitForEndpointReady: async () => true })
-    bridge.registerActiveEmulator('wt1', {
-      deviceUdid: UDID,
-      wsUrl: 'ws://127.0.0.1:9000',
-      streamUrl: 'http://127.0.0.1:9000/stream.mjpeg',
-      backend: 'ios'
-    })
-    expect(await bridge.worktreesUsing({ device: lowerUdid })).toEqual(['wt1'])
   })
 })

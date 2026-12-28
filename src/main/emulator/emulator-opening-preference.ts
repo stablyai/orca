@@ -6,7 +6,6 @@ import type {
 } from '#shared/emulator/emulator-opening-preferences'
 import type { EmulatorDevice } from './backends/emulator-backend'
 import { findBootedWorkspaceDevice } from './emulator-default-attach-device'
-import { normalizeSimulatorUdid } from './simctl-simulator-devices'
 
 type Settings = Pick<
   GlobalSettings,
@@ -64,7 +63,7 @@ export function resolveEmulatorOpeningPreference(
     }
     candidate = devices.find(
       (device) =>
-        device.id === (device.backend === 'ios' ? normalizeSimulatorUdid(target) : target) ||
+        device.id === target ||
         (device.backend === 'android' &&
           ['avd', 'emulator'].includes(device.detail ?? '') &&
           device.name === target)
@@ -76,11 +75,10 @@ export function resolveEmulatorOpeningPreference(
     }
     candidate = devices.find((device) => {
       const identity = emulatorDevicePreference(device)
-      const recentId = recent.backend === 'ios' ? normalizeSimulatorUdid(recent.id) : recent.id
       return (
         identity?.backend === recent.backend &&
         identity.kind === recent.kind &&
-        identity.id === recentId
+        identity.id === recent.id
       )
     })
   }
