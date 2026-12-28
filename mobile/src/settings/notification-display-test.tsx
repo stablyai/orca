@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ListRow } from '../components/list/ListGroup'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
-import { shownNow } from '../account/computers/use-account-computers'
+import { useShownRead } from '../account/computers/use-account-computers'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import { pushDeliveryTest } from '../notifications/push-registration/mobile-push-delivery-test-operations'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -28,21 +28,20 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
   const busy = useRef(false)
   const pending = useRef<AbortController | null>(null)
   useEffect(() => () => pending.current?.abort(), [])
-  const [hostIds, setHostIds] = useState<string[]>([])
   const [sending, setSending] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   // Connected hosts too old to push; each shows the update notice under the test.
   const [outdatedHostIds, setOutdatedHostIds] = useState<readonly string[]>([])
+  const onFailed = useCallback(
+    () =>
+      setMessage(
+        t('settings.notificationDisplayTest.loadFailed', 'Could not load paired desktops.')
+      ),
+    [t]
+  )
+  const hosts = useShownRead(loadHostCatalog, { onFailed })
+  const hostIds = useMemo(() => hosts?.map((host) => host.id) ?? [], [hosts])
   const clients = useAllHostClients(hostIds)
-  useEffect(() => {
-    void loadHostCatalog()
-      .then((hosts) => setHostIds(shownNow(hosts).map((host) => host.id)))
-      .catch(() =>
-        setMessage(
-          t('settings.notificationDisplayTest.loadFailed', 'Could not load paired desktops.')
-        )
-      )
-  }, [t])
   const run = async () => {
     if (busy.current) {
       return
