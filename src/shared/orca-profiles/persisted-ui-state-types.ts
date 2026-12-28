@@ -1,6 +1,6 @@
 import type { GitHistoryRefs } from '../git/history/git-history-types'
-import type { BotChatFold } from '../bots/bot-chat-tree'
-import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
+import type { BotChatFold } from '../bots/chat-tree/bot-chat-tree'
+import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
 import type { JiraSavedFilterState } from '../jira/jira-saved-filters'
@@ -38,8 +38,8 @@ import type {
 import type { WorkspaceStatusDefinition } from '../worktree/types'
 import type { PersistedAutomationHostFilter } from '../automations/ownership/automation-host-filter'
 import type { PendingRuntimeRepoRemoval } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
-import type { BotFolderMirror } from '../bots/bot-folder-mirror'
-import type { BotSidebarView } from '../bots/bot-sidebar-view'
+import type { BotFolderMirror } from '../bots/folders/bot-folder-mirror'
+import type { BotSidebarView } from '../bots/sidebar/bot-sidebar-view'
 
 export type PersistedUIState = {
   gitGraphFiltersByWorktree?: Record<string, GitHistoryRefs>
@@ -124,6 +124,8 @@ export type PersistedUIState = {
   botsVisibleHostIds?: VisibleWorkspaceHostIds
   /** A bot chat's manual fold in Activity and the sidebar, by `botChatFoldKey`. Absent means none. */
   botChatFolds?: Record<string, BotChatFold>
+  /** Groups whose Items tab shows Everywhere, by `botHostKey`. Absent means every group shows its own work. */
+  botGroupItemsEverywhere?: string[]
   /** Activity's per-item read/clear/unread marks on bots' Needs you items, keyed host\0bot\0uid; this device's own. */
   botItemActivityMarks?: Record<string, BotItemActivityMark>
   /**
@@ -137,10 +139,12 @@ export type PersistedUIState = {
   agentsCompactMode?: boolean
   /** Agents sidebar search field visibility. Absent means on. */
   agentsShowSearch?: boolean
-  /** Agents-view unread-only thread filter. Absent means 'all'. */
+  /** Agents-view unread-only thread filter. Absent means 'unread'. */
   agentsReadFilter?: ThreadReadFilter
   /** Agents-view thread grouping. Absent means 'status'. */
   agentsGroupBy?: ActivityGroupBy
+  /** Agents-view folded thread groups, by group key; kept while a group is empty. Absent means none. */
+  agentsCollapsedGroups?: string[]
   /** Activity inbox status filter (rail on). Absent means 'all'. */
   activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]
@@ -159,6 +163,8 @@ export type PersistedUIState = {
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
   sidebarThreadsHeight?: number | null
+  /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
+  sidebarThreadsSizedWithoutProjects?: boolean
   sidebarProjectsFirst?: boolean
   /** How many sidebar sections sit above Threads; absent keeps it last. */
   sidebarThreadsPosition?: number
@@ -311,6 +317,8 @@ export type PersistedUIState = {
   dashboardPopoutBounds?: { x: number; y: number; width: number; height: number } | null
   /** Migrate legacy recent→smart once so later activity-based recent selections survive. */
   _sortBySmartMigrated?: boolean
+  /** One-shot rollout marker switching legacy 'all' profiles to 'unread' once; once stamped, explicit 'all' or 'unread' persists. */
+  _agentsReadFilterDefaultedToUnread?: boolean
   /** Rollback field only: every load stamps it, so it cannot gate migration; use _inlineAgentsDefaultedForAllUsers. */
   _inlineAgentsDefaultedForExperiment?: boolean
   /** One-shot flag for the inline-agents default-on rollout; distinct from _inlineAgentsDefaultedForExperiment, which was stamped every load and is permanently dirty. */
@@ -349,6 +357,10 @@ export type PersistedUIState = {
   customPets?: CustomPet[]
   /** Pet overlay size in CSS pixels (square); clamped to [PET_SIZE_MIN, PET_SIZE_MAX] on read. */
   petSize?: number
+  /** Shows the pet in its own always-on-top window instead of inside Orca. */
+  petOutsideWindow?: boolean
+  /** Where that window's pet stands (bottom center, screen DIPs). Desktop-only. */
+  petWindowAnchor?: { x: number; y: number } | null
   /** Legacy keys from before the sidekick -> pet rename; read only during migration, new writes use pet* above. */
   sidekickVisible?: boolean
   sidekickId?: string

@@ -7,7 +7,7 @@ import {
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type InlineInput = {
   parentPath: string

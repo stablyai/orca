@@ -1,31 +1,37 @@
-import type { TaskPageLinearCreationStateModel } from '../../linear/creation/use-task-page-linear-creation-state'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { getGitHubTaskKind } from '../../../../../../shared/work-items/task-github-search'
 import { useMemo, useLayoutEffect, useEffect, useCallback, useRef } from 'react'
 import { parseTaskQuery } from '../../../../../../shared/work-items/task-query'
 import {
   setTaskPageGitHubMutationQueryKey,
   getTaskPageGitHubConfirmedAuthorityItemKeys
-} from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
-import { getOrCreateQuietRevalidateState } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-state'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import type { TaskPageGitHubPatchWorkItem } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-types'
 import { useAppStore } from '@/store/index'
 import { useTaskPageGitHubWorkItemMutation } from '@/components/task-page/github/mutations/useTaskPageGitHubWorkItemMutation'
 import { rebuildSoftHiddenKeysFromPendingAndSticky } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-composition'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
-import { useTaskPageSourceDisplay } from '../../use-task-page-source-display'
-export function useTaskPageGitHubMutationState(model: TaskPageLinearCreationStateModel) {
-  const {
-    selectedRepos,
-    taskSource,
-    githubMode,
-    appliedTaskSearch,
-    activeTaskPreset,
-    setQuietRefreshNonce,
-    githubViewerLogin,
-    setGitHubViewerLogin,
-    pages,
-    patchTaskPageWorkItemRows
-  } = model
+export function useTaskPageGitHubMutationState(
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoScope'
+    | 'sourceState'
+    | 'githubModeState'
+    | 'githubSearch'
+    | 'githubPages'
+    | 'githubLoad'
+    | 'githubSources'
+  >
+) {
+  const { selectedRepos } = groups.repoScope
+  const { taskSource } = groups.sourceState
+  const { githubMode } = groups.githubModeState
+  const { appliedTaskSearch, activeTaskPreset, githubViewerLogin, setGitHubViewerLogin } =
+    groups.githubSearch
+  const { pages } = groups.githubPages
+  const { setQuietRefreshNonce } = groups.githubLoad
+  const { patchTaskPageWorkItemRows } = groups.githubSources
   const activeGithubTaskKind = getGitHubTaskKind(activeTaskPreset, appliedTaskSearch)
   const appliedTaskQuery = useMemo(() => parseTaskQuery(appliedTaskSearch), [appliedTaskSearch])
 
@@ -128,22 +134,10 @@ export function useTaskPageGitHubMutationState(model: TaskPageLinearCreationStat
     scheduleQuietRevalidate,
     taskSource
   ])
-  const nextModel = model as typeof model & {
-    activeGithubTaskKind: typeof activeGithubTaskKind
-    appliedTaskQuery: typeof appliedTaskQuery
-    githubWorkItemMutationQueryKey: typeof githubWorkItemMutationQueryKey
-    scheduleQuietRevalidate: typeof scheduleQuietRevalidate
-    patchCoordinatedGitHubWorkItem: typeof patchCoordinatedGitHubWorkItem
-    githubWorkItemMutation: typeof githubWorkItemMutation
-    observedQuietScopeRef: typeof observedQuietScopeRef
+  return {
+    activeGithubTaskKind,
+    appliedTaskQuery,
+    githubWorkItemMutationQueryKey,
+    githubWorkItemMutation
   }
-  nextModel.activeGithubTaskKind = activeGithubTaskKind
-  nextModel.appliedTaskQuery = appliedTaskQuery
-  nextModel.githubWorkItemMutationQueryKey = githubWorkItemMutationQueryKey
-  nextModel.scheduleQuietRevalidate = scheduleQuietRevalidate
-  nextModel.patchCoordinatedGitHubWorkItem = patchCoordinatedGitHubWorkItem
-  nextModel.githubWorkItemMutation = githubWorkItemMutation
-  nextModel.observedQuietScopeRef = observedQuietScopeRef
-  return useTaskPageSourceDisplay(nextModel)
 }
-export type TaskPageGitHubMutationStateModel = ReturnType<typeof useTaskPageGitHubMutationState>

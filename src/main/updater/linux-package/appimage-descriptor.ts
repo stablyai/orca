@@ -8,7 +8,7 @@ import {
   type Stats
 } from 'node:fs'
 import { isAbsolute } from 'node:path'
-import { appImageCacheKeyFromStats } from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
+import { appImageCacheKeyFromStats } from '#shared/desktop-distribution/appimage/appimage-cache-identity'
 
 const APPIMAGE_HEADER_LENGTH = 11
 const ELF_MAGIC = Buffer.from([0x7f, 0x45, 0x4c, 0x46])

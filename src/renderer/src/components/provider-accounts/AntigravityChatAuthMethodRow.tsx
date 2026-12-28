@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { AccountCard } from '../settings/accounts/account-card'
 import { joinAccountDetails } from '../settings/accounts/scope/accounts-pane-runtime'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { AntigravityChatAuthMethodForm } from './AntigravityChatAuthMethodForm'
 import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems'
 import { antigravityChatBillingSource } from './antigravity-chat-billing-words'
@@ -79,9 +80,7 @@ export function AntigravityChatAuthMethodRow({
     setError(null)
     auth
       .save({ method: 'oauth-personal' })
-      .catch((cause: unknown) =>
-        setError({ on: config, message: cause instanceof Error ? cause.message : String(cause) })
-      )
+      .catch((cause: unknown) => setError({ on: config, message: errorMessage(cause) }))
   }
   const moreLabel = t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
     label: name

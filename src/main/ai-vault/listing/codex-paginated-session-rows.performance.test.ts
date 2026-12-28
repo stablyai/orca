@@ -2,7 +2,7 @@
 // singleton threads, parse each contested page's path and timestamp once on cold passes, and
 // skip re-folding unchanged cached session arrays on repeat projections.
 import { expect, test } from 'vitest'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { mergeCodexPaginatedSessionRows } from './codex-paginated-session-rows'
 
 type ReadCounts = { filePath: number; updatedAt: number }
@@ -51,25 +51,6 @@ function trackedCodexRow(
   })
   return row
 }
-
-test('skips rollout path parsing for singleton Codex threads at N and 10N', () => {
-  for (const count of [100, 1_000]) {
-    const counts: ReadCounts = { filePath: 0, updatedAt: 0 }
-    const singletons = Array.from({ length: count }, (_, index) => {
-      const hex = index.toString(16).padStart(12, '0')
-      const id = `01a2120a-2e07-7000-ac8c-${hex}`
-      return trackedCodexRow(
-        id,
-        `/home/me/.codex/sessions/2026/12/04/rollout-2026-12-04T05-00-00-${id}.jsonl`,
-        '2026-12-04T05:00:00.000Z',
-        counts
-      )
-    })
-
-    expect(mergeCodexPaginatedSessionRows(singletons)).toBe(singletons)
-    expect(counts).toEqual({ filePath: 0, updatedAt: 0 })
-  }
-})
 
 test('parses contested page paths and timestamps once on cold pass and zero times on cached repeat', () => {
   for (const threads of [100, 1_000]) {

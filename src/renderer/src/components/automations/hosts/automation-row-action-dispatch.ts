@@ -10,6 +10,7 @@ import type {
 } from '../../../../../shared/automations/history/automation-run'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   automationActionAvailability,
   capturedAutomationOwner,
@@ -20,6 +21,7 @@ import {
   deleteOwnedAutomation,
   listOwnedAutomationRuns,
   listOwnedAutomationRunsPage,
+  rerunOwnedAutomation,
   runOwnedAutomationNow,
   showOwnedAutomation,
   updateOwnedAutomation,
@@ -96,7 +98,7 @@ async function dispatch<TValue>(
     return {
       ok: false,
       notice: {
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage(error),
         recovery: 'retry',
         severity: 'failure'
       }
@@ -161,6 +163,21 @@ export async function dispatchAutomationRunNow(
   )
 }
 
+export async function dispatchAutomationRerun(
+  context: AutomationDispatchContext,
+  row: AutomationDispatchRow,
+  runId: string,
+  legacy: () => Promise<AutomationRun>
+): Promise<AutomationDispatchResult<AutomationRun>> {
+  return await dispatch(
+    context,
+    row,
+    'run',
+    (availability) => rerunOwnedAutomation(availability, row.automationId, runId),
+    legacy
+  )
+}
+
 export async function dispatchAutomationReread(
   context: AutomationDispatchContext,
   row: AutomationDispatchRow,
@@ -203,7 +220,7 @@ export async function dispatchAutomationRunHistory(
 export async function dispatchAutomationRunHistoryPage(
   context: AutomationDispatchContext,
   row: AutomationDispatchRow,
-  options: { limit?: number; cursor?: string },
+  options: { limit?: number; cursor?: string; omitOutput?: boolean },
   legacy: () => Promise<AutomationRunsPage>,
   authority: AutomationAuthorityRef = context.authority
 ): Promise<AutomationDispatchResult<AutomationRunsPage>> {

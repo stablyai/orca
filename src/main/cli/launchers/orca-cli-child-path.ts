@@ -1,7 +1,7 @@
 // PTY and structured children must reach this app's CLI regardless of global registration.
 import { delimiter, dirname, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { readInheritedPath } from '../../ipc/pty/host-env/path'
+import { readInheritedPath } from '../../pty/host-env/path'
 import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
 import { ensureLinuxTerminalOrcaCliShimDir } from './linux-terminal-orca-cli-shim'
 import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
@@ -13,6 +13,16 @@ export type OrcaCliChildPathOptions = {
   resourcesPath?: string | null
   /** Test seam — production reads the real platform, which is what every branch below assumes. */
   platform?: NodeJS.Platform
+}
+
+export function recordWindowsPtyCliPathPrefix(
+  env: Record<string, string>,
+  launcher: string | null
+): void {
+  delete env.ORCA_WINDOWS_CLI_PATH_PREFIX
+  if (process.platform === 'win32' && launcher) {
+    env.ORCA_WINDOWS_CLI_PATH_PREFIX = dirname(launcher)
+  }
 }
 
 /** Return the launcher path so children can bypass login shells that reorder PATH; null if unavailable. */

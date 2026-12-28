@@ -11,7 +11,10 @@ import type { SkillCloudPackageDetails } from '../../../../../shared/skills/shar
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import { skillInstallManagementCopy } from './skill-install-management-copy'
 import { useSkillInstallProgress } from './skill-install-progress-state'
-import { summarizeManagedSkillRemoval } from './skill-managed-removal-summary'
+import {
+  managedRemovalKeptForHost,
+  summarizeManagedSkillRemoval
+} from './skill-managed-removal-summary'
 import {
   groupManagedSkillInstalls,
   type SkillManagedInstallGroup
@@ -310,8 +313,12 @@ export function SkillInstallManagementDialog({
       if (summary.removed > 0) {
         notifyInstalledAgentSkillsChanged()
       }
-      if (summary.complete) {
+      const kept = operations.find((operation) => operation.status === 'kept-for-host')
+      if (summary.complete || kept) {
         await load()
+      }
+      if (kept?.status === 'kept-for-host') {
+        setError(managedRemovalKeptForHost(kept, t))
       }
     } catch (cause) {
       console.warn('[skills] managed removal failed:', cause)
@@ -323,14 +330,30 @@ export function SkillInstallManagementDialog({
     }
   }
 
-  const close = (): void => {
-    loadGeneration.current += 1
+  const resetSelection = (): void => {
     detailGeneration.current += 1
     setSelectedKey('')
     setDetails(null)
+    setVersionId('')
+    setConfirmRemove(false)
     setError(null)
     setNotice(null)
     setResult(null)
+    setBundleResult(null)
+  }
+
+  const changeEnvironment = (nextEnvironmentId: string): void => {
+    if (nextEnvironmentId === environmentId) {
+      return
+    }
+    resetSelection()
+    setInstalls([])
+    setEnvironmentId(nextEnvironmentId)
+  }
+
+  const close = (): void => {
+    loadGeneration.current += 1
+    resetSelection()
     onOpenChange(false)
   }
 
@@ -355,7 +378,7 @@ export function SkillInstallManagementDialog({
         versionId={versionId}
         onCancelInstall={() => void cancelInstall()}
         onClose={close}
-        onEnvironmentChange={setEnvironmentId}
+        onEnvironmentChange={changeEnvironment}
         onInstall={(discardLocal) => void installVersion(discardLocal)}
         onOpenChange={(group, next) => (next ? void selectInstall(group) : collapse())}
         onRemove={(discardLocal) => void remove(discardLocal)}

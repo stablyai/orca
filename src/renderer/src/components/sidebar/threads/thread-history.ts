@@ -12,6 +12,7 @@ import {
   type SidebarThread
 } from './thread-record'
 export type { SavedThread, SidebarThread } from './thread-record'
+import { findChatTab, useSettledChatStops } from './use-settled-chat-stops'
 import { useActiveThreadRecords } from './use-active-thread-records'
 import { useProfileHistory } from './use-profile-history'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -28,7 +29,7 @@ function combinedRows(history: History) {
 const empty = new Map<string, SavedThread>()
 
 export function useThreadHistory(
-  live: AgentPaneThread[],
+  live: SidebarThread[],
   store: ActivityThreadSnapshot['storeData'],
   isBot: (worktree: Worktree) => boolean,
   allThreads: AgentPaneThread[]
@@ -41,6 +42,7 @@ export function useThreadHistory(
   const recent = history.profile === profile ? (history.live ?? empty) : empty
   const migrated = useMemo(() => migrateThreadKeys(base, saving), [base, saving])
   const { snapshots, departing, archivedRows } = useThreadSnapshots(active, migrated.rows, recent)
+  const settledStops = useSettledChatStops(migrated.pendingChats, recent, store.structuredTabs)
   const opened = useMemo(() => {
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
     const updates = new Map(migrated.updates)
@@ -72,13 +74,8 @@ export function useThreadHistory(
       const deleted = old?.deleted ? old : prior?.deleted ? prior : null
       if (deleted) {
         const reopened = row.chat
-          ? store.structuredTabs.some(
-              (tab) =>
-                tab.entityId === row.chat &&
-                tab.worktreeId === row.workspace &&
-                (!tab.executionHostId || tab.executionHostId === row.host)
-            )
-          : row.pane !== deleted.pane
+          ? !!findChatTab(row, store.structuredTabs)
+          : row.pane !== deleted.pane || (row.resumedAt ?? 0) > (deleted.resumedAt ?? deleted.at)
         if (!reopened && !(row.turn && row.turn > (deleted.turn || deleted.at))) {
           if (deleted.key !== row.key) {
             updates.set(row.key, { ...deleted, key: row.key, provider: row.provider })
@@ -101,7 +98,14 @@ export function useThreadHistory(
         // Let the pending completion commit or roll back before retiring its key.
         if (saving.has(provisional)) {
           const incoming = { ...row, key: provisional }
-          const pending = mergeThread(incoming, prior, undefined, now, !!thread.tab.customTitle)
+          const pending = mergeThread(
+            incoming,
+            prior,
+            undefined,
+            now,
+            !!thread.tab.customTitle,
+            thread.standInTitle
+          )
           if (pending !== prior) {
             updates.set(provisional, pending)
           }
@@ -112,7 +116,15 @@ export function useThreadHistory(
         }
         removed.push(provisional)
       }
-      let record = mergeThread(row, old, prior, now, !!thread.tab.customTitle)
+      let record = mergeThread(
+        row,
+        old,
+        prior,
+        now,
+        !!thread.tab.customTitle,
+        thread.standInTitle,
+        settledStops.includes(row.key)
+      )
       const launch = pendingLaunchForPane(row, thread.tab, lookup)
       if (launch && !record.pendingClose) {
         visible.add(launch.key)
@@ -127,7 +139,12 @@ export function useThreadHistory(
       list.push(
         record.at === thread.latestTimestamp && record.title === thread.paneTitle
           ? thread
-          : { ...thread, latestTimestamp: record.at, paneTitle: record.title }
+          : {
+              ...thread,
+              latestTimestamp: record.at,
+              paneTitle: record.title,
+              ...(record.title !== thread.paneTitle && { untitledChat: false })
+            }
       )
     }
     return {
@@ -138,7 +155,7 @@ export function useThreadHistory(
       threads,
       doneThreads
     }
-  }, [migrated, snapshots, recent, store.structuredTabs, now, saving])
+  }, [migrated, snapshots, recent, store.structuredTabs, settledStops, now, saving])
   useLayoutEffect(
     () => registerThreadChats({ profile, records: opened.records }),
     [profile, opened.records]

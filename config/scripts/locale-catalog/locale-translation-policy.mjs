@@ -391,7 +391,10 @@ function applyPhraseFixes(enValue, localeValue, locale, key = '') {
     if (!phraseFixMatchesEnglish(enValue, fix)) {
       continue
     }
-    if (fix.skipKeyPrefixes?.some((prefix) => key.startsWith(prefix))) {
+    if (
+      fix.skipKeys?.includes(key) ||
+      fix.skipKeyPrefixes?.some((prefix) => key.startsWith(prefix))
+    ) {
       continue
     }
     result = result.replace(fix.pattern, fix.replacement)

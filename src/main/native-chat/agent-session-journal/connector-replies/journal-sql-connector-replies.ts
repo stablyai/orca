@@ -1,4 +1,4 @@
-import type { ConnectorFailure } from '../../../../shared/connectors/connector-cloud-contract'
+import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
 import type {
   JournalConnectorAcknowledgement,
   JournalConnectorFilledReply,
@@ -9,7 +9,7 @@ import type {
   JournalConnectorReplyReadOptions,
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
-} from '../../../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 import type { JournalSqlDatabase } from '../database/journal-sql-database'
 import type { JournalSqlMaintenance } from '../journal-sql-maintenance'
 
@@ -158,5 +158,10 @@ export class JournalSqlConnectorReplies {
         writer.maintain({ kind: 'connector-replies-sent', keys, now: Date.now() })
       )
     }
+  }
+
+  /** Drops every open and filled row for a disconnected connector account. */
+  async discardAccount(account: string): Promise<boolean> {
+    return await this.maintain({ kind: 'connector-replies-discard-account', account })
   }
 }

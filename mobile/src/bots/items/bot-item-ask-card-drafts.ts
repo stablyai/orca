@@ -1,12 +1,12 @@
 import {
   botItemHostWaitingAsk,
   botItemQuestionPairing
-} from '../../../../src/shared/bots/bot-item-question-answers'
+} from '../../../../src/shared/bots/items/bot-item-question-answers'
 import {
   parseBotItemEventId,
   type BotItem,
   type BotItemEvent
-} from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-items'
 import type { MobileNativeChatAskDraft } from '../../session/native-chat/input/prompts/use-mobile-native-chat-ask-answers'
 
 // Each item's unsent answer card, for this app session: leaving the item and opening it again shows

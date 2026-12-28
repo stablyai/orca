@@ -8,6 +8,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isBotsEnabled } from '../../../../../shared/bots-switch'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 type SettingsAnswer = { settings: Partial<GlobalSettings>; botsBlockedByTeam?: boolean }
 
@@ -82,7 +83,7 @@ export function useServerBotsEnabled(
           t('settings.bots.serverEnableFailed', 'Couldn’t change bots on {{host}}.', {
             host: hostName
           }),
-          { description: error instanceof Error ? error.message : String(error) }
+          { description: errorMessage(error) }
         )
       }
     }

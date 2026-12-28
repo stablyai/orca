@@ -1,7 +1,7 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { useRef, useState } from 'react'
-import { ChevronDown, Folder, House, LoaderCircle, SquarePen } from 'lucide-react'
+import { ChevronDown, Folder, LoaderCircle, SquarePen } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -16,6 +16,12 @@ import {
 import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import {
+  type ActivityStamps,
+  type WorkspaceActivityStampSlots,
+  withWorkspaceActivityStamps
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
@@ -98,9 +104,23 @@ function matchDestination(_id: string, search: string, keywords: string[] = []) 
   return composedCommandFilter(name, query) * 0.5
 }
 
+/** The live stamp tables are written in place, so holding the order still takes a copy. */
+function copyActivityStamps(): WorkspaceActivityStampSlots {
+  const { worktreeActivityStamps, folderActivityStamps } = useAppStore.getState()
+  const copy = ({ table }: ActivityStamps): ActivityStamps => ({
+    table: { ...table, byKey: new Map(table.byKey) }
+  })
+  return {
+    worktreeActivityStamps: copy(worktreeActivityStamps),
+    folderActivityStamps: copy(folderActivityStamps)
+  }
+}
+
 export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  // Set while open; taken once so background work can't move rows under the pointer.
+  const [stamps, setStamps] = useState<WorkspaceActivityStampSlots | null>(null)
+  const open = stamps !== null
   const label = t('threads.location', 'New thread in…')
   const list = useRef<HTMLDivElement>(null)
   const current = useAppStoreKey('activeWorktreeId')
@@ -115,7 +135,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
     title: string
     current: boolean
   }[] = []
-  if (open) {
+  if (stamps) {
     const worktrees = selectWorktreesByRepo(store)
     const folders = selectFolderWorkspaces(store).flatMap((folder) => {
       const group = findIndexedProjectGroupOwner(
@@ -132,7 +152,8 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
           ]
         : []
     })
-    for (const workspace of [...getIndexedAllWorktrees(worktrees), ...folders]) {
+    const workspaces = [...getIndexedAllWorktrees(worktrees), ...folders]
+    for (const workspace of withWorkspaceActivityStamps(workspaces, stamps)) {
       if (
         workspace.isArchived ||
         workspace.isBare ||
@@ -179,7 +200,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
     )
   }
   function select(target: ThreadDestination) {
-    setOpen(false)
+    setStamps(null)
     launch(target)
   }
   return (
@@ -187,7 +208,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
       open={open}
       onOpenChange={(next) => {
         if (!busy || !next) {
-          setOpen(next)
+          setStamps(next ? copyActivityStamps() : null)
         }
       }}
     >
@@ -233,11 +254,11 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
               {!isWebClientLocation() && (
                 <CommandItem
                   value="home"
-                  keywords={[t('threads.home', 'Home')]}
+                  keywords={[t('threads.home', 'No project')]}
                   onSelect={() => select(null)}
                 >
-                  <House className="size-4" />
-                  {t('threads.home', 'Home')}
+                  <Folder className="size-4" />
+                  {t('threads.home', 'No project')}
                 </CommandItem>
               )}
               {destinations.map(({ workspace, hostId, hostName, repo, title, current }) => {

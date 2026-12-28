@@ -14,7 +14,6 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type { IssueConversationEntry } from './issue-conversation-entries'
-import { ConversationTabCommentCard } from './conversation-tab-comment-card'
 import { ConversationTabCommentGroup } from './conversation-tab-comment-group'
 import { ConversationTabTimelineActivity } from './conversation-tab-timeline'
 
@@ -28,6 +27,7 @@ export function ConversationTabActivity({
   resolvedTimelineItemsLength,
   issueConversationEntries,
   commentCardProps,
+  resolvedReplyingTo,
   onCommentFilterChange
 }: {
   item: GitHubWorkItem
@@ -48,11 +48,11 @@ export function ConversationTabActivity({
     headSha: string | undefined
     baseSha: string | undefined
     markdownGitHubRepo: GitHubOwnerRepo | null
-    resolvedReplyingTo: number | null
     onToggleReply: (commentId: number) => void
     onReply: (comment: PRComment, replyBody: string) => Promise<boolean>
     onCancelReply: () => void
   }
+  resolvedReplyingTo: number | null
   onCommentFilterChange: (filter: PRCommentAudienceFilter) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -108,10 +108,11 @@ export function ConversationTabActivity({
           <div className="flex min-w-0 flex-col gap-3">
             {issueConversationEntries.map((entry) =>
               entry.kind === 'comment' ? (
-                <ConversationTabCommentCard
+                <ConversationTabCommentGroup
                   itemType={item.type}
                   key={entry.id}
-                  comment={entry.comment}
+                  group={{ kind: 'standalone', comment: entry.comment }}
+                  resolvedReplyingTo={resolvedReplyingTo}
                   {...commentCardProps}
                 />
               ) : (
@@ -135,6 +136,7 @@ export function ConversationTabActivity({
               itemType={item.type}
               key={group.kind === 'thread' ? group.root.id : group.comment.id}
               group={group}
+              resolvedReplyingTo={resolvedReplyingTo}
               {...commentCardProps}
             />
           ))}

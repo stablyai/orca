@@ -1,5 +1,5 @@
 import { createAbortError } from '../process-capture/abort-error'
-import { resolveGitCommand } from './git-command-resolution'
+import { resolveGitCommandAsync } from './git-command-resolution'
 import type { ResolvedCommand } from './wsl-command-resolution'
 
 let waitForWindowsHostGitEnvironment: (() => Promise<void>) | null = null
@@ -15,7 +15,7 @@ export async function awaitWindowsHostGitEnvironmentReady(options: {
   wslDistro?: string
   signal?: AbortSignal
 }): Promise<void> {
-  const resolved = resolveGitCommand(['--version'], options)
+  const resolved = await resolveGitCommandAsync(['--version'], options)
   await prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
 }
 

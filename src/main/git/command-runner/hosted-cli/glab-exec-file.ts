@@ -1,8 +1,9 @@
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 import { extractExecError, parseRetryAfterMs } from '../process-capture/exec-error'
-import { resolveCommand } from '../host-routing/wsl-command-resolution'
+import { resolveCommandAsync } from '../host-routing/wsl-command-resolution'
 import { resolveDefaultWslCliFallback } from './default-wsl-cli-fallback'
+import { noteDefaultWslCliUsed } from './default-wsl-cli-use'
 import { isHostCommandMissing } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'
 import { withWslCliDistroSlot } from './wsl-cli-distro-gate'
@@ -67,7 +68,7 @@ async function execGlabWithRetries(
 ): Promise<{ stdout: string; stderr: string }> {
   // WSLENV is not extended, so wsl.exe-routed glab keeps the distro's proxy like WSL terminals.
   const env = withConfiguredProxyEnv(options.env)
-  let resolved = resolveCommand('glab', args, options.cwd, options.wslDistro, { env })
+  let resolved = await resolveCommandAsync('glab', args, options.cwd, options.wslDistro, { env })
   const timeoutMs = options.timeout ?? DEFAULT_GLAB_EXEC_TIMEOUT_MS
   let lastError: unknown
   let attemptedDefaultWslFallback = false
@@ -100,6 +101,9 @@ async function execGlabWithRetries(
             command.termination
           )
       )
+      if (attemptedDefaultWslFallback) {
+        noteDefaultWslCliUsed('glab')
+      }
       return { stdout: stdout as string, stderr: stderr as string, stdoutTruncated }
     } catch (err) {
       lastError = err

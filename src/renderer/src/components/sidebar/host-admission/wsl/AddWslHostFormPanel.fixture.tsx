@@ -1,5 +1,6 @@
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { wslHostAddRefusalText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { AddWslHostFormPanel } from './AddWslHostFormPanel'
 
 const LONG_PATH =
@@ -32,6 +33,27 @@ export const longInstallError = defineFixture({
         <AddWslHostFormPanel
           {...base}
           error={`wsl.exe --import failed with 0x800701bc: WslRegisterDistribution could not import ${LONG_PATH}/orcad: Permission denied`}
+        />
+      </DialogContent>
+    </Dialog>
+  )
+})
+
+export const nodeDownloadBlocked = defineFixture({
+  width: 520,
+  render: () => (
+    <Dialog open>
+      <DialogContent className="sm:max-w-xl">
+        <AddWslHostFormPanel
+          {...base}
+          error={wslHostAddRefusalText('nodeDownload', { distro: 'Ubuntu-24.04' }).text}
+          refusal={{
+            ok: false,
+            kind: 'failed',
+            message: '',
+            errorCode: 'nodeDownload',
+            failureDetail: 'Neither this computer nor the host could download Node.'
+          }}
         />
       </DialogContent>
     </Dialog>

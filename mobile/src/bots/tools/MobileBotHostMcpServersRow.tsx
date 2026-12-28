@@ -7,9 +7,11 @@ import {
   MCP_SERVERS_RUNTIME_CAPABILITY,
   normalizeMcpAgentId
 } from '../../../../src/shared/mcp-servers/mcp-servers'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { formatList } from '../../i18n/list-format'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { mcpServersListRead } from '../../mcp-servers/mcp-server-operations'
 import { mcpServerTitle } from '../../mcp-servers/mcp-server-words'
@@ -91,9 +93,7 @@ export function MobileBotHostMcpServersRow(props: {
       .request(client, { botId: props.botId, enabled }, { failWhenDisconnected: true })
       .then((reply) => botToolSetHostMcpServers.interpret(reply))
       .then(() => props.onChanged())
-      .catch((caught: unknown) =>
-        props.showToast(caught instanceof Error ? caught.message : String(caught))
-      )
+      .catch((caught: unknown) => props.showToast(errorMessage(caught)))
       .finally(() => setPending(null))
   }
   return (
@@ -104,7 +104,7 @@ export function MobileBotHostMcpServersRow(props: {
           ? undefined
           : names.length === 0
             ? t('bots.tools.none', 'None')
-            : new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(names)
+            : formatList(t, names, intlLocale, { type: 'unit', style: 'short' })
       }
       subtitleLines={1}
       leading={<Server size={17} color={colors.textMuted} />}

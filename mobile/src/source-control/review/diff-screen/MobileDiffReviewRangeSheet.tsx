@@ -6,7 +6,7 @@ import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/cata
 import type { DiffHunkLine } from '../../../../../src/shared/github/comments/pr-comment-diff-hunk'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { hostOs } from '../../../platform/host-os'
-import { canCommentOnGitHub } from '../diff-actions/mobile-diff-review-github'
+import { gitHubCommentRange } from '../diff-actions/mobile-diff-review-github'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { TextField } from '../../../components/composer-input/TextField'
@@ -49,7 +49,7 @@ export function MobileDiffReviewRangeSheet({
   const [busy, setBusy] = useState(false)
   const [postError, setPostError] = useState<string | null>(null)
   const body = controller.composerBody.trim()
-  const onGitHub = canCommentOnGitHub(controller.github, item, range) && item !== null
+  const onGitHub = gitHubCommentRange(controller.github, item, range) !== null
   const toGitHub = onGitHub && destination === 'github'
   // GitHub stopped taking these lines (the branch moved, say): Send waits for the agent row, never posts elsewhere.
   const gitHubGone = destination === 'github' && !onGitHub

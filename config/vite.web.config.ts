@@ -12,6 +12,7 @@ import { createPdfjsViewerAssetsPlugin } from './build-plugins/pdfjs-viewer-asse
 import { createInlinedWasmAssetsPlugin } from './build-plugins/inlined-wasm-assets.ts'
 import { createPierreHighlightsCoreAliasPlugin } from './build-plugins/pierre-highlights-core-alias.ts'
 import { createPierreDiffsShikiStubPlugin } from './build-plugins/pierre-diffs-shiki-stub.ts'
+import { createXtermDevRebuildPlugin } from './build-plugins/xterm-dev-rebuild.ts'
 import { createViteCacheRetentionPlugin } from './build-plugins/vite-cache-retention.ts'
 import {
   ignoreIneffectiveDynamicImport,
@@ -44,6 +45,7 @@ export default defineConfig({
     createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
     createPierreHighlightsCoreAliasPlugin(),
     createPierreDiffsShikiStubPlugin(),
+    createXtermDevRebuildPlugin(),
     createViteCacheRetentionPlugin()
   ],
   define: {
@@ -53,10 +55,6 @@ export default defineConfig({
   resolve: {
     alias: {
       ...markdownParserAliases,
-      // Pin the browser-safe UMD entry so an unpatched package.json cannot bundle lib/addon-ligatures.mjs (which imports node:diagnostics_channel).
-      '@xterm/addon-ligatures': resolve(
-        'node_modules/@xterm/addon-ligatures/lib/addon-ligatures.js'
-      ),
       '@renderer': resolve('src/renderer/src'),
       '@': resolve('src/renderer/src')
     }

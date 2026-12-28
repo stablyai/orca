@@ -1,7 +1,7 @@
 import { BrowserWindow, type WebContents } from 'electron'
 import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import {
   appWindowByKey,
@@ -16,11 +16,11 @@ import {
   shareIdOfSharedHostId
 } from '../../../shared/workspace/identity/shared-folder-workspace-id'
 
-export type NotificationWorkspaceRuntime = Pick<OrcaRuntimeService, 'resolveWorkspaceIdentity'>
+export type NotificationWorkspaceLookup = Pick<WorkspaceLookupsPart, 'resolveWorkspaceIdentity'>
 
 export function resolveNotificationWorkspace(
   request: NotificationDispatchRequest | undefined,
-  runtime?: NotificationWorkspaceRuntime
+  catalog?: NotificationWorkspaceLookup
 ): WorkspaceIdentity | null {
   if (!request?.worktreeId) {
     return null
@@ -33,16 +33,16 @@ export function resolveNotificationWorkspace(
     executionHostId: request.workspaceExecutionHostId,
     executionHost: request.executionHost
   }
-  return runtime
-    ? runtime.resolveWorkspaceIdentity(worktreeId, hint)
+  return catalog
+    ? catalog.resolveWorkspaceIdentity(worktreeId, hint)
     : workspaceIdentityFor(worktreeId, hint)
 }
 
 export function findNotificationTargetWindow(
   request: NotificationDispatchRequest | undefined,
-  runtime?: NotificationWorkspaceRuntime
+  catalog?: NotificationWorkspaceLookup
 ): BrowserWindow | null {
-  const ws = resolveNotificationWorkspace(request, runtime)
+  const ws = resolveNotificationWorkspace(request, catalog)
   if (ws) {
     const tabId = request?.paneKey ? parsePaneKey(request.paneKey)?.tabId : undefined
     const owner = appWindowByKey(ownerOfTab(ws, tabId))
@@ -64,17 +64,17 @@ export function findNotificationTargetWindow(
 export function scopeNotificationRequestToOwner(
   sender: Pick<WebContents, 'id' | 'isDestroyed'>,
   request: NotificationDispatchRequest,
-  runtime?: NotificationWorkspaceRuntime
+  catalog?: NotificationWorkspaceLookup
 ): NotificationDispatchRequest {
   if (!request.isActiveWorktree) {
     return request
   }
-  const ws = resolveNotificationWorkspace(request, runtime)
+  const ws = resolveNotificationWorkspace(request, catalog)
   if (!ws) {
     return request
   }
   const senderWindow = windowOfSender(sender)
-  // R4: in a split workspace the active-tab check belongs to the window drawing the notified pane.
+  // In a split workspace the active-tab check belongs to the window drawing the notified pane.
   const tabId = request.paneKey ? parsePaneKey(request.paneKey)?.tabId : undefined
   const senderOwnsWorkspace = senderWindow
     ? senderWindow.windowKey === ownerOfTab(ws, tabId)

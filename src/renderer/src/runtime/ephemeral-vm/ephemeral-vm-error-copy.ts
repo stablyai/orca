@@ -34,6 +34,12 @@ const COPY: Record<EphemeralVmFailureCode, (params: Params | undefined) => strin
       ? null
       : translate('ephemeralVm.errors.recipeNotFound', EN.recipeNotFound, { recipeId })
   },
+  recipeTrustMismatch: (p) => {
+    const recipeId = text(p, 'recipeId')
+    return recipeId === null
+      ? null
+      : translate('ephemeralVm.errors.recipeTrustMismatch', EN.recipeTrustMismatch, { recipeId })
+  },
   runtimeNotFound: (p) => {
     const runtimeId = text(p, 'runtimeId')
     return runtimeId === null

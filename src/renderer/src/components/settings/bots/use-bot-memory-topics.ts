@@ -1,6 +1,6 @@
 // The topic files in a bot's memory/ folder, for the Memory row's state line and the Memory page's list.
 import { useEffect, useState } from 'react'
-import { BOT_MEMORY_ARCHIVE } from '../../../../../shared/bots/bot-memory-archive'
+import { BOT_MEMORY_ARCHIVE } from '../../../../../shared/bots/soul-memory/bot-memory-archive'
 import { isConfirmedFileNotFoundError } from '../../../../../shared/file-write/file-write-disk-precondition'
 import { type BotHome, botHomeKey, readBotHomeDir } from './bot-home-files'
 import { useStableBotHome } from './use-bot-home-file'

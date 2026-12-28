@@ -3,10 +3,10 @@ import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import type { CaptureRect, CaptureViewport } from './cdp-capture-scale'
 import {
   captureUntilDrawn,
-  measureCaptureViewport,
   SCREENSHOT_TIMEOUT_MESSAGE,
   SCREENSHOT_TIMEOUT_MS
 } from './cdp-screenshot'
+import { measureCaptureViewport } from './cdp-capture-viewport-measurement'
 import { stitchScreenshotTilesViaWorker } from './cdp-screenshot-stitch-client'
 import { MAX_STITCH_EDGE_PX, MAX_STITCH_PIXELS } from './cdp-screenshot-stitch-worker-protocol'
 
@@ -251,7 +251,7 @@ export async function captureFullPageScreenshot(
 
   const release = holdPaint()
   try {
-    const viewport = await measureCaptureViewport(webContents)
+    const viewport = await measureCaptureViewport(webContents, SCREENSHOT_TIMEOUT_MS)
     if (!viewport) {
       throw new Error('Unable to determine full-page screenshot bounds')
     }

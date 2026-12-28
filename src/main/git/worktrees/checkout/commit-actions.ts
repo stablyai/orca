@@ -7,16 +7,15 @@ import {
   readOperationInProgress
 } from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
-import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
-import type {
-  GitCommitAction,
-  GitCommitActionResult
-} from '../../../../shared/git/commands/git-commit-action'
+import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
+import type { GitCommitAction, GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 import {
   readGitCommandFailureStderr,
   readGitCommandFailureText
-} from '../../../../shared/git/commands/git-command-failure-text'
+} from '#shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
+import { runSequencerCommand } from './sequencer-command'
+import { isShallowCloneBoundary } from './shallow-clone-boundary'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
@@ -60,6 +59,8 @@ async function commitActionDiffRefs(
   }
   return [operationHead]
 }
+
+const NO_COMMIT_CREATED = 'Git did not create a commit. Check the checkout and try again.'
 
 // git commit's status trailer for an empty commit; Orca pins Git output to English.
 const NOTHING_TO_COMMIT = /^(?:nothing (?:added )?to commit|no changes added to commit)\b/m
@@ -189,8 +190,18 @@ export async function applyCommit(
       ['show', '--no-show-signature', '--no-patch', '--format=%P', commitId, '--'],
       execution
     )
-    if (parents.trim().split(/\s+/).filter(Boolean).length > 1) {
+    const parentIds = parents.trim().split(/\s+/).filter(Boolean)
+    if (parentIds.length > 1) {
       return { outcome: 'refused', message: `Can't ${operation} a merge commit from here` }
+    }
+    if (parentIds.length === 0 && (await isShallowCloneBoundary(commitId, execution))) {
+      return {
+        outcome: 'refused',
+        message:
+          operation === 'revert'
+            ? "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
+            : NO_COMMIT_CREATED
+      }
     }
     const readHead = async () =>
       gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], execution)
@@ -242,7 +253,7 @@ export async function applyCommit(
         stderr
       )
         ? 'Commit or stash your changes, then try again.'
-        : 'Git did not create a commit. Check the checkout and try again.'
+        : NO_COMMIT_CREATED
     }
   })
 }
@@ -281,12 +292,7 @@ export async function recoverSequencer(
       )
     }
     const execution = gitOptionsForWorktree(worktreePath, options)
-    return runWithGitReadCacheInvalidation(() =>
-      gitExecFileAsync([operation, `--${action}`], {
-        ...execution,
-        ...(action === 'continue' ? { env: { ...process.env, GIT_EDITOR: 'true' } } : {})
-      })
-    )
+    return runWithGitReadCacheInvalidation(() => runSequencerCommand(operation, action, execution))
       .then(() => undefined)
       .catch(async (error: unknown) => {
         const empty =

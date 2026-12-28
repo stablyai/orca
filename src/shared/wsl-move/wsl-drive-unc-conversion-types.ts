@@ -1,4 +1,4 @@
-/** Converting a UNC Windows-drive project to its drive path (D1c); desktop-only IPC. */
+/** Converting a UNC Windows-drive project to its drive path; desktop-only IPC. */
 import type { WslMoveBlocker } from './wsl-move-driver-types'
 import type { WslWorktreeRepairBlockedRecord } from './wsl-worktree-repair-types'
 
@@ -11,7 +11,7 @@ export type WslDriveUncConversionRequest = {
   acceptWorktreeLinks?: string[]
 }
 
-/** One side of a WSL Git worktree link D1c rewrites: `file` holds `from`, rewritten to `to`. */
+/** One side of a WSL Git worktree link the conversion rewrites: `file` holds `from`, rewritten to `to`. */
 export type WslDriveUncWorktreeLinkSide = { file: string; from: string; to: string }
 
 /**
@@ -50,6 +50,8 @@ export type WslDriveUncConversionBlocker =
       /** Why each can't be taken over; absent from older hosts. */
       records?: WslWorktreeRepairBlockedRecord[]
     }
+  /** Worktree records could not be read, so Orca could not verify Windows Git can take the repo. */
+  | { kind: 'worktree-links-unreadable'; repoId: string; path: string }
   /** Its saved state can't be re-keyed; `cause` is optional for older hosts. */
   | {
       kind: 'state-conflict'

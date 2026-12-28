@@ -1,7 +1,7 @@
 import type {
   BrowserScreencastFormat,
   BrowserScreencastFrameMetadata
-} from '../../../../shared/browser/screencast/browser-screencast-protocol'
+} from '#shared/browser/screencast/browser-screencast-protocol'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 
 export type BrowserScreencastOptions = {
@@ -23,6 +23,9 @@ export type BrowserScreencastOptions = {
   /** Why no first frame came, when the owner knows; otherwise the stream reports a plain timeout. */
   noFrameMessage?: () => string | undefined
   holdPaint: CapturePaintHold
+  /** The compositor's density, independent of the emulated page DPR; offscreen hosts default to 1. */
+  readHostDeviceScaleFactor?: () => number
+  watchHostDeviceScaleFactor?: (listener: () => void) => () => void
   /** Sizes an embedder-bounded webview's hosting box to match the requested screencast viewport; returns false if undelivered. */
   setHostViewport?: (
     size: { width: number; height: number } | null,

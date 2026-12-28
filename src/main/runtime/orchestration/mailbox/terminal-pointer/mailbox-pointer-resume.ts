@@ -22,7 +22,6 @@ export function resumePendingOrchestrationMailboxPointer(args: {
   messages: readonly OrchestrationMailboxPointerMessage[]
 }): boolean {
   const { ptyId } = args.terminal
-  const newestSequence = args.messages.at(-1)?.sequence
   const expectedTarget = args.deps.resolveSubmitTarget(ptyId)
   const staged = args.messages[0]
   const messageIds = args.messages.map((message) => message.id)
@@ -34,7 +33,6 @@ export function resumePendingOrchestrationMailboxPointer(args: {
       }
     : null
   if (
-    newestSequence === undefined ||
     !expectedTarget ||
     !staged ||
     staged.pointer_pty_id !== ptyId ||
@@ -67,7 +65,7 @@ export function resumePendingOrchestrationMailboxPointer(args: {
         byTarget.set(key, group)
       }
       for (const group of byTarget.values()) {
-        db.releaseMailboxPointerEnter(group.ids, group.target, [
+        db.mailboxPointers.releaseMailboxPointerEnter(group.ids, group.target, [
           MAILBOX_POINTER_RESERVED,
           MAILBOX_POINTER_WRITE_ATTEMPTED,
           MAILBOX_POINTER_ENTER_ATTEMPTED
@@ -80,7 +78,7 @@ export function resumePendingOrchestrationMailboxPointer(args: {
     // Same-incarnation recovery cannot tell whether pointer text or Enter reached the PTY.
     args.deps
       .getDb()
-      ?.settleMailboxPointerEnter(messageIds, persistedTarget!, [
+      ?.mailboxPointers.settleMailboxPointerEnter(messageIds, persistedTarget!, [
         MAILBOX_POINTER_WRITE_ATTEMPTED,
         MAILBOX_POINTER_ENTER_ATTEMPTED
       ])
@@ -88,7 +86,9 @@ export function resumePendingOrchestrationMailboxPointer(args: {
   }
   args.deps
     .getDb()
-    ?.releaseMailboxPointerEnter(messageIds, persistedTarget!, [MAILBOX_POINTER_RESERVED])
+    ?.mailboxPointers.releaseMailboxPointerEnter(messageIds, persistedTarget!, [
+      MAILBOX_POINTER_RESERVED
+    ])
   return false
 }
 
@@ -105,13 +105,13 @@ export function releaseUnattemptedMailboxPointerFlight(
   }
   if (db && flight.processIncarnation) {
     // Release only phases that provably never sent Enter; an attempted Enter may already have landed.
-    db.releaseMailboxPointerEnter(
+    db.mailboxPointers.releaseMailboxPointerEnter(
       flight.stagedMessageIds,
       { ptyId, processIncarnation: flight.processIncarnation },
       [MAILBOX_POINTER_RESERVED, MAILBOX_POINTER_WRITE_ATTEMPTED]
     )
   } else {
-    db?.markAsUndelivered(flight.stagedMessageIds)
+    db?.inbox.markAsUndelivered(flight.stagedMessageIds)
   }
 }
 

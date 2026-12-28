@@ -5,7 +5,11 @@ import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
-import { fetchNewerReleaseTagsWithReadiness, isPerfPrereleaseTag } from './updater-prerelease-feed'
+import {
+  fetchNewerReleaseTagsWithReadiness,
+  isPerfPrereleaseTag,
+  REMOTE_SERVER_FEED_WAIT_MS
+} from './updater-prerelease-feed'
 import { fetchOlderReleaseTags, isReleaseOldEnough, toDelayedUpdate } from './updater-release-delay'
 import {
   managesUpdates,
@@ -96,6 +100,7 @@ export async function isTagOldEnoughForDelay(options: {
     ...(options.hostPlatform ? { platform: options.hostPlatform } : {}),
     ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
+    feedWaitMs: REMOTE_SERVER_FEED_WAIT_MS,
     signal: options.signal
   })
   if (!result.releaseDelay) {
