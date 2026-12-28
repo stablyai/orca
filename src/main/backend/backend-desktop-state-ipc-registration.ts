@@ -1,5 +1,7 @@
-import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { haveSameDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
+import {
+  isAgentStatusHooksEnabledForAgent,
+  needsFullHookReconcile
+} from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
@@ -9,6 +11,7 @@ import type { BackendCoreIpcHostSendChannel } from '../../shared/backend/backend
 import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { isHookStartupQuitting } from '../agent-hooks/installation/agent-hook-birth-proof'
 import { hermesLaunchNeedsPlugin } from '../hermes/hermes-arguments-profile'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
@@ -16,6 +19,8 @@ import { registerOnboardingHandlers } from '../ipc/onboarding'
 import { registerSessionHandlers } from '../ipc/session'
 import type { SessionSenderResolver } from '../ipc/session-write-trace'
 import {
+  deliverAgentHookSettingsEditNotice,
+  registerSharedAgentHookSettingsHandlers,
   registerSharedSettingsHandlers,
   settingsChangedPayload
 } from '../ipc/settings/shared-settings-handlers'
@@ -68,13 +73,9 @@ async function applyBackendSettingsSideEffects(args: {
 }): Promise<void> {
   const { store, sanitizedArgs, before, result } = args
   trackDashboardAndAccountSwitchingUpdate(args)
-  const hookChanged =
-    ('agentStatusHooksEnabled' in sanitizedArgs &&
-      (result.agentStatusHooksEnabled ||
-        before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
-    ('disabledTuiAgents' in sanitizedArgs &&
-      !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
+  const hookChanged = needsFullHookReconcile(before, result, sanitizedArgs)
   const hermesOnly = !hookChanged && hermesLaunchNeedsPlugin(before, result)
+  const admitted = result.agentHookAdmission?.version === 3
   if (
     hookChanged ||
     'claudeSubagentNavigationEnabled' in sanitizedArgs ||
@@ -82,7 +83,10 @@ async function applyBackendSettingsSideEffects(args: {
       result.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
   ) {
     const { getClaudeAgentViewService } = await import('../claude/agent-view/agent-view-service')
-    await getClaudeAgentViewService().reconcile(result)
+    const view = getClaudeAgentViewService().reconcile(admitted ? store.getSettings() : result)
+    if (!args.managedHooksDispatched) {
+      await view
+    }
   }
   if (!args.managedHooksDispatched && (hookChanged || hermesOnly)) {
     const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
@@ -95,7 +99,9 @@ async function applyBackendSettingsSideEffects(args: {
       userInitiated: true,
       shouldHydrateShellPath: getAppEnvironment().isPackaged(),
       onInstallError: recordManagedHookInstallFailure,
-      shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+      shouldContinue: (agent) =>
+        (!admitted || !isHookStartupQuitting(store)) &&
+        isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }).catch((err) => console.warn('[settings] failed to reconcile managed agent hooks:', err))
   }
   if ('uiLanguage' in sanitizedArgs && before.uiLanguage !== result.uiLanguage) {
@@ -127,6 +133,11 @@ export async function registerBackendDesktopStateIpcHandlers(
     void hostSend(originId ?? null, 'settings:changed', [settingsChangedPayload(updates, settings)])
   })
 
+  const unsubscribeAgentHooks = registerSharedAgentHookSettingsHandlers(store, registrar, () => {
+    if (hasLiveDesktopRenderer()) {
+      void hostSend(null, 'agentHooks:changed', [])
+    }
+  })
   const { pendingRailSaves, readSettledSettings } = registerSharedSettingsHandlers(
     store,
     registrar,
@@ -134,9 +145,10 @@ export async function registerBackendDesktopStateIpcHandlers(
   )
   registrar.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
     const { handleSettingsSet } = await import('../ipc/settings/settings-set-handler')
-    await handleSettingsSet(store, undefined, event, args, pendingRailSaves, {
+    const edit = await handleSettingsSet(store, undefined, event, args, pendingRailSaves, {
       applySideEffects: applyBackendSettingsSideEffects
     })
+    await deliverAgentHookSettingsEditNotice(store, event.sender, edit)
     return readSettledSettings()
   })
   const unsubscribeSettingsFile = registerBackendSettingsFileIpc(
@@ -181,6 +193,7 @@ export async function registerBackendDesktopStateIpcHandlers(
 
   return () => {
     unsubscribeSettings?.()
+    unsubscribeAgentHooks()
     unsubscribeSettingsFile()
     unsubscribeUI?.()
     unsubscribeTrustedHooks()
