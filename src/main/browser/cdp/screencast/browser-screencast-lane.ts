@@ -80,37 +80,35 @@ function createLaneEncoder(
       everyNthFrame: options.everyNthFrame
     })
 
-  const restartScreencast = async (onStartFailure?: () => void): Promise<void> => {
+  const restartScreencast = async (rollback: () => void): Promise<void> => {
     if (isInactive()) {
       return
     }
-    let rejected: unknown
+    let stopped = false
     try {
       // Chromium rejects Page.startScreencast while the previous encoder is active.
       await sendCommand('Page.stopScreencast')
-      if (isInactive()) {
-        return
-      }
-      try {
-        await startScreencast()
-        return
-      } catch (error) {
-        if (!onStartFailure || isInactive()) {
-          throw error
-        }
-        rejected = error
-        onStartFailure()
+      stopped = true
+      if (!isInactive()) {
         await startScreencast()
       }
     } catch (error) {
-      if (!isInactive()) {
-        const report = options.onLaneError ?? options.onError
-        report?.('Could not restart the browser stream.')
+      if (isInactive()) {
+        throw error
       }
+      rollback()
+      try {
+        await startScreencast()
+      } catch {
+        // An unconfirmed stop can leave the original encoder running and rejecting starts.
+        if (stopped && !isInactive()) {
+          const report = options.onLaneError ?? options.onError
+          report?.('Could not restart the browser stream.')
+        }
+      }
+      // Reject the settings even when the previous stream recovered.
       throw error
     }
-    // Keep existing viewers connected, but reject the settings that did not take effect.
-    throw rejected
   }
 
   return { sendCommand, startScreencast, restartScreencast }
@@ -151,6 +149,11 @@ export function createBrowserScreencastLane(
     runExclusive: deps.runExclusiveCapture
   })
   let latestLiveFrame: BrowserScreencastFrameMetadata | null = null
+  const resetLiveFrames = (): void => {
+    latestLiveFrame = null
+    framePacer.clearPending(true)
+    framePacer.invalidateRawDuplicateCache()
+  }
   const sendStill = async (
     metadata: BrowserScreencastFrameMetadata,
     budget: BrowserScreencastFrameBudget,
@@ -191,7 +194,7 @@ export function createBrowserScreencastLane(
     ackScreencastFrame: framePacer.ackFrame,
     ackDuplicateScreencastFrame: framePacer.paceDuplicateAck,
     scheduleNavigationFrameCapture: (reason) => {
-      latestLiveFrame = null
+      resetLiveFrames()
       if (reason === 'viewport-recovery') {
         deps.invalidateDeviceMetrics?.()
       }
@@ -268,8 +271,7 @@ export function createBrowserScreencastLane(
     },
     handleFrame,
     scheduleNavigationFrameCapture: () => {
-      latestLiveFrame = null
-      framePacer.invalidateRawDuplicateCache()
+      resetLiveFrames()
       snapshotCapture.scheduleNavigationFrameCapture()
     },
     emitCleanFrame: async (cleanMark, cleanOptions) => {
@@ -299,9 +301,8 @@ export function createBrowserScreencastLane(
       await snapshotCapture.emitSnapshotFrame(false)
     },
     setViewport: (viewport) => {
-      latestLiveFrame = null
+      resetLiveFrames()
       Object.assign(options, viewport)
-      framePacer.invalidateRawDuplicateCache()
     },
     getSeq: framePacer.getSeq,
     isStopped: () => isClosed() || stopping,

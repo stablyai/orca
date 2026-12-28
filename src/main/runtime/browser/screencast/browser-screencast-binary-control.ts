@@ -28,6 +28,7 @@ export function attachScreencastBinaryControl(args: {
   if (!registerBinaryMessageHandler) {
     return false
   }
+  let confirmedBudget = subscriber.budget
   let viewportUpdateSeq = 0
   let viewportUpdateFailed = false
   let viewportUpdatePending = false
@@ -182,11 +183,16 @@ export function attachScreencastBinaryControl(args: {
       }
       const requestedBudget = subscriber.budget
       if (requestedBudget !== previousBudget) {
-        void applyScreencastLaneFrameBudget(active, subscriber.lane).catch(() => {
-          if (subscriber.budget === requestedBudget) {
-            subscriber.budget = previousBudget
+        void applyScreencastLaneFrameBudget(active, subscriber.lane).then(
+          () => {
+            confirmedBudget = requestedBudget
+          },
+          () => {
+            if (subscriber.budget === requestedBudget) {
+              subscriber.budget = confirmedBudget
+            }
           }
-        })
+        )
       }
     })
     return true

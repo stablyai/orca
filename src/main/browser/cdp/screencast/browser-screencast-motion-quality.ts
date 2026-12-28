@@ -40,7 +40,7 @@ export function createBrowserScreencastMotionQuality(deps: {
   /** What Chromium encodes now; this module lowers and restores its size and quality. */
   options: BrowserScreencastOptions
   isBacklogged: () => boolean
-  restartScreencast: (onStartFailure?: () => void) => void
+  restartScreencast: (rollback: () => void) => void
   sendSharpFrame: (
     metadata: BrowserScreencastFrameMetadata,
     budget: BrowserScreencastFrameBudget
@@ -49,14 +49,15 @@ export function createBrowserScreencastMotionQuality(deps: {
   const { options } = deps
   let full: BrowserScreencastFrameBudget = pickBudget(options)
   let lowered: Pick<BrowserScreencastFrameBudget, 'maxWidth' | 'maxHeight'> | null = null
-  let loweringFailed = false
+  let adaptationFailed = false
   let lastLiveFrameAt = 0
   let lastMotionAt = 0
   let settlingUntil = 0
   let recoveredMs = 0
   let quietTimer: ReturnType<typeof setTimeout> | null = null
 
-  const applyLowered = (): void => {
+  const applyQuality = (): void => {
+    Object.assign(options, full)
     if (!lowered) {
       return
     }
@@ -67,15 +68,19 @@ export function createBrowserScreencastMotionQuality(deps: {
     })
   }
 
-  const resetQuality = (): void => {
-    lowered = null
+  const changeQuality = (next: typeof lowered): void => {
+    if (adaptationFailed) {
+      return
+    }
+    const previous = lowered
+    lowered = next
     recoveredMs = 0
-    Object.assign(options, full)
-  }
-
-  const restore = (): void => {
-    resetQuality()
-    deps.restartScreencast()
+    applyQuality()
+    deps.restartScreencast(() => {
+      adaptationFailed = true
+      lowered = previous
+      applyQuality()
+    })
   }
 
   const clearQuietTimer = (): void => {
@@ -86,18 +91,12 @@ export function createBrowserScreencastMotionQuality(deps: {
   }
 
   const lower = ({ imageWidth, imageHeight }: BrowserScreencastFrameMetadata): void => {
-    if (lowered || loweringFailed || !imageWidth || !imageHeight) {
+    if (lowered || !imageWidth || !imageHeight) {
       return
     }
-    lowered = {
+    changeQuality({
       maxWidth: Math.max(MOTION_MIN_WIDTH, Math.ceil(imageWidth * MOTION_SCALE)),
       maxHeight: Math.max(MOTION_MIN_HEIGHT, Math.ceil(imageHeight * MOTION_SCALE))
-    }
-    applyLowered()
-    deps.restartScreencast(() => {
-      // Avoid repeatedly stopping a working encoder for settings Chromium rejected.
-      loweringFailed = true
-      resetQuality()
     })
   }
 
@@ -118,7 +117,7 @@ export function createBrowserScreencastMotionQuality(deps: {
       settlingUntil = 0
       // Restarting a live encoder also sends a frame, which would overwrite the sharper still.
       if (lowered && !full.maxStillFrameBytes) {
-        restore()
+        changeQuality(null)
       }
       recoveredMs = 0
       deps.sendSharpFrame(metadata, full)
@@ -150,6 +149,10 @@ export function createBrowserScreencastMotionQuality(deps: {
       ) {
         lastMotionAt = previous ? now : 0
         settlingUntil = 0
+        // Retry a rejected restoration after new scrolling, never on the restart's own repaint.
+        if (lowered && previous) {
+          adaptationFailed = false
+        }
       } else if (
         full.maxStillFrameBytes &&
         gap > MOTION_QUIET_MS &&
@@ -163,7 +166,7 @@ export function createBrowserScreencastMotionQuality(deps: {
         recoveredMs = deps.isBacklogged() ? 0 : recoveredMs + Math.min(gap, frameMs)
         const recoveryMs = lastMotionAt && full.maxStillFrameBytes ? 2 * RECOVERY_MS : RECOVERY_MS
         if (recoveredMs >= recoveryMs) {
-          restore()
+          changeQuality(null)
         }
       } else if (gap < motionGapMs && deps.isBacklogged()) {
         lower(metadata)
@@ -181,27 +184,25 @@ export function createBrowserScreencastMotionQuality(deps: {
     setFullBudget: (budget) => {
       const restart = !screencastEncoderSettingsEqual(full, budget)
       const previous = full
-      const previousFailure = loweringFailed
+      const previousFailure = adaptationFailed
       clearQuietTimer()
       recoveredMs = 0
       full = pickBudget(budget)
-      Object.assign(options, full)
-      applyLowered()
+      applyQuality()
       if (!restart) {
         return null
       }
-      loweringFailed = false
+      adaptationFailed = false
       return () => {
-        loweringFailed = previousFailure
+        adaptationFailed = previousFailure
         full = previous
-        Object.assign(options, full)
-        applyLowered()
+        applyQuality()
       }
     },
     isLowered: () => lowered !== null,
     onStillFailed: () => {
       if (lowered) {
-        restore()
+        changeQuality(null)
       }
     },
     dispose: clearQuietTimer
