@@ -90,10 +90,11 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   }, [allDiffComments, section.path, worktreeId])
   const language = detectLanguage(section.path)
   const isEditable = isEditableDiffSection(section)
+  // Why the scope: Monaco reuses a live model by path, and two diffs can hold the same file.
   const modelPathBase = useMemo(
     () =>
-      `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
-    [section.contentGeneration, section.key, worktreeId]
+      `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(draftScope ?? '')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
+    [draftScope, section.contentGeneration, section.key, worktreeId]
   )
 
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)
