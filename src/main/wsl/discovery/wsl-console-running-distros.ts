@@ -54,7 +54,8 @@ const spawnWslConsole: SpawnWslConsole = async (args) => {
 
 // Non-quiet output: a localized header, then one name per row; the default carries a localized suffix.
 // Some locales omit the space (ko-KR), use a no-break space (nb-NO), or full-width parens.
-const DISTRO_ROW = /^\s*\*?\s*([^\s(\uff08]+)\s*(?:[(\uff08].*[)\uff09])?\s*$/
+// Imported names can hold spaces or parens (`wsl --import "Ubuntu 22.04"`), so match the registered names.
+const DEFAULT_SUFFIX = /^\s*[(\uff08].*[)\uff09]$/
 
 function consoleText(output: string): string {
   return stripAnsiEscapeSequences(output.replace(CURSOR_POSITION, '\n'))
@@ -62,12 +63,25 @@ function consoleText(output: string): string {
 
 /** Registered names among the console's rows; anything else the console painted is ignored. */
 export function parseConsoleWslDistros(output: string, registered: readonly string[]): string[] {
-  const byKey = new Map(registered.map((distro) => [distro.toLowerCase(), distro]))
+  // Longest first: "Ubuntu (WSL2) (Default)" belongs to "Ubuntu (WSL2)", not to "Ubuntu".
+  const candidates = registered
+    .filter((distro) => distro.length > 0)
+    .map((distro) => ({ distro, key: distro.toLowerCase() }))
+    .sort((a, b) => b.key.length - a.key.length)
   const found = new Set<string>()
   for (const line of consoleText(output).split(/\r?\n|\r/)) {
-    const distro = byKey.get(DISTRO_ROW.exec(line)?.[1]?.toLowerCase() ?? '')
-    if (distro) {
-      found.add(distro)
+    const key = line
+      .trim()
+      .replace(/^\*\s*/, '')
+      .toLowerCase()
+    const match =
+      candidates.find((candidate) => candidate.key === key) ??
+      candidates.find(
+        (candidate) =>
+          key.startsWith(candidate.key) && DEFAULT_SUFFIX.test(key.slice(candidate.key.length))
+      )
+    if (match) {
+      found.add(match.distro)
     }
   }
   return [...found]
