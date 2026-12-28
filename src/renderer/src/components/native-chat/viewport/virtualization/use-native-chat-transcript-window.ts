@@ -1,19 +1,30 @@
 // Virtualizer owns row anchoring (the fallback anchor covers rows it drops); scroll hook owns follow intent. Use container coordinates and never reattach a parked reader from geometry alone.
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { elementScroll, useVirtualizer } from '@tanstack/react-virtual'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual'
+import {
+  createLiveScrollToFn,
+  isItemAboveReader,
+  jumpToOffset
+} from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
+import { useLiveScrollCommit } from '@/lib/list-interaction/virtualized-scrolling/use-live-scroll-commit'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
   NATIVE_CHAT_ROW_GAP_PX,
   type NativeChatRowTypography,
   DEFAULT_ROW_TYPOGRAPHY
 } from './native-chat-row-height-estimate'
+import {
+  estimateNativeChatSlotHeight,
+  type NativeChatDisclosureReader
+} from './native-chat-expanded-row-estimate'
 import { useNativeChatRowMeasure } from './use-native-chat-row-measure'
 import { useNativeChatRestoreFindAnchor } from '../find/NativeChatFindLayoutAnchor'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { useNativeChatViewportAlign } from './use-native-chat-viewport-align'
+import type { NativeChatDiffReveal } from '#shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatTranscriptWindow } from './native-chat-transcript-window-types'
-import { hasUnseenScrollWrite, useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
+import { useNativeChatScrollMargin } from './use-native-chat-scroll-margin'
 import {
   useNativeChatItemLayout,
   useNativeChatRetiredMeasurements
@@ -35,6 +46,9 @@ export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
 export function useNativeChatTranscriptWindow({
   scrollRef,
   slots,
+  disclosures,
+  expandSignal,
+  revealedDiff,
   isVisible,
   revealIndex,
   newRowsMarkerIndex,
@@ -44,6 +58,10 @@ export function useNativeChatTranscriptWindow({
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   slots: readonly NativeChatTranscriptSlot[]
+  /** What the rows remember of being opened; stable while they open and close. */
+  disclosures: NativeChatDisclosureReader
+  expandSignal: boolean
+  revealedDiff: NativeChatDiffReveal | null
   isVisible: boolean
   /** Slot the transcript was asked to reveal, or -1. */
   revealIndex: number
@@ -57,16 +75,21 @@ export function useNativeChatTranscriptWindow({
 }): NativeChatTranscriptWindow {
   const [programmaticScrollMarks] = useState(createProgrammaticScrollMarks)
   const pendingApplicationGeometryRef = useRef<ScrollGeometry | null>(null)
-  const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
+  const virtualizerRef = useRef<Virtualizer<HTMLDivElement, Element> | null>(null)
   const { scrollMargin, sizerRef } = useNativeChatScrollMargin({
     scrollRef,
     isVisible,
     programmaticScrollMarks,
-    scrollOffset: virtualizerScrollOffset
+    virtualizerRef
   })
   const readerTakeoverFrameRef = useRef<number | null>(null)
+  const estimateSlot = useCallback(
+    (slot: NativeChatTranscriptSlot) =>
+      estimateNativeChatSlotHeight(slot, disclosures, { expandSignal, revealedDiff }),
+    [disclosures, expandSignal, revealedDiff]
+  )
   // Keep measured offsets through content-only growth to preserve the end anchor; rebuild only on structural changes.
-  const { keySlots, itemKeys, newKeys, estimateSize } = useNativeChatItemLayout(slots)
+  const { keySlots, itemKeys, newKeys, estimateSize } = useNativeChatItemLayout(slots, estimateSlot)
   const getItemKey = useCallback((index: number) => itemKeys[index] ?? index, [itemKeys])
   const windowRange = useNativeChatWindowRange(
     slots.length,
@@ -89,6 +112,15 @@ export function useNativeChatTranscriptWindow({
     typography.spacingScale,
     transcriptKey
   )
+  const scrollToFn = useMemo(
+    () =>
+      createLiveScrollToFn(programmaticScrollMarks, (element) => {
+        pendingApplicationGeometryRef.current = geometryOf(element)
+      }),
+    [programmaticScrollMarks]
+  )
+  useLiveScrollCommit(virtualizerRef)
+  const offsetBeforeRender = virtualizerRef.current?.scrollOffset
   // Keep offscreen sizes as estimates through reflows; ResizeObserver refreshes mounted rows.
   const virtualizer = useVirtualizer({
     count: slots.length,
@@ -110,17 +142,7 @@ export function useNativeChatTranscriptWindow({
     // Distances are nonnegative: disable geometry-only resize pinning, retaining prepend anchoring.
     scrollEndThreshold: -1,
     // Route measurement/prepend writes through one adapter to track scroll provenance.
-    scrollToFn: (offset, options, instance) => {
-      const element = instance.scrollElement
-      const previous = element?.scrollTop
-      elementScroll(offset, options, instance)
-      // Capture actual clamped landing before later content growth changes the height; the scroll event arrives asynchronously.
-      const landing = element?.scrollTop
-      if (element && previous !== undefined && landing !== undefined && landing !== previous) {
-        programmaticScrollMarks.mark(landing)
-        pendingApplicationGeometryRef.current = geometryOf(element)
-      }
-    }
+    scrollToFn
   })
   syncVirtualizerKeptRowSizesOnSwap(virtualizer, transcriptKey, kept)
   const virtualItems = windowRange.items(
@@ -128,7 +150,7 @@ export function useNativeChatTranscriptWindow({
     isVisible && !unfoldedForFind && revealIndex < 0
   )
   useLayoutEffect(() => {
-    virtualizerScrollOffset.current = () => virtualizer.scrollOffset
+    virtualizerRef.current = virtualizer
   }, [virtualizer])
   useNativeChatKeptRowSizesEffects({
     kept,
@@ -168,23 +190,20 @@ export function useNativeChatTranscriptWindow({
     itemKeys,
     scrollRef,
     virtualizer,
+    offsetBeforeRender,
     isVisible,
     isAlignPending,
     endAlign
   })
 
-  // Compensate any resize of a row entirely above the reader, in either scroll direction, except unseen scroll writes and a jump target's first measurement; preserve landed jumps.
+  // Compensate any resize of a row entirely above the reader, in either scroll direction, except a jump target's first measurement; preserve landed jumps.
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => {
-    const offset = instance.scrollOffset ?? 0
-    // Private in virtual-core 3.20; a held correction is the virtualizer's own, not an unseen write.
-    if (hasUnseenScrollWrite(offset, scrollRef.current, instance['_holdOffset'])) {
-      return false
-    }
     if (pinsEndGrowth(item.index, instance.measurementsCache)) {
       return true
     }
     return (
-      !(item.index === revealIndex && !instance.itemSizeCache.has(item.key)) && item.end <= offset
+      !(item.index === revealIndex && !instance.itemSizeCache.has(item.key)) &&
+      isItemAboveReader(item, instance)
     )
   }
 
@@ -226,7 +245,7 @@ export function useNativeChatTranscriptWindow({
       finishReaderTakeover()
       endAlign()
       if (virtualizer.scrollElement) {
-        virtualizer.scrollToOffset(offset, { behavior: 'auto' })
+        jumpToOffset(virtualizer, offset)
         return
       }
       const previous = container.scrollTop
@@ -264,11 +283,13 @@ export function useNativeChatTranscriptWindow({
         return
       }
       endAlign()
-      virtualizer.scrollToOffset(container.scrollTop, { behavior: 'auto' })
+      // Writing a position here would end WebKit's wheel hold, and the virtualizer would drop
+      // corrections until it read that back.
+      virtualizer.cancelScroll()
       if (readerTakeoverFrameRef.current !== null) {
         return
       }
-      // Rebase applies next frame; replace its target until then so every takeover gesture wins.
+      // The gesture's scroll event can follow another write, so release once more when it comes.
       readerTakeoverFrameRef.current = window.requestAnimationFrame(() => {
         readerTakeoverFrameRef.current = null
       })

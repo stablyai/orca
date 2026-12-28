@@ -102,12 +102,9 @@ export function useNativeChatViewportAlign({
 
   const releaseIndexTarget = useCallback(() => {
     alignRef.current = null
-    // The virtualizer keeps reconciling its index target; rebase it where the view is.
-    const container = scrollRef.current
-    if (container && virtualizer.scrollElement) {
-      virtualizer.scrollToOffset(container.scrollTop, { behavior: 'auto' })
-    }
-  }, [scrollRef, virtualizer])
+    // The virtualizer keeps reconciling its index target; leave the view where it is.
+    virtualizer.cancelScroll()
+  }, [virtualizer])
 
   // Read actual geometry; stale scroll marks/end events can precede the jump’s first frame.
   const isOnTarget = useCallback(

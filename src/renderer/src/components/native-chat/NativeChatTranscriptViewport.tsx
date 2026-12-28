@@ -4,7 +4,8 @@ import { copyNativeChatSelection } from '../../../../shared/native-chat/input/qu
 import { NativeChatJumpToLatest } from './viewport/scroll/NativeChatJumpToLatest'
 import {
   NativeChatDisclosureContext,
-  useNativeChatDisclosures
+  useNativeChatDisclosures,
+  type NativeChatDisclosureMemory
 } from './messages/disclosure/native-chat-disclosure-store'
 import type { ReaderGesture } from './viewport/scroll/native-chat-autoscroll'
 import { NativeChatForwardedGestureContext } from './viewport/scroll/native-chat-reader-scroll-input'
@@ -29,6 +30,7 @@ export function NativeChatTranscriptViewport({
   overlays,
   label,
   memoryKey,
+  disclosureMemory,
   deferToolRunMount = false,
   children
 }: {
@@ -45,12 +47,14 @@ export function NativeChatTranscriptViewport({
   label?: string
   /** This transcript within its chat tab, for disclosures that outlive a released view. */
   memoryKey?: string
+  /** In place of `memoryKey`, for a transcript that also sizes its rows by its disclosures. */
+  disclosureMemory?: NativeChatDisclosureMemory
   /** A single room turn can keep thousands of collapsed tool runs on screen. */
   deferToolRunMount?: boolean
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const disclosures = useNativeChatDisclosures(memoryKey, deferToolRunMount)
+  const disclosures = useNativeChatDisclosures(memoryKey, deferToolRunMount, disclosureMemory)
   return (
     <NativeChatDisclosureContext.Provider value={disclosures}>
       <NativeChatForwardedGestureContext.Provider value={forwardedGesture}>
