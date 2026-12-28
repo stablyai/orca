@@ -1,20 +1,19 @@
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
-import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog-release'
+import { withValidatedMarketplaceImages } from '#shared/plugins/catalog/plugin-catalog'
 import {
   readPluginImageHeader,
   type PluginImageInfo
 } from '#shared/plugins/images/plugin-image-format'
 import {
   PLUGIN_IMAGE_RULES,
+  pluginCatalogImagesSchema,
   pluginImageRuleError,
   type PluginCatalogImages,
   type PluginImageKind
 } from '#shared/plugins/images/plugin-image-fields'
-import {
-  isValidatedPluginMarketplace,
-  markValidatedPluginMarketplace,
-  type PluginMarketplace,
-  type PluginMarketplaceEntry
+import type {
+  PluginMarketplace,
+  PluginMarketplaceEntry
 } from '#shared/plugins/catalog/plugin-marketplace'
 import { sha256Hex } from '../media/plugin-image-cache'
 
@@ -98,15 +97,26 @@ export async function extractCatalogImages(
   const keep = async (
     images: PluginCatalogImages,
     read: CatalogBlobReader
-  ): Promise<PluginCatalogImages> => {
+  ): Promise<PluginCatalogImages | undefined> => {
     const icon = images.icon && (await check(images.icon, 'icon', read)) ? images.icon : undefined
     const cover =
       images.cover && (await check(images.cover, 'cover', read)) ? images.cover : undefined
+    const inputShots = images.screenshots ?? []
     const screenshots: CatalogImage[] = []
-    for (const shot of images.screenshots ?? []) {
+    for (const shot of inputShots) {
       if (await check(shot, 'screenshot', read)) {
         screenshots.push(shot)
       }
+    }
+    if (
+      icon === images.icon &&
+      cover === images.cover &&
+      screenshots.length === inputShots.length
+    ) {
+      return images
+    }
+    if (!icon && !cover && screenshots.length === 0) {
+      return undefined
     }
     return {
       ...(icon ? { icon } : {}),
@@ -114,25 +124,27 @@ export async function extractCatalogImages(
       ...(screenshots.length ? { screenshots } : {})
     }
   }
-  const plugins: PluginMarketplace['plugins'] = []
+  const releaseImagesByPlugin: (readonly (PluginCatalogImages | undefined)[] | undefined)[] = []
   let sliceStart = performance.now()
   for (const [index, listed] of marketplace.plugins.entries()) {
-    const { entry, readBlob: read } =
+    const { entry: filled, readBlob: read } =
       fill && budget > 0 ? await fill(listed, readBlob, budget) : { entry: listed, readBlob }
-    if (!entry.releases) {
-      plugins.push(entry)
+    if (!listed.releases) {
+      releaseImagesByPlugin.push(undefined)
     } else {
-      const releases: PluginCatalogRelease[] = []
-      for (const release of entry.releases) {
-        if (!release.images) {
-          releases.push(release)
-          continue
+      const releaseImages: (PluginCatalogImages | undefined)[] = []
+      for (const [releaseIndex, listedRelease] of listed.releases.entries()) {
+        const filledImages = filled.releases?.[releaseIndex]?.images
+        let candidateImages: PluginCatalogImages | undefined
+        if (filledImages === listedRelease.images) {
+          candidateImages = listedRelease.images
+        } else if (filledImages !== undefined) {
+          const checked = pluginCatalogImagesSchema.safeParse(filledImages)
+          candidateImages = checked.success ? checked.data : undefined
         }
-        const { images, ...rest } = release
-        const kept = await keep(images, read)
-        releases.push(Object.keys(kept).length ? { ...rest, images: kept } : rest)
+        releaseImages.push(candidateImages ? await keep(candidateImages, read) : undefined)
       }
-      plugins.push({ ...entry, releases })
+      releaseImagesByPlugin.push(releaseImages)
     }
     if (
       index + 1 < marketplace.plugins.length &&
@@ -142,10 +154,7 @@ export async function extractCatalogImages(
       sliceStart = performance.now()
     }
   }
-  const nextMarketplace: PluginMarketplace = { ...marketplace, plugins }
-  if (isValidatedPluginMarketplace(marketplace)) {
-    markValidatedPluginMarketplace(nextMarketplace)
-  }
+  const nextMarketplace = withValidatedMarketplaceImages(marketplace, releaseImagesByPlugin)
   return { marketplace: nextMarketplace, images: [...verified.values()] }
 }
 

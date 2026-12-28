@@ -1,13 +1,12 @@
 import { tmpdir } from 'node:os'
 import {
-  markValidatedPluginMarketplace,
   parsePluginMarketplaceAsync,
   PLUGIN_MARKETPLACE_FILENAME,
   pluginMarketplaceSchema,
   type PluginMarketplace
 } from '#shared/plugins/catalog/plugin-marketplace'
 import {
-  parsePluginCatalogAsync,
+  parsePluginCatalogListingAsync,
   PLUGIN_CATALOG_FILENAME,
   pluginCatalogSchema,
   pluginCatalogVersionError
@@ -229,16 +228,15 @@ export async function parsePluginMarketplaceIndexAsync(
     if (tooNew) {
       throw new Error(`${filename} ${tooNew}`)
     }
-    const parsed = await parsePluginCatalogAsync(raw)
+    const parsed = await parsePluginCatalogListingAsync(raw)
     if (!parsed.success) {
       throw new Error(`invalid ${filename}: ${formatPluginSchemaIssues(parsed.error.issues, raw)}`)
     }
-    const { name, owner, plugins } = parsed.data
-    return markValidatedPluginMarketplace({ name, owner, plugins })
+    return parsed.data
   }
   const parsed = await parsePluginMarketplaceAsync(raw)
   if (!parsed.success) {
     throw new Error(`invalid ${filename}: ${formatPluginSchemaIssues(parsed.error.issues, raw)}`)
   }
-  return markValidatedPluginMarketplace(parsed.data)
+  return parsed.data
 }

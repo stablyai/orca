@@ -5,9 +5,8 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
+import { isValidatedPluginListing } from '#shared/plugins/catalog/plugin-catalog'
 import {
-  isValidatedPluginMarketplace,
-  markValidatedPluginMarketplace,
   parsePluginMarketplaceAsync,
   parsePluginMarketplaceListingAsync,
   pluginMarketplaceGitSourceSchema,
@@ -182,19 +181,20 @@ export class PluginMarketplaceStore {
     fetchedAt?: number
     marketplace: PluginMarketplace
   }): Promise<PluginMarketplaceCachedSnapshot> {
+    const rawMarketplace = input.marketplace
     const envelope = cachedSnapshotEnvelopeSchema.parse({
       schemaVersion: 2,
       sourceId: input.source.id,
       source: input.source.source,
       marketplaceCommit: input.marketplaceCommit,
       fetchedAt: input.fetchedAt ?? Date.now(),
-      marketplace: input.marketplace
+      marketplace: rawMarketplace
     })
     let marketplace: PluginMarketplace
-    if (isValidatedPluginMarketplace(input.marketplace)) {
-      marketplace = input.marketplace
+    if (isValidatedPluginListing(rawMarketplace)) {
+      marketplace = rawMarketplace
     } else {
-      const parsed = await parsePluginMarketplaceListingAsync(input.marketplace)
+      const parsed = await parsePluginMarketplaceListingAsync(rawMarketplace)
       if (!parsed.success) {
         throw new z.ZodError(
           parsed.error.issues.map((issue) => ({
@@ -203,11 +203,11 @@ export class PluginMarketplaceStore {
           }))
         )
       }
-      marketplace = markValidatedPluginMarketplace(parsed.data)
+      marketplace = parsed.data
     }
     const snapshot: PluginMarketplaceCachedSnapshot = { ...envelope, marketplace }
-    await writeAtomicJson(this.snapshotPath(input.source.id), snapshot, { compact: true })
-    this.snapshots.set(input.source.id, Promise.resolve(snapshot))
+    await writeAtomicJson(this.snapshotPath(envelope.sourceId), snapshot, { compact: true })
+    this.snapshots.set(envelope.sourceId, Promise.resolve(snapshot))
     return snapshot
   }
 
@@ -216,10 +216,15 @@ export class PluginMarketplaceStore {
     const parsedId = sourceIdSchema.parse(sourceId)
     let snapshot = this.snapshots.get(parsedId)
     if (!snapshot) {
-      snapshot = this.readSnapshotFromDisk(parsedId)
-      this.snapshots.set(parsedId, snapshot)
-      // Why: a failed read must be retried, not cached.
-      void snapshot.catch(() => this.snapshots.delete(parsedId))
+      const pending = this.readSnapshotFromDisk(parsedId)
+      snapshot = pending
+      this.snapshots.set(parsedId, pending)
+      // Why: a failed read must be retried, not cached, without evicting a newer write.
+      void pending.catch(() => {
+        if (this.snapshots.get(parsedId) === pending) {
+          this.snapshots.delete(parsedId)
+        }
+      })
     }
     return snapshot
   }
@@ -270,7 +275,7 @@ export class PluginMarketplaceStore {
           }))
         )
       }
-      return { ...envelope, marketplace: markValidatedPluginMarketplace(parsed.data) }
+      return { ...envelope, marketplace: parsed.data }
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return null

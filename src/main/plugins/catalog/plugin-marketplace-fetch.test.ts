@@ -1,15 +1,15 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  isValidatedPluginListing,
   parsePluginCatalogAsync,
   PLUGIN_CATALOG_FILENAME,
   PLUGIN_CATALOG_VERSION,
   pluginCatalogSchema
 } from '#shared/plugins/catalog/plugin-catalog'
 import {
-  isValidatedPluginMarketplace,
   parsePluginMarketplaceAsync,
   parsePluginMarketplaceListingAsync,
   PLUGIN_MARKETPLACE_ENTRY_LIMIT,
@@ -22,6 +22,7 @@ import {
   formatPluginSchemaIssues,
   PLUGIN_SCHEMA_ISSUE_LIMIT
 } from '#shared/plugins/manifest/plugin-schema-issues'
+import { sha256Hex } from '../media/plugin-image-cache'
 import { parsePluginGitSingleRefCommit } from '../installation/plugin-git-ref-resolution'
 import { createCatalogBufferMemo, extractCatalogImages } from './plugin-catalog-image-extraction'
 import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
@@ -141,7 +142,7 @@ describe('async plugin catalog and marketplace parsers', () => {
     const syncIndex = parsePluginMarketplaceIndex(PLUGIN_CATALOG_FILENAME, bomBytes)
     const asyncIndex = await parsePluginMarketplaceIndexAsync(PLUGIN_CATALOG_FILENAME, bomBytes)
     expect(JSON.stringify(asyncIndex)).toBe(JSON.stringify(syncIndex))
-    expect(isValidatedPluginMarketplace(asyncIndex)).toBe(true)
+    expect(isValidatedPluginListing(asyncIndex)).toBe(true)
 
     // Trims to PLUGIN_MARKETPLACE_ENTRY_LIMIT identically.
     const overLimit = {
@@ -154,8 +155,7 @@ describe('async plugin catalog and marketplace parsers', () => {
     }
     const asyncTrimmed = await parsePluginCatalogAsync(overLimit)
     const syncTrimmed = pluginCatalogSchema.safeParse(overLimit)
-    expect(asyncTrimmed.success).toBe(true)
-    expect(syncTrimmed.success).toBe(true)
+    expect(asyncTrimmed.success && syncTrimmed.success).toBe(true)
     if (asyncTrimmed.success && syncTrimmed.success) {
       expect(asyncTrimmed.data.plugins).toHaveLength(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
       expect(JSON.stringify(asyncTrimmed.data)).toBe(JSON.stringify(syncTrimmed.data))
@@ -196,28 +196,59 @@ describe('async plugin catalog and marketplace parsers', () => {
     ).rejects.toThrow(syncHeaderError)
   })
 
-  it('matches sync strict v1 and v2 listing schemas on output, unknown keys, duplicate IDs, entry limits, and issue paths', async () => {
+  it('matches sync strict v1 and v2 listing schemas on output and all diagnostic parity edge cases', async () => {
     const validV1 = { name: 'V1', owner: 'acme', plugins: [sampleV1Entry(0), sampleV1Entry(1)] }
     const validV2 = { name: 'V2', owner: 'acme', plugins: [sampleV2Entry(0), sampleV2Entry(1)] }
 
-    const asyncV1 = await parsePluginMarketplaceAsync(validV1)
+    const [asyncV1, asyncV2] = await Promise.all([
+      parsePluginMarketplaceAsync(validV1),
+      parsePluginMarketplaceListingAsync(validV2)
+    ])
     const syncV1 = pluginMarketplaceSchema.safeParse(validV1)
-    expect(asyncV1.success && syncV1.success).toBe(true)
+    const syncV2 = pluginMarketplaceListingSchema.safeParse(validV2)
+    expect(asyncV1.success && syncV1.success && asyncV2.success && syncV2.success).toBe(true)
     if (asyncV1.success && syncV1.success) {
       expect(JSON.stringify(asyncV1.data)).toBe(JSON.stringify(syncV1.data))
     }
-
-    const asyncV2 = await parsePluginMarketplaceListingAsync(validV2)
-    const syncV2 = pluginMarketplaceListingSchema.safeParse(validV2)
-    expect(asyncV2.success && syncV2.success).toBe(true)
     if (asyncV2.success && syncV2.success) {
       expect(JSON.stringify(asyncV2.data)).toBe(JSON.stringify(syncV2.data))
     }
 
     const errorCases: unknown[] = [
       { ...validV1, extraRootKey: true },
+      // Root unknown key + bad entry must keep both entry and root issues.
+      {
+        name: 'V1',
+        owner: 'acme',
+        extraRootKey: true,
+        plugins: [sampleV1Entry(0, { id: 'INVALID' })]
+      },
+      {
+        name: '',
+        owner: 'acme',
+        extraRootKey: true,
+        plugins: [sampleV1Entry(0, { id: 'INVALID' })]
+      },
       { name: 'V1', owner: 'acme', plugins: [sampleV1Entry(0, { extraEntryKey: true })] },
       { name: 'V1', owner: 'acme', plugins: [sampleV1Entry(0), sampleV1Entry(0)] },
+      // Duplicate IDs + null/invalid-type entry must suppress superRefine duplicate issues like sync Zod.
+      { name: 'V1', owner: 'acme', plugins: [sampleV1Entry(0), sampleV1Entry(0), null] },
+      {
+        name: 'V1',
+        owner: 'acme',
+        plugins: [sampleV1Entry(0), sampleV1Entry(0), sampleV1Entry(2, { id: 123 })]
+      },
+      // Duplicate IDs + continuable field errors must still emit duplicate issues like sync Zod.
+      {
+        name: 'V1',
+        owner: 'acme',
+        plugins: [sampleV1Entry(0), sampleV1Entry(0, { description: '' })]
+      },
+      {
+        name: 'V1',
+        owner: 'acme',
+        plugins: [sampleV1Entry(0), sampleV1Entry(0, { extraEntryKey: true })]
+      },
       {
         name: 'V1',
         owner: 'acme',
@@ -228,57 +259,60 @@ describe('async plugin catalog and marketplace parsers', () => {
         owner: 'acme',
         plugins: [sampleV1Entry(0, { source: { kind: 'git', url: 'file:///bad', ref: 'main' } })]
       },
+      // Entry limit overflow (with and without root unknown key / bad entry).
       {
         name: 'V1',
         owner: 'acme',
         plugins: Array.from({ length: PLUGIN_MARKETPLACE_ENTRY_LIMIT + 1 }, (_, i) =>
           sampleV1Entry(i)
         )
+      },
+      {
+        name: 'V1',
+        owner: 'acme',
+        extraRootKey: true,
+        plugins: [
+          sampleV1Entry(0, { id: 'INVALID' }),
+          ...Array.from({ length: PLUGIN_MARKETPLACE_ENTRY_LIMIT }, (_, i) => sampleV1Entry(i + 1))
+        ]
+      },
+      // Issue overflow count `(N more)` must match sync Zod verbatim.
+      {
+        name: 'Broken',
+        owner: 'acme',
+        plugins: Array.from({ length: PLUGIN_SCHEMA_ISSUE_LIMIT + 4 }, (_, i) =>
+          sampleV1Entry(i, { id: `INVALID-${i}` })
+        )
+      },
+      {
+        name: 'Dups',
+        owner: 'acme',
+        plugins: Array.from({ length: PLUGIN_SCHEMA_ISSUE_LIMIT + 3 }, () => sampleV1Entry(0))
       }
     ]
 
     for (const raw of errorCases) {
-      const syncV1Err = pluginMarketplaceSchema.safeParse(raw)
-      const asyncV1Err = await parsePluginMarketplaceAsync(raw)
-      expect(syncV1Err.success).toBe(false)
-      expect(asyncV1Err.success).toBe(false)
-      if (!syncV1Err.success && !asyncV1Err.success) {
-        expect(formatPluginSchemaIssues(asyncV1Err.error.issues, raw)).toBe(
-          formatPluginSchemaIssues(syncV1Err.error.issues, raw)
-        )
-        expect(asyncV1Err.error.issues.map((i) => i.path)).toEqual(
-          syncV1Err.error.issues.map((i) => i.path)
-        )
+      for (const [syncSchema, asyncParse] of [
+        [pluginMarketplaceSchema, parsePluginMarketplaceAsync],
+        [pluginMarketplaceListingSchema, parsePluginMarketplaceListingAsync]
+      ] as const) {
+        const syncErr = syncSchema.safeParse(raw)
+        const asyncErr = await asyncParse(raw)
+        expect(syncErr.success).toBe(false)
+        expect(asyncErr.success).toBe(false)
+        if (!syncErr.success && !asyncErr.success) {
+          expect(formatPluginSchemaIssues(asyncErr.error.issues, raw)).toBe(
+            formatPluginSchemaIssues(syncErr.error.issues, raw)
+          )
+          expect(asyncErr.error.issues.map((i) => i.path)).toEqual(
+            syncErr.error.issues.map((i) => i.path)
+          )
+        }
       }
-
-      const syncV2Err = pluginMarketplaceListingSchema.safeParse(raw)
-      const asyncV2Err = await parsePluginMarketplaceListingAsync(raw)
-      expect(syncV2Err.success).toBe(false)
-      expect(asyncV2Err.success).toBe(false)
-      if (!syncV2Err.success && !asyncV2Err.success) {
-        expect(formatPluginSchemaIssues(asyncV2Err.error.issues, raw)).toBe(
-          formatPluginSchemaIssues(syncV2Err.error.issues, raw)
-        )
-        expect(asyncV2Err.error.issues.map((i) => i.path)).toEqual(
-          syncV2Err.error.issues.map((i) => i.path)
-        )
-      }
-    }
-
-    // Caps collected issues at PLUGIN_SCHEMA_ISSUE_LIMIT on malformed large inputs.
-    const manyBadEntries = {
-      name: 'Broken',
-      owner: 'acme',
-      plugins: Array.from({ length: PLUGIN_SCHEMA_ISSUE_LIMIT + 10 }, () => ({ id: 'INVALID' }))
-    }
-    const cappedResult = await parsePluginMarketplaceAsync(manyBadEntries)
-    expect(cappedResult.success).toBe(false)
-    if (!cappedResult.success) {
-      expect(cappedResult.error.issues).toHaveLength(PLUGIN_SCHEMA_ISSUE_LIMIT)
     }
 
     // v1 index file supports BOM and matches sync error formatting.
-    const badV1Bytes = Buffer.from(`\uFEFF${JSON.stringify(errorCases[1])}`, 'utf8')
+    const badV1Bytes = Buffer.from(`\uFEFF${JSON.stringify(errorCases[3])}`, 'utf8')
     let syncV1Msg = ''
     try {
       parsePluginMarketplaceIndex(PLUGIN_MARKETPLACE_FILENAME, badV1Bytes)
@@ -290,47 +324,43 @@ describe('async plugin catalog and marketplace parsers', () => {
     ).rejects.toThrow(syncV1Msg)
   })
 
-  it('yields control to the event loop across chunks when parsing multi-entry catalogs', async () => {
+  it('yields control to the event loop deterministically across chunks when parsing multi-entry catalogs', async () => {
     const rawV2 = {
       catalogVersion: PLUGIN_CATALOG_VERSION,
       name: 'Yield Test',
       owner: 'acme',
       plugins: Array.from({ length: 32 }, (_, i) => sampleV2Entry(i))
     }
-
-    let timerTicksDuringV2 = 0
-    let doneV2 = false
-    const tickV2 = () => {
-      if (!doneV2) {
-        timerTicksDuringV2 += 1
-        setTimeout(tickV2, 0)
-      }
-    }
-    setTimeout(tickV2, 0)
-    const parsedV2 = await parsePluginCatalogAsync(rawV2, { sliceBudgetMs: 0 })
-    doneV2 = true
-    expect(parsedV2.success).toBe(true)
-    expect(timerTicksDuringV2).toBeGreaterThan(0)
-
     const rawListing = { name: 'Yield Listing', owner: 'acme', plugins: rawV2.plugins }
-    let timerTicksDuringListing = 0
-    let doneListing = false
-    const tickListing = () => {
-      if (!doneListing) {
-        timerTicksDuringListing += 1
-        setTimeout(tickListing, 0)
+
+    const measureYields = async (run: () => Promise<{ success: boolean }>) => {
+      const spy = vi.spyOn(globalThis, 'setTimeout')
+      try {
+        let interleavedTaskRan = false
+        const promise = run()
+        setTimeout(() => {
+          interleavedTaskRan = true
+        }, 0)
+        const result = await promise
+        expect(result.success).toBe(true)
+        expect(interleavedTaskRan).toBe(true)
+        return spy.mock.calls.length - 1
+      } finally {
+        spy.mockRestore()
       }
     }
-    setTimeout(tickListing, 0)
-    const parsedListing = await parsePluginMarketplaceListingAsync(rawListing, { sliceBudgetMs: 0 })
-    doneListing = true
-    expect(parsedListing.success).toBe(true)
-    expect(timerTicksDuringListing).toBeGreaterThan(0)
+
+    expect(await measureYields(() => parsePluginCatalogAsync(rawV2, { sliceBudgetMs: 0 }))).toBe(4)
+    expect(
+      await measureYields(() =>
+        parsePluginMarketplaceListingAsync(rawListing, { sliceBudgetMs: 0 })
+      )
+    ).toBe(4)
   })
 })
 
 describe('PluginMarketplaceStore verified-marketplace fast path and cold snapshot reads', () => {
-  it('skips redundant re-validation for validated objects while still validating envelopes and unverified inputs', async () => {
+  async function createStoreHarness() {
     const root = await mkdtemp(join(tmpdir(), 'orca-marketplace-store-'))
     roots.push(root)
     const dataDir = join(root, 'plugins-data')
@@ -340,7 +370,11 @@ describe('PluginMarketplaceStore verified-marketplace fast path and cold snapsho
       url: 'https://github.com/acme/catalog.git',
       ref: 'main'
     })
+    return { dataDir, store, source }
+  }
 
+  it('deep-freezes validated listings, enforces the trust boundary across fill, and validates unverified inputs', async () => {
+    const { dataDir, store, source } = await createStoreHarness()
     const rawBytes = Buffer.from(
       JSON.stringify({
         catalogVersion: PLUGIN_CATALOG_VERSION,
@@ -350,24 +384,102 @@ describe('PluginMarketplaceStore verified-marketplace fast path and cold snapsho
       })
     )
     const parsed = await parsePluginMarketplaceIndexAsync(PLUGIN_CATALOG_FILENAME, rawBytes)
-    expect(isValidatedPluginMarketplace(parsed)).toBe(true)
+    expect(isValidatedPluginListing(parsed)).toBe(true)
 
-    const extracted = await extractCatalogImages(parsed, async () => null)
-    expect(isValidatedPluginMarketplace(extracted.marketplace)).toBe(true)
+    // Validated listing is deeply frozen so callers cannot mutate IDs or push duplicates.
+    expect(() => {
+      parsed.plugins[0]!.id = 'INVALID'
+    }).toThrow(TypeError)
+    expect(() => {
+      parsed.plugins.push(parsed.plugins[0]!)
+    }).toThrow(TypeError)
+    expect(() => {
+      parsed.plugins[0]!.categories.push('themes')
+    }).toThrow(TypeError)
+    expect(() => {
+      parsed.plugins[0]!.releases![0]!.version = '9.9.9'
+    }).toThrow(TypeError)
 
-    // Already-validated marketplace skips full Zod re-validation and preserves object identity.
+    // An injected fill callback cannot smuggle invalid images or tamper with non-image fields.
+    const validIcon = makePngBytes(128, 128)
+    const validIconHash = sha256Hex(validIcon)
+    const smuggled = await extractCatalogImages(
+      parsed,
+      async (path) => (path === 'plugins/demo/icon.png' ? validIcon : null),
+      async (entry, read) => ({
+        entry: {
+          ...entry,
+          id: 'INVALID',
+          releases: [
+            {
+              ...entry.releases![0]!,
+              version: 'TAMPERED',
+              images: {
+                icon: {
+                  path: '../escape.png',
+                  sha256: validIconHash,
+                  width: 128,
+                  height: 128,
+                  alt: 'x'.repeat(200)
+                }
+              }
+            }
+          ]
+        },
+        readBlob: read
+      })
+    )
+    expect(isValidatedPluginListing(smuggled.marketplace)).toBe(true)
+    expect(smuggled.marketplace.plugins[0]!.id).toBe('acme.plugin-0')
+    expect(smuggled.marketplace.plugins[0]!.releases![0]!.version).toBe('1.0.0')
+    expect(smuggled.marketplace.plugins[0]!.releases![0]!.images).toBeUndefined()
+    expect(() => {
+      smuggled.marketplace.plugins[0]!.id = 'INVALID'
+    }).toThrow(TypeError)
+
+    // Valid filled images pass schema validation and remain deeply frozen on the marked listing.
+    const filledValid = await extractCatalogImages(
+      parsed,
+      async (path) => (path === 'plugins/demo/icon.png' ? validIcon : null),
+      async (entry, read) => ({
+        entry: {
+          ...entry,
+          releases: [
+            {
+              ...entry.releases![0]!,
+              images: {
+                icon: {
+                  path: 'plugins/demo/icon.png',
+                  sha256: validIconHash,
+                  width: 128,
+                  height: 128,
+                  alt: 'Demo'
+                }
+              }
+            }
+          ]
+        },
+        readBlob: read
+      })
+    )
+    expect(isValidatedPluginListing(filledValid.marketplace)).toBe(true)
+    expect(filledValid.marketplace.plugins[0]!.releases![0]!.images?.icon?.alt).toBe('Demo')
+    expect(() => {
+      filledValid.marketplace.plugins[0]!.releases![0]!.images!.icon!.alt = 'MUTATED'
+    }).toThrow(TypeError)
+
+    // Already-validated listing skips re-validation and preserves object identity.
     const savedValidated = await store.writeSnapshot({
       source,
       marketplaceCommit: 'a'.repeat(40),
       fetchedAt: 100,
-      marketplace: extracted.marketplace
+      marketplace: filledValid.marketplace
     })
-    expect(savedValidated.marketplace).toBe(extracted.marketplace)
+    expect(savedValidated.marketplace).toBe(filledValid.marketplace)
 
-    // Shallow clone is NOT in the validated WeakSet: writeSnapshot runs full async validation
-    // (producing a freshly parsed marketplace object and marking it validated).
-    const cloned = { ...extracted.marketplace, plugins: [sampleV2Entry(0)] }
-    expect(isValidatedPluginMarketplace(cloned)).toBe(false)
+    // Unmarked clones undergo full async validation and become frozen & marked.
+    const cloned = { ...filledValid.marketplace, plugins: [sampleV2Entry(0)] }
+    expect(isValidatedPluginListing(cloned)).toBe(false)
     const savedCloned = await store.writeSnapshot({
       source,
       marketplaceCommit: 'b'.repeat(40),
@@ -375,47 +487,39 @@ describe('PluginMarketplaceStore verified-marketplace fast path and cold snapsho
       marketplace: cloned
     })
     expect(savedCloned.marketplace).not.toBe(cloned)
-    expect(isValidatedPluginMarketplace(savedCloned.marketplace)).toBe(true)
+    expect(isValidatedPluginListing(savedCloned.marketplace)).toBe(true)
+    expect(Object.isFrozen(savedCloned.marketplace.plugins[0])).toBe(true)
 
-    // Invalid unverified marketplace is strictly rejected with ['marketplace', ...] paths.
-    const invalidMarketplace = {
-      name: 'Acme',
-      owner: 'acme',
-      plugins: [sampleV2Entry(0, { id: 'INVALID' })]
-    }
+    // Invalid unverified listings, duplicates, and invalid envelopes are strictly rejected.
     await expect(
       store.writeSnapshot({
         source,
         marketplaceCommit: 'c'.repeat(40),
-        marketplace: invalidMarketplace
+        marketplace: { name: 'Acme', owner: 'acme', plugins: [sampleV2Entry(0, { id: 'INVALID' })] }
       })
     ).rejects.toThrow(/invalid qualified plugin key/)
-
-    // Mutated/cloned marketplace with duplicate plugin IDs is also rejected.
     await expect(
       store.writeSnapshot({
         source,
         marketplaceCommit: 'c'.repeat(40),
-        marketplace: { ...extracted.marketplace, plugins: [sampleV2Entry(0), sampleV2Entry(0)] }
+        marketplace: { ...parsed, plugins: [sampleV2Entry(0), sampleV2Entry(0)] }
       })
     ).rejects.toThrow(/duplicate plugin id/)
-
-    // Invalid envelope fields are still rejected even when marketplace is already validated.
     await expect(
       store.writeSnapshot({
         source,
         marketplaceCommit: 'not-a-valid-commit',
-        marketplace: extracted.marketplace
+        marketplace: parsed
       })
     ).rejects.toThrow()
 
-    // Cold read from a fresh store instance validates asynchronously and marks marketplace validated.
+    // Cold v2 and legacy v1 snapshot reads validate asynchronously, freeze, and mark listings.
     const coldStore = new PluginMarketplaceStore(dataDir)
     const coldSnapshot = await coldStore.readSnapshot(source.id)
     expect(coldSnapshot?.schemaVersion).toBe(2)
-    expect(isValidatedPluginMarketplace(coldSnapshot?.marketplace)).toBe(true)
+    expect(isValidatedPluginListing(coldSnapshot?.marketplace)).toBe(true)
+    expect(Object.isFrozen(coldSnapshot?.marketplace.plugins[0])).toBe(true)
 
-    // Legacy v1 snapshot (<id>.json) is also validated and marked on cold read.
     const legacySource = await coldStore.addSource({
       kind: 'git',
       url: 'https://github.com/acme/legacy.git',
@@ -436,7 +540,115 @@ describe('PluginMarketplaceStore verified-marketplace fast path and cold snapsho
     )
     const legacySnapshot = await coldStore.readSnapshot(legacySource.id)
     expect(legacySnapshot?.schemaVersion).toBe(1)
-    expect(isValidatedPluginMarketplace(legacySnapshot?.marketplace)).toBe(true)
+    expect(isValidatedPluginListing(legacySnapshot?.marketplace)).toBe(true)
+    expect(Object.isFrozen(legacySnapshot?.marketplace.plugins[0])).toBe(true)
+  })
+
+  it('writes and caches snapshots under validated envelope.sourceId even if caller mutates input.source.id', async () => {
+    const { dataDir, store, source } = await createStoreHarness()
+    const otherSource = await store.addSource({
+      kind: 'git',
+      url: 'https://github.com/acme/other.git',
+      ref: 'main'
+    })
+    const mutableSource = { ...source }
+    const originalId = source.id
+
+    const writePromise = store.writeSnapshot({
+      source: mutableSource,
+      marketplaceCommit: 'a'.repeat(40),
+      fetchedAt: 100,
+      marketplace: { name: 'Acme', owner: 'acme', plugins: [sampleV2Entry(0)] }
+    })
+    // Mutate caller-owned source.id while async listing validation and disk I/O are pending.
+    mutableSource.id = otherSource.id
+
+    const saved = await writePromise
+    expect(saved.sourceId).toBe(originalId)
+    expect(await store.readSnapshot(originalId)).toBe(saved)
+    expect(await store.readSnapshot(otherSource.id)).toBeNull()
+    await expect(
+      access(join(dataDir, 'marketplaces', 'snapshots', `${originalId}.v2.json`))
+    ).resolves.toBeUndefined()
+    await expect(
+      access(join(dataDir, 'marketplaces', 'snapshots', `${otherSource.id}.v2.json`))
+    ).rejects.toThrow()
+  })
+
+  it('does not let a racing failed cold read evict a newer valid writeSnapshot cache entry', async () => {
+    const { dataDir, store, source } = await createStoreHarness()
+    const snapshotsDir = join(dataDir, 'marketplaces', 'snapshots')
+    await mkdir(snapshotsDir, { recursive: true })
+    await writeFile(
+      join(snapshotsDir, `${source.id}.v2.json`),
+      JSON.stringify({
+        schemaVersion: 2,
+        sourceId: source.id,
+        source: source.source,
+        marketplaceCommit: 'a'.repeat(40),
+        fetchedAt: 100,
+        marketplace: { name: 'Broken', owner: 'acme', plugins: [{ id: 'INVALID' }] }
+      })
+    )
+
+    const validListing = await parsePluginMarketplaceIndexAsync(
+      PLUGIN_CATALOG_FILENAME,
+      Buffer.from(
+        JSON.stringify({
+          catalogVersion: PLUGIN_CATALOG_VERSION,
+          name: 'Valid',
+          owner: 'acme',
+          plugins: [sampleV2Entry(0)]
+        })
+      )
+    )
+
+    // Hold the first yieldToEventLoop() inside readSnapshotFile so writeSnapshot overtakes it deterministically.
+    const originalSetTimeout = globalThis.setTimeout
+    let releaseReadYield: (() => void) | null = null
+    let resolveYieldReached!: () => void
+    const yieldReached = new Promise<void>((resolve) => {
+      resolveYieldReached = resolve
+    })
+    const interceptTimeout = Object.assign(
+      (
+        ...[handler, delay, ...args]: Parameters<typeof setTimeout>
+      ): ReturnType<typeof setTimeout> => {
+        if (!releaseReadYield && delay === 0 && typeof handler === 'function') {
+          releaseReadYield = () => {
+            handler(...args)
+          }
+          resolveYieldReached()
+          const timer = originalSetTimeout(() => undefined, 0)
+          clearTimeout(timer)
+          return timer
+        }
+        return originalSetTimeout(handler, delay, ...args)
+      },
+      { __promisify__: originalSetTimeout.__promisify__ }
+    )
+    const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(interceptTimeout)
+
+    let failedRead: Promise<unknown>
+    let written: Awaited<ReturnType<PluginMarketplaceStore['writeSnapshot']>>
+    try {
+      failedRead = store.readSnapshot(source.id)
+      await yieldReached
+      spy.mockRestore()
+      written = await store.writeSnapshot({
+        source,
+        marketplaceCommit: 'b'.repeat(40),
+        fetchedAt: 200,
+        marketplace: validListing
+      })
+      releaseReadYield!()
+      await expect(failedRead).rejects.toThrow(/marketplace snapshot is invalid/)
+    } finally {
+      spy.mockRestore()
+    }
+
+    // The obsolete failed read must not have deleted the newer write from the warm cache.
+    expect(await store.readSnapshot(source.id)).toBe(written)
   })
 })
 

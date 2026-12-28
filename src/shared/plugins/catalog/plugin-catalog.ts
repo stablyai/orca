@@ -3,16 +3,21 @@ import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { pluginCatalogReleaseSchema, type PluginCatalogRelease } from './plugin-catalog-release'
+import { pluginCatalogImagesSchema, type PluginCatalogImages } from '../images/plugin-image-fields'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import {
   catalogV2GitSourceSchema,
+  deepFreeze,
+  isValidatedPluginMarketplace,
   marketplaceCategorySchema,
   marketplaceEntryFields,
   marketplaceHeaderFields,
   PLUGIN_MARKETPLACE_CATEGORY_LIMIT,
   PLUGIN_MARKETPLACE_ENTRY_LIMIT,
   type AsyncCatalogParseOptions,
-  type AsyncCatalogParseResult
+  type AsyncCatalogParseResult,
+  type PluginMarketplace,
+  type PluginMarketplaceEntry
 } from './plugin-marketplace'
 import {
   pluginFieldDoc,
@@ -180,6 +185,18 @@ export const pluginCatalogSchema = lazyZodSchema(() =>
   })
 )
 
+// Tracks deeply frozen v2 catalog listings and image-updated validated listings.
+const validatedPluginCatalogListings = new WeakSet<object>()
+
+export function isValidatedPluginListing(marketplace: unknown): boolean {
+  return (
+    isValidatedPluginMarketplace(marketplace) ||
+    (typeof marketplace === 'object' &&
+      marketplace !== null &&
+      validatedPluginCatalogListings.has(marketplace))
+  )
+}
+
 /** Cooperative async runtime parse of `orca-catalog.json`, yielding to the event loop across slices. */
 export async function parsePluginCatalogAsync(
   raw: unknown,
@@ -204,7 +221,7 @@ export async function parsePluginCatalogAsync(
     if (willParse) {
       const entry = parseTolerantCatalogEntry(rawEntry, seen)
       if (entry) {
-        plugins.push(entry)
+        plugins.push(deepFreeze(entry))
       }
     }
     const shouldCheckSlice =
@@ -223,7 +240,82 @@ export async function parsePluginCatalogAsync(
       sliceStart = performance.now()
     }
   }
-  return { success: true, data: { ...header.data, plugins } }
+  Object.freeze(plugins)
+  return { success: true, data: Object.freeze({ ...header.data, plugins }) }
+}
+
+/** Parses `orca-catalog.json` directly into a deeply frozen, validated `PluginMarketplace` listing. */
+export async function parsePluginCatalogListingAsync(
+  raw: unknown,
+  options?: AsyncCatalogParseOptions
+): Promise<AsyncCatalogParseResult<PluginMarketplace>> {
+  const parsed = await parsePluginCatalogAsync(raw, options)
+  if (!parsed.success) {
+    return parsed
+  }
+  const { name, owner, plugins } = parsed.data
+  const listing = Object.freeze({ name, owner, plugins })
+  validatedPluginCatalogListings.add(listing)
+  return { success: true, data: listing }
+}
+
+/** Applies schema-checked `release.images` updates to a marketplace while preserving the validated
+ *  trust mark only when the base marketplace was already validated and every updated image passes
+ *  `pluginCatalogImagesSchema`. */
+export function withValidatedMarketplaceImages(
+  marketplace: PluginMarketplace,
+  releaseImagesByPlugin: readonly (readonly (PluginCatalogImages | undefined)[] | undefined)[]
+): PluginMarketplace {
+  const validated = isValidatedPluginListing(marketplace)
+  let anyPluginChanged = false
+  const plugins: PluginMarketplaceEntry[] = []
+  for (const [index, entry] of marketplace.plugins.entries()) {
+    const nextReleaseImages = releaseImagesByPlugin[index]
+    if (!entry.releases || !nextReleaseImages) {
+      plugins.push(entry)
+      continue
+    }
+    let entryChanged = false
+    const releases: PluginCatalogRelease[] = []
+    for (const [releaseIndex, release] of entry.releases.entries()) {
+      const candidate = nextReleaseImages[releaseIndex]
+      if (candidate === release.images) {
+        releases.push(release)
+        continue
+      }
+      entryChanged = true
+      const { images: _previous, ...rest } = release
+      if (candidate === undefined) {
+        releases.push(rest)
+        continue
+      }
+      const checked = pluginCatalogImagesSchema.safeParse(candidate)
+      releases.push(
+        checked.success && Object.keys(checked.data).length > 0
+          ? { ...rest, images: checked.data }
+          : rest
+      )
+    }
+    if (entryChanged) {
+      anyPluginChanged = true
+      plugins.push({ ...entry, releases })
+    } else {
+      plugins.push(entry)
+    }
+  }
+  if (!anyPluginChanged && validated) {
+    return marketplace
+  }
+  const nextMarketplace: PluginMarketplace = {
+    name: marketplace.name,
+    owner: marketplace.owner,
+    plugins
+  }
+  if (validated) {
+    deepFreeze(nextMarketplace)
+    validatedPluginCatalogListings.add(nextMarketplace)
+  }
+  return nextMarketplace
 }
 
 /** Why before parsing: a newer format may change fields this build would misread, so refuse it
