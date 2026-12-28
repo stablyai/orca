@@ -8,6 +8,8 @@ import {
   type BackendBootstrap
 } from '../../shared/backend/backend-service-contract'
 import {
+  BACKEND_BROWSER_HOST,
+  BACKEND_BROWSER_ROWS,
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -52,6 +54,9 @@ import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
+import { attachBackendBrowserRows } from './backend-browser-rows'
+import { answerBrowserHostQuestion } from './backend-browser-host'
+import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import { backendBrowserCommands } from './backend-browser-commands'
 import { setRuntimeBrowserCommandsFactory } from '../runtime/browser/installation/runtime-browser-commands-factory'
 import { prepareDesktopBackendBrowserHost } from './backend-browser-startup'
@@ -115,7 +120,11 @@ export async function startDesktopBackendRuntimeHost(args: {
   let pendingNotebookShutdown: Promise<void> | undefined
   registerCleanup(() => pendingNotebookShutdown)
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
-  setRuntimeBrowserCommandsFactory(() => backendBrowserCommands(control, abortSignal))
+  let browserHost: RuntimeBrowserCommandHost | undefined
+  setRuntimeBrowserCommandsFactory((host) => {
+    browserHost = host
+    return backendBrowserCommands(control, abortSignal, host)
+  })
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
@@ -168,6 +177,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     throw new Error('Backend runtime activation did not expose runtime.')
   }
   const runtime = activatedRuntime
+  const updateBrowserRows = attachBackendBrowserRows(runtime)
   const store = activatedStore
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
@@ -197,6 +207,12 @@ export async function startDesktopBackendRuntimeHost(args: {
   return {
     terminal: previews.withPty(terminalIpcHost.direct),
     async invokeControl(method, params, signal) {
+      if (method === BACKEND_BROWSER_ROWS) {
+        return updateBrowserRows(params)
+      }
+      if (method === BACKEND_BROWSER_HOST && browserHost) {
+        return answerBrowserHostQuestion(browserHost, params)
+      }
       if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
         const { connectionId, senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
         runtime.cleanupSubscriptionsForConnection(connectionId)

@@ -173,10 +173,15 @@ export function spawnBackendChild(args: {
       killAndWatch()
     )
   )
-  const control = new BackendPortRpc(
+  const control: BackendPortRpc = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
-    createBackendDesktopCapabilities(args.store, undefined, args.options?.onRuntimeControl),
+    createBackendDesktopCapabilities(
+      args.store,
+      undefined,
+      args.options?.onRuntimeControl,
+      () => control
+    ),
     undefined,
     undefined,
     {

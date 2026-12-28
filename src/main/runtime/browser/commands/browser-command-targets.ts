@@ -50,6 +50,7 @@ export class RuntimeBrowserCommandTargets {
       | 'ownerWindowKeyForBrowserTarget'
       | 'retireRuntimeOwnedBrowserSessionTab'
       | 'serveBrowserTabs'
+      | 'hasStartableBrowserTab'
       | 'readBrowserTabBar'
     > &
       Partial<Pick<RuntimeBrowserCommandHost, 'getRuntimeBrowserPageRegistry'>>
@@ -144,13 +145,17 @@ export class RuntimeBrowserCommandTargets {
     return bridge
   }
 
-  retireGhostBrowserSessionRow(worktreeId: string | undefined, browserPageId: string): boolean {
+  retireGhostBrowserSessionRow(
+    worktreeId: string | undefined,
+    browserPageId: string
+  ): boolean | Promise<boolean> {
     // A freed or not-yet-restarted serve page is closed by its saved tab, even when only the page is named.
     const owner = worktreeId ?? this.host.serveBrowserTabs?.savedWorktreeOf(browserPageId)
-    return (
-      owner !== undefined &&
-      this.host.retireRuntimeOwnedBrowserSessionTab?.(owner, browserPageId) === true
-    )
+    if (owner === undefined) {
+      return false
+    }
+    const retired = this.host.retireRuntimeOwnedBrowserSessionTab?.(owner, browserPageId)
+    return retired instanceof Promise ? retired : retired === true
   }
 
   // A freed routed page is still the target, so restore it rather than act on a live sibling.
@@ -243,7 +248,10 @@ export class RuntimeBrowserCommandTargets {
       return
     }
     // With no saved tab the window mounts nothing, so the wait could only time out (#20434).
-    if (this.host.serveBrowserTabs?.hasStartable(worktreeId) === false) {
+    const saved =
+      this.host.hasStartableBrowserTab?.(worktreeId) ??
+      this.host.serveBrowserTabs?.hasStartable(worktreeId)
+    if ((saved instanceof Promise ? await saved : saved) === false) {
       return
     }
     await this.windowMessenger.activateView({

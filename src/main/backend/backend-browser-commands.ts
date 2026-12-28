@@ -12,7 +12,11 @@ import {
 import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser-commands'
 import { currentRpcCallRecord, type RpcCallRecord } from '../runtime/rpc/callers/active-call'
 
+import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
+import { readBrowserHostSnapshot, type BrowserHostSnapshot } from './backend-browser-host'
+
 export type BrowserCommandRequest = {
+  snapshot?: BrowserHostSnapshot
   command: BrowserCommandName
   args: unknown[]
   caller: RpcCallRecord | undefined
@@ -31,7 +35,8 @@ export function browserHostUnavailable(): never {
 
 export function backendBrowserCommands(
   control: Pick<BackendPortRpc, 'call'>,
-  shutdown: AbortSignal
+  shutdown: AbortSignal,
+  host?: RuntimeBrowserCommandHost
 ): RuntimeBrowserCommands {
   async function forward(command: BrowserCommandName, args: unknown[]): Promise<unknown> {
     const kind = browserCommandArguments[command]
@@ -73,6 +78,9 @@ export function backendBrowserCommands(
         ? BACKEND_BROWSER_ANSWER
         : BACKEND_BROWSER_COMMAND
     const request: BrowserCommandRequest = { command, args, caller: currentRpcCallRecord() }
+    if (host) {
+      request.snapshot = await readBrowserHostSnapshot(host, command, args[0])
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main's private control handler answers this method.
     const reply = (await control.call(
       method,
