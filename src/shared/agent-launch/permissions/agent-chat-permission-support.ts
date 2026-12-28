@@ -51,6 +51,7 @@ export const NATIVE_CHAT_AGENTS = [
   'kilo',
   'mimo-code',
   'minimax-code',
+  'trae',
   'gemini',
   'droid',
   'qwen-code',
@@ -91,6 +92,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   aug: null,
   kilo: ACP_CHAT_PERMISSION_MODES,
   'mimo-code': ACP_CHAT_PERMISSION_MODES,
+  trae: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   'minimax-code': ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   gemini: ACP_CHAT_PERMISSION_MODES,
   // Qwen's own modes: Auto Edit approves edits, and Auto has a model approve what is safe.

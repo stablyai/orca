@@ -2589,6 +2589,7 @@
         "permissionFullAccess": "Acesso total",
         "permissionAskDescription": "Pede aprovação antes de edições e comandos que suas configurações não permitem",
         "permissionAskSharedDescription": "Pede aprovação antes de edições ou comandos que ainda não tem permissão para realizar",
+        "permissionAskTraeDescription": "Pode editar arquivos do espaço de trabalho e executar comandos sem perguntar. Pede permissão antes de editar outros arquivos.",
         "permissionAskMiniMaxDescription": "Edita arquivos do projeto sem pedir aprovação; pede aprovação antes de outras edições e de comandos mais arriscados",
         "permissionAcceptEditsAntigravityDescription": "Aprova edições de arquivo; pede aprovação para o restante",
         "permissionAcceptEditsDescription": "Aprova edições e comandos de arquivo; pede aprovação para o restante",

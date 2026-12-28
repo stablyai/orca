@@ -2554,6 +2554,7 @@
         "permissionFullAccess": "Vollzugriff",
         "permissionAskDescription": "Fragt vor Änderungen und Befehlen, die in den Einstellungen nicht erlaubt sind",
         "permissionAskSharedDescription": "Fragt vor Änderungen oder Befehlen, die nicht bereits erlaubt sind",
+        "permissionAskTraeDescription": "Kann Dateien im Arbeitsbereich ohne Nachfrage ändern und Befehle ausführen. Fragt vor Änderungen an anderen Dateien.",
         "permissionAskMiniMaxDescription": "Ändert Projektdateien ohne Rückfrage; fragt vor anderen Änderungen und riskanteren Befehlen",
         "permissionAcceptEditsAntigravityDescription": "Genehmigt Dateiänderungen; fragt bei allem anderen nach",
         "permissionAcceptEditsDescription": "Genehmigt Dateiänderungen und Dateibefehle; fragt bei allem anderen nach",

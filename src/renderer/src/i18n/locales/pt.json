@@ -24740,6 +24740,7 @@
         "permissionAsk": "Pedir aprovação",
         "permissionAskDescription": "Pede aprovação antes de edições e comandos que suas configurações não permitem",
         "permissionAskSharedDescription": "Pede aprovação antes de edições ou comandos que ainda não tem permissão para realizar",
+        "permissionAskTraeDescription": "Pode editar arquivos do espaço de trabalho e executar comandos sem perguntar. Pede permissão antes de editar outros arquivos.",
         "permissionAskMiniMaxDescription": "Edita arquivos do projeto sem pedir aprovação; pede aprovação antes de outras edições e de comandos mais arriscados",
         "permissionAcceptEdits": "Aceitar edições",
         "permissionAcceptEditsDescription": "Aprova edições e comandos de arquivo; pede aprovação para o restante",

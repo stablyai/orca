@@ -27,13 +27,15 @@ export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
   args?: string[]
   env?: Record<string, string>
+  /** Text appended through the top-level systemPrompt on session/new. */
+  appendSystemPrompt?: string
   /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
   /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */
   resumeSessionMeta?: Record<string, unknown>
-  /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
+  /** Whether the agent advertised support for these session instructions. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
-  /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
+  /** Optional instructions can be omitted when the capability is missing. */
   sessionMetaOptional?: true
   /** Runs around every `session/new` and `session/load` in the session's folder; returns what undoes it. */
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>

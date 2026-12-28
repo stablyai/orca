@@ -23,6 +23,12 @@ export function mobilePermissionModeDescription(
 ): string {
   switch (mode) {
     case 'ask':
+      if (agent === 'trae') {
+        return t(
+          'components.native-chat.composer.permissionAskTraeDescription',
+          'Can edit workspace files and run commands without asking. Asks before editing other files.'
+        )
+      }
       if (agent === 'minimax-code') {
         return t(
           'components.native-chat.composer.permissionAskMiniMaxDescription',

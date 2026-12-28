@@ -96,7 +96,7 @@ export function resolveAcpOptionWrite(
         : null
   }
   if (key === 'interactionMode') {
-    const option = acpSelectByCategory(configOptions, 'mode')
+    const option = acpSelectByCategory(configOptions, dialect.interactionModes?.category ?? 'mode')
     const native = acpInteractionModeValue(dialect.interactionModes, option, value)
     return option && native ? { method: 'config', configId: option.id, value: native } : null
   }

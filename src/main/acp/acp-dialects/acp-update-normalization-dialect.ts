@@ -10,7 +10,7 @@ import { readAcpSessionEvent } from '../protocol/acp-session-events'
 export type AcpUpdateNormalization = {
   /** The id whose row a message chunk belongs to, when the agent gives one message several. It reads
    *  the agent's own ids, also behind a relay continuation's tag, and is applied once. */
-  messageRowId?(messageId: string): string
+  messageRowId?(messageId: string, promptId?: string): string
   /** Empty reasoning fields can accompany each answer delta without starting a new message. */
   isPlaceholderThought?(update: SessionUpdate): boolean
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
@@ -19,12 +19,15 @@ export type AcpUpdateNormalization = {
   permissionOptionLabel?(option: PermissionOption, toolCall: ToolCallUpdate): string | undefined
   /** Text in a permission request's content says why the agent asks, so its card shows it. */
   permissionContentIsReason?: true
+  /** Edit requests can omit the paths announced on the running call. */
+  permissionUsesEditInput?: true
 }
 
 /** A known session update's notification, its message chunk named by the row the dialect keys it to. */
 export function acpRowNotification(
   params: unknown,
-  dialect: AcpUpdateNormalization
+  dialect: AcpUpdateNormalization,
+  promptId?: string
 ): SessionNotification | undefined {
   const event = readAcpSessionEvent(params)
   if (event?.kind !== 'known') {
@@ -40,7 +43,7 @@ export function acpRowNotification(
   ) {
     return notification
   }
-  const messageId = dialect.messageRowId(update.messageId)
+  const messageId = dialect.messageRowId(update.messageId, promptId)
   return messageId === update.messageId
     ? notification
     : { ...notification, update: { ...update, messageId } }

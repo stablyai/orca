@@ -48,6 +48,7 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'dsh' ||
     agent === 'devin' ||
     agent === 'kimi' ||
+    agent === 'trae' ||
     agent === 'copilot' ||
     agent === 'goose'
   )
@@ -61,7 +62,7 @@ export function confirmsListedEffortAtSend(agent: string): boolean {
 
 /** Custom providers name their own levels. Only the selected model's live menu can validate one. */
 export function requiresLiveEffortOption(agent: string): boolean {
-  return agent === 'minimax-code'
+  return agent === 'minimax-code' || agent === 'trae'
 }
 
 export function usesInstalledAgentModelCatalog(agent: string, coherentCatalog?: boolean): boolean {

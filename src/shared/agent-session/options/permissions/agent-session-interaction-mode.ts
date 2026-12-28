@@ -45,6 +45,7 @@ export const PLAN_MODE_AGENTS: ReadonlySet<string> = new Set([
   'kilo',
   'mimo-code',
   'minimax-code',
+  'trae',
   'opencode',
   'opencode2',
   'zcode'

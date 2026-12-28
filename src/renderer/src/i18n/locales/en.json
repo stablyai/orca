@@ -23757,6 +23757,7 @@
         "permissionAsk": "Ask for approval",
         "permissionAskDescription": "Asks before edits and commands your settings don't allow",
         "permissionAskSharedDescription": "Asks before edits or commands it isn't already allowed to make",
+        "permissionAskTraeDescription": "Can edit workspace files and run commands without asking. Asks before editing other files.",
         "permissionAskMiniMaxDescription": "Edits project files without asking; asks before other edits and riskier commands",
         "permissionAcceptEdits": "Accept edits",
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",

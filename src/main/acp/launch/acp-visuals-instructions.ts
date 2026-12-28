@@ -98,6 +98,7 @@ function optionalAroundSessionOpen(
 
 export type AcpInstructionsLaunchFields = Pick<
   AcpInstructionsLaunch,
+  | 'appendSystemPrompt'
   | 'sessionMeta'
   | 'resumeSessionMeta'
   | 'takesSessionMeta'
@@ -115,9 +116,12 @@ export function acpInstructionsLaunchFields(
     return {}
   }
   return {
-    ...(instructions.sessionMeta
+    ...(instructions.sessionMeta || instructions.appendSystemPrompt
       ? {
-          sessionMeta: instructions.sessionMeta,
+          ...(instructions.appendSystemPrompt
+            ? { appendSystemPrompt: instructions.appendSystemPrompt }
+            : {}),
+          ...(instructions.sessionMeta ? { sessionMeta: instructions.sessionMeta } : {}),
           takesSessionMeta: instructions.takesSessionMeta,
           ...(instructions.resumeSessionMeta
             ? { resumeSessionMeta: instructions.resumeSessionMeta }

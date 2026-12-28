@@ -98,7 +98,7 @@ export function sessionOptionValueIsValid(value: unknown): value is SessionOptio
 export function getAgentSessionOptionLaunchCatalog(
   agent: AgentType
 ): AgentSessionOptionCatalog | null {
-  if (agent === 'minimax-code' || agent === 'zcode') {
+  if (agent === 'minimax-code' || agent === 'trae' || agent === 'zcode') {
     return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
   }
   return agent === 'copilot'

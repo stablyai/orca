@@ -42,12 +42,18 @@ export function acpPermissionPresentation(
   const { toolCall, options } = request
   const plan = dialect?.planApproval?.(toolCall)
   const untitled = !plan && !toolCall.title
-  const announced = untitled ? call?.() : undefined
+  const trackedEdit =
+    dialect?.permissionUsesEditInput && toolCall.kind === 'edit' && !toolCall.content?.length
+  const announced = untitled || trackedEdit ? call?.() : undefined
   const toolName = untitled
     ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
-  const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
+  const input = trackedEdit
+    ? announced?.input
+    : untitled
+      ? (toolCall.rawInput ?? announced?.input)
+      : plan?.text
   const about =
     description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {

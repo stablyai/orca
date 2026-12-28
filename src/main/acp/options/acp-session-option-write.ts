@@ -1,6 +1,5 @@
 import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
-import { acpSelectByCategory } from './acp-select-choices'
 import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
 import {
   providerDiagnostic,
@@ -102,8 +101,22 @@ export function needsAcpInteractionMode(options: AcpStructuredOptions, value: st
   const write = options.write('interactionMode', value)
   return write?.method === 'config'
     ? selected !== value ||
-        acpSelectByCategory(options.configOptions, 'mode')?.currentValue !== write.value
+        options.configOptions.find((entry) => entry.id === write.configId)?.currentValue !==
+          write.value
     : value === 'plan'
+}
+
+// A permission write can reset a separate Plan selector after the prompt's options were applied.
+export function assertAcpInteractionMode(options: AcpStructuredOptions, requested?: string): void {
+  if (
+    requested &&
+    options.dialect.interactionModes?.category &&
+    needsAcpInteractionMode(options, requested)
+  ) {
+    throw new AgentSessionOptionRejectedError(
+      'The interaction mode changed before sending. Try again'
+    )
+  }
 }
 
 /** Applies a session option, skipping redundant config writes the agent already reports. */
@@ -169,6 +182,16 @@ export async function writeAcpSessionOption(
       const apply = (result: { configOptions?: SessionConfigOption[] | null }) => () => {
         assertValidWrittenConfig(options, bound.key, write.configId, result.configOptions)
         options.adoptConfigOptions(result.configOptions)
+        if (
+          bound.key === 'interactionMode' &&
+          options.dialect.interactionModes?.category &&
+          result.configOptions?.find((option) => option.id === write.configId)?.currentValue !==
+            write.value
+        ) {
+          throw new AgentSessionOptionRejectedError(
+            'The requested interaction mode could not be confirmed'
+          )
+        }
         if (options.dialect.requiresModelWrite && bound.key === 'model') {
           const opt = result.configOptions?.find(
             (o) => o.type === 'select' && o.id === write.configId

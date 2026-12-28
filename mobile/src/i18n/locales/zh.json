@@ -2479,6 +2479,7 @@
         "permissionFullAccess": "完全访问",
         "permissionAskDescription": "在设置未允许的编辑和命令前询问",
         "permissionAskSharedDescription": "在执行尚未获准的编辑或命令前询问",
+        "permissionAskTraeDescription": "可直接编辑工作区内的文件和执行命令，编辑其他文件前会先询问。",
         "permissionAskMiniMaxDescription": "直接编辑项目文件而不询问；在进行其他编辑和执行风险较高的命令前会询问",
         "permissionAcceptEditsAntigravityDescription": "批准文件编辑，其余操作会询问",
         "permissionAcceptEditsDescription": "批准文件编辑和文件命令，其余操作会询问",

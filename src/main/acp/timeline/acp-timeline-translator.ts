@@ -217,7 +217,9 @@ export class AcpTimelineTranslator {
     }
     const envelope = acpNotificationEnvelopeSchema.safeParse(params)
     const reported =
-      method === 'session/update' ? acpRowNotification(params, this.dialect) : undefined
+      method === 'session/update'
+        ? acpRowNotification(params, this.dialect, this.prompts.current?.turn)
+        : undefined
     const markedReplay =
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
     if (markedReplay || (extension?.replay === undefined && loading)) {

@@ -97,7 +97,9 @@ export async function initializeAcpStructuredSession(
   assertStarting()
   observeAcpForkSupport(spec.agent, initialized)
   const sessionMetaRefused = Boolean(
-    launch.sessionMeta && launch.takesSessionMeta && !launch.takesSessionMeta(initialized)
+    (launch.sessionMeta || launch.appendSystemPrompt) &&
+    launch.takesSessionMeta &&
+    !launch.takesSessionMeta(initialized)
   )
   if (sessionMetaRefused && !launch.sessionMetaOptional) {
     const version = initialized.agentInfo?.version

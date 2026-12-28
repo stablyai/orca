@@ -94,6 +94,7 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://mimo.xiaomi.com/install | bash',
     windowsInstallScript: 'https://mimo.xiaomi.com/install.ps1'
   },
+  { agent: 'trae', loginCommand: ['traecli', 'login'] },
   {
     agent: 'minimax-code',
     loginCommand: ['mcode', 'login'],
