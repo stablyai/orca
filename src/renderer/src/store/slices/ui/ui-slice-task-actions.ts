@@ -19,6 +19,7 @@ import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { linearTeamIdsForHost, storedLinearTeamSelection } from '../linear/linear-team-choice'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
 
@@ -226,7 +227,11 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
             {
               kind: 'list',
               filter: 'all',
-              limit: LINEAR_TASK_PREFETCH_LIMIT
+              limit: LINEAR_TASK_PREFETCH_LIMIT,
+              teamIds: linearTeamIdsForHost(
+                state.getCachedLinearTeams(undefined, { sourceContext }) ?? [],
+                new Set(storedLinearTeamSelection(state.settings?.defaultLinearTeamSelection))
+              )
             },
             { sourceContext }
           )

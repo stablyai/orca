@@ -1,6 +1,5 @@
 import {
   isEmptyLinearIssueAttributeFilter,
-  LINEAR_ISSUE_LIST_MAX_TEAM_IDS,
   linearIssueAttributeFilterSignature,
   type LinearIssueAttributeFilter
 } from '../../../../../../shared/linear/issue-attribute-filter'
@@ -8,24 +7,10 @@ import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../../../../shared/work-items/task-source-context'
-import type { LinearTeam } from '#shared/linear/workspace-types'
 import type { LinearIssueListReadArgs } from '../../../../store/slices/linear/linear-slice-contract'
 
 export function isLinearIssueSearchActive(immediateQuery: string, appliedQuery: string): boolean {
   return immediateQuery.trim().length > 0 || appliedQuery.trim().length > 0
-}
-
-/** Undefined unless some, but not all, of the known teams are ticked. */
-export function linearTeamIdsForHost(
-  knownTeams: readonly LinearTeam[],
-  ticked: ReadonlySet<string>
-): string[] | undefined {
-  const teamIds = knownTeams.flatMap((team) => (ticked.has(team.id) ? [team.id] : []))
-  return teamIds.length === 0 ||
-    teamIds.length === knownTeams.length ||
-    teamIds.length > LINEAR_ISSUE_LIST_MAX_TEAM_IDS
-    ? undefined
-    : teamIds.sort()
 }
 
 export function buildLinearIssueListReadArgs(options: {

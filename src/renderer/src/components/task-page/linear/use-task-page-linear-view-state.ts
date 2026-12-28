@@ -32,8 +32,10 @@ import type {
 } from '../../../../../shared/linear/project-types'
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
 import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
-import { storedLinearTeamSelection } from '@/components/task-page/linear/issues/task-page-linear-team-selection'
-import { linearTeamIdsForHost } from '@/components/task-page/linear/issues/task-page-linear-issue-request'
+import {
+  linearTeamIdsForHost,
+  storedLinearTeamSelection
+} from '@/store/slices/linear/linear-team-choice'
 import type {
   LinearIssueListFilterRead,
   LinearPrimaryTeamObservation
