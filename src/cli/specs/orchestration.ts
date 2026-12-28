@@ -71,13 +71,13 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     summary: "Check this agent's messages",
     rootHelp: { section: 'Orchestration', order: -2, summary: 'Check the bound Run mailbox' },
     usage:
-      'orca orchestration check [--terminal <handle>] [--run <run_id>] [--dispatch <dispatch_id>] [--ack <delivery_id>] [--all | [--unread | --peek] [--wait]] [--types <type,...>] [--format] [--timeout-ms <n>] [--retry-request <id>] [--json]\n' +
+      'orca orchestration check [--terminal <handle>] [--run <run_id>] [--dispatch <dispatch_id>] [--ack <delivery_id>] [--unread | --peek | --all] [--types <type,...>] [--format] [--wait] [--timeout-ms <n>] [--retry-request <id>] [--json]\n' +
       "  default: return the bound Run's next batch of unread mail and mark it handled.\n" +
       '           Urgent mail fills the batch first, then high, then normal, oldest first\n' +
       '           within each; the batch is listed in arrival order.\n' +
       '  --ack: optional; acknowledges a batch from an older Orca that does not mark it.\n' +
       '  --peek: return only unread messages without marking them read.\n' +
-      '  --all: show recent history without marking mail read. Cannot be used with --wait.\n' +
+      '  --all: return recent messages for the handle; does not mark read.\n' +
       '  --wait: block until a matching message arrives or --timeout-ms expires.\n' +
       '          Emits JSON keepalive lines to stderr every 15s so the caller can\n' +
       '          tell the process is alive. `_keepalive` is unrelated to heartbeat\n' +
