@@ -459,7 +459,7 @@ test('Tasks keeps remote repo selection available in its header', async ({ orcaP
     theme: 'light'
   })
   await header.getByRole('combobox').click()
-  const remote = orcaPage.getByRole('button', { name: /Example hosted project/ })
+  const remote = orcaPage.getByRole('option', { name: /Example hosted project/ })
   await expect(remote).toBeVisible()
   await expect(remote.getByText(/Example remote host/)).toBeVisible()
   await remote.click()
