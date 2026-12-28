@@ -4,7 +4,7 @@
 import { EventEmitter, once } from 'node:events'
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
-import { extname, join } from 'node:path'
+import { extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brotliDecompressSync } from 'node:zlib'
 import * as esbuild from 'esbuild'
@@ -26,7 +26,7 @@ const ACTION_TIMEOUT_MS = 15_000
 
 function parseCliArgs(argv) {
   const options = {
-    bundleDir: join(projectDir, 'out', 'mobile-web'),
+    bundleDir: null,
     scenarios: null,
     artifactsDir: process.env.ORCA_MOBILE_WEB_CHECK_ARTIFACTS_DIR ?? null,
     browser: process.env.ORCA_MOBILE_WEB_CHECK_BROWSER ?? 'webkit',
@@ -439,7 +439,7 @@ if (options.scenarios) {
 
 const scenariosToRun = MOBILE_WEB_SESSION_SCENARIOS.filter((s) => selectedIds.includes(s.id))
 const mockHostUrl = await buildMockHostUrl()
-const { origin } = await servePage(options.bundleDir)
+const { origin } = await servePage(options.bundleDir ?? join(projectDir, 'out', 'mobile-web'))
 const browser = await launchBrowser(options.browser, options.executablePath)
 
 const suiteStartedAt = Date.now()
@@ -464,24 +464,44 @@ async function reportReproduction() {
   if (!failedIds.length || !failedIds.every((id) => /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id))) {
     return
   }
-  const commands = [
-    'node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs',
-    // Local runs stop at the first failure. Make each scenario independently runnable.
-    ...failedIds
-      .sort()
-      .map(
-        (id) =>
-          `node config/scripts/mobile-web-app/session/check-mobile-web-session.mjs --browser ${options.browser} --scenarios ${id}`
-      )
-  ].join('\n')
-  console.error(`Reproduce the failed mobile scenarios from the repository root\n${commands}`)
+  const bundle = options.bundleDir && resolve(options.bundleDir)
+  const executable = options.executablePath && resolve(options.executablePath)
+  // Keep each command on one line. PowerShell also treats smart quotes as delimiters.
+  if (
+    [bundle, executable].some((path) => path && /[\p{Cc}\p{Zl}\p{Zp}\u2018-\u201b]/u.test(path))
+  ) {
+    return
+  }
+  const windows = process.platform === 'win32'
+  const quote = (path) => `'${path.replaceAll("'", windows ? "''" : "'\\''")}'`
+  const check = [
+    'node config/scripts/mobile-web-app/session/check-mobile-web-session.mjs',
+    bundle && quote(bundle),
+    `--browser ${options.browser}`,
+    executable && `--executable-path ${quote(executable)}`
+  ]
+    .filter(Boolean)
+    .join(' ')
+  // Local runs stop at the first failure. Make each scenario independently runnable.
+  const reruns = failedIds.sort().map((id) => `${check} --scenarios ${id}`)
+  if (!bundle) {
+    reruns.unshift('node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs')
+  }
+  const commands = reruns.join('\n')
+  const shell = windows ? 'PowerShell' : 'Bash'
+  console.error(
+    `Reproduce the failed mobile scenarios from the repository root in ${shell}\n${commands}`
+  )
   if (process.env.GITHUB_STEP_SUMMARY) {
     const summary = [
       '### Reproduce failed mobile web scenarios',
       '',
-      `Install root and mobile dependencies, then build once from the repository root. Run each failing scenario separately. If needed, install the browser with \`pnpm exec playwright install ${options.browser}\`.`,
+      'Install root and mobile dependencies. Run each scenario separately from the repository root.',
+      executable
+        ? ''
+        : `If needed, install the browser with \`pnpm exec playwright install ${options.browser}\`.`,
       '',
-      '```sh',
+      windows ? '```powershell' : '```bash',
       commands,
       '```',
       ''
