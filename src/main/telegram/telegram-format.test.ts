@@ -72,6 +72,17 @@ describe('telegram-format', () => {
     ).toBe(true)
   })
 
+  it('keeps a list command or code fence with pipes immediately after a table intact', () => {
+    const afterTable = (line: string) =>
+      markdownToTelegramHtml(`File | State\n--- | ---\napp.log | OK\n${line}`)
+    expect(afterTable('- Run `cat app.log | grep ERROR | head`')).toBe(
+      '• <b>app.log</b>\n  State: OK\n• Run <code>cat app.log | grep ERROR | head</code>'
+    )
+    expect(afterTable('```sh title="a | b"\nls | wc\n```')).toBe(
+      '• <b>app.log</b>\n  State: OK\n<pre><code class="language-sh">ls | wc</code></pre>'
+    )
+  })
+
   it('keeps escaped table pipes, non-closing fence lines, and code inside link destinations literal', () => {
     const table = markdownToTelegramHtml('| Pattern | State |\n| --- | --- |\n| `a\\|b` | OK |')
     expect(table).toBe('• <b><code>a|b</code></b>\n  State: OK')
