@@ -1,3 +1,4 @@
+import * as desktopPairing from './backend-desktop-pairing'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { startBackendSsh, withServerStreams } from './backend-ssh-ipc-registration'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
@@ -146,6 +147,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       initializeHomeWorkspace: true,
       desktopProfile: true,
+      desktopPairing,
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',

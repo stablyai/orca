@@ -36,6 +36,7 @@ export type BackendCoreHost = {
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): void
+  desktopPairing?: typeof import('./backend-desktop-pairing')
   startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
