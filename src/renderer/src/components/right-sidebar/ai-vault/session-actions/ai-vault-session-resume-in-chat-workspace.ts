@@ -31,7 +31,7 @@ import {
   STRUCTURED_AGENT_SESSION_RESUME_LINKED_CWD_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_SUBFOLDER_CWD_RUNTIME_CAPABILITY
 } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { resolveAiVaultTargetWorkspacePath } from './ai-vault-session-launch-target'
+import { resolveAiVaultTargetWorkspacePath } from '@/lib/agent-session/resume/history/ai-vault-session-launch-target'
 import {
   resolveAiVaultSessionResumeInChatEligibility,
   aiVaultSessionResumeInChatWorkspaceMatters,
@@ -42,7 +42,7 @@ import {
   resolveAiVaultHistorySessionResumeState,
   type AiVaultSessionResumeState,
   type AiVaultSessionResumeTargetState
-} from './ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
 export function resolveAiVaultSessionResumeInChatForWorkspace(args: {
   session: AiVaultSession

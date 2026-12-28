@@ -2,7 +2,10 @@ import { useContext, useState } from 'react'
 import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react'
 import { BotFaceIcon, BotFaceOffIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { botChatIdLabel, botMentionTokens } from '../../../../../../shared/bots/bot-mention-context'
+import {
+  botChatIdLabel,
+  botMentionTokens
+} from '../../../../../../shared/bots/turns/bot-mention-context'
 import {
   NativeChatBotChatChooserContext,
   NativeChatBotChatPickerContext,
@@ -11,7 +14,7 @@ import {
 import type { NativeChatMentionChat } from '../../native-chat-mention-chats'
 import { NativeChatPromptPill } from './NativeChatPromptPill'
 import { NativeChatBotChatChooser } from './NativeChatBotChatChooser'
-import { BOT_MENTION_NODE } from './native-chat-prompt-document-text'
+import { BOT_MENTION_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 /** A bot picked under `@`, or one of its chats: its picture and current name, then `›` and the
  *  chat's current title. A bot since deleted or paused, or a chat that can't take the message, shows

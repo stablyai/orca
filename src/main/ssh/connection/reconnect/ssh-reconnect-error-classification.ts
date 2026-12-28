@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../../config/ssh-g-config-resolution'
 import { isHostKeyVerificationError } from '../../host-keys/ssh-host-key-decision'
 import {
@@ -6,7 +6,7 @@ import {
   SSH_DEFINITE_HOST_FAILURE_FRAGMENTS,
   SSH_NETWORK_LIKE_FAILURE_FRAGMENTS,
   SSH_TRANSIENT_ERRNO_CODES
-} from '../../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+} from '#shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 
 export function isPassphraseError(err: Error): boolean {
   const msg = err.message.toLowerCase()
@@ -27,6 +27,19 @@ function sshErrorLevel(err: Error): unknown {
   return 'level' in err ? err.level : undefined
 }
 
+const UNANSWERED_AGENT_SIGNATURE_LEVEL = 'agent-signature-unanswered'
+
+export function createUnansweredAgentSignatureError(): Error {
+  return Object.assign(new Error(SSH2_STARTUP_TIMEOUT_MESSAGE), {
+    level: UNANSWERED_AGENT_SIGNATURE_LEVEL
+  })
+}
+
+/** The agent was still waiting for approval, so a redial would only queue another request. */
+export function isUnansweredAgentSignatureError(err: Error): boolean {
+  return sshErrorLevel(err) === UNANSWERED_AGENT_SIGNATURE_LEVEL
+}
+
 export function isAuthError(err: Error): boolean {
   const msg = err.message.toLowerCase()
   return (
@@ -40,8 +53,17 @@ export function isAuthError(err: Error): boolean {
     /permission denied(?:, please try again\.?| \([^)]*(?:publickey|password|keyboard-interactive|gssapi|hostbased)[^)]*\))/.test(
       msg
     ) ||
-    sshErrorLevel(err) === 'client-authentication'
+    sshErrorLevel(err) === 'client-authentication' ||
+    isUnansweredAgentSignatureError(err)
   )
+}
+
+// Matches the end of the message: a jump host's denial is followed by the closed proxy.
+const GSSAPI_ONLY_DENIAL = /Permission denied \(gssapi-[a-z-]+(?:,gssapi-[a-z-]+)*\)\.$/
+
+/** OpenSSH was refused by a host that accepts nothing but Kerberos. */
+export function isGssapiOnlyDenial(err: unknown): boolean {
+  return err instanceof Error && GSSAPI_ONLY_DENIAL.test(err.message)
 }
 
 export function isAgentFallbackError(err: Error): boolean {
@@ -102,7 +124,10 @@ const DEFINITE_HOST_FAILURE_CODES = new Set(['EHOSTUNREACH', 'ENETUNREACH', 'EAI
 const OPENSSH_HOST_CONNECT_FAILURE =
   /\bconnect to host .+? port \d+: (?:connection (?:timed out|refused|reset(?: by peer)?)|operation timed out)\b/i
 
-const EMPTY_SYSTEM_SSH_PROBE_EXIT_255 = /^system ssh probe failed \(exit 255\)\.$/
+/** Under LogLevel QUIET a local failure, such as one to share the login, looks just like a lost network. */
+export function isUnexplainedSshProbeError(err: Error): boolean {
+  return err.message === 'System SSH probe failed (exit 255).'
+}
 
 // ssh2 reports errnos where OpenSSH prints "could not resolve hostname", "network is down" or "host is down".
 const RECONNECT_ONLY_ERRNO_CODES = new Set(['ENOTFOUND', 'ENETDOWN', 'EHOSTDOWN'])
@@ -122,7 +147,7 @@ export function isTransientReconnectError(err: Error): boolean {
   }
   const message = err.message.toLowerCase()
   return (
-    EMPTY_SYSTEM_SSH_PROBE_EXIT_255.test(message) ||
+    isUnexplainedSshProbeError(err) ||
     SSH_NETWORK_LIKE_FAILURE_FRAGMENTS.some((fragment) => message.includes(fragment))
   )
 }

@@ -68,7 +68,7 @@ export type EndedTurnReplies = {
 }
 
 /** What a fill did: the conversations its rows cover, and whether a usage-limit pause cut them
- *  for an automatic continue instead (Phase 1 §1.5), with when it is due, if the app shows a time. */
+ *  for an automatic continue instead, with when it is due, if the app shows a time. */
 export type FilledTurn = {
   covered: ReadonlySet<string>
   paused: boolean
@@ -92,7 +92,7 @@ export function journalAskedByOwner(
   }
 }
 
-/** Fills an ended turn's outbox rows (design item 125 §3), the first fill winning. */
+/** Fills an ended turn's outbox rows, the first fill winning. */
 export type ConversationReplyFill = (turn: EndedTurnReplies) => Promise<FilledTurn>
 
 /** Cuts a usage-limit turn's own rows when its continue is pending; false fills them as failed. */
@@ -212,14 +212,13 @@ export function conversationReplyFill(
       }
     }
     const superseded = new Set(turn.supersededEmpty)
-    if (
-      turn.outcome === 'success' &&
-      own.length > 0 &&
-      !turn.prose.trim() &&
-      own.some(
-        (row) => !superseded.has(connectorReplyConversationKey(row.account, row.conversation))
-      )
-    ) {
+    const isSuperseded = (row: JournalConnectorReplyRow) =>
+      superseded.has(connectorReplyConversationKey(row.account, row.conversation))
+    const mayYield =
+      turn.outcome === 'cancellation'
+        ? turn.steered === true
+        : turn.outcome === 'success' && !turn.prose.trim()
+    if (mayYield && own.some((row) => !isSuperseded(row))) {
       const open = await store.read(turn.sessionId, { unfilledOnly: true })
       for (const row of open) {
         if (
@@ -241,9 +240,7 @@ export function conversationReplyFill(
       (!turn.prose.trim() && (!turn.earlierProse?.trim() || isQuietBotResult(turn.earlierProse)))
     const acknowledgement = noAnswer && owed
     const alreadyAcknowledged = own.some((row) => directed.get(groupOf(row)) === true)
-    const retryable = own.every(
-      (row) => !superseded.has(connectorReplyConversationKey(row.account, row.conversation))
-    )
+    const retryable = !own.some(isSuperseded)
     if (
       !alreadyAcknowledged &&
       retryable &&
@@ -299,6 +296,8 @@ export function conversationReplyFill(
       const conversation = groupOf(row)
       const answer = connectorReplyTurnOutcome({
         ...answeredIn(row),
+        // Silent only where a follow-up of its own still answers; any other conversation hears it stopped.
+        steered: turn.steered === true && isSuperseded(row),
         silencedWhole: silencedWhole.get(conversation) === true
       })
       const handled = directed.get(conversation)
@@ -309,9 +308,7 @@ export function conversationReplyFill(
             ? 'no_answer'
             : answer.outcome
       const outcome =
-        answer.outcome === 'no_answer' &&
-        baseOutcome === 'no_answer' &&
-        superseded.has(connectorReplyConversationKey(row.account, row.conversation))
+        answer.outcome === 'no_answer' && baseOutcome === 'no_answer' && isSuperseded(row)
           ? 'unattributed'
           : baseOutcome
       const { prose } = answer

@@ -37,18 +37,21 @@ export function scanSlackPeople(
 ): SlackPeopleScan {
   const grows =
     previous !== null && messages[0] === previous.first && messages.length >= previous.scanned
-  let people = grows ? previous.people : null
+  const known = grows ? previous.people : null
+  // `known` may be in use by a rendered chat, so copy it, once, only when someone new appears.
+  let updated: Map<string, string> | null = null
   for (let i = grows ? Math.max(previous.scanned - 1, 0) : 0; i < messages.length; i++) {
     const asker = messages[i]!.asker
     if (
       asker?.name &&
       TAGGED_SOURCES.has(asker.source) &&
-      people?.get(asker.userId) !== asker.name
+      (updated ?? known)?.get(asker.userId) !== asker.name
     ) {
-      people = new Map(people ?? []).set(asker.userId, asker.name)
+      updated ??= new Map(known ?? [])
+      updated.set(asker.userId, asker.name)
     }
   }
-  return { first: messages[0], scanned: messages.length, people }
+  return { first: messages[0], scanned: messages.length, people: updated ?? known }
 }
 
 // The last scan of each chat, keyed by its first message: a chat's arrays keep that object.

@@ -7,19 +7,11 @@ import {
   stripHiddenPromptCharacters,
   type HiddenCharacterRemoval
 } from '../../../../../../shared/text/prompt-hidden-characters'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 // Per draft scope: the editor, the paste hooks and the composer's notice each reach it by scope.
 const removals = new Map<string, HiddenCharacterRemoval>()
-const listeners = new Set<() => void>()
-
-function notify(): void {
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const listeners = createListenerSet()
 
 export function reportNativeChatHiddenCharacters(
   scopeKey: string | undefined,
@@ -27,7 +19,7 @@ export function reportNativeChatHiddenCharacters(
 ): void {
   if (removed && scopeKey) {
     removals.set(scopeKey, mergeHiddenCharacterRemovals(removals.get(scopeKey) ?? null, removed)!)
-    notify()
+    listeners.notify()
   }
 }
 
@@ -85,12 +77,14 @@ export function nativeChatAddedSliceProps(scopeKey: string | undefined) {
 
 export function clearNativeChatHiddenCharacters(scopeKey: string): void {
   if (removals.delete(scopeKey)) {
-    notify()
+    listeners.notify()
   }
 }
 
 export function useNativeChatHiddenCharacters(
   scopeKey: string | undefined
 ): HiddenCharacterRemoval | null {
-  return useSyncExternalStore(subscribe, () => (scopeKey ? (removals.get(scopeKey) ?? null) : null))
+  return useSyncExternalStore(listeners.subscribe, () =>
+    scopeKey ? (removals.get(scopeKey) ?? null) : null
+  )
 }

@@ -1,4 +1,5 @@
 // Canonical Telegram ref parsing/formatting, waking-target guard, outbound post, and error mapping.
+import { botTelegramHandle, type Bot } from '../../shared/bot-types'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
@@ -118,6 +119,9 @@ export function isTelegramWakingTarget(
   )
 }
 
+export const telegramGroupLeft = (who: string) =>
+  `This bot is no longer in ${who}. Ask someone to add it back to the group. Nothing sent.`
+
 const CLIENT_ERRORS: readonly [RegExp, string, (who: string) => string][] = [
   [
     /chat not found|can'?t initiate conversation|bot was blocked|user is deactivated/i,
@@ -130,9 +134,14 @@ const CLIENT_ERRORS: readonly [RegExp, string, (who: string) => string][] = [
     () => 'The message you tried to reply to no longer exists in Telegram. Nothing sent.'
   ],
   [
-    /bot was kicked|not enough rights|have no rights|chat_write_forbidden|need administrator rights/i,
+    /bot was kicked|bot is not a member|group chat was deleted/i,
     'no_permission',
-    (w) => `This bot can't post in ${w}: it was removed or lacks permission there. Nothing sent.`
+    telegramGroupLeft
+  ],
+  [
+    /not enough rights|have no rights|chat_write_forbidden|need administrator rights/i,
+    'no_permission',
+    (w) => `This bot can't post in ${w}: it lacks permission there. Nothing sent.`
   ]
 ]
 
@@ -172,7 +181,7 @@ export function mapTelegramActionError(
 
 export type TelegramActionHost = Pick<
   TelegramHostService,
-  'getClient' | 'getCredential' | 'stateStore' | 'recentContext'
+  'getClient' | 'getCredential' | 'toStatus' | 'stateStore' | 'recentContext'
 >
 
 const isTelegramHost = (v: unknown): v is TelegramActionHost =>
@@ -180,11 +189,28 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   v !== null &&
   'getClient' in v &&
   'getCredential' in v &&
+  'toStatus' in v &&
   'stateStore' in v &&
   'recentContext' in v
 
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
   resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)
+
+/** What is wrong with a link, from the state its card shows; null while it works or reconnects. */
+export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, id: string) {
+  const cred = host?.getCredential(id)
+  const live = host?.getClient(id) && cred?.botId === bot.id ? host.toStatus(cred) : null
+  const handle = live && botTelegramHandle(live)
+  if (live?.pollState === 'auth_error') {
+    const text = `Telegram rejected the token for ${handle}. Ask your owner to reconnect it under Connectors → Telegram.`
+    return { dead: true, text }
+  }
+  if (!live?.ownerTelegramUserId) {
+    return { dead: true }
+  }
+  const text = `${handle} can send but not receive: another app, computer or webhook gets its messages. Ask your owner to stop it, then click Retry under Connectors → Telegram.`
+  return live.pollState === 'conflict' ? { text } : null
+}
 
 /** Validates text, enforces waking-conversation refusal, and posts one message to Telegram. */
 export async function sendTelegramActionPost(
@@ -230,6 +256,7 @@ export async function sendTelegramActionPost(
   }
   const destThread = dest.kind === 'message' ? dest.threadId : undefined
   try {
+    // No signal: aborting a request already sent can't unsend it, and would lose its reply chain below.
     const sent = await entry.client.sendMessageWithHtmlFallback({
       chatId: dest.chatId,
       html,
@@ -237,11 +264,10 @@ export async function sendTelegramActionPost(
       messageThreadId: destThread,
       replyToMessageId: dest.kind === 'message' ? dest.messageId : undefined,
       explicitReply: dest.kind === 'message',
-      disableWebPagePreview: true,
-      signal: context.signal
+      disableWebPagePreview: true
     })
     const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
-    if (dest.kind === 'message' && threadId === undefined) {
+    if (dest.kind === 'message') {
       const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
       if (chain) {
         await stateStore

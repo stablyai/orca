@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto'
 
-import { ipcMain } from 'electron'
-import type { BrowserWindow } from 'electron'
 import type {
   TerminalLeafMoveResult,
   TerminalPaneMoveToNewTabReply,
@@ -9,6 +7,12 @@ import type {
 } from '../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
+import {
+  isFanoutEventSource,
+  type RendererRelayWindow,
+  type RendererReplyEvent,
+  type RendererReplySource
+} from './renderer-reply-source'
 import { holdRelayedPaneMove, type RelayedPaneMove } from './terminal-pane-move-commit-fence'
 
 // Why: under the client's 15s call timeout, so the client hears a refusal rather than losing the reply.
@@ -16,13 +20,15 @@ const TERMINAL_PANE_MOVE_TIMEOUT_MS = 10_000
 
 /** Asks the window to move a pane to a new tab; rejects when the window cannot answer. */
 export function requestTerminalPaneMoveFromRenderer(
-  mainWindow: BrowserWindow,
-  move: Omit<TerminalPaneMoveToNewTabRequest, 'requestId'>
+  mainWindow: RendererRelayWindow,
+  move: Omit<TerminalPaneMoveToNewTabRequest, 'requestId'>,
+  replySource: RendererReplySource
 ): Promise<TerminalLeafMoveResult> {
   if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
     return Promise.reject(new Error('renderer_unavailable'))
   }
   const webContents = mainWindow.webContents
+  const targetWebContentsId = webContents.id
   const requestId = randomUUID()
   return new Promise<TerminalLeafMoveResult>((resolve, reject) => {
     let settled = false
@@ -51,7 +57,7 @@ export function requestTerminalPaneMoveFromRenderer(
     }
     let committed: Promise<unknown> | null = null
     const relayed: RelayedPaneMove = {
-      sender: webContents,
+      senderId: targetWebContentsId,
       timedOut: false,
       claim: (commit) => {
         clearTimeout(timeout)
@@ -81,9 +87,9 @@ export function requestTerminalPaneMoveFromRenderer(
       relayed.timedOut = true
       settle(new Error('terminal_pane_move_timeout'))
     }, TERMINAL_PANE_MOVE_TIMEOUT_MS)
-    const onReply = (event: Electron.IpcMainEvent, reply: TerminalPaneMoveToNewTabReply): void => {
+    const onReply = (event: RendererReplyEvent, reply: TerminalPaneMoveToNewTabReply): void => {
       // Visible request IDs confer no authority; only the targeted window can answer.
-      if (event.sender !== webContents || reply?.requestId !== requestId) {
+      if (event.sender.id !== targetWebContentsId || reply?.requestId !== requestId) {
         return
       }
       settle(null, reply.result)
@@ -94,9 +100,11 @@ export function requestTerminalPaneMoveFromRenderer(
     releaseListeners.push(
       lifetime.dispose,
       () => lifetime.signal.removeEventListener('abort', onRendererUnavailable),
-      addFanoutListener(mainWindow, 'closed', onRendererUnavailable),
-      addFanoutListener(ipcMain, 'ui:terminalPaneMoveToNewTabReply', onReply)
+      addFanoutListener(replySource, 'ui:terminalPaneMoveToNewTabReply', onReply)
     )
+    if (isFanoutEventSource(mainWindow)) {
+      releaseListeners.push(addFanoutListener(mainWindow, 'closed', onRendererUnavailable))
+    }
     const request: TerminalPaneMoveToNewTabRequest = { ...move, requestId }
     try {
       webContents.send('ui:terminalPaneMoveToNewTabRequest', request)

@@ -1,5 +1,6 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
+import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentStatusGroup,
@@ -63,6 +64,13 @@ export type AgentListSection = Readonly<{
 
 type GroupDraft = { key: string; title?: string; hostId?: string; rows: AgentListRow[] }
 
+// A relayed host's workspace can share the desktop's worktree id; the host keeps them apart.
+export function agentRowWorkspaceKey({ hostId, entry }: AgentListRow): string {
+  return entry.executionHost
+    ? `${hostId}:${entry.executionHost.id}:${entry.worktreeId}`
+    : `${hostId}:${entry.worktreeId}`
+}
+
 function groupRows(
   rows: readonly AgentListRow[],
   keyOf: (row: AgentListRow) => Omit<GroupDraft, 'rows'>
@@ -78,6 +86,11 @@ function groupRows(
     }
   }
   return [...groups.values()]
+}
+
+// Two projects can share a name; a folder workspace's id names no project, so its group's name stands in.
+function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
+  return `${hostId}:${splitWorktreeId(entry.worktreeId)?.repoId ?? entry.repo}`
 }
 
 // Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
@@ -241,16 +254,13 @@ export function buildAgentList(
   const drafts =
     view.groupBy === 'workspace'
       ? groupRows(rows, (row) => ({
-          // A relayed host's workspace can share the desktop's worktree id; the host keeps them apart.
-          key: row.entry.executionHost
-            ? `${row.hostId}:${row.entry.executionHost.id}:${row.entry.worktreeId}`
-            : `${row.hostId}:${row.entry.worktreeId}`,
+          key: agentRowWorkspaceKey(row),
           title: row.entry.workspaceName,
           hostId: row.hostId
         }))
       : view.groupBy === 'project'
         ? groupRows(rows, (row) => ({
-            key: `${row.hostId}:${row.entry.repo}`,
+            key: agentRowProjectKey(row),
             title: row.entry.repo,
             hostId: row.hostId
           }))

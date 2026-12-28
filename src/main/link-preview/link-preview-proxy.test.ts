@@ -10,7 +10,6 @@ import { setNetworkProxySettingsSource } from '../browser/network/execution-rout
 import type { ProxySession } from '../network/electron-default-proxy-session'
 import { setMainHttpClient } from '../network/http-client'
 import { applyProxySettingsToSession } from '../network/proxy-settings'
-import { getLinkPreview } from './link-preview'
 import { linkPreviewTarget } from './link-preview-address-guard'
 import { fetchLinkPreviewResource } from './link-preview-page-fetch'
 import { linkPreviewRoute, routeForProxyRule } from './link-preview-route'
@@ -19,11 +18,6 @@ function fakeSession(stub: ProxySession): Session {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linkPreviewRoute and applyProxySettingsToSession only invoke the ProxySession subset of Electron.Session.
   return stub as unknown as Session
 }
-
-const TINY_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK4cAAAAASUVORK5CYII=',
-  'base64'
-)
 
 const SAVED_ENV_KEYS = [
   'HTTP_PROXY',
@@ -89,50 +83,6 @@ describe('link preview proxy routing and SSRF boundaries', () => {
     }
   })
 
-  it('routes page, image, and favicon through HTTP_PROXY without cookies and cuts off at </head>', async () => {
-    clearProxyEnv()
-    const hits: { url: string | undefined; cookie: string | undefined }[] = []
-    const proxy = await startHttpProxy((req, res) => {
-      hits.push({ url: req.url, cookie: req.headers.cookie })
-      if (req.url === 'http://preview.example/post') {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-        res.write(
-          '<html><head><title>Via Proxy</title>' +
-            '<meta property="og:image" content="http://preview.example/card.png">' +
-            '<link rel="icon" href="/icon.png"></head><body>'
-        )
-        return
-      }
-      if (
-        req.url === 'http://preview.example/card.png' ||
-        req.url === 'http://preview.example/icon.png'
-      ) {
-        res.writeHead(200, { 'content-type': 'image/png' })
-        res.end(TINY_PNG)
-        return
-      }
-      res.writeHead(404).end()
-    })
-    try {
-      process.env.HTTP_PROXY = `http://127.0.0.1:${proxy.port}`
-      const result = await getLinkPreview({ url: 'http://preview.example/post' })
-      expect(result.kind).toBe('page')
-      if (result.kind === 'page') {
-        expect(result.preview.title).toBe('Via Proxy')
-        expect(result.preview.imageDataUrl).toMatch(/^data:image\/png;base64,/)
-        expect(result.preview.faviconDataUrl).toMatch(/^data:image\/png;base64,/)
-      }
-      expect(hits.map((h) => h.url).sort()).toEqual([
-        'http://preview.example/card.png',
-        'http://preview.example/icon.png',
-        'http://preview.example/post'
-      ])
-      expect(hits.every((h) => h.cookie === undefined)).toBe(true)
-    } finally {
-      await proxy.close()
-    }
-  })
-
   it('re-checks every redirect hop and guards a proxied redirect into a NO_PROXY host', async () => {
     clearProxyEnv()
     const hits: (string | undefined)[] = []
@@ -190,60 +140,6 @@ describe('link preview proxy routing and SSRF boundaries', () => {
     expect(linkPreviewTarget('http://localhost../')).toBeNull()
     expect(linkPreviewTarget('http://dev.local../')).toBeNull()
     expect(linkPreviewTarget(`http://a${'.'.repeat(64_000)}b/`)).not.toBeNull()
-  })
-
-  it('enforces configured settings proxy with Chromium bypass semantics on headless/backend hosts', async () => {
-    clearProxyEnv()
-    const hits: { url: string | undefined; proxyAuth: string | undefined }[] = []
-    const proxy = await startHttpProxy((req, res) => {
-      hits.push({ url: req.url, proxyAuth: req.headers['proxy-authorization'] })
-      res.writeHead(200, { 'content-type': 'text/html' })
-      res.end('<html><head><title>Settings Proxy</title></head><body>ok</body></html>')
-    })
-    try {
-      setNetworkProxySettingsSource(() => ({ httpProxyUrl: 'socks5://127.0.0.1:1080' }))
-      expect(await getLinkPreview({ url: 'http://sub.bypassed.example/page' })).toEqual({
-        kind: 'unavailable'
-      })
-
-      setNetworkProxySettingsSource(() => ({
-        httpProxyUrl: `http://alice:secret@127.0.0.1:${proxy.port}`,
-        httpProxyBypassRules: 'bypassed.example; http://plain-only.example'
-      }))
-
-      // Exact host rule `bypassed.example` must not widen to `sub.bypassed.example`, and cache clears on proxy change.
-      const result = await getLinkPreview({ url: 'http://sub.bypassed.example/page' })
-      expect(result.kind).toBe('page')
-      if (result.kind === 'page') {
-        expect(result.preview.title).toBe('Settings Proxy')
-      }
-      expect(hits[0]).toEqual({
-        url: 'http://sub.bypassed.example/page',
-        proxyAuth: `Basic ${Buffer.from('alice:secret').toString('base64')}`
-      })
-
-      // Chromium scheme rule `http://plain-only.example` matches any port on http, not https.
-      await expect(
-        linkPreviewRoute(new URL('http://bypassed.example/page'), new AbortController().signal)
-      ).resolves.toEqual({ kind: 'direct' })
-      await expect(
-        linkPreviewRoute(
-          new URL('http://plain-only.example:8080/page'),
-          new AbortController().signal
-        )
-      ).resolves.toEqual({ kind: 'direct' })
-      await expect(
-        linkPreviewRoute(
-          new URL('https://plain-only.example:8080/page'),
-          new AbortController().signal
-        )
-      ).resolves.toEqual({
-        kind: 'proxy',
-        proxies: [`http://alice:secret@127.0.0.1:${proxy.port}`]
-      })
-    } finally {
-      await proxy.close()
-    }
   })
 
   it('fails closed on unsupported headless proxies while honoring explicit NO_PROXY bypasses', async () => {

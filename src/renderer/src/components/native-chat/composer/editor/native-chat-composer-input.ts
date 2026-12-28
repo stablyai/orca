@@ -5,6 +5,8 @@ import {
   type OrchestrationAgentReference
 } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { HTMLAttributes, RefObject } from 'react'
+import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
+import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
 import { linkedSelectionText } from '../../paste/native-chat-pasted-links'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/input/composer/native-chat-markdown-line-edits'
@@ -21,7 +23,8 @@ export type AttachmentInsertion = {
   focusIfUnchanged: () => void
   besideText: (insert: () => void) => void
   reserve: () => AttachmentInsertion
-  insert: (paths: string[], placements?: AttachmentInsertion[]) => boolean
+  /** `staged`: the files upload on send, so their references stay exact with text against them. */
+  insert: (paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => boolean
   image: (id: string) => boolean
 }
 
@@ -36,8 +39,9 @@ export type NativeChatComposerInput = Pick<
   | 'select'
   | 'setSelectionRange'
 > & {
-  /** Follows a surviving character through edits; null means it was replaced or deleted. */
+  positionFileDrop?: (event: DragEvent, cursor?: HTMLElement) => HTMLElement | undefined
   captureInsertion?: () => AttachmentInsertion | undefined
+  /** Follows a surviving character through edits; null means it was replaced or deleted. */
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
@@ -59,7 +63,7 @@ export type NativeChatComposerInput = Pick<
   /** Deletes every chip of one image, as when its thumbnail goes. */
   removeImageReferences?: (attachmentId: string) => void
   /** Inserts each file at the caret as a pill; its text stays the `@path` reference. */
-  insertFileReferences?: (paths: string[]) => void
+  insertFileReferences?: (paths: string[], staged?: boolean) => void
   /** One user paste transaction; ordinary history retains the replaced rich selection. */
   stagePastedText?: (token: string) => void
   /** One undo step; false, changing nothing, when a range would cut into a pill. */
@@ -115,6 +119,25 @@ export function writeNativeChatComposerText(
   input.value = text
   input.setSelectionRange(caret, caret)
   input.focus()
+}
+
+/** The draft past a picked command's name, which running the command must not delete. */
+export function textAfterPickedCommand(
+  input: NativeChatComposerInput | null,
+  command: Extract<NativeChatPickerItem, { kind: 'command' }>
+): string {
+  if (!input) {
+    return ''
+  }
+  const { value } = input
+  // The caret can sit anywhere in the typed name (`/|comp`), which is still only the command.
+  const typed = value.split(/\s/, 1)[0]
+  const name = typed.slice(1).toLowerCase()
+  if ([command.name, ...(command.aliases ?? [])].some((own) => own.toLowerCase().includes(name))) {
+    return value.slice(typed.length)
+  }
+  const completed = applyPickerSuggestion(value, input.selectionStart ?? value.length, command)
+  return completed.draft.slice(completed.caret)
 }
 
 /** What a picked `@` member puts in: its token (a bot's, a room's `@Name`), or an orchestration

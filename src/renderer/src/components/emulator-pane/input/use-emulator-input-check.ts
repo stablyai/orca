@@ -7,6 +7,8 @@ import { EMULATOR_FAILURE_COPY } from '../../../../../shared/emulator/emulator-f
 
 const INTERACTION_RECHECK_MS = 5_000
 
+type InputBlock = { target: string; attachKey: string | undefined; message: string }
+
 // Pane touches go straight to the helper socket, and Device Hub can take input over mid-session.
 // attachKey changes on every attach, so reattaching the same device after the fix rechecks.
 export function useEmulatorInputCheck(
@@ -14,7 +16,7 @@ export function useEmulatorInputCheck(
   liveTarget: string | null,
   attachKey: string | undefined
 ) {
-  const [blocked, setBlocked] = useState<{ target: string; message: string } | null>(null)
+  const [blocked, setBlocked] = useState<InputBlock | null>(null)
   const lastCheckAtRef = useRef(0)
   const latestCheckRef = useRef(0)
 
@@ -24,7 +26,7 @@ export function useEmulatorInputCheck(
     }
     const checkId = ++latestCheckRef.current
     lastCheckAtRef.current = Date.now()
-    let next: { target: string; message: string } | null = null
+    let next: InputBlock | null = null
     try {
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.checkInput', {
         worktree: worktreeId
@@ -35,6 +37,7 @@ export function useEmulatorInputCheck(
       }
       next = {
         target: liveTarget,
+        attachKey,
         message: emulatorErrorText(error, EMULATOR_FAILURE_COPY.deviceHubInputBlocked)
       }
     }
@@ -42,11 +45,11 @@ export function useEmulatorInputCheck(
     if (checkId === latestCheckRef.current) {
       setBlocked(next)
     }
-  }, [liveTarget, worktreeId])
+  }, [attachKey, liveTarget, worktreeId])
 
   useEffect(() => {
     void runCheck()
-  }, [runCheck, attachKey])
+  }, [runCheck])
 
   const checkOnInteraction = useCallback(() => {
     if (Date.now() - lastCheckAtRef.current >= INTERACTION_RECHECK_MS) {
@@ -55,7 +58,9 @@ export function useEmulatorInputCheck(
   }, [runCheck])
 
   return {
-    inputError: blocked && blocked.target === liveTarget ? blocked.message : null,
+    // A new attach may reuse the stream address, and starts unblocked until its own check answers.
+    inputError:
+      blocked?.target === liveTarget && blocked.attachKey === attachKey ? blocked.message : null,
     checkOnInteraction
   }
 }

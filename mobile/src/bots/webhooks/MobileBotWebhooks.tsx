@@ -2,7 +2,7 @@
 // made and their filters changed in chat; here the owner reads, copies, pauses, rotates, signs and deletes.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Plus, Webhook } from 'lucide-react-native'
-import { webhookStatusFact } from '../../../../src/shared/bots/webhook-card-view'
+import { webhookStatusFact } from '../../../../src/shared/bots/connectors/webhook-card-view'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'

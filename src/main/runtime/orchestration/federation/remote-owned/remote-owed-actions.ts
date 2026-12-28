@@ -1,5 +1,6 @@
 import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import { PeerRunCancelResult } from '../../../../../shared/orchestration/remote-owned-wire'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -99,7 +100,7 @@ export async function sendOwedRemoteStop(
     if (!(await closeOnPairingChange(runtime, link, error))) {
       deferRemoteDispatchStop(runtime.getOrchestrationDb(), record, {
         answered: serverAnswered(error),
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
         retryAt: remoteResendRetryAt(record.stop_retries, now())
       })
     }
@@ -165,7 +166,7 @@ export async function sendOwedRemoteRunCancel(
     settle({
       closed: false,
       answered: serverAnswered(error),
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     })
   }
 }

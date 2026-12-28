@@ -44,6 +44,8 @@ export function createMobileBrowserTunnelMethods(
       name: MOBILE_BROWSER_TUNNEL_METHOD,
       permission: 'workspace',
       share: 'not-shared',
+      // Tunnel frames arrive on this computer's socket, so a relayed server could never receive them.
+      callers: { phone: 'paired-desktop', teammate: 'refused' },
       params: MobileBrowserTunnelParams,
       handler: async (
         params,
@@ -67,7 +69,7 @@ export function createMobileBrowserTunnelMethods(
         ) {
           throw new Error('authenticated_phone_browser_tunnel_required')
         }
-        const resolution = await runtime.resolveBrowserExecutionHostKeyForWorkspace(
+        const resolution = await runtime.parts.browser.browserRpcRouting.executionHostKeyOf(
           params.workspaceId
         )
         if (resolution.status !== 'resolved') {
@@ -179,6 +181,7 @@ export function createMobileBrowserTunnelMethods(
       name: MOBILE_BROWSER_TUNNEL_UNSUBSCRIBE_METHOD,
       permission: 'workspace',
       share: 'not-shared',
+      callers: { phone: 'paired-desktop', teammate: 'refused' },
       params: MobileBrowserTunnelUnsubscribeParams,
       handler: (params, { runtime }) => {
         runtime.cleanupSubscription(params.subscriptionId)
