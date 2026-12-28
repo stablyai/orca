@@ -140,10 +140,25 @@ function linkNodes(
   return label.length > 0 ? label : textNodes(url, linkedMarks)
 }
 
+function proseText(node: MdNode, context: ConversionContext): string {
+  const text = node.value ?? ''
+  if (!node.position || !text.includes('\r\n')) {
+    return text
+  }
+  const source = context.source.slice(node.position.start.offset, node.position.end.offset)
+  if (!source.includes('&')) {
+    return text
+  }
+  // Only a source CRLF is one break. Decoding &#13; next to LF can produce the same pair.
+  const returns = source.replace(/\\[\\&]/g, ' ').match(/\r\n?|&#(?:0{0,5}13|x0{0,5}d);/gi) ?? []
+  let index = 0
+  return text.replace(/\r/g, () => (returns[index++] === '\r\n' ? '\r' : '\n'))
+}
+
 function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext): AdfNode[] {
   switch (node.type) {
     case 'text':
-      return textNodes(node.value ?? '', marks)
+      return textNodes(proseText(node, context), marks)
     case 'html':
       return /^<br\s*\/?>$/i.test(node.value ?? '')
         ? [{ type: 'hardBreak' }]

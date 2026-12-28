@@ -26,6 +26,24 @@ it('converts CRLF and CR to a break in prose and a space in inline code', async 
   ])
 })
 
+it('keeps a decoded carriage return separate from the following line ending', async () => {
+  const doc = await markdownToAdf('a&#13;\nb&#xD;\r\nc')
+  expect(doc.content).toEqual([
+    {
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'a' },
+        { type: 'hardBreak' },
+        { type: 'hardBreak' },
+        { type: 'text', text: 'b' },
+        { type: 'hardBreak' },
+        { type: 'hardBreak' },
+        { type: 'text', text: 'c' }
+      ]
+    }
+  ])
+})
+
 it('preserves GFM table cells, literal pipes and inline code on read-back', async () => {
   const source = '| Name | Value |\n| --- | --- |\n| **bold** | `a\\|b` |\n| empty | |'
   expect(adfToMarkdownText(await markdownToAdf(source))).toBe(
@@ -44,7 +62,7 @@ it('keeps quoted unsupported structures as source rather than dropping content',
       }
     ]
   })
-  expect(await markdownToAdf('> | a | b |\n> | - | - |\n> | c | d |')).toEqual({
+  expect(await markdownToAdf('> | a | b |\r> | - | - |\r\n> | c | d |')).toEqual({
     type: 'doc',
     version: 1,
     content: [
