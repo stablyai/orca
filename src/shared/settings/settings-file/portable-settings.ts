@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../global-settings-types'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { normalizeUiLanguage } from '../../i18n/ui-language'
+import { resolveJiraTitleMaxLength } from '../../workspace/naming/workspace-name'
 
 type ValueCheck = (value: unknown) => boolean
 type StringSettingKey = {
@@ -195,6 +196,10 @@ const PORTABLE_SETTINGS = {
   jiraIssueKeyCasing: setting(
     'git.jiraKeyCase',
     oneOf('jiraIssueKeyCasing')('lowercase', 'preserve')
+  ),
+  jiraIssueTitleMaxLength: setting(
+    'git.jiraTitleMaxChars',
+    (value) => resolveJiraTitleMaxLength(value) !== undefined
   ),
   autoRenameBranchFromWork: setting('git.autoRenameBranches', bool),
   refreshLocalBaseRefOnWorktreeCreate: setting('git.updateLocalBaseBranch', bool),

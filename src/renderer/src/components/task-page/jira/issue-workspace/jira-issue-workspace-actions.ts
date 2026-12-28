@@ -10,7 +10,10 @@ import type {
 } from '../../../../../../shared/jira/jira-types'
 import {
   applyJiraIssueKeyCasing,
-  removeIntraWordApostrophes
+  removeIntraWordApostrophes,
+  resolveJiraTitleMaxLength,
+  stripLeadingJiraKey,
+  truncateJiraTitleSlug
 } from '../../../../../../shared/workspace/naming/workspace-name'
 import type { WorkspaceSeedNameOptions } from '../../../../../../shared/workspace/naming/workspace-name'
 import { foldLatinAccents } from '../../../../../../shared/text/latin-accent-folding'
@@ -103,12 +106,17 @@ export function buildJiraBranchName(
   issue: Pick<JiraIssue, 'key' | 'title'>,
   options: WorkspaceSeedNameOptions = {}
 ): string {
-  const slug = removeIntraWordApostrophes(foldLatinAccents(issue.title))
+  const maxTitleLength = resolveJiraTitleMaxLength(options.jiraIssueTitleMaxLength)
+  const title =
+    maxTitleLength === undefined ? issue.title : stripLeadingJiraKey(issue.title, issue.key)
+  const normalized = removeIntraWordApostrophes(foldLatinAccents(title))
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 52)
-    .replace(/-+$/, '')
+  const slug =
+    maxTitleLength === undefined
+      ? normalized.slice(0, 52).replace(/-+$/, '')
+      : truncateJiraTitleSlug(normalized, maxTitleLength)
   return applyJiraIssueKeyCasing(
     `${issue.key.toLowerCase()}${slug ? `-${slug}` : ''}`,
     issue.key,

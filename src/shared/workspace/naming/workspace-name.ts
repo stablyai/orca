@@ -22,7 +22,9 @@ function stripDanglingDisplayApostrophes(input: string): string {
     .replace(/([\p{L}\p{N}])'(?=$|[^\p{L}\p{N}])/gu, '$1')
 }
 
-export function slugifyForWorkspaceName(input: string): string {
+const WORKSPACE_SLUG_MAX_LENGTH = 48
+
+function normalizeWorkspaceSlug(input: string): string {
   const normalized = removeIntraWordApostrophes(foldLatinAccents(input))
     .trim()
     .toLowerCase()
@@ -34,9 +36,13 @@ export function slugifyForWorkspaceName(input: string): string {
       // Match main’s sanitizer: git check-ref-format rejects repeated dots.
       .replace(/\.{2,}/g, '.')
       .replace(/^[.-]+|[.-]+$/g, '')
-      .slice(0, 48)
-      .replace(/[-._]+$/g, '')
   )
+}
+
+export function slugifyForWorkspaceName(input: string): string {
+  return normalizeWorkspaceSlug(input)
+    .slice(0, WORKSPACE_SLUG_MAX_LENGTH)
+    .replace(/[-._]+$/g, '')
 }
 
 type LinkedWorkItemTitle = {
@@ -67,6 +73,30 @@ export type WorkspaceIntentName = {
 
 export type WorkspaceSeedNameOptions = {
   jiraIssueKeyCasing?: JiraIssueKeyCasing
+  jiraIssueTitleMaxLength?: number
+}
+
+export const JIRA_TITLE_MAX_LENGTH = 48
+
+export function resolveJiraTitleMaxLength(value: unknown): number | undefined {
+  return typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 1 &&
+    value <= JIRA_TITLE_MAX_LENGTH
+    ? value
+    : undefined
+}
+
+export function stripLeadingJiraKey(title: string, key: string): string {
+  return title
+    .trim()
+    .replace(new RegExp(`^(?:${escapeRegex(key)}(?=$|[\\s:-])\\s*[:-]?\\s*)+`, 'i'), '')
+}
+
+export function truncateJiraTitleSlug(slug: string, maxLength: number): string {
+  return slug.length <= maxLength
+    ? slug
+    : slug.slice(0, Math.max(0, slug.lastIndexOf('-', maxLength)))
 }
 
 // Restore casing only for the leading Jira key in generated seeds.
@@ -260,13 +290,31 @@ export function getLinkedWorkItemWorkspaceName(
   }
   const identity = workItemIdentity(item)
   const displayName = [identifier, subject].filter(Boolean).join(' ') || identity
-  const seedName = applyJiraIssueKeyCasing(
-    slugifyForWorkspaceName(displayName),
+  const jiraIdentifier =
     item.provider === 'jira' || (!item.provider && !item.linearIdentifier)
       ? item.jiraIdentifier
-      : undefined,
-    options.jiraIssueKeyCasing
-  )
+      : undefined
+  const jiraKey = jiraIdentifier?.trim()
+  const maxTitleLength = resolveJiraTitleMaxLength(options.jiraIssueTitleMaxLength)
+  let slug: string
+  if (maxTitleLength !== undefined && jiraKey && JIRA_ISSUE_KEY_PATTERN.test(jiraKey)) {
+    const jiraSubject = stripLeadingJiraKey(
+      getLinkedWorkItemTitleSubject(item) || item.title,
+      jiraKey
+    )
+    const titleBudget = Math.max(
+      0,
+      Math.min(maxTitleLength, WORKSPACE_SLUG_MAX_LENGTH - jiraKey.length - 1)
+    )
+    const titleSlug = normalizeWorkspaceSlug(jiraSubject).replace(/[-._]+$/g, '')
+    const suffix = truncateJiraTitleSlug(titleSlug, titleBudget)
+      .replace(/[-._]+$/g, '')
+      .replace(/-?\.lock$/, '-lock')
+    slug = [jiraKey.toLowerCase(), suffix].filter(Boolean).join('-')
+  } else {
+    slug = slugifyForWorkspaceName(displayName)
+  }
+  const seedName = applyJiraIssueKeyCasing(slug, jiraIdentifier, options.jiraIssueKeyCasing)
   // Non-ASCII titles whose letters all drop out of the slug fall back to the item identity.
   const lostLetters = !/[a-z]/i.test(seedName) && /\p{L}/u.test(displayName)
   if (!seedName || lostLetters) {
