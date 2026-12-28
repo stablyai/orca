@@ -244,15 +244,15 @@ it('prepares and returns the newly selected WSL account when selection switches 
   expect(events).toEqual(['setup:acct-1', 'setup:acct-2', `pointer:${secondHome}`])
 })
 
-it('clears the pointer when the same account signs in to plain Claude during first setup without adding a login check for ready folders', async () => {
+it('clears the pointer when the same account signs in to plain Claude during first setup or a ready-folder address check', async () => {
   const readyRouter = savedRouter()
   const firstHome = '/home/alice/.local/share/orca/claude-profiles/acct-1/home'
   let pointer = firstHome
   readFile.mockImplementation(async () => pointer)
 
-  // Steady-state launch with a ready folder only checks login once.
+  // Steady-state launch with a ready folder checks login twice (resolve + pre-pointer write), matching main.
   await readyRouter.prepareLaunch('Ubuntu')
-  expect(readClaudeFolderLoginAsync).toHaveBeenCalledTimes(1)
+  expect(readClaudeFolderLoginAsync).toHaveBeenCalledTimes(2)
 
   // First setup: no login in the account folder, then the same person signs in to plain ~/.claude.
   const coldRouter = savedRouter()
@@ -288,6 +288,38 @@ it('clears the pointer when the same account signs in to plain Claude during fir
 
   await launch
   expect(writes).toEqual([''])
+  expect(pointer).toBe('')
+
+  // Ready folder: no login in the account folder, then the same person signs in to plain ~/.claude during address check.
+  const addressCheckRouter = savedRouter()
+  pointer = firstHome
+  readFile.mockImplementation(async () => pointer)
+  systemLogin = null
+  readClaudeFolderLoginAsync.mockImplementation(async (path: string) =>
+    path.includes('claude-profiles') ? null : systemLogin
+  )
+  const addressCheck = Promise.withResolvers<string>()
+  const readyWrites: string[] = []
+  guest.helper.mockImplementation(async ({ input }) => (input ? addressCheck.promise : ''))
+  guest.run.mockImplementation(async ({ input }) => {
+    readyWrites.push(input)
+    pointer = input
+    return { code: 0, stdout: '' }
+  })
+
+  const readyLaunch = addressCheckRouter.prepareLaunch('Ubuntu')
+  await vi.waitFor(() =>
+    expect(guest.helper).toHaveBeenCalledWith(
+      expect.objectContaining({
+        helperArgs: ['/home/alice', 'Ubuntu', 'check:address', 'acct-1']
+      })
+    )
+  )
+  systemLogin = { email: SAVED_ACCOUNT.email }
+  addressCheck.resolve('done')
+
+  await readyLaunch
+  expect(readyWrites).toEqual([''])
   expect(pointer).toBe('')
 })
 
