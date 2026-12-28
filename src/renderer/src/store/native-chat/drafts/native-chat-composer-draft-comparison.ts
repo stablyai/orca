@@ -47,6 +47,19 @@ export function sameNativeChatComposerDraftImages(
   )
 }
 
+export function sameNativeChatComposerDraftContent(
+  left: NativeChatComposerDraft,
+  right: NativeChatComposerDraft
+): boolean {
+  return (
+    left.text === right.text &&
+    left.skillOrigin === right.skillOrigin &&
+    sameNativeChatComposerDraftImages(left.images, right.images) &&
+    samePastedTextFiles(left.pastedTextFiles, right.pastedTextFiles) &&
+    sameNativeChatComposerDraftDocument(left.document, right.document)
+  )
+}
+
 /** After acceptance, keep inserted text and newly attached images; return null for other edits so the current draft stays intact. */
 export function nativeChatComposerDraftLeftAfterSend(
   current: NativeChatComposerDraft,

@@ -6,7 +6,6 @@ import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-run
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
@@ -16,6 +15,7 @@ import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 import { mobileChatTabId } from './agent-session-tab-identity'
 import { resolveChatTabPlacement } from './agent-session-tab-layout'
+import type { SessionTabLists } from '../publication/session-tab-lists-contract'
 import type { ChatTabDestinations } from './chat-tab-controls'
 
 export type VisibleStructuredSessionRow = {
@@ -128,7 +128,7 @@ export function collectVisibleLocalStructuredSessions(
 
 /** Batch-project visible restored or crash-recovered chats per worktree without focus steals, duplicates, or per-chat layout reloads. */
 export function projectVisibleStructuredSessionTabsBatch(
-  runtime: Pick<OrcaRuntimeService, 'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot'> &
+  surfaces: Pick<SessionTabLists, 'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot'> &
     Pick<ChatTabDestinations, 'resolveLocalStructuredSessionSnapshotDestination'>,
   sessions: Iterable<VisibleStructuredSessionRow>,
   options: {
@@ -144,7 +144,7 @@ export function projectVisibleStructuredSessionTabsBatch(
   for (const session of sessions) {
     let worktreeId = destinationByWorkspace.get(session.workspaceId)
     if (worktreeId === undefined) {
-      worktreeId = runtime.resolveLocalStructuredSessionSnapshotDestination(session.workspaceId)
+      worktreeId = surfaces.resolveLocalStructuredSessionSnapshotDestination(session.workspaceId)
       if (worktreeId !== null) {
         const identity = worktreeIdentityKey(worktreeId)
         const existingInBatch = batchDestinationsByIdentity.get(identity)
@@ -181,7 +181,7 @@ export function projectVisibleStructuredSessionTabsBatch(
   const repairedWorktrees = new Set<string>()
   const reopenedByWorktree = new Map<string, Set<string>>()
   for (const [worktreeId, sessionsByTabId] of byWorktree) {
-    const existing = runtime.mobileSessionTabsByWorktree.get(worktreeId)
+    const existing = surfaces.mobileSessionTabsByWorktree.get(worktreeId)
     const existingIds = new Set(existing?.tabs.map((tab) => tab.id) ?? [])
     const missing: ProjectedSession[] = []
     const allTabIds: string[] = []
@@ -193,7 +193,7 @@ export function projectVisibleStructuredSessionTabsBatch(
     }
     if (missing.length === 0) {
       if (existing && options.shouldRepair?.(worktreeId, allTabIds)) {
-        runtime.storeMobileSessionSnapshot(worktreeId, {
+        surfaces.storeMobileSessionSnapshot(worktreeId, {
           ...existing,
           snapshotVersion: existing.snapshotVersion + 1
         })
@@ -284,7 +284,7 @@ export function projectVisibleStructuredSessionTabsBatch(
     const selected = savedOrder
       ? withMainTabOrder(snapshot, savedOrder, undefined)
       : normalizeMobileSessionTabSelection(snapshot)
-    runtime.storeMobileSessionSnapshot(worktreeId, selected)
+    surfaces.storeMobileSessionSnapshot(worktreeId, selected)
     changedWorktrees.add(worktreeId)
   }
   if (reopenedByWorktree.size > 0) {

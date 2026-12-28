@@ -19,9 +19,12 @@ import type { SkillInstallHostBlock } from './use-skill-install-host-block'
 /** The chosen WSL host can't take an install yet. Choosing it never boots the distro; a button does. */
 export function SkillInstallHostBlockNotice({
   block,
+  busy,
   onLeave
 }: {
   block: SkillInstallHostBlock
+  /** An install is running; leaving now would lose its progress and Cancel. */
+  busy: boolean
   /** Closes the dialog, which would cover Settings. */
   onLeave: () => void
 }): React.JSX.Element {
@@ -44,6 +47,7 @@ export function SkillInstallHostBlockNotice({
             type="button"
             variant="ghost"
             size="xs"
+            disabled={busy}
             onClick={() => {
               onLeave()
               openWslHostsSetting()

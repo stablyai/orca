@@ -141,26 +141,16 @@ export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel)
   const {
     appliedGithubProjectSearch,
     connState,
+    connectionInputs,
     githubKind,
     githubMode,
     githubProjectSearch,
-    lastConnectedAt,
     provider,
     query,
-    reconnectAttempts,
-    relayRecovery,
     taskState,
     tasksView
   } = model
-  const headerVerdict = classifyConnection(
-    {
-      state: connState,
-      reconnectAttempts,
-      lastConnectedAt,
-      ...relayRecovery
-    },
-    t
-  )
+  const headerVerdict = classifyConnection({ state: connState, ...connectionInputs }, t)
   const isGithubProjectSearch = provider === 'github' && githubMode === 'project'
   // What the tab lists by itself is a filter, not a search, so only words added to it count as one.
   const baseQuery = provider === 'github' ? taskBaseQuery(githubKind, taskState) : ''
