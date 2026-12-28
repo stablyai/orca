@@ -17,7 +17,7 @@ function hasParentTraversalSegment(filePath: string): boolean {
   return filePath.split(/[\\/]/).includes('..')
 }
 
-/** Return the path when a Read names this chat's own saved conversation: a copy, in Orca's private
+/** Return the path when a Read may name this chat's own saved conversation: a copy, in Orca's private
  *  folder, of what the chat already holds. Any chat that has one, and its helpers, may read it. */
 export function candidateOwnContextSnapshotPath(
   toolName: string,
@@ -37,16 +37,22 @@ export function candidateOwnContextSnapshotPath(
   }
   // Uploads and saved conversations are kept per state directory; this is the store's.
   const own = agentSessionContextSnapshotPath(dirname(store.rootDir), sessionId)
-  return resolve(filePath) === own ? own : null
+  return basename(filePath) === basename(own) ? own : null
 }
 
-/** The snapshot's real path, or null when it or its folder is a link. The same file check as for
- *  attachments: it covers the path at this moment, not what happens to the file afterwards. */
-export async function ownContextSnapshotRealPath(path: string): Promise<string | null> {
+/** The snapshot's real path when `filePath` is that or its own spelling, else null, as when it or its
+ *  folder is a link. The same file check as for attachments: it covers the path at this moment, not
+ *  what happens to the file afterwards. */
+export async function ownContextSnapshotRealPath(
+  path: string,
+  filePath: string
+): Promise<string | null> {
   try {
     const root = dirname(path)
     const [folder, file, realRoot] = await Promise.all([lstat(root), lstat(path), realpath(root)])
-    return isSafeOwnedDirectory(folder) && file.isFile() ? join(realRoot, basename(path)) : null
+    const real = join(realRoot, basename(path))
+    const named = [path, real].includes(resolve(filePath))
+    return named && isSafeOwnedDirectory(folder) && file.isFile() ? real : null
   } catch {
     return null
   }

@@ -197,9 +197,9 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
       const attachmentPath = candidateSessionAttachmentReadPath(toolName, input, store)
       if ((snapshotPath || attachmentPath) && store) {
         return raceWithAbort(
-          snapshotPath
-            ? ownContextSnapshotRealPath(snapshotPath)
-            : claimedAttachmentRealPath(attachmentPath!, deps.sessionId, store),
+          attachmentPath
+            ? claimedAttachmentRealPath(attachmentPath, deps.sessionId, store)
+            : ownContextSnapshotRealPath(snapshotPath!, String(input.file_path)),
           options.signal
         ).then((outcome) => {
           if (outcome.aborted || options.signal.aborted) {

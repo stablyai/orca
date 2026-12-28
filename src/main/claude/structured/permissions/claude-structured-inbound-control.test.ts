@@ -153,6 +153,12 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
     const store = new AgentSessionAttachmentStore(join(state, 'agent-session-attachments'), {
       hasSession: () => true
     })
+    // A temp folder reached through a link, as on macOS.
+    const linkedTemp = join(state, 'linked')
+    await symlink(await mkdtemp(join(state, 'temp-')), linkedTemp, 'junction')
+    for (const name of ['TMPDIR', 'TEMP', 'TMP']) {
+      vi.stubEnv(name, linkedTemp)
+    }
     const own = await writeAgentSessionContextSnapshot(state, 's1', 'own')
     const folder = dirname(own)
     try {
@@ -177,11 +183,16 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
         return (await canUseTool?.(toolName, input, options)) ?? 'asked'
       }
 
-      expect(await asked('Read', { file_path: own, limit: 5 })).toEqual({
-        behavior: 'allow',
-        updatedInput: { file_path: await realpath(own), limit: 5 },
-        toolUseID: 't1'
-      })
+      const real = await realpath(own)
+      expect(real).not.toBe(own)
+      for (const spelling of [own, real]) {
+        expect(await asked('Read', { file_path: spelling, limit: 5 })).toEqual({
+          behavior: 'allow',
+          updatedInput: { file_path: real, limit: 5 },
+          toolUseID: 't1'
+        })
+      }
+      expect(await asked('Read', { file_path: join(state, basename(own)) })).toBe('asked')
       expect(await asked('Read', { file_path: other })).toBe('asked')
       expect(await asked('Read', { file_path: folder })).toBe('asked')
       expect(await asked('Read', { file_path: `${folder}/x/../${basename(own)}` })).toBe('asked')
@@ -189,11 +200,14 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
       expect(await asked('Edit', { file_path: own })).toBe('asked')
       expect(await asked('Read', { file_path: own }, { decisionReasonType: 'hook' })).toBe('asked')
 
-      await rm(own)
-      await symlink(other, own, 'file')
-      expect(await asked('Read', { file_path: own })).toBe('asked')
+      // File links need a right that Windows runners lack.
+      if (process.platform !== 'win32') {
+        await rm(own)
+        await symlink(other, own, 'file')
+        expect(await asked('Read', { file_path: own })).toBe('asked')
+      }
     } finally {
-      await rm(folder, { recursive: true, force: true })
+      vi.unstubAllEnvs()
       await rm(state, { recursive: true, force: true })
     }
   })
