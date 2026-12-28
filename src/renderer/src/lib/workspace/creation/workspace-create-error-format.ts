@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 export type WorkspaceCreateErrorDisplay = {
+  kind?: 'empty-repo-selection'
   title: string
   message: string
   help?: string
