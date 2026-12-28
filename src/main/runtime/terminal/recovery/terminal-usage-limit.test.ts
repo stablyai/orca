@@ -231,6 +231,35 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
+  it('keeps one failed turn through replacement until the follow-up is accepted or refused', async () => {
+    for (const accepted of [true, false]) {
+      const followup = Promise.withResolvers<boolean>()
+      const started = Promise.withResolvers<void>()
+      const launch = makeEarlyLimit().observation!
+      const { trigger } = makeClaudeHarness({
+        replacementRow: () => makeRow({ observation: { ...launch, origin: 'launch' } }),
+        followup: {
+          deliver: () => {
+            started.resolve()
+            return followup.promise
+          }
+        }
+      })
+      const failures: number[] = []
+      trigger.releaseAlert = (failure) => failures.push(failure.stateStartedAt)
+      trigger.observe(movedToDone())
+      expect(trigger.alertStamp(PANE_KEY, NOW - 1000)).toBe(NOW - 1000)
+      expect(trigger.alertStamp(PANE_KEY, NOW)).toBeUndefined()
+      await started.promise
+      expect(failures).toEqual([])
+      followup.resolve(accepted)
+      await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      trigger.observe(movedToDone())
+      expect(failures).toEqual(accepted ? [] : [NOW - 1000])
+    }
+  })
+
   it('rechecks the inventory before interrupting the next failed turn', async () => {
     for (const extra of ['cron', 'local_workflow', 'unknown', 'subagent']) {
       const blocked = makeClaudeHarness({ row: heldLimit(extra) })

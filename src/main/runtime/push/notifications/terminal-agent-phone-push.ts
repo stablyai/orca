@@ -55,11 +55,13 @@ type PaneNews = {
 
 type TurnNews = PaneNews & {
   row: AgentStatusIpcPayload
+  held?: number
   /** A window owned the pane when this was decided. */
   windowOwned: boolean
 }
 
 export type TerminalAgentPhonePushDeps = {
+  switchAlertStamp?: (paneKey: string, at: number) => number | undefined
   /** A desktop window owns this host and pushes its phones itself. */
   hasWindow: () => boolean
   readNotificationSettings: () => NotificationSettings | undefined
@@ -104,10 +106,17 @@ export class TerminalAgentPhonePush {
           : null,
         labels: this.readLabels(worktreeId, paneKey),
         row,
+        held:
+          row.mainAgent?.outcome === 'failure'
+            ? deps.switchAlertStamp?.(paneKey, row.turnEndedAt ?? row.mainAgent.stateStartedAt)
+            : undefined,
         windowOwned: deps.hasWindow()
       }),
       deliver: (news, row) => {
         this.hooklessNews.noteFinish(news.paneKey)
+        if (news.held !== undefined) {
+          return
+        }
         if (row.state !== 'done') {
           // A window opened during the hold replays the wait silently; one that closed alerted as it went.
           this.send({ ...news, row }, news.windowOwned)

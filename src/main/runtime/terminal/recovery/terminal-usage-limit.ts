@@ -1,3 +1,5 @@
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import type { TerminalSwitchFailure } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { agentPaneWorkspace } from '../../../agent-hooks/observations/agent-transition-detector'
 import { pendingClaudeStop } from './claude-terminal-onward-gate'
@@ -71,6 +73,49 @@ export class TerminalUsageLimit {
         }
       }
     })
+  }
+
+  releaseAlert?: (failure: TerminalSwitchFailure) => void
+
+  // Remember ownership through same-turn restatements, even after a quick switch settles.
+  alertStamp = (paneKey: string, at: number) =>
+    this.outcomeByPane.get(paneKey)?.alertAt === at ? at : undefined
+
+  private async settleAlert(
+    row: AgentStatusIpcPayload,
+    worktreeId: string,
+    entry: outcomes.TerminalOutcomeEntry
+  ) {
+    const { paneKey, tabId, agentType, stateStartedAt, turnEndedAt, receivedAt } = row
+    const original = { paneKey, tabId, agentType, stateStartedAt, turnEndedAt, receivedAt }
+    entry.alertAt = turnEndedAt ?? row.mainAgent?.stateStartedAt ?? stateStartedAt
+    const settled = await withTimeoutResult(entry.promise, this.deps.attemptTimeoutMs ?? WAIT)
+    const result = settled.ok ? settled.value : undefined
+    if (
+      entry.superseded ||
+      this.outcomeByPane.get(paneKey) !== entry ||
+      (result && outcomes.isLimitSwitchContinued(result))
+    ) {
+      return
+    }
+    const current = this.deps.readHookRow(paneKey)
+    if (
+      current &&
+      current.observation?.origin !== 'launch' &&
+      ((current.turnEndedAt ?? current.mainAgent?.stateStartedAt ?? current.stateStartedAt) !==
+        entry.alertAt ||
+        (current.state === 'working' && current.mainAgent?.outcome !== 'failure'))
+    ) {
+      return
+    }
+    const reason =
+      entry.alertReason ||
+      (result?.outcome === 'unmoved' && result.reasonText) ||
+      (settled.ok
+        ? 'The terminal reached its usage limit and could not continue on another account.'
+        : 'Orca timed out waiting for the account switch to finish.')
+    entry.alertReleased = true
+    this.releaseAlert?.({ ...original, worktreeId, reason })
   }
 
   clearPendingOnward(): void {
@@ -238,6 +283,13 @@ export class TerminalUsageLimit {
         async (next) => {
           if (isHostShuttingDown()) {
             return UNMOVED
+          }
+          const live = !isRestored && this.releaseAlert && change.workspace
+          if (entry?.alertReleased && entry.turnEndedAt === next.turnEndedAt) {
+            next.alertReleased = true
+            next.alertAt = entry.alertAt
+          } else if (live && eligibleRow.mainAgent?.outcome === 'failure') {
+            void this.settleAlert(eligibleRow, live.worktreeId, next)
           }
           next.dispatchId =
             entry?.unhydrated &&
@@ -417,6 +469,7 @@ export class TerminalUsageLimit {
       deadline,
       atRest,
       isCurrent,
+      alert: entry,
       canContinue: () => this.outcomeByPane.get(paneKey) === entry && !entry.superseded
     })
     // A pre-stop refusal still gets the ordinary attempt when the last command exits.

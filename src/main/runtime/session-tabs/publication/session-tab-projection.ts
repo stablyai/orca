@@ -153,7 +153,17 @@ export class SessionTabProjection {
       },
       getRetainedStatus: (paneKey, pty, _tab, getRows) =>
         this.agentStatus.freshRow(paneKey, pty, getRows),
-      buildPtyStatus: (...status) => this.agentStatus.build(...status)
+      buildPtyStatus: (...status) => {
+        const result = this.agentStatus.build(...status)
+        const row = result.agentStatus
+        if (row?.mainAgent?.outcome === 'failure') {
+          row.switchAlertAt = this.deps.agents.agentTransitions.switchAlertStamp?.(
+            row.paneKey,
+            row.turnEndedAt ?? row.mainAgent.stateStartedAt
+          )
+        }
+        return result
+      }
     } satisfies Partial<RuntimeMobileSessionProjectionHost>
   }
 }

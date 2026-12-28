@@ -1,3 +1,4 @@
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import {
   followAgentPhasesForBots,
   followWorktreeLifecycleForBots
@@ -14,10 +15,21 @@ export function followAgentChanges(parts: RuntimeParts): void {
   const { agentTransitions } = agents
   const { inputs, service } = host
 
+  const limits = parts.usageLimits.terminalUsageLimit
+  agentTransitions.switchAlertStamp = limits.alertStamp
+  limits.releaseAlert = (switchFailure) => {
+    const { paneKey, worktreeId } = switchFailure
+    const pane = parts.records.getPtyRecordForPaneKey(paneKey)
+    if (
+      pane &&
+      worktreeIdsEqual(pane.worktreeId, worktreeId) &&
+      agentTransitions.isHostListPane(paneKey, worktreeId)
+    ) {
+      events.emitClientEvent({ type: 'terminalAgentAttention', worktreeId, switchFailure })
+    }
+  }
   // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
-  agentTransitions.subscribe((change, row) =>
-    parts.usageLimits.terminalUsageLimit.observe(change, row)
-  )
+  agentTransitions.subscribe((change, row) => limits.observe(change, row))
   agentTransitions.subscribeHostLists((change) =>
     phoneAlerts.terminalAgentPhonePush.observe(change)
   )

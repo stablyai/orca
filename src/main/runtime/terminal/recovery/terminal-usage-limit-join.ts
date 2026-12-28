@@ -194,6 +194,7 @@ export async function continueLimitedTerminal(
     now: number
     deadline: number
     atRest: () => boolean
+    alert: { alertReason?: string }
     canContinue: () => boolean
   }
 ): Promise<TerminalLimitSwitchOutcome> {
@@ -261,6 +262,10 @@ export async function continueLimitedTerminal(
     (!freshLimit ||
       ('switchedFrom' in switched && terminal.hostAccount() === switched.switchedFrom))
   ) {
+    const result = switched.value
+    if (result && 'reasons' in result && result.reasons[0]?.reason === 'all-cooling-down') {
+      args.alert.alertReason = 'All saved accounts are out of usage.'
+    }
     return reason
   }
   if (agy && !ackFollow()) {
@@ -284,6 +289,12 @@ export async function continueLimitedTerminal(
       deps.now() - turnEndedAt,
       adapter.provider === 'codex' ? undefined : args.row.state === 'working'
     )
+  }
+  if (outcome.outcome === 'moved' && !outcome.continued) {
+    args.alert.alertReason =
+      outcome.reason === 'followup_timeout'
+        ? 'Orca switched accounts but timed out waiting for the conversation to continue.'
+        : 'Orca switched accounts but could not send the continuation prompt.'
   }
   const { reason: _telemetry, ...result } = outcome
   return result

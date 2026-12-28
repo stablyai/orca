@@ -13,6 +13,7 @@ export class PhoneAlertsPart implements PhoneAlerts {
   constructor(private readonly deps: PhoneAlertsDeps) {
     const { host, records, catalog, events, agents, bots } = deps
     this.terminalAgentPhonePush = new TerminalAgentPhonePush({
+      switchAlertStamp: (key, at) => agents.agentTransitions.switchAlertStamp?.(key, at),
       hasWindow: () => this.windowPushesPhones(),
       readNotificationSettings: () => host.store?.getSettings().notifications,
       readWorkspaceLabels: (worktreeId, paneKey) => this.readWorkspaceLabels(worktreeId, paneKey),

@@ -259,6 +259,12 @@ export function installMainWindowAgentStatusListeners(
       stateStartedAt,
       ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
       ...pickHostTurnEnd({ turnEndedAt, turnEndDisposition }),
+      ...(payload.mainAgent?.outcome === 'failure' && {
+        switchAlertAt: runtime?.parts.usageLimits.terminalUsageLimit.alertStamp(
+          paneKey,
+          turnEndedAt ?? payload.mainAgent.stateStartedAt
+        )
+      }),
       ...(providerSession ? { providerSession } : {}),
       ...(publishedOrcaSessionId(agentIdentity) !== undefined
         ? { orcaSessionId: publishedOrcaSessionId(agentIdentity) }

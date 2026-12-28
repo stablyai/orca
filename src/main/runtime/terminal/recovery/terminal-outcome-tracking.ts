@@ -80,6 +80,9 @@ export const isManagedQuota = (pending: ActiveTerminalOnward) =>
   pending.cause === 'quota' && pending.provider !== 'antigravity'
 
 export type TerminalOutcomeEntry = {
+  alertAt?: number
+  alertReleased?: true
+  alertReason?: string
   // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).
   dispatchId?: string | null
   onward?: ActiveTerminalOnward | null
