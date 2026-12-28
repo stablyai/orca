@@ -245,7 +245,7 @@ it('hides what Orca itself asks from a group, buttons too', async () => {
 
 it.each([
   ['a command that is also the description', { description: 'rm *.log *', detail: 'rm *.log *' }],
-  ['a command without a detail', { description: 'rm *.log *' }],
+  ['a command without a detail', { description: 'rm *.log *', detail: null }],
   ['a command inside the description', { description: 'Run rm *.log *', detail: 'rm *.log *' }]
 ])('shows every sign of %s', (_what, body) => {
   const approval = {
