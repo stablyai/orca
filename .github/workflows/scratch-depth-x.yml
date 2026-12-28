@@ -49,7 +49,6 @@ jobs:
             pnpm run build:electron-vite:parallel --mode e2e; cp /tmp/keep.ts src/main/daemon/providers/checkpointing/daemon-pty-buffer-snapshots.ts; pnpm run build:cli; rm -rf out-$v; cp -r out out-$v
           done
           cp "$RUNNER_TEMP/scratch/lab/depth/x/lab-depth.spec.ts" tests/e2e/terminal/
-          node -e "const p='tests/e2e/desktop/electron-fixtures/orca-restart.ts',f=require('fs');let s=f.readFileSync(p,'utf8');const a='args: [...getOrcaElectronLaunchArgs(mainPath, headful)';if(!s.includes(a))throw 1;f.writeFileSync(p,s.replace(a,\"args: [...getOrcaElectronLaunchArgs(path.join(process.cwd(), process.env.LAB_OUT ?? 'out', 'main', 'index.js'), headful)\"))"
       - if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; SKIP_BUILD=1 xvfb-run --auto-servernum pnpm exec playwright test tests/e2e/terminal/lab-depth.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --reporter=list
       - if: runner.os != 'Linux'

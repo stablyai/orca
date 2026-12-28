@@ -11,6 +11,7 @@ import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-t
 
 const N = 12
 const ORDER = ['before', 'next', 'next', 'before', 'before', 'next', 'next', 'before', 'before', 'next']
+const use = (v: string) => { for (const d of ['main', 'preload', 'renderer']) fs.cpSync(path.join(`out-${v}`, d), path.join('out', d), { recursive: true, force: true }) }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // oxlint-disable-next-line no-empty-pattern
@@ -41,7 +42,7 @@ test('depth', async ({}, info) => {
     return o
   }
   try {
-    process.env.LAB_OUT = 'out-before'
+    use('before')
     const first = await session.launch(); app = first.app
     const { page } = first
     await waitForSessionReady(page); const worktree = await attachRepoAndOpenTerminal(page, repo); await waitForActiveWorktree(page); await ensureTerminalVisible(page, 30_000)
@@ -56,7 +57,7 @@ test('depth', async ({}, info) => {
     const start = await count(page); console.log('LAB start', JSON.stringify(start))
     for (const [i, v] of ORDER.entries()) {
       await sleep(8000); await session.close(app!); app = undefined
-      process.env.LAB_OUT = `out-${v}`
+      use(v)
       let log = ''; const at = Date.now()
       const next = await session.launch({ onStderr: (s) => { log += s } }); app = next.app
       next.app.process().stdout?.on('data', (b: Buffer) => { log += b })
