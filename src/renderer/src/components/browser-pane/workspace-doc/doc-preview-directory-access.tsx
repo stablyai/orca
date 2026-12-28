@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useRef, useState, type RefObject } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { DocPreviewFileFailure } from '../../../../../shared/document-preview/doc-preview-scheme'
@@ -43,7 +43,7 @@ export function useDocPreviewDirectoryAccess({
 } {
   // Dismiss must fence same-batch offers synchronously; a state update is visible one render too late.
   const requestsByDirectoryRef = useRef(new Map<string, DocPreviewFileFailure>())
-  const [requestsVersion, setRequestsVersion] = useState(0)
+  const [requests, setRequests] = useState<DocPreviewFileFailure[]>([])
   const [busy, setBusy] = useState(false)
   const dismissedDirectoriesRef = useRef(new Set<string>())
   const offer = useCallback((failure: DocPreviewFileFailure) => {
@@ -55,20 +55,20 @@ export function useDocPreviewDirectoryAccess({
       return
     }
     requestsByDirectoryRef.current.set(directory, failure)
-    setRequestsVersion((version) => version + 1)
+    setRequests([...requestsByDirectoryRef.current.values()])
   }, [])
   const reset = useCallback(() => {
     requestsByDirectoryRef.current = new Map()
     dismissedDirectoriesRef.current.clear()
     setBusy(false)
-    setRequestsVersion((version) => version + 1)
+    setRequests([])
   }, [])
   const dismiss = useCallback(() => {
     for (const directory of requestsByDirectoryRef.current.keys()) {
       dismissedDirectoriesRef.current.add(directory)
     }
     requestsByDirectoryRef.current = new Map()
-    setRequestsVersion((version) => version + 1)
+    setRequests([])
   }, [])
   const allow = useCallback(async () => {
     const pending = [...requestsByDirectoryRef.current.values()]
@@ -84,7 +84,7 @@ export function useDocPreviewDirectoryAccess({
         }
       }
       requestsByDirectoryRef.current = new Map()
-      setRequestsVersion((version) => version + 1)
+      setRequests([])
       reloadRef.current?.()
     } catch {
       reportAuthorizationFailure()
@@ -92,10 +92,6 @@ export function useDocPreviewDirectoryAccess({
       setBusy(false)
     }
   }, [busy, grantId, reloadRef])
-  const requests = useMemo(
-    () => [...requestsByDirectoryRef.current.values()],
-    [requestsVersion]
-  )
   return { requests, busy, offer, reset, dismiss, allow }
 }
 
