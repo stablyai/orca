@@ -1,4 +1,5 @@
-// What workerShow and workerList answer, as the CLI reads it; import-free so tsconfig.node.json can list it.
+// What workerShow, workerList, workerRelease and an older host's workerRead answer, as the CLI reads it.
+import type { RuntimeTerminalRead } from '../../terminal/runtime/runtime-terminal-contracts'
 
 export type WorkerProjection = {
   runId?: string
@@ -25,7 +26,8 @@ export type WorkerProjection = {
 export type WorkerShowResult = {
   dispatch: {
     id: string
-    taskId: string
+    /** Hosts before v1.4.199 name it `task_id`. */
+    taskId?: string
     runId?: string
     status: string
     followUpOf?: string | null
@@ -39,7 +41,8 @@ export type WorkerShowResult = {
     dispatchId?: string
     state: string
     stage: string
-    agentTerminalHandle: string | null
+    /** Hosts before v1.4.199 name it `agent_terminal_handle`. */
+    agentTerminalHandle?: string | null
     worktreeId?: string | null
     lastError?: string | null
   }
@@ -51,8 +54,8 @@ export type WorkerShowResult = {
   /** The follow-up this worker's terminal went to. */
   handedOnTo?: string | null
   observation?: { agentWait?: { source: string; reason?: string } | null; reason?: string }
-  /** Present only for a worker a paired server runs, which this Orca's record answers. */
-  server?: RemoteWorkerServer & { reachable?: boolean }
+  /** Present only for a worker a paired server runs; without `asOf` that server answered, not this Orca's record. */
+  server?: Omit<RemoteWorkerServer, 'asOf'> & { asOf?: string; reachable?: boolean }
   lastReport?: string | null
   autoReleaseAt?: string | null
   /** The paired Orca whose Run here coordinates this worker. */
@@ -86,4 +89,19 @@ export type WorkerListResult = {
     code: string
     dispatchIds: string[]
   }[]
+}
+
+export type LegacyWorkerReadResult = {
+  dispatchId: string
+  terminal: RuntimeTerminalRead
+}
+
+export type WorkerReleaseResult = {
+  dispatchId: string
+  state: string
+  reason?: string
+  processAction: string
+  archive: { source: string | null; status: string | null } | null
+  recovery?: string
+  lastError?: string
 }
