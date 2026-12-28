@@ -33,7 +33,7 @@ vi.mock('node:child_process', () => ({
   }
 }))
 
-async function startReadyWorker() {
+async function startReadyWorker(holdsConnection = false) {
   const lines: string[] = []
   const started = startPluginWorker({
     pluginId: 'test.plugin',
@@ -41,6 +41,7 @@ async function startReadyWorker() {
     mainEntry: 'worker.js',
     entryPath: '/app/plugin-host-entry.js',
     grantedCapabilities: [],
+    holdsConnection,
     executeHostCall: async () => ({ ok: true, value: null }),
     log: (_level, line) => lines.push(line)
   })
@@ -92,6 +93,22 @@ describe('startPluginWorker event delivery', () => {
     expect(
       after.some((message) => message.kind === 'evt' && message.event === WORKER_EVENTS.shutdown)
     ).toBe(true)
+  })
+
+  // A Windows update restart allows 4 s; a worker still closing then locks the app's files.
+  it('shortens a close that is already under way', async () => {
+    const { handle, child } = await startReadyWorker(true)
+    vi.useFakeTimers()
+    try {
+      const closing = handle.dispose()
+      const shortened = handle.dispose(2_000)
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(child.kill).toHaveBeenCalledWith('SIGKILL')
+      child.emit('exit', null)
+      await Promise.all([closing, shortened])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('kills a worker whose unacknowledged backlog passes the queue bound', async () => {

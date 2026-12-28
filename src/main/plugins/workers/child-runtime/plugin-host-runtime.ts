@@ -52,6 +52,7 @@ type PluginWorkerRuntime = {
   handleMessage(raw: unknown): Promise<void>
   /** Awaits deactivate within the shutdown grace, then exits; later calls are no-ops. */
   shutdown(): Promise<void>
+  shutdownGraceMs(): number
   /** Rejects every `orca.*` call still waiting for the parent, e.g. once the parent is gone. */
   failPendingHostCalls(error: PluginError): void
 }
@@ -243,6 +244,7 @@ export function createPluginWorkerRuntime(
 
   return {
     shutdown,
+    shutdownGraceMs: () => shutdownGraceMs,
     failPendingHostCalls: pendingHostCalls.failAll,
     async handleMessage(raw) {
       const message = readPluginEnvelope(raw)

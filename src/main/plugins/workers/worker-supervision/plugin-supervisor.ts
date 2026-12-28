@@ -34,7 +34,7 @@ const ALWAYS_RESTART_BACKOFF_MS = [1_000, 5_000, 15_000, 60_000, 5 * 60_000]
 const ALWAYS_RESTART_HEALTHY_MS = 5 * 60_000
 
 /** `crashes` holds the times of crashes that were followed by a restart. */
-type Entry = { state: PluginRunState; crashes: number[]; runningSince?: number }
+type Entry = { state: PluginRunState; crashes: number[]; runningSince?: number; restarts?: number }
 
 export class PluginSupervisor {
   private readonly entries = new Map<string, Entry>()
@@ -56,7 +56,7 @@ export class PluginSupervisor {
   }
 
   restartCount(id: string): number {
-    return this.entries.get(id)?.crashes.length ?? 0
+    return this.entries.get(id)?.restarts ?? this.entries.get(id)?.crashes.length ?? 0
   }
 
   /** Fresh activation resets crash history; restarts preserve it. */
@@ -65,7 +65,8 @@ export class PluginSupervisor {
     this.entries.set(id, {
       state: 'running',
       crashes: options.resetRestarts ? [] : (prior?.crashes ?? []),
-      runningSince: Date.now()
+      runningSince: Date.now(),
+      restarts: options.resetRestarts ? undefined : prior?.restarts
     })
   }
 
@@ -97,10 +98,10 @@ export class PluginSupervisor {
     // Why not the crash window: pauses outgrow it, which would forget the crashes behind them.
     const wasHealthy =
       entry.runningSince !== undefined && now - entry.runningSince >= ALWAYS_RESTART_HEALTHY_MS
-    const crashes = wasHealthy ? [now] : [...entry.crashes, now]
-    const step = Math.min(crashes.length, ALWAYS_RESTART_BACKOFF_MS.length) - 1
-    this.entries.set(id, { state: 'restarting', crashes })
-    return { restart: true, delayMs: ALWAYS_RESTART_BACKOFF_MS[step]!, attempt: crashes.length }
+    const restarts = wasHealthy ? 1 : (entry.restarts ?? 0) + 1
+    const step = Math.min(restarts, ALWAYS_RESTART_BACKOFF_MS.length) - 1
+    this.entries.set(id, { state: 'restarting', crashes: [], restarts })
+    return { restart: true, delayMs: ALWAYS_RESTART_BACKOFF_MS[step]!, attempt: restarts }
   }
 
   reset(id: string): void {

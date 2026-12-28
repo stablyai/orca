@@ -29,6 +29,7 @@ import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
+import { createPluginWorkerCloseDeadline } from './plugin-worker-close-deadline'
 import { endPluginWorkerTree, reapPluginWorkerGroup } from './plugin-worker-tree-end'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
@@ -247,6 +248,17 @@ export async function startPluginWorker(
     tag
   }
 
+  let closed: Promise<void> | null = null
+  let treeEnd = Promise.resolve()
+  const closeDeadline = createPluginWorkerCloseDeadline((graceMs) => {
+    log('warn', `${tag} did not exit within ${graceMs}ms of shutdown`)
+    if (holdsConnection) {
+      treeEnd = endPluginWorkerTree(child)
+    } else {
+      child.kill('SIGKILL')
+    }
+  })
+
   return {
     commands,
     invokeCommand(commandId, args) {
@@ -291,35 +303,21 @@ export async function startPluginWorker(
     },
     lastActivityAt: () => lastActivityAt,
     inFlightCount: () => pendingCommands.size + events.inFlightCount(),
-    async dispose(closeWithinMs = shutdownGraceMs) {
-      if (disposed) {
-        return
-      }
+    dispose(closeWithinMs = shutdownGraceMs) {
       disposed = true
       events.clear()
       if (exited) {
-        return
+        return closed ?? Promise.resolve()
       }
-      sendToChild(pluginEvent(WORKER_EVENTS.shutdown))
-      await new Promise<void>((resolve) => {
-        const graceMs = Math.min(closeWithinMs, shutdownGraceMs)
-        const killTimer = setTimeout(() => {
-          log('warn', `${tag} did not exit within ${graceMs}ms of shutdown`)
-          if (holdsConnection) {
-            void endPluginWorkerTree(child)
-          } else {
-            child.kill('SIGKILL')
-          }
-        }, graceMs)
-        child.once('exit', () => {
-          clearTimeout(killTimer)
-          resolve()
+      if (!closed) {
+        closed = new Promise<void>((resolve) => child.once('exit', () => resolve())).then(() => {
+          closeDeadline.clear()
+          return treeEnd
         })
-        if (exited) {
-          clearTimeout(killTimer)
-          resolve()
-        }
-      })
+        sendToChild(pluginEvent(WORKER_EVENTS.shutdown))
+      }
+      closeDeadline.arm(Math.min(closeWithinMs, shutdownGraceMs))
+      return closed
     },
     kill() {
       child.kill('SIGKILL')

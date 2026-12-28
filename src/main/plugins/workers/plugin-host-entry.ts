@@ -58,12 +58,12 @@ process.stdout.on('error', ignoreParentGoneError)
 process.stderr.on('error', ignoreParentGoneError)
 
 let parentWatchdogReady: Promise<void> | undefined
-let markParentWatchdogShutdown: (() => void) | undefined
+let markParentWatchdogShutdown: ((graceMs: number) => void) | undefined
 
 // Parent death closes IPC: fail calls it will never answer, let deactivate release plugin
 // resources within the shutdown grace, then exit rather than linger as an orphan.
 process.on('disconnect', () => {
-  markParentWatchdogShutdown?.()
+  markParentWatchdogShutdown?.(runtime.shutdownGraceMs())
   runtime.failPendingHostCalls(PARENT_GONE_ERROR)
   void runtime.shutdown()
 })

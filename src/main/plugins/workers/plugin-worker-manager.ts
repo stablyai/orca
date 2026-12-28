@@ -62,7 +62,7 @@ export class PluginWorkerManager {
   private readonly generations = new Map<string, number>()
   private readonly stoppingWorkers = new Set<Promise<void>>()
   /** Connection holders on their way out; the next worker of the same plugin waits for them. */
-  private readonly closing = new Map<string, Promise<void>>()
+  private readonly closing = new Map<string, { handle: PluginWorkerHandle; done: Promise<void> }>()
   private readonly slots: PluginWorkerSlots
   private readonly idleClock: PluginWorkerIdleClock
   private disposed = false
@@ -163,7 +163,7 @@ export class PluginWorkerManager {
       firstRestart,
       assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
       start: async () => {
-        await this.closing.get(spec.pluginKey)
+        await this.closing.get(spec.pluginKey)?.done
         const worker = await startPluginWorkerAttempt({
           spec,
           generation,
@@ -265,17 +265,17 @@ export class PluginWorkerManager {
     this.known.delete(pluginKey)
     const disposing = record?.handle.dispose().catch(() => undefined)
     if (disposing && record?.spec.holdsConnection) {
-      const closing = disposing.finally(() => {
-        if (this.closing.get(pluginKey) === closing) {
+      const done = disposing.finally(() => {
+        if (this.closing.get(pluginKey)?.done === done) {
           this.closing.delete(pluginKey)
         }
       })
-      this.closing.set(pluginKey, closing)
+      this.closing.set(pluginKey, { handle: record.handle, done })
     }
     await Promise.all([
       activation?.task.catch(() => undefined),
       disposing,
-      this.closing.get(pluginKey)
+      this.closing.get(pluginKey)?.done
     ])
     record?.lease.release()
     this.forgetGenerationIfIdle(pluginKey)
@@ -318,7 +318,9 @@ export class PluginWorkerManager {
     const stoppingWorkers = [...this.stoppingWorkers]
     await Promise.all([
       ...stoppingWorkers,
-      ...this.closing.values(),
+      ...[...this.closing.values()].map(({ handle }) =>
+        handle.dispose(closeWithinMs).catch(() => undefined)
+      ),
       ...activations.map((activation) => activation.task.catch(() => undefined)),
       ...workers.map(async (record) => {
         await record.handle.dispose(closeWithinMs).catch(() => undefined)
