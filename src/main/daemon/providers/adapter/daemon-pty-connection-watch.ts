@@ -22,7 +22,7 @@ type ConnectionWatchParts = {
   recovery: Pick<
     DaemonPtyDaemonRecovery,
     | 'awaitActiveSessions'
-    | 'isAwaitingAny'
+    | 'needsReplacementInventory'
     | 'reconcileReplacementSessions'
     | 'recoverAfterEndpointLoss'
   >
@@ -63,15 +63,21 @@ export function watchDaemonConnection(parts: ConnectionWatchParts): {
     retirement.reconcileRetiredAdmission()
   )
   if (respawn.canRespawn) {
-    audit.onDaemonIdentityChanged(() => {
-      if (recovery.isAwaitingAny) {
-        void recovery
-          .reconcileReplacementSessions()
-          .catch((error: unknown) =>
-            console.warn('[daemon] Replacement terminal inventory failed:', error)
-          )
-      }
-    })
+    const reconcile = (): void => {
+      void recovery
+        .reconcileReplacementSessions()
+        .catch((error: unknown) =>
+          console.warn('[daemon] Replacement terminal inventory failed:', error)
+        )
+    }
+    stops.push(
+      audit.onDaemonIdentityChanged(reconcile),
+      client.connectedListeners.add(() => {
+        if (recovery.needsReplacementInventory) {
+          reconcile()
+        }
+      })
+    )
   }
   // Added after the listener above, which marks the sessions awaiting recovery first.
   stops.push(

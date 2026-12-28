@@ -83,6 +83,10 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   settlesPermissionTransition: NonNullable<Adapter['settlesPermissionTransition']> = (id) =>
     this.liveOwnerOrNull(id)?.settlePermissionTransition !== undefined
 
+  permissionReplacementUnverifiable: NonNullable<Adapter['permissionReplacementUnverifiable']> = (
+    id
+  ) => this.liveOwnerOrNull(id)?.permissionReplacementUnverifiable?.(id) ?? false
+
   rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) =>
     structuredRewindSupport(sessionId, this.capabilityOwner(sessionId, agent))
 

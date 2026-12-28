@@ -608,6 +608,9 @@ jobs:
         run: node config/scripts/ci/unit-selection/check-test-file-runners.mjs
 
       - name: Verify the generated RPC params catalog
+        # This runner loads the registry once. Skip the on-disk transpiler cache.
+        env:
+          BUN_RUNTIME_TRANSPILER_CACHE_PATH: '0'
         run: node config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs --check
 
       - name: Verify the generated ACP protocol schema
@@ -1222,14 +1225,50 @@ jobs:
       - *shallow_checkout
       - *shallow_full_source
 
-      # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
-      - uses: ./.github/actions/prepare-windows-package-rust
-        id: windows-rust
+      # A background composite rewrites the Windows runner's event.json during other actions.
+      - &windows_toolchain
+        name: Prepare pinned Rust toolchain
+        id: windows-toolchain
         background: true
+        shell: bash
+        run: node config/scripts/native-build/windows/windows-rust-build-scope.mjs >> "$GITHUB_OUTPUT"
 
       - uses: ./.github/actions/install-node-dependencies
+        id: deps
+        with:
+          defer-workspace-build: 'true'
+
+      - &windows_packages
+        name: Build internal packages
+        id: workspace-packages
+        background: true
+        shell: bash
+        run: pnpm run build:packages
+
+      - wait: windows-toolchain
+
+      - &windows_restore
+        uses: ./.github/actions/prepare-windows-package-rust
+        with:
+          restore-only: 'true'
+          toolchain: ${{ steps.windows-toolchain.outputs.toolchain }}
+          app-version: ${{ steps.windows-toolchain.outputs.app-version }}
+
+      - &windows_helpers
+        name: Build Windows helpers and test the agent hook
+        id: windows-rust
+        background: true
+        shell: bash
+        run: bash .github/actions/prepare-windows-package-rust/build.sh
+
+      - wait: workspace-packages
+
+      # Packaging later replaces the Node binaries with the Electron ABI.
+      - &windows_node_runtime
+        uses: ./.github/actions/prepare-native-runtime
         with:
           native-runtime: node
+          node-version: ${{ steps.deps.outputs.node-version }}
           persist-native-cache: 'false'
 
       - wait: [windows-rust, full-source]
@@ -1263,10 +1302,7 @@ jobs:
       - *shallow_checkout
       - *shallow_full_source
 
-      # The Rust wrappers use only Node built-ins and write outside the pnpm workspaces.
-      - uses: ./.github/actions/prepare-windows-package-rust
-        id: windows-rust
-        background: true
+      - *windows_toolchain
 
       # Electron and builder releases fix what this downloads; the lockfile churns far more often.
       - name: Resolve electron-builder download versions
@@ -1285,15 +1321,20 @@ jobs:
           restore-keys: |
             electron-builder-win-electron
 
-      # Do not save Node cache post-job: later Electron rebuild mutates the same paths to another ABI.
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
-          native-runtime: node
-          persist-native-cache: 'false'
+          defer-workspace-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
+
+      - *windows_packages
+      - wait: windows-toolchain
+      - *windows_restore
+      - *windows_helpers
+      - wait: workspace-packages
+      - *windows_node_runtime
 
       - wait: full-source
 
