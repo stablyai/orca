@@ -233,8 +233,8 @@ async function readAvatar(
   return { avatar: undefined, avatarImage: null }
 }
 
-/** The accounts a copy needs: what the bot is connected to, and what its automations post to or
- *  listen on. Never picked by the sharer. */
+/** The accounts a copy needs: what the bot is connected to, what its automations post to or listen
+ *  on, and Composio for its tool. */
 export function deriveConnectors(
   bot: Bot,
   parts: Pick<BotShareable, 'tools' | 'schedules' | 'eventSuggestions'>
