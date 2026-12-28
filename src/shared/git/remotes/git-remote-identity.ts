@@ -1,4 +1,5 @@
 import { isUnresolvedSshHostAlias, normalizeBitbucketRemoteHost } from './git-remote-host-alias'
+import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 export type GitRemoteIdentity = {
   canonicalKey: string
@@ -77,6 +78,13 @@ export function unwrapBracketedScpHost(host: string): string {
 
 export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
+}
+
+/** Mirror proxies put the upstream clone URL inside their own path (e.g. /https://github.com/org/repo). */
+export function hasEmbeddedUrlScheme(path: string): boolean {
+  return /(?:^|\/)(?:https?|ssh|git|git\+ssh|ssh\+git):(?:\/|$)/i.test(
+    decodeURIComponentOrOriginal(path)
+  )
 }
 
 function httpScheme(url: string): string | null {

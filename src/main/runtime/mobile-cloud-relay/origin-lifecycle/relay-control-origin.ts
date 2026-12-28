@@ -231,6 +231,7 @@ export class RelayControlOrigin {
       identity: this.options.identity,
       keypair: this.options.keypair,
       appVersion: this.options.appVersion,
+      serverClock: this.options.serverClock,
       ...(overrides
         ? {
             previousGeneration: overrides.previousGeneration,
