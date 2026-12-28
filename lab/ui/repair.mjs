@@ -8,7 +8,7 @@ import * as ui from './ui.mjs'
 const F = { fatal: true }, HEAD = process.env.BUILD === 'head', CASES = new RegExp(process.env.CASES), BUN = MODE === 'bun', FILE = 'bin/orca-provider-exec', TEXT = /incomplete or altered/
 const root = (c, o = {}) => hx('h1', c, { user: 'root', ...o })
 const release = await serveRelease(); hostUp('h1'); await until('ssh', () => sshWorks('h1'), 60000)
-root('mkdir -p /home/tester/.orca-remote && mount -t tmpfs -o size=1600m,mode=700 lab /home/tester/.orca-remote && chown tester:tester /home/tester/.orca-remote')
+root('mkdir -p /home/tester/.orca-remote && mount -t tmpfs -o size=4g,mode=700 lab /home/tester/.orca-remote && chown tester:tester /home/tester/.orca-remote')
 policy(BUN ? { [SWITCH]: { killSwitch: false, rolloutPercent: 0 } } : {})
 fs.writeFileSync(`${UD}/orca-data.json`, JSON.stringify({ settings: { uiLanguage: 'en', defaultTuiAgent: 'blank', terminalGpuAcceleration: 'off', sidebarSectionsIntro: 'dismissed', experimentalBunAotRuntime: BUN, telemetry: { optedIn: false, installId: '00000000-0000-4000-8000-000000000000', existedBeforeTelemetryRelease: false } }, onboarding: { flowVersion: 4, closedAt: 1, outcome: 'completed', lastCompletedStep: 5 }, ui: { contextualToursAutoEligible: false, contextualToursSeenIds: ['workspace-board', 'browser', 'browser-extensions', 'tasks', 'automations', 'workspace-creation'], browserImportHintHidden: true, worktreeCardsIntroNoticeSeen: true }, repos: [] }))
 const slotOf = (s) => { const x = s.procs.find((q) => q.pid === s.serverPid); return /\.orca-remote\/(orcad-[^/ ]+)/.exec(`${x?.exe} ${x?.cmd}`)?.[1] }
@@ -21,7 +21,7 @@ const sha = () => hx('h1', `sha256sum ${S()}/${FILE} | cut -c1-64`, { ok: false 
 const all = () => hx('h1', `cd ${S()} && find . -type f ! -name '.orcad-*' ! -name '*.log*' -printf '%p %i %s\\n' | sort | sha256sum; cd ${S()} && find . -type f ! -name '.orcad-*' ! -name '*.log*' -print0 | sort -z | xargs -0 sha256sum | sha256sum`)
 let shells = [], slot, good
 const kept = (n) => { n.shells = `${alive(shells)} of 4`; must(alive(shells) === 4, 'a shell was lost') }
-const command = async (n) => { await ui.openWorkspace('main'); await ui.tabs().first().click(); await sleep(1500); n.typed = await ui.run('h1', 'true', 60000); must(+n.typed.split(':')[0] === shells[0].pid, 'another shell') }
+const command = async (n) => { await ui.openWorkspace('main'); await ui.tabs().first().click(); await sleep(1500); await app.page.keyboard.press('Control+c'); await sleep(700); n.typed = await ui.run('h1', 'true', 60000); must(+n.typed.split(':')[0] === shells[0].pid, 'another shell') }
 const stop = async () => { await ui.leave('h1'); const s = state(); if (s.pid) { hx('h1', `kill -TERM ${s.pid}`); await until('the server ends', () => !state().pid, 30000) } }
 const damage = (how) => hx('h1', how === 'missing' ? `rm ${S()}/${FILE}` : `python3 -c "
 import sys
@@ -40,7 +40,7 @@ await step('app starts, first connect, 4 terminals', async (n) => {
 for (const how of ['missing', 'altered']) if (CASES.test(how)) await step(`${how} file, 3 connects`, async (n) => {
   await stop(); damage(how); const i0 = installs(); n.tries = []
   for (let i = 0; i < 3; i++) { const r = await ui.attempt('h1'); r.installs = installs() - i0; const s = state(); r.server = s.server; r.servers = s.servers; n.tries.push(r); log('try', r); if (HEAD) { serves(n, r); must(r.installs === 1, `${r.installs} installs`) } await sleep(5000); await stop() }
-  n.says = [...new Set(appLogs(OUT).match(/[^\n]*incomplete or altered[^\n]*/g) ?? [])].map((x) => x.slice(0, 300)).slice(-3); kept(n)
+  n.says = [...new Set(appLogs(OUT).match(/[^\n]*(?:incomplete or altered|invalid readiness identity)[^\n]*/g) ?? [])].map((x) => x.slice(0, 300)).slice(-3); kept(n)
   if (!HEAD) { must(!n.tries[0].ok, 'base repaired it'); if (!BUN) must(n.tries.every((r) => !r.ok), 'base repaired it later'); heal(); const r = await ui.attempt('h1'); n.byHand = { ok: r.ok, server: state().server } } else { const r = await ui.attempt('h1'); serves(n, r) }
   kept(n); await command(n)
 })
@@ -53,7 +53,7 @@ if (CASES.test('two')) {
   const o = spawn('node', ['other.mjs'], { env: { ...process.env, LABHOME: oHome, OUT: oOut, OTHER_BUN: BUN ? '1' : '0' }, stdio: ['pipe', 'pipe', 'inherit'] }), waiting = new Map(); let seq = 0
   readline.createInterface({ input: o.stdout }).on('line', (l) => { if (l.startsWith('@@')) { const r = JSON.parse(l.slice(2)); waiting.get(r.id)?.(r) } else fs.appendFileSync(`${oOut}/other.log`, `${l}\n`) })
   const other = async (cmd, arg) => { const r = await new Promise((ok) => { const id = ++seq; waiting.set(id, ok); o.stdin.write(`${JSON.stringify({ id, cmd, arg })}\n`) }); must(!('error' in r), `second app, ${cmd}: ${r.error}`); return r.value }
-  await step('second desktop joins', async (n) => { await until('its driver', () => fs.existsSync(`${oOut}/up`), 30000); n.version = await other('start'); await other('add'); n.try = await other('attempt'); must(n.try.ok, 'no connect'); const s = state(); must(s.server === MODE && s.slot === slot && s.servers === 1, `${s.server} ${s.slot}`) })
+  await step('second desktop joins', async (n) => { await until('its driver', () => fs.existsSync(`${oOut}/up`), 30000); n.version = await other('start'); await other('add'); await stop(); damage('altered'); const i0 = installs(); n.try = await other('attempt'); n.installs = installs() - i0; must(n.try.ok, 'no connect'); const s = state(); must(sha() === good, 'the file is not back'); kept(n); must(s.server === MODE && s.slot === slot && s.servers === 1, `${s.server} ${s.slot}`) })
   for (const gap of [0, 0, 4000]) await step(`both desktops connect, ${gap} ms apart`, async (n) => {
     await other('leave'); await stop(); damage('missing'); const i0 = installs(); let top = 0; const watch = setInterval(() => { top = Math.max(top, state().servers) }, 2000)
     const [x, y] = await Promise.all([ui.attempt('h1'), sleep(gap).then(() => other('attempt'))]); n.first = x; n.second = y
@@ -73,6 +73,6 @@ if (CASES.test('cut')) await step('network away in the middle of the install', a
   let r = n.try; for (let i = 0; i < 5 && !(r.ok && state().servers === 1); i++) { await sleep(60000); await ui.leave('h1'); r = await ui.attempt('h1'); n.tries.push(r); log('after the cut', r) }
   n.left = hx('h1', 'ls -A ~/.orca-remote'); n.installs = installs() - i0; serves(n, r); kept(n); await command(n)
 })
-if (CASES.test('list')) await step('which damage gives this error', async (n) => { const r = spawn('docker', ['exec', '-i', '-u', 'tester', 'h1', 'bash', '-s', slot], { stdio: [fs.openSync('scan.sh', 'r'), fs.openSync(`${OUT}/list.txt`, 'w'), 'inherit'] }); await new Promise((ok) => r.on('exit', ok)); const l = fs.readFileSync(`${OUT}/list.txt`, 'utf8').split('\n').filter(Boolean); n.count = { all: l.length, this: l.filter((x) => /THIS-ERROR$/.test(x)).length, other: l.filter((x) => / other: /.test(x)), starts: l.filter((x) => / starts$/.test(x)) } })
-hx('h1', 'cd ~/.orca-remote && tar -czf ~/logs.tgz $(find . -maxdepth 2 \\( -name "*.log*" -o -name "*.json" \\) -size -5000k)', { ok: false })
+if (CASES.test('list')) await step('which damage gives this error', async (n) => { const r = spawn('docker', ['exec', '-i', '-u', 'tester', 'h1', 'bash', '-s', slot], { stdio: [fs.openSync('scan.sh', 'r'), fs.openSync(`${OUT}/list.txt`, 'w'), 'inherit'] }); await new Promise((ok) => r.on('exit', ok)); const l = fs.readFileSync(`${OUT}/list.txt`, 'utf8').split('\n').filter(Boolean); n.count = { all: l.length, incomplete: l.filter((x) => /INCOMPLETE$/.test(x)).length, changed: l.filter((x) => /CHANGED$/.test(x)).length, other: l.filter((x) => / other: /.test(x)), starts: l.filter((x) => / starts$/.test(x)) } })
+hx('h1', 'cd ~/.orca-remote && tar -czf ~/logs.tgz $(find . -maxdepth 3 \\( -name "*.log*" -o -name "*.json" \\) -size -5000k)', { ok: false })
 await quit().catch(() => {}); release.close(); process.exit(results.every((r) => r.ok) ? 0 : 1)

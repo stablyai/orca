@@ -10,3 +10,9 @@ E FULL     (head) disk with 3 MB left: today's text, no file of the slot changed
 F CUT      (head) network away for 60 s in the middle of the install: afterwards the host serves again within 5 connects, 60 s apart, without anyone touching the host.
 ALWAYS  the 4 shells are the same processes, and one takes a command after each repair. A failed step fails the arm. A fault of the script is reported, fixed and run again; both runs are named.
 G LIST     each file of the slot removed and altered once in a copy: which give exactly this error. Information, no pass or fail.
+
+# After run 52406013574 (first code; script faults)
+FOUND   An altered file gives another text ("The bundled runtime returned invalid readiness identity"), which the first code did not repair. The fix now covers both; B and "today's text" mean that text for an altered file.
+FAULTS  1.6 GB disk was too small for the Bun server (now 4 GB, so Bun was not tested in that run); the list G used an invalid nonce; the driver's own Escape keys opened bash's completion list and swallowed typed text (Ctrl+C first).
+H JOIN  added: a desktop that never used the host joins while a file is altered and the server is stopped: it gets a working server.
+Everything is run again with the new code, both arms.
