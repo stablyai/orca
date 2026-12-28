@@ -32432,7 +32432,6 @@
       },
       "group": {
         "new": "{{count}} yeni",
-        "showFewer": "Daha az göster",
         "closed": "Kapalı",
         "showMore": "{{count}} tane daha göster",
         "stale": "Güncel Değil",

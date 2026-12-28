@@ -35,7 +35,8 @@ export function BotItemsSection({
   bot,
   list,
   listKey,
-  ready,
+  asksRead,
+  held,
   seenEventId,
   filter,
   onFilter,
@@ -54,8 +55,9 @@ export function BotItemsSection({
   bot: Bot
   list: BotItemsShownList
   listKey: string
-  /** Orca's asks are read, and `list` isn't held up for another view. */
-  ready: boolean
+  /** Orca's asks are read, so Needs you's count is whole. */
+  asksRead: boolean
+  held: boolean
   /** Null until the first read says where the seen mark was. */
   seenEventId: string | null
   filter: BotItemFilter
@@ -182,7 +184,8 @@ export function BotItemsSection({
         bot={bot}
         groups={groups}
         listKey={listKey}
-        ready={read !== null && ready}
+        ready={read !== null && asksRead}
+        held={held}
         seenEventId={seenEventId ?? ''}
         closedTotal={list.closedTotal}
         onMoreClosed={list.loadMoreClosed}

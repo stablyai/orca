@@ -31,7 +31,7 @@ function open(over: Partial<Paging> = {}) {
     revealTo: 0,
     loaded: 29,
     total: 29,
-    ready: true,
+    held: false,
     settled: true,
     onReadMore: null,
     folded: false,
@@ -124,9 +124,10 @@ it('drops a running read once its list is only held for another view', async () 
   }
   open({ ...closed, loaded: 90, revealTo: 45 }).unmount()
 
-  const list = open(closed)
+  // Pressed while part of the list still loads, so nothing but `held` tells the switch.
+  const list = open({ ...closed, settled: false })
   act(() => void list.result.current.showMore())
-  list.rerender({ ready: false, settled: false, onReadMore: null })
+  list.rerender({ held: true, onReadMore: null })
   await act(async () => read.reject(new Error('cancelled')))
   expect(error).not.toHaveBeenCalled()
   list.rerender({})

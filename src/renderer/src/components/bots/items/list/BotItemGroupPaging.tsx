@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { BOT_ITEM_GROUP_ROWS, botItemGroupNextStep } from '#shared/bots/bot-item-groups'
 import { CHAT_TREE_CAPS } from '#shared/bots/chat-tree/bot-chat-tree'
 import { shownRowCount } from '#shared/list-overflow'
+import { BotChatPaging } from '../../chat-tree/BotChatRowControls'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { shownBotItemGroupRows } from './bot-item-group-paging-memory'
 
@@ -15,7 +15,7 @@ export function useBotItemGroupPaging({
   revealTo,
   loaded,
   total,
-  ready,
+  held,
   settled,
   onReadMore,
   folded
@@ -25,9 +25,9 @@ export function useBotItemGroupPaging({
   revealTo: number
   loaded: number
   total: number
-  /** The list is its view's own: not loading, nor held up while another view loads. */
-  ready: boolean
-  /** `total` is the group's real count: ready, online and not a search's. */
+  /** The list only stays up while another view loads. */
+  held: boolean
+  /** `total` is the group's real count: read, online and not a search's. */
   settled: boolean
   onReadMore: (() => Promise<unknown>) | null
   folded: boolean
@@ -61,11 +61,11 @@ export function useBotItemGroupPaging({
   const pending = useRef<Promise<unknown> | null>(null)
   useLayoutEffect(() => () => void (pending.current = null), [])
   useLayoutEffect(() => {
-    if (!ready) {
+    if (held) {
       pending.current = null
       setReading(false)
     }
-  }, [ready])
+  }, [held])
   const listed = Math.min(loaded, shownRowCount(total, shown))
   const moreReady = !reading && (onReadMore !== null || listed < loaded)
   /** `from`: the rows showing now, when not `listed`. */
@@ -116,41 +116,17 @@ export function BotItemGroupPaging({
   onFewer: (() => void) | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const pagingButton = useRef<HTMLButtonElement | null>(null)
-  if (more === 0 && !onFewer) {
-    return null
-  }
-  const moreLabel = t('bots.items.group.showMore', 'Show {{count}} more', {
+  const label = t('bots.items.group.showMore', 'Show {{count}} more', {
     count: shownRowCount(more, CHAT_TREE_CAPS.step)
   })
-  const fewerLabel = onFewer ? t('bots.items.group.showFewer', 'Show fewer') : null
   return (
-    <div className="flex flex-wrap gap-x-1 pl-7">
-      <Button
-        ref={pagingButton}
-        type="button"
-        aria-description={name}
-        variant="ghost-muted-inset"
-        size="xs-compact"
-        aria-disabled={more > 0 && !moreReady}
-        onClick={more > 0 ? onMore : (onFewer ?? undefined)}
-      >
-        {more > 0 ? moreLabel : fewerLabel}
-      </Button>
-      {more > 0 && onFewer ? (
-        <Button
-          type="button"
-          aria-description={name}
-          variant="ghost-muted-inset"
-          size="xs-compact"
-          onClick={() => {
-            pagingButton.current?.focus({ preventScroll: true })
-            onFewer()
-          }}
-        >
-          {fewerLabel}
-        </Button>
-      ) : null}
-    </div>
+    <BotChatPaging
+      more={more > 0 ? [{ label, onClick: onMore }] : []}
+      onFewer={onFewer}
+      busy={!moreReady}
+      description={name}
+      // The panel's small text is a size up from the sidebar's.
+      className="py-1 pr-2 pl-8 text-xs"
+    />
   )
 }

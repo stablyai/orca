@@ -116,11 +116,17 @@ export function BotChatRowEnd({
 export function BotChatPaging({
   more,
   onFewer,
+  busy = false,
+  description,
   className
 }: {
   more: readonly { label: string; onClick: () => void }[]
   /** Set once a step is open. */
   onFewer: (() => void) | null
+  /** The next step is being read. */
+  busy?: boolean
+  /** The list's name for a screen reader, where several show. */
+  description?: string
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -138,12 +144,23 @@ export function BotChatPaging({
       )}
     >
       {links.map((link, index) => (
-        <Fragment key={link.label}>
+        // The first link stays as its label changes with each step, and keeps its focus.
+        <Fragment key={index === 0 ? 'first' : link.label}>
           {index > 0 ? <span aria-hidden>·</span> : null}
           <button
             type="button"
-            className="cursor-pointer rounded-sm whitespace-nowrap outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-            onClick={link.onClick}
+            aria-description={description}
+            aria-disabled={(busy && index < more.length) || undefined}
+            className="cursor-pointer rounded-sm whitespace-nowrap outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
+            onClick={(event) => {
+              if (link.onClick === onFewer) {
+                // Show fewer may leave the row; its first link stays and keeps focus.
+                event.currentTarget.parentElement
+                  ?.querySelector('button')
+                  ?.focus({ preventScroll: true })
+              }
+              link.onClick()
+            }}
           >
             {link.label}
           </button>

@@ -55,8 +55,10 @@ type BotItemsListProps = {
   groups: BotItemGroups
   /** `botItemsListKey`: another list starts its groups over, each as far open as it was left. */
   listKey?: string
-  /** The groups and asks are this view's, read: not still loading, nor held for another view. */
+  /** The groups and asks are read, not still loading. */
   ready?: boolean
+  /** The list only stays up while another view loads: its own reads are over. */
+  held?: boolean
   /** One bot's seen mark; a group's list reads its members'. */
   seenEventId: string
   /** Closed items on the host, past what is loaded; Show more reads them. */
@@ -228,6 +230,7 @@ function BotItemGroup({
   groups,
   listKey = '',
   ready = true,
+  held = false,
   closedTotal,
   onMoreClosed,
   now,
@@ -282,9 +285,9 @@ function BotItemGroup({
     revealTo: searching || focusIndex < 0 ? 0 : askRows + focusIndex + 1,
     loaded: askRows + items.length,
     total: askRows + total,
-    ready,
+    held,
     settled: ready && !offline && !searching,
-    onReadMore: !searching && closed ? onMoreClosed : null,
+    onReadMore: closed && !searching && !held ? onMoreClosed : null,
     folded: !savedOpen
   })
   // A group whose row count changes (folding, Show more, rows coming or going while open, appearing or

@@ -387,10 +387,11 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               }}
               groups={merged.list.groups}
               listKey={botItemsListKey(group, shownScope, shownFilter)}
-              ready={merged.ready && !isHeld}
+              ready={merged.ready}
+              held={isHeld}
               seenEventId=""
               closedTotal={merged.list.closedTotal}
-              onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}
+              onMoreClosed={merged.list.loadMoreClosed}
               staleDays={null}
               now={clock}
               focusUid={returnTo}
