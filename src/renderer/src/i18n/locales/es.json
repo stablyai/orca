@@ -15000,6 +15000,7 @@
           "plansTitle": "Planes de codificación",
           "plansDescription": "Vincula uno o más planes de Z.AI o Zhipu BigModel para supervisar las ventanas de cuota de cada cuenta. El primer plan alimenta el indicador compacto de la barra de estado.",
           "addPlan": "Añadir plan",
+          "splitSiteAndKey": "Este host de Orca antiguo guarda el sitio del plan y la clave de API por separado. Cambia uno a la vez.",
           "multiPlanOutdatedHost": "Actualiza Orca en el servidor remoto para añadir varios GLM Coding Plans.",
           "unreadableBadge": "No legible",
           "editPlan": "Editar",

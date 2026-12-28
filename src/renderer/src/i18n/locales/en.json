@@ -16132,6 +16132,7 @@
           "plansTitle": "Coding Plans",
           "plansDescription": "Link one or more Z.AI or Zhipu BigModel plans to monitor each account’s quota windows. The first plan drives the compact status bar meter.",
           "addPlan": "Add plan",
+          "splitSiteAndKey": "This older Orca host saves the plan site and API key separately. Change one at a time.",
           "multiPlanOutdatedHost": "Update Orca on the remote server to add multiple GLM Coding Plans.",
           "unreadableBadge": "Unreadable",
           "editPlan": "Edit",

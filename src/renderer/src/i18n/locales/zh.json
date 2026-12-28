@@ -14816,6 +14816,7 @@
           "plansTitle": "编程套餐",
           "plansDescription": "关联一个或多个 Z.AI 或智谱 BigModel 套餐，分别查看每个账号的用量。状态栏简洁视图显示第一个套餐。",
           "addPlan": "添加套餐",
+          "splitSiteAndKey": "此 Orca 主机版本较旧，套餐站点和 API Key 需分开保存，请逐项修改。",
           "multiPlanOutdatedHost": "请更新远程服务器上的 Orca，以添加多个 GLM Coding Plan。",
           "unreadableBadge": "无法读取",
           "editPlan": "编辑",

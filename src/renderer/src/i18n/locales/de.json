@@ -16145,6 +16145,7 @@
           "plansTitle": "Coding-Pläne",
           "plansDescription": "Verknüpfe einen oder mehrere Z.AI- oder Zhipu-BigModel-Tarife, um die Kontingentzeiträume jedes Kontos zu überwachen. Der erste Tarif steuert die kompakte Anzeige in der Statusleiste.",
           "addPlan": "Tarif hinzufügen",
+          "splitSiteAndKey": "Dieser ältere Orca-Host speichert Plan-Website und API-Schlüssel getrennt. Ändere jeweils eine Angabe.",
           "multiPlanOutdatedHost": "Aktualisiere Orca auf dem Remote-Server, um mehrere GLM Coding Plans hinzuzufügen.",
           "unreadableBadge": "Nicht lesbar",
           "editPlan": "Bearbeiten",

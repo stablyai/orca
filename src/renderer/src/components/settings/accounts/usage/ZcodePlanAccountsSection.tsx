@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { ExternalLink, Loader2, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   ZCODE_PLAN_SITE_CONSOLE_URLS,
@@ -16,9 +17,9 @@ import type {
 import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
-import { useNow } from '../../../../lib/window-activity/use-now'
-import { Button } from '../../../ui/button'
+import { useUsageAfterReset } from '@/components/status-bar/usage/useResetCountdownClock'
+import { useNow } from '@/lib/window-activity/use-now'
+import { Button } from '@/components/ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {
   collectZcodeUsageWindows,
@@ -116,6 +117,30 @@ export function ZcodePlanAccountsSection({
     : displayPlans
 
   const apiKeyConfigured = displayPlans.length > 0 || status?.apiKeyConfigured === true
+  const separateSiteAndKey = !supportsMultiPlan
+
+  // An older host commits site and key as two writes; the first already repoints key polling.
+  const refusesSplitSiteAndKeySave = (values: {
+    site: ZcodePlanSite
+    apiKey?: string
+  }): boolean => {
+    if (
+      !separateSiteAndKey ||
+      !siteEditable ||
+      !values.apiKey ||
+      values.site === usageSettings.settings?.zcodePlanSite ||
+      !apiKeyConfigured
+    ) {
+      return false
+    }
+    toast.error(
+      t(
+        'auto.components.settings.ZcodePlanAccountsSection.splitSiteAndKey',
+        'This older Orca host saves the plan site and API key separately. Change one at a time.'
+      )
+    )
+    return true
+  }
   const primaryConsoleSite = displayPlans[0]?.site ?? defaultSite
   const consoleUrl = ZCODE_PLAN_SITE_CONSOLE_URLS[primaryConsoleSite]
   const canRefresh = hostLabel === null || Boolean(remoteUsage?.onRefresh)
@@ -143,6 +168,9 @@ export function ZcodePlanAccountsSection({
     site: ZcodePlanSite
     apiKey?: string
   }): Promise<boolean> => {
+    if (refusesSplitSiteAndKeySave(values)) {
+      return false
+    }
     if (
       !supportsMultiPlan &&
       siteEditable &&
@@ -162,6 +190,9 @@ export function ZcodePlanAccountsSection({
     plan: ZcodeDisplayPlan,
     values: { label: string; site: ZcodePlanSite; apiKey?: string }
   ): Promise<boolean> => {
+    if (refusesSplitSiteAndKeySave(values)) {
+      return false
+    }
     if (
       !supportsMultiPlan &&
       siteEditable &&
@@ -344,6 +375,7 @@ export function ZcodePlanAccountsSection({
               disabled={!credentialEditable}
               labelDisabled={!supportsMultiPlan}
               siteDisabled={!supportsMultiPlan && !siteEditable}
+              separateSiteAndKey={!supportsMultiPlan}
               host={host}
               hostNamed={hostNamed}
               onSubmit={handleAddPlan}

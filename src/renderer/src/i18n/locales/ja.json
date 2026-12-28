@@ -14835,6 +14835,7 @@
           "plansTitle": "コーディングプラン",
           "plansDescription": "Z.AI または Zhipu BigModel のプランを 1 つ以上連携して、アカウントごとの使用量ウィンドウを確認できます。最初のプランがステータスバーのコンパクトなメーターに表示されます。",
           "addPlan": "プランを追加",
+          "splitSiteAndKey": "この古い Orca ホストでは、プランのサイトと API キーを別々に保存します。一度に 1 つずつ変更してください。",
           "multiPlanOutdatedHost": "複数のコーディングプランを追加するには、リモートサーバー上の Orca を更新してください。",
           "unreadableBadge": "読み取れません",
           "editPlan": "編集",

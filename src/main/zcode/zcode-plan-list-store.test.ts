@@ -3,7 +3,7 @@ import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
 
@@ -59,13 +59,28 @@ describe('zcode-plan-list-store', () => {
     rmSync(homeState.dir, { recursive: true, force: true })
   })
 
-  it('preserves an invalid list when a plan is added', async () => {
+  it('quarantines a malformed list and recovers onto the legacy key', async () => {
     const path = getZcodePlanListPath()
     mkdirSync(dirname(path), { recursive: true })
-    const original = JSON.stringify({ version: 1, plans: [{ id: 'broken' }] })
-    writeFileSync(path, original)
-    await expect(saveZcodePlan({ apiKey: 'sk-new' })).rejects.toThrow('list is malformed')
-    expect(readFileSync(path, 'utf8')).toBe(original)
+    const malformed = JSON.stringify({ version: 1, plans: [{ id: 'broken' }] })
+    writeFileSync(path, malformed)
+    writeFileSync(
+      getZcodePlanApiKeyPath(),
+      `${API_KEY_ENVELOPE_PREFIX}encrypted:${Buffer.from('sealed:sk-legacy-recovered', 'utf8').toString('base64')}`,
+      'utf8'
+    )
+
+    expect(await readZcodePlanCredentials()).toEqual([
+      {
+        id: LEGACY_ZCODE_PLAN_ID,
+        label: 'GLM Coding Plan',
+        site: 'zai',
+        apiKey: 'sk-legacy-recovered',
+        error: null
+      }
+    ])
+    expect(existsSync(path)).toBe(false)
+    expect(readFileSync(`${path}.corrupt`, 'utf8')).toBe(malformed)
   })
 
   it('migrates legacy single-key + site losslessly, preserves legacy file until replaced, and round-trips multiple plans', async () => {

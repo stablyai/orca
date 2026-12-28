@@ -14821,6 +14821,7 @@
           "plansTitle": "코딩 플랜",
           "plansDescription": "Z.AI 또는 Zhipu BigModel 플랜을 하나 이상 연결하여 계정별 사용량 기간을 확인하세요. 첫 번째 플랜이 상태 표시줄의 간결한 미터에 표시됩니다.",
           "addPlan": "플랜 추가",
+          "splitSiteAndKey": "이 오래된 Orca 호스트는 플랜 사이트와 API 키를 따로 저장합니다. 한 번에 하나씩 변경하세요.",
           "multiPlanOutdatedHost": "여러 GLM Coding Plan을 추가하려면 원격 서버의 Orca를 업데이트하세요.",
           "unreadableBadge": "읽을 수 없음",
           "editPlan": "편집",

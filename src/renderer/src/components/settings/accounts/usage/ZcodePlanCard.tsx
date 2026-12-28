@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import type { ZcodePlanSite } from '#shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
-import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
+import { UnsealedCredentialNotice } from '@/components/provider-accounts/UnsealedCredentialNotice'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
@@ -137,6 +137,7 @@ export function ZcodePlanCard({
             disabled={!canEdit}
             labelDisabled={!supportsMultiPlan}
             siteDisabled={!supportsMultiPlan && !siteEditable}
+            separateSiteAndKey={!supportsMultiPlan}
             host={host}
             hostNamed={hostNamed}
             onSubmit={onSaveEdit}

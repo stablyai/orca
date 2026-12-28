@@ -7,7 +7,7 @@ import {
   type ZcodePlanRecord
 } from './zcode-plan-list-codec'
 import { randomUUID } from 'node:crypto'
-import { readFile, rm } from 'node:fs/promises'
+import { readFile, rename, rm } from 'node:fs/promises'
 import { orcaUserDir } from '../credentials/orca-user-directory'
 import { join } from 'node:path'
 import {
@@ -65,7 +65,13 @@ export function migrateLegacyZcodePlan(
   return { version: 1, plans }
 }
 
-async function loadUnlocked(): Promise<ZcodePlanListFile> {
+type LoadedZcodePlanList = {
+  file: ZcodePlanListFile
+  /** Exact bytes behind `file`; null when no list file exists yet (legacy migration). */
+  original: string | null
+}
+
+async function loadUnlockedWithOriginal(): Promise<LoadedZcodePlanList> {
   const path = getZcodePlanListPath()
   if (await credentialFileExists(path)) {
     try {
@@ -73,21 +79,67 @@ async function loadUnlocked(): Promise<ZcodePlanListFile> {
     } catch (error) {
       console.warn('[zcode] Failed to harden GLM Coding Plan list file', error)
     }
-    return parseZcodePlanListFile(await readFile(path, 'utf8'))
+    const original = await readFile(path, 'utf8')
+    try {
+      return { file: parseZcodePlanListFile(original), original }
+    } catch (error) {
+      // Quarantine the unreadable list so one bad file cannot brick every read; its bytes survive for recovery.
+      await rename(path, `${path}.corrupt`).catch(() => {})
+      console.warn('[zcode] Quarantined unreadable GLM Coding Plan list', error)
+    }
   }
   // Legacy file stays on disk until its plan is replaced or removed.
-  return migrateLegacyZcodePlan(await readLegacyZcodePlanApiKeyEnvelope(), zcodePlanLegacySite())
+  return {
+    file: migrateLegacyZcodePlan(await readLegacyZcodePlanApiKeyEnvelope(), zcodePlanLegacySite()),
+    original: null
+  }
 }
 
-async function writeUnlocked(file: ZcodePlanListFile): Promise<void> {
+async function loadUnlocked(): Promise<ZcodePlanListFile> {
+  return (await loadUnlockedWithOriginal()).file
+}
+
+async function writeUnlocked(file: ZcodePlanListFile, original: string | null): Promise<boolean> {
   const path = getZcodePlanListPath()
   const hasPlaintext = file.plans.some(
     (plan) => zcodePlanApiKeyEnvelopeProtection(plan.apiKey) === 'plaintext'
   )
-  await stageCredentialFile(path, `${JSON.stringify(file, null, 2)}\n`, {
+  return stageCredentialFile(path, `${JSON.stringify(file, null, 2)}\n`, {
     createDirectory: true,
-    requirePrivateWindowsFile: hasPlaintext
+    requirePrivateWindowsFile: hasPlaintext,
+    shouldPublish: async () => {
+      if (original === null) {
+        return !(await credentialFileExists(path))
+      }
+      try {
+        return (await readFile(path, 'utf8')) === original
+      } catch {
+        return false
+      }
+    }
   })
+}
+
+const LIST_WRITE_ATTEMPTS = 3
+
+/** Retry a whole-list mutation until it publishes onto the bytes it read, so a concurrent writer
+    (desktop app, orcad, startup sealing) is never silently overwritten. */
+async function mutateListFile<T>(
+  mutate: (file: ZcodePlanListFile) => Promise<{ changed: boolean; result: T }>
+): Promise<T> {
+  for (let attempt = 0; attempt < LIST_WRITE_ATTEMPTS; attempt += 1) {
+    const { file, original } = await loadUnlockedWithOriginal()
+    const { changed, result } = await mutate(file)
+    if (!changed) {
+      return result
+    }
+    if (await writeUnlocked(file, original)) {
+      await retireLegacyFileIfUnused(file)
+      return result
+    }
+    console.warn('[zcode] GLM Coding Plan list changed while saving; retrying')
+  }
+  throw new Error('The GLM Coding Plan list changed in another Orca process; try again')
 }
 
 async function retireLegacyFileIfUnused(file: ZcodePlanListFile): Promise<void> {
@@ -207,46 +259,45 @@ export function saveZcodePlan(
   input: ZcodePlanSaveInput,
   options: ZcodePlanSaveOptions = {}
 ): Promise<string> {
-  return inCredentialFileOrder(lockKey(), async () => {
-    const file = await loadUnlocked()
-    const sealed =
-      input.apiKey === undefined ? null : sealZcodePlanApiKey(normalizeKey(input.apiKey))
-    if (input.site !== undefined && !isZcodePlanSite(input.site)) {
-      throw new Error('GLM Coding Plan site is invalid')
-    }
-    let id = input.id
-    if (id === undefined) {
-      if (!sealed) {
-        throw new Error('GLM Coding Plan API key is required')
+  return inCredentialFileOrder(lockKey(), () =>
+    mutateListFile(async (file) => {
+      const sealed =
+        input.apiKey === undefined ? null : sealZcodePlanApiKey(normalizeKey(input.apiKey))
+      if (input.site !== undefined && !isZcodePlanSite(input.site)) {
+        throw new Error('GLM Coding Plan site is invalid')
       }
-      id = randomUUID()
-      file.plans.push({
-        id,
-        label: normalizeLabel(input.label, defaultZcodePlanLabel(file.plans.length)),
-        site: input.site ?? zcodePlanLegacySite(),
-        apiKey: sealed.envelope
-      })
-    } else {
-      const index = file.plans.findIndex((plan) => plan.id === id)
-      if (index === -1) {
-        throw new Error('GLM Coding Plan was not found')
+      let id = input.id
+      if (id === undefined) {
+        if (!sealed) {
+          throw new Error('GLM Coding Plan API key is required')
+        }
+        id = randomUUID()
+        file.plans.push({
+          id,
+          label: normalizeLabel(input.label, defaultZcodePlanLabel(file.plans.length)),
+          site: input.site ?? zcodePlanLegacySite(),
+          apiKey: sealed.envelope
+        })
+      } else {
+        const index = file.plans.findIndex((plan) => plan.id === id)
+        if (index === -1) {
+          throw new Error('GLM Coding Plan was not found')
+        }
+        const current = file.plans[index]
+        assertPlanWritable(current, options.assertWritable)
+        const replacingLegacyKey = sealed !== null && current.id === LEGACY_ZCODE_PLAN_ID
+        file.plans[index] = {
+          // A new key on the migrated entry gets a fresh id so the legacy file can retire.
+          id: replacingLegacyKey ? randomUUID() : current.id,
+          label: normalizeLabel(input.label ?? current.label, defaultZcodePlanLabel(index)),
+          site: input.site ?? current.site,
+          apiKey: sealed?.envelope ?? current.apiKey
+        }
+        id = file.plans[index].id
       }
-      const current = file.plans[index]
-      assertPlanWritable(current, options.assertWritable)
-      const replacingLegacyKey = sealed !== null && current.id === LEGACY_ZCODE_PLAN_ID
-      file.plans[index] = {
-        // A new key on the migrated entry gets a fresh id so the legacy file can retire.
-        id: replacingLegacyKey ? randomUUID() : current.id,
-        label: normalizeLabel(input.label ?? current.label, defaultZcodePlanLabel(index)),
-        site: input.site ?? current.site,
-        apiKey: sealed?.envelope ?? current.apiKey
-      }
-      id = file.plans[index].id
-    }
-    await writeUnlocked(file)
-    await retireLegacyFileIfUnused(file)
-    return id
-  })
+      return { changed: true, result: id }
+    })
+  )
 }
 
 export function mutateLegacyZcodePlan(
@@ -270,27 +321,31 @@ export function mutateLegacyZcodePlan(
       assertPlanWritable(legacy, assertWritable)
     }
     const sealed = sealZcodePlanApiKey(normalizeKey(apiKey))
-    await stageCredentialFile(path, sealed.envelope, {
+    const published = await stageCredentialFile(path, sealed.envelope, {
       createDirectory: true,
-      requirePrivateWindowsFile: sealed.plaintext
+      requirePrivateWindowsFile: sealed.plaintext,
+      shouldPublish: async () => !(await credentialFileExists(getZcodePlanListPath()))
     })
+    if (!published) {
+      throw new Error('Update Orca to manage saved GLM Coding Plans by ID')
+    }
   })
 }
 
 export function removeZcodePlan(targetId: string): Promise<void> {
-  return inCredentialFileOrder(lockKey(), async () => {
-    const file = await loadUnlocked()
-    const next = { ...file, plans: file.plans.filter((plan) => plan.id !== targetId) }
-    if (getSecretStore().isEncryptionAvailable()) {
-      try {
-        sealPlaintextZcodePlans(next, getSecretStore())
-      } catch {
-        // Unsealed entries still require verified private staging.
+  return inCredentialFileOrder(lockKey(), () =>
+    mutateListFile(async (file) => {
+      file.plans = file.plans.filter((plan) => plan.id !== targetId)
+      if (getSecretStore().isEncryptionAvailable()) {
+        try {
+          sealPlaintextZcodePlans(file, getSecretStore())
+        } catch {
+          // Unsealed entries still require verified private staging.
+        }
       }
-    }
-    await writeUnlocked(next)
-    await retireLegacyFileIfUnused(next)
-  })
+      return { changed: true, result: undefined }
+    })
+  )
 }
 
 /** Makes a saved plan the primary plan used by the status bar and new ZCode requests. */
@@ -298,19 +353,19 @@ export function selectPrimaryZcodePlan(
   id: string,
   options: Pick<ZcodePlanSaveOptions, 'assertWritable'> = {}
 ): Promise<void> {
-  return inCredentialFileOrder(lockKey(), async () => {
-    const file = await loadUnlocked()
-    const index = file.plans.findIndex((plan) => plan.id === id)
-    if (index === -1) {
-      throw new Error('GLM Coding Plan was not found')
-    }
-    assertPlanWritable(file.plans[index], options.assertWritable)
-    if (index === 0) {
-      return
-    }
-    const selected = file.plans[index]
-    file.plans = [selected, ...file.plans.slice(0, index), ...file.plans.slice(index + 1)]
-    await writeUnlocked(file)
-    await retireLegacyFileIfUnused(file)
-  })
+  return inCredentialFileOrder(lockKey(), () =>
+    mutateListFile(async (file) => {
+      const index = file.plans.findIndex((plan) => plan.id === id)
+      if (index === -1) {
+        throw new Error('GLM Coding Plan was not found')
+      }
+      assertPlanWritable(file.plans[index], options.assertWritable)
+      if (index === 0) {
+        return { changed: false, result: undefined }
+      }
+      const selected = file.plans[index]
+      file.plans = [selected, ...file.plans.slice(0, index), ...file.plans.slice(index + 1)]
+      return { changed: true, result: undefined }
+    })
+  )
 }

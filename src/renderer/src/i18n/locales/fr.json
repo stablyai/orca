@@ -15717,6 +15717,7 @@
           "plansTitle": "Forfaits de codage",
           "plansDescription": "Liez un ou plusieurs forfaits Z.AI ou Zhipu BigModel pour surveiller les fenêtres de quota de chaque compte. Le premier forfait alimente l’indicateur compact de la barre d’état.",
           "addPlan": "Ajouter un forfait",
+          "splitSiteAndKey": "Cet hôte Orca plus ancien enregistre séparément le site du forfait et la clé API. Modifiez-les un par un.",
           "multiPlanOutdatedHost": "Mettez à jour Orca sur le serveur distant pour ajouter plusieurs forfaits GLM Coding.",
           "unreadableBadge": "Illisible",
           "editPlan": "Modifier",
