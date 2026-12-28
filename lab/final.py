@@ -33,6 +33,14 @@ def share_low(c, n):
     return 1 - share_top(n - c, n) if c else 0.0
 
 
+# The most setbacks of one flood in the pilot.
+WORST_SETBACKS = 4
+
+
+def has_reading(x):
+    return bool(x) and bool(x.get('ready')) and all(k in x for k in ('setbacks', 'seenGap', 'seenBlank'))
+
+
 def tail(c, n):
     return sum(math.comb(n, i) for i in range(c + 1)) / 2**n if n else 1.0
 
@@ -66,7 +74,7 @@ def sessions(kind, mode, jobs, per):
 
 
 def main():
-    total = {a: dict(floods=0, lasting=0, temporary=0, blank=0, froze=0) for a in ('new', 'old')}
+    total = {a: dict(floods=0, lasting=0, temporary=0, blank=0, froze=0, unfinished=0, missing=0) for a in ('new', 'old')}
     slow = {a: [] for a in ('new', 'old')}
     count = {a: 0 for a in ('new', 'old')}
     lost = {a: 0 for a in ('new', 'old')}
@@ -82,23 +90,30 @@ def main():
                 for d in ds:
                     n = note(d, 'paired flood')
                     M = n['meters']
-                    assert len(M) == 120 and len(n['ms']) + n.get('freezes', 0) == 120, f'void: {d}'
+                    assert len(M) == 120, f'void: {d}'
+                    ends = {b['at'] for b in n['bad'] if b['froze']}
+                    assert len(n['ms']) + len(ends) == 120, f'void: {d} has a flood with neither an end nor a verdict'
                     h = here[a]
                     h['floods'] += 120
                     h['lasting'] += sum(bool(x['later']) for x in n['bad'])
                     h['temporary'] += sum(not x['later'] for x in n['bad'])
-                    h['blank'] += sum(x['seenBlank'] > 0 for x in M)
-                    h['froze'] += sum(x['seenGap'] > 1000 for x in M)
-                    assert TRIAL or all('setbacks' in x and x['ready'] for x in M), f'void: {d} setbacks'
-                    b[a].append(sum(s[0] >= 100 for x in M for s in x.get('setbacks', [])) / 120)
-                    m[a].append(math.log(st.median(n['ms'])))
+                    # A missing reading counts as the worst for the build with the PRs and as the best for the one without.
+                    worst, gone = a == 'new', [not has_reading(x) for x in M]
+                    h['missing'] += sum(gone)
+                    h['unfinished'] += len(ends)
+                    h['blank'] += sum(worst if g and not (x and 'seenBlank' in x) else x['seenBlank'] > 0 for g, x in zip(gone, M))
+                    h['froze'] += sum(i in ends or (worst if g and not (x and 'seenGap' in x) else x['seenGap'] > 1000) for i, (g, x) in enumerate(zip(gone, M)))
+                    b[a].append(sum((WORST_SETBACKS if worst else 0) if g else sum(s[0] >= 100 for s in x['setbacks']) for g, x in zip(gone, M)) / 120)
+                    m[a].append(math.log(st.median(n['ms'] + [25000] * len(ends))))
                     for x in n['bad']:
                         print('     WRONG SCREEN', a, os.path.basename(d), json.dumps(x)[:300])
             back.append((b['new'], b['old']))
             ms.append((m['new'], m['old']))
         print('  with', here['new'], '\n  without', here['old'])
-        for k in ('lasting', 'temporary', 'froze'):
-            print(f'        REPORT {k:9}', '; '.join(f"{t} the PRs {h[k]} of {h['floods']} = {h[k] / h['floods']:.2%} ({share_low(h[k], h['floods']):.2%} to {share_top(h[k], h['floods']):.2%})" for t, h in (('without', here['old']), ('with', here['new']))))
+        for a in here:
+            assert here[a]['missing'] <= 0.005 * here[a]['floods'], f"NO VERDICT: {here[a]['missing']} of {here[a]['floods']} floods without a reading, {mode} {a}"
+        for k in ('unfinished', 'lasting', 'temporary', 'froze'):
+            print(f'        REPORT {k:10}', '; '.join(f"{t} the PRs {h[k]} of {h['floods']} = {h[k] / h['floods']:.2%} ({share_low(h[k], h['floods']):.2%} to {share_top(h[k], h['floods']):.2%})" for t, h in (('without', here['old']), ('with', here['new']))))
         for a in total:
             for k in total[a]:
                 total[a][k] += here[a][k]
@@ -106,6 +121,8 @@ def main():
         point('1', f"no more lasting wrong screens than without the PRs: {w['lasting']} and {o['lasting']}", w['lasting'] <= o['lasting'])
         p = tail(o['froze'], w['froze'] + o['froze'])
         point('2', f"freezes not clearly more than without: {w['froze']} and {o['froze']}", not (w['froze'] > o['froze'] and p <= 0.025))
+        p = tail(o['unfinished'], w['unfinished'] + o['unfinished'])
+        point('11', f"floods that never finished on screen not clearly more than without: {w['unfinished']} and {o['unfinished']}", not (w['unfinished'] > o['unfinished'] and p <= 0.025))
         d, u = top(back)
         point('5', f'setbacks of 100 ms or more in a flood: {d:+.3f}, upper end {u:+.3f}, limit +0.1', u <= 0.1)
         d, u = top(ms)
@@ -154,9 +171,9 @@ def main():
     print('\n# all servers')
     w, o = total['new'], total['old']
     print('  with', w, '\n  without', o)
-    for n, k, lim in (('1', 'lasting', 0.005), ('3', 'temporary', 0.01), ('4', 'blank', 0.01)):
+    for n, k, lim in (('1', 'lasting', 0.005), ('3', 'temporary', 0.01), ('4', 'blank', 0.01), ('11', 'unfinished', 0.0015)):
         u = share_top(w[k], w['floods'])
-        point(n, f"{k}: {w[k]} of {w['floods']}, upper end {u:.2%}, limit {lim:.1%}; without {o[k]}", u <= lim)
+        point(n, f"{k}: {w[k]} of {w['floods']}, upper end {u:.2%}, limit {lim:.2%}; without {o[k]}", u <= lim)
     p = tail(w['froze'], w['froze'] + o['froze'])
     point('2', f"freezes over 1 s: {w['froze']} with, {o['froze']} without, chance {p:.4f}, limit 0.05", p <= 0.05)
     point('8', f"edits lost: {lost['new']} of {count['new']} with, {lost['old']} of {count['old']} without", lost['new'] == 0)

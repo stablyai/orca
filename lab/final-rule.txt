@@ -16,7 +16,7 @@ Each server alone (Node, Bun, Bun + Bun daemon) unless it says "all".
   T  typing and editor: 2 jobs a server, 24 blocks (A N N A N A A N, three times): 4 app starts of 60 keys, 5 later connects.
   S  real switches from the Node server: 12 jobs of 52 to the Bun server and 12 of 52 to the Bun server with its Bun daemon, the only
      two kinds of real switch (a host that stays on Node has none). With the real switches of T: 672 per build.
-  102 jobs, 16 at once (F 8, S 6, T 2; 4 of the 20 allowed are left for the health-check proof), about 6 hours. Nothing is added after results are seen.
+  102 jobs, at most 20 at once for this measurement (F 12, S 6, T 2), F about 4 hours, S and T about 6. Nothing is added after results are seen.
   Why so many floods: point 5. With the 2 jobs a server of the draft, two equal builds would miss it 58% of the time on Node.
 
 POINTS. "Upper end" = upper end of the one-sided 95% interval. A point that stays unclear is a miss.
@@ -41,6 +41,13 @@ POINTS. "Upper end" = upper end of the one-sided 95% interval. A point that stay
       6 against 0, 8 against 1 or 10 against 2. Every one is reported with its time marks, whatever the verdict.
       A PASS MEANS "NO CLEAR INCREASE", not "no increase". With the PRs making 3 more of 100 switches slow, this point misses over 99%
       of the time (93% if 1.1% are slow already); with 2 more, 93% (68%); with 1 more, 47%. A smaller increase would mostly go unseen.
+  11  Floods that never finished on screen: the last line didn't show within 25 s of the command. All: upper end at most 0.15% with the
+      PRs, so at most 17 of 17,280. Each server: not clearly more than without (2.5%).
+      This is a harm, not a gap: the terminal looks dead, which is worse than a freeze. The end line is read from the screen by the test
+      itself, not by the meter, and the host's own mark (a file written after the output) tells whether the host had finished; both
+      are reported. If the host had not finished either, the flood still counts. Such a flood also counts as a freeze (point 2), as
+      25 s in the output time (point 7), and in point 1 or 3 by its later look.
+      A METER GAP is something else: the end was seen or judged, but the frame counter gave no full reading for that flood.
   Reported, not judged: server CPU, setbacks under 100 ms, the old jump count, health-check messages during a switch.
   ALWAYS REPORTED, whatever the verdict: the measured change of output time and typing on each server with its interval, so that a pass
   can't hide a real slowdown under the limit; and for each server the rates of lasting and temporary wrong screens and of freezes, with
@@ -63,6 +70,7 @@ CAUGHT: the chance that the rule misses, as it should, when the PRs do a harm th
    7 output time             under 0.001%             0.001%   15% slower                                   over 99.9%
    9 editor times            0.05%                          -    0.2 s later connects, 1 s real switch        over 99.9%
   10 slow switches           0.13%  (1 of 424)            1.8%   3 / 2 / 1 more in 100 switches               over 99% / 93% / 47%
+  11 never finished          0%   (0 of 7,200)          0.05% 1 flood in 670 / 500                         96% / over 99%
   TOTAL                      about 0.2%              about 4.2%
   Point 5, from pilot 52210547780 (one build without the PRs on both sides, 480 floods a server): 1.47 setbacks of 100 ms or more in a
   flood on Node, 0.63 on Bun, 1.25 on Bun + Bun daemon. Sessions differed no more than chance (ratio of the variances 0.77, at most
@@ -72,6 +80,19 @@ CAUGHT: the chance that the rule misses, as it should, when the PRs do a harm th
   was lost in 1,504 connects of both builds. With 1,056 connects with the PRs, it would still miss 65% of the time if equal
   builds lost one in 1,000, and 10% if they lost one in 10,000. It catches one loss in 100 over 99.9% of the time, one in 200 99.5%.
   The old figures of points 1 and 3 include earlier versions of the PRs.
+
+MISSING READINGS. Up to 0.5% of the floods of a build on a server (28 of 5,760) may lack a reading. Each counts as the worst for the build
+with the PRs (4 setbacks, the most of any flood in the pilot; also a freeze and a blank frame if those were not read) and as the best for
+the build without (none). More than that on any server and build means no verdict. If 0.5% were missing with the PRs, point 5 would miss
+0.1% of the time on Node as measured, and 8% at the highest spread; the repaired meter should miss close to none.
+
+RESTART OF F. The first flood run (52219974919) was stopped at 05:19 UTC on 28 December, after 16 of its 72 jobs were checked for completeness
+only. Its meter began a reading only when a frame showed the typed command; about 1 flood in 1,500 paints no such frame, so 4 of the 16
+jobs had a flood without a reading. The meter now also begins at the first new number. Nothing of that run is used. While looking for the
+cause, two of its sessions without the PRs were seen to have 2 of 120 floods with no finish time; the limit of point 11 comes from what a
+user would notice and from earlier runs only (0 of 7,200 with the PRs, 85 of 8,640 without; the host had finished in all 85). No frames
+were recorded, so the repair was checked on made-up frames and is checked on the first finished jobs of each server. All 72 flood jobs
+run again; S (52219975013) and T (52219974914) don't use this meter and stay in the measurement.
 
 REPEATS. One run, judged once after the last job. A job is run again once, and only if its runner died and left no result file. Any other
 missing session, key or mark means no verdict; it is reported with its cause and nothing is added. As in the earlier runs, a block of T

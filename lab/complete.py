@@ -12,9 +12,12 @@ def session(kind, d):
     if kind == 'paired':
         n = notes(d, 'paired flood')['notes']
         M = n['meters']
-        assert len(M) == 120 and len(n['ms']) + n.get('freezes', 0) == 120, f"{len(M)} floods"
-        assert all('setbacks' in m and m['ready'] and 'seenGap' in m and 'seenBlank' in m for m in M), 'a meter is incomplete'
-        assert isinstance(n['bad'], list)
+        assert len(M) == 120, f'{len(M)} floods'
+        assert len(n['ms']) + sum(b['froze'] for b in n['bad']) == 120, 'a flood has neither an end nor a verdict'
+        gone = sum(not (m and m.get('ready') and all(k in m for k in ('setbacks', 'seenGap', 'seenBlank'))) for m in M)
+        key = (d.split('/')[-2].rsplit('-', 1)[0], 'with' if d.endswith('new') else 'without')
+        a, b = missing.get(key, (0, 0))
+        missing[key] = (a + gone, b + 120)
         return
     s = notes(d, 'switch while the UI')
     assert s['ok'] and 'edit' in s['notes'], 'the switch step failed'
@@ -27,6 +30,7 @@ def session(kind, d):
 
 
 bad = jobs = 0
+missing = {}
 for kind, per in (('paired', 4), ('typing', 24), ('switch', 52)):
     for j in sorted(glob.glob(f'{sys.argv[1]}/{kind}-*')):
         jobs += 1
@@ -39,4 +43,6 @@ for kind, per in (('paired', 4), ('typing', 24), ('switch', 52)):
                 faults.append(f'{os.path.basename(d)}: {e!r}'[:200])
         bad += bool(faults)
         print('INCOMPLETE' if faults else 'complete  ', os.path.basename(j), f"repeated blocks {len(glob.glob(j + '/repeated-*'))}", *faults, sep='  ')
+for (server, build), (a, b) in sorted(missing.items()):
+    print(f'missing readings  {server} {build} the PRs: {a} of {b} so far; no verdict above 28 of 5760')
 print(f'{jobs} jobs, {bad} incomplete')
