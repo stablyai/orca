@@ -33,6 +33,7 @@ export const BridgeAppSettingsSchema = z.object({
   /** Removed computers whose stored key could not be deleted. */
   credentialCleanup: z
     .object({ ids: z.array(z.string().max(256)).max(64), storageUnreadable: z.boolean() })
-    .catch({ ids: [], storageUnreadable: false })
+    // Not knowing is not the same as nothing left.
+    .catch({ ids: [], storageUnreadable: true })
 })
 export type BridgeAppSettings = z.infer<typeof BridgeAppSettingsSchema>
