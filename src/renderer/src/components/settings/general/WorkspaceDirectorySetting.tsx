@@ -10,6 +10,7 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -88,6 +89,12 @@ function LocalWorkspaceDirectorySetting({
     setDraft(value)
   }
 
+  useSaveBeforeWindowClose(draftValue, async () => {
+    if (draftValueRef.current !== value) {
+      commitDraftValue()
+    }
+  })
+
   const handleBrowse = async (): Promise<void> => {
     try {
       const path = await window.api.shell.pickDirectory({})
@@ -137,7 +144,7 @@ function LocalWorkspaceDirectorySetting({
             }
             if (e.key === 'Enter') {
               skipNextBlurCommitRef.current = true
-              commitDraftValue()
+              void commitDraftValue()
               e.currentTarget.blur()
               return
             }
