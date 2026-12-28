@@ -78,6 +78,15 @@ describe('the apps a bot has as tools', () => {
     expect(sharedAppsOf([notion])).toEqual([['notion', 'notion']])
   })
 
+  it('knows one Orca signs in to itself, which isn’t `remote`', () => {
+    const signedIn: BotOwnTool = {
+      ...notion,
+      remote: false,
+      signIn: { state: 'signed-in', limited: false }
+    }
+    expect(sharedAppsOf([signedIn])).toEqual([['notion', 'notion']])
+  })
+
   it('never takes a shared command for an app of its name', () => {
     const command = { name: 'notion', detail: 'npx notion-notes', remote: false }
     expect(sharedAppsOf([command])).toEqual([])

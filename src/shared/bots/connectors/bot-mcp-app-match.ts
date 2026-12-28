@@ -39,7 +39,7 @@ function botMcpAppAt(url: string): BotMcpApp | null {
 
 /** The listed app a tool is, by its saved address; its name on the bot proves nothing. */
 export function botMcpAppOf(
-  tool: Pick<BotOwnTool, 'name' | 'detail' | 'remote'>
+  tool: Pick<BotOwnTool, 'name' | 'detail' | 'remote'> & { signIn?: object }
 ): BotMcpApp | null {
   // A saved address is never empty: a shared bot's host withheld it, so only the name is left.
   return tool.detail === '' && isBotUrlTool(tool)
