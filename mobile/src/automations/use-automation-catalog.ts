@@ -254,14 +254,15 @@ export function useAutomationCatalog(
 const NO_ROWS: MobileAutomationRow[] = []
 const NO_CAPABILITIES: readonly string[] = []
 
-/** Opens the automation a link asked for once a list holds it; a fresh read without it drops the ask. */
+/** Opens the automation a link asked for once a list holds it; true once a fresh read lacks it. */
 export function useStartOnAutomation(
   catalog: Pick<ReturnType<typeof useAutomationCatalog>, 'loaded' | 'rows' | 'revision'>,
   automationId: string | undefined,
   open: (row: MobileAutomationRow) => void
-): void {
+): boolean {
   // A cached list from an earlier visit may predate the automation, so only a newer read settles it.
   const ask = useRef(automationId ? { id: automationId, after: catalog.revision } : null)
+  const [missing, setMissing] = useState(false)
   useEffect(() => {
     const pending = ask.current
     if (!pending || !catalog.loaded) {
@@ -272,7 +273,10 @@ export function useStartOnAutomation(
       ask.current = null
       if (found) {
         open(found)
+      } else {
+        setMissing(true)
       }
     }
   })
+  return missing
 }
