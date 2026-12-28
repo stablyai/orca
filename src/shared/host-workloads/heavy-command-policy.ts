@@ -79,17 +79,12 @@ export function heavyCommandWaitReason(
   if (pressure.availableMemoryBytes < requiredAvailableMemoryBytes) {
     return 'memory'
   }
-  if (pressure.vmPressureLevel != null && pressure.vmPressureLevel >= 2) {
-    return 'swap'
-  }
-  if (
-    pressure.swapKind === 'commit' &&
-    pressure.swapFreeBytes !== null &&
-    pressure.swapFreeBytes < requiredAvailableMemoryBytes
-  ) {
-    return 'swap'
-  }
-  if (
+  // Rely on kernel VM pressure when available (macOS); cold swap and pre-growth swapFree false-positive at normal level.
+  if (pressure.vmPressureLevel != null) {
+    if (pressure.vmPressureLevel >= 2) {
+      return 'swap'
+    }
+  } else if (
     pressure.swapKind === 'swap' &&
     pressure.totalMemoryBytes > 0 &&
     pressure.swapTotalBytes !== null &&
@@ -104,6 +99,13 @@ export function heavyCommandWaitReason(
     ) {
       return 'swap'
     }
+  }
+  if (
+    pressure.swapKind === 'commit' &&
+    pressure.swapFreeBytes !== null &&
+    pressure.swapFreeBytes < requiredAvailableMemoryBytes
+  ) {
+    return 'swap'
   }
   return occupiedSlots >= policy.maxConcurrent ? 'capacity' : null
 }

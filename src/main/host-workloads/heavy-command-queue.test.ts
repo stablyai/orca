@@ -375,7 +375,7 @@ it('blocks concurrent double-admission until a fresh post-start sample with per-
   expect((await queue.admit(second)).admitted).toBe(true)
 })
 
-it('detects macOS swap exhaustion and VM pressure without false-triggering on a small swap baseline', () => {
+it('relies on macOS kernel VM pressure when available and falls back to swap-byte guards otherwise', () => {
   const GIB = 1024 ** 3
   const policy = defaultHeavyCommandPolicy(24 * GIB)
   const healthyBaseline = {
@@ -401,34 +401,49 @@ it('detects macOS swap exhaustion and VM pressure without false-triggering on a 
   expect(isHeavyCommandPressure({ ...healthyBaseline, vmPressureLevel: null })).toBe(true)
   expect(isHeavyCommandPressure({ ...healthyBaseline, vmPressureLevel: -1 })).toBe(false)
 
+  // Normal kernel VM pressure (1) admits even with retained cold swap or low free swap before dynamic growth.
   expect(heavyCommandWaitReason(policy, healthyBaseline, 0)).toBeNull()
+  const retainedColdSwap = {
+    ...healthyBaseline,
+    compressedMemoryBytes: 10 * GIB,
+    swapTotalBytes: 54 * GIB,
+    swapFreeBytes: Math.floor(0.4 * GIB),
+    vmPressureLevel: 1
+  }
+  const lowDynamicSwapFree = {
+    ...healthyBaseline,
+    compressedMemoryBytes: 4 * GIB,
+    swapTotalBytes: 10 * GIB,
+    swapFreeBytes: Math.floor(0.2 * GIB),
+    vmPressureLevel: 1
+  }
+  expect(heavyCommandWaitReason(policy, retainedColdSwap, 0)).toBeNull()
+  expect(heavyCommandWaitReason(policy, retainedColdSwap, 1)).toBeNull()
+  expect(heavyCommandWaitReason(policy, lowDynamicSwapFree, 0)).toBeNull()
+  expect(heavyCommandWaitReason(policy, lowDynamicSwapFree, 1)).toBeNull()
+  expect(heavyCommandWaitReason(policy, retainedColdSwap, policy.maxConcurrent)).toBe('capacity')
+
+  // Warn (2) and critical (4) kernel VM pressure wait with 'swap'.
   expect(heavyCommandWaitReason(policy, { ...healthyBaseline, vmPressureLevel: 2 }, 0)).toBe('swap')
+  expect(heavyCommandWaitReason(policy, { ...healthyBaseline, vmPressureLevel: 2 }, 1)).toBe('swap')
   expect(heavyCommandWaitReason(policy, { ...healthyBaseline, vmPressureLevel: 4 }, 0)).toBe('swap')
+
+  // Without kernel VM pressure (Linux or macOS sysctl failure / legacy sample), swap-byte guards apply.
+  expect(heavyCommandWaitReason(policy, legacyPressure, 0)).toBeNull()
   expect(
-    heavyCommandWaitReason(
-      policy,
-      {
-        ...healthyBaseline,
-        compressedMemoryBytes: 10 * GIB,
-        swapTotalBytes: 54 * GIB,
-        swapFreeBytes: Math.floor(0.4 * GIB),
-        vmPressureLevel: 1
-      },
-      0
-    )
+    heavyCommandWaitReason(policy, { ...healthyBaseline, vmPressureLevel: null }, 0)
+  ).toBeNull()
+  expect(heavyCommandWaitReason(policy, { ...retainedColdSwap, vmPressureLevel: null }, 0)).toBe(
+    'swap'
+  )
+  expect(
+    heavyCommandWaitReason(policy, { ...retainedColdSwap, vmPressureLevel: undefined }, 0)
   ).toBe('swap')
+  expect(heavyCommandWaitReason(policy, { ...lowDynamicSwapFree, vmPressureLevel: null }, 0)).toBe(
+    'swap'
+  )
   expect(
-    heavyCommandWaitReason(
-      policy,
-      {
-        ...healthyBaseline,
-        compressedMemoryBytes: 4 * GIB,
-        swapTotalBytes: 10 * GIB,
-        swapFreeBytes: Math.floor(0.2 * GIB),
-        vmPressureLevel: 1
-      },
-      0
-    )
+    heavyCommandWaitReason(policy, { ...lowDynamicSwapFree, vmPressureLevel: undefined }, 1)
   ).toBe('swap')
 })
 
