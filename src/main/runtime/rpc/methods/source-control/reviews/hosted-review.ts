@@ -61,6 +61,15 @@ export const HOSTED_REVIEW_METHODS = [
     params: HostedReviewProperties,
     handler: async (params, { runtime }) => runtime.getHostedReviewProperties(params)
   }),
+  // Lazy and separate from the properties read: the picker loads choices only when it opens.
+  defineMethod({
+    name: 'hostedReview.labelCandidates',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: HostedReviewProperties,
+    handler: async (params, { runtime }) => runtime.getHostedReviewLabelCandidates(params)
+  }),
   defineMethod({
     name: 'hostedReview.getCreationEligibility',
     permission: 'workspace',
