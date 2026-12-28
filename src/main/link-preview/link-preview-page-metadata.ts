@@ -67,8 +67,8 @@ export function readLinkPreviewMetadata(
   const tags = readDecodedHead(body, contentType)
   const meta = new Map<string, string>()
   for (const attributes of tags.meta) {
-    const content = attributes.get('content')
-    if (content === undefined) {
+    const content = attributes.get('content')?.replace(/\s+/g, ' ').trim()
+    if (!content) {
       continue
     }
     for (const key of [attributes.get('property'), attributes.get('name')]) {
@@ -80,7 +80,7 @@ export function readLinkPreviewMetadata(
   }
   const pick = (...names: string[]): string | null => {
     for (const name of names) {
-      const text = meta.get(name)?.replace(/\s+/g, ' ').trim()
+      const text = meta.get(name)
       if (text) {
         return text
       }
