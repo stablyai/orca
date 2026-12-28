@@ -70,9 +70,10 @@ function withoutRedrawnFrames(output: string): string {
   })
 }
 
+// Printable ASCII only, so a `…` cut marker inside a link address is never swallowed.
 const SAFE_OSC8_SEQUENCE =
   // oxlint-disable-next-line no-control-regex -- OSC 8 wrappers use terminal control bytes.
-  /(?:\u001b\]|\u009d)8;[^\u0000-\u001f\u007f-\u009f]{0,2048}(?:\u0007|\u001b\\|\u009c)/g
+  /(?:\u001b\]|\u009d)8;[\u0020-\u007e]{0,2048}(?:\u0007|\u001b\\|\u009c)/g
 
 /** CSI, short escapes and one-line OSC 8 links only: an output cap can cut any other OSC/DCS string, which would then hide text up to a later terminator. */
 function withoutEscapes(output: string): string {
