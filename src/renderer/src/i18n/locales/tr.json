@@ -23400,7 +23400,7 @@
         "hostFault": "Orca bir sorunla karşılaştığı için bu işlem gerçekleşmedi.",
         "hostFaultTryAgain": "Orca bir sorunla karşılaştığı için bu işlem gerçekleşmedi. Tekrar deneyin.",
         "hostDiskFull": "{{agent}}, bu sohbeti çalıştıran bilgisayarın diski dolduğu için durdu.",
-        "hostStopped": "{{agent}} başlatma aşamasını tamamlayamadığı için Orca onu durdurdu.",
+        "hostStopped": "{{agent}} başlatılmasını tamamlayamadığı için Orca onu durdurdu.",
         "providerRateLimited": "{{agent}} kullanım sınırına ulaştı ve yeniden deniyor.",
         "providerRetrying": "{{agent}} geçici bir sorunla karşılaştı ve yeniden deniyor.",
         "providerRetryingQuoted": "{{agent}} yeniden deniyor: {{detail}}.",
