@@ -14,8 +14,11 @@ type SelectionUnit = { text: string; start: number; end: number; blank?: boolean
 // One segmenter for every row a wrapped word spans; building one per row doubles a long walk.
 let graphemeSegmenter: Intl.Segmenter | null = null
 
-function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit[] | null {
-  const cells: SelectionUnit[] = []
+type SelectionCell = SelectionUnit & { row: number }
+type SelectionSpan = SelectionUnit & { row: number; endRow: number }
+
+function cellsOf(line: TerminalDocumentLine, cols: number, row: number): SelectionCell[] | null {
+  const cells: SelectionCell[] = []
   for (let col = 0; col < Math.min(cols, line.length);) {
     const cell = line.getCell?.(col)
     if (!cell?.getChars || !cell.getWidth) {
@@ -27,11 +30,18 @@ function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit
       continue
     }
     const chars = cell.getChars()
-    cells.push({ text: chars || ' ', start: col, end: col + width - 1, blank: !chars })
+    cells.push({ text: chars || ' ', start: col, end: col + width - 1, blank: !chars, row })
     col += width
   }
+  return cells
+}
+
+// Groups cells into graphemes. A grapheme may continue onto the next wrapped row, so `row` and
+// `endRow` can differ.
+function segmentCells(cells: SelectionCell[]): SelectionSpan[] {
+  const span = (cell: SelectionCell): SelectionSpan => ({ ...cell, row: cell.row, endRow: cell.row })
   if (typeof Intl.Segmenter !== 'function') {
-    return cells
+    return cells.map(span)
   }
   // A grapheme can occupy several xterm cells; UTF-16 length is never its cell width.
   const columns = cells.flatMap((cell) => Array.from({ length: cell.text.length }, () => cell))
@@ -40,13 +50,24 @@ function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit
     (graphemeSegmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' })).segment(
       text
     ),
-    (part) => ({
-      text: part.segment,
-      start: columns[part.index].start,
-      end: columns[part.index + part.segment.length - 1].end,
-      blank: columns[part.index].blank
-    })
+    (part) => {
+      const first = columns[part.index]
+      const last = columns[part.index + part.segment.length - 1]
+      return {
+        text: part.segment,
+        start: first.start,
+        end: last.end,
+        blank: first.blank,
+        row: first.row,
+        endRow: last.row
+      }
+    }
   )
+}
+
+function selectionUnits(line: TerminalDocumentLine, cols: number): SelectionUnit[] | null {
+  const cells = cellsOf(line, cols, 0)
+  return cells && segmentCells(cells)
 }
 
 function wordCellRange(
@@ -188,20 +209,47 @@ export function isStartFirst(
 // A handle can land on any cell of a grapheme that spans several cells: a wide character's
 // tail, or a flag made of two regional indicators. Snap it to that grapheme's first or last
 // cell, so copying takes the whole character. Past `cols`, rows can hold stale cells.
+// A flag split across a soft wrap is one grapheme on two rows, so the cells of every connected
+// wrapped row are segmented together.
 function snapToGraphemeEdge(
   scope: TerminalDocumentScope,
   col: number,
   row: number,
   edge: 'start' | 'end'
-): number {
+): { row: number; col: number } {
   const term = scope.term
-  if (!term || col < 0 || col >= term.cols) {
-    return col
+  const buffer = term?.buffer.active
+  if (!term || !buffer || col < 0 || col >= term.cols) {
+    return { row, col }
   }
-  const line = term.buffer.active.getLine(row)
-  const units = line ? selectionUnits(line, term.cols) : null
-  const unit = units?.find((u) => u.start <= col && col <= u.end)
-  return unit ? (edge === 'start' ? unit.start : unit.end) : col
+  let top = row
+  while (top > 0 && buffer.getLine(top)?.isWrapped) {
+    top--
+  }
+  let bottom = row
+  while (bottom + 1 < buffer.length && buffer.getLine(bottom + 1)?.isWrapped) {
+    bottom++
+  }
+  const cells: SelectionCell[] = []
+  for (let r = top; r <= bottom; r++) {
+    const line = buffer.getLine(r)
+    const rowCells = line ? cellsOf(line, term.cols, r) : null
+    if (!rowCells) {
+      return { row, col }
+    }
+    cells.push(...rowCells)
+  }
+  const unit = segmentCells(cells).find(
+    (u) =>
+      (u.row < row || (u.row === row && u.start <= col)) &&
+      (u.endRow > row || (u.endRow === row && col <= u.end))
+  )
+  if (!unit) {
+    return { row, col }
+  }
+  return edge === 'start'
+    ? { row: unit.row, col: unit.start }
+    : { row: unit.endRow, col: unit.end }
 }
 
 export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange | null {
@@ -210,9 +258,11 @@ export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange |
   }
   const { anchor, focus } = scope.sel
   const [start, end] = isStartFirst(anchor, focus) ? [anchor, focus] : [focus, anchor]
+  const snappedStart = snapToGraphemeEdge(scope, start.col, start.row, 'start')
+  const snappedEnd = snapToGraphemeEdge(scope, end.col, end.row, 'end')
   return {
-    start: { ...start, col: snapToGraphemeEdge(scope, start.col, start.row, 'start') },
-    end: { ...end, col: snapToGraphemeEdge(scope, end.col, end.row, 'end') }
+    start: { ...start, row: snappedStart.row, col: snappedStart.col },
+    end: { ...end, row: snappedEnd.row, col: snappedEnd.col }
   }
 }
 
