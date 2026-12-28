@@ -23,9 +23,10 @@ async function readProjectDefaults(
     .request(
       client,
       { deferInlineIcons: true },
-      {
-        failWhenDisconnected: early?.reviewLookupOutcome === 'unavailable'
-      }
+      // An interrupted prefill needs a bounded retry. Pending reads share the initial connection wait.
+      early?.reviewLookupOutcome === 'unavailable'
+        ? { timeoutMs: 30_000, budgetSpansConnect: true }
+        : undefined
     )
     .catch(() => null)
   const { projectDefaults } = await prefill
