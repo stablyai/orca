@@ -33,6 +33,8 @@ export type ScrollMotion = {
   top: number
   dir: 'up' | 'down' | 'idle'
   width: number
+  lastMove?: number
+  upwardPxPerMs?: number
 }
 
 export type RowDisclosure = Pick<
