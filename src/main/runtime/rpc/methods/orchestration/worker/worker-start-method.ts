@@ -159,10 +159,22 @@ export async function prepareWorkerStart(
   }: Omit<WorkerStartContext, 'orchestrationMutation'>,
   followUp?: WorkerFollowUp
 ) {
-  if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
+  if (
+    params.setupTimeoutMs !== undefined &&
+    (params.setup !== 'run' ||
+      (params.worktree !== 'new-child' && params.worktree !== 'new-top-level'))
+  ) {
     throw new OrchestrationError(
       'invalid_argument',
-      '--timeout-ms is too large for worker-start transport grace; the derived timeout must fit within the timer limit.'
+      '--setup-timeout-ms requires --setup run and --worktree new-child or new-top-level.'
+    )
+  }
+  if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs, params.setupTimeoutMs)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      params.setupTimeoutMs !== undefined
+        ? 'Combined worker timeouts plus transport grace exceed the timer limit.'
+        : '--timeout-ms is too large for worker-start transport grace; the derived timeout must fit within the timer limit.'
     )
   }
   if (params.on && params.terminal?.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {

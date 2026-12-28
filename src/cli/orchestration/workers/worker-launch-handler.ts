@@ -1,3 +1,4 @@
+import { asPlainRecord } from '#shared/validation/plain-record'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
@@ -7,9 +8,13 @@ import {
   getPresentStringFlag
 } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { runtimeRestartedSincePreflightError } from '../../runtime/connection/runtime-restarting-error'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_SETUP_TIMEOUT_RUNTIME_CAPABILITY
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -33,6 +38,24 @@ import { resolveRecipientReference } from '../../tab-reference/copied-tab-refere
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
 
+function setupStartOptions(client: RuntimeClient, preflightRuntimeId: string, params: unknown) {
+  if (!client.isRemote) {
+    return { preflightRuntimeId }
+  }
+  return {
+    requestSelection: {
+      separateSocketRefusal:
+        'This route cannot verify --setup-timeout-ms on the connection that starts the worker. Run the command on the worker host.',
+      paramsForStatus(status: unknown) {
+        if (asPlainRecord(status)?.runtimeId !== preflightRuntimeId) {
+          throw runtimeRestartedSincePreflightError()
+        }
+        return params
+      }
+    }
+  }
+}
+
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
     const { flags, client, cwd, json } = ctx
@@ -43,9 +66,27 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const setupTimeoutMs = getOptionalPositiveIntegerValueFlag(flags, 'setup-timeout-ms')
+    let preflightRuntimeId: string | undefined
+    if (model || effort || setupTimeoutMs !== undefined) {
       const status = await client.call<RuntimeStatus>('status.get')
+      if (setupTimeoutMs !== undefined) {
+        preflightRuntimeId = status.result.runtimeId
+      }
       if (
+        setupTimeoutMs !== undefined &&
+        (!preflightRuntimeId ||
+          !status.result.capabilities?.includes(
+            ORCHESTRATION_WORKER_SETUP_TIMEOUT_RUNTIME_CAPABILITY
+          ))
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'Update or restart Orca to use --setup-timeout-ms.'
+        )
+      }
+      if (
+        (model || effort) &&
         !status.result.capabilities?.includes(
           ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
         )
@@ -90,6 +131,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       displayName: getOptionalStringFlag(flags, 'display-name'),
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getOptionalStringFlag(flags, 'setup'),
+      setupTimeoutMs,
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
       effort,
@@ -105,7 +147,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       client,
       flags,
       'orchestration.workerStart',
-      params
+      params,
+      preflightRuntimeId ? setupStartOptions(client, preflightRuntimeId, params) : undefined
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {

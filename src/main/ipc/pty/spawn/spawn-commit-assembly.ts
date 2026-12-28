@@ -29,7 +29,11 @@ import {
   type admitRendererAgentLaunchAuthority
 } from '../pane/launch-authority'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { admitPtySpawnOwnership, registerPersistedPtySpawn } from '../pane/spawn-registration'
+import {
+  admitPtySpawnOwnership,
+  discardUnpersistedPtySpawn,
+  registerPersistedPtySpawn
+} from '../pane/spawn-registration'
 import type { PtySpawnOutcome } from './spawn-outcome'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import { seedHeadlessTerminalFromSpawnResult } from '../pane/terminal-spawn-restore'
@@ -57,6 +61,7 @@ export type PtySpawnCommitState = {
     | 'launchAgent'
     | 'resumeProviderSession'
     | 'onResumeOutcome'
+    | 'assertCanCommitPty'
     | 'telemetry'
   >
   result: PtySpawnResult
@@ -127,6 +132,12 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
   const { result } = state
   const runtime = state.deps.runtime
   admitPtySpawnOwnership(runtime?.parts.registry, result)
+  try {
+    state.args.assertCanCommitPty?.()
+  } catch (error) {
+    await discardUnpersistedPtySpawn(state.provider, result, runtime)
+    throw error
+  }
   if (input.nativeWindowsConptySpawn) {
     markNativeWindowsConptyPty(result.id)
   }

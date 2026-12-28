@@ -20,6 +20,7 @@ type WorkerSurfaceFactoryArgs = {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   dispatchId: string
+  stoppedBeforeLaunch: () => boolean
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
   launch: { preferences?: AgentLaunchPreferences }
@@ -35,7 +36,13 @@ export function workerSurfaceFactory(
   startupPrompt: string | undefined,
   onStartupPromptCarry: ((carried: boolean) => void) | undefined
 ): AgentLaunchSurfaceFactory {
+  const assertStarting = (): void => {
+    if (args.stoppedBeforeLaunch()) {
+      throw new Error('The worker stopped before launch.')
+    }
+  }
   const recordSurfaceStage = (worktreeId: string): void => {
+    assertStarting()
     args.db.workerStages.recordWorkerStage({
       dispatchId: args.dispatchId,
       stage: 'terminal_creating',
@@ -52,6 +59,7 @@ export function workerSurfaceFactory(
         worktreeId,
         agent,
         dispatchId: args.dispatchId,
+        stoppedBeforeLaunch: args.stoppedBeforeLaunch,
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects,
@@ -71,6 +79,7 @@ export function workerSurfaceFactory(
         runtime: args.runtime,
         worktreeId,
         agent,
+        assertStarting,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),

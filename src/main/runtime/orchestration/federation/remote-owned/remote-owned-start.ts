@@ -6,7 +6,8 @@ import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orche
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_SETUP_TIMEOUT_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -123,6 +124,16 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
+  if (
+    params.setupTimeoutMs !== undefined &&
+    !(await serverSupports(runtime, server, ORCHESTRATION_WORKER_SETUP_TIMEOUT_RUNTIME_CAPABILITY))
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `Update Orca on ${server.name} to use --setup-timeout-ms.`,
+      { effectsApplied: false }
+    )
+  }
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -141,7 +152,7 @@ export async function startRemoteOwnedWorker(
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
   const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
-  const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
+  const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs, params.setupTimeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>

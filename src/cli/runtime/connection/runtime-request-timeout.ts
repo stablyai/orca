@@ -28,14 +28,21 @@ export function resolveRuntimeMethodTimeoutMs(
   if (method === 'orchestration.workerStart') {
     const requestedValue = getTimeoutMsParam(params)
     const requested = typeof requestedValue === 'number' ? requestedValue : Number(requestedValue)
-    if (!isWorkerStartTimeoutWithinTimerLimit(requested)) {
+    const setup =
+      typeof params === 'object' &&
+      params !== null &&
+      'setupTimeoutMs' in params &&
+      typeof params.setupTimeoutMs === 'number'
+        ? params.setupTimeoutMs
+        : 0
+    if (!isWorkerStartTimeoutWithinTimerLimit(requested, setup)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `--timeout-ms is too large for worker-start transport grace; the derived timeout must be <= ${MAX_TIMER_DELAY_MS}ms.`
+        `${setup ? 'Combined worker timeouts are' : '--timeout-ms is'} too large for worker-start transport grace; the derived timeout must be <= ${MAX_TIMER_DELAY_MS}ms.`
       )
     }
     const readiness = resolveWorkerStartReadinessTimeoutMs(requested)
-    return Math.max(resolveWorkerStartClientTimeoutMs(readiness), requestTimeoutMs)
+    return Math.max(resolveWorkerStartClientTimeoutMs(readiness + setup), requestTimeoutMs)
   }
   if (method === 'orchestration.send') {
     return Math.max(resolveWorkerStartClientTimeoutMs(), requestTimeoutMs)

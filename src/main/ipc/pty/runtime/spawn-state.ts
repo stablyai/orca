@@ -192,6 +192,8 @@ export type RuntimePtySpawnArgs = {
   assertManualResume?: () => void
   /** Right before the provider spawn; a throw refuses the start. */
   onBeforeProviderSpawn?: () => void
+  /** Recheck admission after the provider returns, before publishing a fresh PTY. */
+  assertCanCommitPty?: () => void
   /** Publish fresh resume outcome before writing its pane binding. */
   onResumeOutcome?: (ptyId: string, outcome: PaneResumeOutcome) => void
   paneSpawnOperation?: PaneSpawnOperation

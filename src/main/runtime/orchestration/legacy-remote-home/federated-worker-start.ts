@@ -45,6 +45,13 @@ import {
 
 export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
   const { params, runtime, db, task, orchestrationMutation } = args
+  if (params.setupTimeoutMs !== undefined) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'Legacy paired servers cannot use --setup-timeout-ms. Update Orca on the server.',
+      { effectsApplied: false }
+    )
+  }
   const { workerDispatches } = db
   const recordStart = await prepareWorkerStartCard(runtime, args.callerSession)
   if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {

@@ -14,7 +14,7 @@ const MAX_RETRY_DELAY_MS = 15_000
 
 type MutationOptions = Pick<
   RuntimeCallOptions,
-  'timeoutMs' | 'orchestrationCapability' | 'requestSelection'
+  'timeoutMs' | 'orchestrationCapability' | 'requestSelection' | 'preflightRuntimeId'
 >
 
 export async function callOrchestrationMutation<

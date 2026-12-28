@@ -12,6 +12,7 @@ import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree
 import type { LocalWorkerStartRequest } from './worker-start-input'
 import {
   persistGatedSetupSpawnFailure,
+  waitForWorkerSetupBeforeLaunch,
   persistWorkerReadinessStage
 } from './readiness/worker-setup-gate'
 import { failWorkerStartWithReceipt } from './worker-start-receipt'
@@ -133,6 +134,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const task = started.task
   let terminalHandle = params.terminal
   let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
+  const { setupTimeoutMs } = params
+  let setupBeforeLaunch = EXISTING_WORKTREE_SETUP
   let failedStage = 'terminal_create'
   const onStage = (stage: string) => void (failedStage = stage)
   let result: unknown
@@ -146,7 +149,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       dispatchId: started.dispatch.id,
       failedStage: stage,
       error,
-      setup: placed?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
+      setup: placed?.setupReceipt ?? setupBeforeLaunch,
       launch: placed?.launch ?? launch.receipt,
       mode,
       warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning)
@@ -181,6 +184,22 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       launch,
       effects,
       onStage,
+      waitForSetup:
+        setupTimeoutMs === undefined
+          ? undefined
+          : async (setup, worktreeId) => {
+              setupBeforeLaunch = setup
+              onStage('setup')
+              await waitForWorkerSetupBeforeLaunch({
+                workspaceCreation: runtime.parts.workspaceCreation,
+                setup,
+                worktreeId,
+                effects,
+                db,
+                dispatchId: started.dispatch.id,
+                timeoutMs: setupTimeoutMs
+              })
+            },
       followUp:
         retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
     })

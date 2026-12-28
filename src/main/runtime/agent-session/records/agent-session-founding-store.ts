@@ -13,13 +13,16 @@ export function createAgentSessionFoundingStore(transactions: AgentSessionStoreT
         request,
         transactions.legacySessionTabIds
       ),
-    commit: (request: AgentSessionReserveRequest) =>
-      transactions.command({
-        kind: 'found',
-        request: { ...request, spawnToken: '' },
-        leaseTtlMs: 0,
-        legacyTabIds: transactions.legacySessionTabIds
-      }),
+    commit: (request: AgentSessionReserveRequest, check?: () => void) =>
+      transactions.command(
+        {
+          kind: 'found',
+          request: { ...request, spawnToken: '' },
+          leaseTtlMs: 0,
+          legacyTabIds: transactions.legacySessionTabIds
+        },
+        check
+      ),
     receipt: (request: AgentSessionReserveRequest): JournalOperationReceipt => {
       return transactions.mutationReceipt({
         kind: 'command',

@@ -122,9 +122,10 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
 
   waitForSetupTerminalCompletion(
     handle: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    evidence: 'marker' | 'marker-or-exit' = 'marker-or-exit'
   ): Promise<{ exitCode: number | null }> {
-    return this.deps.workers.setupTerminals.waitForCompletion(handle, signal)
+    return this.deps.workers.setupTerminals.waitForCompletion(handle, signal, evidence)
   }
 
   /** Tells ownership about a new worktree before the Git scan finds it, so its terminals open in its project's window. */

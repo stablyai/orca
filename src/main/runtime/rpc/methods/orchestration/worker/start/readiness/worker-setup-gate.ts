@@ -4,6 +4,7 @@ import {
   type WorkerEffect,
   type WorkerSetupReceipt
 } from '../placement/worker-placement-topology'
+import { watchStructuredWorkerSetup } from './worker-start-structured-setup-gate'
 
 function residualWorkerEffects(effects: WorkerEffect[]): WorkerEffect[] {
   // 'reused_agent_terminal' is the retired verb agent-first creation used for its own agent
@@ -20,6 +21,58 @@ export type WorkerSetupStageArgs = {
   terminalHandle: string
   setup: WorkerSetupReceipt
   effects: WorkerEffect[]
+}
+
+export async function waitForWorkerSetupBeforeLaunch(
+  args: Omit<WorkerSetupStageArgs, 'terminalHandle'> & {
+    workspaceCreation: Parameters<typeof watchStructuredWorkerSetup>[0]['workspaceCreation']
+    timeoutMs: number
+  }
+): Promise<void> {
+  const { setup, effects, db, dispatchId, worktreeId, timeoutMs } = args
+  if (setup.state === 'skipped' || setup.state === 'not_configured') {
+    return
+  }
+  const record = () =>
+    db.workerStages.recordWorkerStage({
+      dispatchId,
+      stage: 'setup',
+      worktreeId,
+      setupState: setup.state,
+      effects,
+      residualResources: residualWorkerEffects(effects)
+    })
+  record()
+  const watch = watchStructuredWorkerSetup({ ...args, requireMarker: true })
+  if (!watch) {
+    throw new Error(
+      setup.state === 'spawn_failed'
+        ? 'Setup terminal failed to start. No agent was launched.'
+        : 'Orca could not observe Setup. No agent was launched.'
+    )
+  }
+  try {
+    const wait = await watch.within(timeoutMs)
+    if (wait.status === 'timeout') {
+      throw new Error(
+        `Setup timed out after ${timeoutMs} ms. The hook may still be running. No agent was launched.`
+      )
+    }
+    applyWaitForSetupOutcome(setup, effects, wait)
+    if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'starting') {
+      throw new Error('The worker stopped during Setup.')
+    }
+    record()
+    if (!wait.satisfied) {
+      throw new Error(
+        wait.status === 'unobserved'
+          ? `Orca lost sight of Setup (${wait.reason}). No agent was launched.`
+          : 'Setup failed. No agent was launched.'
+      )
+    }
+  } finally {
+    watch.dispose()
+  }
 }
 
 export function persistWorkerReadinessStage(args: WorkerSetupStageArgs): void {

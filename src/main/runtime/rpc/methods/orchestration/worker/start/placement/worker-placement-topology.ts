@@ -1,3 +1,4 @@
+import type { TerminalCreateOptions } from '../../../../../../terminal/launch/terminal-create-options'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
@@ -84,10 +85,43 @@ export function requireWorkerAuthority(runtime: OrcaRuntimeService, terminalHand
   }
 }
 
+export async function createWorkerTerminal(
+  runtime: OrcaRuntimeService,
+  worktreeId: string,
+  assertStarting: (() => void) | undefined,
+  options: TerminalCreateOptions
+): Promise<RuntimeTerminalCreate> {
+  const terminal = await runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
+    ...options,
+    surfaceOwner: false,
+    onPtySpawnDispatched: assertStarting,
+    onBeforeProviderSpawn: assertStarting,
+    assertCanCommitPty: assertStarting
+  })
+  // Stop can also win while the committed pane is being saved or revealed.
+  try {
+    assertStarting?.()
+  } catch (error) {
+    const { handle, ptyId, incarnationId } = terminal
+    const { records, tabClose } = runtime.parts
+    if (
+      !terminal.isReattach &&
+      ptyId &&
+      records.getTerminalPtyIdForHandle(handle) === ptyId &&
+      (!incarnationId || records.ptysById.get(ptyId)?.incarnationId === incarnationId)
+    ) {
+      await tabClose.closeTerminal(handle)
+    }
+    throw error
+  }
+  return terminal
+}
+
 export async function createExistingWorktreeWorkerTerminal(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
+  assertStarting?: () => void
   launchPreferences?: AgentLaunchPreferences
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
@@ -105,7 +139,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     )
   }
   const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
-  const terminal = await args.runtime.parts.launches.createTerminal(`id:${args.worktreeId}`, {
+  const terminal = await createWorkerTerminal(args.runtime, args.worktreeId, args.assertStarting, {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
@@ -114,9 +148,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
-    title: args.title,
-    // Worker creation is background work and must not pull the sidebar away.
-    surfaceOwner: false
+    title: args.title
   })
   args.effects.push({
     kind: 'terminal',
@@ -135,6 +167,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
+  stoppedBeforeLaunch?: () => boolean
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
@@ -167,6 +200,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     worktreeId: args.worktreeId,
     agent: args.agent,
     dispatchId: args.dispatchId,
+    stoppedBeforeLaunch: args.stoppedBeforeLaunch,
     person: args.person,
     ...(options ? { options } : {})
   })
@@ -208,6 +242,7 @@ export function monitorWorkerSetup(args: {
   runId: string
   dispatchId: string
   setupReceipt: WorkerSetupReceipt
+  setupWaitEnded?: boolean
   effects: WorkerEffect[]
 }): void {
   const setupTerminal = args.effects.find(
@@ -215,14 +250,18 @@ export function monitorWorkerSetup(args: {
   )
   if (
     !setupTerminal?.id ||
-    args.setupReceipt.startupPolicy !== 'start-immediately' ||
+    (args.setupReceipt.startupPolicy !== 'start-immediately' && !args.setupWaitEnded) ||
     args.setupReceipt.state !== 'running'
   ) {
     return
   }
-  // Why: setup is intentionally non-gating, but command completion remains durable evidence.
+  // A running hook can outlive its worker, including one that timed out before launch.
   void args.runtime.parts.workspaceCreation
-    .waitForSetupTerminalCompletion(setupTerminal.id)
+    .waitForSetupTerminalCompletion(
+      setupTerminal.id,
+      undefined,
+      args.setupWaitEnded ? 'marker' : 'marker-or-exit'
+    )
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
       const evidence = args.db.workerStages.updateWorkerSetupEvidence({

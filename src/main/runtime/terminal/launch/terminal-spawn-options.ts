@@ -92,6 +92,7 @@ export function terminalSpawnOptions({
     ...(launchOpts.onBeforeProviderSpawn
       ? { onBeforeProviderSpawn: launchOpts.onBeforeProviderSpawn }
       : {}),
+    assertCanCommitPty: launchOpts.assertCanCommitPty,
     paneSpawnOperation: operation,
     ...newTabIn(launchOpts),
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),

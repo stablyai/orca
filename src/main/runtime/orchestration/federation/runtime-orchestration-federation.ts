@@ -1,8 +1,10 @@
 import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
+  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_SETUP_TIMEOUT_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { asPlainRecord } from '#shared/validation/plain-record'
 import { sendResult, sendOnVerifiedFederationRuntime } from './federation-send-interrupt-capability'
 import type { RuntimeOrchestrationEnvelope } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -106,6 +108,32 @@ export class RuntimeOrchestrationFederation {
         expectedEnvironmentPairingRevision,
         { ...sendOptions, expectedRuntimeId }
       )
+    const verify = () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
+    if (
+      method === 'orchestration.workerStart' &&
+      asPlainRecord(params)?.setupTimeoutMs !== undefined
+    ) {
+      // A replacement runtime can satisfy the base contract but silently drop the setup deadline.
+      const { runtimeId, status } = await verify()
+      if (
+        !runtimeId ||
+        status.runtimeId !== runtimeId ||
+        !status.capabilities?.includes(ORCHESTRATION_WORKER_SETUP_TIMEOUT_RUNTIME_CAPABILITY)
+      ) {
+        throw new UnsentRequestError(
+          'capability_unsupported',
+          'The worker server could not confirm support for --setup-timeout-ms. No worker was started.',
+          { effectsApplied: false }
+        )
+      }
+      const response = await send(runtimeId)
+      if (!response.ok && response.error.code === 'runtime_environment_changed') {
+        throw new UnsentRequestError(response.error.code, response.error.message, {
+          effectsApplied: false
+        })
+      }
+      return sendResult(response)
+    }
     const response =
       isOrchestrationMutation(method, params) && !contractVerified
         ? await sendOnVerifiedFederationRuntime({
@@ -115,7 +143,7 @@ export class RuntimeOrchestrationFederation {
             verifiedRuntimeIds: this.contractVerifiedRuntimeIds,
             verifiedInterruptSupport: this.verifiedInterruptSupport,
             send,
-            verify: () => this.verifyWorkerServerContract(transport, selector, timeoutMs, internal)
+            verify
           })
         : await send()
     return sendResult(response)
@@ -127,7 +155,7 @@ export class RuntimeOrchestrationFederation {
     selector: string,
     timeoutMs: number | undefined,
     internal: OrchestrationEnvironmentCallOptions | undefined
-  ): Promise<{ runtimeId: string; supportsSendInterrupt: boolean }> {
+  ): Promise<{ runtimeId: string; supportsSendInterrupt: boolean; status: RuntimeStatus }> {
     this.stopRemovedWatch ??=
       transport.onEnvironmentRemoved?.((id) => this.forgetEnvironment(id)) ?? null
     const isCurrent = this.fence.forAnyServer()
@@ -162,7 +190,7 @@ export class RuntimeOrchestrationFederation {
       this.contractVerifiedRuntimeIds.set(selector, runtimeId)
       this.verifiedInterruptSupport.set(selector, supportsSendInterrupt)
     }
-    return { runtimeId, supportsSendInterrupt }
+    return { runtimeId, supportsSendInterrupt, status }
   }
 
   syncDispatch(dispatchId: string): Promise<FederatedSyncResult> {

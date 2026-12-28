@@ -131,6 +131,8 @@ export type TerminalCreateOptions = {
   onPtySpawnCommitted?: () => void
   /** Right before the provider spawn, after admission and preflight; a throw refuses the start. */
   onBeforeProviderSpawn?: () => void
+  /** Recheck admission after the provider returns, before publishing a fresh PTY. */
+  assertCanCommitPty?: () => void
   assertManualResume?: () => void
   /** Called before the spawn request leaves this process; a throw before it proves nothing spawned. */
   onPtySpawnDispatched?: (launch?: {

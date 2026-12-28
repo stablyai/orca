@@ -93,6 +93,7 @@ export function createLocalWorkerStartDispatch(
     terminal: params.terminal ?? null,
     agent: agent ?? null,
     launch: launchReceipt,
+    setupTimeoutMs: params.setupTimeoutMs,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
     setupSource: createsWorktree

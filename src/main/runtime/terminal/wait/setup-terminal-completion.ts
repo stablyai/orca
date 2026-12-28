@@ -36,7 +36,8 @@ export class SetupTerminalCompletion {
 
   async waitForCompletion(
     handle: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    evidence: 'marker' | 'marker-or-exit' = 'marker-or-exit'
   ): Promise<{ exitCode: number | null }> {
     // Why: once the window adopts the setup pane, the handle names its leaf, not a pty: record.
     const ptyId = this.host.getPtyIdForHandle(handle)
@@ -98,6 +99,10 @@ export class SetupTerminalCompletion {
           })
           .then((wait) => {
             if (wait.satisfied && wait.condition === 'exit' && wait.status === 'exited') {
+              if (evidence === 'marker') {
+                fail(new Error('Setup terminal exited without a completion marker.'))
+                return
+              }
               const cause = wait.exitCause?.kind
               // Hosts record 0 next to a close or a signal; without a token, Setup may have ended before.
               const cutShort =

@@ -11,6 +11,8 @@ export type StructuredAgentSessionCreateOptions = {
   /** Asked synchronously after the last await, right before the new chat is registered and its
    *  delivery woken; false withdraws the opening message, which then never reaches the agent. */
   beforeDelivery?: () => boolean
+  /** Recheck an empty chat's admission after host preparation, before its first durable write. */
+  assertCanCreate?: () => void
   hostLaunchDirectory?: string
   catalogModels?: Parameters<typeof reserveRequestFor>[0]['models']
   /** Publish after durable creation, before agent delivery starts. */

@@ -37,6 +37,7 @@ export class ChatTabPublisher {
     const { tabId, current, eligible } = await admitStructuredSessionTabPublication(input, () =>
       input.workspaceAuthority ? this.host.prepareStartup() : this.host.restoreTabs()
     )
+    input.assertCanPublishTab?.()
     if (!eligible()) {
       throw new Error('Chat tab publication was superseded')
     }
