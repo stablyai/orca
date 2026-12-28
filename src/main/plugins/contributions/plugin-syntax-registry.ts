@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
-import type { PluginSyntaxContribution } from '../../../shared/plugins/contributions/plugin-content-pack-contributions'
+import type { PluginSyntaxContribution } from '#shared/plugins/contributions/plugin-content-pack-contributions'
 import type {
   PluginGrammarArtifact,
   PluginLanguageConfiguration,
   PluginSyntaxMetadata,
   PluginSyntaxPayload
-} from '../../../shared/plugins/artifacts/plugin-syntax-artifact'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/artifacts/plugin-syntax-artifact'
+import { errorMessage } from '#shared/errors/error-message'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
@@ -27,7 +27,7 @@ async function loadSyntax(
     PLUGIN_SYNTAX_GRAMMAR_MAX_BYTES,
     parsePluginGrammarArtifact,
     parsePluginLanguageConfiguration
-  } = await import('../../../shared/plugins/artifacts/plugin-syntax-artifact')
+  } = await import('#shared/plugins/artifacts/plugin-syntax-artifact')
   const grammarText = await readContainedPluginArtifactText(
     plugin.rootDir,
     contribution.path,
@@ -114,7 +114,7 @@ export class PluginSyntaxRegistry {
       return
     }
     const { validatePluginGrammarIncludes } =
-      await import('../../../shared/plugins/artifacts/plugin-syntax-artifact')
+      await import('#shared/plugins/artifacts/plugin-syntax-artifact')
     for (const [pluginKey, grammars] of byPlugin) {
       try {
         validatePluginGrammarIncludes(grammars)

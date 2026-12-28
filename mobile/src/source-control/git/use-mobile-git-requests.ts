@@ -8,6 +8,7 @@ import {
   shouldForcePushWithLeaseForUpstream
 } from '../../../../src/shared/git/remotes/git-upstream-status'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
+import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -89,7 +90,8 @@ export function useMobileGitRequests({ client, connState, worktreeId, onSyncStop
   )
 
   const runGitSyncSteps = useCallback(
-    async () => await runMobileGitSyncSteps(sendGitRequest, onSyncStopped),
+    async (pushTarget?: GitPushTarget) =>
+      await runMobileGitSyncSteps(sendGitRequest, onSyncStopped, pushTarget),
     [onSyncStopped, sendGitRequest]
   )
 
@@ -107,11 +109,12 @@ function branchStatusUnavailable(): Error {
 // Checked, not cast: an unreadable `ahead` would otherwise skip the push without a word.
 async function readUpstreamStatusForSync(
   sendGitRequest: SendGitRequest,
-  divergedProbeMode: GitUpstreamDivergedProbeMode
+  divergedProbeMode: GitUpstreamDivergedProbeMode,
+  pushTarget: GitPushTarget | undefined
 ): Promise<MobileGitUpstreamStatus> {
   let reply: unknown
   try {
-    reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode })
+    reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode, pushTarget })
   } catch (err) {
     const code = err instanceof Error ? (err as GitRequestError).code : undefined
     const message = errorMessage(err)
@@ -133,18 +136,19 @@ async function readUpstreamStatusForSync(
 
 export async function runMobileGitSyncSteps(
   sendGitRequest: SendGitRequest,
-  onSyncStopped: (upstream: MobileGitUpstreamStatus) => void
+  onSyncStopped: (upstream: MobileGitUpstreamStatus) => void,
+  pushTarget?: GitPushTarget
 ): Promise<void> {
-  await sendGitRequest('git.fetch')
+  await sendGitRequest('git.fetch', { pushTarget })
   // After a rebase the remote holds old copies of these commits; a pull would merge them back.
-  const upstream = await readUpstreamStatusForSync(sendGitRequest, 'exact')
+  const upstream = await readUpstreamStatusForSync(sendGitRequest, 'exact', pushTarget)
   if (shouldForcePushWithLeaseForUpstream(upstream)) {
     onSyncStopped(upstream)
     throw new Error(localizedForcePushWithLease(undefined, upstream.upstreamName))
   }
-  await sendGitRequest('git.pull')
-  const nextUpstream = await readUpstreamStatusForSync(sendGitRequest, 'fast')
+  await sendGitRequest('git.pull', { pushTarget })
+  const nextUpstream = await readUpstreamStatusForSync(sendGitRequest, 'fast', pushTarget)
   if (nextUpstream.ahead > 0) {
-    await sendGitRequest('git.push')
+    await sendGitRequest('git.push', { pushTarget })
   }
 }

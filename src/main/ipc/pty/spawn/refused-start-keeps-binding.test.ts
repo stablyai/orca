@@ -23,7 +23,7 @@ import {
   resetWslBridgeOfflineForTests,
   setWslBridgeOfflineProjectRoots
 } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-import { setPtyHostBindings } from '../pty-host-bindings'
+import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { disposePtyIpc, installPtyIpc } from '../register-handlers'
 
 type Handler = (event: unknown, args: unknown) => Promise<unknown>
@@ -172,7 +172,7 @@ describe('a start of a pane whose terminal is gone', () => {
       folderWorkspace: null
     })
 
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'restartPane',
       workspace: WORKTREE,
       tabId: 't1',

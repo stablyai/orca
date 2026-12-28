@@ -105,6 +105,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     visibleRepos: args.visibleReposForRows,
     visibleWorktrees: worktrees,
     filterRepoIds: args.filterRepoIds,
+    sweepsSleepingMainWorktrees: args.sweepsSleepingMainWorktrees,
     defaultHostId
   })
 
@@ -254,7 +255,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       forceCollapseHosts: hostDragActive,
       // Why: projects/workspaces are the primary sidebar object; host sections are only an explicit host-filter view.
       preferProjectGrouping: true,
-      getProjectGroupHostIds: rowPlan.getProjectGroupHostIds
+      getProjectGroupHostIds: rowPlan.getProjectGroupHostIds,
+      getProjectIconRepo: rowPlan.getProjectIconRepo
     })
     return hostScopedGroups
       ? scopeHostSectionCollapse({
@@ -273,6 +275,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     hostScopedGroups,
     orderedHostOptions,
     rowPlan.getProjectGroupHostIds,
+    rowPlan.getProjectIconRepo,
     rows
   ])
   const headerHostOptions: readonly ExecutionHostRegistryEntry[] = hostOptions

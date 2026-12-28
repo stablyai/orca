@@ -116,6 +116,18 @@ it('includes ignored files matched by a wildcard-only parent directory', async (
   expect(await resolveLines('keep*.txt', '*/config/**')).toEqual([])
 })
 
+it('searches an ignored folder named with literal brackets without opening unrelated folders', async () => {
+  write('.gitignore', '\\[slug\\]/\n\\[id\\]/\n')
+  write('svc-a/[slug]/post.json')
+  write('svc-a/[id]/other.json')
+
+  expect(await resolveLines('**/\\[slug\\]/*.json', '**/*.json')).toEqual([
+    'svc-a/[slug]/post.json'
+  ])
+  expect(await resolveLines('**/[[]slug[]]/*.json')).toEqual(['svc-a/[slug]/post.json'])
+  expect(await resolveLines('**/\\[slug\\]\\/*.json')).toEqual(['svc-a/[slug]/post.json'])
+})
+
 it('copies exactly the ignored paths the patterns name', async () => {
   expect(
     await resolveLines('**/.envrc', '**/generated-src/jooq/**', '*.log', '!keep-out.log')
@@ -176,6 +188,17 @@ it('never copies a folder that holds another worktree', async () => {
   symlinkSync(join(repo, 'node_modules'), join(repo, 'dangling.log'), 'junction')
   expect(await resolveLines('.agent/settings.json', '.agent*')).toEqual(['.agent/settings.json'])
   expect(await resolveLines('*.log')).toEqual(['dangling.log', 'debug.log', 'keep-out.log'])
+})
+
+it('copies a literal folder without the worktrees inside it', async () => {
+  git('worktree', 'add', '-q', join(repo, '.agent/worktrees/one'), '-b', 'one')
+  write('.agent/worktrees/notes.txt')
+  expect(await resolveLines('.envrc', '.agent/')).toEqual([
+    '.agent/settings.json',
+    '.agent/worktrees/notes.txt',
+    '.envrc'
+  ])
+  expect(await resolveLines('.agent/worktrees/one')).toEqual([])
 })
 
 it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {

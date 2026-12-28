@@ -6,6 +6,9 @@ const LINK_TITLE =
 const LINK_CLOSE = /\s*\)/y
 const WHITESPACE = /\s/
 
+/** An image's `(destination "title")`, local paths included. It never scans past the next image, so it stays linear. */
+export const IMAGE_DESTINATION = String.raw`\(\s*(?:\\\S|[^\s()\\]|\([^\s()]*\))+(?:${LINK_TITLE.source}|${LINK_CLOSE.source})`
+
 type LinkDestination = { url: string; end: number }
 type LinkMatch = LinkDestination | { failedRunEnd: number }
 

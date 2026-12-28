@@ -10,7 +10,7 @@ import {
   registerWatcherSenderCleanup
 } from './filesystem-watcher-listener-lifecycle'
 import { isWatcherRemovalInProgressError } from '../../../workspaces/removal/watcher-removal-gate'
-import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import { CRASH_FUSE_COOLDOWN_INITIAL_MS } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
 import { getLocalWatcherRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
@@ -20,7 +20,7 @@ export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) 
 /** Calls `retry` when installing may succeed again, and may call `resync` while waiting; returns a cancel. */
 export type WaitForLocalWatcherRetry = (
   retry: () => Promise<void>,
-  resync: { rootKey: string; run: () => void }
+  resync: { rootKey: string; run: (reason?: Pick<FsChangedPayload, 'linkTooLarge'>) => void }
 ) => () => void
 
 // Nothing watches the root meanwhile, so overflow resyncs stand in for its events.
@@ -65,12 +65,13 @@ export function scheduleLocalCapacityRetry(
   }
 
   let retry!: LocalWatcherCapacityRetry
-  const resync = (): void => {
+  const resync = (reason?: Pick<FsChangedPayload, 'linkTooLarge'>): void => {
     const payload: FsChangedPayload = {
       worktreePath: rootPath,
       events: [{ kind: 'overflow', absolutePath: rootPath }],
       resync: true,
-      watchStillDown: true
+      watchStillDown: true,
+      ...reason
     }
     for (const listener of retry.listeners.values()) {
       if (!listener.isDestroyed()) {

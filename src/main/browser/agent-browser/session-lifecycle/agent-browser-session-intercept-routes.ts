@@ -46,7 +46,7 @@ export class AgentBrowserSessionInterceptRoutes {
   beginCommand(changesRoutes: boolean): RouteCommand {
     return {
       active: this.active,
-      raw: changesRoutes ? (this.raw ??= new InstalledRoutes()) : undefined,
+      raw: changesRoutes ? (this.raw ??= new InstalledRoutes('tab')) : undefined,
       pending: this.unconfirmed
     }
   }

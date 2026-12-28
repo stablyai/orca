@@ -191,8 +191,10 @@ export const findClaudeAccount = (
     ? indexAccounts(settings.claudeManagedAccounts).byId.get(accountId)
     : undefined
 
-export const hasSavedHostClaudeAccount = (accounts: ClaudeManagedAccount[], id: string): boolean =>
-  Boolean(accounts?.length && indexAccounts(accounts).hostIds.has(foldHostId(id)))
+export const hasSavedHostClaudeAccount = (
+  accounts: readonly ClaudeManagedAccount[],
+  id: string
+): boolean => Boolean(accounts?.length && indexAccounts(accounts).hostIds.has(foldHostId(id)))
 
 /** The selection for `target` as an accounts state reports it. */
 export function getSelectedClaudeAccountIdInState(

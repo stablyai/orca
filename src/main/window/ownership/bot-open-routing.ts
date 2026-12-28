@@ -172,8 +172,10 @@ export async function routeBotOpenInMain(
     return true
   }
 
+  // The new owner may already have moved on while the previous window was reading the folder.
+  const forwarded = request.target.kind === 'item' && request.target.forwardedClickAt !== undefined
   return await deliverBotOpenToOwner(homeOwnerKey, request, {
-    focus: request.target.kind !== 'web' || !request.target.background,
+    focus: !forwarded && (request.target.kind !== 'web' || !request.target.background),
     beforeOpen
   })
 }

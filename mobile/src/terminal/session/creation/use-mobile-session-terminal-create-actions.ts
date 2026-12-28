@@ -41,6 +41,7 @@ import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
+import { resolveHostAgentStartupShell } from '../../../../../src/shared/shell/launch/windows-terminal-shell'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
@@ -62,6 +63,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   // The gates name the paired host's OS, which an SSH workspace's own machine may not share.
   const terminalHostPlatform =
     scope.workspace.worktreeHostId === LOCAL_EXECUTION_HOST_ID ? gates?.hostPlatform : undefined
+  const terminalHostShell =
+    scope.workspace.worktreeHostId === LOCAL_EXECUTION_HOST_ID
+      ? resolveHostAgentStartupShell({
+          platform: terminalHostPlatform,
+          isRemote: true,
+          hostTerminalWindowsShell: gates?.terminalWindowsShell
+        })
+      : undefined
 
   type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
   async function handleCreateTerminal(
@@ -81,8 +90,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       showToast,
       options
     })
-    // A connected host without the fork method is too old: the shared update line names it.
-    if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities)) {
+    // A connected host without fork support for this agent is too old: the shared update line names it.
+    if (client && sourceFork && !hostSupportsMobileChatFork(hostCapabilities, sourceFork.agent)) {
       reportFork(hostUpdate)
       return sourceOutcome('unavailable')
     }
@@ -127,7 +136,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       ) {
         return sourceOutcome('accepted')
       }
-      // COMPAT(agent.launch.v2): hosts before v1.4.206 keep the paths below; remove once none remain.
+      // COMPAT(agent.launch.v2): older hosts keep the paths below; remove once hosts before v1.4.206 are refused.
       // Bare structured-provider launches follow host createSupport; prompted launches keep their startup semantics.
       if (isAgentSessionHandleProvider(agent) && options === undefined) {
         // Arm before requesting so later user tab picks supersede the launch.
@@ -307,6 +316,12 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   return {
     handleCreateTerminal,
     launchQuickCommand: (command: TerminalQuickCommand) =>
-      launchMobileSessionQuickCommand(scope, handleCreateTerminal, command, terminalHostPlatform)
+      launchMobileSessionQuickCommand(
+        scope,
+        handleCreateTerminal,
+        command,
+        terminalHostPlatform,
+        terminalHostShell
+      )
   }
 }

@@ -1,9 +1,6 @@
-import type { Repo } from '../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  isRepoOnCatalogHost
-} from '../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { planOrphanedChatRekeys } from './orphaned-chat-rekey'
 import {
   commitWorkspaceSessionRekeys,

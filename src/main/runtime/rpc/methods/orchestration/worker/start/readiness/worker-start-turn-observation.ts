@@ -45,7 +45,7 @@ export async function observeWorkerTurnStart(args: {
     const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
     if (dispatch?.brief_fetched_at) {
       if (args.prompt) {
-        args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
+        args.runtime.parts.input.forgetTerminalAgentPromptRequest(args.terminalHandle, args.prompt)
       }
       return {
         verdict: 'observed',
@@ -90,7 +90,7 @@ export async function observeWorkerTurnStart(args: {
     args.db.dispatches.getDispatchContextById(args.dispatchId)?.brief_fetched_at
   ) {
     unsubscribeBrief?.()
-    args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
+    args.runtime.parts.input.forgetTerminalAgentPromptRequest(args.terminalHandle, args.prompt)
     return {
       verdict: 'observed',
       prompt: { ...args.prompt, stages: ['input_accepted', 'turn_started'] }
@@ -98,7 +98,7 @@ export async function observeWorkerTurnStart(args: {
   }
   let observed: RuntimeTerminalPromptDelivery
   try {
-    observed = await args.runtime.observeTerminalAgentPrompt(
+    observed = await args.runtime.parts.input.observeTerminalAgentPrompt(
       args.terminalHandle,
       args.prompt,
       args.timeoutMs ?? AGENT_PROMPT_EFFECT_TIMEOUT_MS,
@@ -106,7 +106,7 @@ export async function observeWorkerTurnStart(args: {
     )
   } catch {
     if (fetchedBrief) {
-      args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
+      args.runtime.parts.input.forgetTerminalAgentPromptRequest(args.terminalHandle, args.prompt)
       return {
         verdict: 'observed',
         prompt: { ...args.prompt, stages: ['input_accepted', 'turn_started'] }
@@ -118,7 +118,7 @@ export async function observeWorkerTurnStart(args: {
     unsubscribeBrief?.()
   }
   if (fetchedBrief) {
-    args.runtime.forgetTerminalAgentPromptRequest?.(args.terminalHandle, args.prompt)
+    args.runtime.parts.input.forgetTerminalAgentPromptRequest(args.terminalHandle, args.prompt)
     return {
       verdict: 'observed',
       prompt: { ...observed, stages: ['input_accepted', 'turn_started'] }

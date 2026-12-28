@@ -1,3 +1,6 @@
+import { lastMarkdownInlineBlockStart, INDENTED_CODE } from './markdown/markdown-code-span-scanner'
+import { inlineMarkdownSpanEnd, stripInlineMarkdown } from './markdown/markdown-plain-inline'
+
 const MARKER_DRESSING = /^[`*_]*/
 const MAX_GLUED_OPEN = 8
 // Non-dressing glued tails hold at most 16 Unicode code points (up to 32 UTF-16 code units).
@@ -76,10 +79,26 @@ function indexLastBacktickRuns(line: string, from: number): Map<number, number> 
 }
 
 /** Whether `limit` sits inside a CommonMark inline code span on `line`. */
-function insideInlineCode(line: string, limit: number, streamingLine: boolean): boolean {
+function insideInlineCode(
+  line: string,
+  limit: number,
+  streamingLine: boolean,
+  message?: string
+): boolean {
   let pos = line.indexOf('`')
   if (pos === -1 || pos >= limit) {
     return false
+  }
+  // The first tick may close a previous line before a new literal opens.
+  if (streamingLine && message) {
+    const start = message.lastIndexOf('\n') + 1
+    const prior = start ? message.lastIndexOf('`', start - 1) : -1
+    if (prior !== -1 && prior > message.lastIndexOf('\n\n')) {
+      const block = lastMarkdownInlineBlockStart(message)
+      if (block <= prior) {
+        return insideInlineCode(message.slice(block), start - block + limit, true)
+      }
+    }
   }
   let lastByRun: Map<number, number> | undefined
   while (pos !== -1 && pos < limit) {
@@ -127,8 +146,51 @@ function insideInlineCode(line: string, limit: number, streamingLine: boolean): 
   return false
 }
 
+/** Whether cutting the marker would take the closer of emphasis opened before it. */
+function closesEarlierEmphasis(line: string, tokenStart: number, tail: string): boolean {
+  const prefix = line.slice(0, tokenStart)
+  return (
+    /[*_~]/.test(tail) &&
+    /[*_~]/.test(prefix) &&
+    !stripInlineMarkdown(line).startsWith(stripInlineMarkdown(prefix))
+  )
+}
+
+/** A marker can close a span opened before the last line of this paragraph. */
+export function wrappedMarkerEnd(
+  message: string,
+  cut: number,
+  end: number,
+  marker: string
+): number {
+  if (!end || !message.includes('\n')) {
+    return cut
+  }
+  const lastBlockStart = lastMarkdownInlineBlockStart(message.slice(0, end))
+  const block = message.slice(lastBlockStart, end)
+  if (lastBlockStart >= cut || !block.includes('\n')) {
+    return cut
+  }
+  const first = block.replace(/^(?: {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)])[ \t]))+/, '')
+  if (INDENTED_CODE.test(first)) {
+    return cut
+  }
+  const close = lastBlockStart + inlineMarkdownSpanEnd(block, cut - lastBlockStart)
+  if (
+    close <= cut ||
+    message.lastIndexOf(marker, close - 1) < Math.max(cut, message.lastIndexOf('\n', close - 1))
+  ) {
+    return cut
+  }
+  return close
+}
+
 /** Reject glued trailing markers that close an earlier delimiter or leave unbalanced dressing. */
-function isBalancedInlineMarker(token: string, marker: string, streamingLine: boolean): boolean {
+export function isBalancedInlineMarker(
+  token: string,
+  marker: string,
+  streamingLine: boolean
+): boolean {
   const open = MARKER_DRESSING.exec(token)![0]
   if (open.length > MAX_GLUED_OPEN) {
     return false
@@ -255,6 +317,7 @@ function hasLocalMarkerBoundary(line: string, lastNeedle: number, maxAfterNeedle
 export function trailingInlineMarkerCut(
   line: string,
   options: {
+    message: string
     marker: string
     streamingLine: boolean
     matchesMarker: (text: string) => boolean
@@ -288,7 +351,8 @@ export function trailingInlineMarkerCut(
       if (
         spacedToken[lead] === marker[0] &&
         matchesMarker(spacedToken) &&
-        !insideInlineCode(line, wsStart, streamingLine) &&
+        !closesEarlierEmphasis(line, tokenStart, spacedToken.slice(lead + marker.length)) &&
+        !insideInlineCode(line, wsStart, streamingLine, options.message) &&
         !isCodeLine?.()
       ) {
         return wsStart + 1
@@ -314,7 +378,7 @@ export function trailingInlineMarkerCut(
     return matchesMarker(token) &&
       isBalancedInlineMarker(token, marker, streamingLine) &&
       hasGluedSentencePrefix(line, tokenStart, punctIndex, marker) &&
-      !insideInlineCode(line, punctIndex, streamingLine) &&
+      !insideInlineCode(line, punctIndex, streamingLine, options.message) &&
       !isCodeLine?.()
       ? punctIndex + 1
       : -1

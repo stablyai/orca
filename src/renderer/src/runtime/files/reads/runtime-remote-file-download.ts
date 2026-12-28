@@ -13,18 +13,19 @@ const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
 /** Carries no message, so callers show their own "Failed to download" toast. */
 class RemoteFileChangedError extends Error {}
 
-type RemoteFileVersion = Pick<RuntimeFileReadChunkResult, 'size' | 'mtime' | 'ctime'>
+type RemoteFileVersion = Pick<
+  RuntimeFileReadChunkResult,
+  'size' | 'mtime' | 'ctime' | 'fileIdentity'
+>
 
-/** A file that only grew still counts as the same file, so an active log can be saved. */
+/** Identity counts only after growth: some network mounts renumber a file that did not change. */
 function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileVersion): boolean {
   if (previous.size === undefined || current.size === undefined) {
     return false
   }
-  return (
-    current.size < previous.size ||
-    (current.size === previous.size &&
-      (current.mtime !== previous.mtime || current.ctime !== previous.ctime))
-  )
+  return current.size === previous.size
+    ? current.mtime !== previous.mtime || current.ctime !== previous.ctime
+    : current.size < previous.size || current.fileIdentity !== previous.fileIdentity
 }
 
 function remoteDownloadUpdateRequiredMessage(): string {
@@ -139,8 +140,8 @@ export async function streamDownloadedFile(
     for (;;) {
       const chunk = await readChunk(offset)
       // Each page can reopen the path. Keep only the metadata, never the previous page's payload.
-      const { size, mtime, ctime } = chunk
-      const current = { size, mtime, ctime }
+      const { size, mtime, ctime, fileIdentity } = chunk
+      const current = { size, mtime, ctime, fileIdentity }
       const end = offset + chunk.bytesRead
       if (
         (previous && remoteFileWasReplaced(previous, current)) ||

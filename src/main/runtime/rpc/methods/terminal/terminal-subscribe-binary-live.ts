@@ -31,7 +31,7 @@ export function startRendererMountWait(
   } else {
     signal.addEventListener('abort', abortMountWait, { once: true })
   }
-  const rendererReadyPromise = runtime.rendererTerminalSerializer
+  const rendererReadyPromise = runtime.parts.screens.rendererTerminalSerializer
     .waitUntilReady(
       ptyId,
       serializerGenerationBeforeMobileFit,
@@ -78,11 +78,14 @@ export function activateTerminalSubscribeBinaryLive(
           return
         }
         // Without buffered-output gating, only exact renderer high-water can reset the client without erasing live bytes.
-        if (recovery.seq !== runtime.getPtyOutputSequence(ptyId)) {
+        if (recovery.seq !== runtime.parts.output.getPtyOutputSequence(ptyId)) {
           return
         }
         if (state.canSeedHeadlessFromRenderer) {
-          runtime.headlessTerminalRecovery.replaceFromRendererSnapshot(ptyId, recovery)
+          runtime.parts.screens.headlessTerminalRecovery.replaceFromRendererSnapshot(
+            ptyId,
+            recovery
+          )
         }
         // Shipped clients apply resized snapshots in place, recovering blank xterm without resubscribe.
         const recoveryStats = sendSnapshotFrames(state.sendFrame, {
@@ -133,7 +136,7 @@ export function activateTerminalSubscribeBinaryLive(
       })
     )
   }
-  state.unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
+  state.unsubscribeResize = runtime.parts.views.subscribeToTerminalResize(ptyId, (event) => {
     state.outputBatcher?.flush()
     const eventGeneration = state.resizeGeneration + 1
     state.resizeGeneration = eventGeneration
@@ -199,12 +202,14 @@ export function activateTerminalSubscribeBinaryLive(
   }
 
   state.unsubscribeFit = !isMobile
-    ? runtime.subscribeToFitOverrideChanges(ptyId, (event) => {
+    ? runtime.parts.views.subscribeToFitOverrideChanges(ptyId, (event) => {
         const mode =
           event.mode === 'mobile-fit'
             ? event.mode
-            : (runtime.getRemoteDesktopFitHold?.(ptyId, state.remoteDesktopSubscriptionKey).mode ??
-              'desktop-fit')
+            : (runtime.parts.views.getRemoteDesktopFitHold(
+                ptyId,
+                state.remoteDesktopSubscriptionKey
+              ).mode ?? 'desktop-fit')
         emit({
           type: 'fit-override-changed',
           mode,

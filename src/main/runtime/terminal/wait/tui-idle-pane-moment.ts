@@ -1,8 +1,8 @@
-import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { settlesForMidTurnInput } from './terminal-delivery-refusal'
 import { detectTuiIdleBlockedReason } from './terminal-wait-detection'
-import { readTerminalWaitText } from './terminal-wait-tail-state'
+import { readTuiIdleTail } from './tui-idle-wait-text'
 import type { TerminalWaiter } from './terminal-waiter'
 import { evaluateTuiIdle, type TuiIdleVerdict } from './tui-idle-evidence'
 import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
@@ -41,8 +41,8 @@ export class PaneMoment {
       return known
     }
     const { source, pty } = this
-    const readWaitText = () => readTerminalWaitText(pty)
-    const evidence = ptyTuiIdleEvidence(source, pty, readWaitText, acceptsMidTurnInput)
+    const tail = readTuiIdleTail(pty, source.getPaneAgent(pty.ptyId))
+    const evidence = ptyTuiIdleEvidence(source, pty, tail, acceptsMidTurnInput)
     const verdict = evaluateTuiIdle({ ...evidence, launchReadiness })
     const ranked = {
       verdict,

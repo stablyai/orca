@@ -58,6 +58,7 @@ import {
 } from './agent-launch-tab-publication'
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
 import { activeAgentLaunchesFor } from './agent-launch-active'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
@@ -127,7 +128,7 @@ function runLegacyAgentLaunch(
     })
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
-    return context.runtime.dedupeWorktreeCreate(
+    return context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
       legacyAgentLaunchCreateDedupeOptions(
         { ...params, target: createTarget },
         context.pairedDeviceId
@@ -285,7 +286,7 @@ export const AGENT_LAUNCH_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
     },
     params: AgentLaunch,
-    handler: (params, context) =>
+    handler: (params, context): Promise<RpcResultByMethod['agent.launch']> =>
       launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))
   })
 ]

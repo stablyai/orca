@@ -181,7 +181,8 @@ export class DomRendererRowFactory {
       });
 
       // get chars to render for this cell
-      let chars = cell.getChars() || WHITESPACE_CELL_CHAR;
+      // Orca: concealed text and Kitty image cells draw as a space, so measure a space.
+      let chars = cell.isInvisible() ? WHITESPACE_CELL_CHAR : cell.getChars() || WHITESPACE_CELL_CHAR;
       if (chars === ' ' && (cell.isUnderline() || cell.isOverline())) {
         chars = '\xa0';
       }

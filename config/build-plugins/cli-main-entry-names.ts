@@ -15,6 +15,10 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'skills/bundled-skill-install/bundled-skill-local-host',
   'skills/bundled-skill-install/bundled-skill-installation',
   'filesystem/macos-tree-clone',
+  // `orca open` checks which process holds the profile lock.
+  'orcad/instance-lock/orcad-instance-lock',
+  'orcad/instance-lock/orcad-instance-lock-record',
+  'orcad/instance-lock/orcad-process-start-time',
   'orcad/instance-lock/orcad-stale-lock-reclaim',
   'orcad/profile-state/orcad-host-identity-reset',
   'managed-server/orcad-serve-update-runtime',

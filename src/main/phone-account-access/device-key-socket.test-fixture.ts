@@ -3,8 +3,8 @@ import { once } from 'node:events'
 import nacl from 'tweetnacl'
 import { WebSocket } from 'ws'
 import * as z from 'zod'
-import { encodeDeviceProofMessage } from '../../shared/remote-runtime/pairing/device-key-proof'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { encodeDeviceProofMessage } from '#shared/remote-runtime/pairing/device-key-proof'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { SimulatedMobileE2EEV2Peer } from '../runtime/mobile-cloud-relay/testing/simulated-mobile-e2ee-v2-peer'
 
 const Verdict = lazyZodSchema(() => z.looseObject({ type: z.string() }))

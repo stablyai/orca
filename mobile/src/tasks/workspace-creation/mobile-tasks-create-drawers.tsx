@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { useRef, useState } from 'react'
 import { View, type TextInputInstance } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -346,7 +347,7 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
   )
 }
 
-export function renderMobileTasksWorkspaceCreateTargetPicker(model: ConnectionPresentationModel) {
+export function renderMobileTasksWorkspaceCreateTargetPicker(model: WorkspaceCreationSheetsModel) {
   const {
     openWorkspaceCreate,
     repoPickerHandoff,

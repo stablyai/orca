@@ -18,17 +18,18 @@ import {
   type MobileWebBundleErrorCode,
   type MobileWebBundleManifestResult,
   type MobileWebBundleRangeResult
-} from '../../../../../shared/mobile-web-bundle/bundle-rpc-contract'
+} from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
+  mobileWebBundleAssets,
   mobileWebBundleBrotliPath,
   type MobileWebBundleAsset
-} from '../../../../../shared/mobile-web-bundle/manifest-contract'
+} from '#shared/mobile-web-bundle/manifest-contract'
 import {
   MOBILE_WEB_BUNDLE_LOCALE_CATALOG_METHOD,
   MobileWebBundleLocaleCatalogParamsSchema,
   type MobileWebBundleLocaleCatalogParams,
   type MobileWebBundleLocaleCatalogResult
-} from '../../../../../shared/mobile-web-bundle/locale-catalog-contract'
+} from '#shared/mobile-web-bundle/locale-catalog-contract'
 import {
   loadBundledMobileWebBundle,
   type BundledMobileWebBundle
@@ -111,7 +112,7 @@ function asContractError(error: unknown, path: string): unknown {
 
 /** Match exact manifest members only; never normalize, join or prefix-match client paths. */
 function findAsset(bundle: BundledMobileWebBundle, path: string): MobileWebBundleAsset {
-  const asset = bundle.manifest.assets.find((candidate) => candidate.path === path)
+  const asset = mobileWebBundleAssets(bundle.manifest).find((candidate) => candidate.path === path)
   if (!asset) {
     throw bundleError('mobile_web_bundle_asset_unknown')
   }

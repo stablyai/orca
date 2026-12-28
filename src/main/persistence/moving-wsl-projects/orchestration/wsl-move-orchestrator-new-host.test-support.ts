@@ -9,14 +9,11 @@ import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/or
 import {
   findWslHostDeployment,
   setWslHostDistroId
-} from '../../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
-import { writeWslHostDeployment } from '../../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import {
-  wslMoveJournalKey,
-  type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
+import { writeWslHostDeployment } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { wslMoveJournalKey, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   listWslMoveCutoverChain,
   readWslMoveChainSummary

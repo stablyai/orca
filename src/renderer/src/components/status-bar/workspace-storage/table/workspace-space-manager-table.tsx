@@ -159,6 +159,7 @@ export function WorkspaceSpaceManagerTable({
                         deleteState={getDeleteStateForWorktree(worktree)}
                         onToggleSelected={() => toggleSelection(worktree)}
                         onInspect={() => setInspectedWorktreeId(identity)}
+                        onInspectGitStatus={(open) => model.inspectGitStatus(worktree, open)}
                         onOpenWorkspace={() =>
                           window.location.pathname.endsWith('/space.html')
                             ? void window.api.workspaceSpace.revealWorktree?.(

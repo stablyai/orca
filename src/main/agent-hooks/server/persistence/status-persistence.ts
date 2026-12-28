@@ -1,4 +1,5 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { launchTokenHash } from '#shared/agent-hook-listener/transport/agent-hook-spool'
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
 import type { AgentExitEvidence } from '../exits/agent-exit-evidence'
 import type { LaunchAuthority } from '../panes/launch-authority'
@@ -28,6 +29,8 @@ export class StatusPersistence {
 
   private readonly dirtyKeys = new Set<string>()
   private readonly removedKeys = new Set<string>()
+  /** A restart report identifies its launch before it establishes authority. */
+  private readonly unheardLaunches = new Set<string>()
   private readonly edges: RestoredStateEdges = { authority: 0, turnKeys: new Set() }
 
   private store: LastStatusStore | null = null
@@ -82,7 +85,20 @@ export class StatusPersistence {
         this.removedKeys.add(key)
       }
     }
-    noteRestoredStateEdge(this.edges, key, before, after)
+    const heardBefore = this.unheardLaunches.has(key) ? undefined : before?.launchToken
+    const heardNow = this.noteHeardLaunch(key, heardBefore, after?.launchToken)
+    noteRestoredStateEdge(this.edges, key, before, after, heardBefore !== heardNow)
+  }
+
+  private noteHeardLaunch(key: string, heardBefore?: string, token?: string): string | undefined {
+    const stored = this.parts.authority.tokenHashes.get(key)
+    // An unchanged heard launch is rehashed only when its commitment went.
+    if (token && !(token === heardBefore && stored) && launchTokenHash(token) !== stored) {
+      this.unheardLaunches.add(key)
+      return undefined
+    }
+    this.unheardLaunches.delete(key)
+    return token
   }
 
   markDirty(paneKey: string): void {
@@ -271,6 +287,7 @@ export class StatusPersistence {
   }
 
   close(): void {
+    this.unheardLaunches.clear()
     this.clearDebt()
     this.cancelTimer()
     this.store?.close()

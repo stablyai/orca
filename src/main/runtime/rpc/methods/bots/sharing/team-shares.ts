@@ -1,17 +1,17 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
-import { parseBotAvatar } from '../../../../../../shared/bot-avatar'
-import type { Bot } from '../../../../../../shared/bot-types'
+import { parseBotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
 import {
   withBotShareInvites,
   withBotShareRenewed,
   withBotSharesEmailed
-} from '../../../../../../shared/bots/sharing/bot-team-shares'
+} from '#shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
   BotTeamSharesRemove,
   BotTeamSharesResend
-} from '../../../../../../shared/rpc-contract/bots-team-shares-params'
+} from '#shared/rpc-contract/bots-team-shares-params'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
 import { removeBotShare } from '../../../../../bots/team-share/bot-share-access'
@@ -124,7 +124,7 @@ export const BOT_TEAM_SHARES_METHODS = [
       const bot = await removeBotShare(
         {
           update: (id, edit) => context.runtime.bots.update(id, edit),
-          devices: context.runtime.botShareDevices,
+          devices: context.runtime.parts.host.botShareDevices,
           automations: {
             list: () => context.runtime.listAutomationsForScope().automations,
             pause: async (ids) => {

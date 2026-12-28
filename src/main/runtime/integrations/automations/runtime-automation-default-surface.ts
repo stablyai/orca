@@ -1,9 +1,9 @@
-import { hasExtraAgentArgs } from '../../../../shared/agent-launch/startup/automation-extra-agent-args'
-import { applyAutomationLaunchSetupPatch } from '../../../../shared/automations/launch/automation-launch-setup'
+import { hasExtraAgentArgs } from '#shared/agent-launch/startup/automation-extra-agent-args'
+import { applyAutomationLaunchSetupPatch } from '#shared/automations/launch/automation-launch-setup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeAutomationCreateInput } from './runtime-automation-run-context'
 import type { RuntimeAutomationTarget } from './runtime-automation-target'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 export type AutomationChatSupport = (
   target: RuntimeAutomationTarget,

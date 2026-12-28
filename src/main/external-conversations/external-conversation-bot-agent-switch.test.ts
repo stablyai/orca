@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { Bot } from '../../shared/bot-types'
-import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { Bot } from '#shared/bot-types'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { runtimeBotConversations } from '../bots/chats/bot-conversations'
 import {
   HOST_TEST_SESSION as SESSION,
@@ -209,9 +209,13 @@ async function createHarness(
       setHome: async () => bot
     },
     botWork: { pullRequests: async () => [] },
-    requireStore: () => ({ getSettings: () => ({}) }),
-    ensureStructuredAgentSessionHost: async () => {},
-    getOrchestrationDb: () => db
+    parts: {
+      host: {
+        requireStore: () => ({ getSettings: () => ({}) })
+      },
+      orchestration: { getOrchestrationDb: () => db },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
   const bots = runtimeBotConversations(runtimeStub)
   const host: ExternalConversationHost = {

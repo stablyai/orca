@@ -91,9 +91,7 @@ export async function cleanupDeletedBotOrchestration(
   const localIds: string[] = []
   const federatedIds: string[] = []
   try {
-    const db = runtime.getExistingOrchestrationDb
-      ? runtime.getExistingOrchestrationDb()
-      : runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDb()
     if (!db) {
       return
     }
@@ -160,7 +158,7 @@ export async function deleteBotHandler(
   // After the controller's protection check, which also keeps the bot from being protected while
   // this runs, so a refused delete leaves the bot's tools and sign-ins as they were.
   const deleted = await runtime.bots.delete(params, false, async (stored) => {
-    refuseUnsavedFolderDrafts(runtime.requireStore(), stored.folderWorkspaceId)
+    refuseUnsavedFolderDrafts(runtime.parts.host.requireStore(), stored.folderWorkspaceId)
     await composioBotsOf(runtime).willDelete(stored.id)
     await forgetDeletedBotTools(runtime, stored)
   })

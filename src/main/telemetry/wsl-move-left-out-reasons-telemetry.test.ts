@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
+import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import { wslMoveOrchestratorEventProps } from './wsl-move-orchestrator-telemetry'
 import { wslMoveOutcomeProps } from './wsl-move-telemetry'
 

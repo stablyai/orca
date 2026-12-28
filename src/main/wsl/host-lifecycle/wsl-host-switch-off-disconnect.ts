@@ -1,4 +1,4 @@
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { toWslHostStatus } from './wsl-host-connection-record'
 import type { WslHostStatusBoard } from './wsl-host-status-board'

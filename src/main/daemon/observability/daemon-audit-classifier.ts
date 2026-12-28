@@ -4,13 +4,13 @@ import type {
   DaemonEvidenceSource,
   DaemonAuditFailureTrigger,
   DaemonAuditGoneReason
-} from '../../../shared/terminal/daemon/daemon-audit-eligibility'
+} from '#shared/terminal/daemon/daemon-audit-eligibility'
 import type {
   DaemonEvidenceSources,
   DaemonProcessEvidence,
   ExactDaemonIncarnation
 } from '../endpoint/identity/daemon-incarnation-evidence-types'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type DaemonAuditContext = {
   protocolGeneration: number

@@ -2,11 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import * as S from '../../shared/telemetry/schemas/telemetry-bot-outcome-schemas'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { getDefaultWorkspaceCleanupRules } from '../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import * as S from '#shared/telemetry/schemas/telemetry-bot-outcome-schemas'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getDefaultWorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
 import * as adm from '../bots/items/bot-item-answer-admission'
 import { handleBotItemAskPress } from '../bots/items/bot-item-ask-press'
@@ -50,7 +50,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: () => null },
   ipcMain: { handle: (c: string, f: (...a: unknown[]) => unknown) => void ipcHandlers.set(c, f) }
 }))
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.5.0', getPath: () => '/tmp' }),
   hasAppEnvironment: () => true
 }))
@@ -160,7 +160,13 @@ async function runCleanupFailPass(tmp: string, botRule: boolean, hasBot: boolean
   }
   const rt = O(
     { onClientEvent: (fn: (e: unknown) => void) => (onEvs.add(fn), () => void onEvs.delete(fn)) },
-    { notifyWorkspaceCleanupRunFinished: () => {}, parts: { overview: { getWorktreePs: onScan } } }
+    {
+      parts: {
+        commands: { hostPRCache: null },
+        events: { notifyWorkspaceCleanupRunFinished: () => {} },
+        overview: { getWorktreePs: onScan }
+      }
+    }
   )
   const rnr = new WorkspaceCleanupRunner({
     runtime: asStub(rt),

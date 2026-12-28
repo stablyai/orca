@@ -1,6 +1,9 @@
 // Preserve event order across journal backpressure; hold later events until the sink accepts.
 
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   createProviderTimelineAssembler,
   type ProviderTimelineAssembler
@@ -58,6 +61,7 @@ export type AcpStructuredLaneDeps = {
   onSessionLost?: (error: Error) => void
   /** Present only when the provider child shares this OS PID namespace. */
   probeLocalPid?: AcpLocalPidProbe
+  workingContextWindow?: (reported: number) => number
 }
 
 export class AcpStructuredLane {
@@ -91,7 +95,8 @@ export class AcpStructuredLane {
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
       numbersMessages: deps.requestGeneration !== undefined,
-      ...(deps.probeLocalPid ? { probeLocalPid: deps.probeLocalPid } : {})
+      ...(deps.probeLocalPid ? { probeLocalPid: deps.probeLocalPid } : {}),
+      workingContextWindow: deps.workingContextWindow
     })
     this.assembler = createProviderTimelineAssembler({
       sink: deps.sink,
@@ -114,6 +119,13 @@ export class AcpStructuredLane {
 
   get openTurnId(): string | null {
     return this.assembler.openTurnId
+  }
+
+  turnItemId = (turn: string): string => {
+    const key = { source: 'provider' as const, value: turn }
+    return agentJournalItemKey(
+      this.requestIdentity.turn({ namespace: this.deps.providerSessionId, key })
+    )
   }
 
   /** See `ProviderTimelineAssembler.adoptTurn`; queued so adoption runs once earlier events drain. */

@@ -1,9 +1,6 @@
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { PairedServerWorkspaceRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
-import type { Worktree } from '../../../shared/worktree/types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PairedServerWorkspaceRow } from '#shared/sidebar-list/feed-facts/paired-server-rows'
+import type { Worktree } from '#shared/worktree/types'
 
 export function worktreeFromPairedOwnershipRow(
   hostId: ExecutionHostId,

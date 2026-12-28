@@ -96,14 +96,3 @@ export type PtyRegistryDeps = {
   sidebar: SidebarInputs
   pruning: PtyPruning
 }
-
-/** What the runtime service offers its callers from here. */
-export const PTY_REGISTRY_API = [
-  'assertPtyRegistrationAllowed',
-  'beginPtyRegistration',
-  'cancelPendingPtyRegistration',
-  'getTerminalLivenessVerdict',
-  'isPtyRegistrationPending',
-  'onPtySpawned',
-  'registerPty'
-] as const

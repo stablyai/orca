@@ -1,9 +1,9 @@
 import {
   BROWSER_CLIENT_HOST_LOST_CHANNEL,
   type BrowserClientHostLostEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-placement'
-import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import { toRemoteRuntimeClientErrorLike } from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/browser/client-hosting/browser-client-host-placement'
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { toRemoteRuntimeClientErrorLike } from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
 import { browserHostIdleStopRefusal } from '../leases/browser-host-lease-idle-stop'
 
