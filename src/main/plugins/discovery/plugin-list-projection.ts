@@ -282,7 +282,9 @@ export async function buildPluginList(
           ...projectPluginPanelIcon(panel.icon),
           tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
           ...projectPluginPanelRetention(panel),
-          ...(panel.mobile === true && panel.ui !== 'components' ? { mobile: true as const } : {}),
+          ...(panel.mobile === true && panel.ui !== 'components'
+            ? ({ mobile: true } satisfies AddedReplyField<PluginHostPanel, 'mobile'>)
+            : {}),
           ...(panel.placement === 'page' ? { placement: 'page' as const } : {})
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
