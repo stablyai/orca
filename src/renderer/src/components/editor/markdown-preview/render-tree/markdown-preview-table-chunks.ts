@@ -1,4 +1,5 @@
 import type { Element, RootContent } from 'hast'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   countMarkdownPreviewNodes,
   getMarkdownPreviewTreeText,
@@ -89,10 +90,10 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
     characters += rowCharacters
   }
   groups.push(group)
-  const columnLabel = headerCells
-    .map((cell) => getMarkdownPreviewTreeText(cell))
-    .join(', ')
-    .slice(0, 512)
+  const columnLabel = sliceAtCodeUnitLimit(
+    headerCells.map((cell) => getMarkdownPreviewTreeText(cell)).join(', '),
+    512
+  )
   const firstBodyGroup = groups.findIndex((rows) => rows.length > 0)
   const headerEnd = head.position?.end
   const firstRowStart = rows[0].position?.start
