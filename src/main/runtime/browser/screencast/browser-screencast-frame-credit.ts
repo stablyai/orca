@@ -4,8 +4,9 @@ const BASE_WINDOW_FRAMES = 3
 const MIN_WINDOW_FRAMES = 2
 // 16 keeps 10 fps up to a 1.6 s round trip.
 const MAX_WINDOW_FRAMES = 16
-// A viewer can wait 45ms to coalesce two acks.
-const QUEUE_DELAY_ALLOWANCE_MS = 55
+// Allow for the phone's two-frame ACK timer and scheduling jitter.
+const ACK_COALESCE_MS = 45
+const QUEUE_DELAY_ALLOWANCE_MS = ACK_COALESCE_MS + 25
 // The shell drops oversize frames unannounced; probe with one frame, backing off, when acks stop.
 const STALL_PROBE_MS = 2_000
 const STALL_PROBE_MAX_MS = 8_000
@@ -32,6 +33,7 @@ export function createBrowserScreencastFrameCredit(options: {
   let windowFrames = BASE_WINDOW_FRAMES
   // Lowest send-to-ack time seen; never raised, so queueing delay cannot inflate the window.
   let minRttMs: number | null = null
+  let blockedThroughSeq = -1
   let delayedAck = false
   let probeDelayMs = STALL_PROBE_MS
   let probeTimer: ReturnType<typeof setTimeout> | null = null
@@ -72,11 +74,12 @@ export function createBrowserScreencastFrameCredit(options: {
   }
 
   return {
-    isCongested: () => delayedAck || overdue(),
+    isCongested: () => delayedAck || (overdue() && inFlight[0]!.seq <= blockedThroughSeq),
     canSend() {
       if (hasCredit()) {
         return true
       }
+      blockedThroughSeq = inFlight.at(-1)!.seq
       armProbe()
       return false
     },
@@ -100,13 +103,19 @@ export function createBrowserScreencastFrameCredit(options: {
       const newest = inFlight[count - 1]!
       if (newest.seq === seq) {
         const rtt = Date.now() - newest.sentAt
+        const firstAck = minRttMs === null
         minRttMs = minRttMs === null ? rtt : Math.min(minRttMs, rtt)
-        // A long RTT alone does not prove the link can carry a burst of large frames.
-        delayedAck = rtt > minRttMs + QUEUE_DELAY_ALLOWANCE_MS
+        // If a closely spaced pair comes back singly, it already stretched out on the link.
+        const next = inFlight[count]
+        const unpaired = count === 1 && next && next.sentAt - newest.sentAt < ACK_COALESCE_MS
+        const allowance = unpaired ? ACK_COALESCE_MS - 10 : QUEUE_DELAY_ALLOWANCE_MS
+        delayedAck = seq <= blockedThroughSeq && rtt > minRttMs + allowance
         if (delayedAck) {
           windowFrames = Math.max(MIN_WINDOW_FRAMES, windowFrames - 1)
-        } else if (inFlight.length >= windowFrames) {
+        } else if (!firstAck && inFlight.length >= windowFrames) {
           windowFrames = Math.min(MAX_WINDOW_FRAMES, windowFrames + count)
+        } else if (inFlight.length === count) {
+          windowFrames = Math.max(BASE_WINDOW_FRAMES, windowFrames)
         }
       }
       inFlight.splice(0, count)

@@ -26,7 +26,7 @@ type BrowserScreencastFramePacerDeps = {
 }
 
 export type BrowserScreencastFramePacer = {
-  queueFrame: (frame: PendingScreencastFrame) => void
+  queueFrame: (frame: PendingScreencastFrame, intervalMs?: number) => void
   /** Fast pre-decode duplicate check on raw CDP base64 + un-enriched metadata. */
   isDuplicateRawLiveFrame: (
     rawBase64: string,
@@ -51,6 +51,7 @@ export function createBrowserScreencastFramePacer(
   let lastDuplicateAckAt: number | null = null
   let pendingFrame: PendingScreencastFrame | null = null
   let pendingFrameTimer: ReturnType<typeof setTimeout> | null = null
+  let pendingIntervalMs = 0
   const pendingDuplicateAcks: number[] = []
   let pendingDuplicateAckTimer: ReturnType<typeof setTimeout> | null = null
   let cleanMark: number | undefined
@@ -182,7 +183,8 @@ export function createBrowserScreencastFramePacer(
         format: options.format,
         metadata: frame.metadata,
         image: frame.image
-      })
+      }),
+      frame.sharpStill ? frame.image.byteLength : undefined
     )
     if (accepted !== false) {
       dupState.lastEmittedImage = frame.image
@@ -190,9 +192,9 @@ export function createBrowserScreencastFramePacer(
       if (frame.rawBase64 !== undefined && frame.rawMetadata !== undefined) {
         dupState.lastEmittedRawBase64 = frame.rawBase64
         dupState.lastEmittedRawMeta = frame.rawMetadata
-      } else {
-        dupState.lastEmittedRawBase64 = null
-        dupState.lastEmittedRawMeta = null
+      } else if (!frame.sharpStill) {
+        // Keep matching duplicate repaints against the live image a still replaces.
+        invalidateRawDuplicateCache()
       }
       return 'emitted'
     }
@@ -229,7 +231,10 @@ export function createBrowserScreencastFramePacer(
     }, BACKPRESSURE_RETRY_MS)
   }
 
-  const queueFrame = (rawFrame: PendingScreencastFrame): void => {
+  const queueFrame = (
+    rawFrame: PendingScreencastFrame,
+    intervalMs = options.minFrameIntervalMs
+  ): void => {
     if (isClosed() || isStopping()) {
       return
     }
@@ -246,11 +251,7 @@ export function createBrowserScreencastFramePacer(
     }
     const now = Date.now()
     const elapsed = lastFrameSentAt === null ? 0 : now - lastFrameSentAt
-    if (
-      options.minFrameIntervalMs <= 0 ||
-      lastFrameSentAt === null ||
-      elapsed >= options.minFrameIntervalMs
-    ) {
+    if (intervalMs <= 0 || lastFrameSentAt === null || elapsed >= intervalMs) {
       // Preserve any pending duplicate ACK pacing when this frame is itself a duplicate.
       const pending = pendingFrame
       pendingFrame = null
@@ -268,8 +269,12 @@ export function createBrowserScreencastFramePacer(
     paceDuplicateAck(pendingFrame?.sessionId)
     pendingFrame = frame
     if (pendingFrameTimer) {
-      return
+      if (pendingIntervalMs <= intervalMs) {
+        return
+      }
+      clearTimeout(pendingFrameTimer)
     }
+    pendingIntervalMs = intervalMs
     pendingFrameTimer = setTimeout(
       () => {
         pendingFrameTimer = null
@@ -280,7 +285,7 @@ export function createBrowserScreencastFramePacer(
         }
         dispatchFrame(latest)
       },
-      Math.max(0, options.minFrameIntervalMs - elapsed)
+      Math.max(0, intervalMs - elapsed)
     )
   }
 

@@ -120,7 +120,8 @@ export function createBrowserScreencastLane(
       await startScreencast()
     } catch (error) {
       if (!isClosed() && !isStopping()) {
-        options.onError?.('Could not restart the browser stream.')
+        const report = options.onLaneError ?? options.onError
+        report?.('Could not restart the browser stream.')
       }
       throw error
     }
@@ -132,8 +133,18 @@ export function createBrowserScreencastLane(
     restartScreencast: () => void enqueue(restartScreencast).catch(() => {}),
     sendSharpFrame: (metadata, budget) => {
       void enqueue(async () => {
-        if (latestLiveFrame === metadata) {
-          await snapshotCapture.emitStillFrame({ metadata, budget })
+        if (latestLiveFrame !== metadata || isClosed() || isStopping()) {
+          return
+        }
+        const queued = await snapshotCapture.emitStillFrame({ metadata, budget })
+        if (
+          !queued &&
+          latestLiveFrame === metadata &&
+          !deps.getResizeAbortSignal?.().aborted &&
+          !isClosed() &&
+          !isStopping()
+        ) {
+          motionQuality.onStillFailed()
         }
       })
     }
@@ -143,9 +154,9 @@ export function createBrowserScreencastLane(
     isClosed,
     isStopping,
     queueFrame: (frame) => {
+      const interval = motionQuality.noteLiveFrame(frame.metadata, latestLiveFrame)
       latestLiveFrame = frame.metadata
-      motionQuality.noteLiveFrame(frame.metadata)
-      framePacer.queueFrame(frame)
+      framePacer.queueFrame(frame, interval)
     },
     isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
     ackScreencastFrame: framePacer.ackFrame,
@@ -181,6 +192,10 @@ export function createBrowserScreencastLane(
         if (isClosed() || isStopping()) {
           return
         }
+        latestLiveFrame = null
+        snapshotCapture.bumpGeneration()
+        framePacer.clearPending(true)
+        framePacer.invalidateRawDuplicateCache()
         motionQuality.setFullBudget(budget)
         // Chromium needs a restart for frame caps; the pacer reads its interval live.
         await restartScreencast()
@@ -212,6 +227,12 @@ export function createBrowserScreencastLane(
     cdpSessionId,
     start: async () => {
       await startScreencast()
+      if (options.maxStillFrameBytes) {
+        if (framePacer.getSeq() === 0) {
+          snapshotCapture.scheduleNavigationFrameCapture('initial')
+        }
+        return
+      }
       void enqueue(async () => {
         await snapshotCapture.emitSnapshotFrame(true)
       })
@@ -219,6 +240,7 @@ export function createBrowserScreencastLane(
     handleFrame,
     scheduleNavigationFrameCapture: () => {
       latestLiveFrame = null
+      framePacer.invalidateRawDuplicateCache()
       snapshotCapture.scheduleNavigationFrameCapture()
     },
     emitCleanFrame: async (cleanMark, cleanOptions) => {

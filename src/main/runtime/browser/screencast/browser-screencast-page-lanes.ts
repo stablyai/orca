@@ -90,15 +90,19 @@ export function screencastLaneViewers(
   record: ScreencastPageMembers & Pick<ActiveBrowserScreencastPage, 'session'>,
   viewers: ReadonlySet<string>
 ): BrowserScreencastLaneViewers {
-  const onFrame: BrowserScreencastLaneViewers['onFrame'] = (bytes) => {
+  const onFrame: BrowserScreencastLaneViewers['onFrame'] = (bytes, stillImageBytes = 0) => {
     const lane = record.lanes.find((candidate) => candidate.subscriptionIds === viewers)
     if (lane) {
-      lane.lastFrame = bytes
+      if (stillImageBytes > (lane.appliedBudget.maxStillFrameBytes ?? 0)) {
+        return true
+      }
+      lane.lastFrame = { bytes, stillImageBytes }
     }
     const ghosts: string[] = []
     for (const subscriptionId of viewers) {
       const subscriber = record.subscribers.get(subscriptionId)
-      if (!subscriber) {
+      // A subscriber can join before its stricter limit has reached the encoder.
+      if (!subscriber || stillImageBytes > (subscriber.budget.maxStillFrameBytes ?? 0)) {
         continue
       }
       deliverScreencastSubscriberFrame(subscriber, bytes)
@@ -116,16 +120,32 @@ export function screencastLaneViewers(
   }
   return {
     onFrame,
-    // A held frame can also be waiting for the initial credit window to grow on a high-RTT link.
-    isViewerBacklogged: () =>
-      Array.from(viewers).some((id) => {
+    onLaneError: (message) => {
+      const session = record.session
+      if (!session || record.stopping) {
+        return
+      }
+      for (const id of Array.from(viewers)) {
+        record.subscribers.get(id)?.emit?.({ type: 'error', message })
+        leaveScreencastPage(record, id, session)
+      }
+    },
+    isViewerBacklogged: () => {
+      for (const id of viewers) {
         const subscriber = record.subscribers.get(id)
-        return (
-          subscriber?.pendingFrame != null &&
-          (subscriber.pendingFrameRetry !== null ||
-            subscriber.frameCredit?.credit.isCongested?.() !== false)
-        )
-      })
+        if (!subscriber) {
+          continue
+        }
+        const congested = subscriber.frameCredit?.credit.isCongested?.()
+        if (
+          subscriber.pendingFrameRetry !== null ||
+          (congested ?? subscriber.pendingFrame !== null)
+        ) {
+          return true
+        }
+      }
+      return false
+    }
   }
 }
 
@@ -233,6 +253,9 @@ export async function applyScreencastLaneFrameBudget(
     return
   }
   lane.appliedBudget = merged
+  if (lane.lastFrame && lane.lastFrame.stillImageBytes > (merged.maxStillFrameBytes ?? 0)) {
+    lane.lastFrame = null
+  }
   await (await lane.opened).updateFrameBudget(merged)
 }
 
@@ -247,9 +270,10 @@ export function replayScreencastLaneFrameToJoiner(
     page.subscribers.get(subscriptionId) === subscriber &&
     !subscriber.delivery.hasDeliveredFrame &&
     subscriber.pendingFrame === null &&
-    lane.lastFrame !== null
+    lane.lastFrame !== null &&
+    lane.lastFrame.stillImageBytes <= (subscriber.budget.maxStillFrameBytes ?? 0)
   ) {
-    deliverScreencastSubscriberFrame(subscriber, lane.lastFrame)
+    deliverScreencastSubscriberFrame(subscriber, lane.lastFrame.bytes)
   }
 }
 

@@ -73,7 +73,9 @@ export async function startBrowserScreencast(
   // Each lane encodes the page at its own budget; the stream's own session serves one of them.
   const lanes = new Set<BrowserScreencastLaneController>()
 
-  const deviceMetrics = createBrowserScreencastDeviceMetrics(webContents, dbg, options)
+  const deviceMetrics = createBrowserScreencastDeviceMetrics(webContents, dbg, options, () => {
+    void reemulateScheduler.reemulate('clamp').catch(() => {})
+  })
   const readZoomFactor = (): number =>
     webContents.isDestroyed() || deviceMetrics.emulatesMobile() ? 1 : webContents.getZoomFactor()
   const viewport = createBrowserScreencastEmulatedViewport({
@@ -188,6 +190,7 @@ export async function startBrowserScreencast(
   )
   const firstLane = createLane(undefined, options, {
     onFrame: options.onFrame,
+    onLaneError: options.onLaneError,
     isViewerBacklogged: options.isViewerBacklogged
   })
   const handlePageEvent = createBrowserScreencastPageEventHandler({

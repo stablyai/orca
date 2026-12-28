@@ -92,7 +92,7 @@ export type ActiveBrowserScreencastLane = {
   opened: Promise<BrowserScreencastLane>
   subscriptionIds: Set<string>
   appliedBudget: BrowserScreencastFrameBudget
-  lastFrame: Uint8Array<ArrayBufferLike> | null
+  lastFrame: { bytes: Uint8Array<ArrayBufferLike>; stillImageBytes: number } | null
 }
 
 export type ActiveBrowserScreencastPage = {

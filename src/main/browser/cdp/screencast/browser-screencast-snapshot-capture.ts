@@ -29,6 +29,8 @@ const SNAPSHOT_CAPTURE_TIMEOUT_MS = 10_000
 const CLEAN_FRAME_NATIVE_CAPTURE_TIMEOUT_MS = 2_000
 const LAYOUT_METRICS_TIMEOUT_MS = 1_000
 const MAX_UNCONFIRMED_APPLY_RETRIES = 3
+// Let Chromium deliver its first frame before capturing the same page.
+const FIRST_FRAME_GRACE_MS = 66
 const STILL_JPEG_QUALITY = 88
 const STILL_PIXEL_LIMIT = 2_500_000
 
@@ -96,8 +98,8 @@ export type BrowserScreencastSnapshotCapture = {
     cleanOptions?: CleanSnapshotOptions
   ) => Promise<boolean>
   /** A capture that a newer live frame makes stale, so it never replaces one. */
-  emitStillFrame: (still: StillFrame) => Promise<void>
-  scheduleNavigationFrameCapture: (reason?: 'navigation' | 'viewport-recovery') => void
+  emitStillFrame: (still: StillFrame) => Promise<boolean>
+  scheduleNavigationFrameCapture: (reason?: 'initial' | 'navigation' | 'viewport-recovery') => void
   clearNavigationCaptureTimer: () => void
   bumpGeneration: () => void
 }
@@ -131,7 +133,7 @@ export function createBrowserScreencastSnapshotCapture(
   }
 
   const scheduleNavigationFrameCapture = (
-    reason: 'navigation' | 'viewport-recovery' = 'navigation',
+    reason: 'initial' | 'navigation' | 'viewport-recovery' = 'navigation',
     isApplyRetry = false
   ): void => {
     if (isClosed() || isStopping()) {
@@ -152,14 +154,17 @@ export function createBrowserScreencastSnapshotCapture(
     const generation = advanceGeneration()
     navigationCaptureGeneration = generation
     // Static pages may finish navigation without emitting a live frame.
-    navigationCaptureTimer = setTimeout(() => {
-      navigationCaptureTimer = null
-      void emitSnapshotFrame(false, generation).finally(() => {
-        if (navigationCaptureGeneration === generation) {
-          navigationCaptureGeneration = null
-        }
-      })
-    }, 250)
+    navigationCaptureTimer = setTimeout(
+      () => {
+        navigationCaptureTimer = null
+        void emitSnapshotFrame(reason === 'initial', generation).finally(() => {
+          if (navigationCaptureGeneration === generation) {
+            navigationCaptureGeneration = null
+          }
+        })
+      },
+      reason === 'initial' ? FIRST_FRAME_GRACE_MS : 250
+    )
   }
 
   const isSnapshotStale = (
@@ -240,6 +245,7 @@ export function createBrowserScreencastSnapshotCapture(
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
       const encoding = still ? { ...options, ...still.budget } : options
+      const sharpStill = (!!still || initialOnly) && !!encoding.maxStillFrameBytes
       needsConfirmedMetrics = !!(viewportWidth && viewportHeight)
       const offscreen = webContents.isOffscreen?.() === true
       if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
@@ -272,7 +278,7 @@ export function createBrowserScreencastSnapshotCapture(
             isStale
           })
           if (nativeImage && !isStale()) {
-            const buffer = encodeSnapshot(nativeImage, encoding, !!still)
+            const buffer = encodeSnapshot(nativeImage, encoding, sharpStill)
             if (buffer.byteLength > 0) {
               // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
               image =
@@ -328,7 +334,7 @@ export function createBrowserScreencastSnapshotCapture(
       if (bailedBeforeQueue !== null) {
         return bailedBeforeQueue
       }
-      if (still && options.maxStillFrameBytes && image.byteLength > options.maxStillFrameBytes) {
+      if (sharpStill && image.byteLength > (options.maxStillFrameBytes ?? 0)) {
         return false
       }
       const effectiveCleanMark = deferredCleanMarks.resolveEffective(cleanMark)
@@ -353,7 +359,8 @@ export function createBrowserScreencastSnapshotCapture(
           ...(imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {}),
           ...(effectiveCleanMark === undefined ? {} : { cleanMark: effectiveCleanMark })
         },
-        image
+        image,
+        sharpStill
       })
       deferredCleanMarks.clearIfCovered(effectiveCleanMark)
       return true
@@ -365,9 +372,8 @@ export function createBrowserScreencastSnapshotCapture(
 
   return {
     emitSnapshotFrame,
-    emitStillFrame: async (still) => {
-      await emitSnapshotFrame(false, advanceGeneration(), undefined, undefined, still)
-    },
+    emitStillFrame: (still) =>
+      emitSnapshotFrame(false, advanceGeneration(), undefined, undefined, still),
     scheduleNavigationFrameCapture: (reason) => scheduleNavigationFrameCapture(reason),
     clearNavigationCaptureTimer,
     bumpGeneration: () => void advanceGeneration()

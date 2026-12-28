@@ -10,6 +10,7 @@ const MOTION_FRAME_GAP_MS = 100
 const MOTION_QUIET_MS = 150
 // Wait out the gap between the last scroll and the overlay scrollbar fading.
 const SHARP_FRAME_QUIET_MS = 500
+const SCROLLBAR_FRAME_INTERVAL_MS = 100
 // Give a congested link longer to drain before a large still competes with another drag.
 const CONGESTED_QUIET_MS = 850
 // Avoid switching back mid-swipe as soon as the smaller frames clear the queue.
@@ -21,9 +22,14 @@ const MOTION_MIN_WIDTH = 320
 const MOTION_MIN_HEIGHT = 240
 
 export type BrowserScreencastMotionQuality = {
-  noteLiveFrame: (metadata: BrowserScreencastFrameMetadata) => void
+  /** Returns the pacing interval for this live frame. */
+  noteLiveFrame: (
+    metadata: BrowserScreencastFrameMetadata,
+    previous: BrowserScreencastFrameMetadata | null
+  ) => number
   /** The viewers' budget changed; while in motion only its pace applies at once. */
   setFullBudget: (budget: BrowserScreencastFrameBudget) => void
+  onStillFailed: () => void
   dispose: () => void
 }
 
@@ -42,6 +48,8 @@ export function createBrowserScreencastMotionQuality(deps: {
   let full: BrowserScreencastFrameBudget = pickBudget(options)
   let lowered: Pick<BrowserScreencastFrameBudget, 'maxWidth' | 'maxHeight'> | null = null
   let lastLiveFrameAt = 0
+  let lastScrollAt = 0
+  let settlingUntil = 0
   let recoveredMs = 0
   let quietTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -63,37 +71,72 @@ export function createBrowserScreencastMotionQuality(deps: {
     deps.restartScreencast()
   }
 
-  const armQuietTimer = (metadata: BrowserScreencastFrameMetadata): void => {
+  const clearQuietTimer = (): void => {
     if (quietTimer) {
       clearTimeout(quietTimer)
+      quietTimer = null
     }
-    const stillDelay = lowered ? CONGESTED_QUIET_MS : SHARP_FRAME_QUIET_MS
+  }
+
+  const armQuietTimer = (metadata: BrowserScreencastFrameMetadata): void => {
+    clearQuietTimer()
+    // The scrollbar fade can use up the scroll delay. Still require a quiet compositor.
+    const sinceScroll = lastScrollAt ? lastLiveFrameAt - lastScrollAt : 0
+    const stillDelay = (lowered ? CONGESTED_QUIET_MS : SHARP_FRAME_QUIET_MS) - sinceScroll
     const quietMs = Math.max(
-      full.maxStillFrameBytes ? stillDelay : MOTION_QUIET_MS,
+      MOTION_QUIET_MS,
+      full.maxStillFrameBytes ? stillDelay : 0,
       options.minFrameIntervalMs + 100
     )
-    quietTimer = setTimeout(() => {
+    const finish = (): void => {
       quietTimer = null
+      lastScrollAt = 0
+      settlingUntil = 0
       // Restarting a live encoder also sends a frame, which would overwrite the sharper still.
       if (lowered && !full.maxStillFrameBytes) {
         restore()
       }
       recoveredMs = 0
       deps.sendSharpFrame(metadata, full)
+    }
+    quietTimer = setTimeout(() => {
+      // Slow acknowledgements may arrive well after the last compositor update.
+      const remaining = CONGESTED_QUIET_MS - sinceScroll - quietMs
+      if (full.maxStillFrameBytes && remaining > 0 && deps.isBacklogged()) {
+        quietTimer = setTimeout(finish, remaining)
+      } else {
+        finish()
+      }
     }, quietMs)
   }
 
   return {
-    noteLiveFrame: (metadata) => {
+    noteLiveFrame: (metadata, previous) => {
       const now = Date.now()
       const motionGapMs = Math.max(MOTION_FRAME_GAP_MS, options.minFrameIntervalMs + 50)
       const gap = now - lastLiveFrameAt
       lastLiveFrameAt = now
+      if (
+        !previous ||
+        previous.scrollOffsetX !== metadata.scrollOffsetX ||
+        previous.scrollOffsetY !== metadata.scrollOffsetY
+      ) {
+        lastScrollAt = previous ? now : 0
+        settlingUntil = 0
+      } else if (
+        full.maxStillFrameBytes &&
+        gap > MOTION_QUIET_MS &&
+        now - lastScrollAt < SHARP_FRAME_QUIET_MS
+      ) {
+        settlingUntil = lastScrollAt + CONGESTED_QUIET_MS
+      }
       const { imageWidth, imageHeight } = metadata
       if (lowered) {
         // Sparse animations must also recover, but idle time doesn't measure throughput.
-        recoveredMs = deps.isBacklogged() ? 0 : recoveredMs + Math.min(gap, motionGapMs)
-        if (recoveredMs >= RECOVERY_MS) {
+        const frameMs = options.minFrameIntervalMs || motionGapMs
+        recoveredMs = deps.isBacklogged() ? 0 : recoveredMs + Math.min(gap, frameMs)
+        const recoveryMs = lastScrollAt && full.maxStillFrameBytes ? 2 * RECOVERY_MS : RECOVERY_MS
+        if (recoveredMs >= recoveryMs) {
           restore()
         }
       } else if (gap < motionGapMs && imageWidth && imageHeight && deps.isBacklogged()) {
@@ -106,22 +149,27 @@ export function createBrowserScreencastMotionQuality(deps: {
       }
       if (lowered || full.maxStillFrameBytes) {
         armQuietTimer(metadata)
-      } else if (quietTimer) {
-        clearTimeout(quietTimer)
-        quietTimer = null
+      } else {
+        clearQuietTimer()
       }
+      // Coalesce the overlay scrollbar fade. A new scroll position immediately restores the live rate.
+      return now < settlingUntil
+        ? Math.max(SCROLLBAR_FRAME_INTERVAL_MS, options.minFrameIntervalMs)
+        : options.minFrameIntervalMs
     },
     setFullBudget: (budget) => {
+      clearQuietTimer()
+      recoveredMs = 0
       full = pickBudget(budget)
       Object.assign(options, full)
       applyLowered()
     },
-    dispose: () => {
-      if (quietTimer) {
-        clearTimeout(quietTimer)
-        quietTimer = null
+    onStillFailed: () => {
+      if (lowered) {
+        restore()
       }
-    }
+    },
+    dispose: clearQuietTimer
   }
 }
 
