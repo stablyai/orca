@@ -15,6 +15,7 @@ import { isGitWorktreeMutationInFlight } from '../../command-runner/git-worktree
 import { readOperationInProgress } from '../../source-control/mutations/git-conflict-operation'
 import {
   gitOptionsForWorktree,
+  gitReadOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -143,19 +144,33 @@ async function firstHiddenSubmoduleEdit(
     ],
     execution
   )
+  let untrackedOnly: string | undefined
   for (const line of stdout.split('\n')) {
-    // `1 XY S<c><m><u> …`: refuse only on m (tracked edits inside); u (untracked files) survives a
-    // switch, and a commit mismatch alone is left alone, since checkout never touches a submodule.
+    // `1 XY S<c><m><u> …`: m means tracked edits inside, u untracked files; a commit mismatch
+    // alone is left alone, since it is not an edit.
     const fields = line.split(' ')
     const sub = fields[2] ?? ''
-    if ((fields[0] === '1' || fields[0] === '2') && sub.startsWith('S') && sub[2] === 'M') {
-      return fields
-        .slice(fields[0] === '1' ? 8 : 9)
-        .join(' ')
-        .split('\t')[0]
+    if ((fields[0] !== '1' && fields[0] !== '2') || !/^S.*[MU]/.test(sub)) {
+      continue
     }
+    const path = fields
+      .slice(fields[0] === '1' ? 8 : 9)
+      .join(' ')
+      .split('\t')[0]
+    if (sub[2] === 'M') {
+      return path
+    }
+    untrackedOnly ??= path
   }
-  return null
+  if (untrackedOnly === undefined) {
+    return null
+  }
+  // A recursing checkout silently overwrites untracked files inside; an unreadable setting counts as on.
+  const recurse = await gitExecFileAsync(
+    ['config', '--bool', '--default', 'false', '--get', 'submodule.recurse'],
+    gitReadOptionsForWorktree(worktreePath, execution)
+  ).catch(() => null)
+  return recurse?.stdout.trim() === 'false' ? null : untrackedOnly
 }
 
 async function readRefusal(

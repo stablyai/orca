@@ -112,6 +112,29 @@ describe('switching to a branch that tracks a path ignored here', () => {
   })
 })
 
+it('keeps an untracked file in an ignored submodule that a recursing switch would overwrite', async () => {
+  const lib = join(repo, 'lib')
+  const identity = ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.invalid']
+  git('init', '-q', 'lib')
+  git('-C', 'lib', ...identity, 'commit', '-q', '--allow-empty', '-m', 'base')
+  git('submodule', 'add', './lib', 'lib')
+  git('submodule', 'absorbgitdirs')
+  git('config', '-f', '.gitmodules', 'submodule.lib.ignore', 'dirty')
+  git('add', '.gitmodules')
+  git('commit', '-q', '-m', 'add lib')
+  git('checkout', '-q', '-B', 'feat')
+  writeFileSync(join(lib, 'new'), 'theirs\n')
+  git('-C', 'lib', 'add', 'new')
+  git('-C', 'lib', ...identity, 'commit', '-q', '-m', 'track new')
+  git('commit', '-q', '-a', '-m', 'bump lib')
+  git('config', 'submodule.recurse', 'true')
+  git('checkout', '-q', 'main')
+  writeFileSync(join(lib, 'new'), 'mine\n')
+
+  await expect(switchToFeat()).rejects.toThrow(BranchSwitchRefusedError)
+  expect(readFileSync(join(lib, 'new'), 'utf8')).toBe('mine\n')
+})
+
 it.each([
   [
     'error: The following untracked working tree files would be removed by checkout:\r\n\ta.env\r\n\tb c.env\r\nPlease move or remove them before you switch branches.\r\nAborting\r\n',
