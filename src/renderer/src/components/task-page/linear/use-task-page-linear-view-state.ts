@@ -3,7 +3,7 @@ import { useTaskPageLinearContextState } from './use-task-page-linear-context-st
 import type { TaskPageGroups } from '../task-page-groups'
 import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
-import { useAllTeamsLinearListExtent } from './issues/use-all-teams-linear-list-extent'
+import { useTaskPageLinearTeamList } from './issues/use-task-page-linear-team-list'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
 import { useState, useMemo, useRef, useEffect } from 'react'
@@ -33,10 +33,6 @@ import type {
 } from '../../../../../shared/linear/project-types'
 import { LINEAR_ITEM_LIMIT } from '../task-page-source-context'
 import type { LinearIssueAttributeFilter } from '../../../../../shared/linear/issue-attribute-filter'
-import {
-  linearTeamIdsForHost,
-  storedLinearTeamSelection
-} from '@/store/slices/linear/linear-team-choice'
 import type {
   LinearIssueListFilterRead,
   LinearPrimaryTeamObservation
@@ -54,11 +50,6 @@ export function useTaskPageLinearViewState(
   const { linearStatus } = groups.providerStatus
   const { selectedLinearWorkspaceId } = groups.accountScope
   const [linearMode, setLinearMode] = useState<LinearMode>('issues')
-  const [linearIssueLimit, setLinearIssueLimit] = useState(LINEAR_ITEM_LIMIT)
-  const [linearIssuePage, setLinearIssuePage] = useState(0)
-  const [linearIssueLoadingTargetPage, setLinearIssueLoadingTargetPage] = useState<number | null>(
-    null
-  )
   const [linearSearchInput, setLinearSearchInput] = useState('')
   const [appliedLinearSearch, setAppliedLinearSearch] = useState('')
   const [linearIssueFiltersByWorkspaceId, setLinearIssueFiltersByWorkspaceId] = useState<
@@ -106,45 +97,12 @@ export function useTaskPageLinearViewState(
   const source = linearTaskSourceContext ?? defaultScopeSource(settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const scope = recomputeOn([scopeKey], () => getLinearSourceScope(source))
-  // Memoize normalized selection because its render-time reconcile would otherwise rerun on every render.
-  const rawLinearTeamSelection = settings?.defaultLinearTeamSelection
-  const defaultLinearTeamSelection = useMemo(
-    () => storedLinearTeamSelection(rawLinearTeamSelection),
-    [rawLinearTeamSelection]
-  )
-  const [linearTeamSelection, setLinearTeamSelection] = useState<ReadonlySet<string>>(() => {
-    if (!defaultLinearTeamSelection) {
-      return new Set<string>()
-    }
-    return new Set(defaultLinearTeamSelection)
-  })
-  const allTeamsListExtent = useAllTeamsLinearListExtent(
+  const { linearTeamChoice, linearTeamPaging } = useTaskPageLinearTeamList(
+    groups,
     scope,
-    selectedLinearWorkspaceId,
-    linearAttributeFilter
+    linearAttributeFilter,
+    linearMode === 'issues' && !appliedLinearSearch.trim()
   )
-  const listsIssues = linearMode === 'issues' && !appliedLinearSearch.trim()
-  // The list view already filters by team, so only a truncated list needs a read of its own.
-  const linearTeamKey =
-    listsIssues && allTeamsListExtent === 'truncated'
-      ? linearTeamIdsForHost(groups.linearTeams.availableTeams, linearTeamSelection)?.join()
-      : undefined
-  const [pagedLinearTeamKey, setPagedLinearTeamKey] = useState(linearTeamKey)
-  // Reset in render: an effect would first read the new teams at the old limit.
-  if (pagedLinearTeamKey !== linearTeamKey) {
-    setPagedLinearTeamKey(linearTeamKey)
-    setLinearIssueLimit(LINEAR_ITEM_LIMIT)
-    setLinearIssuePage(0)
-    setLinearIssueLoadingTargetPage(null)
-  }
-  // A lower limit would cut a list that is already loaded in full.
-  if (
-    listsIssues &&
-    typeof allTeamsListExtent === 'number' &&
-    linearIssueLimit !== allTeamsListExtent
-  ) {
-    setLinearIssueLimit(allTeamsListExtent)
-  }
   const linearIssueResult = useLinearIssueListResult<LinearIssue[]>(
     JSON.stringify([
       scopeKey,
@@ -152,10 +110,10 @@ export function useTaskPageLinearViewState(
       linearMode,
       appliedLinearSearch,
       linearAttributeFilter,
-      linearTeamKey,
+      linearTeamPaging.linearTeamKey,
       linearMode === 'in-orca' ? inOrcaLinkedLinearRefsSignature : null
     ]),
-    linearIssueLimit,
+    linearTeamPaging.linearIssueLimit,
     [],
     scope
   )
@@ -229,21 +187,11 @@ export function useTaskPageLinearViewState(
       inOrcaLinkedLinearRefsSignature,
       inOrcaLinkedLinearRefsRef
     },
-    linearTeamChoice: {
-      defaultLinearTeamSelection,
-      linearTeamSelection,
-      setLinearTeamSelection
-    },
+    linearTeamChoice,
     linearIssueList: {
-      linearTeamKey,
+      ...linearTeamPaging,
       linearIssues,
       setLinearIssues,
-      linearIssueLimit,
-      setLinearIssueLimit,
-      linearIssuePage,
-      setLinearIssuePage,
-      linearIssueLoadingTargetPage,
-      setLinearIssueLoadingTargetPage,
       linearIssuesHasMore,
       setLinearIssuesHasMore,
       linearLoading,
