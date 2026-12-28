@@ -114,7 +114,10 @@ export function registerFolderWorkspaceHandlers(
       assertFolderWorkspacePinUpdates(current, store.getProjectGroups(), args.updates)
       const updated = store.updateFolderWorkspace(args.folderWorkspaceId, args.updates)
       if (updated) {
-        notifyReposChanged(mainWindow)
+        notifyReposChanged(mainWindow, {
+          folderUnreadOnly:
+            args.updates.isUnread !== undefined && Object.keys(args.updates).length === 1
+        })
       }
       return updated
     }

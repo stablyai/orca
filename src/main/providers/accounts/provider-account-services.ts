@@ -222,6 +222,12 @@ export function createProviderAccountServices(
     // Clear quota data from the old GLM Coding Plan site before the next poll.
     if ('zcodePlanSite' in updates) {
       rateLimits.invalidateZcodeCredentialState()
+      void import('../../native-chat/agent-model-catalog/agent-model-catalog-store')
+        .then(({ agentModelCatalogStore }) => {
+          agentModelCatalogStore.expireAgent('zcode')
+          agentModelCatalogStore.clearAgentUnavailable('zcode', 'notSignedIn')
+        })
+        .catch(() => {})
       refreshAfterSettingsChange('GLM Coding Plan')
     }
   })

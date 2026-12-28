@@ -13,6 +13,7 @@ import {
   isMspRecord,
   mspItemSchema,
   mspTurnCompletedSchema,
+  parseMspApprovalMode,
   type MspItem,
   type MspTurnCompleted
 } from './msp-protocol'
@@ -33,7 +34,7 @@ export type MuseMspTimelineCallbacks = {
   onCommandAccepted?: (commandId: string, turnId: string | undefined, at: number) => void
   onModelChanged?: (modelId: string) => void
   onEffortChanged?: (effort: string) => void
-  onApprovalModeChanged?: (mode: string) => void
+  onApprovalModeChanged?: (mode: string | undefined) => void
   onNameChanged?: (name: string) => void
   onSkillsChanged?: () => void
   onViewCursor?: (cursor: string) => void
@@ -374,16 +375,14 @@ export class MuseMspTimeline {
       return
     }
     if (method === 'session/approvalModeChanged') {
-      const approvalObj = isMspRecord(record?.approvalMode) ? record.approvalMode : null
-      const mode =
-        typeof record?.mode === 'string'
-          ? record.mode
-          : typeof approvalObj?.effectiveMode === 'string'
-            ? approvalObj.effectiveMode
-            : undefined
-      if (mode) {
-        this.callbacks.onApprovalModeChanged?.(mode)
-      }
+      const raw =
+        record?.effectiveMode !== undefined && record?.effectiveMode !== null
+          ? record.effectiveMode
+          : record?.approvalMode !== undefined && record?.approvalMode !== null
+            ? record.approvalMode
+            : record?.mode
+      const mode = parseMspApprovalMode(raw)
+      this.callbacks.onApprovalModeChanged?.(mode)
       return
     }
     if (method === 'session/nameChanged') {
