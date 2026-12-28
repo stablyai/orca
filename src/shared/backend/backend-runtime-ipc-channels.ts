@@ -1,6 +1,7 @@
 import { WSL_HOST_HANDLER_CHANNELS, WSL_HOST_PUSH_CHANNELS } from './backend-wsl-ipc-channels'
 import { BACKEND_EMULATOR_INVOKES, BACKEND_EMULATOR_PUSHES } from './backend-emulator-ipc-channels'
 import { SPEECH_IPC_CHANNELS, SPEECH_PUSH_CHANNELS } from './backend-document-ipc'
+import { ORCA_UNINSTALL_IPC_CHANNELS } from '../uninstall/orca-uninstall-types'
 import { BACKEND_MOBILE_IPC_INVOKE_CHANNELS } from './backend-mobile-ipc-channels'
 import {
   BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS,
@@ -64,6 +65,7 @@ import { STAR_NAG_IPC_CHANNELS } from '../feature-education/star-nag/star-nag-ch
 
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...STAR_NAG_IPC_CHANNELS,
+  ...ORCA_UNINSTALL_IPC_CHANNELS,
   ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   'automations:listExternalManagerForOwner',
   'automations:runExternalActionForOwner',
@@ -125,6 +127,7 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   ...BACKEND_EMULATOR_PUSHES,
   ...SPEECH_PUSH_CHANNELS,
+  'orcaUninstall:progress',
   ...CATALOG_BROADCASTS,
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   'repos:clone-progress',

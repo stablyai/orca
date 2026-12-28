@@ -261,6 +261,17 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('appMetrics') }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({ op: z.literal('plugin'), action: z.unknown() }),
+    z.object({
+      op: z.literal('uninstall'),
+      action: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('identity') }),
+        z.object({ kind: z.literal('getCliStatus') }),
+        z.object({ kind: z.literal('removeCli') }),
+        z.object({ kind: z.literal('reveal'), path: z.string().min(1) }),
+        z.object({ kind: z.literal('openWindowsUninstaller'), path: z.string().min(1).nullable() }),
+        z.object({ kind: z.literal('quit') })
+      ])
+    }),
     backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),

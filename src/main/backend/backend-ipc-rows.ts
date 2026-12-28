@@ -16,6 +16,7 @@ import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registr
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
 import { registerBackendSpeech } from './backend-desktop-groups-ipc-registration'
+import { registerBackendUninstall } from './backend-uninstall-ipc-registration'
 import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
@@ -181,6 +182,7 @@ export async function registerBackendIpcRows(
   registerCleanup(windowHost.dispose)
   await windowHost.installed
   registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
+  registerBackendUninstall(ipcOptions)
   if (telemetry) {
     registerCleanup(
       registerBackendTelemetryIpcHandlers({ store, registrar: coreIpcHost.registrar, telemetry })

@@ -29,6 +29,7 @@ import {
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { coreIpcError, SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
+import { ORCA_UNINSTALL_IPC_CHANNELS } from '#shared/uninstall/orca-uninstall-types'
 import { isRepeatableRead } from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
@@ -61,6 +62,7 @@ const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>([
 ])
 const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   ...WSL_HOST_HANDLER_CHANNELS,
+  ...ORCA_UNINSTALL_IPC_CHANNELS,
   ...BACKEND_EMULATOR_INVOKES,
   ...STAR_NAG_IPC_CHANNELS,
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
