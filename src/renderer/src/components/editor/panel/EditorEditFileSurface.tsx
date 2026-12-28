@@ -17,6 +17,7 @@ import {
   MediaViewer
 } from '../editor-lazy-views'
 import type { useEditorConflictNavigation } from '../conflict-review/useEditorConflictNavigation'
+import { EditorLoadingFallback } from '../loading/EditorLoadingFallback'
 import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
 import { RecoverableRenderErrorBoundary } from '../../error-boundaries/RecoverableRenderErrorBoundary'
 import {
@@ -276,6 +277,7 @@ export function EditorEditFileSurface({
       resetKey={monacoRemountKey}
     >
       <MonacoEditor
+        fallback={<EditorLoadingFallback />}
         key={monacoRemountKey}
         fileId={activeFile.id}
         filePath={activeFile.filePath}

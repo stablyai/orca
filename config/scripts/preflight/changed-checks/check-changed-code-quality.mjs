@@ -27,6 +27,7 @@ import {
   SECONDARY_SCAN_DISABLE_PATTERN
 } from './secondary-scan-directive-pattern.mjs'
 
+const MODEL_LIST = 'src/main/agent-cli-update/agent-cli-model-requirements.json'
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
 // Windows caps a command line near 32K characters.
 const MAX_PATH_ARGUMENT_CHARS = 24_000
@@ -59,23 +60,9 @@ export const OXLINT_SCANS = [
     args: ['--config', JS_PLUGINS_CONFIG]
   },
   {
-    label: 'casting code quality',
-    args: ['--config', 'config/oxlint-code-quality-casting.json']
-  },
-  {
-    // Added lines only: some older bare imports stay because removing them would change load order.
-    label: 'side-effect imports',
-    args: ['--config', SIDE_EFFECT_IMPORTS_CONFIG]
-  },
-  {
-    // CI native audit runs before mobile install and cannot see its cycles; keep local changed gate aligned.
-    label: 'focused plugins',
-    args: [
-      '--config',
-      'config/oxlint-code-quality-native-plugins.json',
-      '--allow',
-      'import/no-cycle'
-    ]
+    // CI audits before mobile install, when its cycles are invisible.
+    label: 'casts, imports and focused plugins',
+    args: ['--config', 'config/oxlint-changed-plugins.json', '--allow', 'import/no-cycle']
   },
   {
     label: 'type-aware code quality',
@@ -380,7 +367,7 @@ function printDiagnostic(diagnostic, root, level = 'error') {
   console.error(`${level === 'error' ? '' : `${level}: `}${file}:${line} ${code}: ${message}`)
 }
 
-// Why: only the casting scan enforces `assertionStyle: never`, so under the root config an
+// Why: only the focused scan enforces `assertionStyle: never`, so under the root config an
 // `as` cast is legal and the required SAFETY: directive reads as unused. The untyped
 // scan reports that as a warning, which the gate counts, so exempt exactly those directives.
 export function isCastingDirectiveUnusedWarning(diagnostic, root) {
@@ -499,17 +486,32 @@ export function runAstGrepScan(root, files) {
   }))
 }
 
+/** Apps keep the model list with the newest date, so a change under an old date may reach nobody. */
+function modelListDateFailures(root, comparisonBase) {
+  const [change] = readChangedSources(root, comparisonBase, (file) => file === MODEL_LIST)
+  const dateOf = (text) => Date.parse(JSON.parse(text ?? '{}').updatedAt) || 0
+  const date = dateOf(change?.source)
+  if (!change?.source || (date > dateOf(change.baseSource) && date <= Date.now() + 86_400_000)) {
+    return 0
+  }
+  console.error(
+    `::error file=${MODEL_LIST}::Set "updatedAt" to the current time (${new Date().toISOString()}) in every change to this list.`
+  )
+  return 1
+}
+
 export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
   const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
+  let failures = modelListDateFailures(root, comparisonBase)
   if (files.length === 0) {
     console.log(
       `Changed-code quality gate: no changed JavaScript or TypeScript since ${comparisonBase.slice(0, 12)}.`
     )
-    return 0
+    return failures
   }
 
   const changes = readChangedSources(root, comparisonBase, (file) => SOURCE_FILE_PATTERN.test(file))
@@ -523,7 +525,6 @@ export function main(
   const movedCodeMatcher = createMovedCodeMatcher(baseBlocks)
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
 
-  let failures = 0
   for (const scan of OXLINT_SCANS) {
     const groups = scan.args.includes('--type-aware')
       ? typeAwareScanGroups(root, files)

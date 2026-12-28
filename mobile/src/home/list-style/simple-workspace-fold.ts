@@ -1,3 +1,4 @@
+import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type {
   Section,
   WorkspaceListItem,
@@ -7,8 +8,13 @@ import type {
 
 /** When a workspace last changed, from the freshest stamp the host sent. */
 export function workspaceActivityAt(row: Worktree): number | null {
-  const at = row.lastActivityAt ?? row.lastOutputAt ?? row.createdAt
-  return typeof at === 'number' && at > 0 ? at : null
+  // Hosts send 0 for a folder workspace's missing activity stamp; keep looking for a real stamp.
+  for (const at of [row.lastActivityAt, row.lastOutputAt, row.createdAt]) {
+    if (typeof at === 'number' && at > 0) {
+      return at
+    }
+  }
+  return null
 }
 
 /** Untouched this long, a workspace folds under its project's "N more". */
@@ -30,7 +36,8 @@ function isFoldableWorkspace(row: Worktree, view: WorktreeRowView): boolean {
     row.isPinned ||
     row.unread ||
     row.liveTerminalCount > 0 ||
-    (row.agents?.length ?? 0) > 0
+    (row.agents?.length ?? 0) > 0 ||
+    (emptyChatAgents(row)?.length ?? 0) > 0
   )
 }
 

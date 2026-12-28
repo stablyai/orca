@@ -143,8 +143,8 @@ export function createBrowserPageWebviewNavigationHandlers({
     const urlChanged = lastKnownWebviewUrlRef.current !== normalizedBrowserModelUrl
     lastKnownWebviewUrlRef.current = normalizedBrowserModelUrl
     rememberLiveBrowserUrl(browserTabId, browserModelUrl)
-    // Why: don't overwrite in-progress typing (see above).
-    if (document.activeElement !== addressBarInputRef.current) {
+    // Same-URL history updates can arrive after blur while the bar still holds a draft.
+    if (urlChanged && document.activeElement !== addressBarInputRef.current) {
       setAddressBarValue(toDisplayUrl(browserModelUrl))
     }
     if (persistUrl && urlChanged) {
