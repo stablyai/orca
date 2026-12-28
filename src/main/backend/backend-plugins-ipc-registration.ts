@@ -11,13 +11,13 @@ import type { PluginStartupHost } from '../startup/plugin-startup/main-process-p
 import type { PluginStartupState } from '../startup/plugin-startup/plugin-startup-state'
 import type { BackendServiceCleanup } from './service-composition'
 
-async function deferFrameClear(pluginKey: string): Promise<void> {
-  const { markPendingPluginFrameClear } =
-    await import('../plugins/panels/guest-isolation/plugin-frame-storage-cleanup')
-  await markPendingPluginFrameClear(getAppEnvironment().getPath('userData'), pluginKey)
-}
+import { createPluginDesktop, type PluginDesktopCall } from './backend-plugin-desktop'
+type BackendPlugins = PluginStartupState & { desktop: ReturnType<typeof createPluginDesktop> }
 
-async function loadHost(store: Store): Promise<{ pluginStartupHost: PluginStartupHost }> {
+async function loadHost(
+  store: Store,
+  core: BackendPlugins
+): Promise<{ pluginStartupHost: PluginStartupHost }> {
   const [{ pluginHostVersion }, { resolveBundledPluginRoot }, { cloudSessionFetch }] =
     await Promise.all([
       import('#shared/plugins/installation/plugin-host-version'),
@@ -43,12 +43,13 @@ async function loadHost(store: Store): Promise<{ pluginStartupHost: PluginStartu
       setThemeSource: () => {},
       bindShortcutClaims: () => {},
       getDesktopFrameServices: () => null,
-      registerImageHandler: () => () => {},
-      bindHostViews: () => {},
+      registerImageHandler: core.desktop.registerImageHandler,
+      bindHostViews: (service, _runtime, register) =>
+        core.desktop.bind(core, store, service, register),
       bindHostNotices: (service) => {
         service.onChanged((event) => broadcastToAllWindows('plugins:changed', event))
       },
-      loadFrameStorageClear: async () => deferFrameClear,
+      loadFrameStorageClear: async () => core.desktop.clearPluginFrameStorage,
       flushPluginSettings: store.flushPendingAsync
     }
   }
@@ -57,9 +58,11 @@ async function loadHost(store: Store): Promise<{ pluginStartupHost: PluginStartu
 export async function startBackendPlugins(
   runtime: OrcaRuntimeService,
   store: Store,
-  registerCleanup: (cleanup: BackendServiceCleanup) => void
-): Promise<PluginStartupState> {
-  const core: PluginStartupState = {
+  registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  call: PluginDesktopCall
+): Promise<BackendPlugins> {
+  const core: BackendPlugins = {
+    desktop: createPluginDesktop(call),
     runtime,
     keybindings: {
       getOverrides: () => store.getSettings().keybindings ?? {},
@@ -99,9 +102,12 @@ export async function startBackendPlugins(
   try {
     const { setupMainProcessPlugins } =
       await import('../startup/plugin-startup/lazy-main-process-plugins')
-    await setupMainProcessPlugins(core, store, () => loadHost(store))
+    await setupMainProcessPlugins(core, store, () => loadHost(store, core))
   } catch (error) {
     console.warn('[plugins] failed to initialize plugins:', error)
+  }
+  if (!core.pluginService) {
+    core.desktop.empty()
   }
   const toggle = getPluginSystemToggleForRpc()
   if (toggle) {
@@ -116,7 +122,7 @@ export async function startBackendPlugins(
 const writes = new Set<string>(BACKEND_PLUGIN_WRITES)
 
 export function registerBackendPluginHandlers(
-  core: PluginStartupState,
+  core: BackendPlugins,
   store: Store,
   registrar: IpcHandleRegistrar
 ): void {
@@ -162,8 +168,8 @@ export function registerBackendPluginHandlers(
     loadFrameHost: async () => ({
       bindPluginFrameGuests: () => {},
       revokeUnapprovedPluginFrames: async () => {},
-      preparePluginFrameGuest: async () => null,
-      clearPluginFrameStorage: deferFrameClear
+      preparePluginFrameGuest: core.desktop.preparePluginFrameGuest,
+      clearPluginFrameStorage: core.desktop.clearPluginFrameStorage
     })
   })
 }

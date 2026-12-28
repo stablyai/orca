@@ -314,6 +314,10 @@ export class PluginService {
     logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
   }
 
+  setRemovalListener(listener: (() => void) | undefined): void {
+    this.installed.onRemovalChanged = listener
+  }
+
   readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
     this.enqueue(() => this.installed.remove(pluginKey, remove))
 

@@ -235,7 +235,7 @@ export function relaunchBackendProfile(
 }
 
 export async function handleDesktopHostAction(
-  parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
+  parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' | 'plugin' }>,
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
   signal?: AbortSignal
 ): Promise<unknown> {

@@ -1,3 +1,7 @@
+import {
+  PLUGIN_DESKTOP_METHOD,
+  type PluginDesktopRequest
+} from '../plugins/plugin-desktop-snapshot'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
@@ -211,6 +215,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       initializeHomeWorkspace: true,
       desktopProfile: true,
+      callPluginDesktop: (action) => callHost({ op: 'plugin', action }),
       windowRestoresTerminals: config.windowRestoresTerminals,
       installMobileListeners(rpc) {
         rpc.setOnPairedDevicesChanged(() => void hostSend(null, 'mobile:devicesChanged', []))
@@ -398,6 +403,15 @@ export async function startDesktopBackendRuntimeHost(args: {
         const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
         coreIpcHost.notify(notify)
         return null
+      }
+      if (method === PLUGIN_DESKTOP_METHOD) {
+        const plugins = activatedServices?.plugins
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main can call this control method.
+        return plugins?.desktop.receive(
+          plugins.pluginService,
+          params as PluginDesktopRequest,
+          signal
+        )
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)

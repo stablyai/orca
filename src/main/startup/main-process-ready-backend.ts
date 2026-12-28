@@ -73,6 +73,7 @@ import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { installBackendPluginHost } from '../backend-desktop/backend-plugin-host'
 import { registerBackendNativeIpc } from './backend-native-ipc'
 import { startBackendBrowserStartup } from './backend-browser-startup'
 import { scheduleBackendUpdates } from './backend-updates'
@@ -232,7 +233,12 @@ export async function initializeBackendOwnedMainProcessReady(
       await import('../media/backend-media-preview-reader')
     return handleBackendMediaPreviewRequest(request, backend.callRuntimeControl)
   })
-  const forwarder = createBackendRuntimeForwarder(backend, jiraImages.recordGrants)
+  const pluginHost = installBackendPluginHost(backend, nativeSettings)
+  const forwarder = createBackendRuntimeForwarder(
+    backend,
+    jiraImages.recordGrants,
+    pluginHost.handle
+  )
   const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
     trackSender: (sender) => forwarder.trackSender(sender),
     getBackendIncarnation: () => backend.getConnectionState().incarnation,
@@ -463,6 +469,7 @@ export async function initializeBackendOwnedMainProcessReady(
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
     coreIpcForwarder.dispose()
+    pluginHost.dispose()
     forwarder.dispose()
   })
   app.on('activate', options.handleMacAppActivation)
