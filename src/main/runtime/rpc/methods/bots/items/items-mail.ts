@@ -2,6 +2,7 @@
 // send one orchestration mail to that chat (or Home Chat when it takes no mail) and show a passive chat
 // note; the owner's answer mails the chat that asked instead, while it takes mail; same-bot sibling-chat
 // changes only show the passive chat note without waking the bot.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../../../shared/bots/items/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
@@ -173,8 +174,9 @@ export async function sendBotItemMail(
   if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }
-  const mail = botItemChangeMail(owed.changes)
   const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
+  const texts = botWorkChoiceTexts(runtime.bots.workChoices(bot ?? null))
+  const mail = botItemChangeMail(owed.changes, texts)
   // Changes with nothing to say, or a bot that's gone, owe nothing.
   if (!mail || !bot) {
     return true
@@ -241,7 +243,7 @@ export async function sendBotItemMail(
       ? botItemMailWithoutExpiredImages(owed.changes, expired)
       : owed.changes
     const images = botItemMailImages(deliveredChanges)
-    const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
+    const delivered = expired.size ? (botItemChangeMail(deliveredChanges, texts) ?? mail) : mail
     const asker = answerAskedIn(owed)
     const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
     // Only the owner's own writes clear bot memory's outside-source tag; a teammate's (`person`) does not.
