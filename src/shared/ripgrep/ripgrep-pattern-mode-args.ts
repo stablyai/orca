@@ -35,9 +35,11 @@ function withPortableCodePoints(query: string): string {
 
 // Every spelling of LF that rg's engines accept, once \u and \U are spelled \x.
 const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*[aA]\})/y
-// (?s) only exists to let . match a line break, and [\s\S] to match any character.
-const ANY_CHARACTER =
-  /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]|\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
+// (?s) only exists to let . match a line break.
+const DOT_MATCHES_LINE_BREAK = /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/y
+const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
+// PCRE2 over a whole file can hit its match limit or the search timeout.
+const BACKTRACKING_ONLY = /\\[1-9gk]|\(\?(?:<?[=!]|P=)/y
 
 // PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
 const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
@@ -52,6 +54,8 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
 function multilineRegex(query: string): string | null {
   let pattern = ''
   let namesLineBreak = false
+  let hasAnyCharacterClass = false
+  let needsBacktracking = false
   let classStart = -1
   let negatedClass = false
   let previousToken = ''
@@ -63,6 +67,7 @@ function multilineRegex(query: string): string | null {
       matchAt(classStart === -1 ? QUOTED_TEXT : POSIX_CLASS, query, index) ??
       (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
+    const tokenStart = index
     index += token.length - 1
     if (classStart !== -1) {
       namesLineBreak ||= isLineBreak && !negatedClass
@@ -78,7 +83,10 @@ function multilineRegex(query: string): string | null {
       // \R already matches CRLF, and only PCRE2 has it.
       namesLineBreak ||=
         token === '\\R' ||
-        ((token === '(' || token === '[') && matchAt(ANY_CHARACTER, query, index) !== undefined)
+        (token === '(' && matchAt(DOT_MATCHES_LINE_BREAK, query, index) !== undefined)
+      hasAnyCharacterClass ||=
+        token === '[' && matchAt(ANY_CHARACTER_CLASS, query, index) !== undefined
+      needsBacktracking ||= matchAt(BACKTRACKING_ONLY, query, tokenStart) !== undefined
       if (token === '[') {
         negatedClass = query[index + 1] === '^'
         // A `]` that comes first is a member, not the end.
@@ -89,5 +97,5 @@ function multilineRegex(query: string): string | null {
     }
     previousToken = token
   }
-  return namesLineBreak ? pattern : null
+  return namesLineBreak || (hasAnyCharacterClass && !needsBacktracking) ? pattern : null
 }
