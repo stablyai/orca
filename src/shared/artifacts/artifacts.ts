@@ -84,6 +84,9 @@ export type ArtifactPublishedLink = {
   shareUrl: string
 }
 
+/** Files on this host that the account's artifacts were published from, as slug to absolute path. */
+export type ArtifactLocalSources = Readonly<Record<string, string>>
+
 export type ArtifactCloudOptions = {
   apiUrl?: string
   authToken?: string

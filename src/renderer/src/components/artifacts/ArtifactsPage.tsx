@@ -16,6 +16,7 @@ import {
 } from './ArtifactsPageStates'
 import { useArtifactPagination } from './useArtifactPagination'
 import { useArtifactDeletion } from './use-artifact-deletion'
+import { useArtifactLocalSources } from './use-artifact-local-sources'
 import { ArtifactLiveRegion } from './ArtifactLiveRegion'
 import { appStoreActions } from '@/store/actions'
 
@@ -71,6 +72,7 @@ export default function ArtifactsPage(): React.JSX.Element {
     removeArtifact,
     setError
   } = useArtifactPagination(authStatus, refreshAuth)
+  const localSources = useArtifactLocalSources(accountIdentity, artifacts)
   const { deleteBusy, deletingSlugs, deleteArtifacts, deletedAnnouncement } = useArtifactDeletion({
     accountIdentity,
     refreshAuth,
@@ -187,6 +189,7 @@ export default function ArtifactsPage(): React.JSX.Element {
       ) : (
         <ArtifactCollection
           artifacts={artifacts}
+          localSources={localSources}
           deleteBusy={deleteBusy}
           deletingSlugs={deletingSlugs}
           filterButtonRef={filterButtonRef}
@@ -217,6 +220,9 @@ export default function ArtifactsPage(): React.JSX.Element {
       />
       <ArtifactDetailDrawer
         item={selectedArtifact}
+        localSourcePath={
+          selectedArtifact ? localSources[selectedArtifact.artifact.slug] : undefined
+        }
         deleting={selectedArtifact ? deletingSlugs.has(selectedArtifact.artifact.slug) : false}
         deleteDisabled={deleteBusy}
         onClose={() => setSelectedSlug(null)}

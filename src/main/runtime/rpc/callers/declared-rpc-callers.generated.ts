@@ -402,6 +402,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'artifacts.delete': { phone: 'refused', teammate: 'refused' },
   'artifacts.getPublishedLink': { phone: 'refused', teammate: 'refused' },
   'artifacts.list': { phone: 'refused', teammate: 'refused' },
+  'artifacts.listLocalSources': { phone: 'refused', teammate: 'refused' },
   'artifacts.mobileAvailability': { phone: 'paired-desktop', teammate: 'refused' },
   'artifacts.mobileList': { phone: 'paired-desktop', teammate: 'refused' },
   'artifacts.publish': { phone: 'refused', teammate: 'refused' },

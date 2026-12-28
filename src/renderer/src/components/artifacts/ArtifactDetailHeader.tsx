@@ -12,6 +12,7 @@ export function ArtifactDetailHeader({
   deleting,
   deleteDisabled,
   item,
+  localSourcePath,
   title,
   onClose,
   onDelete
@@ -19,6 +20,7 @@ export function ArtifactDetailHeader({
   deleting: boolean
   deleteDisabled: boolean
   item: ArtifactListItem
+  localSourcePath: string | undefined
   title: ReactNode
   onClose: () => void
   onDelete: (target: ArtifactListItem) => void
@@ -61,6 +63,7 @@ export function ArtifactDetailHeader({
           deleting={deleting}
           deleteDisabled={deleteDisabled}
           item={item}
+          localSourcePath={localSourcePath}
           onDelete={onDelete}
         />
         <Button

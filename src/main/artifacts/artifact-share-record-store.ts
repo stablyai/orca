@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { writeDurableSecureJsonFile } from '../../shared/secure-storage/secure-file'
 import {
@@ -110,6 +110,20 @@ export async function getArtifactShareRecord(
   }
   const record = records.shares[sourceKey]
   return record && matchesScope(record, scope) ? record : null
+}
+
+/** Files on another host have a JSON source key, which is never an absolute path. */
+export async function listArtifactLocalSources(
+  profileId: string,
+  userDataPath: string,
+  scope: ArtifactShareScope
+): Promise<Record<string, string>> {
+  const { shares } = await readRecordsAsync(profileId, userDataPath)
+  return Object.fromEntries(
+    Object.entries(shares)
+      .filter(([sourceKey, record]) => isAbsolute(sourceKey) && matchesScope(record, scope))
+      .map(([sourceKey, record]) => [record.slug, sourceKey])
+  )
 }
 
 /** Read, change and write the record file one change at a time. `assertCurrent` holds the

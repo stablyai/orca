@@ -2,6 +2,7 @@ import { defineMethod } from '../../core'
 import {
   ArtifactsDeleteParams,
   ListOptions,
+  LocalSourcesParams,
   MobileArtifactListParams,
   SourceRequest,
   WriteRequest
@@ -59,6 +60,22 @@ export const ARTIFACT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ListOptions,
     handler: (params, { runtime }) => runtime.parts.commands.artifacts.list(params)
+  }),
+  defineMethod({
+    name: 'artifacts.listLocalSources',
+    permission: 'desktop-control',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: LocalSourcesParams,
+    handler: (params, { runtime, windowKey }) => {
+      // These are this computer's file paths, so only Orca's own window may read them.
+      if (windowKey === undefined) {
+        throw new Error(
+          'Artifact source files can be listed only by the Orca window on this computer.'
+        )
+      }
+      return runtime.parts.commands.artifacts.listLocalSources(params)
+    }
   }),
   defineMethod({
     name: 'artifacts.getPublishedLink',

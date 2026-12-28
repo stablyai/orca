@@ -1,11 +1,12 @@
 import { VirtualizedList } from '@/components/ui/virtualized-list'
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem, ArtifactLocalSources } from '#shared/artifacts/artifacts'
 import { ArtifactListRow } from './ArtifactListRow'
 import { ARTIFACTS_TABLE_ROW_HEIGHT_PX } from './artifacts-table-layout'
 
 /** Window the append-only artifact list inside the collection scroller; below the threshold, keep natural flow. */
 export function ArtifactListRows({
   artifacts,
+  localSources,
   deletingSlugs,
   deleteDisabled,
   selectedSlug,
@@ -17,6 +18,7 @@ export function ArtifactListRows({
   deleteArtifact
 }: {
   artifacts: readonly ArtifactListItem[]
+  localSources: ArtifactLocalSources
   /** Rows the running delete has not finished yet; each shows a spinner. */
   deletingSlugs: ReadonlySet<string>
   /** A delete is running, so every row's Delete is disabled until it settles. */
@@ -46,6 +48,7 @@ export function ArtifactListRows({
         <ArtifactListRow
           key={item.artifact.slug}
           item={item}
+          localSourcePath={localSources[item.artifact.slug]}
           deleting={deletingSlugs.has(item.artifact.slug)}
           deleteDisabled={deleteDisabled}
           isSelected={selectedSlug === item.artifact.slug}

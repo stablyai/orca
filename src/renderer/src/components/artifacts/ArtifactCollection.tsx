@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem, ArtifactLocalSources } from '#shared/artifacts/artifacts'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { clampArtifactListSearchQuery, filterArtifactsBySearchQuery } from './artifact-list-search'
@@ -33,6 +33,7 @@ function focusWithin(container: HTMLElement | null): boolean {
 
 export function ArtifactCollection({
   artifacts,
+  localSources,
   deleteBusy,
   deletingSlugs,
   filterButtonRef,
@@ -48,6 +49,7 @@ export function ArtifactCollection({
   notice
 }: {
   artifacts: readonly ArtifactListItem[]
+  localSources: ArtifactLocalSources
   /** A delete is running: Delete is disabled everywhere until it settles, one operation at a time. */
   deleteBusy: boolean
   /** Rows the running delete has not finished yet. */
@@ -222,6 +224,7 @@ export function ArtifactCollection({
           {matches.length > 0 ? (
             <ArtifactListRows
               artifacts={matches}
+              localSources={localSources}
               deletingSlugs={deletingSlugs}
               deleteDisabled={deleteBusy}
               selectedSlug={selectedSlug}
