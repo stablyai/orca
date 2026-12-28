@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { HookCheckResult } from '#shared/rpc-contract/repo-rpc-results'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
-import type { ComposerSetupInspection } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 
 /** Reads a repo's orca.yaml hooks, and keeps the last ones with the host and repo they belong to. */
@@ -15,7 +14,6 @@ export function useSetupHookCheck({
 }) {
   const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
   const [checkedHooksContextKey, setCheckedHooksContextKey] = useState<string | null>(null)
-  const [hookCheckFailed, setHookCheckFailed] = useState(false)
 
   const selectedContextKeyRef = useRef(selectedRepoHookContextKey)
   useEffect(() => {
@@ -58,14 +56,14 @@ export function useSetupHookCheck({
   )
 
   const commitHookCheckIfCurrent = useCallback(
-    (targetContextKey: string, { hooks, failed }: ComposerSetupInspection): void => {
+    (targetContextKey: string, hooks: OrcaHooks | null): boolean => {
       // A running Create can finish its check after the user switched project.
       if (selectedContextKeyRef.current !== targetContextKey) {
-        return
+        return false
       }
       setYamlHooks(hooks)
-      setHookCheckFailed(failed)
       setCheckedHooksContextKey(targetContextKey)
+      return true
     },
     []
   )
@@ -73,7 +71,6 @@ export function useSetupHookCheck({
   return {
     yamlHooks,
     checkedHooksContextKey,
-    hookCheckFailed,
     loadHookCheckForRepo,
     commitHookCheckIfCurrent
   }

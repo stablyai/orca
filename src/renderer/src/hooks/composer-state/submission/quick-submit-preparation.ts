@@ -45,12 +45,8 @@ export function useQuickSubmitPreparation(
   const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
     groups.workspaceIdentityState
   const { branchAutoNameRef, revealSetupChoice, setupDecision } = groups.asyncComposerState
-  const {
-    checkedHooksContextKey,
-    commitHookCheckIfCurrent,
-    hookCheckFailed,
-    loadHookCheckForRepo
-  } = groups.setupHookCheck
+  const { checkedHooksContextKey, commitHookCheckIfCurrent, loadHookCheckForRepo } =
+    groups.setupHookCheck
   const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
     groups.derivedComposerState
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
@@ -84,6 +80,7 @@ export function useQuickSubmitPreparation(
       let submitSetupConfig = setupConfig
 
       let submitResolvedSetupDecision = resolvedSetupDecision
+      let projectStillSelected = true
 
       // Create re-asks the host so a pending or stale answer can't drop an ask-policy prompt.
       const supportSettlement = await settleComposerSubmit(
@@ -109,9 +106,7 @@ export function useQuickSubmitPreparation(
         submitSetupSupported &&
         (setupSupport !== 'supported' || setupPolicy === 'ask') &&
         selectedRepoHookContextKey &&
-        (setupSupport !== 'supported' ||
-          checkedHooksContextKey !== selectedRepoHookContextKey ||
-          (hookCheckFailed && !setupDecision))
+        (setupSupport !== 'supported' || checkedHooksContextKey !== selectedRepoHookContextKey)
       ) {
         const outcome = await readWorkspaceSetupInspection(
           () => loadHookCheckForRepo(repoId),
@@ -121,7 +116,7 @@ export function useQuickSubmitPreparation(
         if (!commit) {
           return null
         }
-        commitHookCheckIfCurrent(selectedRepoHookContextKey, commit)
+        projectStillSelected = commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)
         const submitSetup = deriveWorkspaceSetupState(
           selectedRepo,
           getSetupConfig(selectedRepo, commit.hooks),
@@ -132,7 +127,9 @@ export function useQuickSubmitPreparation(
       }
 
       if (submitSetupConfig && setupPolicy === 'ask' && !setupDecision) {
-        revealSetupChoice()
+        if (projectStillSelected) {
+          revealSetupChoice()
+        }
         return null
       }
 
@@ -259,7 +256,6 @@ export function useQuickSubmitPreparation(
       checkedHooksContextKey,
       commitHookCheckIfCurrent,
       enableIssueAutomation,
-      hookCheckFailed,
       isSubmissionCancelled,
       loadHookCheckForRepo,
       name,
