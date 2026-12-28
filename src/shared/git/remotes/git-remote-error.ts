@@ -7,10 +7,10 @@ import {
 } from '../../text/surrogate-safe-text-slice'
 import { iterateLinesFromEnd } from '../../text/line-iteration'
 
-// Why: strip `user:password@` (including empty user/password or email usernames) on any scheme,
-// but a lone `token@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
-const URL_USERPASS_PATTERN = /[^\s/?#:"<>]*:[^\s/?#"<>]*@/y
-const HTTPS_TOKEN_URL_PATTERN = /(https?:\/\/)[^\s/?#"<>]+@/gi
+// Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
+// Empty sides and email usernames stop at quotes and angle brackets so a match cannot run into neighbouring text.
+const URL_USERPASS_PATTERN = /(?:[^\s/@:?#]+:[^\s/?#]+|[^\s/?#:"<>]*:[^\s/?#"<>]*)@/y
+const HTTPS_TOKEN_URL_PATTERN = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#]+)@/gi
 const SUBMODULE_PUSH_FAILURE_PATTERN = /Unable to push submodule ['"](.+?)['"]/i
 const SUBMODULE_PUSH_FAILURE_SENTINEL_PATTERN =
   /failed to push all needed submodules|Unable to push submodule/i
