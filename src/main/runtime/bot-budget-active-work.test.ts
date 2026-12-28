@@ -66,7 +66,7 @@ it('keeps active children after their creator closes and retains unproven remote
           requestKey: 'request-1'
         })
       )
-    ).not.toEqual(expect.any(Number))
+    ).toBeNull()
     db.db
       .prepare(`INSERT INTO remote_dispatches(dispatch_id,conversation_id,run_id,environment_id,task_id,status,worker_state)
       VALUES('remote-dispatch','conversation','run-remote','environment','task-remote','completed','succeeded')`)
@@ -86,7 +86,7 @@ it('keeps active children after their creator closes and retains unproven remote
           requestKey: 'request-1'
         })
       )
-    ).not.toEqual(expect.any(Number))
+    ).toBeNull()
     db.db
       .prepare(
         "UPDATE remote_dispatches SET worker_state='failed' WHERE dispatch_id='remote-dispatch'"
@@ -102,7 +102,7 @@ it('keeps active children after their creator closes and retains unproven remote
           requestKey: 'request-1'
         })
       )
-    ).not.toEqual(expect.any(Number))
+    ).toBeNull()
     db.db
       .prepare(
         "UPDATE remote_dispatches SET worker_state='stopped' WHERE dispatch_id='remote-dispatch'"
@@ -122,7 +122,7 @@ it('keeps active children after their creator closes and retains unproven remote
     expect(endedThrough(db, 'remote-task:task-remote:request-older')).not.toEqual(
       expect.any(Number)
     )
-    expect(endedThrough(db, 'remote-task:task-remote:request-1')).not.toEqual(expect.any(Number))
+    expect(endedThrough(db, 'remote-task:task-remote:request-1')).toBeUndefined()
   } finally {
     db.close()
   }
@@ -199,7 +199,7 @@ it('retains an old remote source identity across replacement and restart until i
           requestKey: 'request-old'
         })
       )
-    ).not.toEqual(expect.any(Number))
+    ).toBeNull()
     db.db
       .prepare("UPDATE remote_dispatches SET worker_state='stopped' WHERE dispatch_id='old-worker'")
       .run()
@@ -222,7 +222,7 @@ it('retains an old remote source identity across replacement and restart until i
           requestKey: 'request-old'
         })
       )
-    ).not.toEqual(expect.any(Number))
+    ).toBeNull()
     expect(readBotBudgetRemoteWork(db).map((work) => work.requestKey)).toEqual(['request-old'])
     const placed = { taskId: 'task', conversationId: 'new-conversation', requestKey: 'request-old' }
     const next = { ...placed, requestKey: 'request-new' }

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../orchestration-db'
 import { openRemoteRunLink } from './remote-run-links'
 import { getRemotePlacement, markRemotePlacementNeverSent } from './remote-placement-hold'
@@ -172,6 +173,36 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
       expect(getRemotePlacement(f.db, 'task')).toBeUndefined()
     } finally {
       f.db.close()
+    }
+  })
+
+  it('keeps the Task held for a send an older Orca made on the same file', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'remote-older-orca-'))
+    const path = join(directory, 'orchestration.db')
+    const f = fixture(new OrchestrationDb(path))
+    let db = f.db
+    try {
+      markRemotePlacementNeverSent(db, 'task', 'request', f.reserve().sendAttempt)
+      db.close()
+      const older = new Database(path)
+      older.exec(
+        "UPDATE remote_placements SET never_sent_at=NULL,send_attempt=2 WHERE task_id='task'"
+      )
+      older.close()
+      db = new OrchestrationDb(path)
+      const retry = reserveRemotePlacement(db, {
+        link: f.link,
+        taskId: 'task',
+        requestKey: 'request',
+        creator: { kind: 'system' }
+      })
+      f.release(retry.sendAttempt, true, db)
+      expect(getRemotePlacement(db, 'task')?.state).toBe('reserved')
+      f.release(2, true, db)
+      expect(getRemotePlacement(db, 'task')).toBeUndefined()
+    } finally {
+      db.close()
+      rmSync(directory, { recursive: true, force: true })
     }
   })
 

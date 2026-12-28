@@ -22,22 +22,24 @@ export const REMOTE_PLACEMENT_ATTEMPTS_SQL = `
     SELECT task_id, conversation_id, request_key, send_attempt,
       CASE WHEN never_sent_at IS NULL THEN 'sent' ELSE 'refused' END
     FROM remote_placements;
-  CREATE TRIGGER IF NOT EXISTS trg_remote_placement_first_send AFTER INSERT ON remote_placements
+  -- TEMP: an older Orca opening this file records no sends, so the backfill above must find none for them.
+  CREATE TEMP TRIGGER IF NOT EXISTS trg_remote_placement_first_send AFTER INSERT ON main.remote_placements
   BEGIN
     INSERT OR IGNORE INTO remote_placement_send_attempts(task_id, conversation_id, request_key, send_attempt, state)
       VALUES (NEW.task_id, NEW.conversation_id, NEW.request_key, NEW.send_attempt, 'prepared');
   END;
-  CREATE TRIGGER IF NOT EXISTS trg_remote_placement_next_send
-    AFTER UPDATE OF conversation_id, request_key, send_attempt ON remote_placements
+  CREATE TEMP TRIGGER IF NOT EXISTS trg_remote_placement_next_send
+    AFTER UPDATE OF conversation_id, request_key, send_attempt ON main.remote_placements
   BEGIN
     INSERT OR IGNORE INTO remote_placement_send_attempts(task_id, conversation_id, request_key, send_attempt, state)
       VALUES (NEW.task_id, NEW.conversation_id, NEW.request_key, NEW.send_attempt, 'prepared');
   END;
   -- Every send of the request is now proven unsent, including one claimed at a socket that then failed.
-  CREATE TRIGGER IF NOT EXISTS trg_remote_placement_never_sent
-    AFTER UPDATE OF never_sent_at ON remote_placements WHEN NEW.never_sent_at IS NOT NULL
+  CREATE TEMP TRIGGER IF NOT EXISTS trg_remote_placement_never_sent
+    AFTER UPDATE OF never_sent_at ON main.remote_placements WHEN NEW.never_sent_at IS NOT NULL
   BEGIN
-    UPDATE remote_placement_send_attempts SET state = 'refused'
+    UPDATE remote_placement_send_attempts SET state = 'refused',
+        refused_at = COALESCE(refused_at, CAST(unixepoch('subsec') * 1000 AS INTEGER))
       WHERE task_id = NEW.task_id AND conversation_id = NEW.conversation_id
         AND request_key = NEW.request_key;
   END;
@@ -51,8 +53,8 @@ export const REMOTE_PLACEMENT_ATTEMPTS_SQL = `
     send_attempt INTEGER NOT NULL,
     PRIMARY KEY(task_id, conversation_id, request_key)
   );
-  CREATE TRIGGER IF NOT EXISTS trg_remote_placement_replaced_attempt
-    AFTER UPDATE OF conversation_id, request_key ON remote_placements
+  CREATE TEMP TRIGGER IF NOT EXISTS trg_remote_placement_replaced_attempt
+    AFTER UPDATE OF conversation_id, request_key ON main.remote_placements
     WHEN OLD.dispatch_id IS NOT NULL
       AND (OLD.conversation_id <> NEW.conversation_id OR OLD.request_key <> NEW.request_key)
   BEGIN
