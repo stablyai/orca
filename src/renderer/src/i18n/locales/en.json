@@ -3555,7 +3555,7 @@
       },
       "botAvatarAnimations": {
         "title": "Animated bot pictures",
-        "description": "Play a bot’s GIF only while it works, needs you or has just finished. Add GIFs under Edit bot picture.",
+        "description": "Play a bot’s animation only while it works, needs you or has just finished. Add GIF, WebP or APNG files under Edit bot picture.",
         "kw": {
           "bots": "bots",
           "avatar": "avatar",

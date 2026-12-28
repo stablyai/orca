@@ -51,7 +51,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         ),
         description: translate(
           'settings.experimental.botAvatarAnimations.description',
-          'Play a bot’s GIF only while it works, needs you or has just finished. Add GIFs under Edit bot picture.'
+          'Play a bot’s animation only while it works, needs you or has just finished. Add GIF, WebP or APNG files under Edit bot picture.'
         ),
         keywords: searchKeywords([
           ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
