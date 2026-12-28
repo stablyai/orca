@@ -3577,7 +3577,7 @@
       "compact": "紧凑",
       "detailed": "详细",
       "githubIssues": "GitHub 议题",
-      "githubTicket": "GitHub 票证",
+      "githubTicket": "GitHub 议题",
       "host": "主机",
       "jiraIssue": "Jira 议题",
       "jiraIssues": "Jira 议题",
@@ -5968,7 +5968,7 @@
     "changesHeader": {
       "merging": "正在合并",
       "rebasing": "正在变基",
-      "cherryPicking": "正在挑选",
+      "cherryPicking": "正在拣选",
       "notPublished": "未发布",
       "notPushed": "{{count}} 个未推送",
       "behind": "落后 {{count}}",
@@ -7203,7 +7203,7 @@
             "mr": {
               "merge": {
                 "state": {
-                  "fae95ae20d": "合并",
+                  "fae95ae20d": "已合并",
                   "88d044c42f": "已关闭",
                   "96b05e374c": "冲突",
                   "5105b0e584": "需要批准",
