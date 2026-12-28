@@ -14,6 +14,11 @@ export type SelectionOutcome =
 
 const OPTION_ORDER: readonly string[] = STRUCTURED_LAUNCH_OPTION_IDS
 
+function optionOrder(key: string): number {
+  const index = OPTION_ORDER.indexOf(key)
+  return index === -1 ? OPTION_ORDER.length : index
+}
+
 type RememberedPicks = Extract<
   NativeChatSessionOptionSettingsMutation,
   { type: 'apply-picks' }
@@ -267,7 +272,7 @@ export function createStructuredSessionSelectionController(
         return
       }
       const unsent = currentOperations().filter((op) => !op.transmitted && !op.outcome)
-      unsent.sort((a, b) => OPTION_ORDER.indexOf(a.key) - OPTION_ORDER.indexOf(b.key))
+      unsent.sort((a, b) => optionOrder(a.key) - optionOrder(b.key))
       for (const operation of unsent) {
         void transmit(operation, send)
       }
