@@ -78,11 +78,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
         params.worktree,
         {
           kind: 'sleep',
-          run: () =>
-            runtime.parts.stops.sleepTerminalsForWorktree(params.worktree, {
-              list,
-              instanceId: params.instanceId
-            }),
+          run: () => runtime.parts.stops.sleepTerminalsForWorktree(params.worktree, { list }),
           outcome: sleepOutcome,
           lostContact: terminalLostContact,
           observe: observeTerminals(runtime, params.worktree)

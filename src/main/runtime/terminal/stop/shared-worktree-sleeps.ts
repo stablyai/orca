@@ -4,16 +4,11 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import type { HostScopedWorktreeKey } from '#shared/worktree/host-qualified-identity'
 import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { ChatWorkerRelease, PtyList } from '../records/runtime-terminal-state-records'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { WORKSPACE_REPLACED_ERROR } from '#shared/workspace/lifecycle/workspace-sleep'
 import { resolveSleepScope } from './worktree-terminal-sleep-key'
 
 export type SharedWorktreeSleepsHost = {
   getRepos(): readonly LaunchHostRepo[]
-  resolveWorkspaceSelector(
-    selector: string,
-    options?: { requiredHostId?: ExecutionHostId }
-  ): Promise<ResolvedWorktree>
+  resolveWorkspaceSelector(selector: string): Promise<ResolvedWorktree>
 }
 /** Joins concurrent sleep requests for one host's copy of a worktree. */
 export class SharedWorktreeSleeps {
@@ -29,24 +24,12 @@ export class SharedWorktreeSleeps {
   ) {}
 
   /** With `soleLivePtyId`, stops nothing unless that PTY is the worktree's only live terminal.
-   *  `list`: whose terminals (the host list's by default). `hostId`: which same-id copy.
-   *  `instanceId`: the only checkout it may stop. */
+   *  `list`: whose terminals (the host list's by default). */
   async sleep(
     worktreeSelector: string,
-    options: {
-      soleLivePtyId?: string
-      workerRelease?: ChatWorkerRelease
-      list?: PtyList
-      hostId?: ExecutionHostId
-      instanceId?: string
-    } = {}
+    options: { soleLivePtyId?: string; workerRelease?: ChatWorkerRelease; list?: PtyList } = {}
   ): Promise<RuntimeWorktreeTerminalSleepResult> {
-    const worktree = await this.host.resolveWorkspaceSelector(worktreeSelector, {
-      requiredHostId: options.hostId
-    })
-    if (options.instanceId && worktree.instanceId && options.instanceId !== worktree.instanceId) {
-      throw new Error(WORKSPACE_REPLACED_ERROR)
-    }
+    const worktree = await this.host.resolveWorkspaceSelector(worktreeSelector)
     const scope = resolveSleepScope(this.host.getRepos(), worktree, options.list)
     const existing = this.inFlight.get(scope.key)
     if (existing) {

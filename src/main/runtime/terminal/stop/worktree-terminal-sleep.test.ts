@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { tryLiveStatusEdit } from '../../../persistence/terminal-topology/command-application/live-status-record-edit'
 import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
 import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
@@ -63,28 +63,6 @@ it('verifies a slept workspace although terminals of another one exit during eac
   ])
 
   expect(slept).toMatchObject([{ postStopVerified: true }, { postStopVerified: true }])
-})
-
-it('stops nothing of a checkout that replaced the one the user confirmed', async () => {
-  const { runtime } = await setupTerminals(1)
-  const { catalog, stops } = runtime.parts
-  const resolve = catalog.resolveWorkspaceSelector.bind(catalog)
-  vi.spyOn(catalog, 'resolveWorkspaceSelector').mockImplementation(async (selector) => ({
-    ...(await resolve(selector)),
-    instanceId: 'new'
-  }))
-  const stopAndWait = vi.fn(async () => true)
-  runtime.parts.ptyHost.setPtyController({
-    write: () => true,
-    kill: () => true,
-    getForegroundProcess: async () => null,
-    stopAndWait
-  })
-
-  await expect(
-    stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`, { instanceId: 'old' })
-  ).rejects.toThrow('workspace_replaced')
-  expect(stopAndWait).not.toHaveBeenCalled()
 })
 
 it("keeps a slept agent's settings through a window's late copy of the report it slept with", async () => {

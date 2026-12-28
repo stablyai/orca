@@ -13,22 +13,14 @@ export type SleepingAgentWakeRequest = {
 }
 
 /** A host that runs part of a workspace: this desktop's main, or a paired server. */
-export type WorkspaceSleepHost =
-  /** `hostId` picks one of this computer's same-id copies (its own disk, or an SSH place it dials). */
-  ({ kind: 'self'; hostId?: ExecutionHostId } | { kind: 'environment'; environmentId: string }) & {
-    /** The checkout the user confirmed; its host refuses one created since at the same path. */
-    instanceId?: string
-  }
-
-/** A host's refusal: its checkout is not the one the sleep names. */
-export const WORKSPACE_REPLACED_ERROR = 'workspace_replaced'
+export type WorkspaceSleepHost = { kind: 'self' } | { kind: 'environment'; environmentId: string }
 
 /** A workspace and the terminal/chat hosts resolved by its window. */
 export type WorkspaceSleepTarget = {
   worktreeId: string
   terminalHost: WorkspaceSleepHost
-  /** The same-id copies the user agreed to sleep too: stopped once `terminalHost` proved its stop, each on its own. */
-  twinTerminalHosts?: WorkspaceSleepHost[]
+  /** The window lists one copy, so no other host may still run this workspace unmentioned. */
+  onlyCopy?: boolean
   /** Every host whose chats this workspace may run; none for a directly dialed SSH place. */
   chatHosts: WorkspaceSleepHost[]
 }
@@ -52,8 +44,6 @@ export type WorkspaceSleepOutcome = {
   worktreeId: string
   /** Why the workspace was kept open: the terminal stop's error message. */
   failure?: string
-  /** Copies that may still run although the workspace sleeps. */
-  unstoppedHosts?: WorkspaceSleepHost[]
   /** The terminals and chats slept, but the workspace's VM could not be suspended and still runs. */
   vmSuspendFailure?: string
   /** A host could not confirm a chat stopped; stopped terminals stay stopped. */

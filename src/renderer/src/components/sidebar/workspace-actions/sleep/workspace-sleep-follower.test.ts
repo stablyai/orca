@@ -109,20 +109,3 @@ it('revives in a tab window only the terminals a failed sleep did stop', async (
   expect(generations).toEqual([1, 0])
   expect(hasWorktreeSleepIntent(WT)).toBe(false)
 })
-
-// Main stops nothing more, and keeps a VM up, once it hears of the reopening.
-it('still tells main about a reopening when only the first of two overlapping sleeps ended', async () => {
-  const sleepReopened = vi.fn(async () => {})
-  vi.stubGlobal('window', { api: { worktrees: { sleepReopened } } })
-  useAppStore.setState({ activeWorktreeId: WT, tabsByWorktree: { [WT]: [] } })
-  followWorkspaceSleep({ worktreeId: WT, phase: 'started' }, { keepBrowserTabs: true })
-  followWorkspaceSleep({ worktreeId: WT, phase: 'started' }, { keepBrowserTabs: true })
-  await followWorkspaceSleep(
-    { worktreeId: WT, phase: 'ended', slept: true, stoppedPtyIds: [], records: null },
-    { keepBrowserTabs: true }
-  )
-
-  useAppStore.setState({ activeWorktreeId: WT })
-
-  await vi.waitFor(() => expect(sleepReopened).toHaveBeenCalledExactlyOnceWith(WT))
-})

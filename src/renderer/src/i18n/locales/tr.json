@@ -10004,9 +10004,6 @@
               "chat": {
                 "partial": "Ana makine, sohbetin durduğunu doğrulayamadı. Diğer paneller kapanmış olabilir; bağlantıyı kontrol edip tekrar deneyin."
               },
-              "copy": {
-                "running": "Çalışma alanı {{hosts}} üzerinde hâlâ çalışıyor olabilir."
-              },
               "vm": {
                 "running": "Çalışma alanının terminalleri durdu, ancak makinesi askıya alınamadı ve hâlâ çalışıyor."
               }

@@ -1,26 +1,10 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import type {
-  WorkspaceSleepHost,
-  WorkspaceSleepOutcome
-} from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { WorkspaceSleepOutcome } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
-import { appStoreActions } from '@/store/actions'
-import {
-  copiesBeyond,
-  planWorkspaceSleep,
-  selectedCopies,
-  type SleepCopy,
-  type SleepSelection,
-  type WorkspaceSleepPlan
-} from './workspace-sleep-target'
+import { workspaceSleepTarget } from './workspace-sleep-target'
 
 /** One per host asked to stop the workspace's chats. */
 type WorkspaceSleepResult = {
@@ -70,23 +54,6 @@ function describeVmSuspendFailure(): string {
   )
 }
 
-/** Names the hosts: a workspace's rows share one status, which cannot show that only some run. */
-function describeUnstoppedCopies(hosts: readonly WorkspaceSleepHost[]): string {
-  const names = hosts.map((host) =>
-    selectExecutionHostDisplayLabel(
-      useAppStore.getState(),
-      host.kind === 'environment'
-        ? toRuntimeExecutionHostId(host.environmentId)
-        : (host.hostId ?? LOCAL_EXECUTION_HOST_ID)
-    )
-  )
-  return translate(
-    'auto.components.sidebar.sleep.worktree.flow.copy.running',
-    'The workspace may still be running on {{hosts}}.',
-    { hosts: [...new Set(names)].join(', ') }
-  )
-}
-
 function describeChatStopFailure(): string {
   return translate(
     'auto.components.sidebar.sleep.worktree.flow.chat.partial',
@@ -94,35 +61,14 @@ function describeChatStopFailure(): string {
   )
 }
 
-/** Sleep now, or ask first when copies the user did not select sleep too. Only copies the user
- *  agreed to are stopped: one that appeared or was replaced since is asked about, never stopped unseen. */
-export function sleepWorktrees(
-  selections: readonly SleepSelection[],
-  agreed: readonly SleepCopy[] = selectedCopies(selections)
-): void {
-  const plan = planWorkspaceSleep(useAppStore.getState(), agreed)
-  const unconfirmed = copiesBeyond(plan, agreed)
-  if (unconfirmed.length > 0) {
-    const asked = [...copiesBeyond(plan, selectedCopies(selections)), ...unconfirmed]
-    appStoreActions.openModal('confirm-sleep-twin', {
-      hostIds: [...new Set(asked.map(({ hostId }) => hostId))].sort(),
-      onConfirm: () => sleepWorktrees(selections, [...plan.copies, ...agreed])
-    })
-    return
-  }
-  void runWorkspaceSleepPlan(plan)
-}
-
-async function runWorkspaceSleepPlan(plan: WorkspaceSleepPlan): Promise<WorkspaceSleepResult[]> {
-  const { errors, results, vmStillRunningIds, unstoppedHosts } = await sleepReportingFailures(plan)
-  toastSleepFailures(
-    plan.targets.length + plan.refusals.length,
-    errors,
-    vmStillRunningIds.length > 0
+export async function runSleepWorktrees(
+  worktreeIds: readonly string[]
+): Promise<WorkspaceSleepResult[]> {
+  const { errors, results, vmStillRunningIds } = await sleepWorktreesReportingFailures(
+    worktreeIds,
+    { markChatsAsleep: true }
   )
-  if (unstoppedHosts.length > 0) {
-    toast.warning(describeUnstoppedCopies(unstoppedHosts))
-  }
+  toastSleepFailures(new Set(worktreeIds).size, errors, vmStillRunningIds.length > 0)
   return results
 }
 
@@ -172,23 +118,37 @@ type WorktreeSleepOutcome = {
   errors: string[]
   /** Slept, but the VM suspend failed: the workspace is asleep and its machine still runs. */
   vmStillRunningIds: string[]
-  /** Of the workspaces that slept, the hosts whose copy may still run. */
-  unstoppedHosts: WorkspaceSleepHost[]
   results: WorkspaceSleepResult[]
 }
 
-/** The sleep without the toast. */
-async function sleepReportingFailures({
-  targets,
-  refusals
-}: WorkspaceSleepPlan): Promise<WorktreeSleepOutcome> {
-  // The window cannot name the host that runs a refused one's terminals; nothing is asked to stop.
-  const errors = refusals.map(({ refused }) => describeSleepFailure(refused))
-  const failedWorktreeIds = new Set(refusals.map(({ worktreeId }) => worktreeId))
+/** The sleep without the toast, for callers that report failures themselves. */
+async function sleepWorktreesReportingFailures(
+  requestedWorktreeIds: readonly string[],
+  // Why: only the user's Sleep hides its chats; a project move pauses through this core too.
+  options: { markChatsAsleep?: boolean } = {}
+): Promise<WorktreeSleepOutcome> {
+  // Host twins share one ID and must sleep only once.
+  const worktreeIds = [...new Set(requestedWorktreeIds)]
+  if (worktreeIds.length === 0) {
+    return { failedWorktreeIds: [], errors: [], vmStillRunningIds: [], results: [] }
+  }
+  const state = useAppStore.getState()
+  const errors: string[] = []
+  const failedWorktreeIds = new Set<string>()
+  const targets = worktreeIds.flatMap((worktreeId) => {
+    const target = workspaceSleepTarget(state, worktreeId)
+    if ('refused' in target) {
+      // The window cannot name the host that runs these terminals; nothing is asked to stop.
+      failedWorktreeIds.add(worktreeId)
+      errors.push(describeSleepFailure(target.refused))
+      return []
+    }
+    return [target]
+  })
   const outcomes =
     targets.length > 0
       ? await window.api.worktrees
-          .sleep({ targets, markChatsAsleep: true })
+          .sleep({ targets, markChatsAsleep: options.markChatsAsleep === true })
           .catch((error: unknown): WorkspaceSleepOutcome[] =>
             targets.map(({ worktreeId }) => ({
               worktreeId,
@@ -228,7 +188,6 @@ async function sleepReportingFailures({
     ],
     errors: [...new Set(errors)],
     vmStillRunningIds,
-    unstoppedHosts: outcomes.flatMap((outcome) => outcome.unstoppedHosts ?? []),
     results
   }
 }

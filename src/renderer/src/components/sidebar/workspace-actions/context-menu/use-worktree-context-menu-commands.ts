@@ -10,7 +10,8 @@ import {
   deferWorktreeContextMenuDeleteIntent
 } from './worktree-context-menu-delete-intent'
 import { failProjectGroupCreate } from '../../worktree-list/rows/project-group-create-failure'
-import { sleepWorktrees } from '../sleep/sleep-worktree-flow'
+import { runSleepWorktrees } from '../sleep/sleep-worktree-flow'
+import { collectTwinHostsAlsoSlept } from '../sleep/sleep-twin-confirmation'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
@@ -25,7 +26,6 @@ import {
 } from './worktree-context-menu-policy'
 import type { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeDeleteIdentity } from '../deletion/worktree-delete-request'
 
@@ -223,13 +223,15 @@ export function useWorktreeContextMenuCommands(args: {
   }, [args])
   const sleepWorktreesAfterMenuClose = useCallback(
     (worktrees: readonly Worktree[]) => {
-      // The rows the menu opened on, so a checkout replaced since is noticed.
-      const opened = new Map(
-        args.activeContextWorktrees.map((row) => [getWorktreeHostIdentity(row), row])
-      )
-      const picked = worktrees.map((row) => opened.get(getWorktreeHostIdentity(row)) ?? row)
       args.setMenuOpenState(false)
-      window.setTimeout(() => sleepWorktrees(picked), 50)
+      const worktreeIds = worktrees.map((worktree) => worktree.id)
+      // Why confirm: a twin's copies share one id, so this also sleeps copies the user didn't pick.
+      const hostIds = collectTwinHostsAlsoSlept(args.getState(), worktrees)
+      if (hostIds.length > 0) {
+        args.openModal('confirm-sleep-twin', { worktreeIds, hostIds })
+        return
+      }
+      window.setTimeout(() => void runSleepWorktrees(worktreeIds), 50)
     },
     [args]
   )

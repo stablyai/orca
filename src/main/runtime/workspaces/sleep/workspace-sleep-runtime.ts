@@ -12,10 +12,7 @@ import {
 import type { AgentResume } from '../../agent-session/lifecycle/agent-resume-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   WorkspaceSleepOutcome,
   WorkspaceSleepRequest
@@ -291,8 +288,7 @@ export class WorkspaceSleepCoordinator {
     const platform = runtime.parts.workspaces.workspaceSleepPlatform
     return {
       notify: (notice) => runtime.parts.workspaces.notifyWorkspaceSleep(notice),
-      sleepOwnTerminals: (id, hostId, instanceId) =>
-        stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, hostId, instanceId }),
+      sleepOwnTerminals: (id) => stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
       stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
         await runtime.ensureStructuredAgentSessionHost()
@@ -319,18 +315,13 @@ export class WorkspaceSleepCoordinator {
     const { runtime } = this
     const environmentKey = (environmentId: string, worktreeId: string): string =>
       workspaceLifecycleKey(toRuntimeExecutionHostId(environmentId), worktreeId)
-    // A named host needs no lookup, which refuses a folder this computer holds twice.
-    const ownKey = (worktreeId: string, hostId?: ExecutionHostId): string | null =>
-      hostId
-        ? workspaceLifecycleKey(hostId, worktreeId)
-        : explicitKey(runtime.parts.catalog.listRepos(), `id:${worktreeId}`)
     return {
       paused: (target) => {
         const host = target.terminalHost
         const key =
           host.kind === 'environment'
             ? environmentKey(host.environmentId, target.worktreeId)
-            : ownKey(target.worktreeId, host.hostId)
+            : explicitKey(runtime.parts.catalog.listRepos(), `id:${target.worktreeId}`)
         return (
           key !== null &&
           runtime.parts.workspaces.workspaceLifecycle?.pausedKeys().includes(key) === true
@@ -359,11 +350,10 @@ export class WorkspaceSleepCoordinator {
             }
           })
         }
-        const own = { ...command, observe: observeTerminals(runtime, selector) }
-        const key = host.hostId && ownKey(target.worktreeId, host.hostId)
-        return key
-          ? runWorkspaceLifecycleCommand(runtime.parts.workspaces.workspaceLifecycle, key, own)
-          : queueTerminalWorkspaceCommand(runtime, selector, own)
+        return queueTerminalWorkspaceCommand(runtime, selector, {
+          ...command,
+          observe: observeTerminals(runtime, selector)
+        })
       }
     }
   }

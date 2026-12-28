@@ -83,8 +83,7 @@ export function createTerminalStopControls(
   const sharedWorktreeSleeps = new SharedWorktreeSleeps(
     {
       getRepos: () => host.store?.getRepos() ?? [],
-      resolveWorkspaceSelector: (selector, options) =>
-        catalog.resolveWorkspaceSelector(selector, options)
+      resolveWorkspaceSelector: (selector) => catalog.resolveWorkspaceSelector(selector)
     },
     worktreeTerminalSleep
   )

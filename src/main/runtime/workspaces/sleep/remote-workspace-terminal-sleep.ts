@@ -148,16 +148,11 @@ function legacySleepRpcTimeout(
 /** Use verified terminal.sleep, or stop and poll older servers until no PTY is live; return their stopped handles. */
 export async function requestRemoteWorktreeSleep(
   call: RemoteWorkspaceCall,
-  worktreeId: string,
-  instanceId?: string
+  worktreeId: string
 ): Promise<string[]> {
   const worktreeSelector = `id:${worktreeId}`
   try {
-    const result = await call(
-      'terminal.sleep',
-      { worktree: worktreeSelector, ...(instanceId ? { instanceId } : {}) },
-      15_000
-    )
+    const result = await call('terminal.sleep', { worktree: worktreeSelector }, 15_000)
     assertVerifiedSleepResult(result)
     return result.stoppedPtyIds
   } catch (error) {

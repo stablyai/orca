@@ -10009,9 +10009,6 @@
               "chat": {
                 "partial": "Der Host konnte das Beenden des Chats nicht bestätigen. Andere Panels wurden möglicherweise geschlossen; die Verbindung prüfen und erneut versuchen."
               },
-              "copy": {
-                "running": "Der Arbeitsbereich läuft möglicherweise noch auf {{hosts}}."
-              },
               "vm": {
                 "running": "Die Terminals des Arbeitsbereichs wurden beendet, aber seine Maschine konnte nicht angehalten werden und läuft weiterhin."
               }

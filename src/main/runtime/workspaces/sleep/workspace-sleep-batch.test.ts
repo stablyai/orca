@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
-import type {
-  WorkspaceSleepNotice,
-  WorkspaceSleepTarget
-} from '../../../../shared/workspace/lifecycle/workspace-sleep'
+import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
@@ -33,12 +30,9 @@ const target = (worktreeId: string): WorkspaceSleepTarget => ({
   chatHosts: []
 })
 
-async function coordinator(
-  opts: { ownsVm?: boolean; silentHost?: () => boolean; unreadableRecords?: boolean } = {}
-) {
+async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean } = {}) {
   const { WorkspaceSleepCoordinator } = await import('./workspace-sleep-runtime')
   const log: string[] = []
-  const notices: WorkspaceSleepNotice[] = []
   const lifecycle = new WorkspaceLifecycleQueue()
   const lookup = deferred()
   const stopped = { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
@@ -74,7 +68,7 @@ async function coordinator(
         }
       },
       workspaces: {
-        notifyWorkspaceSleep: (notice) => void notices.push(notice),
+        notifyWorkspaceSleep: () => {},
         workspaceLifecycle: lifecycle,
         workspaceSleepPlatform: platform
       }
@@ -93,12 +87,7 @@ async function coordinator(
       }
     },
     resume: {
-      wakeRecordsForWorktree: () => {
-        if (opts.unreadableRecords) {
-          throw new Error('folder_workspace_not_found')
-        }
-        return []
-      },
+      wakeRecordsForWorktree: () => [],
       resumeSleptWorkspaceAgents: async (worktreeId) => {
         log.push(`wake ${worktreeId}`)
       },
@@ -114,7 +103,7 @@ async function coordinator(
     })
     return hold.resolve
   }
-  return { sleeps, log, notices, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue }
+  return { sleeps, log, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue }
 }
 
 describe('WorkspaceSleepCoordinator admission', () => {
@@ -239,103 +228,37 @@ describe('WorkspaceSleepCoordinator admission', () => {
     expect(log).toEqual([`stop ${B}`])
   })
 
-  describe('copies on other hosts', () => {
-    const env = (environmentId: string) => ({ kind: 'environment' as const, environmentId })
-    /** Server 'down' never answers, 'gone' has no such workspace, 'slow' waits for `release`. */
-    async function withServers() {
-      load.resolve()
-      const all = await coordinator({ ownsVm: true })
-      const slow = deferred()
-      const answer = all.platform.callEnvironment
-      all.platform.callEnvironment = async (environmentId, method, ...rest) => {
-        all.log.push(`ask ${environmentId}`)
-        if (environmentId === 'down') {
-          throw new Error('timed out')
-        }
-        if (environmentId === 'gone') {
-          throw Object.assign(new Error('No such workspace.'), { code: 'selector_not_found' })
-        }
-        if (environmentId === 'slow') {
-          await slow.promise
-        }
-        return answer(environmentId, method, ...rest)
+  // Calling a chat stopped, or a second copy asleep, that still runs would be silent.
+  const env = { kind: 'environment' as const, environmentId: 'env-1' }
+  it.each([
+    ['one copy on a host that runs no chats', true, ['agent-session.host-authority.v1'], false],
+    ['another copy elsewhere', false, ['agent-session.host-authority.v1'], true],
+    [
+      'a host that runs chats',
+      true,
+      ['agent-session.host-authority.v1', 'agent-session.structured.v1'],
+      true
+    ],
+    ['an unreadable status', true, null, true]
+  ])('without a chat stop on the server: %s', async (_case, onlyCopy, capabilities, chatFailed) => {
+    load.resolve()
+    const { sleeps, platform } = await coordinator()
+    const answer = platform.callEnvironment
+    platform.callEnvironment = async (environmentId, method, ...rest) => {
+      const result = await answer(environmentId, method, ...rest)
+      if (method === 'status.get' && capabilities) {
+        return { ...result, ok: true, result: { capabilities } }
       }
-      return { ...all, release: slow.resolve }
+      return method === 'terminal.sleep'
+        ? result
+        : { ...result, ok: false, error: { code: 'method_not_found', message: method } }
     }
 
-    it('sleeps the open copy whatever the others answer, and names only those that may still run', async () => {
-      const { sleeps, log, notices } = await withServers()
-      const [slept] = await sleeps.sleep({
-        targets: [{ ...target(A), twinTerminalHosts: [env('down'), env('gone'), env('env-1')] }]
-      })
-
-      expect(slept.failure).toBeUndefined()
-      expect(slept.unstoppedHosts).toEqual([env('down')])
-      expect(log.indexOf(`stop ${A}`)).toBeLessThan(log.indexOf('ask down'))
-      expect(log).toContain(`terminal.sleep ${ENV}`)
-      expect(notices.at(-1)).toMatchObject({ phase: 'ended', slept: true })
+    const [slept] = await sleeps.sleep({
+      targets: [{ worktreeId: ENV, terminalHost: env, onlyCopy, chatHosts: [env] }]
     })
 
-    it('stops the others only once the open copy proved its own stop', async () => {
-      const { sleeps, log } = await withServers()
-      const [kept] = await sleeps.sleep({
-        targets: [{ ...target(A), terminalHost: env('down'), twinTerminalHosts: [self] }]
-      })
-
-      expect(kept.failure).toBe('timed out')
-      expect(log).toEqual(['ask down'])
-    })
-
-    // Stopped later, a shell the user opened there meanwhile would die.
-    it('stops the others without waiting for a slow chat or the rest of the batch', async () => {
-      const { sleeps, log, release } = await withServers()
-      const sleeping = sleeps.sleep({
-        targets: [
-          { ...target(A), twinTerminalHosts: [env('env-1')], chatHosts: [env('slow')] },
-          target(B)
-        ]
-      })
-
-      await vi.waitFor(() => expect(log).toContain(`terminal.sleep ${ENV}`))
-      release()
-      await sleeping
-    })
-
-    // A shell the user just reopened must not be stopped by the rest of the sleep.
-    it('leaves the others alone once the user reopened the workspace', async () => {
-      const { sleeps, log, holdQueue } = await withServers()
-      const release = holdQueue(A)
-      const sleeping = sleeps.sleep({
-        targets: [{ ...target(A), twinTerminalHosts: [env('env-1')] }]
-      })
-      sleeps.noteReopened(A)
-      release()
-
-      const [slept] = await sleeping
-      expect(log).toEqual([`stop ${A}`])
-      expect(slept.unstoppedHosts).toBeUndefined()
-    })
-
-    it('ends only after the last copy, without holding up the batch', async () => {
-      const { sleeps, log, notices, release } = await withServers()
-      const sleeping = sleeps.sleep({
-        targets: [{ ...target(A), twinTerminalHosts: [env('slow')] }, target(B)]
-      })
-      await vi.waitFor(() => expect(log).toContain(`suspend ${B}`))
-      expect(notices.filter(({ phase }) => phase === 'ended')).toMatchObject([{ worktreeId: B }])
-
-      release()
-      await sleeping
-      expect(notices.at(-1)).toMatchObject({ worktreeId: A, phase: 'ended', slept: true })
-    })
-  })
-
-  it('always ends a sleep it started, so the window lets go of the panes', async () => {
-    load.resolve()
-    const { sleeps, notices } = await coordinator({ unreadableRecords: true })
-
-    await sleeps.sleep({ targets: [target(A)] })
-
-    expect(notices.map((notice) => notice.phase)).toEqual(['started', 'ended'])
+    expect(slept.failure).toBeUndefined()
+    expect(slept.chatFailed).toBe(chatFailed)
   })
 })

@@ -16375,9 +16375,6 @@
               "chat": {
                 "partial": "O host não conseguiu confirmar que a conversa foi interrompida. Outros painéis podem ter sido fechados; verifique a conexão e tente novamente."
               },
-              "copy": {
-                "running": "O espaço de trabalho ainda pode estar em execução em {{hosts}}."
-              },
               "vm": {
                 "running": "Os terminais do espaço de trabalho pararam, mas a máquina não pôde ser suspensa e ainda está em execução."
               }

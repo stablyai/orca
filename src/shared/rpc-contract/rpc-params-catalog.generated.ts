@@ -1222,7 +1222,6 @@ import {
   TerminalCloseAll,
   TerminalCreateParams,
   TerminalSetViewerColors,
-  TerminalSleep,
   TerminalStopExact
 } from './terminal/terminal-unary-params'
 import { TerminalGetAutoRestoreFitParams } from './terminal/terminal-viewport-methods-params'
@@ -2644,7 +2643,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.setPaneTitle': TerminalSetPaneTitle,
   'terminal.setViewerColors': TerminalSetViewerColors,
   'terminal.show': TerminalHandle,
-  'terminal.sleep': TerminalSleep,
+  'terminal.sleep': TerminalCloseAll,
   'terminal.split': TerminalSplit,
   'terminal.stop': TerminalCloseAll,
   'terminal.stopExact': TerminalStopExact,
