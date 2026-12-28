@@ -38,14 +38,24 @@ function requestHeaderList(headers: Record<string, string>): { name: string; val
     .map(([name, value]) => ({ name, value }))
 }
 
-function responseHeaderList(headers: Record<string, string[]>): { name: string; value: string }[] {
+/** A Location may be relative to the request, so its host is known only once resolved. */
+function redactLocationHeader(value: string, requestUrl: string): string {
+  const resolved = URL.parse(value, requestUrl)?.href ?? value
+  const redacted = redactKagiSessionToken(resolved)
+  return redacted === resolved ? value : redacted
+}
+
+function responseHeaderList(
+  headers: Record<string, string[]>,
+  requestUrl: string
+): { name: string; value: string }[] {
   return Object.entries(headers)
     .filter(([name]) => !HIDDEN_RESPONSE_HEADERS.has(name.toLowerCase()))
     .flatMap(([name, values]) => {
-      const redact = name.toLowerCase() === 'location'
+      const isLocation = name.toLowerCase() === 'location'
       return values.map((value) => ({
         name,
-        value: redact ? redactKagiSessionToken(value) : value
+        value: isLocation ? redactLocationHeader(value, requestUrl) : value
       }))
     })
 }
@@ -96,7 +106,7 @@ export function toChromeWebRequestDetails(
       ? { requestHeaders: requestHeaderList(details.requestHeaders) }
       : {}),
     ...(details.responseHeaders
-      ? { responseHeaders: responseHeaderList(details.responseHeaders) }
+      ? { responseHeaders: responseHeaderList(details.responseHeaders, details.url) }
       : {}),
     ...(details.statusCode !== undefined ? { statusCode: details.statusCode } : {}),
     ...(details.statusLine !== undefined ? { statusLine: details.statusLine } : {}),
