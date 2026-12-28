@@ -8,17 +8,14 @@ import type { ParsedAgentStatusPayload } from '../../../../../shared/agent-statu
 import type { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type {
-  PaneExternalDropHandler,
-  PaneExternalDropResolver
-} from '@/lib/pane-manager/pane-manager-types'
+import type { BeginExternalPaneDrag } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { EffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/detect-option-as-alt'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
 import type { PaneProcessExit } from '../process-exit/pane-process-exit'
 import type { PtyPaneStartup } from '../pty-connection/startup/pty-pane-startup'
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport/pty-transport-types'
-import type { ReplayingPanesRef } from '../snapshots/replay-guard'
+import type { ReplayingPanesRef } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import type { TerminalLinkActionRequester } from '../links/terminal-link-action-request'
 
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
@@ -76,6 +73,8 @@ export type UseTerminalPaneLifecycleDeps = {
   >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
+  /** Retires the pane's notice; with `ptyId`, only one about that PTY. */
+  clearPaneProcessExit?: (paneId: number, ptyId?: string) => void
   onPtyRecoveryStateRef?: React.RefObject<
     (paneId: number, state: PtyTransportRecoveryState | null) => void
   >
@@ -129,8 +128,7 @@ export type UseTerminalPaneLifecycleDeps = {
   setPaneCount: React.Dispatch<React.SetStateAction<number>>
   // Why: same pane count != same geometry (drag-reorder moves without resizing).
   setPaneLayoutRevision: React.Dispatch<React.SetStateAction<number>>
-  resolveExternalPaneDropTarget?: PaneExternalDropResolver
-  onExternalPaneDrop?: PaneExternalDropHandler
+  beginExternalPaneDrag?: BeginExternalPaneDrag
   detachPaneToNewTab?: DetachTerminalPaneToNewTab
 }
 

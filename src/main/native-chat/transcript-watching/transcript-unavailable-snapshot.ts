@@ -1,5 +1,5 @@
 import type { SubscribeNativeChatTranscriptArgs } from './transcript-watch-contract'
-import { HOST_COPY } from '../../../shared/host-copy/host-copy'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 
 type InitialSnapshotCallback = NonNullable<SubscribeNativeChatTranscriptArgs['onInitialSnapshot']>
 

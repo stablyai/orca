@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { parseBrowserExtensionJson } from './browser-extension-json'
 
 export type BrowserExtensionManifestSummary = {
   name: string
@@ -70,18 +71,37 @@ export function resolveInsideExtensionDirectory(
 }
 
 async function readJson(path: string): Promise<unknown> {
-  return JSON.parse((await readFile(path, 'utf8')).replace(/^﻿/, ''))
+  return parseBrowserExtensionJson(await readFile(path, 'utf8'))
 }
 
-/** Why: store manifests name themselves `__MSG_key__`; Settings must show the real name even when unloaded. */
+// Chrome's MessageBundle ends each token at the first closing `__`.
+const MESSAGE_TOKEN_PATTERN = /__MSG_([A-Za-z0-9_@]+?)__/g
+
+function expandLocalizedMessage(entry: unknown): string | null {
+  const record = asRecord(entry)
+  if (typeof record?.message !== 'string') {
+    return null
+  }
+  const placeholders = new Map(
+    Object.entries(asRecord(record.placeholders) ?? {}).map(([name, placeholder]) => [
+      name.toLowerCase(),
+      asRecord(placeholder)?.content
+    ])
+  )
+  return record.message.replace(/\$([\w@]+)\$/g, (whole, name: string) => {
+    const content = placeholders.get(name.toLowerCase())
+    return typeof content === 'string' ? content : whole
+  })
+}
+
+/** Why: store manifests name themselves with `__MSG_key__` tokens; Settings must show the real name even when unloaded. */
 export async function localizeManifestString(
   directory: string,
   manifest: Record<string, unknown>,
   value: string
 ): Promise<string> {
-  const match = /^__MSG_(\w+)__$/.exec(value)
   const locale = manifest.default_locale
-  if (!match || typeof locale !== 'string') {
+  if (value.search(MESSAGE_TOKEN_PATTERN) === -1 || typeof locale !== 'string') {
     return value
   }
   const messagesPath = resolveInsideExtensionDirectory(
@@ -92,24 +112,15 @@ export async function localizeManifestString(
     return value
   }
   try {
-    const messages = asRecord(await readJson(messagesPath)) ?? {}
-    const wanted = match[1].toLowerCase()
-    for (const [key, entry] of Object.entries(messages)) {
-      const record = asRecord(entry)
-      const message = record?.message
-      if (key.toLowerCase() === wanted && typeof message === 'string') {
-        const placeholders = new Map(
-          Object.entries(asRecord(record?.placeholders) ?? {}).map(([name, placeholder]) => [
-            name.toLowerCase(),
-            asRecord(placeholder)?.content
-          ])
-        )
-        return message.replace(/\$([\w@]+)\$/g, (whole, name: string) => {
-          const content = placeholders.get(name.toLowerCase())
-          return typeof content === 'string' ? content : whole
-        })
-      }
-    }
+    const messages = new Map(
+      Object.entries(asRecord(await readJson(messagesPath)) ?? {}).map(([key, entry]) => [
+        key.toLowerCase(),
+        entry
+      ])
+    )
+    return value.replace(MESSAGE_TOKEN_PATTERN, (whole, key: string) => {
+      return expandLocalizedMessage(messages.get(key.toLowerCase())) ?? whole
+    })
   } catch {
     // Fall back to the raw key.
   }

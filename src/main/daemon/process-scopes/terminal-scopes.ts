@@ -26,7 +26,7 @@ export function ensureBoundTerminalSlice(
   return ensureBoundTerminalSliceWithRunner(slice, boundScope, managerEnv, run)
 }
 
-export { ensureBoundTerminalSliceAsync, type TerminalScopeAsyncRunner, type TerminalScopeRunner }
+export { ensureBoundTerminalSliceAsync, type TerminalScopeAsyncRunner }
 import {
   enforcedTerminalMemoryLimits,
   requestedTerminalMemoryLimits,
@@ -37,9 +37,9 @@ import {
 import type {
   PtyProcessCeilingOffReason,
   PtyProcessCeilingState
-} from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+} from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 
-export const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
+const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
 /** Reserve tasks for shell hooks and a build step before accepting an opt-in ceiling. */
 const MIN_CEILING = 64
 const MAX_CEILING = 0xffff_ffff
@@ -65,7 +65,7 @@ export type TerminalScopeRuntime = {
   properties: string[]
 }
 
-export type TerminalScopeResolution = {
+type TerminalScopeResolution = {
   ceiling: PtyProcessCeilingState
   /** Log why scopes are off; timedOut distinguishes a slow manager from an explicit refusal. */
   scopes: { on: TerminalScopeRuntime } | { off: PtyProcessCeilingOffReason; timedOut?: true }
@@ -73,7 +73,7 @@ export type TerminalScopeResolution = {
   memory?: TerminalMemoryLimitsReport
 }
 
-export function parsePtyProcessCeiling(
+function parsePtyProcessCeiling(
   raw: string | undefined
 ): { kind: 'off' } | { kind: 'limit'; limit: number } | { kind: 'invalid' } {
   if (raw === undefined || raw.trim() === '' || raw.trim() === '0') {

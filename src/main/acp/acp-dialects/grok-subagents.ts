@@ -1,12 +1,12 @@
 // Grok's subagent IDs also name their child sessions (1.0.46 recordings).
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpSubagentUpdate } from './acp-dialect'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { grokTaskResults, isGrokSubagentTask } from './grok-background-tasks'
 
 const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())

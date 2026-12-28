@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { isAgentStateRulesTag } from '../../config/scripts/release/versioning/release-tag-patterns.mjs'
 
@@ -17,21 +18,69 @@ if (token) {
   headers.Authorization = `Bearer ${token}`
 }
 
-async function fetchJson(url) {
-  const response = await fetch(url, { headers })
-  if (!response.ok) {
-    throw new Error(`GitHub API request failed: ${response.status} ${response.statusText}`)
-  }
+// Requests share the repository's Actions quota. Leave time in the ten-minute job to publish.
+const retryDeadline = Date.now() + 240_000
+let lastQuery = 0
 
-  return response.json()
+function retryDelay(response, body, attempt) {
+  const retry = Number(response.headers.get('retry-after')) * 1000
+  const exhausted = response.headers.get('x-ratelimit-remaining') === '0'
+  const limited =
+    response.status === 429 ||
+    ((response.status === 403 || response.ok) &&
+      (retry ||
+        exhausted ||
+        body?.errors?.some((error) => error.type === 'RATE_LIMITED') ||
+        /rate limit/i.test(body?.message ?? body?.errors?.[0]?.message ?? '')))
+  if (!limited) {
+    return 0
+  }
+  const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000 - Date.now() + 1000
+  return Math.max(retry || 0, exhausted && reset > 0 ? reset : 0, 60_000 * 2 ** attempt)
+}
+
+async function queryGitHub(query, variables) {
+  for (let attempt = 0; ; attempt++) {
+    const spacing = lastQuery + 1000 - Date.now()
+    if (spacing > 0) {
+      await delay(spacing)
+    }
+    lastQuery = Date.now()
+    const response = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, variables })
+    })
+    const body = await response.json().catch(() => null)
+    if (response.ok && !body?.errors?.length && body?.data) {
+      return body.data
+    }
+    const wait = retryDelay(response, body, attempt)
+    if (!wait || Date.now() + wait > retryDeadline) {
+      const message = response.ok
+        ? `Incomplete GitHub response: ${body?.errors?.[0]?.message ?? 'missing data'}`
+        : `GitHub API request failed: ${response.status} ${response.statusText}`
+      throw new Error(
+        `${message} (request ${response.headers.get('x-github-request-id')}, retry delay ${wait}ms)`
+      )
+    }
+    console.warn(
+      `GitHub rate limit (HTTP ${response.status}), retrying this page in ${Math.ceil(wait / 1000)}s`
+    )
+    await delay(wait)
+  }
 }
 
 // Why rules releases are excluded: every running app fetches them every few hours, so they
 // count fetches, not installs.
+function excludedRelease(release) {
+  return release.draft || isAgentStateRulesTag(release.tag_name ?? '')
+}
+
 export function countReleaseDownloads(releases) {
   let total = 0
   for (const release of releases) {
-    if (release.draft || isAgentStateRulesTag(release.tag_name ?? '')) {
+    if (excludedRelease(release)) {
       continue
     }
 
@@ -42,22 +91,83 @@ export function countReleaseDownloads(releases) {
   return total
 }
 
-async function getTotalReleaseDownloads() {
-  let page = 1
-  let total = 0
-
-  while (true) {
-    const releases = await fetchJson(
-      `https://api.github.com/repos/${repository}/releases?per_page=100&page=${page}`
-    )
-
-    if (releases.length === 0) {
-      return total
+// GitHub's default release listing stops at 1,000. Explicit creation order gives stable cursors.
+const releasesQuery = `
+  query($owner: String!, $name: String!, $after: String) {
+    repository(owner: $owner, name: $name) {
+      releases(first: 20, after: $after, orderBy: {field: CREATED_AT, direction: ASC}) {
+        totalCount
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id
+          tag_name: tagName
+          draft: isDraft
+          releaseAssets(first: 50) {
+            nodes { download_count: downloadCount }
+            pageInfo { hasNextPage endCursor }
+          }
+        }
+      }
     }
+  }`
 
-    total += countReleaseDownloads(releases)
-    page += 1
+const assetsQuery = `
+  query($id: ID!, $after: String!) {
+    node(id: $id) {
+      ... on Release {
+        releaseAssets(first: 100, after: $after) {
+          nodes { download_count: downloadCount }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }`
+
+function nextCursor({ hasNextPage, endCursor }, after) {
+  if (hasNextPage && (!endCursor || endCursor === after)) {
+    throw new Error('GitHub did not advance the page cursor')
   }
+  return hasNextPage ? endCursor : null
+}
+
+async function getReleaseAssets({ id, releaseAssets }) {
+  const assets = [...releaseAssets.nodes]
+  let after = nextCursor(releaseAssets.pageInfo)
+  while (after) {
+    const { node } = await queryGitHub(assetsQuery, { id, after })
+    assets.push(...node.releaseAssets.nodes)
+    after = nextCursor(node.releaseAssets.pageInfo, after)
+  }
+  return assets
+}
+
+async function getTotalReleaseDownloads() {
+  const [owner, name] = repository.split('/')
+  const seen = new Set()
+  let after = null
+  let total = 0
+  do {
+    const data = await queryGitHub(releasesQuery, { owner, name, after })
+    const { nodes, pageInfo, totalCount } = data.repository.releases
+    const releases = []
+    for (const release of nodes) {
+      if (seen.has(release.id)) {
+        throw new Error(`Duplicate release: ${release.tag_name}`)
+      }
+      seen.add(release.id)
+      const assets =
+        release.releaseAssets.pageInfo.hasNextPage && !excludedRelease(release)
+          ? await getReleaseAssets(release)
+          : release.releaseAssets.nodes
+      releases.push({ ...release, assets })
+    }
+    total += countReleaseDownloads(releases)
+    after = nextCursor(pageInfo, after)
+    if (!after && seen.size !== totalCount) {
+      throw new Error(`Read ${seen.size} of ${totalCount} releases`)
+    }
+  } while (after)
+  return total
 }
 
 function formatDownloads(total) {

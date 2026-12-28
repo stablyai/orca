@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { BackHandler } from 'react-native'
+import type { PageBackHold } from '../mobile-web-shell/bridge/page-lifecycle/page-back-consumers'
 import { useRouteShown } from './route-shown'
 
 // True consumes, false falls through; null claims nothing.
 export type BackClaim = (() => boolean) | null
 
 // Hold native Back registration across fresh handler closures; the web sibling claims shell Back because RN Web’s BackHandler is inert.
-export function useBackClaim(claim: BackClaim): void {
+export function useBackClaim(claim: BackClaim, _placement?: PageBackHold['placement']): void {
   // A covered screen (a level sliding away) passes Back to the one in front, as the page's claims do.
   const shown = useRouteShown()
   const latest = useRef(shown ? claim : null)

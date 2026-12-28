@@ -5,6 +5,7 @@ import {
   type OrcaAccountApprovalPrompt,
   type OrcaAccountSignInStatus
 } from '../../../shared/orca-account-server-sign-in'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -132,7 +133,7 @@ export function isTerminalSignInWaitError(error: unknown): boolean {
   if (error instanceof RuntimeRpcCallError && TERMINAL_WAIT_ERROR_CODES.has(error.code)) {
     return true
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return message.includes('no longer active')
 }
 
@@ -149,7 +150,7 @@ export type WaitSignInStepResult =
   | { ok: 'expired' }
   | { ok: 'stopped' }
 
-/** Waits for one sign-in revision with bounded retries, local deadline, and `wake: false` (E9). */
+/** Waits for one sign-in revision with bounded retries, local deadline, and `wake: false`. */
 export async function waitBotHostSignInStep(
   hostId: ExecutionHostId,
   flow: OrcaAccountSignInStatus,
@@ -161,7 +162,7 @@ export async function waitBotHostSignInStep(
       return { ok: 'expired' }
     }
     try {
-      // Never wake an idle-stopped WSL host just to poll an abandoned sign-in flow (E9).
+      // Never wake an idle-stopped WSL host just to poll an abandoned sign-in flow.
       const next = await callRuntimeRpc<OrcaAccountSignInStatus>(
         botHostTarget(hostId),
         'orcaAccount.signIn.wait',
@@ -175,7 +176,7 @@ export async function waitBotHostSignInStep(
       }
       const retryMs = isTerminalSignInWaitError(error) ? null : signInWaitRetryDelayMs(++failures)
       if (retryMs === null || Date.now() + retryMs >= deadlineMs) {
-        return { ok: false, error: error instanceof Error ? error.message : String(error) }
+        return { ok: false, error: errorMessage(error) }
       }
       await new Promise((resolve) => setTimeout(resolve, retryMs))
     }

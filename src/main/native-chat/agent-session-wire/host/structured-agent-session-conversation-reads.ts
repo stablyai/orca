@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
@@ -15,7 +16,6 @@ import type { AgentSessionExecutionLocation } from '../../../../shared/agent-ses
 import type { StructuredAttentionRead } from '../../../../shared/agent-session/view/agent-session-attention'
 import * as providerSupport from '../providers/structured-agent-session-provider-support'
 import type {
-  SetUserConversationName,
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
@@ -28,8 +28,7 @@ import {
   structuredSendAnswer
 } from '../delivery/structured-agent-session-queued-send-answer'
 import type { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
-import type { JournalMailAttempt } from '../../agent-session-journal/journal-mail-observation'
-import { compareAgentJournalItems } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+import type { JournalMailAttempt } from '../../agent-session-journal/submissions/journal-mail-observation'
 import {
   quitKeepsStartingStructuredAgent,
   quitKeepsStructuredAgent
@@ -45,17 +44,19 @@ type ReadContext = {
   seal: (id: string) => void
   clientDelivery: Pick<
     StructuredAgentSessionClientDelivery,
-    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork'
+    'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork' | 'childWorkOpen'
   >
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
-  runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights' | 'currentEventSink'>
+  retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
+  runtimeState: Pick<
+    StructuredAgentSessionHostRuntimeState,
+    'startFlights' | 'currentEventSink' | 'hasDeliveryWork' | 'acquireAborts' | 'hasPendingIngress'
+  >
 }
 
 /** Readers share the conversation owner; inventory never founds a journal or prepares a provider. */
 export function createStructuredAgentSessionConversationReads(context: () => ReadContext) {
-  const setUserConversationName: SetUserConversationName = (...args) =>
-    context().deps.conversationNaming?.setUserName(...args) ?? Promise.resolve(null)
   const readModelCatalog = createStructuredAgentSessionCatalogReads(() => ({
     deps: context().deps,
     serialize: context().serialize,
@@ -161,32 +162,6 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       sessionLocation: (id: string): AgentSessionExecutionLocation | null =>
         context().deps.store.getConversation(id)?.location ?? null
     },
-    regenerateConversationName: (sessionId: string): boolean =>
-      context().deps.conversationNaming?.regenerate(sessionId) ?? false,
-    setUserConversationName,
-    /** Skip on an async question card: saved on the chat, so every device and the status agree.
-     *  Only moves forward: a device that has not loaded the newest question cannot bring it back. */
-    skipAsyncQuestions: async (sessionId: string, itemId: string) => {
-      // Opening serializes on this chat too, so it runs before the write takes the slot.
-      await context().conversation(sessionId)
-      return context().serialize(sessionId, async () => {
-        const { deps, sessions, publishStatus } = context()
-        const reads = sessions.get(sessionId)?.journal.reads
-        if (!reads) {
-          return
-        }
-        const saved = deps.store.getRecord(sessionId)?.asyncQuestionsSkippedThrough
-        const [previous, next] = await Promise.all([
-          saved === undefined ? undefined : reads.item(saved),
-          reads.item(itemId)
-        ])
-        if (!next || (previous && compareAgentJournalItems(previous, next) >= 0)) {
-          return
-        }
-        await deps.store.skipAsyncQuestions(sessionId, itemId)
-        publishStatus(sessionId)
-      })
-    },
     holdMailSources: (attempts: readonly JournalMailAttempt[], signal: AbortSignal) => {
       const { serialize, sessions, deps, conversation, seal } = context()
       return holdStructuredMailSources(
@@ -233,6 +208,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     /** The saved account a running child launched on, when its agent names one. */
     childAccountKey: (id: string): string | undefined =>
       context().sessions.get(id)?.child?.accountKey,
+    /** Includes unreadable chat records. */
     holdsSessions: () => context().deps.store.holdsRecords(),
     openConversationCount: () => context().sessions.size,
     /** Its agent is still starting: acquiring its process, or attached but not yet answering. */
@@ -240,6 +216,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child?.phase === 'starting'
     },
+    /** The send its attached agent was started for; undefined when no send started it. */
+    agentStartedFor: (id: string): string | undefined =>
+      context().sessions.get(id)?.child?.startedFor,
     hasRunningAgent: (agent: string): boolean => {
       const { runtimeState, sessions, deps } = context()
       const matches = (id: string) => {
@@ -257,6 +236,19 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     agentRunning: (id: string): boolean => {
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child != null
+    },
+    /** Its Codex is writing an answer, which a steer would cut off. */
+    writingAnswer: (id: string): boolean => {
+      const { deps, sessions } = context()
+      const child = sessions.get(id)?.child
+      const live =
+        child &&
+        deps.adapter.captureMessageSteeringInputs?.({
+          sessionId: id,
+          fence: child.fence,
+          acquisitionGeneration: child.generation
+        })
+      return live?.kind === 'codex' && live.writingAnswer === true
     },
     /** Chats whose running agent an app quit would stop rather than hand to the terminal daemon. */
     agentsStoppedByQuit: (): RemoteServerUpdateStoppedChat[] => {

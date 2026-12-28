@@ -1,5 +1,5 @@
 import { basename, join } from 'node:path'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   claudeProjectBucketScopePrefixes,
   isClaudeProjectBucketInScope

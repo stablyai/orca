@@ -27,7 +27,7 @@ export function ChatFontFamilySetting({
   forceVisible
 }: {
   settings: GlobalSettings
-  onChange: (fontFamily: string) => void
+  onChange: (fontFamily: string) => void | Promise<void>
   fontSuggestions?: string[]
   onRequestFontSuggestions?: () => void
   forceVisible?: boolean

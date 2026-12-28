@@ -9,9 +9,9 @@ export function useInstalledPluginRouteReconciliation(input: {
   fetchStatus: PluginPanelsFetchStatus
   storedTab: ActiveRightSidebarTab
   normalizedTab: ActiveRightSidebarTab
-  setStoredTab: (tab: ActiveRightSidebarTab) => void
+  reconcileTab: (previous: ActiveRightSidebarTab, tab: ActiveRightSidebarTab) => void
 }): void {
-  const { pluginSystemEnabled, fetchStatus, storedTab, normalizedTab, setStoredTab } = input
+  const { pluginSystemEnabled, fetchStatus, storedTab, normalizedTab, reconcileTab } = input
   useEffect(() => {
     if (
       pluginSystemEnabled &&
@@ -19,7 +19,7 @@ export function useInstalledPluginRouteReconciliation(input: {
       isPluginPanelTabKey(storedTab) &&
       normalizedTab !== storedTab
     ) {
-      setStoredTab(normalizedTab)
+      reconcileTab(storedTab, normalizedTab)
     }
-  }, [fetchStatus, normalizedTab, pluginSystemEnabled, setStoredTab, storedTab])
+  }, [fetchStatus, normalizedTab, pluginSystemEnabled, reconcileTab, storedTab])
 }

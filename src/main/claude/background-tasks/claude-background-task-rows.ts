@@ -1,8 +1,8 @@
 import { ClaudeTaskInvocations } from './claude-task-invocations'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { isSettledBackgroundTaskState } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   record,
   taskAliasId,
@@ -162,11 +162,11 @@ export class ClaudeBackgroundTaskRows {
     // A Monitor never opens a row, but one an earlier app opened still settles.
     const dropMonitor =
       selected?.invocation.monitor && !claudeMonitorRowOwnedBySelection(this.rows.get(id), selected)
-    if (selected?.invocation.excluded || dropMonitor) {
+    if (selected?.replayed || selected?.invocation.excluded || dropMonitor) {
       return true
     }
     if (selected?.current === false) {
-      if (message.subtype !== 'task_notification') {
+      if (message.subtype !== 'task_notification' || this.taskInvocations.rostered(id, selected)) {
         return true
       }
       const generation = this.ledgers.generations.next(id)
@@ -257,6 +257,13 @@ export class ClaudeBackgroundTaskRows {
     }
     const wasLive = !isSettledBackgroundTaskState(row.block.state)
     finalizeClaudeBackgroundTaskRow(row, message, this.now())
+    if (row.block.usageLimitedAgents) {
+      // wakeClaudeTaskNotification has already opened the reply when Claude was idle.
+      const scope = this.deps.turnScope()
+      if (scope.kind === 'turn') {
+        row.block.usageLimitTurnItemId = scope.turnItemId
+      }
+    }
     this.write(id, wasLive)
     return true
   }

@@ -1,7 +1,8 @@
 import type { WebContents } from 'electron'
-import type {
-  TerminalPreviewConnectResult,
-  TerminalPreviewSnapshot
+import {
+  LOCAL_PREVIEW_CLIENT_PREFIX,
+  type TerminalPreviewConnectResult,
+  type TerminalPreviewSnapshot
 } from '../../../shared/terminal/replay/terminal-preview'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
@@ -37,7 +38,8 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
   const fitClaimsByContents = new Map<number, Map<string, symbol>>()
   const rendererLifetimes = new Map<number, Lifetime>()
 
-  const previewViewerKey = (contentsId: number): string => `dashboard-popout:${contentsId}`
+  const previewViewerKey = (contentsId: number): string =>
+    `${LOCAL_PREVIEW_CLIENT_PREFIX}${contentsId}`
 
   const releaseFitClaim = (contentsId: number, ptyId: string): void => {
     const claimed = fitClaimsByContents.get(contentsId)
@@ -47,7 +49,7 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
     if (claimed.size === 0) {
       fitClaimsByContents.delete(contentsId)
     }
-    void runtime
+    void runtime.parts.views
       .unregisterRemoteDesktopViewer(ptyId, previewViewerKey(contentsId))
       .catch(() => undefined)
   }
@@ -103,15 +105,15 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
       const subscription = new TerminalPreviewOutputStream(
         event.sender,
         ptyId,
-        runtime.registerRawTerminalViewSubscriber(ptyId),
+        runtime.parts.views.registerRawTerminalViewSubscriber(ptyId),
         removeSubscription
       )
-      const unsubscribeData = runtime.subscribeToTerminalData(ptyId, (data, meta) =>
+      const unsubscribeData = runtime.parts.output.subscribeToTerminalData(ptyId, (data, meta) =>
         subscription.append(data, meta)
       )
       let previewSize = runtime.getTerminalSize(ptyId)
       // Grid changes invalidate parsing at the old width; reconnect from a new authoritative snapshot.
-      const unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
+      const unsubscribeResize = runtime.parts.views.subscribeToTerminalResize(ptyId, (event) => {
         if (previewSize?.cols === event.cols && previewSize.rows === event.rows) {
           return
         }
@@ -132,9 +134,9 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
       let snapshot: TerminalPreviewSnapshot | null
       let resyncRequired = false
       try {
-        snapshot = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows })
+        snapshot = await runtime.parts.screens.serializeTerminalBuffer(ptyId, { scrollbackRows })
         if (subscription.consumeInitialOverflow() && !subscription.disposed) {
-          snapshot = await runtime.serializeTerminalBuffer(ptyId, { scrollbackRows })
+          snapshot = await runtime.parts.screens.serializeTerminalBuffer(ptyId, { scrollbackRows })
           if (subscription.consumeInitialOverflow()) {
             // Never replay across an output gap; reconnect while retaining the previous frame.
             resyncRequired = true
@@ -173,23 +175,31 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
       ) {
         return Promise.resolve(false)
       }
-      return runtime.writeTerminalPreviewInput(args.ptyId, args.data)
+      return runtime.parts.input.writeTerminalPreviewInput(args.ptyId, args.data)
     }
   )
 
-  ipc.handle('terminalPreview:ack', (event, args: { ptyId?: unknown; bytes?: unknown }): void => {
-    if (
-      !isAllowedRenderer(event.sender) ||
-      !isValidPtyId(args?.ptyId) ||
-      typeof args.bytes !== 'number' ||
-      !Number.isFinite(args.bytes) ||
-      args.bytes <= 0 ||
-      args.bytes > TERMINAL_PREVIEW_OUTPUT_BATCH_MAX_BYTES
-    ) {
-      return
+  ipc.handle(
+    'terminalPreview:ack',
+    (event, args: { ptyId?: unknown; bytes?: unknown; discarded?: unknown }): void => {
+      if (
+        !isAllowedRenderer(event.sender) ||
+        !isValidPtyId(args?.ptyId) ||
+        typeof args.bytes !== 'number' ||
+        !Number.isFinite(args.bytes) ||
+        args.bytes <= 0 ||
+        args.bytes > TERMINAL_PREVIEW_OUTPUT_BATCH_MAX_BYTES
+      ) {
+        return
+      }
+      const subscription = subscriptionsByContents.get(event.sender.id)?.get(args.ptyId)
+      if (args.discarded === true) {
+        // Finish outstanding credits on this stream before replacing the incomplete grid.
+        subscription?.requestResync()
+      }
+      subscription?.acknowledge(args.bytes)
     }
-    subscriptionsByContents.get(event.sender.id)?.get(args.ptyId)?.acknowledge(args.bytes)
-  })
+  )
 
   // Return effective viewer-claimed size so the renderer can scale when phone priority prevents fitting.
   ipc.handle(
@@ -220,7 +230,7 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
       claimed.set(ptyId, claimToken)
       const viewerKey = previewViewerKey(event.sender.id)
       try {
-        const applied = await runtime.updateRemoteDesktopViewer(
+        const applied = await runtime.parts.views.updateRemoteDesktopViewer(
           ptyId,
           viewerKey,
           viewerKey,

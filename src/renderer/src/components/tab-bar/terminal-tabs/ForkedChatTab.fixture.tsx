@@ -57,8 +57,7 @@ function ChatTab({
         fork={
           forked
             ? {
-                describeSource: () => 'Fork of Annotate capabilities',
-                markedTitle: `Fork · ${title}`
+                describeSource: () => 'Fork of Annotate capabilities'
               }
             : undefined
         }

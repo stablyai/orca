@@ -3,7 +3,6 @@ import type {
   CodexAppServerConnection,
   CodexAppServerServerRequest
 } from '../../app-server/codex-app-server-connection-types'
-import './codex-structured-prompt-replies'
 import {
   CODEX_COMMAND_APPROVAL_METHOD,
   CODEX_FILE_CHANGE_APPROVAL_METHOD,

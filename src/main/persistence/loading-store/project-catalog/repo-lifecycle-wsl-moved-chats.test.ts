@@ -44,8 +44,13 @@ function chatTab(worktreeId: string): Tab {
   }
 }
 
+// A visit entry is what a full removal collects a partition's owner keys from.
 function sessionWith(base: WorkspaceSessionState, worktreeId: string): WorkspaceSessionState {
-  return { ...base, unifiedTabs: { [worktreeId]: [chatTab(worktreeId)] } }
+  return {
+    ...base,
+    unifiedTabs: { [worktreeId]: [chatTab(worktreeId)] },
+    lastVisitedAtByWorktreeId: { [worktreeId]: 1 }
+  }
 }
 
 /** The real profile shape: the local chats in workspaceSession, the host's own tabs in its partition. */
@@ -124,10 +129,15 @@ it("keeps a moved project's chats through the load sweep while the moved-chat re
   expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
 })
 
-it('keeps the load-time valid repo ids after a later read of the moved-chat record fails', async () => {
-  const store = await openTopologyStore(await setUp(), profile(true))
-
+it("keeps a row-less moved project's chats from a session write that never named it while the record is unreadable", async () => {
+  const dir = await setUp()
+  rememberWslMovedChatRecord([])
   markWslMovedChatRecordUnreadable()
+  const store = await openTopologyStore(dir, profile(false))
+  // The renderer listed no moved project, so its hydration dropped the workspace.
+  const written = { ...store.getWorkspaceSession(), unifiedTabs: {} }
 
-  expect(store.getLoadValidRepoIds()?.has('repo-1')).toBe(true)
+  store.parts.sessionSnapshots.setWorkspaceSession(written)
+
+  expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
 })

@@ -2,16 +2,16 @@ import {
   normalizeExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { ownedEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
+} from '#shared/execution-host/execution-host'
+import { ownedEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
 import type {
   WorkspaceSessionEntriesPatch,
   WorkspaceSessionFieldEntryChanges
-} from '../../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   closeIntentIdentityKey,
   isCloseIntentField,
@@ -20,6 +20,7 @@ import {
   type CloseIntentProvenanceTracker
 } from './window-view-close-intent-provenance'
 import { isOwnedBySender, type WorkspaceOwnerLookup } from './window-view-record-fence'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const CLOSE_INTENT_FIELD_SET: ReadonlySet<string> = new Set([
   'clientHostedBrowserCloseIntentsByEnvironment',
@@ -235,10 +236,6 @@ export function mergeCloseIntentsByEnvironment<T extends CloseIntentLike>(
     }
   }
   return merged
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isCloseIntentArray(value: unknown): value is readonly CloseIntentLike[] {

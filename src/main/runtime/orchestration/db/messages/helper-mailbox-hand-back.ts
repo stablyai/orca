@@ -1,9 +1,18 @@
 import { dropReaderlessRunQuestions } from '../questions/readerless-run-questions'
 import type { OrchestrationDb } from '../orchestration-db'
+import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-session'
 import { noteRoutedMessagesToRunMailbox } from './run-mailbox-audience-cache'
 
 /** Mail a settling helper creator never handled, now owned by its Run's mailbox. */
 export type MailHandBack = { mailbox: string; messageIds: string[]; types: string[] }
+
+// Orca's own notice that a question went unanswered is also from `run:`; it can't continue a worker.
+const FROM_COORDINATOR_SQL = `(EXISTS (
+  SELECT 1 FROM runs r
+  WHERE r.id = messages.run_id AND messages.from_handle IN ${currentRunCoordinatorAddressesSql('r')})
+  OR (messages.from_handle = 'run:' || messages.run_id AND EXISTS (
+    SELECT 1 FROM question_threads q JOIN messages a ON a.id = q.answer_message_id
+    WHERE q.message_id = messages.reply_to AND messages.sequence >= a.sequence)))`
 
 /** Mailbox ownership is authoritative; payload and sender fields can be absent. Unary + keeps the
  *  planner on the mailbox index, and each candidate's question is looked up by its id, so neither the
@@ -11,13 +20,19 @@ export type MailHandBack = { mailbox: string; messageIds: string[]; types: strin
 export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
   WHERE +run_id = ? AND to_handle = ? AND (
     (read = 0 AND delivery_contract = 'current_delivery'
-      AND type IN ('worker_done', 'escalation', 'status'))
+      AND type IN ('worker_done', 'escalation', 'status')
+      AND (type <> 'status' OR ? = 0 OR NOT ${FROM_COORDINATOR_SQL}))
     OR EXISTS (
       SELECT 1 FROM question_threads q
       WHERE q.message_id = messages.id AND q.run_id = messages.run_id AND q.status = 'pending'))`
 
-/** Transfer unread reports and unanswered helper questions, including read ones, to the settled creator's Run. */
-export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): void {
+/** Transfer unread reports and unanswered helper questions, including read ones, to the settled creator's Run.
+ *  When unread mail continues the creator, its coordinator's messages and answers stay for that. */
+export function handHelperMailToRun(
+  db: OrchestrationDb,
+  dispatchId: string,
+  continuesCreator = false
+): void {
   // Every settlement runs this; fetch only the needed Run id.
   const runId = db.db
     .prepare('SELECT run_id FROM dispatch_contexts WHERE id = ?')
@@ -37,7 +52,9 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
     return
   }
   const mailbox = `dispatch:${dispatchId}`
-  const rows = db.db.prepare(HELPER_MAIL_HAND_BACK_SQL).all(runId, mailbox)
+  const rows = db.db
+    .prepare(HELPER_MAIL_HAND_BACK_SQL)
+    .all(runId, mailbox, continuesCreator ? 1 : 0)
   if (rows.length === 0) {
     return
   }
@@ -55,7 +72,7 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
        WHERE id IN (SELECT value FROM json_each(?))`
     )
     .run(handBack.mailbox, JSON.stringify(handBack.messageIds))
-  db.fenceUnacknowledgedMailboxDeliveries(mailbox)
+  db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(mailbox)
   noteRoutedMessagesToRunMailbox(db, handBack.mailbox, handBack.messageIds)
   dropReaderlessRunQuestions(db, runId)
   db.pendingMailHandBacks.push(handBack)

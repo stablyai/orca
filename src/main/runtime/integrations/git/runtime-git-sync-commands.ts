@@ -14,13 +14,17 @@ import type {
   GitPullResult
 } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
-import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
+import {
+  assertRuntimeReadWslDistroRunning,
+  readRuntimeGitUnlessWslStopped
+} from './runtime-wsl-background-read-gate'
 import { prepareRuntimeRemoteSync, resolveRuntimePushTarget } from './runtime-git-push-target'
 import type {
   LocalBaseBranchSyncRequest,
   LocalBaseBranchSyncResult,
   LocalBaseBranchUndoResult
 } from '../../../../shared/worktree/base-refs/local-base-branch-sync'
+import type { StaleWorktreeBaseRetryResult } from '#shared/worktree/base-refs/stale-worktree-base'
 import type {
   LocalBaseBranchSyncScope,
   LocalBaseBranchSyncStatus
@@ -102,7 +106,7 @@ export class RuntimeGitSyncCommands {
     options?: { divergedProbeMode?: GitUpstreamDivergedProbeMode }
   ): Promise<GitUpstreamStatus> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    // A poll no user asked for: never start a stopped WSL distro (E9).
+    // A poll no user asked for: never start a stopped WSL distro.
     await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
     const provider = requireRuntimeGitProvider(target)
     const effective = await resolveRuntimePushTarget(target, pushTarget)
@@ -122,9 +126,14 @@ export class RuntimeGitSyncCommands {
 
   async syncRuntimeGitForkDefaultBranch(
     worktreeSelector: string,
-    expectedUpstream: GitForkSyncExpectedUpstream
+    expectedUpstream: GitForkSyncExpectedUpstream,
+    background = false
   ): Promise<GitForkSyncResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro.
+    if (background) {
+      await assertRuntimeReadWslDistroRunning(target, localGitOptionsForTarget(target).wslDistro)
+    }
     const localGitExecOptions = {
       ...localGitOptionsForTarget(target),
       admissionTier: 'interactive' as const
@@ -163,7 +172,10 @@ export class RuntimeGitSyncCommands {
     }
     const { readLocalBaseBranchSyncStatus } =
       await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
-    return readLocalBaseBranchSyncStatus(syncScope(target, call), localGitOptionsForTarget(target))
+    // A follow-up poll after a lost Sync reply; only the Sync itself may start a stopped WSL distro.
+    return readRuntimeGitUnlessWslStopped(target, () =>
+      readLocalBaseBranchSyncStatus(syncScope(target, call), localGitOptionsForTarget(target))
+    )
   }
 
   async undoRuntimeLocalBaseBranchSync(
@@ -177,6 +189,36 @@ export class RuntimeGitSyncCommands {
     const { undoLocalBaseBranchSyncOnHost } =
       await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
     return undoLocalBaseBranchSyncOnHost(syncScope(target, call), localGitOptionsForTarget(target))
+  }
+
+  /** The "couldn't fetch" card's Try again: fetches the base, then moves a workspace with no work of its own to it. */
+  async retryRuntimeStaleBase(
+    worktreeSelector: string,
+    baseRef: string
+  ): Promise<StaleWorktreeBaseRetryResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    const options = localGitOptionsForTarget(target)
+    const worktreePath = target.worktree.path
+    const [
+      { resolveRemoteTrackingBase },
+      { staleRemoteTrackingBase },
+      { fastForwardWorkspaceToBase }
+    ] = await Promise.all([
+      import('../../repositories/remote-tracking-base-resolution'),
+      import('../../repositories/runtime-remote-tracking-base-fetch'),
+      import('../../../git/worktrees/creation/fast-forward-workspace-to-base')
+    ])
+    const base = await resolveRemoteTrackingBase(worktreePath, baseRef, options)
+    const fetches = this.host.getRemoteFetches?.()
+    if (!base || !fetches) {
+      throw new Error(`Base ref "${baseRef}" is not a remote branch.`)
+    }
+    const fetched = await fetches.getOrStartRemoteTrackingBaseRefresh(worktreePath, base, options)
+    const staleBase = staleRemoteTrackingBase(fetched, base, false)
+    return staleBase
+      ? { status: 'fetch_failed', staleBase }
+      : { status: await fastForwardWorkspaceToBase(worktreePath, base.ref, options) }
   }
 
   async pullRuntimeGit(

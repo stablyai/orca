@@ -1,10 +1,10 @@
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifestSource
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import type { OrcadMigrationTerminalScrollbackSnapshot } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { OrcadMigrationTerminalScrollbackSnapshot } from '#shared/orcad-migration/orcad-migration-scrollback'
 import {
   extractSessionOwnersForTransfer,
   hasTransferredSessionState
@@ -37,13 +37,14 @@ import {
   type SessionFragment
 } from './orcad-source-session-copy-resolution'
 import { withoutOrcadMigrationDrafts } from '../worktrees/orcad-source-draft-rename'
-import { hasClosedTerminalTabRecord } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
+import { hasClosedTerminalTabRecord } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { orcadMigrationSessionPartitions } from './orcad-source-session-partitions'
 import { collectDuplicateOrcadMigrationSessionIdentities } from './orcad-source-duplicate-session-identities'
 import {
   hasDuplicateOrcadMigrationScrollbackDescriptors,
+  type OrcadMigrationScrollbackReading,
   projectOrcadMigrationSessionScrollback
 } from '../scrollback/orcad-source-scrollback-state'
 
@@ -65,18 +66,11 @@ export function collectOrcadMigrationSourceWorkspaceSession(
   catalog: OrcadMigrationCatalogPayload,
   storage?: TerminalScrollbackSnapshotStorage,
   leaveBehind = false,
-  daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+  scrollback?: OrcadMigrationScrollbackReading
 ): OrcadMigrationSourceWorkspaceSessionInspection {
   let collected: OrcadMigrationSourceWorkspaceSessionInspection
   try {
-    collected = collectWorkspaceSession(
-      state,
-      source,
-      catalog,
-      storage,
-      leaveBehind,
-      daemonHistoryLeaf
-    )
+    collected = collectWorkspaceSession(state, source, catalog, storage, leaveBehind, scrollback)
   } catch (error) {
     console.warn('[migration] Unreadable workspace session blocks the move:', error)
     collected = {
@@ -107,7 +101,7 @@ function collectWorkspaceSession(
   catalog: OrcadMigrationCatalogPayload,
   storage: TerminalScrollbackSnapshotStorage | undefined,
   leaveBehind: boolean,
-  daemonHistoryLeaf: ((tabId: string, leafId: string) => boolean) | undefined
+  scrollback: OrcadMigrationScrollbackReading | undefined
 ): OrcadMigrationSourceWorkspaceSessionInspection {
   const sourceScope = createOrcadMigrationExportScope({ source, catalog, repos: state.repos })
   const fragments: SessionFragment[] = []
@@ -206,7 +200,7 @@ function collectWorkspaceSession(
         projectSessionToDestination(fragment, scope),
         storage,
         leaveBehind,
-        daemonHistoryLeaf
+        scrollback
       )
       blockedItems.push(...projected.blockedItems)
       leftBehindItems.push(...projected.leftBehindItems)

@@ -7,9 +7,11 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
-import { onWslMoveJournalChange } from '../cutover-recovery/wsl-move-cutover-journal'
-import { onWslDriveUncConversionJournalChange } from '../../../wsl/filesystem/wsl-drive-unc-conversion-journal'
-import { resolveWslMoveFence, type WslMoveFenceState } from './wsl-move-fence'
+import {
+  onWslMoveFenceJournalChange,
+  resolveWslMoveFence,
+  type WslMoveFenceState
+} from './wsl-move-fence'
 import { comparableWslPath, isAtOrUnder } from '../manifest-scope/wsl-move-comparable-path'
 import {
   findProjectHostSetup,
@@ -56,16 +58,12 @@ let stopFollowing: (() => void) | null = null
 export function loadWslMoveFence(userDataPath: string): void {
   loaded = { userDataKey: userDataKey(userDataPath), view: readFence(userDataPath) }
   fenceVersion += 1
-  if (!stopFollowing) {
-    const follow = (changedPath: string): void => {
-      if (loaded?.userDataKey === userDataKey(changedPath)) {
-        loaded.view = readFence(changedPath)
-        fenceVersion += 1
-      }
+  stopFollowing ??= onWslMoveFenceJournalChange((changedPath) => {
+    if (loaded?.userDataKey === userDataKey(changedPath)) {
+      loaded.view = readFence(changedPath)
+      fenceVersion += 1
     }
-    const stops = [onWslMoveJournalChange(follow), onWslDriveUncConversionJournalChange(follow)]
-    stopFollowing = () => stops.forEach((stop) => stop())
-  }
+  })
 }
 
 export function isWslMoveFenceLoaded(): boolean {
@@ -355,9 +353,9 @@ export function wslMoveHostDistro(ref: WslMoveProjectRef | null): string | null 
   )
 }
 
-/** The drives mapped when a committed move took `repoId`; none while the journal is unreadable. */
-export function wslMoveHostMappedDrives(repoId: string) {
-  return loaded?.view.readable ? loaded.view.state.hostMappedDrives.get(repoId) : undefined
+/** What the committed moves hold; null before the load or while the journal is unreadable. */
+export function readableWslMoveFence(): WslMoveFenceState | null {
+  return loaded?.view.readable ? loaded.view.state : null
 }
 
 export function isWslMoveWorkspaceHostOwned(workspaceId: string): boolean {

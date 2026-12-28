@@ -43,6 +43,25 @@ export function unwrapLoginShellCommand(command: string): string {
   return words?.length === 1 ? words[0]! : command
 }
 
+const POWERSHELL_LAUNCH =
+  /^[ \t]*(?:"([^"\r\n]+)"|'([^'\r\n]+)'|([^\s"'|;&<>]+))[ \t]+(?:-(?:NoLogo|NoProfile|NonInteractive)[ \t]+)*-(?:Command|c)[ \t]+/i
+const POWERSHELL_PROGRAM = /(?:^|[\\/])(?:pwsh|powershell)(?:\.exe)?$/i
+
+/** Codex joins the Windows launcher and its single script argument using POSIX quoting. */
+export function unwrapPowerShellCommand(command: string): string {
+  const launch = POWERSHELL_LAUNCH.exec(command)
+  if (!launch || !POWERSHELL_PROGRAM.test(launch[1] ?? launch[2] ?? launch[3]!)) {
+    return command
+  }
+  const script = command.slice(launch[0].length).trimEnd()
+  // A bare Windows path uses backslashes as separators, not POSIX escapes.
+  if (!/^['"]/.test(script) && script.includes('\\')) {
+    return command
+  }
+  const words = posixShellWords(script)
+  return words?.length === 1 && words[0]?.trim() && !words[0].startsWith('-') ? words[0] : command
+}
+
 /** The words of a POSIX-quoted argv, as agents join it: split at bare whitespace, with each word's
  *  pieces undone and joined, since joins switch quote styles mid-word (`"a'b"'$'`). Null for text
  *  that is more than a quoted argv, such as a pipeline or an unpaired quote. */

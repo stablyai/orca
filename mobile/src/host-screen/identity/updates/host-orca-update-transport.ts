@@ -4,6 +4,7 @@ import { RemoteServerUpdaterStatusError } from '../../../../../src/shared/remote
 import type { RpcClientContextValue } from '../../../transport/connection/rpc-client-context-contract'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../src/shared/errors/error-message'
 import { scopeRpcClientToExecutionHost } from '../../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { translate } from '../../../i18n/mobile-i18n'
 import { hostUpdaterFailureText } from './host-orca-update-failure-copy'
@@ -103,8 +104,6 @@ export function stageTransport(
     describeError: (error) =>
       error instanceof RemoteServerUpdaterStatusError
         ? hostUpdaterFailureText(error.status, translate)
-        : error instanceof Error
-          ? error.message
-          : String(error)
+        : errorMessage(error)
   }
 }

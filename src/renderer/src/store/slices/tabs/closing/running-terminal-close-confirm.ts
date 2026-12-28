@@ -1,15 +1,20 @@
 import { create } from 'zustand'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { CloseTerminalDialogCopyKind } from '@/components/terminal-pane/layout/close/CloseTerminalDialog'
+import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+
+/** What the confirmation says is still running. */
+export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
 
 /** A pending confirmation for closing a terminal tab whose shell still has a
  *  running child process. `onConfirm` performs the original close. */
 export type RunningTerminalCloseConfirmRequest = {
   terminalTabId: string
   copyKind: CloseTerminalDialogCopyKind
+  /** The agent the title names; absent when unknown or several agents are busy. */
+  agent?: AgentType
   worktreeId?: string
   /** A chat's display identity is distinct from its one-use consent token. */
-  chat?: { label: string; owner: ExecutionHostId | null }
+  chat?: { tabId: string; label: string; owner: ExecutionHostId | null }
   onConfirm: () => void
   onCancel?: () => void
 }

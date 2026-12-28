@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isDnrRegexSupported } from '../declarative-net-request/regex/regex-filter'
 import { hasBrowserExtensionActiveTab } from '../permissions/browser-extension-active-tab'
 import type { DnrExtensionRules } from '../declarative-net-request/session/browser-extension-dnr-extension-rules'
@@ -220,12 +220,18 @@ export function registerDeclarativeNetRequestNamespace(): void {
         z.tuple([testMatchRequestSchema]),
         (caller, request) => {
           const { rules, hostAccess } = entryFor(caller)
-          return testDnrMatchOutcome(rules, request, () =>
-            hostAccess.access(
-              request.url,
-              request.initiator ?? null,
-              request.tabId ?? -1,
-              request.type
+          return asApiError(() =>
+            testDnrMatchOutcome(
+              rules,
+              request,
+              (info) => {
+                // Only tabs in the caller's own session may supply an activeTab grant.
+                const tab = info.tabId >= 0 ? resolveBrowserExtensionTab(info.tabId) : null
+                const tabId = tab?.contents.session === caller.session ? info.tabId : -1
+                return hostAccess.access(info.url, info.initiator, tabId, info.type)
+              },
+              () =>
+                !extensionHasPermission(caller.extension, 'declarativeNetRequest', caller.session)
             )
           )
         }

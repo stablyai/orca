@@ -25,6 +25,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     fetchPRForBranch,
     getHostedReviewCreationEligibility,
     hasUncommittedEntries,
+    hostedReview,
     hostedReviewCreateCopy,
     hostedReviewCreateProvider,
     hostedReviewCreation,
@@ -64,11 +65,13 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     fallbackGitHubPRNumber,
     fetchHostedReviewForBranch,
     fetchPRForBranch,
+    hostedReviewUrl: hostedReview?.url ?? null,
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGitHubPR,
     linkedGitLabMR,
     linkedGiteaPR,
+    operationStore,
     refreshActiveGitStatusAfterMutation,
     setRightSidebarOpen,
     setRightSidebarTab,
@@ -110,13 +113,21 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     hostedReviewCreation,
     isCreatingPr,
     openPullRequestGenerationDialog,
+    operationStore,
     resolvedPrCreationDefaults,
     settings,
     sourceControlAiActionsVisible,
     updatePullRequestGenerationRecord,
     worktreePath
   })
-  const { prBase, prBody, prDraft, prGenerating, prTitle } = createReviewComposer
+  const {
+    aiGenerationEnabled: prAiGenerationEnabled,
+    base: prBase,
+    body: prBody,
+    draft: prDraft,
+    generating: prGenerating,
+    title: prTitle
+  } = createReviewComposer.reviewForm
 
   useSourceControlHostedReviewEligibility({
     activeRepoConnectionId,
@@ -129,6 +140,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     effectiveBaseRef,
     fallbackGitHubPRNumber,
     getHostedReviewCreationEligibility,
+    hasHostedReviewCreation: hostedReviewCreation !== null,
     hasUncommittedEntries,
     isBranchVisible,
     isCreatePrIntentInFlight,
@@ -160,7 +172,7 @@ export function useSourceControlReviewFlows(foundation: SourceControlPanelFounda
     hostedReviewCreateProvider,
     hostedReviewCreation,
     operationStore,
-    prAiGenerationEnabled: createReviewComposer.prAiGenerationEnabled,
+    prAiGenerationEnabled,
     prBase,
     prImageUploadPendingRef: createReviewComposer.prImageUploadPendingRef,
     prBody,

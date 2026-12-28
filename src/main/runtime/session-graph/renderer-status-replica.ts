@@ -1,13 +1,13 @@
-import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   rendererStatusOccupantKey,
   type RendererStatusOccupant,
   type RendererStatusPublication,
   type RendererStatusRecord,
   type RendererStatusAck
-} from '../../../shared/agent-status/renderer-status-publication'
-import { shapeMobileTerminalStatus } from '../../../shared/agent-status/mobile-terminal-status-shaping'
-import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
+} from '#shared/agent-status/renderer-status-publication'
+import { shapeMobileTerminalStatus } from '#shared/agent-status/mobile-terminal-status-shaping'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 
 export type RendererStatusMember = RendererStatusOccupant & {
   worktreeId: string

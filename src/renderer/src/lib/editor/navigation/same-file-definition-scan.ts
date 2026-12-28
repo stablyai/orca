@@ -1,4 +1,5 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
+import { findGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import type {
   DefinitionSearchHost,
@@ -7,6 +8,7 @@ import type {
 } from './symbol-definition-resolver'
 import {
   collectSymbolCaptures,
+  isCommonJsExportName,
   nodeToSite,
   withParsedTree,
   type SymbolDefinitionSite
@@ -14,11 +16,13 @@ import {
 
 type SameFileDefinitionSite = SymbolDefinitionSite & {
   outOfScope?: boolean
+  isCommonJsExport?: boolean
 }
 
 type SameFileDefinitionScan = {
   sites: SameFileDefinitionSite[]
   importStatementsText: string | null
+  goPackageQualifier?: GoPackageQualifier | null
 }
 
 export type SameFileDefinitions = {
@@ -26,9 +30,10 @@ export type SameFileDefinitions = {
   ownDeclTargets: SymbolDefinitionTarget[]
   /** Definitions local to a function that does not contain the cursor. */
   outOfScopeTargets: SymbolDefinitionTarget[]
-  /** Real import / `export ... from` / macro statements that mention the symbol, joined in document order.
+  /** Real import / `export ... from` / macro statements that mention the symbol, plus every Rust `mod x;`, joined in document order.
    * Null when the grammar has no import captures or the tree has syntax errors. */
   importStatementsText: string | null
+  goPackageQualifier: GoPackageQualifier | null
 }
 
 const ECMASCRIPT_FUNCTION_SCOPES: ReadonlySet<string> = new Set([
@@ -46,6 +51,11 @@ const FUNCTION_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<stri
   javascript: ECMASCRIPT_FUNCTION_SCOPES,
   python: new Set(['function_definition'])
 }
+// A name bound inside one of these is not visible to the rest of the module or package.
+const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<string>>> = {
+  python: new Set(['function_definition', 'class_definition']),
+  go: new Set(['block'])
+}
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
@@ -61,15 +71,22 @@ export async function lookupSameFileDefinitions(
         importStatementsText: null
       }
     : await scanFile(grammarId, sourceText, symbolName, lineNumber, column)
-  // `obj.pay()` / `obj?.pay()` names a member, so same-file methods stay ahead of a same-named import.
-  const isMemberAccess = isMemberAccessAtCursor(request.lineText, column, symbolName)
+  const textBeforeSymbol = textBeforeSymbolAtCursor(request.lineText, column, symbolName)
+  // `obj.pay()` / `obj?.pay()` names a member, so same-file methods stay ahead of a same-named import; `...name` is a spread.
+  const isMemberAccess = /(?<!\.)\.$/.test(textBeforeSymbol)
+  // An export binds no local name, and `service.save()` names another module's `save`.
+  const isOwnExportAccess = /(?<![.\w$])(?:module\.)?exports\.$/.test(textBeforeSymbol)
   const targets: SymbolDefinitionTarget[] = []
   const ownDeclTargets: SymbolDefinitionTarget[] = []
   const outOfScopeTargets: SymbolDefinitionTarget[] = []
-  for (const { outOfScope, ...site } of scan.sites) {
+  for (const { outOfScope, isCommonJsExport, ...site } of scan.sites) {
     const target = { filePath: request.filePath, relativePath: request.relativePath, ...site }
     if (isCursorInsideSite(lineNumber, column, site)) {
       ownDeclTargets.push(target)
+    } else if (isCommonJsExport) {
+      if (isOwnExportAccess) {
+        targets.push(target)
+      }
     } else if (outOfScope && !isMemberAccess) {
       outOfScopeTargets.push(target)
     } else {
@@ -80,7 +97,8 @@ export async function lookupSameFileDefinitions(
     targets,
     ownDeclTargets,
     outOfScopeTargets,
-    importStatementsText: scan.importStatementsText
+    importStatementsText: scan.importStatementsText,
+    goPackageQualifier: scan.goPackageQualifier ?? null
   }
 }
 
@@ -90,13 +108,14 @@ export async function scanSameFileDefinitions(
   symbolName: string,
   lineNumber: number,
   column: number,
-  { moduleScopeImportsOnly = false }: { moduleScopeImportsOnly?: boolean } = {}
+  { moduleScopeOnly = false }: { moduleScopeOnly?: boolean } = {}
 ): Promise<SameFileDefinitionScan> {
   const unavailable: SameFileDefinitionScan = { sites: [], importStatementsText: null }
   if (!symbolName || !sourceText.includes(symbolName)) {
     return unavailable
   }
   const scopeTypes = FUNCTION_SCOPE_TYPES[grammarId]
+  const nonModuleScopeTypes = moduleScopeOnly ? NON_MODULE_SCOPE_TYPES[grammarId] : undefined
   return withParsedTree(
     grammarId,
     sourceText,
@@ -105,30 +124,47 @@ export async function scanSameFileDefinitions(
       if (!captures) {
         return unavailable
       }
-      const { definitionNodes, importNodes } = captures
+      const { importNodes } = captures
+      const definitionNodes = captures.definitionNodes.filter(
+        (node) => !nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)
+      )
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
+        if (isCommonJsExportName(node)) {
+          return { ...site, isCommonJsExport: true }
+        }
         return scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
           ? { ...site, outOfScope: true }
           : site
       })
+      const goPackageQualifier =
+        grammarId === 'go' ? findGoPackageQualifier(tree, symbolName, lineNumber, column) : null
       if (!grammar.query.captureNames.includes('import') || tree.rootNode.hasError) {
-        return { sites, importStatementsText: null }
+        return { sites, importStatementsText: null, goPackageQualifier }
       }
       const importStatementsText = importNodes
-        .filter((node) => !moduleScopeImportsOnly || !isInsidePythonLocalScope(node))
+        .filter((node) => !nonModuleScopeTypes || !isInsideScope(node, nonModuleScopeTypes))
+        // A Rust `mod net;` proves that `use net::Conn;` is local, so it stays for every symbol.
+        .filter((node) => node.type === 'mod_item' || node.text.includes(symbolName))
         .map((node) => node.text)
-        .filter((statement) => statement.includes(symbolName))
         .join('\n')
-      return { sites, importStatementsText }
+      return { sites, importStatementsText, goPackageQualifier }
     },
     unavailable
   )
 }
 
-function isInsidePythonLocalScope(importNode: Node): boolean {
-  for (let node = importNode.parent; node; node = node.parent) {
-    if (node.type === 'function_definition' || node.type === 'class_definition') {
+function isModuleLevelName(nameNode: Node, scopeTypes: ReadonlySet<string>): boolean {
+  // A Go method's name is a `field_identifier`, reachable only through its receiver.
+  return (
+    nameNode.type !== 'field_identifier' &&
+    !(nameNode.parent && isInsideScope(nameNode.parent, scopeTypes))
+  )
+}
+
+function isInsideScope(statement: Node, scopeTypes: ReadonlySet<string>): boolean {
+  for (let node = statement.parent; node; node = node.parent) {
+    if (scopeTypes.has(node.type)) {
       return true
     }
   }
@@ -150,13 +186,9 @@ function isLocalToFunctionOutside(
   return false
 }
 
-function isMemberAccessAtCursor(lineText: string, column: number, symbolName: string): boolean {
+function textBeforeSymbolAtCursor(lineText: string, column: number, symbolName: string): string {
   const start = lineText.lastIndexOf(symbolName, column - 1)
-  if (start <= 0 || start + symbolName.length < column - 1) {
-    return false
-  }
-  // `...name` is a spread, not member access.
-  return lineText[start - 1] === '.' && lineText[start - 2] !== '.'
+  return start <= 0 || start + symbolName.length < column - 1 ? '' : lineText.slice(0, start)
 }
 
 function isCursorInsideSite(line: number, column: number, site: SymbolDefinitionSite): boolean {

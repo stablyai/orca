@@ -64,6 +64,8 @@ declare module 'mdast' {
   interface BlockquoteData {
     /** A GitHub alert (`> [!NOTE]`): drawn with its kind's colour, icon and title. */
     callout?: GitHubCalloutKind
+    /** Replaces the kind's own title (Note, Tip, ...). */
+    calloutTitle?: string
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface ImageData {

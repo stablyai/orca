@@ -25,6 +25,8 @@ export function MobileHomeSectionHeading(props: {
   /** Makes the header a disclosure whose chevron trails it. */
   expanded?: boolean
   onToggle?: () => void
+  /** The large title the Workspaces list's project headings use. */
+  prominent?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -76,6 +78,7 @@ export function MobileHomeSectionHeading(props: {
       expanded={props.expanded}
       onToggle={props.onToggle}
       first={props.first}
+      variant={props.prominent ? 'prominent' : 'default'}
     />
   )
   // The header insets 16 pt for rows inside a card; on the Feed the card already starts there.

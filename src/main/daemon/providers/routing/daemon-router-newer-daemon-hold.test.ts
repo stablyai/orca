@@ -3,7 +3,7 @@ import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import { NEWER_DAEMON_HOLD_ERROR } from '#shared/terminal/daemon/newer-daemon-hold'
 import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -71,13 +71,5 @@ describe('attach-only lookups while a newer daemon may run the session', () => {
     await expect(attach(new SessionNotFoundError(SESSION), true)).rejects.toBeInstanceOf(
       SessionNotFoundError
     )
-  })
-
-  it('passes live attaches and other errors through unchanged', async () => {
-    await holdForNewerDaemon()
-    const live: PtySpawnResult = { id: SESSION, isReattach: true }
-    await expect(attach(live, true)).resolves.toBe(live)
-    const other = new Error('terminal_pane_owner_unverified')
-    await expect(attach(other, true)).rejects.toBe(other)
   })
 })

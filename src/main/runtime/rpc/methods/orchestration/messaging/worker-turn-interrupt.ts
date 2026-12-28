@@ -3,6 +3,7 @@ import {
   type SendInterruptStatus
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { AgentSessionCancelOutcome } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { sendFederatedControlMail } from '../../../../orchestration/legacy-remote-home/send-control-mail'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
@@ -10,7 +11,10 @@ import { chatStatusInTurn } from '../../../../orchestration/terminal-authority/r
 
 type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 const MAX_ACKNOWLEDGED_SESSIONS = 256
-const inFlightChatTurnInterrupts = new Set<string>()
+/** An interrupt sent before any turn id was published may hit an older turn than the one published
+ *  meanwhile, so a request for that one (`published`) waits here for the outcome. */
+type InFlightInterrupt = { published?: { turnId: string; nudge: () => void } }
+const inFlightChatTurnInterrupts = new Map<string, InFlightInterrupt>()
 const pendingInterruptMail = new Map<string, () => void>()
 /** Per-host bounded O(1) map remembering an acknowledged turn interrupt until the turn ends or changes. */
 const acknowledgedChatTurnInterruptsByHost = new WeakMap<SessionHost, Map<string, string>>()
@@ -36,6 +40,64 @@ function recordAcknowledgedTurn(
     if (oldest !== undefined) {
       acknowledged.delete(oldest)
     }
+  }
+}
+
+function interruptKey(sessionId: string, turnId: string | undefined): string {
+  return `${sessionId}:${turnId ?? 'active'}`
+}
+
+async function interruptChatTurn(
+  host: SessionHost,
+  sessionId: string,
+  turnId: string | undefined,
+  deliver: () => void
+): Promise<void> {
+  const acknowledged = acknowledgedTurnsForHost(host)
+  const key = interruptKey(sessionId, turnId)
+  const inFlight: InFlightInterrupt = {}
+  let successor: InFlightInterrupt['published']
+  inFlightChatTurnInterrupts.set(key, inFlight)
+  try {
+    const outcome: AgentSessionCancelOutcome = await host.mutations
+      .interruptTurn(sessionId, host.currentWork, turnId, acknowledged.get(sessionId))
+      .catch(() => ({ cancelled: false }))
+    const currentTurnId = host.publishedWork(sessionId)?.activeTurn?.turnId ?? undefined
+    if (
+      outcome.cancelled &&
+      outcome.turnId &&
+      (currentTurnId === undefined || currentTurnId === outcome.turnId)
+    ) {
+      recordAcknowledgedTurn(acknowledged, sessionId, outcome.turnId)
+    }
+    const stillInTurn = chatStatusInTurn(host.readStatusSummary(sessionId)?.status)
+    if (
+      stillInTurn &&
+      inFlight.published?.turnId === currentTurnId &&
+      !(outcome.cancelled && outcome.turnId === currentTurnId)
+    ) {
+      successor = inFlight.published
+    }
+    if (!successor && (!outcome.cancelled || !stillInTurn)) {
+      const ownedTurnId = outcome.turnId ?? turnId
+      if (
+        !stillInTurn ||
+        (ownedTurnId !== undefined && acknowledged.get(sessionId) === ownedTurnId)
+      ) {
+        acknowledged.delete(sessionId)
+      }
+      deliver()
+    }
+  } finally {
+    inFlightChatTurnInterrupts.delete(key)
+  }
+  if (successor) {
+    const { turnId: successorTurnId, nudge } = successor
+    // Delivery waits for this stop: mail steered into the turn first would be lost with it.
+    await interruptChatTurn(host, sessionId, successorTurnId, () => {
+      deliver()
+      nudge()
+    })
   }
 }
 
@@ -97,12 +159,15 @@ export function interruptWorkerTurnAndNudge(
   }
   const acknowledged = acknowledgedTurnsForHost(host)
   const publishedTurnId = host.publishedWork(sessionId)?.activeTurn?.turnId ?? undefined
-  const activeKey = `${sessionId}:active`
-  const key = publishedTurnId !== undefined ? `${sessionId}:${publishedTurnId}` : activeKey
   if (publishedTurnId !== undefined && acknowledged.get(sessionId) === publishedTurnId) {
     return 'stopped current turn'
   }
-  if (inFlightChatTurnInterrupts.has(key) || inFlightChatTurnInterrupts.has(activeKey)) {
+  if (inFlightChatTurnInterrupts.has(interruptKey(sessionId, publishedTurnId))) {
+    return 'stop requested'
+  }
+  const unidentified = inFlightChatTurnInterrupts.get(interruptKey(sessionId, undefined))
+  if (unidentified && publishedTurnId !== undefined) {
+    unidentified.published = { turnId: publishedTurnId, nudge }
     return 'stop requested'
   }
   if (!host.mutations.supportsTurnInterrupt(sessionId)) {
@@ -119,47 +184,10 @@ export function interruptWorkerTurnAndNudge(
   if (messageId) {
     pendingInterruptMail.set(messageId, deliver)
   }
-  inFlightChatTurnInterrupts.add(key)
-  void host.mutations
-    .interruptTurn(sessionId, host.currentWork, publishedTurnId, acknowledged.get(sessionId))
-    .then(
-      (outcome) => {
-        const currentTurnId = host.publishedWork(sessionId)?.activeTurn?.turnId ?? undefined
-        if (
-          outcome.cancelled &&
-          outcome.turnId &&
-          (currentTurnId === undefined || currentTurnId === outcome.turnId)
-        ) {
-          recordAcknowledgedTurn(acknowledged, sessionId, outcome.turnId)
-        }
-        const stillInTurn = chatStatusInTurn(host.readStatusSummary(sessionId)?.status)
-        if (!outcome.cancelled || !stillInTurn) {
-          const ownedTurnId = outcome.turnId ?? publishedTurnId
-          if (
-            !stillInTurn ||
-            (ownedTurnId !== undefined && acknowledged.get(sessionId) === ownedTurnId)
-          ) {
-            acknowledged.delete(sessionId)
-          }
-          deliver()
-        }
-      },
-      () => {
-        const stillInTurn = chatStatusInTurn(host.readStatusSummary(sessionId)?.status)
-        if (
-          !stillInTurn ||
-          (publishedTurnId !== undefined && acknowledged.get(sessionId) === publishedTurnId)
-        ) {
-          acknowledged.delete(sessionId)
-        }
-        deliver()
-      }
-    )
-    .finally(() => {
-      inFlightChatTurnInterrupts.delete(key)
-      if (messageId) {
-        pendingInterruptMail.delete(messageId)
-      }
-    })
+  void interruptChatTurn(host, sessionId, publishedTurnId, deliver).finally(() => {
+    if (messageId) {
+      pendingInterruptMail.delete(messageId)
+    }
+  })
   return 'stop requested'
 }

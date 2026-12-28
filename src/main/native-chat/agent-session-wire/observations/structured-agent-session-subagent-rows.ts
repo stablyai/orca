@@ -11,7 +11,7 @@ import type {
   NativeChatSubagentState
 } from '../../../../shared/native-chat/native-chat-types'
 import { structuredRunningChildWork } from '../../../../shared/agent-status/child-work/agent-child-work-listing'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import {
   journaledSubagent,
   subagentJournalBody,

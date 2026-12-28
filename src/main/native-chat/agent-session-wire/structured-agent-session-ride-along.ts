@@ -1,7 +1,7 @@
 // What rides ahead of a person's words, once: the host's turn context, then unread automation results.
 // Ahead of all that, what this message alone needs said, on every send of a person's message.
 
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
@@ -16,7 +16,7 @@ import type { AgentJournalTurnScope } from '../../../shared/agent-session/journa
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AutomationResultNote } from '../../../shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../../shared/bots/automations/bot-automation-result-note'
 import {
   automationResultsRideAlong,
   carriedAutomationResults,
@@ -29,6 +29,7 @@ import {
   readReplacementCatchUp,
   owedHistoryCatchUp
 } from './structured-agent-session-replacement-catch-up'
+import { usageLimitedWorkflowNotes } from './recovery/structured-agent-session-usage-limit-workflows'
 
 export type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
@@ -40,6 +41,7 @@ export type StructuredAgentSessionRideAlong = {
   outgoing: (sent: AgentJournalMessageItem, handoff?: string | null) => AgentJournalMessageItem
   /** The agent took the turn: the host's context is given, and its row is written. */
   taken: (fence: number) => Promise<void>
+  uncertain: () => Promise<void>
 }
 
 // Synchronous to the pending write: a yield before it lets the loop hand over a settled send again.
@@ -66,7 +68,8 @@ export function structuredAgentSessionRideAlong(
     // A command must open the prompt; the update waits for the next turn it can go ahead of.
     return isPromptCommand(body)
       ? Promise.resolve(null)
-      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held) ?? Promise.resolve(null))
+      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held, submission.clientMessageId) ??
+          Promise.resolve(null))
   }
   // Whether the whole ride-along goes with this send; otherwise only the host's context update
   // (`launchUpdate`), kept apart from the message's own blocks.
@@ -74,6 +77,7 @@ export function structuredAgentSessionRideAlong(
   let plan: Awaited<ReturnType<typeof readPlan>> = null
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
+  let limitedWorkflows: string[] = []
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
   let held: string | null | undefined
@@ -107,14 +111,19 @@ export function structuredAgentSessionRideAlong(
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
       compactionGen = ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0
-      const [read, named] = await Promise.all([
+      const [read, named, limited] = await Promise.all([
         readPlan(scope, personal),
         agentSessionSendDeliversStoppedHistory(personal, body)
           ? ctx.turnContext?.mentions?.(ctx.sessionId, body).catch(() => null)
-          : null
+          : null,
+        // Only a note: a failed read never holds the continue back.
+        record?.provider === 'claude'
+          ? usageLimitedWorkflowNotes(ctx.journal.reads, body).catch(() => [])
+          : []
       ])
       plan = read
       mentions = named ?? null
+      limitedWorkflows = limited
       results = await carriedAutomationResults(ctx.journal, scope, submission, personal, body)
       await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
     },
@@ -158,6 +167,7 @@ export function structuredAgentSessionRideAlong(
         handoff,
         catchUp?.text,
         mentions,
+        ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
       if (!carried && text) {
@@ -171,6 +181,12 @@ export function structuredAgentSessionRideAlong(
         withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
         ahead
       )
+    },
+    uncertain: async () => {
+      const keys = plan?.uncertain?.()
+      if (keys && context !== null) {
+        await ctx.recordRanOptions?.instructions?.(undefined, context, keys)
+      }
     },
     taken: async (fence) => {
       if (catchUp) {
@@ -186,9 +202,9 @@ export function structuredAgentSessionRideAlong(
       if (!plan) {
         return
       }
-      const key = plan.instructionsKey
       const compacted =
         (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
+      const key = compacted ? undefined : plan.instructionsKey
       const botContextKeys = compacted ? undefined : plan.botContextKeys
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
@@ -202,7 +218,7 @@ export function structuredAgentSessionRideAlong(
       await ctx.journal.appendItem(
         {
           provider: 'orca',
-          clientMessageId: `turn-context:${submission.clientMessageId}`
+          clientMessageId: plan.noteId ?? `turn-context:${submission.clientMessageId}`
         },
         plan.note,
         { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }

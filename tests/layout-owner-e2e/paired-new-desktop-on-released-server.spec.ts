@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
+import { RuntimeRpcFailureError } from '../../src/cli/runtime/connection/types'
 import { toRemoteRuntimePtyId } from '../../src/shared/remote-runtime/remote-runtime-pty-id'
 import type {
   RuntimeTerminalListResult,
@@ -75,6 +76,24 @@ async function listLiveTerminals(
     ...(requireFreshPtyLiveness ? { requireFreshPtyLiveness: true } : {})
   })
   return response.result.terminals
+}
+
+async function readLiveTerminalCount(
+  host: Awaited<ReturnType<typeof launchPackagedServeHost>>,
+  worktree: string
+) {
+  try {
+    return (await listLiveTerminals(host, worktree, true)).length
+  } catch (error) {
+    // During shutdown, a missing daemon snapshot must never count as zero live terminals.
+    if (
+      error instanceof RuntimeRpcFailureError &&
+      error.message === 'terminal_liveness_unavailable'
+    ) {
+      return error.message
+    }
+    throw error
+  }
 }
 
 async function readLeafToPtyMap(
@@ -534,7 +553,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
       })
 
       await expect
-        .poll(async () => (await listLiveTerminals(host, worktree1, true)).length, {
+        .poll(() => readLiveTerminalCount(host, worktree1), {
           timeout: 30_000,
           message: 'Released server did not report all 4 live terminals after split'
         })
@@ -542,7 +561,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
 
       await closePane(desktop.page, splitLeaf, 1)
       await expect
-        .poll(async () => (await listLiveTerminals(host, worktree1, true)).length, {
+        .poll(() => readLiveTerminalCount(host, worktree1), {
           timeout: 30_000,
           message: 'Released server never dropped the closed split pane'
         })
@@ -550,7 +569,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
 
       await closeTabById(desktop.page, tabB, 2)
       await expect
-        .poll(async () => (await listLiveTerminals(host, worktree1, true)).length, {
+        .poll(() => readLiveTerminalCount(host, worktree1), {
           timeout: 30_000,
           message: 'Released server never dropped the closed terminal tab'
         })
@@ -611,7 +630,7 @@ test.describe('paired current desktop on released server: end-to-end journey', (
 
       await sleepFromSidebar(desktop.page, worktreeId1)
       await expect
-        .poll(async () => (await listLiveTerminals(host, worktree1, true)).length, {
+        .poll(() => readLiveTerminalCount(host, worktree1), {
           timeout: 30_000,
           message: 'Released server terminals never slept'
         })

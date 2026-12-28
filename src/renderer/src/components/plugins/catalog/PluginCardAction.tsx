@@ -49,12 +49,12 @@ export function PluginCardAction({
   installedHandlers: InstalledRowHandlers
   /** A remove or switch for this plugin is in flight. */
   busy?: boolean
-  /** Buttons take their label's width, for dense rows; cards keep one fixed slot. */
+  /** Buttons take their label's width, for dense rows; cards share a minimum width. */
   fit?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const installed = entry.installed
-  const slotWidth = fit ? undefined : 'w-32'
+  const slotWidth = fit ? undefined : 'min-w-32'
   const inUse = usePluginInUse(installed ? entry.pluginKey : null)
   if (installed) {
     const controls = installedPluginControls(

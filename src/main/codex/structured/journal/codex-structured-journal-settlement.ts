@@ -5,7 +5,6 @@ import {
   type AgentJournalTurnLifecycleState
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
 import {
   journalLifecycleItemMutation,
   type JournalLifecycleIdentityMutationInput
@@ -17,7 +16,10 @@ import type {
 import { cancelledJournalPromptBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import type { CodexTurnOrdinals } from './codex-turn-ordinals'
 import type { CodexStructuredItemStreams } from '../items/codex-structured-item-stream-contracts'
-import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
+import type {
+  CodexSession,
+  CodexStructuredSessionEvent
+} from '../session-lifecycle/codex-structured-session-state'
 import { codexCommandOutlivesTurn } from '../items/codex-command-lifecycle'
 import { codexTurnLifecycleIdentity } from './codex-structured-journal-translation-turns'
 import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -25,6 +27,8 @@ import { appendCodexLifecycleMutations } from './codex-structured-journal-sink'
 import { interruptedCodexItemBody } from '../items/codex-unfinished-item-body'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import type { CodexActiveJournalItem } from './codex-structured-journal-contracts'
+import type { CodexJournalItems } from './codex-structured-journal-items'
+import { codexStructuredItemKey } from '../items/codex-structured-item-stream-bounds'
 
 export type CodexPendingJournalPrompt = {
   threadId: string
@@ -175,6 +179,41 @@ export function settleCodexJournalTurn(input: {
     pendingPrompts.delete(key)
   }
   input.clearPromptTurn?.(input.threadId, input.turnId)
+  return ADMITTED
+}
+
+/** Each settles on its own, so a refused write leaves only the rows after it running. */
+export function settleCodexGoneCommands(input: {
+  owner: Pick<CodexSession, 'fence' | 'acquisitionGeneration'>
+  threadId: string
+  itemIds: readonly string[]
+  sink: StructuredAgentSessionEventSink
+  items: Pick<CodexJournalItems, 'activeItems' | 'identities' | 'streams'>
+  attributionFor: CodexRowAttribution
+}): StructuredAgentSessionSinkAdmission {
+  const { activeItems, identities, streams } = input.items
+  const { fence, acquisitionGeneration } = input.owner
+  for (const itemId of input.itemIds) {
+    const key = codexStructuredItemKey(input.threadId, itemId)
+    const active = activeItems.get(key)
+    if (!active) {
+      streams.end(input.threadId, itemId)
+      continue
+    }
+    const body = interruptedCodexItemBody(active, streams, { call: 'interrupted' })
+    const admission = appendCodexLifecycleMutations(
+      input.sink,
+      `command-gone:${key}:${fence}:${acquisitionGeneration}`,
+      body ? [settledRow(input.attributionFor, active, body)] : []
+    )
+    if (!admission.accepted) {
+      return admission
+    }
+    // Codex can report the exit just after its list drops the process; that end takes this row.
+    identities.set(key, active.identity)
+    streams.end(input.threadId, itemId)
+    activeItems.delete(key)
+  }
   return ADMITTED
 }
 

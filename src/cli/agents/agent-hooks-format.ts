@@ -2,7 +2,7 @@ import {
   getAgentHookConfigPaths,
   type ManagedHostAgentHookStatus,
   type RemoteAgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
 
 export type AgentHookCommandResult = {
   target?: string

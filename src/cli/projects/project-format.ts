@@ -9,7 +9,9 @@ import type {
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { describeProjectGroup } from './project-group-selector'
 
-export function formatProjectList(result: { projects: Project[] }): string {
+type ProjectListRow = Pick<Project, 'id' | 'displayName' | 'providerIdentity'>
+
+export function formatProjectList(result: { projects: ProjectListRow[] }): string {
   if (result.projects.length === 0) {
     return 'No projects found.'
   }

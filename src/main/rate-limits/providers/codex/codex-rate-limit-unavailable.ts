@@ -1,9 +1,9 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
   wslDistroStoppedMessage,
   wslDistroUnverifiableMessage
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 export function codexUnavailable(
   error: string,
@@ -19,7 +19,7 @@ export function codexUnavailable(
   }
 }
 
-/** A background poll must not start a stopped distro (E9); the home gate ran before slow awaits. */
+/** A background poll must not start a stopped distro; the home gate ran before slow awaits. */
 export async function stoppedWslHomeRefusal(
   codexHomePath: string
 ): Promise<ProviderRateLimits | null> {

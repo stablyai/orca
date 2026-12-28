@@ -6,6 +6,16 @@ export type BackendChannelLimits = {
   channels?: Readonly<Record<string, number>>
   /** Maps an RPC method name to its channel name. Defaults to the prefix before `:` or `.`. */
   resolveChannel?: (method: string) => string
+  /** Maximum calls allowed to wait per channel when at the concurrency limit. Absent means reject immediately. */
+  maxWaiting?: number
+  /** Channels that reject immediately even when `maxWaiting` is configured. */
+  neverWait?: readonly string[]
+}
+
+export type BackendPortRpcCallOptions = {
+  idleExempt?: boolean
+  /** Cancels the call only if it aborts while waiting to be sent; ignored once sent. */
+  waitSignal?: AbortSignal
 }
 
 export type BackendPortRpcOptions = {
@@ -29,7 +39,7 @@ export function defaultBackendRpcChannel(method: string): string {
   return separator === -1 ? method : method.slice(0, separator)
 }
 
-function validateLimit(limit: number, label: string): number {
+export function validateRpcLimit(limit: number, label: string): number {
   if (!Number.isInteger(limit) || limit < 1) {
     throw new RangeError(`BackendPortRpc ${label} limit must be a positive integer.`)
   }
@@ -79,7 +89,7 @@ export class BackendRpcChannelBudget {
   constructor(limits?: BackendChannelLimits) {
     this.defaultLimit =
       limits?.defaultLimit !== undefined
-        ? validateLimit(limits.defaultLimit, 'default')
+        ? validateRpcLimit(limits.defaultLimit, 'default')
         : DEFAULT_MAX_REQUESTS
     this.resolveChannel = limits?.resolveChannel ?? defaultBackendRpcChannel
     if (limits?.channels) {
@@ -89,9 +99,9 @@ export class BackendRpcChannelBudget {
         }
         const rate = limits.requestsPerSecond?.[channel]
         if (rate !== undefined) {
-          this.rates.set(channel, { limit: validateLimit(rate, channel), start: 0, used: 0 })
+          this.rates.set(channel, { limit: validateRpcLimit(rate, channel), start: 0, used: 0 })
         }
-        this.channelLimits.set(channel, validateLimit(limit, `channel "${channel}"`))
+        this.channelLimits.set(channel, validateRpcLimit(limit, `channel "${channel}"`))
       }
     }
   }
@@ -121,6 +131,10 @@ export class BackendRpcChannelBudget {
     }
     this.counts.set(bucket.key, active + 1)
     return bucket.key
+  }
+
+  hasRateLimit(bucket: string): boolean {
+    return this.rates.has(bucket)
   }
 
   takeRateCredit(bucket: string): boolean {

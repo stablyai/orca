@@ -1,5 +1,4 @@
 import { createPortal } from 'react-dom'
-import { useTitlebarTabsTarget } from '@/app-shell/chrome/titlebar-tabs-target'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
@@ -59,13 +58,11 @@ export function TerminalTitlebarTabs({
     setTabColor,
     setTabCustomTitle,
     tabBarOrder,
+    titlebarTabsTarget,
     worktreeBrowserTabs,
     worktreeClientHostedBrowserRows,
     worktreeFiles
   } = controller
-  const titlebarTabsTarget = useTitlebarTabsTarget((target) =>
-    renderedActiveWorktreeId && !effectiveActiveLayout ? target : null
-  )
   const activeSimulatorTabId = useAppStore((state) =>
     activeTabType === 'simulator' && renderedActiveWorktreeId
       ? (selectActiveTabForWorktree(state, renderedActiveWorktreeId)?.id ?? null)
@@ -83,8 +80,8 @@ export function TerminalTitlebarTabs({
       onCloseOthers={handleCloseOthers}
       onCloseToRight={handleCloseTabsToRight}
       onCloseToLeft={handleCloseTabsToLeft}
-      onNewTerminalTab={() => handleNewTab(undefined, { autoFocus: false })}
-      onNewTerminalWithShell={(shell) => handleNewTab(shell, { autoFocus: false })}
+      onNewTerminalTab={() => handleNewTab()}
+      onNewTerminalWithShell={handleNewTab}
       onNewBrowserTab={handleNewBrowserTab}
       onNewSimulatorTab={mobileEmulatorEnabled ? handleNewSimulatorTab : undefined}
       onOpenEntry={handleOpenEntry}

@@ -119,7 +119,16 @@ export function BrowserGuestAnnotateOverlays({
   } = annotationSend
 
   const activeTool = toolSwitch?.activeTool ?? null
-  const drafts = useBrowserAnnotationDrafts(activeTool !== null)
+  const pendingDraftKey = pendingAnnotationPayload
+    ? browserAnnotationDraftKey(pendingAnnotationPayload)
+    : null
+  const drafts = useBrowserAnnotationDrafts(
+    toolSwitch,
+    currentUrl,
+    pendingDraftKey,
+    selectedPayloads,
+    grab.cancelledByNavigation || !canPickElements
+  )
   if (activeTool !== 'annotate' && notesOpen) {
     setNotesOpen(false)
   }
@@ -144,9 +153,6 @@ export function BrowserGuestAnnotateOverlays({
       return true
     })
   }, [containerRef, notesOpen, notesPageId])
-  const pendingDraftKey = pendingAnnotationPayload
-    ? browserAnnotationDraftKey(pendingAnnotationPayload)
-    : null
   const { set: setDraft } = drafts
   const onPendingDraftChange = useCallback(
     (draft: BrowserAnnotationDraft): void => {

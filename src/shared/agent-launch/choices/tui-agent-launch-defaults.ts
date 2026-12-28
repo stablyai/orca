@@ -228,7 +228,11 @@ export function resolvedTuiAgentArgsBypassPermissions(
       terminalWindowsShell: settings?.terminalWindowsShell
     })
   )
-  return tuiAgentArgsBypassPermissions(agent, resolveTuiAgentLaunchArgs(agent, settings), shell)
+  return tuiAgentArgsBypassPermissions(
+    agent,
+    resolveTuiAgentLaunchArgs(agent, settings, undefined, shell),
+    shell
+  )
 }
 
 /** The env a terminal launch of this agent gets; the user's own entries win over Orca's. */

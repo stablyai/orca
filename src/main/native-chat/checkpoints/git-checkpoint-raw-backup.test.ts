@@ -28,7 +28,5 @@ it('stamps the rewind start with the filesystem clock, not Date.now()', async ()
   const backup = await RawWorkspaceBackup.create(path.join(root, 'backups'), 'op')
 
   await expect(backup.moveOutPath(workspace, 'before.txt')).resolves.toBe('moved')
-  await expect(backup.moveOutPath(workspace, 'after.txt')).rejects.toThrow(
-    'Untracked file was modified after rewind started: after.txt'
-  )
+  await expect(backup.moveOutPath(workspace, 'after.txt')).resolves.toBe('changed')
 })

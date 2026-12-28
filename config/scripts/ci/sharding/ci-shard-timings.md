@@ -8,18 +8,20 @@ positive evidence exists). Deleted files never enter discovery. Unit weights
 include measured environment startup, preparation, setup, imports and test execution;
 no uniform overhead is added.
 
-Unit assignment runs inside Vitest's sequencer after discovery and CLI exclusions;
-Vitest's default sort, workers and isolation remain intact. It is enabled only by
-`ORCA_BALANCE_UNIT_SHARDS=1`; ordinary local runs and explicit file filters retain
-their existing behavior. E2E uses Playwright's native `--list` and `--test-list`,
+Unit assignment runs inside Vitest's sequencer after discovery and CLI exclusions
+when `ORCA_BALANCE_UNIT_SHARDS=1`. The runtime sequencer also uses these weights to
+start longer files earlier within each group and isolation level in multi-project
+runs (including local runs) and packaged server checks. Changing the weights keeps
+file selection, worker counts and isolation intact.
+
+E2E uses Playwright's native `--list` and `--test-list`,
 retaining project filters, skipped tests and complete serial groups within files.
 The workflow verifies selected test IDs against full discovery before executing.
 Dedicated SSH, native IME, WSL and first-paint lanes are unchanged.
 
 ## Evidence and limits
 
-`ci-shard-timings.json` records source runs. Unit report provenance and contributing
-job IDs for the current refresh appear below; E2E job IDs remain in the JSON.
+`ci-shard-timings.json` records the unit source runs and commits alongside the E2E job IDs.
 
 - Original unit run **34675583768**, Node 24, all eight successful shards: 8,484 completed
   file durations. The summed transform/setup/import/environment durations divided
@@ -46,7 +48,81 @@ age as specs change. Full CI runs on the existing runner classes are required to
 measure elapsed-time and occupancy improvements, including discovery overhead.
 No retries, assertions, coverage exclusions, runner classes or shard counts changed.
 
-## Current unit refresh, December 19, 2026
+## Current unit refresh, December 27, 2026
+
+The previous baseline assigned its 327 ms fallback to 705 of 3,871 files.
+Those files averaged a combined 1,732 worker-seconds per run, well above
+the estimated 231. The importer averaged five measurements per file from
+three 40-shard runs and two 32-shard runs on hosted Linux ARM runners.
+All five used Node 24.24.0, Bun 1.5.0 and the same shared transform cache.
+
+Four separate runs reproduced their recorded assignments with the previous
+weights. The table shows the projected load of the busiest shard in
+worker-seconds after assigning the same files with each set of weights.
+Each file appears exactly once. Parallel workers and shared imports affect
+elapsed time.
+
+| Held-out run | Shards | Files | Previous | Refreshed |
+| ------------ | -----: | ----: | -------: | --------: |
+| 52187094283  |     32 | 3,870 |      375 |       320 |
+| 52189301305  |     32 | 3,874 |      446 |       332 |
+| 52187595873  |     40 | 3,871 |      352 |       278 |
+| 52187688825  |     40 | 3,871 |      371 |       292 |
+
+## Historical unit refresh, December 25, 2026, after the test prune
+
+The prune left about 450 current test files unmeasured. The importer averaged five complete first
+attempts on 40 shards, all from after the prune; the JSON records the runs. Entries for files no
+longer on main were dropped. Replaying held-out runs, limited to files still on main, gives these
+lightest and busiest shards in worker-seconds:
+
+| Held-out run | Previous | Refreshed |
+| ------------ | -------- | --------- |
+| 51762624844  | 142–217  | 156–210   |
+| 51762543197  | 150–219  | 168–200   |
+| 51762492401  | 141–226  | 151–219   |
+
+## Historical unit refresh, December 20, 2026, shared Vitest transforms
+
+The previous timings predate shared transforms. The importer averaged five complete
+first attempts on 32 hosted ARM shards with four workers, Node 24.24.0 and Bun
+1.5.0. The JSON records the runs and source commits. All five runs measured 7,280
+common files. Two newer files have four and three observations respectively.
+
+Eight separate runs supplied the file durations for this replay. Across all
+13 runs, every shard reported the same validated transform cache key. I checked
+each of the 416 reports against its shard assignment and full discovery.
+The table shows the busiest shard in worker-seconds. Runners execute files
+in parallel, and a different file order can change the cost of shared imports.
+
+| Held-out run | Attempt | Bun   | Previous | Refreshed |
+| ------------ | ------- | ----- | -------: | --------: |
+| 50606684028  | 1       | 1.5.0 |      504 |       467 |
+| 50606732178  | 1       | 1.5.0 |      466 |       441 |
+| 50606892082  | 1       | 1.5.0 |      554 |       444 |
+| 50606987892  | 1       | 1.5.0 |      503 |       457 |
+| 50607010664  | 1       | 1.5.0 |      490 |       451 |
+| 50607377762  | 1       | 1.5.0 |      485 |       452 |
+| 50607428401  | 1       | 1.5.0 |      501 |       465 |
+| 50608066925  | 1       | 1.5.0 |      516 |       446 |
+
+## Historical unit refresh, December 19, 2026, Bun 1.5.0
+
+The importer averaged five complete first attempts on 32 hosted ARM shards with
+four workers, Node 24.24.0 and Bun 1.5.0. All 160 reports matched their assignments and each full discovery
+listed the same 7,236 paths. The previous weights came from Bun 1.4.5.
+
+Replaying three other runs with their own file durations gives the following
+projected loads for the busiest shard in worker-seconds. Shared imports and
+runner speed affect measured wall time.
+
+| Held-out run | Attempt | Bun   | Previous | Refreshed |
+| ------------ | ------- | ----- | -------: | --------: |
+| 50538199454  | 1       | 1.5.0 |      679 |       595 |
+| 50542061793  | 1       | 1.5.0 |      632 |       565 |
+| 50542136658  | 1       | 1.5.0 |      683 |       560 |
+
+## Historical unit refresh, December 19, 2026, Bun 1.4.5
 
 The importer averaged five complete first attempts on 32 hosted ARM shards with
 four workers, Node 24.24.0 and Bun 1.4.5. The JSON lists the run IDs and source

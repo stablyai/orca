@@ -7,10 +7,11 @@ import type {
   AgentCompletionIdentityScope,
   LastCompletionIdentity
 } from './agent-completion-identity-store'
+import { sameAgentIdentity } from '../../../../../shared/agent-status/title/agent-title-owner'
 import { isPiCompatibleAgentType } from '../../../../../shared/agent-launch/catalog/pi-agent-kind'
 import {
   AGENT_DONE_QUIET_MS,
-  createAuthBlockQuietGate
+  createAttentionQuietGate
 } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { hookCompletionTitle } from './agent-completion-hook-title'
 import * as announce from './agent-completion-announce-refusal'
@@ -129,7 +130,7 @@ export function createAgentCompletionNotificationController({
     return (
       previous.agentIdentity !== null &&
       completionIdentity.agentIdentity !== null &&
-      previous.agentIdentity === completionIdentity.agentIdentity &&
+      sameAgentIdentity(previous.agentIdentity, completionIdentity.agentIdentity) &&
       !identityScope.previousTurnRetired()
     )
   }
@@ -242,10 +243,14 @@ export function createAgentCompletionNotificationController({
   const canDispatchAttention = (token: string): boolean =>
     Boolean(options.dispatchAttention) && reportAttentionRefusal(token, refusal(false)) === null
 
-  const authAttention = createAuthBlockQuietGate<AgentCompletionStatusSnapshot>({
+  const quietAttention = createAttentionQuietGate<AgentCompletionStatusSnapshot>({
     readCurrent: options.readCurrentAgentStatus,
     subscribe: options.subscribeCurrentAgentStatus,
-    deliver: deliverAttention
+    deliver: deliverAttention,
+    onHostStop: (deliverNow) => {
+      window.addEventListener('pagehide', deliverNow)
+      return () => window.removeEventListener('pagehide', deliverNow)
+    }
   })
 
   function deliverAttention(payload: AgentCompletionStatusSnapshot): void {
@@ -267,7 +272,7 @@ export function createAgentCompletionNotificationController({
     if (token === state.lastAttentionToken || !canDispatchAttention(token)) {
       return
     }
-    authAttention.submit(payload)
+    quietAttention.submit(payload)
   }
 
   function scheduleHookDoneCompletion(title: string, payload: AgentCompletionStatusSnapshot): void {
@@ -321,7 +326,8 @@ export function createAgentCompletionNotificationController({
     hookCompletionAgentIdentity,
     doneShouldUseQuietWindow,
     clearPendingHookDone,
-    clearPendingAuthAttention: authAttention.clear,
+    clearQuietAttention: quietAttention.clear,
+    leaveQuietAttention: quietAttention.leave,
     dispatchCompletion,
     dispatchAttention,
     scheduleHookDoneCompletion,
