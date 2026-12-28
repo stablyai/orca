@@ -3268,7 +3268,7 @@
           "missing": "Orca 找不到 {{path}}，请移除并重新导入此文件夹工作区",
           "notDirectory": "{{path}} 存在，但它不是文件夹",
           "ambiguousConnection": "Orca 无法判断哪个 SSH 连接拥有此文件夹范围",
-          "unavailable": "Orca 现在无法验证此文件夹，请检查运行时或 SSH 连接，然后重试，",
+          "unavailable": "Orca 现在无法验证此文件夹，请检查运行时或 SSH 连接，然后重试",
           "unrecognized": "Orca 无法使用 {{path}}，且此版本无法识别具体原因，请更新 Orca 以查看详情"
         },
         "createError": {
@@ -3819,12 +3819,12 @@
       "useGlobalFileDrop": {
         "38c9f034ff": "无法上传拖放的文件",
         "d720e2f855": "部分拖放的文件无法上传",
-        "245faa95b9": "没有可用于放置的文件的远程工作区路径",
+        "245faa95b9": "无法为拖放的文件找到可用的远程工作区路径",
         "nativeDropTooManyPathsDescription": "每次最多拖放 {{value0}} 个文件",
         "nativeDropTooManyPaths": "拖放包含过多文件",
         "nativeDropPathsTooLargeDescription": "请减少文件数量或使用更短的路径列表",
         "nativeDropPathsTooLarge": "拖放的路径列表过大",
-        "ownerChanged": "无法确认哪个主机拥有此工作区，请在它重新连接后重试，",
+        "ownerChanged": "无法确认哪个主机拥有此工作区，请在它重新连接后重试",
         "hostMismatch": "此编辑器位于另一台主机上。请从文件的源工作区打开它",
         "workspaceOpenFailed": "无法打开 {{fileName}}。请从其源工作区打开后重试",
         "osDropOpenFailed": "无法打开 {{fileName}}。请确认文件仍然存在且其所在主机已连接，然后重新拖放",
@@ -3877,7 +3877,7 @@
         "1e761cff2b": "手机模拟器",
         "e815fd01bd": "主页、链接路由和会话 Cookie",
         "8c197f74a1": "浏览器",
-        "42ae40842f": "已保存的终端命令，可全局或按项目",
+        "42ae40842f": "已保存的终端命令，可全局或按项目使用",
         "3fc3db144f": "快捷命令",
         "c33bfd664c": "Shell、渲染器、会话和终端行为",
         "a9fb10afca": "终端",
@@ -4078,7 +4078,7 @@
         "58c73cb0d8": "无法更新描述",
         "5221548274": "描述已更新",
         "06c06e58ba": "显示下面更多行",
-        "307c98e8e3": "在上面显示 {{value0}} 更多行",
+        "307c98e8e3": "在上方再显示 {{value0}} 行",
         "showMoreLinesBelow": "在下方再显示 {{value0}} 行",
         "5664681624": "显示上面的更多行",
         "b1574e8ac2": "重置代码上下文",
@@ -6361,7 +6361,7 @@
             "splitTerminal": "拆分终端"
           },
           "TerminalTabLeadingIcon": {
-            "7ab2964bea": "未读的智能体完成"
+            "7ab2964bea": "未读的智能体完成通知"
           },
           "TabBarQuickCommandHostLoadStatus": {
             "82e294f3ca": "主机不可用",
@@ -7184,7 +7184,7 @@
           "0f0a1684bb": "按项目",
           "a15206a63a": "用量最高的模型：",
           "040c044d39": "按模型",
-          "e5bb23d85e": "当助理消息记录了一条时，成本数据将从本地 OpenCode 数据库中获取",
+          "e5bb23d85e": "如果助理消息记录了成本，则成本取自本地 OpenCode 数据库",
           "15c34d4b08": "记录成本",
           "7e9433469a": "会话/活动",
           "5a65d68b77": "推理输出",
@@ -8077,7 +8077,7 @@
           "9f4f14e821": "稍后从项目菜单中更改此设置",
           "b47ba1a9d2": "{{value0}} 预览",
           "2251d41ebb": "隐藏的工作树组",
-          "5a9688802a": "显示 {{value0}} 更多",
+          "5a9688802a": "再显示 {{value0}} 个",
           "294de4aeb2": "显示较少",
           "collapseAriaLabel": "折叠 {{repo}} 的隐藏工作树",
           "expandAriaLabel": "展开 {{repo}} 的隐藏工作树",
@@ -8235,8 +8235,8 @@
           "5bfd5c8779": "关闭安装脚本",
           "ignoresSharedSetup": "此仓库会忽略共享的 <yaml>orca.yaml</yaml> 设置脚本。请添加本地命令，或在“设置”中更改来源",
           "reviewSetupScript": "查看设置脚本",
-          "7275f674cc": "已检测的设置",
-          "detectedFromSource": "从 <file>{{source}}</file> 已检测",
+          "7275f674cc": "已检测的设置脚本",
+          "detectedFromSource": "从 <file>{{source}}</file> 中检测到",
           "foundSetupScriptIn": "在 <file>{{source}}</file> 中发现了设置脚本"
         },
         "SetupScriptReviewDialog": {
@@ -8771,14 +8771,14 @@
             },
             "toast": {
               "1d0fa5c0a5": "无法删除工作区 {{value0}}",
-              "ead7b8ee15": "它已更改文件，无论如何，请使用强制删除将其删除",
+              "ead7b8ee15": "此工作区有已更改的文件。如仍要删除，请选择“强制删除”。",
               "905fc8efac": "Git 已经删除了这个工作区，使用强制删除将其从 Orca 中清除",
               "0899ebdb28": "Git 已经忘记了这个工作区，但它的目录仍然在磁盘上，使用强制删除来删除孤立目录",
               "locked": "此工作区被 Git 锁定，请在其仓库中运行 git worktree unlock <worktree-path>，然后重试删除",
               "lockedReason": "此工作区被 Git 锁定，Git 报告：{{value0}}，请在其仓库中运行 git worktree unlock <worktree-path>，然后重试删除",
               "partialRemoval": "Orca 已将此工作目录移到其他位置，部分文件可能已被删除。",
-              "unstoppedPty": "Orca 无法确认此工作区中的每个终端都已退出，因此在删除任何文件前已停止，可使用强制删除仍然移除",
-              "unstoppedPtyLive": "此工作区仍有正在运行的终端，因此 Orca 在删除任何文件前已停止，强制删除会终止这些终端并丢弃其中未提交的工作，",
+              "unstoppedPty": "Orca 无法确认此工作区中的每个终端都已退出，因此已中止删除操作，尚未删除任何文件。你仍可使用“强制删除”来删除此工作区。",
+              "unstoppedPtyLive": "此工作区仍有正在运行的终端。Orca 已中止删除操作，尚未删除任何文件。强制删除会终止这些终端，并丢弃其中未提交的工作。",
               "runningAgentSession": "Orca 无法确认此工作区中的智能体会话是否已全部关闭。如仍要删除此工作区，请选择“强制删除”。",
               "runningAgentSessionLive": "此工作区仍有正在运行且 Orca 无法关闭的智能体会话。“强制删除”会丢弃这些会话持有的所有工作。",
               "submodules": "此工作区包含子模块，Git 只能通过强制删除来移除它，强制删除还会永久删除这些子模块中从未推送的内容：提交、本地分支和贮藏",
@@ -9221,13 +9221,13 @@
             "batch": {
               "toast": {
                 "cea24c2b7d_one": "{{count}} 工作区已删除",
-                "cea24c2b7d_other": "{{count}} 工作区已删除",
+                "cea24c2b7d_other": "已移除 {{count}} 个工作区",
                 "e61d78054f": "删除本地分支：{{value0}}",
                 "1e1a5f6763": "已删除本地分支：{{value0}}",
                 "43d9395605": "{{value0}} 已删除，{{value1}} 未删除",
                 "cea24c2b7d": "{{count}} 工作区已删除",
                 "0e0379f24a_one": "保留 {{count}} 分支",
-                "0e0379f24a_other": "保留 {{count}} 分支",
+                "0e0379f24a_other": "保留 {{count}} 个分支",
                 "0e0379f24a": "保留 {{count}} 分支",
                 "branchesToReview_one": "有 {{count}} 个分支待查看",
                 "branchesToReview_other": "有 {{count}} 个分支待查看",
@@ -9519,7 +9519,7 @@
             "f3b5ffb2a6": "隐藏清单"
           },
           "SetupGuideProgressRing": {
-            "dac3a4724a": "{{value1}} 设置步骤中的 {{value0}} 已完成"
+            "dac3a4724a": "{{value1}} 个设置步骤中已完成 {{value0}} 个"
           }
         }
       },
@@ -10096,7 +10096,7 @@
           }
         },
         "FloatingWorkspacePane": {
-          "3c900e26e5": "无论切换显示在何处，键盘快捷键都有效",
+          "3c900e26e5": "无论切换按钮显示在何处，键盘快捷键都有效",
           "505001823e": "选择浮动工作区目录",
           "81afb79785": "新浮动终端从此处启动。笔记保留在 Orca 的浮动工作区中。",
           "41eb95f7f0": "显示浮动工作区按钮和面板",
@@ -10604,7 +10604,7 @@
           "8c2893fae0": "作为单个 shell 脚本运行，保存在本机上",
           "40a446ae16": "- 只为你，在这台机器上",
           "2d03a514db": "本地",
-          "7e4427b4a2": "改变",
+          "7e4427b4a2": "即可更改",
           "b113344b6a": "编辑",
           "f828e1de19": "- 与你的团队分享",
           "673a7fd10e": "检查中...",
@@ -10927,7 +10927,7 @@
           "01f9d36292": "为 Orca 与编码智能体配置手机模拟器",
           "ad9788036f": "主页、链接路由和会话 cookie",
           "c46215ea03": "浏览器",
-          "6742c7932c": "已保存的终端命令，可全局或按项目",
+          "6742c7932c": "已保存的终端命令，可全局或按项目使用",
           "b79b5b31e9": "Shell、渲染器、会话和终端行为",
           "3de4bbb841": "终端",
           "cfa34f4465": "分支命名、基础引用和 Git AI Author",
@@ -11014,8 +11014,8 @@
           "7d81bebd89": "终端快捷键"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "，直接编辑该文件即可",
-          "38e86e206a": "自定义或编辑快捷键",
+          "4b7ae34062": "直接编辑",
+          "38e86e206a": "可在界面中自定义快捷键，也可打开",
           "f0b35b0b2e": "当终端或 TUI 具有键盘焦点时禁用",
           "5c65d5db9d": "终端优先",
           "dfa8ff612f": "也在终端或 TUI 具有键盘焦点时运行",
@@ -11071,7 +11071,7 @@
           "a7bcf206b1": "正在删除",
           "ba9ad2d4cd": "更新日期未知",
           "568d7e1e49": "已更新 {{value0}}",
-          "d7b3f0bdc3": "{{value0}} 目录",
+          "d7b3f0bdc3": "{{value0}} 个目录",
           "9d3c087fc0": "1 个目录",
           "8deb7024ab": "正在加载部分检出预设...",
           "92c08ccae3": "无法加载部分检出预设",
@@ -11110,7 +11110,7 @@
           "c3ce71aad6": "输入密钥口令",
           "abaa0dc653": "输入密码",
           "ce4fdf7914": "请输入以下密钥的口令：",
-          "dbf9b6f2d0": "输入密码",
+          "dbf9b6f2d0": "请输入以下主机的密码：",
           "c55f105262": "无法取消 SSH 凭据请求",
           "b8e88fd0de": "无法提交 SSH 凭据",
           "405066423c": "解锁",
@@ -11495,7 +11495,7 @@
           "4cd2a4c077": "输入路径(例如 .env 或 node_modules)...",
           "7ff265071d": "在 macOS 上，新工作树会尽可能使用 APFS 克隆复制这些路径。否则，将它们链接到主检出目录。",
           "b07ef5a8b6": "从主工作树放入新建工作树的路径",
-          "d72ba8dc68": "{{value0}} 路径",
+          "d72ba8dc68": "{{value0}} 条路径",
           "9ea912d811": "1 条路径",
           "9a7cd44772": "添加路径",
           "a995ebf5ab": "工作树共享路径"
@@ -13541,12 +13541,12 @@
                   "faddeb763d": "此运行时暂不支持 GitLab CLI 状态",
                   "a47f71e357": "CLI",
                   "2a6b359e75": "glab",
-                  "1f2b347bd3": "通过",
+                  "1f2b347bd3": "处理合并请求、议题、待办事项和流水线时使用",
                   "8d90249d22": "gh auth login",
                   "7755c28af5": "安装 GitHub CLI",
                   "6f30fc4216": "此运行时暂不支持 GitHub CLI 状态",
                   "6b2cfb52b4": "gh",
-                  "b4d900e7f1": "通过",
+                  "b4d900e7f1": "处理拉取请求、议题和检查时使用",
                   "account_scope_prefix": "账户范围",
                   "statusConnected": "已连接",
                   "statusUnavailable": "不可用",
@@ -13569,7 +13569,7 @@
                 "a2c0015fb8": "已验证",
                 "e2ff968276": "连接 Jira",
                 "60996beda6": "添加 Jira 站点",
-                "7ca5ffffdb": "从 Jira Cloud 议题浏览、创建并开始工作",
+                "7ca5ffffdb": "浏览、创建 Jira Cloud 议题，并从议题开始工作",
                 "a1093a06c7": "在显示设置操作前正在检查 Jira 访问权限",
                 "1a12e33fe5": "添加 Linear 访问",
                 "622c224082": "添加工作区访问权限",
@@ -13902,7 +13902,7 @@
           "agent": "智能体",
           "agentArgs": "CLI 参数",
           "commandTemplate": "命令模板",
-          "more": "+{{count}} 更多",
+          "more": "另有 {{count}} 个",
           "plural": "全局保存不会更改 {{count}} 个拥有自己配置的仓库",
           "recipe": "配置",
           "review": "评审",
@@ -14290,7 +14290,7 @@
           "resume": "恢复",
           "destroy": "销毁",
           "heading": "VM 配方命令",
-          "commandLabel": "{{value0}} · {{value1}} 个命令"
+          "commandLabel": "{{value0}} · {{value1}}命令"
         },
         "PluginThemeUseNow": {
           "label": "立即使用：",
@@ -14650,7 +14650,7 @@
           "linksReconnect": "请重新登录以管理分享链接",
           "linksUnavailable": "分享链接当前不可用",
           "linkRevoked": "链接已撤销",
-          "revokeFailed": "Orca 无法撤销此链接，",
+          "revokeFailed": "Orca 无法撤销此链接",
           "activeLinks": "有效的分享链接",
           "activeLinksDescription": "只有拥有链接的人才能打开，取消分享可阻止后续查看和安装",
           "noActiveLinks": "没有有效链接，请从“技能”中发布技能包以创建链接",
@@ -15594,7 +15594,7 @@
             "appearance": "外观",
             "notifications": "通知",
             "ownData": "自身数据",
-            "files": "{{value0}} 个文件"
+            "files": "{{value0}} 文件"
           },
           "fullAccessTitle": "完全访问权限，如同你安装的任意应用",
           "fullAccessSummary": "运行自身代码。它可以读取你的文件、使用你保存的登录信息、SSH 密钥和网络、运行其他程序，以及控制 Orca（包括你的终端和智能体）。更新可能会更改其代码。",
@@ -15996,7 +15996,7 @@
               "branch": "强制推送"
             },
             "430f1a62d4": "无法在主机上解决选中的话题",
-            "updateReactionFailed": "更新回应失败，",
+            "updateReactionFailed": "更新回应失败",
             "gitlabMoreActions": "更多 MR 操作",
             "gitlabLinkAnother": "关联另一个 MR",
             "reviewUpdatedAt": "{{review}} 更新于 {{time}}",
@@ -16202,7 +16202,7 @@
             "03194cfff4": "本地会话状态源自你在此处打开的冲突",
             "27a50fe970": "评审冲突",
             "f6cb48b6fe": "用AI解决",
-            "3eeccbb221": "已解决的文件在离开实时冲突状态后会恢复正常更改",
+            "3eeccbb221": "冲突已解决的文件一旦退出实时冲突状态，就会重新归入普通更改",
             "c321542ee2": "删除第 {{value0}} 行的注释",
             "b656381c18": "删除注释",
             "c085946bda": "复制行 {{value0}} 上的注释",
@@ -16317,7 +16317,7 @@
             "e2b7a1c0d9f4": "创建 {{value0}} 失败",
             "hugeRepoIgnorePrompt": "此存储库的活动更改过多，是否将“{{value0}}”添加到 .gitignore？",
             "hugeRepoIgnoreAction": "添加到 .gitignore",
-            "tooManyChanges": "已检测过多更改，仅显示前 {{value0}} 项",
+            "tooManyChanges": "检测到的更改过多，仅显示前 {{value0}} 项",
             "submoduleTruncated": "已省略更多子模块更改",
             "bf5082de46": "已复制{{value0}}",
             "c06193ef57": "无法复制{{value0}}",
@@ -16601,7 +16601,7 @@
                 "actionRequiredHint": "需要在 GitHub 上执行手动操作（例如批准运行）才能解除合并阻止",
                 "b3195cba33": "取消将作者标记为机器人",
                 "f588b46a6c": "将作者标记为机器人",
-                "e45324fbed": "加载检查详细信息失败，",
+                "e45324fbed": "加载检查详细信息失败",
                 "checksUnresolvedStripHint": "这些检查已结束，但没有通过或失败结论",
                 "dcb3c546fe": "重试",
                 "commitsBehind_one": "落后 {{count}} 个提交",
@@ -16832,7 +16832,7 @@
             }
           },
           "index": {
-            "70893f017b": "边",
+            "70893f017b": "侧边",
             "7b415c39e9": "顶部",
             "864111caa2": "活动栏位置",
             "e8e2e4ce74": "切换右侧边栏",
@@ -17108,7 +17108,7 @@
                   "978eba351e": "搜索文本过大",
                   "0bce43409f": "使用较短的文件筛选器",
                   "1b6caf533d": "没有匹配的文件",
-                  "00c07771b7": "没有更改的文件匹配“{{value0}}”"
+                  "00c07771b7": "没有与“{{value0}}”匹配的已更改文件"
                 }
               },
               "diff": {
@@ -17321,7 +17321,7 @@
             "deleteReasonNonLocalHost": "只能删除此设备上的会话",
             "deleteReasonHostUpdateRequired": "请更新 {{value0}}，以便从这里删除其会话",
             "deleteReasonSyntheticPath": "此会话无法在 Orca 中删除",
-            "deleteReasonUnsupportedAgent": "{{value0}} 会话无法在 Orca 中删除，",
+            "deleteReasonUnsupportedAgent": "{{value0}} 会话无法在 Orca 中删除",
             "resumeInNewNativeChat": "在新聊天中恢复",
             "resumeInNewCli": "在新终端中恢复",
             "resumeInNewCliTooltipFork": "使用此对话的副本启动新的终端智能体会话",
@@ -17404,7 +17404,7 @@
             "pr": {
               "stack": {
                 "confirmation": {
-                  "84f6f5b9eb": "包括：{{numbers}}",
+                  "84f6f5b9eb": "包括：{{numbers}}。",
                   "541984b2eb": "将 #{{pr}} 及下方 PR 入队？",
                   "1feef35ca4": "合并至 #{{pr}}（含）？",
                   "queueDescription_other": "{{included}}GitHub 会将 {{count}} 个 PR 一起添加到合并队列。队列会选择合并方法，并可能分组进行合并",
@@ -19046,7 +19046,7 @@
           "30de726ad0": "上一个结果",
           "2fc3ba0ea8": "在页面中查找...",
           "d080ab37d6": "没有匹配项",
-          "db56fcd6d2": "{{value1}} 的 {{value0}}"
+          "db56fcd6d2": "{{value0}} / {{value1}}"
         },
         "PdfViewer": {
           "3e98d500d2": "PDF预览",
@@ -19235,7 +19235,7 @@
                 "8a30cbaeca": "表情符号",
                 "3324eb391a": "插入计算机中的图像",
                 "572be8e524": "图像",
-                "ae7d0f3f37": "插入显示 LaTeX 数学",
+                "ae7d0f3f37": "插入块级 LaTeX 数学公式",
                 "6993a38ad1": "数学块",
                 "565907cf7a": "插入内联 LaTeX 数学",
                 "2bf5544faf": "内联数学",
@@ -19652,7 +19652,7 @@
           "unknownModel": "所选模型已不可用，请前往“设置 > 语音”选择其他模型",
           "5d2c3e7ae3": "未检测到语音",
           "micFallback": "所选麦克风不可用，改用系统默认",
-          "micDisconnected": "麦克风已断开，听写已停止，",
+          "micDisconnected": "麦克风已断开，听写已停止",
           "cloudLimitReached": "已达 10 分钟云端上限。听写已停止",
           "retryUnmatched": "重试时无法判断哪些字词已输入，因此已全部插入"
         },
@@ -19966,7 +19966,7 @@
             "ca7aebbd7f": "上一个结果",
             "636a69cd66": "在页面中查找...",
             "7baca7b1b8": "没有匹配项",
-            "fc63f336aa": "{{value1}} 的 {{value0}}"
+            "fc63f336aa": "{{value0}} / {{value1}}"
           },
           "BrowserImportHintButton": {
             "05e675fe96": "隐藏提示",
@@ -20294,7 +20294,7 @@
           "e46c1aa9ad": "创建",
           "a9d9dccf77": "保存",
           "777548c2d6": "保存更改",
-          "e8c2a14f70": "保存后，将自动运行，直到暂停，"
+          "e8c2a14f70": "保存后，将自动运行，直到暂停"
         },
         "AutomationEditorDialogHeader": {
           "31f9253920": "使用模板",
@@ -21890,7 +21890,7 @@
         "timedOut": "与 GitLab 通信超时"
       },
       "forgeCredentialTarget": {
-        "unknownHost": "拥有此存储库的计算机尚不清楚，请重新连接它并重试",
+        "unknownHost": "尚无法确定此仓库位于哪台电脑上，请重新连接该电脑后重试",
         "thisComputer": "此计算机"
       },
       "remoteTerminal": {
@@ -26375,10 +26375,10 @@
       "openExternally": "在外部打开",
       "proceedUnsafe": "仍然继续(不安全)",
       "connecting": "正在连接…",
-      "certificateChallengeExpired": "此证书审批已过期，请重试该页面以请求新的审批",
-      "certificateChallengeChanged": "证书请求已更改，请重试该页面并查看新的警告",
-      "certificateChallengeUnavailable": "此证书请求已不可用，请重试该页面以重新请求",
-      "certificateProceedFailed": "Orca 无法批准此证书请求，请重试该页面后再试，",
+      "certificateChallengeExpired": "此证书审批已过期。请重新加载页面，发起新的审批请求。",
+      "certificateChallengeChanged": "证书请求已更改。请重新加载页面并查看新的警告。",
+      "certificateChallengeUnavailable": "此证书请求已不可用。请重新加载页面以发起新的证书请求。",
+      "certificateProceedFailed": "Orca 无法批准此证书请求。请重新加载页面，然后再试。",
       "sshRoutedHint": "此页面通过工作区的 SSH 主机浏览——该主机可能已断开连接或无法访问此网站",
       "recheckSshRoute": "运行连接检查",
       "notRunningTitle": "{{host}} 上还没有运行任何服务",
@@ -26919,7 +26919,7 @@
       "toast": {
         "refreshed_other": "已从 {{source}} 刷新 {{count}} 个网站",
         "keptChanged_other": "保留了 {{count}} 个在 Orca 中已更改的网站：{{sites}}",
-        "moreSites": "{{sites}} 等另外 {{count}} 个",
+        "moreSites": "{{sites}} 及另外 {{count}} 个网站",
         "refreshTheseToo": "一并刷新",
         "upToDate": "已是最新",
         "sourceMissingTitle": "未找到 {{source}}",
