@@ -4,7 +4,7 @@ import type { SourceControlScope } from '../panel/worktree-scope'
 import { useSourceControlFileWatch, useWorktreeGitOwnerTarget } from './worktree-git-owner-target'
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
@@ -255,9 +255,12 @@ export function useWorktreeGitStatusObservation(
     const stopSignal = registerBranchLineTotalStatusSignal(activeWorktreeId, () => {
       statusSchedulerRef.current?.signal()
     })
-    const stopStore = useAppStore.subscribe(() => {
-      requestBranchLineTotalStatus(activeWorktreeId)
-    })
+    const stopStore = subscribeAppStoreKeys(
+      ['gitStatusByWorktree', 'gitBranchLineTotalByWorktree', 'gitStatusHugeByWorktree'],
+      () => {
+        requestBranchLineTotalStatus(activeWorktreeId)
+      }
+    )
     return () => {
       stopSignal()
       stopStore()
