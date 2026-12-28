@@ -35,12 +35,14 @@ function withPortableCodePoints(query: string): string {
 
 // Every spelling of LF that rg's engines accept, once \u and \U are spelled \x.
 const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*[aA]\})/y
-const INLINE_FLAGS = /\(\?(\^?[a-zA-Z]*)(?:-([a-zA-Z]*))?([:)])/y
-const EXTENDED_COMMENT = /#[^\n]*/y
+// In extended mode rg allows whitespace and line comments between '(' and '?'.
+const INLINE_FLAGS = /\((?:\p{White_Space}|#[^\n]*\n)*\?(\^?[a-zA-Z]*)(?:-([a-zA-Z]*))?([:)])/uy
+const EXTENDED_GAP = /\p{White_Space}+|#[^\n]*/uy
 const ANY_CHARACTER_CLASS = /\[(?:\\s\\S|\\S\\s|\\w\\W|\\W\\w|\\d\\D|\\D\\d)\]/y
 
 // PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
-const PCRE_LITERAL = /\\Q[^]*?(?:\\E|$)|\\c[ -~]|\((?:\?#|\*[A-Z]*:)[^)]*(?:\)|$)/y
+const ESCAPED_TEXT = /\\(?:Q[^]*?(?:\\E|$)|c[ -~]|[^])/y
+const COMMENT_OR_VERB = /\((?:\?#|\*[A-Z]*:)[^)]*(?:\)|$)/y
 // A PCRE2 callout string may contain parentheses and doubles its closing delimiter to escape it.
 const CALLOUT = /\(\?C(?:\{(?:[^}]|}})*}|(["'^%#$`])(?:(?!\1)[^]|\1\1)*\1)\)/y
 const POSIX_CLASS = /\[:\^?\w+:\]/y
@@ -50,32 +52,48 @@ function matchAt(pattern: RegExp, text: string, index: number): string | undefin
   return pattern.exec(text)?.[0]
 }
 
+function regexTokenAt(query: string, index: number, inClass: boolean, extended: boolean) {
+  const ch = query[index]
+  const gap = extended ? matchAt(EXTENDED_GAP, query, index) : undefined
+  const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
+  const text =
+    lineFeed ??
+    gap ??
+    (ch === '(' && !inClass ? matchAt(CALLOUT, query, index) : undefined) ??
+    matchAt(inClass ? POSIX_CLASS : COMMENT_OR_VERB, query, index) ??
+    (ch === '\\' ? matchAt(ESCAPED_TEXT, query, index) : undefined) ??
+    ch
+  return { text, gap, isLineBreak: lineFeed !== undefined }
+}
+
 /** `query` rewritten for rg --multiline, or null when it names no line break to match. */
-function multilineRegex(query: string): string | null {
+function multilineRegex(query: string, rustClasses = true): string | null {
   let pattern = ''
   let namesLineBreak = false
-  let classStart = -1
+  const outerNegations: boolean[] = []
+  let firstMember = false
   let negatedClass = false
   let previousToken = ''
   let extended = false
   const outerModes: boolean[] = []
   for (let index = 0; index < query.length; index += 1) {
-    const ch = query[index]
-    const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
-    let token =
-      lineFeed ??
-      (extended && ch === '#' && classStart === -1
-        ? matchAt(EXTENDED_COMMENT, query, index)
-        : undefined) ??
-      (ch === '(' && classStart === -1 ? matchAt(CALLOUT, query, index) : undefined) ??
-      matchAt(classStart === -1 ? PCRE_LITERAL : POSIX_CLASS, query, index) ??
-      (ch === '\\' ? query.slice(index, index + 2) : ch)
-    const isLineBreak = lineFeed !== undefined
+    const inClass = outerNegations.length > 0
+    const ignoreSpace = extended && (!inClass || rustClasses)
+    let { text: token, gap, isLineBreak } = regexTokenAt(query, index, inClass, ignoreSpace)
     index += token.length - 1
-    if (classStart !== -1) {
+    if (inClass) {
       namesLineBreak ||= isLineBreak && !negatedClass
-      if (token === ']' && index > classStart) {
-        classStart = -1
+      if (firstMember && !negatedClass && token === '^') {
+        negatedClass = true
+      } else if (!gap && token !== '\\E' && token !== '\\Q\\E') {
+        // A leading ] is a member, even after an empty quote.
+        if (!firstMember && token === ']') {
+          negatedClass = outerNegations.pop() ?? false
+        }
+        firstMember = rustClasses && token === '['
+        if (firstMember) {
+          outerNegations.push(negatedClass)
+        }
       }
       pattern += token
     } else if (isLineBreak) {
@@ -87,7 +105,8 @@ function multilineRegex(query: string): string | null {
       namesLineBreak ||= token === '\\R'
       if (token === '(') {
         INLINE_FLAGS.lastIndex = index
-        const flags = INLINE_FLAGS.exec(query)
+        const flags: RegExpExecArray | null =
+          extended || query[index + 1] === '?' ? INLINE_FLAGS.exec(query) : null
         // (?x) lasts to the end of the enclosing group, (?x:...) only to its own closing parenthesis.
         if (flags?.[3] !== ')') {
           outerModes.push(extended)
@@ -104,14 +123,18 @@ function multilineRegex(query: string): string | null {
         extended = outerModes.pop() ?? false
       } else if (token === '[') {
         namesLineBreak ||= matchAt(ANY_CHARACTER_CLASS, query, index) !== undefined
-        negatedClass = query[index + 1] === '^'
-        // A `]` that comes first is a member, not the end.
-        classStart = index + (negatedClass ? 2 : 1)
+        outerNegations.push(false)
+        firstMember = true
+        negatedClass = false
       }
       // --crlf cannot be combined with a pattern that names CR.
       pattern += token === '$' ? '(?:\\r?$)' : token
     }
     previousToken = token
+  }
+  // If a class never closes, try PCRE2's literal [ and in-class spacing rules once.
+  if (outerNegations.length > 0 && rustClasses) {
+    return multilineRegex(query, false)
   }
   return namesLineBreak ? pattern : null
 }
