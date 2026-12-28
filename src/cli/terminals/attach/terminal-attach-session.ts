@@ -103,6 +103,11 @@ export async function runTerminalAttach(
       outputTail = ''
       process.stdout.write('\u001b[0m\u001b[H\u001b[2J\u001b[3J')
       process.stdout.write(text(raw, 'serialized') ?? lines(raw).join('\r\n'))
+      // The screen's restore sequences leave out the Kitty keyboard flags the program pushed.
+      const kittyFlags = field(raw, 'kittyKeyboardFlags')
+      if (typeof kittyFlags === 'number' && Number.isInteger(kittyFlags) && kittyFlags >= 0) {
+        process.stdout.write(`\u001b[=${kittyFlags};1u`)
+      }
       showScreen()
     } else if (type === 'fit-override-changed') {
       // Seen from this viewer, desktop-fit means its own size holds; anything else is another client's.
