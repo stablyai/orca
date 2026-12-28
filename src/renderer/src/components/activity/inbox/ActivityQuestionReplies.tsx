@@ -10,6 +10,7 @@ import type { BotItemQuickReply } from '#shared/bots/items/bot-item-ask'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { BotItemQuickReplyRows } from '@/components/bots/items/questions/BotItemQuickReplyRows'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { answerOwnerQuestion } from './owner-messages'
 import {
   forgetQuestionDraft,
@@ -28,6 +29,14 @@ function changedText(t: Translate): string {
 
 function failureCode(failure: unknown): unknown {
   return typeof failure === 'object' && failure !== null && 'code' in failure ? failure.code : null
+}
+
+/** The wording a question_changed refusal tells the owner to read, when the host names it. */
+function changedRevision(failure: unknown): number | null {
+  const data = failure instanceof RuntimeRpcCallError ? failure.response.error.data : null
+  const revision =
+    typeof data === 'object' && data !== null && 'revision' in data ? data.revision : null
+  return typeof revision === 'number' ? revision : null
 }
 
 /** The host's own refusals in the owner's words; any other failure shows as it came. */
@@ -58,8 +67,8 @@ export function ActivityQuestionReplies({
   const t = useTranslate()
   const draftKey = questionDraftKey(hostId, question.id)
   const [text, setText] = useState(() => questionDraft(draftKey)?.text ?? '')
-  // The wording the owner has read; null once told it changed, so the next press answers what shows then.
-  const [reviewed, setReviewed] = useState<number | null>(
+  // The wording the owner has read, or was told to read again; any later one is held back again.
+  const [reviewed, setReviewed] = useState<number>(
     () => questionDraft(draftKey)?.revision ?? question.revision
   )
   const rows = useRef<HTMLDivElement | null>(null)
@@ -77,7 +86,7 @@ export function ActivityQuestionReplies({
   const changeText = (next: string): void => {
     setError(null)
     setText(next)
-    keepQuestionDraft(draftKey, next, reviewed ?? question.revision)
+    keepQuestionDraft(draftKey, next, reviewed)
   }
 
   const send = (words: string): void => {
@@ -86,7 +95,7 @@ export function ActivityQuestionReplies({
       return
     }
     // An answer to an older wording is held back once, so the owner reads the new one first.
-    const unread = reviewed !== null && reviewed !== question.revision
+    const unread = reviewed !== question.revision
     rebaseQuestionDraft(draftKey, question.revision)
     setReviewed(question.revision)
     if (unread) {
@@ -100,7 +109,9 @@ export function ActivityQuestionReplies({
       (failure: unknown) => {
         setSending(false)
         if (failureCode(failure) === 'question_changed') {
-          setReviewed(null)
+          const told = changedRevision(failure) ?? question.revision
+          rebaseQuestionDraft(draftKey, told)
+          setReviewed(told)
         }
         setError(refusalText(failure, t))
       }
