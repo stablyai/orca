@@ -168,6 +168,11 @@ export async function registerCoreHandlers(
     }
     if (pluginService || lifecycleOptions.ensurePluginsInitialized) {
       registerLazyPluginHandlers({
+        ipc: ipcMain,
+        getUserDataPath: () => app.getPath('userData'),
+        getAppVersion: () => app.getVersion(),
+        loadFrameHost: () =>
+          import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'),
         store,
         getPluginService: resolvePluginService,
         isPluginInitializationInFlight: lifecycleOptions.isPluginInitializationInFlight,
