@@ -52,6 +52,7 @@ class SyncDatabase {
   private lastQueryAt = 0
   private activityTrackingSuppressedDepth = 0
   private activityListener: (() => void) | null = null
+  private writeMetadataFunctionsOverridden = false
   /** Names this database in main-thread stall reports. */
   private readonly label: string
 
@@ -64,6 +65,10 @@ class SyncDatabase {
 
   prepareRaw(sql: string): RawSqliteStatement {
     return this.db.prepare(sql)
+  }
+
+  hasOverriddenWriteMetadataFunctions(): boolean {
+    return this.writeMetadataFunctionsOverridden
   }
 
   readExactWriteMetadata(): StatementResultingChanges {
@@ -163,6 +168,10 @@ class SyncDatabase {
   }
 
   function(name: string, callback: Parameters<DatabaseSync['function']>[1]): void {
+    const lower = name.toLowerCase()
+    if (lower === 'changes' || lower === 'last_insert_rowid') {
+      this.writeMetadataFunctionsOverridden = true
+    }
     this.db.function(name, callback)
   }
 

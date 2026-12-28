@@ -240,6 +240,38 @@ const updated = db.prepare('UPDATE items SET id=id').run()
 if (updated.changes !== 1 || updated.lastInsertRowid !== rowid) {
   throw new Error('expected exact large rowid on UPDATE: ' + JSON.stringify({ changes: String(updated.changes), rowid: String(updated.lastInsertRowid) }))
 }
+// Mid-iteration setReadBigInts switches (both false->true and true->false) apply to subsequent yields.
+const switchStmt = db.prepare('SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 9007199254740993')
+const itToBig = switchStmt.iterate()
+if (itToBig.next().value?.n !== 1) throw new Error('expected initial number yield')
+switchStmt.setReadBigInts(true)
+if (itToBig.next().value?.n !== 2n) throw new Error('expected switched bigint yield')
+if (itToBig.next().value?.n !== 9007199254740993n) throw new Error('expected large bigint yield after switch')
+itToBig.return?.()
+const itToNum = switchStmt.iterate()
+if (itToNum.next().value?.n !== 1n) throw new Error('expected initial bigint yield')
+switchStmt.setReadBigInts(false)
+if (itToNum.next().value?.n !== 2) throw new Error('expected switched number yield')
+let threwAfterSwitch = false
+try {
+  itToNum.next()
+} catch (error) {
+  threwAfterSwitch = error instanceof RangeError
+}
+if (!threwAfterSwitch) throw new Error('expected RangeError after switching back to number mode')
+// Overridden SQL changes()/last_insert_rowid() functions must not corrupt or throw during run().
+const fnDb = new SyncDatabase(':memory:')
+fnDb.exec('CREATE TABLE items(id INTEGER PRIMARY KEY)')
+fnDb.function('changes', () => {
+  throw new Error('custom changes should not run')
+})
+fnDb.function('last_insert_rowid', () => 999)
+const rowid2 = 9007199254740995n
+const isolated = fnDb.prepare('INSERT INTO items VALUES(?)').run(rowid2)
+if (isolated.changes !== 1 || isolated.lastInsertRowid !== rowid2) {
+  throw new Error('expected isolated write metadata with custom SQL functions')
+}
+fnDb.close()
 db.close()
 console.log('ok')
 `

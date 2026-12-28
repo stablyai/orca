@@ -21,6 +21,7 @@ export type RawSqliteStatement = {
 export type SqliteStatementOwner = {
   prepareRaw(sql: string): RawSqliteStatement
   readExactWriteMetadata(): StatementResultingChanges
+  hasOverriddenWriteMetadataFunctions(): boolean
   noteQueryActivity(): void
 }
 
@@ -246,7 +247,9 @@ export class NodeSqliteStatement implements SqliteStatement {
   run(...parameters: SqliteBindings): StatementResultingChanges {
     this.owner.noteQueryActivity()
     const call = enterSyncCall(this.database, this.sql)
-    const wantBigInts = NATIVE_READ_SAFE_INTS ? this.integers.readBigInts : true
+    const useExactBigIntRun =
+      !NATIVE_READ_SAFE_INTS || this.owner.hasOverriddenWriteMetadataFunctions()
+    const wantBigInts = useExactBigIntRun ? true : this.integers.readBigInts
     let ephemeral: RawSqliteStatement | undefined
     try {
       const statement =
@@ -254,7 +257,7 @@ export class NodeSqliteStatement implements SqliteStatement {
           ? (ephemeral = this.prepareStatement(wantBigInts))
           : this.activeStatement(wantBigInts)
       const result = callRun(statement, parameters)
-      if (!NATIVE_READ_SAFE_INTS) {
+      if (useExactBigIntRun) {
         return this.integers.result(result)
       }
       if (
@@ -290,7 +293,15 @@ export class NodeSqliteStatement implements SqliteStatement {
       }
       rows = callIterate(statement, parameters)
       parameters.length = 0
+      let currentBigInts = wantBigInts
       while (true) {
+        if (NATIVE_READ_SAFE_INTS && currentBigInts !== this.integers.readBigInts) {
+          currentBigInts = this.integers.readBigInts
+          statement.setReadBigInts(currentBigInts)
+          if (statement === this.statement) {
+            this.nativeReadBigInts = currentBigInts
+          }
+        }
         // Each step runs SQLite synchronously, so a stall report can name it like get() and all().
         const call = enterSyncCall(this.database, this.sql)
         let step: IteratorResult<SqliteRow>
