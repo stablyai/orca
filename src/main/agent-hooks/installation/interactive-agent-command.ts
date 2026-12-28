@@ -12,6 +12,11 @@ import {
 } from '#shared/agent-session/options/launch/agent-session-option-agent-args'
 import { isOpenCodeRunCommand } from '#shared/agent-status/process/opencode-headless-command'
 import { isPrintModeHeadlessOneShotCommand } from '#shared/agent-status/process/print-mode-headless-command'
+import { classifyClaudeArgv } from '#shared/agent-status/title/claude-cli-argv-classification'
+import {
+  NON_SESSION_SUBCOMMANDS as CLAUDE_TOOLS,
+  ROOT_OPTIONS as CLAUDE_OPTIONS
+} from '#shared/agent-status/title/claude-cli-option-grammar'
 import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
 import { OMP_SUBCOMMANDS } from '../../pty/shell-startup/omp-shell-wrapper'
 
@@ -28,10 +33,7 @@ const INTERACTIVE_SUBCOMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
   'qoder-cn': []
 }
 const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
-  claude:
-    'accept-program agents auth auto-mode doctor gateway help import install kill logs mcp plugin plugins purge respawn rm setup-token stop ultrareview update upgrade'.split(
-      ' '
-    ),
+  claude: [...CLAUDE_TOOLS, 'accept-program', 'agents', 'help', 'import'],
   openclaude:
     'mcp auth skills plugin agents doctor update upgrade install setup-token aimlapi ssh'.split(
       ' '
@@ -89,7 +91,6 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
 }
 
 const OPEN_CODE_VALUES = ['--log-level', '--server', '--model', '-m', '--session', '-s', '--agent']
-const CLAUDE_VALUES = ['--resume', '-r', '--worktree', '-w']
 const QODER_VALUES = (
   '--cwd -w --config-dir --add-dir --attachment --worktree --model -m --reasoning-effort --context-window --output-style ' +
   '--resume -r --session-id --name -n --output-format -o --input-format --max-turns --max-output-tokens --prompt-interactive -i ' +
@@ -99,8 +100,10 @@ const QODER_VALUES = (
 
 // Additional values that can precede a subcommand.
 const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
-  claude: CLAUDE_VALUES,
-  openclaude: CLAUDE_VALUES,
+  claude: [...CLAUDE_OPTIONS]
+    .filter(([, option]) => option.arity === 'optional')
+    .map(([arg]) => arg),
+  openclaude: ['--resume', '-r', '--worktree', '-w'],
   qoder: QODER_VALUES,
   'qoder-cn': QODER_VALUES,
   devin:
@@ -188,11 +191,21 @@ function maskOptionValues(agent: TuiAgent, words: string[]): void {
   }
 }
 
-function isAgentToolCommand(agent: TuiAgent, args: readonly string[]): boolean {
+function isAgentToolCommand(
+  agent: TuiAgent,
+  args: readonly string[],
+  afterSeparator?: string
+): boolean {
   const excluded = NON_INTERACTIVE_COMMANDS[agent]
   const interactive = INTERACTIVE_SUBCOMMANDS[agent]
   if (!excluded && !interactive) {
     return false
+  }
+  if (agent === 'claude') {
+    const kind = classifyClaudeArgv(args)
+    if (kind === 'informational' || kind === 'non-session-subcommand') {
+      return true
+    }
   }
   const required = agentRequiredValueOptions(agent)
   for (let i = 0; i < args.length; i++) {
@@ -213,7 +226,13 @@ function isAgentToolCommand(agent: TuiAgent, args: readonly string[]): boolean {
       i++
     }
   }
-  return false
+  // After --, Claude still dispatches auth and MCP, but treats job controls as prompts.
+  return (
+    agent === 'claude' &&
+    !!afterSeparator &&
+    !['kill', 'logs', 'respawn', 'rm', 'stop', 'help'].includes(afterSeparator) &&
+    !!excluded?.includes(afterSeparator)
+  )
 }
 
 const GEMINI_FLAGS = [
@@ -229,6 +248,7 @@ const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: [
     '-v',
     '--init-only',
+    '--no-session-persistence',
     '--bare',
     '--safe-mode',
     '--restricted',
@@ -337,7 +357,10 @@ export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly s
   if (agent === 'codex') {
     return codexArgsStartTui(args)
   }
-  if (isAgentToolCommand(agent, args) || isHeadlessOneShotAgentCommand(agent, words)) {
+  if (
+    isAgentToolCommand(agent, args, words[args.length + 2]) ||
+    isHeadlessOneShotAgentCommand(agent, words)
+  ) {
     return false
   }
   if (agent === 'hermes') {

@@ -107,6 +107,14 @@ it('recognizes a wrapped Hermes TUI without taking an unrelated shell for one', 
 })
 
 it('skips background commands without mistaking a prompt or option value for one', () => {
+  const claude = (args: string) => terminalHookLaunch(undefined, `claude ${args}`, {})?.agent
+  expect(claude('rc')).toBeUndefined()
+  expect(claude('remote-control --name demo')).toBeUndefined()
+  expect(claude('--remote-control rc')).toBe('claude')
+  expect(claude('-pv')).toBeUndefined()
+  expect(claude('--model stop -- auth status')).toBeUndefined()
+  expect(claude('--model stop -- "auth status"')).toBe('claude')
+  expect(claude('-- stop')).toBe('claude')
   expect(terminalHookLaunch('claude', 'claude --model sonnet stop job', {})?.agent).toBeUndefined()
   expect(terminalHookLaunch('claude', 'claude --model stop --bg task', {})?.agent).toBeUndefined()
   expect(terminalHookLaunch('claude', 'claude --model stop', {})?.agent).toBe('claude')
