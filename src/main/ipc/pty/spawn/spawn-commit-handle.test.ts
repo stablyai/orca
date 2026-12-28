@@ -64,7 +64,7 @@ it('lists a new terminal under its own handle while its pane binding is still sa
     }
   } as unknown as Store
   try {
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,
