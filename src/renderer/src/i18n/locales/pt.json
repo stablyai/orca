@@ -3511,7 +3511,7 @@
     "notifications": {
       "perfNotices": {
         "orcaChatHistory": {
-          "description": "Sugere excluir chats junto com o respectivo espaço de trabalho quando o histórico ocupar muito espaço.",
+          "description": "Sugere excluir chats junto com seu espaço de trabalho quando o histórico ocupar muito espaço.",
           "label": "Histórico de chats volumoso"
         },
         "disk": {
@@ -9147,7 +9147,7 @@
           "25a41a9aad": "Detectar novamente os agentes instalados neste servidor",
           "remoteDetectionFailed": "Não foi possível detectar os agentes instalados. Verifique a conexão com o host e tente novamente.",
           "retryDetection": "Tentar novamente",
-          "02e0143be5": "Instalados",
+          "02e0143be5": "Instalado",
           "f9f127d664": "Personalize o executável, os argumentos de inicialização e o ambiente.",
           "f95b5c79b8": "Instalar",
           "fe4d630c94": "Documentação",
@@ -9178,7 +9178,7 @@
             "title": "Suspender agentes ociosos",
             "toggleLabel": "Alternar suspensão do agente"
           },
-          "ca2219fe5e": "Mostra um bichinho no canto inferior direito. Use o menu do bichinho na barra de status para trocá-lo, enviar uma imagem ou ocultá-lo.",
+          "ca2219fe5e": "Mostre um bichinho no canto inferior direito. Use o menu do bichinho na barra de status para trocá-lo, enviar uma imagem ou ocultá-lo.",
           "dd6f0a1d45": "Bichinho",
           "0e89a574ae": "Bichinho animado flutuante no canto inferior direito.",
           "nativeChat": {
@@ -11609,7 +11609,7 @@
           "nestedWorkerDepthDescription": "Defina quantos níveis de workers podem executar. Com 1, apenas o coordenador pode iniciar workers.",
           "7bc082f4de": "Copiar comando de instalação",
           "workerAutoReleaseTitle": "Fechar automaticamente workers concluídos",
-          "workerAutoReleaseDescription": "Fecha o terminal ou chat do worker 2 minutos após ele terminar, a menos que você escolha Manter aberto. Se houver mais trabalho, a contagem do tempo reinicia.",
+          "workerAutoReleaseDescription": "Fecha o terminal ou chat do worker 2 minutos após ele terminar, a menos que você escolha Manter aberto. Mais trabalho reinicia o tempo.",
           "workerAutoReleaseKeywordClose": "fechar",
           "workerAutoReleaseKeywordRelease": "liberar",
           "coordinatorApprovalsTitle": "Permitir que coordenadores aprovem permissões de workers",
