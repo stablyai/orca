@@ -6,7 +6,9 @@ export function ignoresRemoteSelection(
   flags?: ReadonlyMap<string, string | boolean>
 ): boolean {
   return (
-    commandPath[0] === 'account' ||
+    // Account changes and plain listings stay local even when the shell selects a server.
+    (commandPath[0] === 'account' &&
+      (commandPath[1] !== 'list' || !flags?.has('environment') || flags.has('pairing-code'))) ||
     commandPath[0] === 'auth' ||
     commandPath[0] === 'artifacts' ||
     commandPath[0] === 'environment' ||
