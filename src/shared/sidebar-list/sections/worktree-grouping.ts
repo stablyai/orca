@@ -32,6 +32,7 @@ export function buildOrderedGroups(args: {
   prGroupOf: SidebarPRGroupReader
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   doneLaneOrder?: readonly string[]
+  showEmptyStatuses?: boolean
   projectIndex: ProjectGroupingIndex | null
   displayRootByIdentity?: ReadonlyMap<string, Worktree>
   placeholderRepoIds: ReadonlySet<string>
@@ -135,12 +136,13 @@ export function buildOrderedGroups(args: {
       }
     }
   } else if (groupBy === 'workspace-status') {
-    // Status grouping is opt-in; omit empty sidebar lanes while the board keeps all drag targets.
     for (const status of workspaceStatuses) {
       const key = getWorkspaceStatusGroupKey(status.id)
       const group = grouped.get(key)
       if (group) {
         orderedGroups.push([key, group])
+      } else if (args.showEmptyStatuses) {
+        orderedGroups.push([key, { label: '', items: [], repo: undefined, repoIds: new Set() }])
       }
     }
   } else {

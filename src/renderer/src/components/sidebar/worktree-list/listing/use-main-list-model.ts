@@ -116,6 +116,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       workspaceHostScope: filterState.workspaceHostScope,
       visibleWorkspaceHostIds: filterState.visibleWorkspaceHostIds,
       workspaceStatuses: args.workspaceStatuses,
+      showEmptyStatuses: settings?.showEmptyWorkspaceStatuses === true,
       pinnedDisplayPolicy: args.pinnedDisplayPolicy,
       defaultHostId,
       hostLabelOverrides: getHostDisplayLabelOverrides(settings),

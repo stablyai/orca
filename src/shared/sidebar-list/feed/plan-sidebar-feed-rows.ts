@@ -72,6 +72,7 @@ export type SidebarFeedView = {
   workspaceHostScope: ExecutionHostScope
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  showEmptyStatuses?: boolean
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   /** The host the desktop has focused (its settings' active runtime), where unowned rows land. */
   defaultHostId: ExecutionHostId
@@ -259,6 +260,7 @@ export function planSidebarFeedRows(
     // The catalog's order, not the feed's repoOrder: only it places a paired server's projects.
     repoOrder: getLogicalRepoOrderRankById(repos.map((repo) => repo.id)),
     workspaceStatuses: view.workspaceStatuses,
+    showEmptyStatuses: view.showEmptyStatuses,
     projectOrderBy: view.projectOrderBy,
     lineageById,
     lineageParentIdentities: index.lineageParentIdentities,

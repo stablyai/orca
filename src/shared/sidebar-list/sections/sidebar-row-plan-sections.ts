@@ -30,6 +30,7 @@ export function buildSidebarOccurrenceSections(args: {
   groupBy: WorktreeGroupBy
   sortBy: WorkspaceSortBy
   doneLaneOrder?: readonly string[]
+  showEmptyStatuses?: boolean
   pinned: readonly Worktree[]
   natural: readonly Worktree[]
   displayRootByIdentity: ReadonlyMap<string, Worktree>
@@ -86,6 +87,10 @@ export function buildSidebarOccurrenceSections(args: {
           prGroupOf,
           workspaceStatuses,
           doneLaneOrder: args.doneLaneOrder,
+          // With no workspaces at all, the list keeps its own empty message.
+          showEmptyStatuses:
+            args.showEmptyStatuses &&
+            natural.length + pinned.length + renderableFolderWorkspaces.length > 0,
           projectIndex,
           displayRootByIdentity: folderBound?.groupingRootByIdentity ?? displayRootByIdentity,
           placeholderRepoIds,

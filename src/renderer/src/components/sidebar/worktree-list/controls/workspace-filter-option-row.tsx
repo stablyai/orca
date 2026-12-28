@@ -1,6 +1,7 @@
 import type React from 'react'
 import {
   CalendarClock,
+  Columns3,
   GitBranch,
   GitCommitHorizontal,
   MonitorSmartphone,
@@ -138,6 +139,32 @@ export function WorkspaceFilterOptionRow({
       indented={row.indented}
       checked={checked}
       onChange={row.set}
+    />
+  )
+}
+
+/** Offered only while the sidebar is grouped by status; other groupings have no fixed lanes. */
+export function HideEmptyStatusesFilterRow(): React.JSX.Element | null {
+  const t = useTranslate()
+  const groupBy = useAppStoreKey('groupBy')
+  const hide = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showEmptyWorkspaceStatuses !== true
+  )
+  if (groupBy !== 'workspace-status') {
+    return null
+  }
+  return (
+    <FilterToggleRow
+      icon={<Columns3 className="size-3.5" />}
+      label={t(
+        'auto.components.sidebar.SidebarWorkspaceFilterSection.emptyStatuses',
+        'Hide empty statuses'
+      )}
+      checked={hide}
+      onChange={(next) =>
+        void appStoreActions.updateSettings({ showEmptyWorkspaceStatuses: !next })
+      }
     />
   )
 }
