@@ -85,7 +85,9 @@ export type WorkspacePortKillResult =
   | { ok: true }
   | {
       ok: false
+      /** English for older readers; `reasonCode` lets newer ones translate it. */
       reason: string
+      reasonCode?: string
     }
 
 export type WorkspacePortScanResult = {

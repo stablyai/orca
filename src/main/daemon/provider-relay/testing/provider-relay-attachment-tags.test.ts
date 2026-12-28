@@ -3,7 +3,7 @@
 // always did.
 import { describe, expect, it } from 'vitest'
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
-import { jsonProperty } from '../../../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import {
   BINARY_STREAM_FRAMING,
   createBinaryStreamFrameReader,

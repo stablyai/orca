@@ -2,7 +2,7 @@ import { dirname } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { resolveCreatePathAlias } from '../../../workspaces/creation/worktree-create-in-flight'
 import { getClonePathComparisonKey } from './repo-clone-path'

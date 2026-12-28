@@ -10,7 +10,12 @@ import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-t
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
-import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
+import {
+  getStickyHeaderRowProps,
+  GROUP_HEADER_ROW_HEIGHT,
+  HOST_STICKY_PINNED_HEIGHT,
+  type StickyPushRange
+} from '../viewport/virtual-rows'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { SectionHeaderActions } from './SectionHeaderActions'
@@ -130,7 +135,12 @@ export function renderWorktreeSectionHeaderRow(
             )
           : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHeader, args.stickyPush)}
+      {...getStickyHeaderRowProps(
+        vItem,
+        isActiveStickyHeader,
+        args.stickyPush,
+        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+      )}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope
@@ -215,9 +225,6 @@ export function renderWorktreeSectionHeaderRow(
               {...drag.handleAttributes}
               className={cn(
                 'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
-                // Reserve the actions' width only while they overlay the host label.
-                hostContext &&
-                  'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18',
                 drag.isDraggable && 'cursor-grab active:cursor-grabbing'
               )}
             >

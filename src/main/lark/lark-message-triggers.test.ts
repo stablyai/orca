@@ -198,6 +198,7 @@ describe('Feishu/Lark messages that start automations', () => {
       automation('elsewhere', { in: [`lark:${APP_SCOUT}:oc_other`] }),
       automation('from-sam', { from: [person('ou_member_sam')] }),
       automation('not-lin', { exceptFrom: [person('ou_teammate_lin')] }),
+      automation('not-lin-in-pip', { exceptFrom: [person('ou_lin_pip', APP_PIP)] }),
       automation('any')
     ])
     await say('the DEPLOY failed')

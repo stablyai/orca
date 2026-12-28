@@ -1,6 +1,6 @@
 // A paired server's worker workspace, read on that server the way federationShow reaches it: the
 // pinned server for the Dispatch, so a re-paired machine is never asked about another's work.
-import type { Worktree } from '../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { FederatedDispatchRow } from '../../runtime/orchestration/db/orchestration-records'
 import { resolvePinnedFederatedServer } from '../../runtime/orchestration/legacy-remote-home/pinned-federated-server'

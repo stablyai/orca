@@ -25,7 +25,7 @@ async function twoWatchedPrompts({
   vi.useFakeTimers()
   const runtime = new OrcaRuntimeService()
   const writes: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       return true
@@ -56,7 +56,7 @@ async function twoWatchedPrompts({
   )
   const send = (text: string, watchesTurn = true) => {
     const settled: { accepted?: boolean; stages?: string[] } = {}
-    void runtime
+    void runtime.parts.input
       .sendTerminalAgentPrompt(handle!, text, {
         inputKind: 'driving',
         ...(watchesTurn

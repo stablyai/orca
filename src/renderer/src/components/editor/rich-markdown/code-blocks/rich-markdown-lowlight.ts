@@ -1,15 +1,25 @@
-import { getChangedRanges, getExtensionField } from '@tiptap/core'
+import { getExtensionField } from '@tiptap/core'
 import { CodeBlock, type CodeBlockOptions } from '@tiptap/extension-code-block'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Mapping, StepMap } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
-import { highlightMarkdownCodeSpans } from '@/lib/markdown/markdown-code-highlight'
+import {
+  highlightMarkdownCodeSpans,
+  normalizeMarkdownHighlightLanguage,
+  supportsMarkdownCodeCssHighlights
+} from '@/lib/markdown/markdown-code-highlight'
+import {
+  createMarkdownCodeCssHighlightController,
+  findScrollContainer,
+  type HighlightableCodeBlockTarget
+} from '@/lib/markdown/markdown-code-css-highlights'
 import {
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
+import { getChangedRangesOrBounds } from '../clipboard/rich-markdown-bulk-edit'
 
 type RichMarkdownCodeBlockOptions = CodeBlockOptions & {
   defaultLanguage: string | null | undefined
@@ -136,7 +146,7 @@ function updateDecorations(
     return decorationSet
   }
 
-  const changedRanges = getChangedRanges(transaction)
+  const changedRanges = getChangedRangesOrBounds(transaction)
   if (changedRanges.length === 0) {
     return createDecorations(transaction.doc, name, options)
   }
@@ -170,23 +180,107 @@ function updateDecorations(
   return cleaned.add(transaction.doc, highlightBlocks(newBlocks, options))
 }
 
+function resolveCodeBlockContentElement(nodeDom: Node | null): HTMLElement | null {
+  if (!(nodeDom instanceof HTMLElement)) {
+    return null
+  }
+  // Skip ReactNodeView chrome (<select>, copy button, Mermaid/carousel previews) so text offsets match node.textContent.
+  return (
+    nodeDom.querySelector<HTMLElement>('[data-node-view-content-react]') ??
+    nodeDom.querySelector<HTMLElement>('pre[data-node-view-content]') ??
+    nodeDom.querySelector<HTMLElement>('code') ??
+    nodeDom
+  )
+}
+
+// Cap the ProseMirror inline-decoration fallback when CSS.highlights is unavailable.
+const FALLBACK_MAX_HIGHLIGHTED_CODE = 8_192
+
 function createRichMarkdownHighlightPlugin({
   name,
   ...options
 }: HighlightOptions & { name: string }): Plugin<DecorationSet> {
   const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
   let initializedWithHighlights = false
+  const fallbackOptions: HighlightOptions = {
+    ...options,
+    maxHighlightedCode: Math.min(options.maxHighlightedCode, FALLBACK_MAX_HIGHLIGHTED_CODE)
+  }
   return new Plugin<DecorationSet>({
     key,
     state: {
       init: (_, { doc }) => {
+        if (supportsMarkdownCodeCssHighlights()) {
+          return DecorationSet.empty
+        }
         initializedWithHighlights = isPierreHighlightsReady()
-        return createDecorations(doc, name, options)
+        return createDecorations(doc, name, fallbackOptions)
       },
-      apply: (transaction, decorationSet) =>
-        updateDecorations(transaction, decorationSet, name, options, key)
+      apply: (transaction, decorationSet) => {
+        if (supportsMarkdownCodeCssHighlights()) {
+          return DecorationSet.empty
+        }
+        return updateDecorations(transaction, decorationSet, name, fallbackOptions, key)
+      }
     },
     view: (editorView) => {
+      if (supportsMarkdownCodeCssHighlights()) {
+        let missedDomOnSync = false
+        const controller = createMarkdownCodeCssHighlightController({
+          getBlocks: () => {
+            if (editorView.isDestroyed) {
+              return []
+            }
+            const blocks = findAllCodeBlocks(editorView.state.doc, name)
+            const targets: HighlightableCodeBlockTarget[] = []
+            let remaining = options.maxHighlightedCode
+            missedDomOnSync = false
+            for (let i = 0; i < blocks.length; i += 1) {
+              const block = blocks[i]!
+              const rawLanguage =
+                (block.node.attrs.language as string | null | undefined) || options.defaultLanguage
+              const language = normalizeMarkdownHighlightLanguage(rawLanguage)
+              if (!language) {
+                continue
+              }
+              if (block.node.content.size > remaining) {
+                continue
+              }
+              const element = resolveCodeBlockContentElement(editorView.nodeDOM(block.pos))
+              if (!element) {
+                missedDomOnSync = true
+                continue
+              }
+              remaining -= block.node.content.size
+              targets.push({
+                element,
+                language,
+                readCode: () => block.node.textContent
+              })
+            }
+            return targets
+          },
+          getScrollRoot: () => findScrollContainer(editorView.dom),
+          getObservedElement: () => editorView.dom
+        })
+        controller.syncNow(true)
+        // ReactNodeView portals mount asynchronously after initial view creation.
+        controller.scheduleSync(false)
+        return {
+          update: (view, prevState) => {
+            if (view.state.doc !== prevState.doc) {
+              controller.syncNow(false)
+              if (missedDomOnSync) {
+                controller.scheduleSync(false)
+              }
+            } else {
+              // Search/annotation transactions can split code text nodes even when selection also changes.
+              controller.scheduleSync(false)
+            }
+          },
+          destroy: () => controller.destroy()
+        }
+      }
       const refresh = (): void => {
         if (!editorView.isDestroyed && findAllCodeBlocks(editorView.state.doc, name).length > 0) {
           editorView.dispatch(editorView.state.tr.setMeta(key, true))

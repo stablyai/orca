@@ -3,8 +3,8 @@ import {
   ATTACHMENT_STREAM_STALL_MS,
   ATTACHMENT_STREAM_WINDOW_BYTES,
   type AttachmentUploadStreamEvent
-} from '../../../shared/agent-session/agent-session-attachment-upload-stream'
-import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/agent-session/agent-session-attachment-upload-stream'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import type { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 
 export async function receiveAttachmentUploadStream(

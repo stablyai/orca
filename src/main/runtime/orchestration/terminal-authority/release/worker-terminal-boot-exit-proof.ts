@@ -1,5 +1,5 @@
 import { currentSystemBootId } from '../../../../system/system-boot'
-import { parseWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { isMintedPtyIncarnation } from './worker-terminal-process-liveness'
 

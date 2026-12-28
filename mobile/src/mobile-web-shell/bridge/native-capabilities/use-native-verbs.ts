@@ -2,6 +2,10 @@ import { useMemo } from 'react'
 import * as z from 'zod'
 import { usePageBridgeClient } from '../../../transport/connection/client-context.web'
 import {
+  isRpcDeliveryUnknown,
+  markRpcDeliveryUnknown
+} from '../../../transport/rpc/rpc-delivery-ambiguity'
+import {
   mediaNameResultSchema,
   mediaPickResultSchema,
   mediaReadResultSchema,
@@ -188,12 +192,17 @@ export function useNativeVerbs(): NativeVerbs {
         const reply = await client.callNativeVerb(verb, params)
         return result.parse(reply.result)
       } catch (error) {
-        throw error instanceof NativeVerbError
-          ? error
-          : new NativeVerbError(
-              nativeVerbReason(error),
-              error instanceof Error ? error.message : `${verb} failed`
-            )
+        if (error instanceof NativeVerbError) {
+          throw error
+        }
+        const wrapped = new NativeVerbError(
+          nativeVerbReason(error),
+          error instanceof Error ? error.message : `${verb} failed`
+        )
+        // Only Save keeps the mark: on a phone file read, an upload would take it for a dropped connection.
+        throw verb === 'native.video.save' && isRpcDeliveryUnknown(error)
+          ? markRpcDeliveryUnknown(wrapped)
+          : wrapped
       }
     }
 

@@ -15,6 +15,7 @@ import type { RestoredPanesDeps } from './restored-panes-contract'
 
 type PendingTerminalTrigger = RestoredPaneTrigger & {
   sessionId?: string
+  wasReplaced: (ptyId: string) => boolean
   presentation?: 'background'
 }
 
@@ -78,7 +79,8 @@ export async function startPendingTerminal(
       resolveLaunchScope,
       commitSessionEdit: (edit) => sessions.commitWorkspaceSessionEdit(hostId, edit),
       store: host.store,
-      storedSessionId: sessionId
+      storedSessionId: sessionId,
+      wasReplaced: trigger.wasReplaced
     })
     const created = await mobileTerminals().createRuntimeOwnedMobileSessionTerminal(
       worktreeId,

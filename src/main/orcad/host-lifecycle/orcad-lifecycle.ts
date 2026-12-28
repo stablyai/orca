@@ -184,7 +184,7 @@ export async function startOrcadAgentSessionRecordStoreOpen(
   const { collectLocalSavedStructuredAgentSessionIds: collectIds } =
     await import('../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration')
   const serving = Promise.withResolvers<void>()
-  const bots = () => profileStore?.getBots?.() ?? []
+  const bots = () => profileStore?.getBots() ?? []
   const location = localAgentSessionRecordStoreLocation(collectIds(profileStore), bots)
   return {
     open: startLocalAgentSessionRecordStoreOpen(location, serving.promise),

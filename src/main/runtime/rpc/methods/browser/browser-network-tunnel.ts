@@ -15,7 +15,7 @@ import {
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY
 } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
+import type { BrowserTunnelLeaseHandle } from '../../../browser-host/leases/browser-host-lease-records'
 import { defineStreamingMethod } from '../../core'
 
 // Desktop and phone tunnels share one process-wide outbound memory budget.
@@ -72,7 +72,7 @@ export function createBrowserNetworkTunnelMethods(
           throw new Error('browser_tunnel_identity_mismatch')
         }
 
-        const leaseRegistry = getBrowserHostLeaseRegistry(runtime)
+        const leaseRegistry = runtime.parts.browser.hostLeases
         const tunnelIdentity = {
           authorityEpoch: params.authorityEpoch,
           browserHostClientId: params.browserHostClientId,
@@ -130,7 +130,7 @@ export function createBrowserNetworkTunnelMethods(
           unlinkExecutionGrant()
           signal?.removeEventListener('abort', abortExecutionRoute)
         }
-        let route: ReturnType<ReturnType<typeof getBrowserHostLeaseRegistry>['openTunnel']>
+        let route: BrowserTunnelLeaseHandle
         try {
           route = leaseRegistry.openTunnel(tunnelIdentity, {
             requireExecutionHostGrant: params.executionHost.kind !== 'native'

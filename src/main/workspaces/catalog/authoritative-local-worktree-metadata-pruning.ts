@@ -12,6 +12,7 @@ import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-know
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { Store } from '../../persistence/loading-store/store'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
+import { worktreesNotProvenRemoved } from '../removal/unlisted-worktree-proof'
 import { pruneWorkspaceCleanupScanSnapshots } from '../cleanup/workspace-cleanup-scan-snapshot'
 import { pruneWorkspaceSpaceAnalysisSnapshots } from '../space-analysis/workspace-space-analysis-snapshot'
 import { isLocalWorktreeScanGenerationCurrent } from './local-worktree-scan-generation'
@@ -193,12 +194,20 @@ export async function pruneMetadataMissingFromAuthoritativeLocalScan({
   if (!generationCurrent() || !isCallerCurrent()) {
     return result([], generationCurrent())
   }
-  const missingSessionIds = sessionCandidates.flatMap(({ worktreeId, pathValue }) =>
+  let missingSessionIds = sessionCandidates.flatMap(({ worktreeId, pathValue }) =>
     presenceByPath.get(pathValue) === false ? [worktreeId] : []
   )
   let missingMetadata = probeCandidates.flatMap(({ metadata, pathValue }) =>
     presenceByPath.get(pathValue) === false ? [metadata] : []
   )
+  // The folder of an unplugged drive is missing too.
+  const kept = new Set(
+    await worktreesNotProvenRemoved(repo, [
+      ...new Set([...missingSessionIds, ...missingMetadata.map(({ worktreeId }) => worktreeId)])
+    ])
+  )
+  missingSessionIds = missingSessionIds.filter((id) => !kept.has(id))
+  missingMetadata = missingMetadata.filter(({ worktreeId }) => !kept.has(worktreeId))
   if (missingMetadata.length === 0 && missingSessionIds.length === 0) {
     return result([], generationCurrent())
   }

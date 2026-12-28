@@ -21,5 +21,15 @@ export function shortWslFailureReason(message: string): string | null {
     return null
   }
   const coded = WSL_ERROR_CODE.exec(output)
-  return sliceAtCodeUnitLimit(coded ? `${coded[1].trim()} (${coded[2]})` : output, 200)
+  return shortenAtWord(coded ? `${coded[1].trim()} (${coded[2]})` : output, 200)
+}
+
+/** Cuts between words, so a URL or path is shown whole or not at all. */
+function shortenAtWord(text: string, limit: number): string {
+  if (text.length <= limit) {
+    return text
+  }
+  const cut = sliceAtCodeUnitLimit(text, limit)
+  const end = text[cut.length] === ' ' ? cut.length : cut.lastIndexOf(' ')
+  return `${(end > 0 ? cut.slice(0, end) : cut).replace(/[\s.,:;]+$/, '')}…`
 }

@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { Translate } from '@/i18n/use-translate'
 import { nativeChatNotesText, type NativeChatMediaNote } from './native-chat-media-notes'
 import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
@@ -45,7 +44,7 @@ export function copyNativeChatNotesIfUnchanged(
   })
 }
 
-/** What the panel says after Copy notes: copied, and Discard still closes without them. */
+/** What the message says after Copy notes: copied, and Discard still closes without them. */
 export function nativeChatNotesCopiedText(t: Translate, copied: boolean): string {
   return copied
     ? t(
@@ -55,10 +54,17 @@ export function nativeChatNotesCopiedText(t: Translate, copied: boolean): string
     : t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
 }
 
+/** The notes, and the open one as it is being typed. */
+type NotesWithDraft = {
+  notes: readonly NativeChatMediaNote[]
+  pending: NativeChatMediaNote | null
+  editing: NativeChatMediaNote | null
+  draftText: string
+  hasUnadded: boolean
+}
+
 /** The viewer's notes with the one still being typed (a new note, or a changed one) as written. */
-export function nativeChatNotesWithUnadded(
-  editor: Pick<NativeChatNotesEditor, 'notes' | 'pending' | 'editing' | 'draftText' | 'hasUnadded'>
-): readonly NativeChatMediaNote[] {
+export function nativeChatNotesWithUnadded(editor: NotesWithDraft): readonly NativeChatMediaNote[] {
   if (!editor.hasUnadded) {
     return editor.notes
   }
@@ -79,7 +85,7 @@ export function useNativeChatNotesSnapshot({
   editing,
   draftText,
   hasUnadded
-}: NativeChatNotesEditor) {
+}: NotesWithDraft) {
   return useMemo(
     () => nativeChatNotesWithUnadded({ notes, pending, editing, draftText, hasUnadded }),
     [notes, pending, editing, draftText, hasUnadded]

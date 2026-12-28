@@ -13,6 +13,7 @@ import {
   runtimeEnvironmentSupportsCapability
 } from '../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '../rpc/calls/remembered-runtime-write'
 import { isRuntimeProviderSearchQueryWithinLimit } from '../issue-search/runtime-provider-search-bounds'
 import { rowLessSourceTarget } from '../hosts/selection/default-creation-host'
 import type { RowLessSource as RuntimeJiraSettings } from '../hosts/selection/default-creation-host'
@@ -31,7 +32,9 @@ export async function jiraCreateIssue(
     )
   }
   return target.kind === 'environment'
-    ? callRuntimeRpc(target, 'jira.createIssue', args, { timeoutMs: 30_000 })
+    ? callRememberedRuntimeWrite<JiraCreateIssueResult>(target, 'jira.createIssue', args, {
+        timeoutMs: 30_000
+      })
     : window.api.jira.createIssue(args)
 }
 

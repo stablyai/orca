@@ -271,3 +271,34 @@ export function saveTerminalSplitLayout(layout: TerminalSplitLayout): Promise<vo
   })
   return write
 }
+
+const RELAY_BACKGROUND_GRACE_KEY = 'orca:relayBackgroundGraceMs'
+const DEFAULT_RELAY_BACKGROUND_GRACE_MS = 30_000
+const MAX_STORED_RELAY_BACKGROUND_GRACE_MS = 5 * 60_000
+let cachedRelayBackgroundGraceMs = DEFAULT_RELAY_BACKGROUND_GRACE_MS
+let relayBackgroundGraceLoad: Promise<number> | null = null
+
+function parseRelayBackgroundGraceMs(raw: string | null): number {
+  const parsed = raw === null ? Number.NaN : Number(raw)
+  if (!Number.isFinite(parsed)) {
+    return DEFAULT_RELAY_BACKGROUND_GRACE_MS
+  }
+  return Math.min(
+    MAX_STORED_RELAY_BACKGROUND_GRACE_MS,
+    Math.max(DEFAULT_RELAY_BACKGROUND_GRACE_MS, Math.round(parsed))
+  )
+}
+
+export function getCachedRelayBackgroundGraceMs(): number {
+  return cachedRelayBackgroundGraceMs
+}
+
+export function loadRelayBackgroundGraceMs(): Promise<number> {
+  relayBackgroundGraceLoad ??= AsyncStorage.getItem(RELAY_BACKGROUND_GRACE_KEY)
+    .then((raw) => {
+      cachedRelayBackgroundGraceMs = parseRelayBackgroundGraceMs(raw)
+      return cachedRelayBackgroundGraceMs
+    })
+    .catch(() => cachedRelayBackgroundGraceMs)
+  return relayBackgroundGraceLoad
+}

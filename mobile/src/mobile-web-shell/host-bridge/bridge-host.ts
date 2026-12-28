@@ -70,6 +70,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const verdict = createBridgeVerdictHold(readHostStatus, sendError, bypassesVerdict)
   void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
   const subscriptions = new BridgeHostSubscriptions({
+    hostId: host.id,
     client,
     holdReplay: verdict.holdReplay,
     post: sendJson,

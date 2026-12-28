@@ -1,7 +1,7 @@
 // What a headless host writes, then asks main, when it closes a saved page or tab.
 
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   savedBrowserTabEntryId,
   withoutServeBrowserPage,

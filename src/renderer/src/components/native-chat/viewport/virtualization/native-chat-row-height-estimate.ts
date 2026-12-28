@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
 import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-prose'
 // Keep estimates arithmetic over cached metrics; per-measurement block scans would traverse the whole transcript.
 
@@ -21,6 +22,7 @@ export type NativeChatRowContentMetrics = {
   /** A user prompt long enough to mount folded behind "Show full message". */
   userFolds: boolean
   imageCount: number
+  viewedImages?: boolean
   toolCount: number
   /** One closed summary row per subagent group; its rows exist only once opened. */
   subagentGroupCount: number
@@ -71,12 +73,15 @@ export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
 /** A turn's "Worked for" bar (`min-h-6`). */
 const TURN_BAR_PX = 24
-const TURN_DIFF_PX = 28
+const TURN_DIFF_PX = 30
+/** The changed-files card's border and padding, and what its header adds beyond one row. */
+const TURN_DIFF_CHROME_PX = 8
+const TURN_DIFF_HEADER_EXTRA_PX = 10
 /** Desktop rows a changed-files card shows before "Show N more"; mobile keeps the shared limit. */
 export const NATIVE_CHAT_TURN_DIFF_SHOWN_FILES = 5
 const RECEIPT_PX = 56
-/** In-flow response action row: `mt-2` (8px) + `h-5` (20px). */
-const AGENT_CONTROLS_PX = 28
+/** In-flow response action row: `mt-3.5` (14px) + `h-5` (20px). */
+const AGENT_CONTROLS_PX = 34
 const ROW_MIN_PX = 24
 /** The gap between blocks (`gap-4`). Charge it inside a row only; the virtualizer owns inter-row
  *  gaps, which would otherwise compound drift. */
@@ -145,6 +150,9 @@ export function nativeChatRowContentMetrics(
       agentMessageIsCompact(message) || nativeChatMessageDrawsOneLineRow(message),
     textLines,
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
+    viewedImages:
+      content.prose[0]?.type === 'text' &&
+      content.prose[0].presentation === NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION,
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
     toolCount: content.tools.length,
     subagentGroupCount: content.subagentGroups.length,
@@ -168,6 +176,7 @@ export function nativeChatWorkRunContentMetrics(
     role: 'assistant',
     textLines: headIsLead ? head.textLines : 0,
     userFolds: false,
+    viewedImages: head.viewedImages,
     imageCount: headIsLead ? head.imageCount : 0,
     toolCount: 1,
     subagentGroupCount: 0,
@@ -242,7 +251,8 @@ export function estimateNativeChatRowHeight(
       height += (USER_BUBBLE_CHROME_PX + USER_META_ROW_PX) * scale
     }
     if (content.imageCount > 0) {
-      height += IMAGE_STRIP_PX * scale
+      // The estimated line of operation text covers the filename caption.
+      height += (content.viewedImages ? 168 : IMAGE_STRIP_PX) * scale
     }
     if (content.toolCount > 0) {
       // A run is one collapsed header by default; its members only exist while open.
@@ -260,7 +270,9 @@ export function estimateNativeChatRowHeight(
     const shownFiles = shownRowCount(files, NATIVE_CHAT_TURN_DIFF_SHOWN_FILES)
     // A one-file card has no header row.
     const headerRows = files === 1 ? 0 : 1
-    height += TURN_DIFF_PX * scale * (headerRows + shownFiles + (shownFiles < files ? 1 : 0))
+    const rows = headerRows + shownFiles + (shownFiles < files ? 1 : 0)
+    height +=
+      (TURN_DIFF_CHROME_PX + headerRows * TURN_DIFF_HEADER_EXTRA_PX + TURN_DIFF_PX * rows) * scale
     partCount += 1
   }
   if (chrome.hasOpenedPullRequests) {

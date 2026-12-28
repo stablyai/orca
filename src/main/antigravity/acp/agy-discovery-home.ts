@@ -1,6 +1,6 @@
 import { chmod, copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { copyPath } from '../../../shared/copy-path'
+import { copyPath } from '#shared/copy-path'
 import {
   fileTooLargeError,
   openLocalRegularFile,
@@ -12,7 +12,7 @@ import {
   sweepExpiredOwnedDirectories
 } from '../../filesystem/owned-temp-staging-root'
 import { inspectProcessSignal } from '../../daemon/endpoint/identity/daemon-process-inspection'
-import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../orca-home/antigravity-cli-settings'
 import { shareAntigravityInstallationId } from '../orca-home/antigravity-installation-id'
 import {
@@ -29,7 +29,7 @@ import {
   resolveActiveAntigravitySlot,
   writeUnifiedSessionFlag
 } from '../credentials/native-credential-slot'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const SWITCHING = 'Antigravity is switching accounts; try again in a moment.'
 

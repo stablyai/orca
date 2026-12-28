@@ -76,8 +76,8 @@ export async function callRememberedRuntimeWrite<TResult>(
     }
     const budget = AbortSignal.timeout(ASK_BUDGET_MS)
     for (const delay of ASK_DELAYS_MS) {
-      await new Promise((resolve) => setTimeout(resolve, delay))
       try {
+        await waitForPromiseWithSignal(new Promise((resolve) => setTimeout(resolve, delay)), budget)
         return await waitForPromiseWithSignal(
           callRuntimeRpc<TResult>(
             target,

@@ -263,7 +263,8 @@ export function connectorBots(
       ? [...slack, ...others.slice(0, maxBotWorkspaces)]
       : [...slack, ...others].slice(0, maxBotWorkspaces)
   // Every bot a cloud's pages take; the hello picks an older cloud's first maxHelloBots.
-  return (store.getBots?.() ?? [])
+  return store
+    .getBots()
     .filter((bot) => plain(bot.id, maxBotIdLength))
     .slice(0, maxHelloBots * maxBotPages)
     .map((bot) => ({

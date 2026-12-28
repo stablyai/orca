@@ -1,18 +1,12 @@
-import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
-import type {
-  BotChatOrigin,
-  BotChatTreeChat
-} from '../../../../../../shared/bots/chat-tree/bot-chat-tree'
-import {
-  SHARE_BY_BOT,
-  SHARE_SCOPED
-} from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { BotChatOrigin, BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import {
   BotChatAdoptContinuedHome,
   BotChatSearch,
   BotChatsOwn,
   BotChatTreeRead
-} from '../../../../../../shared/rpc-contract/bots-params'
+} from '#shared/rpc-contract/bots-params'
 import {
   readSharedBotChatTreeParts,
   runtimeBotChatTreeHost,

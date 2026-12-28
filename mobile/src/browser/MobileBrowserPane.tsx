@@ -236,32 +236,40 @@ export function MobileBrowserPane({
     zoomRef
   })
 
+  // Navigations resolve confirmed only once the host confirms them; its reply can be empty even then.
   const navigateHost = useCallback(
-    (url: string) => {
+    async (url: string) => {
       cancelGestureRef.current()
-      return sendBrowserRequest(
-        async (rpc, page, options) =>
-          browserNavigate.interpret(await browserNavigate.request(rpc, { ...page, url }, options)),
+      let confirmed = false
+      const settled = await sendBrowserRequest(
+        async (rpc, page, options) => {
+          const reply = browserNavigate.interpret(
+            await browserNavigate.request(rpc, { ...page, url }, options)
+          )
+          confirmed = true
+          return reply
+        },
         { showBusy: true, timeoutMs: 30_000 }
       )
+      return { confirmed, settled }
     },
     [sendBrowserRequest]
   )
   const navigateTo = useCallback(
-    async (url: string) => {
-      const settled = await navigateHost(url)
+    async (url: string): Promise<boolean> => {
+      const { confirmed, settled } = await navigateHost(url)
       if (settled?.url !== undefined) {
         setAddressValue(displayBrowserUrl(settled.url))
         lastZoomResetUrlRef.current = settled.url
         resetBrowserZoomState()
       }
-      return settled !== null
+      return confirmed
     },
     [navigateHost, resetBrowserZoomState]
   )
   // The handoff leaves the address and zoom to the tab's new URL, which spares a draft typed while it waited.
   const navigateHandoff = useCallback(
-    async (url: string) => (await navigateHost(url)) !== null,
+    async (url: string) => (await navigateHost(url)).confirmed,
     [navigateHost]
   )
 
@@ -274,17 +282,17 @@ export function MobileBrowserPane({
     onResumed
   })
 
-  const navigateToAddress = useCallback(async () => {
+  const navigateToAddress = useCallback(async (): Promise<boolean> => {
     const url = normalizeBrowserUrl(addressValue)
     if (!url) {
       setError(translate('browser.pane.invalidUrl', 'Enter a valid URL.'))
-      return
+      return false
     }
     // The user's own address replaces the page the drawn tab handed over.
     if (resumeHandoff) {
       onResumed?.(resumeHandoff)
     }
-    await navigateTo(url)
+    return navigateTo(url)
   }, [addressValue, navigateTo, onResumed, resumeHandoff])
 
   const { setViewportSurfaceNode, cancelGesture, pageInput, sendDialogCommand } =
@@ -314,9 +322,16 @@ export function MobileBrowserPane({
     (send: BrowserPageCommandSend) => {
       void pageInput.queue([
         {
-          run: () => {
+          run: async () => {
             cancelGestureRef.current()
-            return sendBrowserRequest(send, { suppressError: true })
+            const confirmed = await sendBrowserRequest(
+              async (rpc, page, options) => {
+                await send(rpc, page, options)
+                return true
+              },
+              { suppressError: true }
+            )
+            return confirmed === true
           }
         }
       ])

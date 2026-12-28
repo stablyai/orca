@@ -12,14 +12,16 @@ export type BotChatTabScope = Pick<MobileSessionGroups['route'], 'worktreeId'> &
 
 export function openBotChatTab(
   chat: { chatId: string | null; home: boolean },
-  scope: BotChatTabScope
+  scope: BotChatTabScope,
+  onOpened?: (chat: { id: string; sessionId: string }) => void
 ): void {
   const { client, routeBot, sessionTabs, worktreeId } = scope
   const homeChatId = routeBot?.bot.chatSessionId
   const homeTab = homeChatId
     ? sessionTabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === homeChatId)
     : undefined
-  if (chat.home && homeTab) {
+  if (chat.home && homeTab && homeChatId) {
+    onOpened?.({ id: homeTab.id, sessionId: homeChatId })
     if (scope.activeSessionTabId !== homeTab.id) {
       scope.switchSessionTab(homeTab)
     }
@@ -30,8 +32,9 @@ export function openBotChatTab(
     structuredSession: { sessionId, workspaceId: worktreeId }
   })
   const sessionId = chat.home ? (homeChatId ?? chat.chatId) : chat.chatId
+  const options = { onOpened }
   if (sessionId) {
-    void scope.openNativeSession(sourceOf(sessionId))
+    void scope.openNativeSession(sourceOf(sessionId), options)
   } else if (chat.home && client && routeBot) {
     // A bot whose Home Chat never started has none to open until its host starts one.
     void scope.openNativeSession(async (hostUpdate) => {
@@ -46,6 +49,6 @@ export function openBotChatTab(
       }
       routeBot.refresh()
       return sourceOf(started.sessionId)
-    })
+    }, options)
   }
 }

@@ -153,9 +153,9 @@ function isDeletedBotOrphanChat(
   if (
     !store ||
     store.getFolderWorkspace(parsed.folderWorkspaceId) !== undefined ||
-    (store.getBotsIncludingPending?.() ?? store.getBots?.() ?? []).some(
-      (bot) => bot.folderWorkspaceId === parsed.folderWorkspaceId
-    )
+    store
+      .getBotsIncludingPending()
+      .some((bot) => bot.folderWorkspaceId === parsed.folderWorkspaceId)
   ) {
     return false
   }
@@ -191,7 +191,7 @@ export function createDeletedBotOrphanSweeper(
       if (
         isBotGroupMemberSession(sessionId) ||
         isBotGroupMemberSession(rootId) ||
-        isHeldInChatTab(host.deps.store, sessionId, runtime)
+        isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats)
       ) {
         return false
       }

@@ -3,10 +3,10 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   BrowserDataImportRequest,
   BrowserDataImportResult
-} from '../../../shared/browser/import/browser-data-import-types'
-import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
+} from '#shared/browser/import/browser-data-import-types'
+import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
   const { getSshConnectionStore } = await import('../ssh/ssh')

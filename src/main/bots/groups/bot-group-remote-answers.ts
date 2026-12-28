@@ -1,10 +1,19 @@
 import { ZodError } from 'zod'
-import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
+import {
+  botGroupRemoteKey,
+  type BotGroupMessage,
+  type BotGroupRemoteAsk
+} from '#shared/bots/groups/bot-group'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
-import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
+import { botGroupRoomMailAddress, isBotAnswer } from '#shared/bots/groups/bot-group-room-mail'
+import { continuedRequest } from './bot-group-late-answer'
+import { rootOf } from './bot-group-mail-root'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { markGroupUnread } from './bot-group-unread'
+import { quietBotResultText } from '#shared/bot-quiet-result'
+import { exposeUtcTimestamp } from '../../runtime/orchestration/db/utc-timestamp'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // How remote members' answers, which come back by mail, reach their posts and the room's readers.
 
@@ -63,119 +72,147 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
   return messages.map((message) => shown.get(message.id) ?? message)
 }
 
+/** Mail that waited longer is history, such as what an older version left unread. */
+const NEWS_MAX_AGE_MS = 24 * 60 * 60_000
+
+type WaitingAnswer = { groupId: string; postId: string; requestId: string; row: MessageRow }
+
 /**
- * Copies answers that came back by mail onto their posts. Only mail the relay brought home on this
- * room's own conversation with that computer counts; the other computer threads its answer and its
- * "won't answer" notice on the question's id, and the answer carries the bot's answer marker. An
- * answer replaces a notice, never the reverse. Each post is merged as it is stored now.
+ * Places answers that came back by mail, in the order they arrived, each saved with its read mark.
+ * Only mail the relay brought home on this room's own conversation with that computer counts; the
+ * other computer threads its answers and its "won't answer" notice on the question's id. A read
+ * looks up only questions without an answer; `arrived` mail may also hold later answers to others.
+ * `outdated`: the room holds more than `messages` now. `tried`: mail placed, or left for a retry.
  */
-export function collectRemoteAnswers(
+export function placeRemoteAnswers(
   groups: BotGroupRuntime,
-  messages: readonly BotGroupMessage[]
-): BotGroupMessage[] {
-  const open = messages.filter((message) =>
-    message.remoteAsks?.some((ask) => ask.reply?.kind !== 'answer')
-  )
-  if (open.length === 0) {
-    return [...messages]
-  }
+  messages: readonly BotGroupMessage[],
+  arrived = false
+): { outdated: boolean; tried: ReadonlySet<string> } {
   const db = groups.runtime.getOrchestrationDb()
-  const updated = new Map<string, BotGroupMessage>()
-  const read: string[] = []
-  // Keep the precheck and the merge on one snapshot, retaining mail for only one post at a time.
-  groups.store.transaction(() => {
-    for (const candidate of open) {
-      if (!candidate.remoteAsks) {
-        continue
-      }
-      const askCache = new Map<string, { rows: MessageRow[]; answer: MessageRow | undefined }>()
-      const lookupAsk = (address: string, environmentId: string, requestId: string) => {
-        const key = JSON.stringify([address, environmentId, requestId])
-        let entry = askCache.get(key)
-        if (!entry) {
-          const rows = db.botGroups.mail.listBotGroupRemoteAnswerMessages(
-            address,
-            environmentId,
-            requestId
-          )
-          entry = { rows, answer: rows.find((row) => isBotAnswer(row, requestId)) }
-          askCache.set(key, entry)
+  const waiting = messages.flatMap(({ id: postId, groupId, remoteAsks = [] }) =>
+    remoteAsks.flatMap(({ environmentId, requestId, reply }): WaitingAnswer[] =>
+      arrived || reply?.kind !== 'answer'
+        ? db.botGroups.mail
+            .listBotGroupRemoteAnswerMessages(
+              botGroupRoomMailAddress(groupId),
+              environmentId,
+              requestId,
+              reply?.kind === 'answer'
+            )
+            .map((row) => ({ groupId, postId, requestId, row }))
+        : []
+    )
+  )
+  let outdated = false
+  for (const answer of waiting.sort((a, b) => a.row.sequence - b.row.sequence)) {
+    try {
+      let placed: Placed = { changed: false }
+      groups.store.transaction(() => {
+        placed = placeAnswer(groups, answer)
+        if (answer.row.read === 0) {
+          db.inbox.markAsRead([answer.row.id], { kind: 'orca' })
         }
-        return entry
-      }
-      const candidateAddress = botGroupRoomMailAddress(candidate.groupId)
-      const mayHaveRows = candidate.remoteAsks.some(
-        (ask) =>
-          ask.reply?.kind !== 'answer' &&
-          lookupAsk(candidateAddress, ask.environmentId, ask.requestId).rows.length > 0
-      )
-      if (!mayHaveRows) {
-        continue
-      }
-      const current = groups.store.message(candidate.id)
-      if (!current?.remoteAsks) {
-        continue
-      }
-      const address = botGroupRoomMailAddress(current.groupId)
-      let changed = false
-      const remoteAsks = current.remoteAsks.map((ask) => {
-        if (ask.reply?.kind === 'answer') {
-          return ask
-        }
-        const { rows, answer } = lookupAsk(address, ask.environmentId, ask.requestId)
-        for (const row of rows) {
-          if (row.read === 0) {
-            read.push(row.id)
-          }
-        }
-        if (answer) {
-          changed = true
-          return {
-            ...ask,
-            state: 'sent' as const,
-            reply: {
-              kind: 'answer' as const,
-              text: sliceAtCodeUnitLimit(answer.body, SAVED_ANSWER_MAX),
-              ...(answer.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
-            }
-          }
-        }
-        if (rows.length > 0 && !ask.reply) {
-          changed = true
-          return { ...ask, state: 'sent' as const, reply: { kind: 'notice' as const } }
-        }
-        return ask
       })
-      if (changed) {
-        const next = { ...current, remoteAsks }
-        groups.store.update(next)
-        updated.set(candidate.id, next)
+      outdated ||= placed.changed
+      // The read mark saved with it keeps an answer from being news twice.
+      if (placed.news && answer.row.read === 0) {
+        noteAnswerNews(groups, answer)
       }
+    } catch (error) {
+      console.warn('[bot-groups] could not place a remote member answer', error)
     }
-  })
-  if (read.length > 0) {
-    db.inbox.markAsRead(read, { kind: 'orca' })
   }
-  return messages.map((message) => updated.get(message.id) ?? message)
+  return { outdated, tried: new Set(waiting.map(({ row }) => row.id)) }
 }
 
-/** The bot's own answer, which carries the question's id; a notice carries none. */
-export function isBotAnswer(row: Pick<MessageRow, 'payload'>, requestId: string): boolean {
-  if (!row.payload) {
-    return false
-  }
-  try {
-    const payload: unknown = JSON.parse(row.payload)
-    return (
-      typeof payload === 'object' &&
-      payload !== null &&
-      'requestId' in payload &&
-      payload.requestId === requestId &&
-      'botAnswer' in payload
+/** When this computer took the mail in; now, if its clock was set back since. */
+function receivedAt(row: MessageRow): number {
+  return Math.min(Date.parse(exposeUtcTimestamp(row.created_at) ?? '') || 0, Date.now())
+}
+
+/** No turn ends here for a member on another computer, so its mail raises the group's row. */
+function noteAnswerNews({ runtime, store }: BotGroupRuntime, answer: WaitingAnswer): void {
+  const at = receivedAt(answer.row)
+  if (Date.now() - at <= NEWS_MAX_AGE_MS) {
+    void markGroupUnread(runtime, store.get(answer.groupId).folderWorkspaceId, at).catch(
+      (error: unknown) => console.warn('[bot-groups] could not mark a room unread', error)
     )
-  } catch {
-    return false
   }
+}
+
+type Placed = { changed: boolean; news?: boolean }
+
+/** The first answer stands under its post while that is the room's newest line, as a local member's
+ *  does; any other is a line of its own at the bottom. An answer replaces a notice, never the
+ *  reverse. Not `changed` when the post stays as it was. */
+function placeAnswer(
+  { store }: BotGroupRuntime,
+  { postId, requestId, row }: WaitingAnswer
+): Placed {
+  const post = store.message(postId)
+  const ask = post?.remoteAsks?.find((candidate) => candidate.requestId === requestId)
+  if (!post || !ask) {
+    return { changed: false }
+  }
+  const { groupId, threadId } = post
+  const save = (reply: BotGroupRemoteAsk['reply']) =>
+    store.update({
+      ...post,
+      remoteAsks: post.remoteAsks?.map((other) =>
+        other === ask ? { ...ask, state: 'sent', reply } : other
+      )
+    })
+  const first = ask.reply?.kind !== 'answer'
+  if (!isBotAnswer(row, requestId)) {
+    if (!ask.reply) {
+      save({ kind: 'notice' })
+      return { changed: true, news: true }
+    }
+    return { changed: !first }
+  }
+  // Read mail was placed already, or left out by a release that kept only the first answer.
+  if (!first && row.read !== 0) {
+    return { changed: true }
+  }
+  const reply = {
+    kind: 'answer' as const,
+    text: sliceAtCodeUnitLimit(row.body, SAVED_ANSWER_MAX),
+    ...(row.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
+  }
+  const text = quietBotResultText(row.body).trim()
+  const news = text !== ''
+  const showLatest = () => {
+    if (news && row.read === 0) {
+      const latest = { authorName: ask.name, text, at: receivedAt(row) }
+      store.setLatest(groupId, latest, { mail: store.reserveReplyOrder() })
+    }
+  }
+  if (first && store.roomMessages(groupId, threadId, 1)[0]?.sequence === post.sequence) {
+    save(reply)
+    showLatest()
+    return { changed: true, news }
+  }
+  if (first) {
+    // What stays marks the question as answered; its words are on the line below.
+    save({ kind: 'answer', text: '' })
+  }
+  const { stopped: _stopped, error: _error, failure: _failure, ...member } = ask
+  const answerId = first ? requestId : row.id
+  store.append({
+    id: `reply:${answerId}`,
+    groupId,
+    ...(threadId ? { threadId } : {}),
+    author: { kind: 'bot', id: botGroupRemoteKey(ask), name: ask.name },
+    text: '',
+    createdAt: Date.now(),
+    ...continuedRequest(rootOf(post), post),
+    turns: [],
+    // Not `sent`, which would say its author has read the room to here.
+    remoteAsks: [{ ...member, requestId: answerId, state: 'unknown', reply }]
+  })
+  showLatest()
+  return { changed: true, news }
 }
 
 /** Where a room mail goes: onto its post; settled, when no post will ever take it (none, another
@@ -200,7 +237,7 @@ function placeMail(groups: BotGroupRuntime, groupId: string, threadId: unknown):
   }
 }
 
-/** Mail for a room's remote members arrived: copy it onto the posts it answers, and open rooms
+/** Mail for a room's remote members arrived: place it by the posts it answers, and open rooms
  *  re-read. Only the room's unread mail is read, each found by the post its question went with,
  *  so no room's history is read here. Mail is marked read once it is on its post or no post will
  *  take it, so it isn't looked up on every arrival; a room read still finds read mail by its
@@ -221,26 +258,19 @@ export function remoteRoomMailArrived(groups: BotGroupRuntime, groupId: string):
       return
     }
     const settled: string[] = []
-    const posts = new Map<string, { post: BotGroupMessage; mail: string[] }>()
+    const placed: string[] = []
+    const posts = new Map<string, BotGroupMessage>()
     for (const row of rows) {
       const place = placeMail(groups, groupId, row.thread_id)
       if (place === 'settle') {
         settled.push(String(row.id))
       } else if (place !== 'wait') {
-        const entry = posts.get(place.post.id) ?? { post: place.post, mail: [] }
-        entry.mail.push(String(row.id))
-        posts.set(place.post.id, entry)
+        placed.push(String(row.id))
+        posts.set(place.post.id, place.post)
       }
     }
-    // One post at a time, so a post that can't be merged keeps no other answer back.
-    for (const { post, mail } of posts.values()) {
-      try {
-        collectRemoteAnswers(groups, [post])
-        settled.push(...mail)
-      } catch (error) {
-        console.warn('[bot-groups] could not read a remote member answer', error)
-      }
-    }
+    const { tried } = placeRemoteAnswers(groups, [...posts.values()], true)
+    settled.push(...placed.filter((id) => !tried.has(id)))
     if (settled.length > 0) {
       db.inbox.markAsRead(settled, { kind: 'orca' })
     }

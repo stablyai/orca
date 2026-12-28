@@ -54,14 +54,14 @@ import type {
   RpcTeammateReach
 } from '../../runtime/rpc/callers/rpc-method-callers'
 import { z } from 'zod'
-import { RUNTIME_NAVIGATION_TARGETS } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { Bot } from '../../../shared/bot-types'
+import { RUNTIME_NAVIGATION_TARGETS } from '#shared/remote-runtime/session-graph/runtime-navigation'
+import type { Bot } from '#shared/bot-types'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
-import { botHomeOfActsFor, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
-import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
+import { botHomeOfActsFor, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 
 // ── 1. Methods ──────────────────────────────────────────────────────────────────────────────────
 
@@ -259,16 +259,11 @@ export function selectsInList(
 /** Rule 3: a split focuses its new pane only in the caller's own list; in anyone else's (a teammate's
  *  in a worker workspace or a viewed list) it opens beside, focusing nothing. */
 export function splitFocuses(
-  runtime: {
-    callerTabLists: { terminalHolderOf(handle: string): TeammateTabListKey | undefined }
-  },
+  callerTabLists: { terminalHolderOf(handle: string): TeammateTabListKey | undefined },
   scope: RpcCallerScope | undefined,
   params: { terminal?: string }
 ): boolean {
-  return selectsInList(
-    scope,
-    runtime.callerTabLists.terminalHolderOf(params.terminal ?? '') ?? 'host'
-  )
+  return selectsInList(scope, callerTabLists.terminalHolderOf(params.terminal ?? '') ?? 'host')
 }
 
 export function callerTabPerson(scope: RpcCallerScope | undefined): TabPerson {
