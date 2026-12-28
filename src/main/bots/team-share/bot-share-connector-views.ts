@@ -141,13 +141,15 @@ export function botShareGitHubState(
   // In no org, the row is GitHub's own and names the first login.
   const first = orgs.every((id) => removed.includes(id)) ? gitHubUserFor(state, undefined) : null
   const accounts = gitHubLinkedAccounts(state)
-    .map(({ userId, login, defaultBotId }) => ({
+    .filter(
+      ({ userId }) => userId === first?.userId || orgs.some((id) => namedBy.get(id) === userId)
+    )
+    .map(({ userId, login, installations, defaultBotId }) => ({
       userId,
       login,
-      installations: orgs.filter((id) => namedBy.get(id) === userId),
+      installations: installations.filter((id) => namedBy.get(id) === userId),
       defaultBotId: onlyShared(defaultBotId, sharedBot.id)
     }))
-    .filter((entry) => entry.installations.length > 0 || entry.userId === first?.userId)
   const account = accounts[0]
   return {
     installUrl: '',
