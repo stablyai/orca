@@ -161,6 +161,8 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
+        'menu-header':
+          'h-9 justify-start gap-2.5 rounded-none border-b border-border px-3.5 text-[13px] font-normal has-[>svg]:px-3.5',
         'menu-row':
           "h-7 justify-start gap-2 px-2 text-[13px] font-normal has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",

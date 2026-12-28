@@ -4,6 +4,7 @@ import * as SliderPrimitive from 'radix-ui/slider'
 import { cn } from '@/lib/class-names'
 
 type SliderProps = React.ComponentProps<typeof SliderPrimitive.Root> & {
+  hideThumb?: boolean
   thumbLabels?: readonly string[]
   thumbValueLabels?: readonly string[]
   /** Dots the track at this many evenly spaced stops. */
@@ -16,6 +17,7 @@ function Slider({
   className,
   value,
   defaultValue,
+  hideThumb,
   thumbLabels,
   thumbValueLabels,
   stops = 0,
@@ -66,7 +68,8 @@ function Slider({
           className={cn(
             'block size-4 rounded-full border border-primary/40 bg-background shadow-sm',
             'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            'disabled:pointer-events-none disabled:opacity-50'
+            'disabled:pointer-events-none disabled:opacity-50',
+            hideThumb && 'opacity-0'
           )}
         />
       ))}

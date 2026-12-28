@@ -124,7 +124,7 @@ export function StartPagePlacementMenu({
         detail={row === null ? base : isFoundByBranch ? branch : undefined}
         // Something to make rather than a place to be in; the chip says when it is the choice.
         selected={row !== null && value === row}
-        className={row === null ? 'pr-9' : undefined}
+        reserveSettings={row === null}
         onSelect={() => {
           leaveFor('task')
           onChange(row)
@@ -201,8 +201,7 @@ export function StartPagePlacementMenu({
       }}
     >
       <CommandInput
-        variant="picker"
-        wrapperClassName="shrink-0 bg-transparent px-3.5"
+        variant="search"
         iconClassName="mr-2.5"
         value={search}
         placeholder={t('startPage.whereSearch', 'Search workspaces')}
@@ -292,7 +291,7 @@ function PlaceItem({
   title,
   detail,
   selected = false,
-  className,
+  reserveSettings,
   onSelect
 }: {
   id: string
@@ -300,23 +299,17 @@ function PlaceItem({
   title: string
   detail?: string
   selected?: boolean
-  className?: string
+  reserveSettings?: boolean
   onSelect: () => void
 }): React.JSX.Element {
   return (
-    <CommandItem
-      value={id}
-      selection="subtle"
-      density="search"
-      className={cn('[&_svg]:text-muted-foreground', className)}
-      onSelect={onSelect}
-    >
-      {icon}
-      <span className="flex min-w-0 flex-1 gap-1.5">
+    <CommandItem value={id} selection="subtle" density="search" onSelect={onSelect}>
+      <span className="text-muted-foreground">{icon}</span>
+      <span className={cn('flex min-w-0 flex-1 gap-1.5', reserveSettings && 'mr-7')}>
         <span className="max-w-full shrink-0 truncate">{title}</span>
         {detail ? <span className="min-w-0 truncate text-muted-foreground">{detail}</span> : null}
       </span>
-      {selected ? <Check className="size-3.5" /> : null}
+      {selected ? <Check className="size-3.5 text-muted-foreground" /> : null}
     </CommandItem>
   )
 }

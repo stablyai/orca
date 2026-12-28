@@ -67,7 +67,7 @@ export function AgentModelPickerSection({
           ) : null}
         </div>
       ) : null}
-      <CommandGroup className={section.title ? 'pt-0' : undefined}>
+      <CommandGroup>
         {section.rows.map((row) => {
           const current = row.current ?? row.key === currentKey
           return (

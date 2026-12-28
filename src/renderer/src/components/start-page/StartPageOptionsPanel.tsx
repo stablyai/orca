@@ -24,7 +24,8 @@ export function StartPageOptionsPanel({
         type="button"
         variant="ghost-inset"
         // The chevron and the name stand where the list has its icons and names.
-        className="h-9 w-full shrink-0 justify-start gap-2.5 rounded-none border-b border-border px-3.5 text-[13px] font-normal has-[>svg]:px-3.5"
+        size="menu-header"
+        className="w-full shrink-0"
         onClick={onBack}
       >
         <ChevronLeft

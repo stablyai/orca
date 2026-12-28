@@ -41,7 +41,7 @@ const popoverToneVariants = cva('', {
       default: FLOATING_SURFACE,
       translucent: cn(FLOATING_SURFACE, TRANSLUCENT_MENU_SURFACE),
       search: cn(
-        'overflow-hidden rounded-xl border border-border bg-floating-surface text-popover-foreground backdrop-blur-none',
+        'overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground backdrop-blur-none',
         FLOATING_SHADOW,
         'shadow-floating'
       ),

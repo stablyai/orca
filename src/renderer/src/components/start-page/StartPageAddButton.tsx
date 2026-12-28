@@ -24,7 +24,7 @@ export function StartPageAddButton({
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={onClick}
-          className="aria-expanded:bg-accent aria-expanded:text-accent-foreground pointer-coarse:size-11"
+          className="pointer-coarse:size-11"
         >
           <Plus className="size-4" />
         </Button>

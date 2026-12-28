@@ -129,11 +129,6 @@ export function AgentModelPicker({
   const searching = query.trim().length > 0
 
   const search = (next: string): void => {
-    // Fewer results must not shrink a menu that opens upwards out from under the search field.
-    if (next.trim() && !searching) {
-      const opensUp = root.current?.closest('[data-side]')?.getAttribute('data-side') === 'top'
-      setSearchHeight(opensUp ? root.current?.offsetHeight : undefined)
-    }
     setQuery(next)
     setMoved(undefined)
     setEdited(undefined)
@@ -403,7 +398,15 @@ export function AgentModelPicker({
           ref={searchInputRef}
           variant="switcher"
           value={query}
-          onValueChange={search}
+          onValueChange={(next) => {
+            // Fewer results must not shrink a menu that opens upwards out from under the search field.
+            if (next.trim() && !searching) {
+              const opensUp =
+                root.current?.closest('[data-side]')?.getAttribute('data-side') === 'top'
+              setSearchHeight(opensUp ? root.current?.offsetHeight : undefined)
+            }
+            search(next)
+          }}
           placeholder={
             offersBots
               ? t('agentPicker.searchBotsAndModels', 'Search bots and models')
@@ -477,7 +480,7 @@ export function AgentModelPicker({
       </Command>
       {beside ? (
         <Popover open={setup !== null}>
-          <PopoverAnchor virtualRef={shownRow as React.RefObject<HTMLDivElement>} />
+          <PopoverAnchor virtualRef={shownRow} />
           <PopoverContent
             tone="menu"
             side="right"
@@ -485,7 +488,7 @@ export function AgentModelPicker({
             alignOffset={-6}
             sideOffset={12}
             collisionPadding={8}
-            className="z-[70] w-52 p-0 has-[[data-agent-model-setup]:empty]:hidden"
+            className="z-[70] w-52 has-[[data-agent-model-setup]:empty]:hidden"
             aria-label={shown?.label}
             onOpenAutoFocus={(event) => event.preventDefault()}
             onCloseAutoFocus={(event) => event.preventDefault()}

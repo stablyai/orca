@@ -3,9 +3,9 @@ import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/st
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '#shared/native-chat/input/composer/agent-image-paste'
 import {
   FILE_REFERENCE_NODE,
-  IMAGE_REFERENCE_NODE
+  IMAGE_REFERENCE_NODE,
+  SIDE_CHAT_NODE
 } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
-import { SIDE_CHAT_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 export type PromptPill = { node: Node; from: number | null }
 

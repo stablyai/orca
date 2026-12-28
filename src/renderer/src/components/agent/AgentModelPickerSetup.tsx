@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
-import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { optionEdit } from './AgentLaunchSetupFooter'
@@ -67,7 +66,8 @@ function Reasoning({
         <Slider
           // As tall as its thumb, so a press beside the thin track counts. With no level chosen, a
           // thumb on the first stop would read as that level.
-          className={cn('h-4', index === -1 && '[&_[data-slot=slider-thumb]]:opacity-0')}
+          className="h-4"
+          hideThumb={index === -1}
           thumbLabels={[label]}
           thumbValueLabels={current ? [levelName(current)] : undefined}
           min={0}
@@ -216,7 +216,11 @@ export function AgentModelPickerSetup({
       data-agent-model-setup=""
       className="flex shrink-0 flex-col gap-1.5 p-3 empty:hidden"
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && (event.target as HTMLElement).role === 'slider') {
+        if (
+          event.key === 'Enter' &&
+          event.target instanceof HTMLElement &&
+          event.target.role === 'slider'
+        ) {
           event.preventDefault()
           onDone()
         }

@@ -97,7 +97,7 @@ export function returnFocusToFrontPane(): void {
 /** Typing or pasting outside a field goes to the box, as it does in a chat. */
 export function routeStartPageKey(event: KeyboardEvent<HTMLElement>): void {
   // React also sends keys here from the page's popovers, which keep their own.
-  if (!event.currentTarget.contains(event.target as Node)) {
+  if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) {
     return
   }
   const isPaste = shouldFocusNativeChatInputForPaste(event, getShortcutPlatform())

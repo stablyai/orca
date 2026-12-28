@@ -229,7 +229,7 @@ function Threads({
         ref={setScroller}
         data-unified-thread-list=""
         // A row focused by key stops under the pinned heading.
-        className="worktree-sidebar-scrollbar min-h-0 flex-1 scroll-pt-7.5 overflow-x-hidden overflow-y-auto pb-2 pl-1 data-moving:**:pointer-events-none!"
+        className="worktree-sidebar-scrollbar min-h-0 flex-1 scroll-pt-7.5 overflow-x-hidden overflow-y-auto pb-2 pl-1 data-moving:pointer-events-none data-moving:[&_[data-activity-thread-control]]:pointer-events-none!"
       >
         <ThreadListMotion
           scroller={scroller}

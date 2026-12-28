@@ -81,6 +81,7 @@ export const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1
       menu: 'h-8 border-b border-menu-separator bg-transparent px-2.5 py-0',
       pill: 'h-9 rounded-md border border-transparent bg-muted/70 px-2.5 py-0 transition-[background-color,border-color] focus-within:border-border focus-within:bg-background',
       // 36px search over `picker` rows; px-2.5 puts the icon on the rows' check column.
+      search: 'h-9 shrink-0 border-b border-border bg-transparent px-3.5 py-0',
       picker: 'h-9 border-b border-border px-2.5 py-0',
       palette:
         'rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'

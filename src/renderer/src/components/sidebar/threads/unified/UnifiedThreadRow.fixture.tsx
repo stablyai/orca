@@ -164,7 +164,8 @@ export const hoverCard = rows({}, 280, (frame) => hoverRow(frame, '[data-thread-
 export const doneButton = rows({}, 280, async (frame) => {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
   const buttons = frame.querySelectorAll<HTMLElement>('[data-activity-thread-control]')
-  buttons[1]?.focus({ focusVisible: true } as FocusOptions)
+  const options: FocusOptions & { focusVisible: boolean } = { focusVisible: true }
+  buttons[1]?.focus(options)
   await new Promise((resolve) => setTimeout(resolve, 400))
 })
 

@@ -234,7 +234,7 @@ export function StartPageSourceMenu({
           sideOffset={6}
           avoidCollisions={false}
           tone="search"
-          className="flex w-[var(--radix-popover-trigger-width)] flex-col rounded-lg bg-popover"
+          className="flex w-[var(--radix-popover-trigger-width)] flex-col"
           style={fillsPanel ? { height } : { maxHeight: height }}
           onMouseDown={(event) => {
             // Typing goes on in the task.
@@ -295,7 +295,8 @@ export function StartPageSourceMenu({
             >
               {typed ? null : (
                 <SearchHeader
-                  controller={controller}
+                  inputRef={controller.setInputNode}
+                  defaultPlaceholder={controller.placeholder}
                   page={page}
                   search={search}
                   onSearch={setSearch}
@@ -422,14 +423,16 @@ function AddList({
 }
 
 function SearchHeader({
-  controller,
+  inputRef,
+  defaultPlaceholder,
   page,
   search,
   onSearch,
   outdated,
   onBack
 }: {
-  controller: SmartWorkspaceNameFieldController
+  inputRef: SmartWorkspaceNameFieldController['setInputNode']
+  defaultPlaceholder: string
   page: SourcePage
   search: string
   onSearch: (search: string) => void
@@ -442,23 +445,21 @@ function SearchHeader({
       ? t('startPage.searchGithubIssues', 'Search GitHub issues')
       : page === 'pulls'
         ? t('startPage.searchPullRequests', 'Search pull requests')
-        : controller.placeholder
+        : defaultPlaceholder
   return (
     <CommandInput
-      ref={controller.setInputNode}
-      variant="picker"
-      // The icon and text start where the rows' do.
-      wrapperClassName="shrink-0 bg-transparent px-3.5"
+      ref={inputRef}
+      variant="search"
       iconClassName="hidden"
       leading={
         onBack ? (
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-muted"
             size="icon-xs"
             tabIndex={-1}
             aria-label={t('common.back', 'Back')}
-            className="mr-[5px] -ml-[5px] text-muted-foreground"
+            className="mr-[5px] -ml-[5px]"
             onMouseDown={(event) => event.preventDefault()}
             onClick={onBack}
           >

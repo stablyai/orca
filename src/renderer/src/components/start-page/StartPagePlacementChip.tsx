@@ -139,7 +139,6 @@ export function StartPagePlacementChip({
         align="start"
         tone="menu"
         wheelScroll={page === 'options'}
-        className="p-0"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           focusPage()
@@ -151,7 +150,8 @@ export function StartPagePlacementChip({
             options.onSubmit &&
             !event.repeat &&
             isScreenSubmitShortcut(event) &&
-            content.current?.contains(event.target as Node)
+            event.target instanceof Node &&
+            content.current?.contains(event.target)
           ) {
             event.preventDefault()
             close('task')
