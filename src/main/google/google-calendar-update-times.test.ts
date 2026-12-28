@@ -33,13 +33,25 @@ function storedEvent({
       return answer
     }
   }
-  const update = (fields: Record<string, string | boolean>) =>
+  const update = (fields: Record<string, string | boolean | string[]>) =>
     updateCalendarEvent(api, {
       ...CalendarUpdateParams.parse({ ref: 'meeting', ...fields }),
       now: Date.parse('2026-12-03T12:00:00Z')
     })
   return { writes, reads, update }
 }
+
+it('refuses to remove and re-invite the same guest in one update', async () => {
+  const { writes, update } = storedEvent()
+  await expect(
+    update({
+      title: 'Changed agenda',
+      with: ['"Lee, Sam" <SAM@example.test>'],
+      without: ['sam@example.test']
+    })
+  ).rejects.toThrow(/--with.*--without/)
+  expect(writes).toEqual([])
+})
 
 it('refuses conflicting end and duration before changing any event fields', async () => {
   const { writes, reads, update } = storedEvent()
