@@ -46,7 +46,7 @@ export const BOT_GITHUB_METHODS = [
     name: 'bots.github.users',
     permission: 'accounts-admin',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotGitHubUsers,
     handler: async ({ query }, context): Promise<RpcResultByMethod['bots.github.users']> =>
       withHostCloudClient(context, (client) => client.githubUsers(query))
