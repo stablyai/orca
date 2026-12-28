@@ -23,7 +23,8 @@ import {
   ackPendingOutputBudgetBytes,
   ackWindowAdmits,
   chargeAckWindow,
-  noteAckGatedSend
+  noteAckGatedSend,
+  settleAckPendingOutput
 } from './terminal-multiplex-ack-window'
 import type { RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 
@@ -166,6 +167,7 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
         stream,
         appendAckPendingOutput(stream, chunk, ackPendingOutputBudgetBytes(state, stream))
       )
+      settleAckPendingOutput(state, stream)
       return
     }
     state.sendAckGatedOutput(stream, chunk)

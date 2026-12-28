@@ -100,9 +100,13 @@ export type TerminalMultiplexStream = {
   /** Held output was dropped after the recovery image in flight was taken, so that image may miss it. */
   ackRecoveryImageOutdated: boolean
   ackRecoverySnapshotInFlight: boolean
-  // This stream's unacknowledged bytes sent before the connection's last recovery image.
+  // Output sent before the last recovery image and not yet acknowledged; the next image waits for it so images cannot stack up on a slow link.
+  ackRecoveryAwaitedBytes: number
+  // This stream's share of the connection's recovery fence.
   ackRecoveryFenceBytes: number
-  // Pending headroom granted while paced; kept until the queue drains so leaving alt cannot force an overflow.
+  // When this pane first asked for its image while pacing; the longest wait goes next.
+  ackRecoveryWaitingSince: number | null
+  // Pending bytes above the legacy cap, charged to the connection's shared budget.
   ackPendingHoldbackBytes: number
   // Paced window the last admission used (null when unpaced), so its send records the same decision.
   ackAdmittedPacedWindowBytes: number | null

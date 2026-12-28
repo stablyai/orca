@@ -15,8 +15,17 @@ type AckWindowConnection = Pick<
   | 'ackTotalWindowBytes'
   | 'ackTotalHoldbackBytes'
   | 'ackPacedTurn'
+  | 'ackPacedTurnPassedBytes'
   | 'linkEstimate'
 >
+
+// Large enough for a keystroke's echo or a prompt redraw, small beside a flood's chunks.
+const PACED_ECHO_MAX_BYTES = 4 * 1024
+
+/** The opt-in is on and the link currently measures slow; otherwise every rule here is the legacy one. */
+export function isAckPacingActive(connection: Pick<AckWindowConnection, 'linkEstimate'>): boolean {
+  return connection.linkEstimate.enabled && connection.linkEstimate.steadyWindowBytes() !== null
+}
 
 export function ackWindowAdmits(
   connection: AckWindowConnection,
@@ -30,7 +39,6 @@ export function ackWindowAdmits(
     return false
   }
   if (!connection.linkEstimate.enabled) {
-    connection.ackPacedTurn = null
     return true
   }
   // Decided once here and reused by the send, so a probe starting in between cannot mislabel the sample.
@@ -44,7 +52,13 @@ export function ackWindowAdmits(
   ) {
     connection.ackPacedTurn = null
   }
-  if (connection.ackPacedTurn && connection.ackPacedTurn !== stream) {
+  // Echoes pass a waiting chunk. The cap stops a flood of small chunks from starving it.
+  if (
+    connection.ackPacedTurn &&
+    connection.ackPacedTurn !== stream &&
+    (bytes > PACED_ECHO_MAX_BYTES ||
+      connection.ackPacedTurnPassedBytes + bytes > PACED_WINDOW_MIN_BYTES)
+  ) {
     return false
   }
   // One chunk on a drained connection also lets a zero-window RTT probe progress.
@@ -55,8 +69,11 @@ export function ackWindowAdmits(
   ) {
     return true
   }
-  // Keep this turn until its chunk fits; smaller siblings must not consume each ACK's headroom.
-  connection.ackPacedTurn = stream
+  if (!connection.ackPacedTurn) {
+    // Keep this turn until its chunk fits; siblings must not consume each ACK's headroom.
+    connection.ackPacedTurn = stream
+    connection.ackPacedTurnPassedBytes = 0
+  }
   return false
 }
 
@@ -76,58 +93,36 @@ export function noteAckGatedSend(
   })
 }
 
-// Bytes pacing keeps off the wire wait here instead, so in steady state overflow fires no earlier than on legacy windows.
+// Bytes pacing keeps off the wire wait here instead, so overflow fires no earlier than on legacy windows.
 export function ackPendingOutputBudgetBytes(
   connection: AckWindowConnection,
   stream: TerminalMultiplexStream
 ): number {
-  if (!connection.linkEstimate.enabled) {
+  const held = stream.ackPendingHoldbackBytes
+  // Bytes already held keep their room when pacing stops, until the queue drains.
+  if (held === 0 && !isAckPacingActive(connection)) {
     return TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
   }
-  // The steady window, not a probe's zero, sizes the grant.
-  const steady = connection.linkEstimate.steadyWindowBytes()
-  if (steady !== null) {
-    // Legacy would have put these bytes on the wire, which the connection window also caps.
-    const othersHeld = connection.ackTotalHoldbackBytes - stream.ackPendingHoldbackBytes
-    const available = Math.max(
-      0,
-      connection.ackTotalWindowBytes - connection.ackTotalInFlightBytes - othersHeld
-    )
-    setAckPendingHoldback(
-      connection,
-      stream,
-      Math.max(
-        stream.ackPendingHoldbackBytes,
-        Math.min(Math.max(0, stream.ackWindowBytes - steady), available)
-      )
-    )
-  }
-  return TERMINAL_MULTIPLEX_PENDING_MAX_BYTES + stream.ackPendingHoldbackBytes
+  // Legacy would have put these bytes on the wire, within the stream and connection windows.
+  const streamRoom = stream.ackWindowBytes - stream.ackInFlightBytes
+  const connectionRoom =
+    connection.ackTotalWindowBytes -
+    connection.ackTotalInFlightBytes -
+    (connection.ackTotalHoldbackBytes - held)
+  return TERMINAL_MULTIPLEX_PENDING_MAX_BYTES + Math.max(0, Math.min(streamRoom, connectionRoom))
 }
 
-function setAckPendingHoldback(
-  connection: AckWindowConnection,
-  stream: TerminalMultiplexStream,
-  bytes: number
-): void {
-  connection.ackTotalHoldbackBytes += bytes - stream.ackPendingHoldbackBytes
-  stream.ackPendingHoldbackBytes = bytes
-}
-
-/** Once the queue is back within the legacy cap (drained, paused or detached), its headroom returns to the connection. */
-export function releaseAckPendingHoldbackIfDrained(
+/** Call after the pending queue changes: only bytes above the legacy cap use the shared budget. */
+export function settleAckPendingOutput(
   connection: AckWindowConnection,
   stream: TerminalMultiplexStream
 ): void {
   if (stream.ackPendingOutput.length === 0 && connection.ackPacedTurn === stream) {
     connection.ackPacedTurn = null
   }
-  if (
-    stream.ackPendingHoldbackBytes > 0 &&
-    stream.ackPendingOutputBytes <= TERMINAL_MULTIPLEX_PENDING_MAX_BYTES
-  ) {
-    setAckPendingHoldback(connection, stream, 0)
-  }
+  const held = Math.max(0, stream.ackPendingOutputBytes - TERMINAL_MULTIPLEX_PENDING_MAX_BYTES)
+  connection.ackTotalHoldbackBytes += held - stream.ackPendingHoldbackBytes
+  stream.ackPendingHoldbackBytes = held
 }
 
 export function chargeAckWindow(
@@ -137,6 +132,8 @@ export function chargeAckWindow(
 ): void {
   if (connection.ackPacedTurn === stream) {
     connection.ackPacedTurn = null
+  } else if (connection.ackPacedTurn) {
+    connection.ackPacedTurnPassedBytes += bytes
   }
   stream.ackInFlightBytes += bytes
   connection.ackTotalInFlightBytes += bytes
@@ -158,6 +155,7 @@ export function creditAckWindow(
     connection.ackTotalWindowBytes + acknowledged
   )
   stream.ackInFlightBytes -= acknowledged
+  stream.ackRecoveryAwaitedBytes = Math.max(0, stream.ackRecoveryAwaitedBytes - acknowledged)
   // Per-stream ACKs are FIFO, so the oldest acknowledged bytes settle the fence first.
   const fenced = Math.min(stream.ackRecoveryFenceBytes, acknowledged)
   stream.ackRecoveryFenceBytes -= fenced
@@ -178,26 +176,10 @@ export function releaseAckWindow(
     connection.ackTotalInFlightBytes - stream.ackInFlightBytes
   )
   stream.ackInFlightBytes = 0
+  stream.ackRecoveryAwaitedBytes = 0
   // Released bytes will never be acknowledged; only this stream's pre-image share leaves the fence.
   connection.ackRecoveryFenceBytes -= stream.ackRecoveryFenceBytes
   stream.ackRecoveryFenceBytes = 0
-}
-
-/** Images bypass ACK windows; the next waits until every stream's output ahead of this one settles. Runs once per image. */
-export function fenceAckRecovery(
-  connection: AckWindowConnection,
-  streams: Iterable<TerminalMultiplexStream>
-): void {
-  let fenced = 0
-  for (const stream of streams) {
-    stream.ackRecoveryFenceBytes = stream.ackInFlightBytes
-    fenced += stream.ackInFlightBytes
-  }
-  connection.ackRecoveryFenceBytes = fenced
-}
-
-export function ackRecoveryAwaited(connection: AckWindowConnection): boolean {
-  return connection.ackRecoveryFenceBytes > 0
 }
 
 // Snapshots bypass ACK windows; restore history only after link drain so sustained floods cannot outrun intake.
@@ -209,8 +191,6 @@ export function ackLinkHasRoomForHistory(
     stream.ackInFlightBytes <= TERMINAL_MULTIPLEX_ACK_BATCH_BYTES &&
     connection.ackTotalInFlightBytes <= TERMINAL_MULTIPLEX_ACK_BATCH_BYTES &&
     // A sibling pane's paced output still occupies the shared link.
-    (connection.ackTotalInFlightBytes === 0 ||
-      !connection.linkEstimate.enabled ||
-      connection.linkEstimate.steadyWindowBytes() === null)
+    (connection.ackTotalInFlightBytes === 0 || !isAckPacingActive(connection))
   )
 }
