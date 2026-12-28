@@ -102,18 +102,12 @@ async function ask(
       sender: NOOR,
       ...more
     })
-  const type = (text: string) =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an answer in words reads.
-    questions.answered(
-      ...([
-        seam,
-        conversation,
-        'd1',
-        {},
-        { text, chat: { id: 'room' }, sender: NOOR, replyTo: { id: 'post-1' } },
-        true
-      ] as unknown as Parameters<ChatAppQuestions['answered']>)
-    )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an answer in words reads only what follows.
+  const answered = questions.answered.bind(questions) as (...of: unknown[]) => Promise<boolean>
+  const type = (text: string) => {
+    const message = { text, chat: { id: 'room' }, sender: NOOR, replyTo: { id: 'post-1' } }
+    return answered(seam, conversation, 'd1', {}, message, true)
+  }
   return { answer, say, edit, seam, news, press, type, presses, bot, reconnect }
 }
 
