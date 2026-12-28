@@ -1,7 +1,14 @@
 // Window-only: this desktop's view of the agents shared with its Orca account. Their hosts are reached
 // as paired servers through runtimeEnvironments (shared-host-keys.ts); this computer's own phones only
 // ask for keys of their own (rpc/methods/bots/sharing/share-phone.ts).
-import { BrowserWindow, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from './lazy-ipc-group'
+import type { Store } from '../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
+import {
+  isActiveTeamSessionUnreadable,
+  onTeamCapabilitiesInvalidated
+} from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { z } from 'zod'
 import { BotShareIdSchema } from '#shared/bots/sharing/bot-team-shares'
 import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
@@ -9,10 +16,7 @@ import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { InviteWake, InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
 import { setSharedBotHostSidebarOrder } from '../bots/shared-with-me/shared-bot-mine-apply'
-import {
-  SwitchedSharedBotHosts,
-  type OwnAgents
-} from '../bots/shared-with-me/switched-shared-bot-hosts'
+import { SwitchedSharedBotHosts } from '../bots/shared-with-me/switched-shared-bot-hosts'
 import { sharedBotsCloud } from '../bots/shared-with-me/shared-bots-cloud'
 import {
   reportingSharedBotsCloud,
@@ -22,12 +26,9 @@ import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-
 import { retireStateOfEndedSharedHosts } from '../runtime/environments/saved-runtime-environments'
 import { setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { keptSharedHostRegistry } from '../bots/shared-with-me/shared-bot-host-key'
-import {
-  removeOldSharedBotHomes,
-  type SharedBotHomeCleanupDeps
-} from '../bots/shared-with-me/shared-bot-home-cleanup'
+import { removeOldSharedBotHomes } from '../bots/shared-with-me/shared-bot-home-cleanup'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 
 const ShareArgs = lazyZodSchema(() => z.object({ shareId: BotShareIdSchema }))
 const SendAgainArgs = lazyZodSchema(() =>
@@ -72,43 +73,49 @@ function runningConnectorInvites(
 
 export function registerSharedBotHostsHandlers(args: {
   userDataPath: string
-  cloud: () => ConnectorCloud | null
+  registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
+  runtime: OrcaRuntimeService
+  store: Store
+  onFocus: (listener: () => void) => void
   isFenced: () => boolean
-  homes: Pick<SharedBotHomeCleanupDeps, 'folderWorkspaceIds' | 'deleteFolderWorkspace'>
-  /** The list this computer's phones read (sharedBots.phone.list) changed. */
-  phoneSharesChanged: () => void
-  ownAgents: () => OwnAgents
-  onOwnKeyReady: (listener: () => void) => void
+  backendLifetime?: AbortSignal
 }): SharedBotHosts {
+  const { registrar, runtime, store, backendLifetime } = args
+  const getCloud = () => runtime.getConnectorCloud()
+  const sharing = () =>
+    backendLifetime && isActiveTeamSessionUnreadable() ? null : teamSharingOn()
   const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {
-    hosts.phones.noteListed(args.phoneSharesChanged)
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.webContents.isDestroyed()) {
-        window.webContents.send('sharedBotHosts:changed', state)
-      }
+    if (backendLifetime?.aborted || sharing() === null) {
+      return
     }
+    hosts.phones.noteListed(() => runtime.notifySharedBotsChanged())
+    broadcastToAllWindows('sharedBotHosts:changed', state)
   }
   const hosts = new SwitchedSharedBotHosts(
     {
       userDataPath: args.userDataPath,
       cloud: () => {
-        const cloud = args.cloud()
+        const cloud = getCloud()
         return cloud ? reportingSharedBotsCloud(sharedBotsCloud(cloud), failures) : null
       },
       failures,
-      invites: runningConnectorInvites(args.cloud),
-      account: () => args.cloud()?.signedInAccount() ?? null,
-      connectorOrigin: () => args.cloud()?.origin() ?? null,
+      invites: runningConnectorInvites(getCloud),
+      account: () => getCloud()?.signedInAccount() ?? null,
+      connectorOrigin: () => getCloud()?.origin() ?? null,
       publish: send
     },
     teamSharingOn,
-    args.ownAgents
+    () => ({
+      bots: store.getBots(),
+      hostKey: runtime.botShareDevices?.getE2EEPublicKey() ?? null
+    })
   )
-  args.onOwnKeyReady(() => {
+  const offKey = runtime.onBotShareHostKeyReady(() => {
     hosts.endHiddenConnections()
     void hosts.ready().then(() => send(hosts.state()))
   })
+  backendLifetime?.addEventListener('abort', offKey, { once: true })
   const channels = [
     'sharedBotHosts:list',
     'sharedBotHosts:sendAgain',
@@ -118,33 +125,36 @@ export function registerSharedBotHostsHandlers(args: {
     'sharedBotHosts:setSidebarOrder'
   ]
   for (const channel of channels) {
-    ipcMain.removeHandler(channel)
+    registrar.removeHandler?.(channel)
   }
   // Answered once the kept shares are loaded, so the window never reads an empty list as "none".
-  ipcMain.handle('sharedBotHosts:list', async () => {
+  registrar.handle('sharedBotHosts:list', async () => {
     await hosts.ready()
+    if (backendLifetime?.aborted || sharing() === null) {
+      throw new Error('Shared agents are unavailable until the account is known.')
+    }
     return hosts.state()
   })
   // Off, the window's asks change nothing: false, as for a share that isn't offered now.
-  ipcMain.handle('sharedBotHosts:sendAgain', (_event, raw: unknown) => {
+  registrar.handle('sharedBotHosts:sendAgain', (_event, raw: unknown) => {
     const { environmentId, clientMessageId } = SendAgainArgs.parse(raw)
     return teamSharingOn() && hosts.sendAgain(environmentId, clientMessageId)
   })
-  ipcMain.handle(
+  registrar.handle(
     'sharedBotHosts:accept',
     (_event, raw: unknown) => teamSharingOn() && hosts.accept(ShareArgs.parse(raw).shareId)
   )
-  ipcMain.handle(
+  registrar.handle(
     'sharedBotHosts:decline',
     (_event, raw: unknown) => teamSharingOn() && hosts.decline(ShareArgs.parse(raw).shareId)
   )
-  ipcMain.handle('sharedBotHosts:dialHeldNow', (_event, raw: unknown) => {
+  registrar.handle('sharedBotHosts:dialHeldNow', (_event, raw: unknown) => {
     const { environmentId } = HostArgs.parse(raw)
     if (teamSharingOn()) {
       hosts.dialHeldNow(environmentId)
     }
   })
-  ipcMain.handle('sharedBotHosts:setSidebarOrder', async (_event, raw: unknown) => {
+  registrar.handle('sharedBotHosts:setSidebarOrder', async (_event, raw: unknown) => {
     const { environmentId, sidebarOrder } = SidebarOrderArgs.parse(raw)
     if (!teamSharingOn()) {
       return false
@@ -164,7 +174,7 @@ export function registerSharedBotHostsHandlers(args: {
       teamSharingOn
     )
   )
-  setSharedHostsOwner(hosts)
+  setSharedHostsOwner(hosts, backendLifetime)
   // A share that ended takes its host's saved session with it now, not at a later restart.
   hosts.store.onRemoved(() => {
     void retireStateOfEndedSharedHosts().catch((error: unknown) =>
@@ -179,27 +189,47 @@ export function registerSharedBotHostsHandlers(args: {
         .ready()
         .then(() =>
           removeOldSharedBotHomes({
-            ...args.homes,
+            folderWorkspaceIds: () => store.getFolderWorkspaces().map((home) => home.id),
+            deleteFolderWorkspace: (id) =>
+              runtime.deleteFolderWorkspace(id, { discardUnsavedDrafts: true }),
             userDataPath: args.userDataPath,
             store: hosts.store
           })
         )
         .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error))
     )
-  if (!args.isFenced() && teamSharingOn()) {
+  let enabled = sharing()
+  if (!args.isFenced() && enabled) {
     start()
   }
-  onTeamSharingSwitched((on) => {
-    if (args.isFenced()) {
+  const stopSwitch = onTeamCapabilitiesInvalidated(() => {
+    const next = sharing()
+    if (args.isFenced() || next === enabled) {
       return
     }
-    if (on) {
+    enabled = next
+    if (next) {
       start()
     } else {
       hosts.stop()
-      args.cloud()?.invites.releaseShares()
+      getCloud()?.invites.releaseShares()
     }
     void hosts.ready().then(() => send(hosts.state()))
   })
+  backendLifetime?.addEventListener('abort', stopSwitch, { once: true })
+  // A share made while this window was in the background shows on return, not at the next idle read.
+  let readOnFocusAt = 0
+  args.onFocus(() => {
+    // The invite wake already said whether anything changed.
+    if (getCloud()?.invites.up) {
+      return
+    }
+    if (Date.now() - readOnFocusAt >= SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS) {
+      readOnFocusAt = Date.now()
+      void hosts.refresh()
+    }
+  })
   return hosts
 }
+
+const SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS = 60_000

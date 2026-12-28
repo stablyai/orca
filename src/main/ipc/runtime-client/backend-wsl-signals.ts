@@ -4,7 +4,7 @@ import { runAfterFirstAppWindowPaint } from '../../startup/main-window/first-win
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
-  BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
+  BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '../../../shared/backend/backend-control-lane'
 import { mainProcessState as state } from '../../startup/main-process-state'
 import {
@@ -12,21 +12,17 @@ import {
   wslHostsAcceptNewWork
 } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
-/** Windows only: forwards window focus and main-side WSL launch signals to the backend. */
-export function forwardWslSignalsToBackend(
+export function forwardFocusAndWslSignalsToBackend(
   backend: Pick<
     BackendSupervisor,
     'callRuntimeControl' | 'getConnectionState' | 'onConnectionStateChanged'
   >,
   isQuitting: () => boolean
 ): () => void {
-  if (process.platform !== 'win32') {
-    return () => {}
-  }
   const notify = (
     channel:
       | 'wsl:desktopState'
-      | typeof BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
+      | typeof BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL
       | typeof BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
     args: unknown[]
   ): void => {
@@ -41,6 +37,16 @@ export function forwardWslSignalsToBackend(
       })
       .catch(() => {})
   }
+  const onFocus = (): void => notify(BACKEND_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
+  app.on('browser-window-focus', onFocus)
+  if (process.platform !== 'win32') {
+    return () => app.off('browser-window-focus', onFocus)
+  }
+  void state.initialProxyApplicationReady.then(async () => {
+    const { startWslHostsPolicyLiveUpdates } =
+      await import('../../wsl/host-lifecycle/wsl-hosts-policy-live-update')
+    startWslHostsPolicyLiveUpdates()
+  })
   const awake = state.agentAwakeService
   let auto = awake?.getStatus().mode === 'auto'
   let painted = false
@@ -63,8 +69,6 @@ export function forwardWslSignalsToBackend(
     painted = true
     sync()
   }, 15_000)
-  const onFocus = (): void => notify(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
-  app.on('browser-window-focus', onFocus)
   const stopLaunch = onWslDistroLaunchSignal((distro) =>
     notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
   )

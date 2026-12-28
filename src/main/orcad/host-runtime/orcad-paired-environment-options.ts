@@ -15,6 +15,7 @@ type PairedEnvironmentRuntimeOptions = Required<
 
 /** Runtime options for this host's pairings: the servers it dials and the devices paired to it. */
 export function createOrcadPairedEnvironmentOptions(
+  desktop: boolean,
   onEnvironmentVerified?: PairedEnvironmentRuntimeOptions['orchestrationEnvironmentTransport']['onEnvironmentVerified']
 ): {
   runtimeOptions: PairedEnvironmentRuntimeOptions
@@ -23,7 +24,9 @@ export function createOrcadPairedEnvironmentOptions(
 } {
   let rpc: Pick<OrcaRuntimeRpcServer, 'pairedDeviceName' | 'pairedDeviceTypist'> | null = null
   // A headless host's own profile accepts no shares.
-  setSharedHosts(NO_SHARED_HOSTS)
+  if (!desktop) {
+    setSharedHosts(NO_SHARED_HOSTS)
+  }
   return {
     runtimeOptions: {
       // A headless host is a Run home too; it places workers on its own paired servers (#36853).

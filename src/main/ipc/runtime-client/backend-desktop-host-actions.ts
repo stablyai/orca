@@ -1,4 +1,4 @@
-export { forwardWslSignalsToBackend } from './backend-wsl-signals'
+export { forwardFocusAndWslSignalsToBackend } from './backend-wsl-signals'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import {
