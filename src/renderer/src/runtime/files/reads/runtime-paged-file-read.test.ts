@@ -1,9 +1,14 @@
+import { appendFile, mkdtemp, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { readRuntimeFileContent } from './runtime-file-read-client'
 import { readFileInChunks } from './runtime-paged-file-read'
 import { streamDownloadedFile } from './runtime-remote-file-download'
 import {
+  fsAppendDownloadedFileChunk,
   fsCancelDownloadedFile,
+  fsFinishDownloadedFile,
   fsStartDownloadedFile,
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
@@ -153,6 +158,68 @@ describe('remote reads larger than one RPC reply', () => {
     }))
 
     await expect(download).rejects.toThrow(/^$/)
+  })
+
+  it('keeps an earlier download on rewrite-and-grow while still saving genuine appends', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-download-growth-'))
+    const source = join(dir, 'source')
+    const staged = join(dir, 'staged')
+    const destination = join(dir, 'destination')
+    fsStartDownloadedFile.mockResolvedValue({ canceled: false, transferId: 'save' })
+    fsAppendDownloadedFileChunk.mockImplementation(({ contentBase64 }: { contentBase64: string }) =>
+      appendFile(staged, Buffer.from(contentBase64, 'base64'))
+    )
+    fsFinishDownloadedFile.mockImplementation(async () => {
+      await rename(staged, destination)
+      return { canceled: false, destinationPath: destination }
+    })
+    fsCancelDownloadedFile.mockImplementation(() => rm(staged, { force: true }))
+
+    async function download(appendOnly: boolean) {
+      await writeFile(source, 'aaaaaa')
+      await writeFile(destination, 'previous download')
+      let grew = false
+      const result = streamDownloadedFile('report.txt', async (offset) => {
+        if (!grew && offset === 3) {
+          // Write through the existing inode so only the bytes can distinguish the two cases.
+          const handle = await open(source, 'r+')
+          try {
+            await handle.write(appendOnly ? 'bbb' : 'bbbbbbbbb', appendOnly ? 6 : 0)
+          } finally {
+            await handle.close()
+          }
+          grew = true
+        }
+        const handle = await open(source, 'r')
+        try {
+          const stats = await handle.stat()
+          return {
+            ...sliceChunk({ offset, length: 3 }, await handle.readFile()),
+            size: stats.size,
+            mtime: stats.mtimeMs,
+            ctime: stats.ctimeMs,
+            fileIdentity: `${stats.dev}:${stats.ino}`
+          }
+        } finally {
+          await handle.close()
+        }
+      })
+      const outcome = await result.then(
+        () => 'saved',
+        () => 'canceled'
+      )
+      return { outcome, bytes: await readFile(destination, 'utf8') }
+    }
+
+    try {
+      expect(await download(true)).toEqual({ outcome: 'saved', bytes: 'aaaaaabbb' })
+      expect(await download(false)).toEqual({
+        outcome: 'canceled',
+        bytes: 'previous download'
+      })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('opens a paged HTML file as complete editable text', async () => {

@@ -1,3 +1,6 @@
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex } from '@noble/hashes/utils'
+import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
@@ -26,6 +29,41 @@ function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileV
   return current.size === previous.size
     ? current.mtime !== previous.mtime || current.ctime !== previous.ctime
     : current.size < previous.size || current.fileIdentity !== previous.fileIdentity
+}
+
+function downloadChunkBytes(chunk: RuntimeFileReadChunkResult): Uint8Array {
+  const bytes = decodeBase64Bytes(chunk.contentBase64)
+  if (bytes.length !== chunk.bytesRead) {
+    throw new Error('Remote download returned an invalid chunk')
+  }
+  return bytes
+}
+
+async function verifyGrownDownload(
+  readChunk: (offset: number) => Promise<RuntimeFileReadChunkResult>,
+  expected: RemoteFileVersion & { size: number },
+  downloadedDigest: Uint8Array
+): Promise<void> {
+  const digest = sha256.create()
+  let offset = 0
+  while (offset < expected.size) {
+    const chunk = await readChunk(offset)
+    const end = offset + chunk.bytesRead
+    if (
+      chunk.size !== expected.size ||
+      remoteFileWasReplaced(expected, chunk) ||
+      chunk.bytesRead <= 0 ||
+      end > expected.size ||
+      chunk.eof !== (end === expected.size)
+    ) {
+      throw new RemoteFileChangedError()
+    }
+    digest.update(downloadChunkBytes(chunk))
+    offset = end
+  }
+  if (bytesToHex(digest.digest()) !== bytesToHex(downloadedDigest)) {
+    throw new RemoteFileChangedError()
+  }
 }
 
 function remoteDownloadUpdateRequiredMessage(): string {
@@ -137,9 +175,11 @@ export async function streamDownloadedFile(
   try {
     let offset = 0
     let previous: RemoteFileVersion | undefined
+    let grew = false
+    const digest = sha256.create()
     for (;;) {
       const chunk = await readChunk(offset)
-      // Each page can reopen the path. Keep only the metadata, never the previous page's payload.
+      // Each page can reopen the path. Keep metadata and a digest instead of previous payloads.
       const { size, mtime, ctime, fileIdentity } = chunk
       const current = { size, mtime, ctime, fileIdentity }
       const end = offset + chunk.bytesRead
@@ -149,8 +189,12 @@ export async function streamDownloadedFile(
       ) {
         throw new RemoteFileChangedError()
       }
+      grew ||= size !== undefined && previous?.size !== undefined && size > previous.size
       previous = current
       if (chunk.bytesRead > 0) {
+        if (size !== undefined && (grew || !chunk.eof)) {
+          digest.update(downloadChunkBytes(chunk))
+        }
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,
           contentBase64: chunk.contentBase64
@@ -158,6 +202,10 @@ export async function streamDownloadedFile(
       }
       offset = end
       if (chunk.eof) {
+        // The same inode can grow after a rewrite. Re-read before promoting the staged file.
+        if (grew && size !== undefined) {
+          await verifyGrownDownload(readChunk, { ...current, size }, digest.digest())
+        }
         break
       }
       if (chunk.bytesRead <= 0) {
