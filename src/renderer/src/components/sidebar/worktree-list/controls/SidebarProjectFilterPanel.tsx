@@ -36,10 +36,17 @@ function projectCommandFilter(_value: string, search: string, keywords?: string[
     return 1
   }
 
-  const [displayName = '', path = ''] = keywords ?? []
+  const [displayName = '', path = '', label = ''] = keywords ?? []
   const displayNameIndex = indexOfRepoSearchText(displayName, query)
   if (displayNameIndex !== -1) {
     return 2 + 1 / (displayNameIndex + 1)
+  }
+
+  // Same-named projects show a folder in front of the name, which a renamed project's or a Windows
+  // path does not contain as shown.
+  const labelIndex = indexOfRepoSearchText(label, query)
+  if (labelIndex !== -1) {
+    return 2
   }
 
   const pathIndex = indexOfRepoSearchText(path, query)
@@ -179,7 +186,11 @@ export function SidebarProjectFilterPanel({
           <CommandItem
             key={repo.id}
             value={repo.id}
-            keywords={[repo.displayName, repo.path]}
+            keywords={[
+              repo.displayName,
+              repo.path,
+              repoLabels.get(getRepoDisplayLabelKey(repo)) ?? ''
+            ]}
             onSelect={() => handleSelectRepo(repo.id)}
             className="mx-1 my-0.5 items-center gap-2 rounded-[7px] px-2 py-1 text-[12px] leading-5 font-medium data-[selected=true]:bg-black/8 dark:data-[selected=true]:bg-white/14"
           >
