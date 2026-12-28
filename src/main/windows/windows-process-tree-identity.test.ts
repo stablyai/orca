@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IPty } from 'node-pty'
+import { createDaemonPtySubprocessHandle } from '../daemon/pty-subprocess/subprocess-handle'
+import * as foreground from '../providers/foreground/pty-confirmation'
 import { terminatePtyJob } from './windows-pty-job'
 import type { WindowsProcessIdentityRow } from './windows-process-table'
 
@@ -70,6 +72,42 @@ it.each([true, false])(
   }
 )
 
+it.each([false, true])(
+  'handles a plain shell with a typed foreground agent (%s)',
+  async (typed) => {
+    table.rows = [row(10, 1, 1_000), row(11, 10, 1_001), row(12, 11, 1_002)]
+    const proc = {
+      pid: ROOT.pid,
+      process: 'powershell.exe',
+      onExit: vi.fn(),
+      onData: vi.fn(),
+      listOwnedProcessIds: () => [10, 11],
+      terminateOwnedTree: () => 'terminated'
+    }
+    const handle = createDaemonPtySubprocessHandle({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: scoped PTY with job membership and foreground identification.
+      process: proc as unknown as IPty,
+      shellPath: proc.process,
+      spawnCwd: '.',
+      env: {},
+      startupCommandDeliveredInShellArgs: false,
+      reportsChildExitStatus: false,
+      sessionId: 'shell',
+      isAgent: false,
+      startupAgentRecognition: null
+    })
+    if (typed) {
+      vi.spyOn(foreground, 'confirmFreshPtyForeground').mockResolvedValue({
+        processName: 'claude',
+        resolution: { available: true, processName: 'claude', processId: 11 }
+      })
+      expect(await handle.confirmForegroundProcess?.()).toBe('claude')
+    }
+    expect(await handle.terminateOwnedTree()).toBe('terminated')
+    expect(table.terminateCalls).toEqual(typed ? [[12, 1_002]] : [])
+  }
+)
+
 it('leaves shared servers, their children and the updater alive alongside a terminal command', async () => {
   const child = (pid: number, ppid: number, command: string) => ({
     ...row(pid, ppid, 1_000 + pid),
@@ -88,7 +126,11 @@ it('leaves shared servers, their children and the updater alive alongside a term
     child(15, 14, 'node.exe update.js'),
     child(16, 11, 'Orca.exe --orca-background-open'),
     child(17, 16, 'node.exe daemon.js'),
-    child(18, 11, 'node.exe server.js')
+    child(18, 11, 'node.exe server.js'),
+    child(19, 16, 'setup.exe --updated'),
+    child(20, 11, 'setup.exe /VERYSILENT'),
+    child(21, 99, 'setup.exe /VERYSILENT'),
+    child(22, 99, 'editor.exe .')
   ]
   const proc = {
     pid: ROOT.pid,
@@ -97,7 +139,10 @@ it('leaves shared servers, their children and the updater alive alongside a term
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the PTY's Windows job methods are used.
   expect(await terminatePtyJob(proc as unknown as IPty, true)).toBe('terminated')
-  expect(table.terminateCalls).toEqual([[18, 1_018]])
+  expect(table.terminateCalls).toEqual([
+    [18, 1_018],
+    [20, 1_020]
+  ])
 })
 
 describe('windowsProcessDescendants', () => {

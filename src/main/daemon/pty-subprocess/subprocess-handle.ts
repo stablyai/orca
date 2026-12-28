@@ -259,7 +259,8 @@ export function createDaemonPtySubprocessHandle(args: {
         physical.kill()
       }
     },
-    terminateOwnedTree: () => terminatePtyJob(proc, args.isAgent),
+    terminateOwnedTree: () =>
+      terminatePtyJob(proc, args.isAgent || foreground.cachedAgent() !== null),
     forceKill: (idleGuard) => {
       if (!dead) {
         return physical.forceKill(idleGuard)
