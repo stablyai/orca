@@ -9361,17 +9361,17 @@
     "events": {
       "slack": {
         "mentioned": "Cuando te mencionan en Slack",
-        "message": "En un mensaje de Slack",
-        "reaction": "En una reacción de Slack"
+        "message": "Al recibir un mensaje de Slack",
+        "reaction": "Al añadirse una reacción en Slack"
       },
       "github": {
         "issueOpened": "Cuando se abre un issue",
         "prOpened": "Cuando se abre un pull request",
-        "prPushed": "En un push a un pull request",
+        "prPushed": "Al hacer push a un pull request",
         "prMerged": "Cuando se fusiona un pull request",
-        "comment": "En un comentario de GitHub",
-        "reviewComment": "En un comentario de revisión",
-        "review": "En una revisión de pull request",
+        "comment": "Al publicarse un comentario en GitHub",
+        "reviewComment": "Al publicarse un comentario de revisión",
+        "review": "Al enviarse la revisión de un pull request",
         "mentioned": "Cuando te mencionan en GitHub",
         "reviewRequested": "Cuando se solicita una revisión",
         "assigned": "Cuando te asignan en GitHub",
@@ -9383,7 +9383,7 @@
         "labeled": "Cuando se añade una etiqueta",
         "issueClosed": "Cuando se cierra un issue",
         "deployFinished": "Cuando termina un despliegue",
-        "securityAlert": "En una alerta de seguridad",
+        "securityAlert": "Al generarse una alerta de seguridad",
         "workflowFinished": "Cuando termina una ejecución de un flujo de trabajo"
       },
       "linear": {
@@ -9392,16 +9392,16 @@
         "issueCreated": "Cuando se crea un issue de Linear",
         "issueMoved": "Cuando se mueve un issue de Linear"
       },
-      "slackFallback": "En un evento de Slack",
-      "githubFallback": "En un evento de GitHub",
-      "linearFallback": "En un evento de Linear",
+      "slackFallback": "Al producirse un evento de Slack",
+      "githubFallback": "Al producirse un evento de GitHub",
+      "linearFallback": "Al producirse un evento de Linear",
       "webhookFallback": "Cuando se llama a su webhook",
-      "anyFallback": "En un evento",
+      "anyFallback": "Al producirse un evento",
       "lark": {
-        "message": "En un mensaje de Feishu / Lark"
+        "message": "Al recibir un mensaje de Feishu / Lark"
       },
       "telegram": {
-        "message": "En un mensaje de Telegram"
+        "message": "Al recibir un mensaje de Telegram"
       }
     },
     "chatStartFailed": "No se pudo iniciar el chat",
