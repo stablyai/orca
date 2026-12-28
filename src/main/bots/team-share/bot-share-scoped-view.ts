@@ -160,3 +160,13 @@ function botShareStatus(status: RuntimeStatus): RuntimeStatus {
     minCompatibleMobileVersion: status.minCompatibleMobileVersion
   }
 }
+
+/** `bot` as an answer to its change shows it: a teammate's copy, as their list has it, never the
+ *  share list and their own Home; and the host's defaults, as each listed bot carries. */
+export function changedBotAnswer(
+  context: Parameters<typeof botShareScopedView>[0],
+  bot: Bot
+): { bot: Bot } {
+  const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot
+  return { bot: { ...shown, workChoiceDefaults: context.runtime.bots.workChoices(null) } }
+}

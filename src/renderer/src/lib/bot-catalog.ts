@@ -311,6 +311,7 @@ export async function createBot(
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
+  const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   publish(
     readHostBots(hostId).map((entry) =>
       entry.id === target.id ? applyBotUpdates(entry, updates) : entry
@@ -325,6 +326,20 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       updates
     })
     return stampBotHost(hostId, bot)
+  } catch (error) {
+    // The list isn't read again while its computer is away, so the refused answer would stay shown.
+    const refused = {
+      ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
+      ...(updates.questions !== undefined && { questions: before?.questions })
+    }
+    publish(
+      readHostBots(hostId).map((entry) =>
+        entry.id === target.id ? { ...entry, ...refused } : entry
+      ),
+      undefined,
+      hostId
+    )
+    throw error
   } finally {
     await endUpdate()
   }
