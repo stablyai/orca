@@ -68,7 +68,7 @@ export function useFileExplorerFolderList({
     (entry) => runtimeHostConnectionStateForEntry(entry) === 'connected'
   )
   const [reconnects, setReconnects] = useState(0)
-  const [watchRevision, setWatchRevision] = useState(0)
+  const requestWalkRef = useRef<(() => void) | null>(null)
   const environmentId = operationOwner.kind === 'runtime' ? operationOwner.environmentId : null
   const resolved = operationOwner.kind !== 'unresolved'
   useEffect(() => {
@@ -94,7 +94,7 @@ export function useFileExplorerFolderList({
           return
         }
         window.clearTimeout(timer)
-        timer = window.setTimeout(() => setWatchRevision((count) => count + 1), 500)
+        timer = window.setTimeout(() => requestWalkRef.current?.(), 500)
       }
     )
     return () => {
@@ -109,7 +109,6 @@ export function useFileExplorerFolderList({
     ownerKey,
     connectionStatus ?? '',
     reconnects,
-    watchRevision,
     rescanToken,
     showDotfiles,
     hideGitIgnored
@@ -137,18 +136,18 @@ export function useFileExplorerFolderList({
       setResult(null)
       return
     }
-    if (settledKeyRef.current === key) {
-      return
-    }
-    // Why: the stored result is replaced below, so an older settled key no longer matches it.
-    // Dropping the result too keeps A -> B -> A from showing A's old walk as settled while the
-    // new A walk still runs.
-    settledKeyRef.current = null
-    setResult(null)
-    if (!getFileExplorerOperationRoute(JSON.parse(ownerKey))) {
-      settledKeyRef.current = key
-      setResult({ ...EMPTY_LISTING, key })
-      return
+    const settled = settledKeyRef.current === key
+    if (!settled) {
+      // Why: the stored result is replaced below, so an older settled key no longer matches it.
+      // Dropping the result too keeps A -> B -> A from showing A's old walk as settled while the
+      // new A walk still runs.
+      settledKeyRef.current = null
+      setResult(null)
+      if (!getFileExplorerOperationRoute(JSON.parse(ownerKey))) {
+        settledKeyRef.current = key
+        setResult({ ...EMPTY_LISTING, key })
+        return
+      }
     }
 
     const controller = new AbortController()
@@ -201,28 +200,52 @@ export function useFileExplorerFolderList({
       })
     }
 
-    void scan().then(
-      (listing) => {
-        if (signal.aborted) {
-          return
-        }
-        settledKeyRef.current = key
-        setResult({ ...listing, key, loading: false, error: null })
-      },
-      (error: unknown) => {
-        if (signal.aborted) {
-          return
-        }
-        // Why: callers still show cached folders, so the failed walk marks that fallback incomplete.
-        setResult({
-          ...EMPTY_LISTING,
-          key,
-          truncated: true,
-          error: describeFileExplorerReadError(error)
-        })
+    let walking = false
+    let changedWhileWalking = false
+    const walk = async (): Promise<void> => {
+      // Why: restarting on each change could keep a large walk from ever finishing under a busy build.
+      if (walking) {
+        changedWhileWalking = true
+        return
       }
-    )
-    return () => controller.abort()
+      walking = true
+      do {
+        changedWhileWalking = false
+        try {
+          const listing = await scan()
+          if (signal.aborted) {
+            return
+          }
+          settledKeyRef.current = key
+          setResult({ ...listing, key, loading: false, error: null })
+        } catch (error) {
+          if (signal.aborted) {
+            return
+          }
+          // Why: callers still show cached folders, so the failed walk marks that fallback incomplete.
+          settledKeyRef.current = null
+          setResult({
+            ...EMPTY_LISTING,
+            key,
+            truncated: true,
+            error: describeFileExplorerReadError(error)
+          })
+        }
+      } while (changedWhileWalking)
+      walking = false
+    }
+    // The last listing stays up while a watch event's walk runs.
+    const requestWalk = (): void => void walk()
+    requestWalkRef.current = requestWalk
+    if (!settled) {
+      requestWalk()
+    }
+    return () => {
+      controller.abort()
+      if (requestWalkRef.current === requestWalk) {
+        requestWalkRef.current = null
+      }
+    }
   }, [enabled, hideGitIgnored, key, ownerKey, rootPath, showDotfiles, worktreeId, worktreePath])
 
   if (!enabled || !worktreeId || !worktreePath || !rootPath) {

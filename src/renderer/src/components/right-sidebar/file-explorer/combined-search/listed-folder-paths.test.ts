@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
-import { collectListedFolders } from './listed-folder-paths'
+import { addLinkedFolders, collectListedFolders } from './listed-folder-paths'
 
 function folder(path: string, relativePath: string, extra: Partial<TreeNode> = {}): TreeNode {
   return {
@@ -97,5 +97,32 @@ describe('collectListedFolders', () => {
     }
 
     expect(collectListedFolders(dirCache, '/repo')).toEqual([])
+  })
+})
+
+describe('addLinkedFolders', () => {
+  it('keeps opened links after a complete walk, but not cached folders the walk lacks', () => {
+    const link = { isSymlink: true }
+    const dirCache: Record<string, DirCache> = {
+      '/repo': {
+        children: [
+          folder('/repo/src', 'src'),
+          folder('/repo/deleted', 'deleted'),
+          folder('/repo/link', 'link', link)
+        ]
+      },
+      '/repo/link': { children: [folder('/repo/link/empty', 'link/empty')] },
+      '/repo/deleted': { children: [folder('/repo/deleted/gone', 'deleted/gone', link)] },
+      '/repo/src': { children: [folder('/repo/src/alias', 'src/alias', link)] }
+    }
+    const linked = collectListedFolders(dirCache, '/repo', { linksOnly: true })
+
+    expect([...addLinkedFolders(['src'], linked, '')].sort()).toEqual([
+      'link',
+      'link/empty',
+      'src',
+      'src/alias'
+    ])
+    expect(addLinkedFolders([], linked, 'src')).toEqual(['src/alias'])
   })
 })

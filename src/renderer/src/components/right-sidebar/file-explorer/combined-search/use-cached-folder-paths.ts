@@ -14,14 +14,15 @@ const NO_FOLDERS: string[] = []
 /** Bounds the ignore check; the directory walk covers the rest when it settles. */
 const MAX_CHECKED_FOLDERS = 1_000
 
-/** Folders the tree has listed, without the ignored ones, for a search whose walk is incomplete. */
+/** Folders the tree has listed, without the ignored ones, for what the search's walk has not listed. */
 export function useCachedFolderPaths({
   enabled,
   activeWorktreeId,
   worktreePath,
   dirCache,
   treeIgnoredSet,
-  hideIgnored
+  hideIgnored,
+  linksOnly = false
 }: {
   enabled: boolean
   activeWorktreeId: string | null
@@ -30,6 +31,8 @@ export function useCachedFolderPaths({
   /** Ignored paths the tree already checked. */
   treeIgnoredSet?: Set<string>
   hideIgnored: boolean
+  /** Only folder links and the folders below them, which a complete walk still skips. */
+  linksOnly?: boolean
 }): string[] {
   const operationOwner = useFileListOperationOwner(activeWorktreeId)
   const candidates = useMemo(() => {
@@ -38,10 +41,11 @@ export function useCachedFolderPaths({
     }
     const folders = collectListedFolders(dirCache, worktreePath, {
       operationOwner,
-      ignoredSet: hideIgnored ? treeIgnoredSet : undefined
+      ignoredSet: hideIgnored ? treeIgnoredSet : undefined,
+      linksOnly
     })
     return hideIgnored ? folders.slice(0, MAX_CHECKED_FOLDERS) : folders
-  }, [dirCache, enabled, hideIgnored, operationOwner, treeIgnoredSet, worktreePath])
+  }, [dirCache, enabled, hideIgnored, linksOnly, operationOwner, treeIgnoredSet, worktreePath])
   const scope = JSON.stringify([activeWorktreeId, worktreePath, operationOwner])
   const [checked, setChecked] = useState<{ scope: string; allowed: Set<string> } | null>(null)
 

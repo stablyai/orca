@@ -109,6 +109,43 @@ describe('useFileExplorerFolderList', () => {
     }
   })
 
+  it('finishes a running walk before one follow-up walk for changes that arrived', async () => {
+    vi.useFakeTimers()
+    const { result, unmount } = render({ rootPath: '/repo' })
+    const change = (): void => {
+      window.dispatchEvent(
+        new CustomEvent('orca:worktree-file-change', {
+          detail: {
+            runtimeEnvironmentId: 'env-1',
+            payload: {
+              worktreePath: '/repo',
+              events: [{ kind: 'delete', absolutePath: '/repo/out.o' }]
+            }
+          }
+        })
+      )
+      act(() => {
+        vi.advanceTimersByTime(600)
+      })
+    }
+    try {
+      change()
+      change()
+      expect(state.walks).toHaveLength(1)
+
+      await act(async () => state.walks[0].resolve({ paths: ['empty'], truncated: false }))
+      expect(state.walks).toHaveLength(2)
+      expect(result.current).toMatchObject({ loading: false, paths: ['empty'] })
+
+      await act(async () => state.walks[1].resolve({ paths: ['next'], truncated: false }))
+      expect(state.walks).toHaveLength(2)
+      expect(result.current).toMatchObject({ loading: false, paths: ['next'] })
+    } finally {
+      unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('reads as pending when A -> B -> A starts a new walk for A', async () => {
     const hook = render({ rootPath: '/repo/a' })
     await act(async () => state.walks[0].resolve({ paths: ['a/one'], truncated: false }))

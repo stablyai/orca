@@ -7,7 +7,7 @@ import React, {
   useState
 } from 'react'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
-import { joinPath } from '@/lib/path'
+import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFileExplorerFolderList } from '../panel/use-file-explorer-folder-list'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
@@ -29,6 +29,7 @@ import {
   type NameMatchResults
 } from './name-match-results'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
+import { addLinkedFolders } from './listed-folder-paths'
 import { useCachedFolderPaths } from './use-cached-folder-paths'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 
@@ -125,23 +126,28 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
     rescanToken: folderRescan
   })
   // Why: a complete walk already applies the ignore rules and sees deletions, so the tree cache
-  // only fills in while the walk runs, fails, or stops at its cap.
+  // then adds only the opened folder links the walk skips. Otherwise it fills in for the walk.
   const walkComplete = !folderListing.loading && !folderListing.truncated && !folderListing.error
+  const walkRoot =
+    getRelativePathInsideRoot(displayRootPath ?? worktreePath ?? '', worktreePath) ?? ''
   const hideIgnoredFolders = !showGitIgnoredFiles && activeRepoSupportsGit
   const cachedFolders = useCachedFolderPaths({
-    enabled: hasQuery && !walkComplete,
+    enabled: hasQuery,
     activeWorktreeId,
     worktreePath,
     dirCache,
     treeIgnoredSet,
-    hideIgnored: hideIgnoredFolders
+    hideIgnored: hideIgnoredFolders,
+    linksOnly: walkComplete
   })
   const listedFolders = useMemo(() => {
     if (!hasQuery) {
       return NO_FOLDERS
     }
-    return walkComplete ? folderListing.paths : mergeFolderPaths(folderListing.paths, cachedFolders)
-  }, [cachedFolders, folderListing.paths, hasQuery, walkComplete])
+    return walkComplete
+      ? addLinkedFolders(folderListing.paths, cachedFolders, walkRoot)
+      : mergeFolderPaths(folderListing.paths, cachedFolders)
+  }, [cachedFolders, folderListing.paths, hasQuery, walkComplete, walkRoot])
   const {
     nameFilterFiles,
     nameMatches,
