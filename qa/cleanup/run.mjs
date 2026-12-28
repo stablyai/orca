@@ -60,6 +60,19 @@ for (const nth of [1, 2]) await guarded(`case 6 call ${nth}`, async () => {
   up.kill(); await wsl('--terminate', B); sh(B, 'mv -f /usr/bin/git.real /usr/bin/git', { user: 'root' })
 })
 
+await guarded('case 7', async () => {
+  const p = `/mnt/c/qarw/seven-${BUILD}`, W = `C:\\qarw\\seven-${BUILD}-wt`, c = 'chat-seven', refs = () => sh(A, `git -C ${q(p)} for-each-ref --format='%(refname)' refs/orca/checkpoints/`).trim().split('\n').filter(Boolean).length
+  const reg = (...a) => spawnSync('reg.exe', a, { encoding: 'utf8', env }), LX = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss', key = reg('query', LX, '/s', '/f', B, '/d', '/e').stdout.split(/\r?\n/).find((x) => x.startsWith('HKEY')), rename = (n) => reg('add', key, '/v', 'DistributionName', '/t', 'REG_SZ', '/d', n, '/f').status
+  sh(A, "git config --global --replace-all safe.directory '*'"); const up = hold(B); await sleep(2000); sh(B, `rm -rf ${q(p)} ${q(p + '-wt')}`); make(B, p); sh(B, `cd ${q(p)}; git worktree prune; git worktree add -q ${q(p + '-wt')} -b wt; echo edited > ${q(p + '-wt')}/a.txt`); make(B, '/home/u/qarw/prime'); await sleep(16000)
+  await capture(c, 'i', W, B); await capture('chat-prime', 'i', unc(B, '/home/u/qarw/prime'), B); const had = refs(); sh(B, `rm -rf ${q(p + '-wt')}`)
+  // This clean-up asks for the running distros; its answer, "B runs", is used again for 15 s.
+  await cleaner.deleteSessionCheckpoints('chat-prime'); warnings = []; const renamed = rename(B + '-away'), broken = spawnSync('wsl.exe', ['-d', B, '--exec', 'true'], { env }).status
+  await cleaner.deleteSessionCheckpoints(c); const row = await rows(c), now = refs(), warned = warnings; rename(B); const works = spawnSync('wsl.exe', ['-d', B, '--exec', 'true'], { env }).status
+  if (had !== 1 || renamed !== 0 || (broken >>> 0) !== 4294967295 || works !== 0) { up.kill(); return verdict('case 7', null, { had, renamed, broken, works, key }) }
+  verdict('case 7: wsl.exe cannot start B while it counts as running, worktree on C: deleted', row.join() === 'deleting' && now === 1, { wslExit: broken, row, refsBefore: had, refsAfter: now, warnings: warned })
+  await sleep(75000); await turnInA(); await sleep(15000); const row2 = await rows(c), end = refs(); verdict('case 7: B works again, a turn in A after the retry delay', row2.length === 0 && end === 0, { row: row2, refs: end, warnings }); up.kill()
+})
+
 await guarded('just stopped', async () => {
   const p = '/home/u/qarw/just', c = 'chat-just', up = hold(B); await sleep(2000); make(B, p); await sleep(18000); await capture(c, 'i', unc(B, p), B); up.kill(); await wsl('--terminate', B); await sleep(1000)
   warnings = []; const del = cleaner.deleteSessionCheckpoints(c), s = await watch(); await del; verdict('extra: the chat is deleted 1 s after B stopped outside Orca (a stated limit)', 'info', { ...s, rowsLeft: await rows(c), warnings })
