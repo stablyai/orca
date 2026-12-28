@@ -544,15 +544,41 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     }
   )
 
-  it.each(['ready', 'refused', 'reconnected'])(
+  it('shares a pending bridge destination check and retries after it completes', async () => {
+    const result = Promise.withResolvers<string>()
+    const checkBridge = vi
+      .fn()
+      .mockResolvedValueOnce('refused')
+      .mockReturnValueOnce(result.promise)
+      .mockResolvedValue('running')
+    const bridge = new OrcadStdioBridgePortForwardProvider({
+      ...ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+      checkBridge,
+      resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false })
+    })
+    const candidate = await bridge.prepareFallback(connection(), request)
+    expect(candidate?.ready).toBe(false)
+    try {
+      const checks = [candidate?.recheck(), candidate?.recheck()]
+      result.resolve('refused')
+      expect(await Promise.all(checks)).toEqual([false, false])
+      expect(checkBridge).toHaveBeenCalledTimes(2)
+      await expect(candidate?.recheck()).resolves.toBe(true)
+      expect(checkBridge).toHaveBeenCalledTimes(3)
+    } finally {
+      candidate?.dispose()
+    }
+  })
+
+  it.each(['ready', 'late', 'refused', 'reconnected', 'late-reconnected'])(
     'switches after a generic mux refusal only if the bridge reaches orcad (%s)',
     async (outcome) => {
-      const ready = outcome !== 'refused'
+      let ready = outcome === 'ready' || outcome === 'reconnected'
       let generation = 1
       const conn = Object.assign(connection(), {
         getConnectGeneration: () => generation,
         exec: async () => {
-          if (outcome === 'reconnected') {
+          if (outcome === 'reconnected' || (outcome === 'late-reconnected' && ready)) {
             generation++
           }
           return spawnLocalBridgeChannel('/bin/sh', [
@@ -571,13 +597,31 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
         resolveBridge: async () => ({ command: 'test', mode: 'raw', wrapCommand: false })
       })
       writeFileSync(`${sshPath}.failure`, muxRefusal)
-      const start = managedProvider(undefined, undefined, bridge).start(conn, request)
+      let original: StartedPortForward | undefined
+      const start = managedProvider(
+        undefined,
+        async (forward) => {
+          original = forward
+        },
+        bridge
+      ).start(conn, request)
       if (outcome === 'reconnected') {
         await expect(start.then((forward) => forward.close())).rejects.toThrow('no longer current')
         return
       }
       const forward = await start
       try {
+        expect(forward.entry.localPort).toBe(original?.entry.localPort)
+        expect(original?.isLive?.(conn)).toBe(true)
+        if (outcome === 'late-reconnected') {
+          ready = true
+          await expect(checkForwardChannel(forward)).resolves.toBe('unverifiable')
+          expect(generation).toBe(2)
+          return
+        }
+        if (outcome === 'late') {
+          ready = true
+        }
         if (!ready) {
           rmSync(`${sshPath}.failure`)
         }

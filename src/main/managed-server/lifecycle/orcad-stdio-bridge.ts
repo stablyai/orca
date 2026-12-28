@@ -71,7 +71,7 @@ export async function checkOrcadStdioBridge(
   bridge: OrcadStdioBridge,
   timeoutMs = ORCAD_STDIO_BRIDGE_CHECK_TIMEOUT_MS,
   requirement: 'bridge' | 'destination' = 'bridge'
-): Promise<'running' | 'unverifiable'> {
+): Promise<'running' | 'refused' | 'unverifiable'> {
   let channel: RemoteCommandChannel
   try {
     channel = await openOrcadStdioBridgeChannel(conn, bridge)
@@ -85,7 +85,7 @@ export async function checkOrcadStdioBridge(
   return new Promise((resolve, reject) => {
     let settled = false
     const timer = setTimeout(() => settle('unverifiable'), timeoutMs)
-    function settle(verdict: 'running' | 'unverifiable' | Error): void {
+    function settle(verdict: 'running' | 'refused' | 'unverifiable' | Error): void {
       if (settled) {
         return
       }
@@ -105,7 +105,7 @@ export async function checkOrcadStdioBridge(
       )
     decoder.on('signal', (signal: OrcadStdioBridgeSignal) => {
       if (requirement === 'destination' && signal === 'refused') {
-        settle('unverifiable')
+        settle('refused')
         return
       }
       settle(signal === 'no-node' ? unavailable('no pinned Node runtime') : 'running')

@@ -127,16 +127,13 @@ export function buildSshArgsForSocket(
     appendHostKeyPolicyArgs(args, options.hostKeyPolicy, options.currentKnownHosts)
     if (options.probeObservation === 'diagnostics') {
       args.push('-o', 'LogLevel=DEBUG1')
-    } else if (options.probeObservation && !options.currentKnownHosts) {
-      // Observe the target handshake, not a proxy's stderr or an arbitrary file
-      // change. OpenSSH supplies the reason and fingerprint as separate arguments.
-      // The command returns no keys and never changes the client's trust decision.
-      const capture = 'if test "$1" = HOSTNAME; then echo "$2" > "$3" || :; fi'
-      args.push(
-        '-o',
-        `KnownHostsCommand=/bin/sh -c '${capture}' orca %I %f ${quoteResolvedTokenPath(options.probeObservation.file)}`
-      )
     }
+    appendHostKeyProvider(
+      args,
+      options.hostKeyPolicy,
+      options.currentKnownHosts,
+      options.probeObservation
+    )
   }
   args.push('-T')
 
@@ -163,6 +160,36 @@ export function buildSshArgsForSocket(
   return args
 }
 
+function appendHostKeyProvider(
+  args: string[],
+  policy: SystemSshHostKeyPolicy,
+  current: CurrentSshTrust | undefined,
+  observation: SystemSshBuildArgsOptions['probeObservation']
+): void {
+  const provider = policy.knownHostsCommand
+  if (!provider && policy.supportsKnownHostsCommand === false) {
+    return
+  }
+  if (provider) {
+    const restricted =
+      policy.strict || (current && !current.includeSessionFile && !current.useNativeProvider)
+    args.push(
+      '-o',
+      restricted ? restrictKnownHostsCommand(provider) : `KnownHostsCommand=${provider}`
+    )
+  } else if (observation && observation !== 'diagnostics' && !current && !policy.strict) {
+    // Observe the target handshake without supplying any host keys.
+    const capture = 'if test "$1" = HOSTNAME; then echo "$2" > "$3" || :; fi'
+    args.push(
+      '-o',
+      `KnownHostsCommand=/bin/sh -c '${capture}' orca %I %f ${quoteResolvedTokenPath(observation.file)}`
+    )
+  } else {
+    // Do not let a later ssh_config edit grant trust without reconnecting.
+    args.push('-o', 'KnownHostsCommand=none')
+  }
+}
+
 function appendHostKeyPolicyArgs(
   args: string[],
   policy: SystemSshHostKeyPolicy,
@@ -171,9 +198,6 @@ function appendHostKeyPolicyArgs(
   args.push('-o', `ForwardAgent=${policy.forwardAgent ? 'yes' : 'no'}`)
   const readOnly = current && !current.includeSessionFile
   if (readOnly || policy.strict) {
-    if (policy.knownHostsCommand && (policy.strict || !current?.useNativeProvider)) {
-      args.push('-o', restrictKnownHostsCommand(policy.knownHostsCommand))
-    }
     // First contact is over for a pinned host, so a lax StrictHostKeyChecking must not accept a new key.
     args.push('-o', 'StrictHostKeyChecking=yes')
   } else {

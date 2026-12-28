@@ -355,12 +355,7 @@ export class SystemSshSession {
         this.hostKeyPolicy?.nativeFirstContact?.automatic &&
         this.sshPath &&
         this.hasOrcaControlMaster()
-          ? await observeNativeHostKey(
-              this.hostKeyPolicy,
-              this.sshPath,
-              this.operationSignal,
-              this.sessionFiles?.sessionKnownHostsFile
-            )
+          ? observeNativeHostKey(this.hostKeyPolicy, this.sessionFiles?.sessionKnownHostsFile)
           : undefined
       attempts.assertCurrent(connectGeneration)
       const channel = await spawnTrackedSystemSshChannel(

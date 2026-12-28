@@ -2,6 +2,7 @@ import { createServer, type Server, type Socket } from 'node:net'
 import type { ClientChannel } from 'ssh2'
 import type { SshConnection } from '../connection/ssh-connection'
 import type {
+  ForwardSocketRoute,
   PortForwardStartOptions,
   SshPortForwardProvider,
   StartedPortForward
@@ -48,6 +49,7 @@ export async function startChannelPortForward(
   const activeSockets = new Set<Socket>()
   let closed = false
   let retired = false
+  let route: ForwardSocketRoute | undefined
 
   // Why noDelay: forwarded orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
   const server = createServer({ noDelay: true }, (socket) => {
@@ -58,19 +60,26 @@ export async function startChannelPortForward(
       activeSockets.delete(socket)
     })
     socket.on('error', () => socket.destroy())
-    void open(lifetime.signal, retire, socket.remotePort)
-      .then((channel) => {
-        if (closed || retired || socket.destroyed) {
-          closeChannel(channel)
-          socket.destroy()
-          return
-        }
-        socket.pipe(channel).pipe(socket)
-        channel.on('close', () => socket.destroy())
-        channel.on('error', () => socket.destroy())
-        socket.on('close', () => channel.close())
-      })
-      .catch(() => socket.destroy())
+    const attach = async (): Promise<void> => {
+      if (route && (await route.accept(socket))) {
+        return
+      }
+      if (closed || retired || socket.destroyed) {
+        socket.destroy()
+        return
+      }
+      const channel = await open(lifetime.signal, retire, socket.remotePort)
+      if (closed || retired || socket.destroyed) {
+        closeChannel(channel)
+        socket.destroy()
+        return
+      }
+      socket.pipe(channel).pipe(socket)
+      channel.on('close', () => socket.destroy())
+      channel.on('error', () => socket.destroy())
+      socket.on('close', () => channel.close())
+    }
+    void attach().catch(() => socket.destroy())
   })
 
   await listenForPortForward(server, options.localHost, options.localPort)
@@ -102,6 +111,7 @@ export async function startChannelPortForward(
       return Promise.resolve()
     }
     closed = true
+    route?.dispose()
     for (const socket of activeSockets) {
       socket.destroy()
     }
@@ -116,6 +126,13 @@ export async function startChannelPortForward(
   return {
     entry,
     close,
+    installSocketRoute: (next) => {
+      if (closed || retired || route) {
+        next.dispose()
+        throw new Error('SSH forward is no longer available')
+      }
+      route = next
+    },
     dispose: () => {
       void close()
     },

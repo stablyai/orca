@@ -33,7 +33,7 @@ type OrcadManagedTunnelTransportDependencies = {
   /** Its login may ask, unlike the silent one in `forwards`. */
   askingForward: SshPortForwardProvider
   stdio: SshPortForwardProvider &
-    Partial<Pick<OrcadStdioBridgePortForwardProvider, 'prepareReachable'>>
+    Partial<Pick<OrcadStdioBridgePortForwardProvider, 'prepareFallback'>>
   probe: (conn: SshConnection, port: number) => Promise<TcpForwardingVerdict>
   checkForward: (
     forward: StartedPortForward,
@@ -211,14 +211,9 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
             ? 'the forward never listened (its own login did not finish)'
             : null))
     if (failure === null) {
-      if (muxRefused) {
-        const replacement = await this.tryReachableBridge(conn, options, started)
-        if (replacement) {
-          return replacement
-        }
-      }
+      const bridged = muxRefused && (await this.installBridgeFallback(conn, options, started))
       handedOff = true
-      rememberOrcadTunnelTransport(options.connectionId, 'tcp_forward')
+      rememberOrcadTunnelTransport(options.connectionId, bridged ? 'stdio_bridge' : 'tcp_forward')
       return started
     }
     abandoned = true
@@ -228,35 +223,50 @@ export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvid
 
   // A generic mux refusal proves neither sshd policy nor that orcad is up.
   // Switch only this managed binding, and only for a confirmed working route.
-  private async tryReachableBridge(
+  private async installBridgeFallback(
     conn: SshConnection,
     options: PortForwardStartOptions,
     forward: StartedPortForward
-  ): Promise<StartedPortForward | undefined> {
+  ): Promise<boolean> {
     const { stdio } = this.dependencies
-    if (!stdio.prepareReachable || !stdio.canHandle(conn)) {
-      return
+    if (!stdio.prepareFallback || !forward.installSocketRoute || !stdio.canHandle(conn)) {
+      return false
     }
     const generation = conn.getConnectGeneration()
-    const bind = await stdio.prepareReachable(conn, options).catch(() => undefined)
-    if (!forward.isLive?.(conn) || conn.getConnectGeneration() !== generation) {
+    const current = () =>
+      conn.getConnectGeneration() === generation && forward.isLive?.(conn) === true
+    const candidate = await stdio.prepareFallback(conn, options).catch(() => undefined)
+    if (!current()) {
+      candidate?.dispose()
       await forward.close()
       throw new Error('SSH connection is no longer current')
     }
-    if (!bind) {
-      return
+    if (!candidate) {
+      return false
     }
-    await forward.close()
-    if (conn.getConnectGeneration() !== generation) {
-      throw new Error('SSH connection is no longer current')
-    }
-    const bridge = await bind()
-    if (conn.getConnectGeneration() !== generation) {
-      await bridge.close()
-      throw new Error('SSH connection is no longer current')
-    }
-    rememberOrcadTunnelTransport(options.connectionId, 'stdio_bridge')
-    return bridge
+    // Reuse the original listener. Even a successful destination check cannot
+    // guarantee that we could bind the same fixed port a second time.
+    let ready = candidate.ready
+    forward.installSocketRoute({
+      dispose: candidate.dispose,
+      accept: async (socket) => {
+        const available = ready || (current() && (await candidate.recheck()))
+        if (socket.destroyed || !current()) {
+          socket.destroy()
+          return true
+        }
+        if (!available) {
+          return false
+        }
+        if (!ready) {
+          ready = true
+          rememberOrcadTunnelTransport(options.connectionId, 'stdio_bridge')
+        }
+        candidate.accept(socket)
+        return true
+      }
+    })
+    return ready
   }
 
   private async startBridge(

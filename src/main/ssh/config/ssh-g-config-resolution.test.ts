@@ -3,12 +3,47 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as probes from '../../git/command-runner/process-capture/windows-worker-probe'
-import { resolveSelectedSshConfig, siteConfigMayRestrictHostKeys } from './ssh-g-config-resolution'
+import {
+  resolveSelectedSshConfig,
+  siteConfigMayRestrictHostKeys,
+  supportsKnownHostsCommand
+} from './ssh-g-config-resolution'
 
 describe('selected SSH configuration', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it('omits the provider override only for a client that explicitly rejects the option', async () => {
+    const result = {
+      code: 255,
+      stdout: '',
+      stderr: 'command-line: line 0: Bad configuration option: knownhostscommand',
+      timedOut: false,
+      signal: null
+    }
+    const session = new AbortController()
+    const support = () => supportsKnownHostsCommand('fixture', session.signal)
+    const run = vi.spyOn(probes, 'runReadOnlyProbe').mockResolvedValue(result)
+    await expect(support()).resolves.toBe(false)
+    run.mockResolvedValueOnce({ ...result, code: 0, stdout: 'hostname localhost', stderr: '' })
+    await expect(support()).resolves.toBe(true)
+    for (const failure of [
+      { timedOut: true },
+      { stderrTruncated: true },
+      { outputTruncated: true },
+      { code: null },
+      { stderr: '' }
+    ]) {
+      run.mockResolvedValueOnce({ ...result, ...failure })
+      await expect(support()).rejects.toThrow('Host key verification failed')
+    }
+    run.mockImplementationOnce(async () => {
+      session.abort()
+      return result
+    })
+    await expect(support()).rejects.toMatchObject({ name: 'AbortError' })
   })
 
   it('allows a queued Windows launch without accepting a late, incomplete or cancelled result', async () => {

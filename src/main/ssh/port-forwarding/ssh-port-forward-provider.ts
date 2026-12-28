@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net'
 import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../connection/ssh-connection'
 
@@ -25,6 +26,12 @@ export type ForwardChannelOpenFailure =
 /** What a forward rides: an SSH session, or a paired server's tunnel. */
 export type PortForwardConnection = { isDisposed(): boolean }
 
+export type ForwardSocketRoute = {
+  /** False leaves the socket untouched for the original direct channel. */
+  accept: (socket: Socket) => Promise<boolean>
+  dispose: () => void
+}
+
 export type StartedPortForward<TConnection extends PortForwardConnection = SshConnection> = {
   entry: PortForwardEntry
   close: () => Promise<void>
@@ -35,6 +42,8 @@ export type StartedPortForward<TConnection extends PortForwardConnection = SshCo
   replacing?: () => Promise<void> | undefined
   /** Orca bound the port before SSH started. A local connection cannot prove this login. */
   logsInPerChannel?: boolean
+  /** Route new sockets without releasing the reserved local port. */
+  installSocketRoute?: (route: ForwardSocketRoute) => void
   /** Scope both the failure and the login evidence to the readiness socket. */
   beginReadinessCheck?: () => {
     onConnected: (localPort: number) => void

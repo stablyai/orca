@@ -9,6 +9,7 @@ import {
   type OrcadStdioBridge
 } from './orcad-stdio-bridge'
 import {
+  createOrcadBridgeSocketHandler,
   listenOrcadStdioBridge,
   OrcadStdioBridgeLoginLostError
 } from './orcad-stdio-bridge-listener'
@@ -59,10 +60,31 @@ export class OrcadStdioBridgePortForwardProvider implements SshPortForwardProvid
     return startOrcadStdioBridge(conn, options, restoringSharedLogin(conn, this.dependencies))
   }
 
-  /** Keep the original port bound until the alternative actually reaches orcad. */
-  async prepareReachable(conn: SshConnection, options: PortForwardStartOptions) {
+  /** A running bridge may still be waiting for orcad to start listening. */
+  async prepareFallback(conn: SshConnection, options: PortForwardStartOptions) {
     const candidate = prepareBridge(conn, options, restoringSharedLogin(conn, this.dependencies))
-    return (await candidate.check('destination')) === 'running' ? candidate.listen : undefined
+    const status = await candidate.check('destination')
+    if (status !== 'running' && status !== 'refused') {
+      return
+    }
+    let pending: Promise<boolean> | undefined
+    return {
+      ...candidate.handler(),
+      ready: status === 'running',
+      recheck: () => {
+        // Concurrent sockets share one check, including any SSH login it requires.
+        pending ??= candidate
+          .check('destination')
+          .then(
+            (result) => result === 'running',
+            () => false
+          )
+          .finally(() => {
+            pending = undefined
+          })
+        return pending
+      }
+    }
   }
 }
 
@@ -143,18 +165,15 @@ function prepareBridge(
     })
     return bridge
   }
+  const openChannel = async () => {
+    const resolved = await resolveBridge()
+    return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
+  }
   return {
     check: async (requirement: 'bridge' | 'destination') =>
       deps.checkBridge(host, await resolveBridge(), requirement),
-    listen: () =>
-      listenOrcadStdioBridge(
-        options,
-        async () => {
-          const resolved = await resolveBridge()
-          return { channel: await deps.openChannel(host, resolved), mode: resolved.mode }
-        },
-        maxChannels,
-        deps.onRefused
-      )
+    handler: () =>
+      createOrcadBridgeSocketHandler(options, openChannel, maxChannels, deps.onRefused),
+    listen: () => listenOrcadStdioBridge(options, openChannel, maxChannels, deps.onRefused)
   }
 }

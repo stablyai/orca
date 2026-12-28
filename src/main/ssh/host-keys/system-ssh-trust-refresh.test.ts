@@ -285,7 +285,7 @@ it('applies a new strict file decision to the provider on the next independent h
       null
     )
   // Keep the provider's authorized first-contact behavior until trust changes.
-  expect((await args()).some((value) => value.startsWith('KnownHostsCommand='))).toBe(false)
+  expect(await args()).toContain('KnownHostsCommand=fixture-provider %H')
   writeFileSync(prior, `[fixture]:2222 ${fresh()}\n`)
   const updated = await args()
   expect(updated).toContain('StrictHostKeyChecking=yes')
@@ -312,8 +312,29 @@ it('preserves an independent provider match when no private entry was needed', a
     null
   )
   expect(args).toContain('StrictHostKeyChecking=yes')
-  expect(args.some((value) => value.startsWith('KnownHostsCommand='))).toBe(false)
+  expect(args).toContain('KnownHostsCommand=fixture-provider %H')
   expect((await loadTrustedHostKeys()).records).toHaveLength(0)
+})
+
+it('binds the absence of a host key provider across independent handshakes', async () => {
+  const { original, selected, prepare, sessionFile } = fixture()
+  original.resolved.strictHostKeyChecking = 'yes'
+  const policy = await prepare()
+  selected.knownHostsCommand = 'later-provider %H'
+  const target = { id: 'fixture', label: 'fixture', host: 'fixture', port: 2222, username: 'test' }
+  const current = await policy.refreshTrust(undefined, sessionFile)
+  for (const currentKnownHosts of [undefined, current, { files: [], changed: true }]) {
+    const args = buildSshArgsForSocket(target, { hostKeyPolicy: policy, currentKnownHosts }, null)
+    expect(args.filter((arg) => arg.startsWith('KnownHostsCommand='))).toEqual([
+      'KnownHostsCommand=none'
+    ])
+    expect(args).toContain('StrictHostKeyChecking=yes')
+  }
+  expect(buildSshArgsForSocket(target, {}, null)).not.toContain('KnownHostsCommand=none')
+  const legacy = { ...policy, supportsKnownHostsCommand: false }
+  const args = buildSshArgsForSocket(target, { hostKeyPolicy: legacy }, null)
+  expect(args.some((arg) => arg.startsWith('KnownHostsCommand='))).toBe(false)
+  expect(args).toContain('StrictHostKeyChecking=yes')
 })
 
 it('treats an explicit KnownHostsCommand opt-out as no provider', () => {

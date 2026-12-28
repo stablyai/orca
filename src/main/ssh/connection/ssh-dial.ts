@@ -19,6 +19,7 @@ import { isGssapiOnlyDenial } from './reconnect/ssh-reconnect-error-classificati
 import {
   resolveWithSshG,
   resolveSelectedSshConfig,
+  supportsKnownHostsCommand,
   sshConfigFileOverride
 } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
@@ -129,6 +130,9 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
       return
     }
     const ephemeral = hostKeyPolicyForOwner(target.owner).kind === 'ephemeral'
+    const providerSupported =
+      !!selected.knownHostsCommand || (await supportsKnownHostsCommand(identitySshPath, signal))
+    attempts.assertCurrent(connectGeneration)
     // ssh2 forwards only the configured login agent under an explicit boolean grant.
     // A ForwardAgent socket path is a separate native OpenSSH grant.
     const agent =
@@ -148,6 +152,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
     attempts.assertCurrent(connectGeneration)
     await systemSsh.connect(connectGeneration, selected, false, identitySshPath, {
       ...hostKeyPolicy,
+      supportsKnownHostsCommand: providerSupported,
       forwardAgent: Boolean(agent && agent === resolveAgentSocket(target, selected)),
       configFile,
       aliasClaimedByConfig

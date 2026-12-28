@@ -243,6 +243,13 @@ export async function runSshG(
   return parseSshGResult(await launchSshG(args, signal, sshPath))
 }
 
+function sshConfigDeadline(signal: AbortSignal, platform: NodeJS.Platform = process.platform) {
+  // The worker still limits each command to five seconds after spawn.
+  // Its pending launch can wait separately for a Windows worker slot.
+  const startup = platform === 'win32' ? WORKER_START_ALLOWANCE_MS : 0
+  return AbortSignal.any([signal, AbortSignal.timeout(startup + SSH_G_TIMEOUT_MS)])
+}
+
 /** Retry a transient failure once within the same deadline. */
 export async function resolveSelectedSshConfig(
   args: string[],
@@ -250,10 +257,7 @@ export async function resolveSelectedSshConfig(
   sshPath: string,
   platform: NodeJS.Platform = process.platform
 ): Promise<SshResolvedConfig | null> {
-  // The worker still limits each command to five seconds after spawn.
-  // Its pending launch can wait separately for a Windows worker slot.
-  const startup = platform === 'win32' ? WORKER_START_ALLOWANCE_MS : 0
-  const configSignal = AbortSignal.any([signal, AbortSignal.timeout(startup + SSH_G_TIMEOUT_MS)])
+  const configSignal = sshConfigDeadline(signal, platform)
   for (let attempt = 0; attempt < 2 && !configSignal.aborted; attempt++) {
     const result = await launchSshG(args, configSignal, sshPath)
     if (configSignal.aborted || result?.timedOut || result?.stdoutTruncated) {
@@ -265,6 +269,42 @@ export async function resolveSelectedSshConfig(
     }
   }
   return null
+}
+
+/** Only an explicit unsupported-option response permits omitting the provider override. */
+export async function supportsKnownHostsCommand(
+  sshPath: string,
+  signal: AbortSignal
+): Promise<boolean> {
+  const deadline = sshConfigDeadline(signal)
+  const result = await launchSshG(
+    ['-F', 'none', '-G', '-o', 'KnownHostsCommand=none', '--', 'localhost'],
+    deadline,
+    sshPath
+  )
+  deadline.throwIfAborted()
+  if (
+    result &&
+    result.code !== null &&
+    !result.signal &&
+    !result.timedOut &&
+    !result.outputTruncated &&
+    !result.stdoutTruncated &&
+    !result.stderrTruncated
+  ) {
+    if (result.code === 0 && parseSshGOutput(result.stdout).hostname) {
+      return true
+    }
+    if (
+      result.code !== 0 &&
+      /bad configuration option:\s*knownhostscommand\b/i.test(result.stderr)
+    ) {
+      return false
+    }
+  }
+  throw new Error(
+    'Host key verification failed: could not determine SSH host key provider support.'
+  )
 }
 
 function parseSshGResult(result: ProcessResult | null): SshResolvedConfig | null {

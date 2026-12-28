@@ -24,12 +24,12 @@ type OrcadStdioBridgeChannelFactory = () => Promise<{
   mode: OrcadStdioBridgeMode
 }>
 
-export async function listenOrcadStdioBridge(
+export function createOrcadBridgeSocketHandler(
   options: PortForwardStartOptions,
   openChannel: OrcadStdioBridgeChannelFactory,
   maxChannels = ORCAD_STDIO_BRIDGE_MAX_CHANNELS,
   onRefused?: (channel: RemoteCommandChannel) => void
-): Promise<StartedPortForward> {
+) {
   const sockets = new Set<Socket>()
   const channels = new Set<RemoteCommandChannel>()
   const waiting: { socket: Socket; timer: ReturnType<typeof setTimeout> }[] = []
@@ -84,8 +84,11 @@ export async function listenOrcadStdioBridge(
     pipeSocketThroughBridge(socket, channel, mode, options.connectionId, onRefused)
   }
 
-  // Why noDelay: bridged orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
-  const server = createServer({ noDelay: true }, (socket) => {
+  const accept = (socket: Socket): void => {
+    if (closed || socket.destroyed) {
+      socket.destroy()
+      return
+    }
     sockets.add(socket)
     socket.on('error', () => socket.destroy())
     const entry = {
@@ -107,8 +110,32 @@ export async function listenOrcadStdioBridge(
     })
     waiting.push(entry)
     admitNext()
-  })
+  }
 
+  const dispose = (): void => {
+    closed = true
+    for (const { timer } of waiting.splice(0)) {
+      clearTimeout(timer)
+    }
+    for (const channel of channels) {
+      discardChannel(channel)
+    }
+    for (const socket of sockets) {
+      socket.destroy()
+    }
+  }
+  return { accept, dispose }
+}
+
+export async function listenOrcadStdioBridge(
+  options: PortForwardStartOptions,
+  openChannel: OrcadStdioBridgeChannelFactory,
+  maxChannels = ORCAD_STDIO_BRIDGE_MAX_CHANNELS,
+  onRefused?: (channel: RemoteCommandChannel) => void
+): Promise<StartedPortForward> {
+  const handler = createOrcadBridgeSocketHandler(options, openChannel, maxChannels, onRefused)
+  // Why noDelay: bridged orcad RPC carries keystroke echo.
+  const server = createServer({ noDelay: true }, handler.accept)
   await listenForPortForward(server, options.localHost, options.localPort)
   const address = server.address()
   const localPort = typeof address === 'object' && address ? address.port : options.localPort
@@ -120,22 +147,13 @@ export async function listenOrcadStdioBridge(
     remotePort: options.remotePort,
     label: options.label
   }
-
+  let closing: Promise<void> | undefined
   const close = (): Promise<void> => {
-    if (closed) {
-      return Promise.resolve()
+    if (!closing) {
+      handler.dispose()
+      closing = new Promise<void>((resolve) => server.close(() => resolve()))
     }
-    closed = true
-    for (const { timer } of waiting.splice(0)) {
-      clearTimeout(timer)
-    }
-    for (const channel of channels) {
-      discardChannel(channel)
-    }
-    for (const socket of sockets) {
-      socket.destroy()
-    }
-    return new Promise((resolve) => server.close(() => resolve()))
+    return closing
   }
   return { entry, close, dispose: () => void close() }
 }

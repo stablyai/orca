@@ -46,6 +46,7 @@ export type SystemSshHostKeyPolicy = {
   forwardAgent?: boolean
   /** Only the original sources and pins may grant access under strict checking. */
   knownHostsCommand?: string
+  supportsKnownHostsCommand?: boolean
   globalFiles?: readonly string[]
   refreshTrust: (signal?: AbortSignal, sessionFile?: string) => Promise<CurrentSshTrust | undefined>
   configFile?: string | null
@@ -102,30 +103,19 @@ async function defaultGlobalFiles(sshPath: string, signal: AbortSignal): Promise
 
 /** Observe native first contact only for a reusable POSIX login. A later file
  * change alone cannot tell us which key the master actually authenticated. */
-export async function observeNativeHostKey(
-  policy: SystemSshHostKeyPolicy,
-  sshPath: string,
-  signal: AbortSignal,
-  sessionFile?: string
-) {
+export function observeNativeHostKey(policy: SystemSshHostKeyPolicy, sessionFile?: string) {
   const contact = policy?.nativeFirstContact
   if (!contact?.automatic || process.platform === 'win32') {
     return undefined
   }
   // Never override a configured trust provider. The probe can instead compare
   // the key reported by the client with the one it wrote in known_hosts.
-  if (contact.hasProvider || !sessionFile || /[%$\r\n]/.test(sessionFile)) {
-    return { compareLogin: contact.remember }
-  }
-  // A client without ML-DSA support can still sign in with a later identity.
-  // Keep the optional observer out of its login if the installed ssh predates it.
-  const supported = await runSshG(
-    ['-F', 'none', '-G', '-o', 'KnownHostsCommand=none', '--', 'localhost'],
-    signal,
-    sshPath
-  )
-  signal.throwIfAborted()
-  if (!supported?.hostname) {
+  if (
+    contact.hasProvider ||
+    !policy.supportsKnownHostsCommand ||
+    !sessionFile ||
+    /[%$\r\n]/.test(sessionFile)
+  ) {
     return { compareLogin: contact.remember }
   }
   const file = `${sessionFile}.${randomUUID()}`
