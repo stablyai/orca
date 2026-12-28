@@ -78,7 +78,8 @@ async function runAgentLaunch(
       // Workspace creation keeps host-wide chat activation, so the host's other clients open the new workspace on the chat.
       callerNavigationId !== null && intent.target.kind === 'existing',
       replaySafe?.terminalSpawn,
-      view
+      view,
+      intent.target.kind === 'existing' ? intent.target.workspaceListId : undefined
     ),
     workspaces: agentLaunchWorkspaceFactory(context, intent.agent, replaySafe?.worktreeCreate),
     // The tab is shown as it is published, not after a prompt that can take a minute to land.

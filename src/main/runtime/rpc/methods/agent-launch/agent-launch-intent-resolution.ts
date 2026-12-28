@@ -39,7 +39,7 @@ async function agentLaunchTarget(
   return {
     kind: 'existing',
     worktree: workspace.id,
-    ...(params.launchSource === 'cli' && managedWorktree
+    ...(params.launchSource === 'cli' && !params.reuseTerminal && managedWorktree
       ? {
           workspaceListId: pluginWorkspaceId({
             id: workspace.id,
