@@ -27,6 +27,7 @@ export const automationSchema = z.looseObject({
   rrule: z.string(),
   dtstart: z.number(),
   nextRunAt: z.number(),
+  bot: salvagedOptional('bot', z.looseObject({ botId: z.string() })),
   once: salvagedOptional('once', z.looseObject({ by: z.number().optional() })),
   createdAt: salvagedOptional('createdAt', z.number()),
   baseBranch: z.string().nullable(),

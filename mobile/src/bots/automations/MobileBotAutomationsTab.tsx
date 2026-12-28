@@ -11,6 +11,7 @@ import {
   Trash2,
   Zap
 } from 'lucide-react-native'
+import { automationPausedBot } from '../../../../src/shared/automations/automation-paused-bot'
 import { hasAutomationSchedule } from '../../../../src/shared/automation-event-triggers'
 import { useNow } from '../../hooks/use-now'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -128,7 +129,12 @@ function AutomationRow(props: {
       <ListRow
         emphasis="content"
         title={automation.name}
-        subtitle={automationWhenText(automation, automation.enabled, t)}
+        subtitle={automationWhenText(
+          automation,
+          automation.enabled,
+          t,
+          automationPausedBot(automation, [props.bot])?.name
+        )}
         subtitleNote={
           props.row.needsSignIn
             ? { text: t('bots.upcoming.needsSignIn', 'Needs sign-in'), color: colors.agentQuestion }

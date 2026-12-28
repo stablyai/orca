@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { automationWontFire } from '../../automations/details/automation-wont-fire'
 import type { BotAutomationCardRow } from './bot-automation-card'
-import { paused, wontFireState } from './bot-automation-row-controls'
+import { pausedState, wontFireState } from './bot-automation-row-controls'
 import type { BotRowState } from '../panel/BotPanelRow'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 
@@ -61,8 +61,9 @@ export function botAutomationMembershipState(
   t: Translate,
   enabled: boolean
 ): BotRowState | null {
-  if (!enabled && !card.running) {
-    return paused(t)
+  const stopped = pausedState(t, enabled, facts.bot)
+  if (stopped && !card.running) {
+    return stopped
   }
   if (card.failed) {
     return { kind: 'failed', label: t('bots.automations.failed', 'Failed') }

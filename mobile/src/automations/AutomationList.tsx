@@ -15,6 +15,7 @@ import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
 import { BoldMatches } from '../bots/MobileBotPreviewMatches'
 import { buildAutomationSearchIndex, searchAutomations } from './automation-list-search'
 import { automationScheduleText } from './automation-schedule-label'
+import { automationBotPausedLabel } from './automation-next-run-label'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 export function AutomationList(props: {
@@ -23,6 +24,7 @@ export function AutomationList(props: {
   search: AutomationListSearch
   disabled: boolean
   projectName: (automation: MobileAutomationRow['automation']) => string | undefined
+  pausedBot: (automation: MobileAutomationRow['automation']) => string | undefined
   onCreate: () => void
   onOpen: (row: MobileAutomationRow) => void
   onToggle: (row: MobileAutomationRow, enabled: boolean) => void
@@ -30,17 +32,23 @@ export function AutomationList(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const { rows, projectName } = props
+  const { rows, projectName, pausedBot } = props
   const { query, setQuery } = props.search
   const index = useMemo(
     () =>
       buildAutomationSearchIndex(rows, (row) => ({
         name: row.automation.name,
-        subtitle: automationRowSubtitle(row, projectName(row.automation), t, intlLocale).subtitle,
+        subtitle: automationRowSubtitle(
+          row,
+          projectName(row.automation),
+          t,
+          intlLocale,
+          pausedBot(row.automation)
+        ).subtitle,
         agent: mobileTuiAgentLabel(row.automation.agentId),
         prompt: row.automation.prompt
       })),
-    [rows, projectName, t, intlLocale]
+    [rows, projectName, pausedBot, t, intlLocale]
   )
   const matches = useMemo(() => searchAutomations(index, query), [index, query])
   if (!props.loaded) {
@@ -163,18 +171,23 @@ export function AutomationListBar({
   )
 }
 
-/** A row's one line: its schedule and project, or what broke its owner. Shared with Home's tab. */
+/** A row's one line: its schedule, paused bot and project, or what broke its owner. Shared with Home's tab. */
 export function automationRowSubtitle(
   row: MobileAutomationRow,
   project: string | undefined,
   t: Translate,
-  intlLocale: string
+  intlLocale: string,
+  pausedBot?: string
 ): { subtitle: string; orphan: boolean } {
   const { automation, item } = row
   return item.selector.kind === 'orphan'
     ? { subtitle: automationOrphanIssueText(item.selector.issue, t), orphan: true }
     : {
-        subtitle: [automationScheduleText(automation, t, intlLocale), project]
+        subtitle: [
+          automationScheduleText(automation, t, intlLocale),
+          pausedBot && automationBotPausedLabel(pausedBot, t),
+          project
+        ]
           .filter(Boolean)
           .join(' · '),
         orphan: false

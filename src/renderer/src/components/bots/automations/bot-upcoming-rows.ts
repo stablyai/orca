@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/bots/look-around/bot-look-around'
 import { botTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 
+/** `on`: its own switch is on and its bot isn't paused. */
 export type BotUpcomingRow = { key: string; on: boolean } & (
   | { kind: 'look-around' }
   | { kind: 'tidy-up' }
@@ -26,14 +27,19 @@ export function botUpcomingRows(
 ): BotUpcomingRow[] {
   const rows: BotUpcomingRow[] = []
   if (tidyUpSupported(bot.agent)) {
-    rows.push({ kind: 'tidy-up', key: 'tidy-up', on: botTidyUp(bot).on })
+    rows.push({ kind: 'tidy-up', key: 'tidy-up', on: !bot.paused && botTidyUp(bot).on })
   }
   // Look around runs only for agents Orca can hold to reads.
   if (lookAroundSupported(bot.agent)) {
-    rows.push({ kind: 'look-around', key: 'look-around', on: botLookAround(bot).on })
+    rows.push({ kind: 'look-around', key: 'look-around', on: !bot.paused && botLookAround(bot).on })
   }
   for (const row of [...activity.automations].sort(byCreation)) {
-    rows.push({ kind: 'automation', key: `automation:${row.key}`, row, on: row.automation.enabled })
+    rows.push({
+      kind: 'automation',
+      key: `automation:${row.key}`,
+      row,
+      on: !bot.paused && row.automation.enabled
+    })
   }
   // Waits keep the host's order, soonest due first; they have no switch to flip.
   for (const row of activity.waits) {

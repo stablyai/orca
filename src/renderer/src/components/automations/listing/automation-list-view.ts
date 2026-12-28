@@ -1,4 +1,6 @@
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { automationPausedBot } from '../../../../../shared/automations/automation-paused-bot'
+import type { Bot } from '../../../../../shared/bot-types'
 import { hostStableKey } from '../../../../../shared/automations/ownership/automation-owner-key'
 import type { AutomationListRow } from './automation-list-row-identity'
 import { runsOnChatAgent } from '../authoring/automation-bot-runs-in-chat'
@@ -28,6 +30,7 @@ export type AutomationListViewItem =
       kind: 'local'
       id: string
       name: string
+      /** On, and its bot isn't paused. */
       enabled: boolean
       lastRunAt: number | null
       lastRun: AutomationLastRunSnapshot
@@ -111,6 +114,11 @@ export function nextAutomationListSort(
   }
 }
 
+/** On, with no paused bot stopping it. */
+function automationRuns({ automation }: AutomationListRow, bots: readonly Bot[]): boolean {
+  return automation.enabled && !automationPausedBot(automation, bots)
+}
+
 function matchesStatusFilter(enabled: boolean, filter: AutomationListStatusFilter): boolean {
   if (filter === 'all') {
     return true
@@ -132,10 +140,12 @@ function matchesLastRunFilter(
 export function buildAutomationListViewItems(
   {
     rows,
-    externalEntries
+    externalEntries,
+    bots = []
   }: {
     rows: readonly AutomationListRow[]
     externalEntries: readonly ExternalAutomationListEntry[]
+    bots?: readonly Bot[]
   },
   t?: Translate
 ): AutomationListViewItem[] {
@@ -146,7 +156,7 @@ export function buildAutomationListViewItems(
       kind: 'local',
       id: row.key,
       name: row.automation.name,
-      enabled: row.automation.enabled,
+      enabled: automationRuns(row, bots),
       lastRunAt: lastRun.at,
       lastRun,
       agentId: row.automation.agentId,
@@ -201,7 +211,11 @@ export function listedAutomationRows(
 export function filterAutomationListRows(
   rows: readonly AutomationListRow[],
   filter: AutomationListFilter,
-  { t, botHost = null }: { t?: Translate; botHost?: AutomationListBotHost | null } = {}
+  {
+    t,
+    botHost = null,
+    bots = []
+  }: { t?: Translate; botHost?: AutomationListBotHost | null; bots?: readonly Bot[] } = {}
 ): readonly AutomationListRow[] {
   if (!isAutomationListFilterActive(filter)) {
     return rows
@@ -211,7 +225,7 @@ export function filterAutomationListRows(
   return rows.filter(
     (row) =>
       matchesHostFilter(row.catalogRef ? hostStableKey(row.catalogRef) : null, hostKeys) &&
-      matchesStatusFilter(row.automation.enabled, filter.status) &&
+      matchesStatusFilter(automationRuns(row, bots), filter.status) &&
       matchesLastRunFilter(getAutomationRowLastRunSnapshot(row, t), filter.lastRun) &&
       (filter.agentIds.length === 0 ||
         (!runsOnChatAgent(row.automation) && filter.agentIds.includes(row.automation.agentId))) &&

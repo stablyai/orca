@@ -30963,6 +30963,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} は一時停止中です",
     "runFailures": {
       "botProviderErrorNotSaved": "ボットのターンは失敗しましたが、この実行ではプロバイダーのエラーが保存されませんでした。元のチャットに詳細が残っている可能性があります。",
       "providerDetail": "エラー: {{detail}}",

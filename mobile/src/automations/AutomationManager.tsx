@@ -41,6 +41,7 @@ import type { AutomationTargets } from './automation-target-inventory'
 import { useAutomationCatalog, useStartOnAutomation } from './use-automation-catalog'
 import { dropAutomationEditorDraft } from './automation-editor-draft-row'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
+import { usePausedAutomationBots } from './use-paused-automation-bots'
 import { useAutomationProjectNames } from './use-automation-project-names'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -115,6 +116,12 @@ export function AutomationManager(props: {
     () => dropAutomationEditorDraft(props.executionHost)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
+  const pausedBot = usePausedAutomationBots(
+    props.hostId,
+    props.client,
+    catalog,
+    props.executionHost
+  )
   const projectName = useAutomationProjectNames(
     props.hostId,
     props.client,
@@ -309,6 +316,7 @@ export function AutomationManager(props: {
             search={listSearch}
             disabled={disabled}
             projectName={projectName}
+            pausedBot={pausedBot}
             onCreate={create}
             onOpen={(selected) => openDetail(selected)}
             onToggle={toggle}
@@ -349,7 +357,8 @@ export function AutomationManager(props: {
             onDelete: () => remove(row)
           },
           t,
-          intlLocale
+          intlLocale,
+          pausedBot(row.automation)
         )
       )}
       <ScrollView

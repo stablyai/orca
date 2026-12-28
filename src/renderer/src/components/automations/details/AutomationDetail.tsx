@@ -5,6 +5,7 @@ import { MessageSquare } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
+import { automationPausedBot } from '../../../../../shared/automations/automation-paused-bot'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { automationCadenceLabel } from './automation-when-label'
@@ -18,6 +19,7 @@ import type { AutomationTargetAvailability } from '../hosts/automation-target-av
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { getAutomationHostDetailDisplay } from '../hosts/automation-host-detail-display'
 import { getAutomationSourceDisplay } from './automation-source-display'
+import { useBots } from '@/lib/bot-catalog'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { AutomationPromptDisclosure } from './AutomationPromptDisclosure'
@@ -144,6 +146,7 @@ export function AutomationDetail({
 }: AutomationDetailProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const bots = useBots()
   if (!automation) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -180,7 +183,9 @@ export function AutomationDetail({
   const latestRunSkipReason = latestRun ? automationRunSkipReason(latestRun, agentLabel) : null
 
   const whenLabel = automationCadenceLabel(automation, t, intlLocale)
-  const statusLabel = !automation.enabled
+  const pausedBot = automationPausedBot(automation, bots)
+  const on = automation.enabled && !pausedBot
+  const statusLabel = !on
     ? t('auto.components.automations.enablement.paused', 'Paused')
     : needsMigration
       ? t('auto.components.automations.AutomationDetail.needsMigration', 'Needs migration')
@@ -318,8 +323,8 @@ export function AutomationDetail({
           <AutomationsPageTitle back={back} title={automation.name}>
             {automation.name}
           </AutomationsPageTitle>
-          <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
-            {automation.enabled && !needsMigration ? (
+          <Badge variant={on ? 'secondary' : 'outline'} className="shrink-0">
+            {on && !needsMigration ? (
               <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />
             ) : null}
             {statusLabel}
@@ -395,6 +400,7 @@ export function AutomationDetail({
         runsUnavailable={Boolean(runsNotice)}
         latestRun={latestRun}
         now={now}
+        pausedBot={pausedBot}
         onOpenRun={onOpenRun}
       />
 

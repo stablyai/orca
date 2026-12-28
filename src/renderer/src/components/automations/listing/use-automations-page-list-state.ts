@@ -22,6 +22,7 @@ import { buildExternalAutomationListEntries } from '../external/external-automat
 import { externalAutomationScopeEntries } from '../external/external-automation-scope-gating'
 import { externalAutomationUncheckedSummary } from '../external/external-automation-unchecked-hosts'
 import { buildAutomationListViewItems, sortAutomationListViewItems } from './automation-list-view'
+import { useBots } from '@/lib/bot-catalog'
 import { useIntlLocale } from '@/i18n/use-translate'
 import { automationListBotHost } from './automation-list-bot-host'
 import { unscopedAutomationListRows } from './automation-list-row-identity'
@@ -55,6 +56,7 @@ export function useAutomationsPageListState({
   >
 }) {
   const intlLocale = useIntlLocale()
+  const bots = useBots()
   const { repoMap, worktreeMap, selectedId, setSelectedId } = store
   const {
     automations,
@@ -138,6 +140,7 @@ export function useAutomationsPageListState({
     listSearchQuery,
     listFilter,
     botHost,
+    bots,
     rows: visibleRows,
     externalAutomationEntries,
     repoMap,
@@ -217,12 +220,13 @@ export function useAutomationsPageListState({
       sortAutomationListViewItems(
         buildAutomationListViewItems({
           rows: filteredRows,
-          externalEntries: filteredExternalAutomationEntries
+          externalEntries: filteredExternalAutomationEntries,
+          bots
         }),
         listSort,
         sortLocale
       ),
-    [filteredExternalAutomationEntries, filteredRows, listSort, sortLocale]
+    [bots, filteredExternalAutomationEntries, filteredRows, listSort, sortLocale]
   )
 
   return {

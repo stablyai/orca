@@ -31027,6 +31027,7 @@
     "countMore": "{{count}} more"
   },
   "automations": {
+    "botPaused": "{{bot}} is paused",
     "externalManagers": {
       "onThisComputer": "{{providerLabel}} on this computer",
       "cliNotOnPath": "{{providerLabel}} jobs were found, but the {{provider}} CLI is not on PATH."

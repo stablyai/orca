@@ -31575,6 +31575,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} está en pausa",
     "runFailures": {
       "botProviderErrorNotSaved": "El turno del bot falló, pero esta ejecución no guardó el error del proveedor. El chat original puede contener más detalles.",
       "providerDetail": "Error: {{detail}}",

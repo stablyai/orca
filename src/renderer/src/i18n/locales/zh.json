@@ -30887,6 +30887,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} 已暂停",
     "runFailures": {
       "botProviderErrorNotSaved": "bot 的这一轮失败了，但此次运行没有保存提供商返回的错误。原始聊天中可能有更多详情",
       "providerDetail": "错误：{{detail}}",

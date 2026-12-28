@@ -9,6 +9,7 @@ const CELL_CLASS = 'min-w-0 truncate pr-1'
 /** Next run, or why there isn't one: paused, moved, needs migration, or setup awaiting review. */
 export function AutomationListNextRunCell({
   enabled,
+  botPaused = false,
   nextRunLabel,
   nextRunTitle,
   movedToDistro = null,
@@ -16,6 +17,8 @@ export function AutomationListNextRunCell({
   setupSkipped = false
 }: {
   enabled: boolean
+  /** On, but its bot is paused; `nextRunLabel` says so. */
+  botPaused?: boolean
   nextRunLabel: string
   /** The full date behind the compact label. */
   nextRunTitle?: string
@@ -37,15 +40,20 @@ export function AutomationListNextRunCell({
       </span>
     )
   }
-  if (!enabled) {
+  if (!enabled || botPaused) {
     return (
-      <span className={cn(CELL_CLASS, 'inline-flex items-center gap-1.5 text-muted-foreground')}>
+      <span
+        className={cn(CELL_CLASS, 'inline-flex items-center gap-1.5 text-muted-foreground')}
+        title={botPaused ? nextRunLabel : undefined}
+      >
         <span
           aria-hidden="true"
           className="size-1.5 shrink-0 rounded-full border border-muted-foreground"
         />
         <span className="truncate">
-          {t('auto.components.automations.AutomationDetail.b09b2384fd', 'Paused')}
+          {botPaused
+            ? nextRunLabel
+            : t('auto.components.automations.AutomationDetail.b09b2384fd', 'Paused')}
         </span>
       </span>
     )

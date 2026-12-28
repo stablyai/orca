@@ -37,6 +37,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
+import { automationPausedBot } from '../../../../../shared/automations/automation-paused-bot'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
@@ -159,7 +160,8 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
     : (automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
       t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
   const scheduleLabel = automationCadenceLabel(automation, t, intlLocale)
-  const nextRun = automationNextRunDisplay(automation, relativeNow, t, intlLocale)
+  const pausedBot = automationPausedBot(automation, bots)
+  const nextRun = automationNextRunDisplay(automation, relativeNow, t, intlLocale, pausedBot)
   const nextRunTitle = nextRun.scheduledAt
     ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
     : undefined
@@ -319,6 +321,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
           ) : null}
           <AutomationListNextRunCell
             enabled={automation.enabled}
+            botPaused={pausedBot !== null}
             nextRunLabel={nextRun.label}
             nextRunTitle={nextRunTitle}
             movedToDistro={movedToDistro}

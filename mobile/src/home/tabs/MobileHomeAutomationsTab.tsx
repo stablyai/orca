@@ -11,6 +11,7 @@ import { automationUpdateWrite } from '../../automations/automation-operations'
 import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
 import { useAutomationCatalog } from '../../automations/use-automation-catalog'
 import { useAutomationRuns } from '../../automations/use-automation-runs'
+import { usePausedAutomationBots } from '../../automations/use-paused-automation-bots'
 import { useAutomationProjectNames } from '../../automations/use-automation-project-names'
 import { automationsEmptyMessage, automationsEmptyTitle } from '../../automations/AutomationList'
 import { describeLoadError } from '../../components/feedback/load-error-description'
@@ -148,6 +149,7 @@ function HostAutomations(props: {
   const reducedMotion = useReduceMotion()
   const now = useNow(60_000, props.active)
   const projectName = useAutomationProjectNames(props.host.id, client, true, props.active)
+  const pausedBot = usePausedAutomationBots(props.host.id, client, catalog)
   const emptyTitle = t('home.automationsTab.emptyTitle', 'Schedule agent work')
 
   if (!catalog.loaded) {
@@ -204,6 +206,7 @@ function HostAutomations(props: {
             <MobileHomeAutomationRow
               row={row}
               project={projectName(row.automation)}
+              pausedBot={pausedBot(row.automation)}
               enabled={enabled.valueOf(row)}
               disabled={!catalog.connected || catalog.busy}
               onToggle={enabled.toggle}

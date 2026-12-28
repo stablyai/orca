@@ -53,7 +53,7 @@ import {
 import { LookAroundRow } from '../look-around/BotLookAroundRow'
 import {
   ICON,
-  paused,
+  pausedState,
   pauseResume,
   PauseResumeButton,
   updateBotReporting
@@ -65,7 +65,7 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
     return null
   }
   const setting = botTidyUp(bot)
-  const rowState = setting.on ? null : paused(t)
+  const rowState = pausedState(t, setting.on, bot)
   const time = formatTidyUpTime(setting.at, (date, options) =>
     uiDateTimeFormat(options).format(date)
   )
@@ -76,7 +76,7 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
       icon={<BotRowStateIcon state={rowState} kind={<Moon className={ICON} />} />}
       title={t('bots.upcoming.tidyUp', 'Tidy memory')}
       state={rowState?.label}
-      dimmed={!setting.on}
+      dimmed={rowState !== null}
       card={{
         state: rowState,
         facts: [
@@ -157,6 +157,7 @@ function AutomationRow({
   const owner = deletion?.owner ?? null
   const enabled = automationEnabled(automation, saved, owner)
   const membershipState = botAutomationMembershipState(card, membership, t, enabled)
+  const nextAt = enabled && !bot.paused ? card.nextAt : null
   const trouble = isBotRowTrouble(membershipState)
   const pending = deletion?.pending === true
   if (folded && !trouble && !(pending && deletion?.admittedAsTrouble)) {
@@ -212,16 +213,16 @@ function AutomationRow({
       state={rowState?.label}
       dimmed={rowState?.kind === 'paused'}
       // An event-only row has no next; one whose events won't fire still runs on its schedule.
-      next={!pending && enabled && card.nextAt !== null ? { at: card.nextAt, now } : null}
+      next={!pending && nextAt !== null ? { at: nextAt, now } : null}
       card={{
         state: rowState,
         facts: pending
           ? []
           : [
-              enabled && card.nextAt !== null
+              nextAt !== null
                 ? {
                     label: t('bots.automations.next', 'Next'),
-                    text: `${upcomingAt(card.nextAt, now)} · ${when}`
+                    text: `${upcomingAt(nextAt, now)} · ${when}`
                   }
                 : { text: when },
               ...(card.mark?.kind === 'ran' ? [{ text: ranText(card.mark.at, now) }] : [])
