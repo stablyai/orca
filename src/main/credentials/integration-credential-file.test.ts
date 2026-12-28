@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -10,6 +10,7 @@ import {
 import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
 import {
   DESKTOP_SECRETS_SEAL_METHOD,
+  DESKTOP_SECRETS_STATUS_METHOD,
   DESKTOP_SECRETS_UNSEAL_METHOD,
   DesktopSecretsSealParamsSchema,
   DesktopSecretsUnsealParamsSchema
@@ -152,5 +153,51 @@ describe('integration-credential-file async secret sealing', () => {
     await expect(readStoredCredentialToken('Jira', sealed)).rejects.toBeInstanceOf(
       CredentialDecryptionError
     )
+  })
+
+  it('gates backend plaintext writes on live status instead of cached unavailability', async () => {
+    const tokenPath = join(dir, 'jira-token.enc')
+    let liveStatus: 'disconnected' | 'mixed' | 'none' = 'disconnected'
+    setSecretStore(
+      new DesktopBackendSecretStore(
+        async (method) => {
+          if (method !== DESKTOP_SECRETS_STATUS_METHOD) {
+            throw new Error(`unexpected method: ${method}`)
+          }
+          if (liveStatus === 'disconnected') {
+            throw new Error('Orca disconnected. Try again after it reconnects.')
+          }
+          return {
+            encryptionAvailable: liveStatus === 'mixed',
+            electronSyncAvailable: false,
+            protectionGap: 'unavailable',
+            sealing: { kind: 'none', reason: 'unavailable' },
+            mockKeychain: false
+          }
+        },
+        {
+          encryptionAvailable: false,
+          electronSyncAvailable: false,
+          protectionGap: 'unavailable',
+          sealing: { kind: 'none', reason: 'unavailable' },
+          mockKeychain: false
+        }
+      )
+    )
+
+    await expect(writeEncryptedCredential('Jira', tokenPath, 'secret')).rejects.toThrow(
+      /Orca disconnected/
+    )
+    expect(existsSync(tokenPath)).toBe(false)
+
+    liveStatus = 'mixed'
+    await expect(writeEncryptedCredential('Jira', tokenPath, 'secret')).rejects.toThrow(
+      /secrets_unavailable/
+    )
+    expect(existsSync(tokenPath)).toBe(false)
+
+    liveStatus = 'none'
+    await writeEncryptedCredential('Jira', tokenPath, 'secret')
+    expect(readFileSync(tokenPath, 'utf8')).toBe('secret')
   })
 })

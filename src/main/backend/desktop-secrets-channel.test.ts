@@ -710,6 +710,10 @@ describe('desktop secrets host channel and async Store hydration', () => {
       await expect((await loadStores()).miniMaxStore.readMiniMaxSessionCookie()).rejects.toThrow(
         /Orca disconnected/
       )
+      await writeFile(paths[1], 'Cookie: mm=legacy-plaintext', 'utf8')
+      expect(await (await loadStores()).miniMaxStore.readMiniMaxSessionCookie()).toBe(
+        'Cookie: mm=legacy-plaintext'
+      )
 
       // 8. A clear landing while an async Antigravity save waits on the port keeps the key cleared.
       let releaseSeal!: () => void
