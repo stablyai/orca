@@ -67,7 +67,14 @@ async function subscribe<T>(subscribers: Subscribers<T>, budget: Budget, onDetac
   }
 }
 
-function scheduleKeep({ keep }: Snapshot): void {
+const scheduledKeeps = new WeakSet<Snapshot>()
+
+function scheduleKeep(snapshot: Snapshot): void {
+  if (scheduledKeeps.has(snapshot)) {
+    return
+  }
+  scheduledKeeps.add(snapshot)
+  const { keep } = snapshot
   setImmediate(() => {
     try {
       keep()
