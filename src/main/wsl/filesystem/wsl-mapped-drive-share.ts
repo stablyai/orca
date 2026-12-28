@@ -184,7 +184,10 @@ function startFreshLookup(
     }
     const pending = deps.realpathRoot(root, distro ? until : undefined)
     if (deps.wake) {
-      deps.wake.lookup = pending
+      deps.wake.lookup = pending.then(
+        (real) => ({ distro: parseWslUncPath(real)?.distro, at: performance.now() }),
+        () => undefined
+      )
     }
     return pending
   }

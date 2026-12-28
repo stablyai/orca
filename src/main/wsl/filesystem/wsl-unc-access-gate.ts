@@ -168,17 +168,12 @@ export async function guardWslUncPathAccess<T>(
     } finally {
       // A drive lookup can boot WSL even when cancellation prevents the subsequent read.
       if (wake?.lookup && options.didStart?.() === false) {
-        void wake.lookup
-          .then(
-            (real) => parseWslUncPath(real)?.distro,
-            () => undefined
-          )
-          .then((distro) => {
-            if (distro) {
-              noteWslDistroWoken(distro)
-              signalWslDistroLaunched(distro)
-            }
-          })
+        void wake.lookup.then((result) => {
+          if (result?.distro && !wasWslDistroMayHaveStoppedSince(result.distro, result.at)) {
+            noteWslDistroWoken(result.distro)
+            signalWslDistroLaunched(result.distro)
+          }
+        })
       }
     }
   }

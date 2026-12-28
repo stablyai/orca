@@ -24,6 +24,7 @@ export async function runAsWslUserAct<T>(
   options: {
     onSettled?: (distro: string, succeededActStartedAt?: number) => void
     didStart?: () => boolean
+    preflight?: boolean
   } = {}
 ): Promise<T> {
   const distros = (typeof distro === 'string' || distro === null ? [distro] : distro).filter(
@@ -42,8 +43,8 @@ export async function runAsWslUserAct<T>(
         succeeded = true
         return result
       } finally {
-        // A cancelled queue entry never touched the distro and cannot release its stopped hold.
-        if (succeeded || options.didStart?.() !== false) {
+        // A roots check or a cancelled queue entry does not prove the distro started.
+        if (!options.preflight && (succeeded || options.didStart?.() !== false)) {
           for (const settled of distros) {
             options.onSettled?.(settled, succeeded ? startedAt : undefined)
             signalWslDistroLaunched(settled)

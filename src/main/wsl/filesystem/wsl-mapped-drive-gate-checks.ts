@@ -7,7 +7,7 @@
 export type WslDriveWake = {
   signal: AbortSignal
   advance?: () => void
-  lookup?: Promise<string>
+  lookup?: Promise<{ distro?: string; at: number } | undefined>
   confirmed?: string
 }
 

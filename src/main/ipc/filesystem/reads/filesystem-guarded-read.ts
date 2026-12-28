@@ -9,7 +9,7 @@ import type { FanoutEventSource } from '../../../runtime/events/event-listener-f
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { PendingRootsRefresh } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { wslDistroStopSeenAt } from '../../../wsl/discovery/wsl-distro-stop-window'
-import { isWslUserActFor } from '../../../wsl/discovery/wsl-user-act-scope'
+import { isWslUserActFor, runAsWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
 import {
   sameWslMappedDriveShare,
   wslMappedDrivePendingConfirmation,
@@ -48,9 +48,49 @@ function canReadDistro(distro: string, since: number): boolean {
   return hasWslReadProof(distro)
 }
 
+type ResolveRead = (refresh?: DeferredRootsRefresh) => Promise<string>
+
+// Refreshing a mounted drive can start a second distro. Wait for the workspace before touching it.
+async function waitForMountRoots(
+  authorize: ResolveRead,
+  store: RuntimeStore,
+  original: string,
+  mounted: string,
+  signal: AbortSignal
+): Promise<void> {
+  const roots = deferRootsRefresh(store, JSON.stringify([original]), () => {
+    // Resolve the actual file only after checking the current drive mapping.
+    throw recheck
+  })
+  for (;;) {
+    signal.throwIfAborted()
+    // Comparing differently normalized root names may itself need a stat.
+    const wait = wslReadAdmission(mounted, signal)
+    try {
+      const check = withWslReadPermit(
+        mounted,
+        wait.signal,
+        () => authorize(roots),
+        'lookup',
+        wait.advance
+      )
+      await waitForPromiseWithSignal(check, wait.signal).finally(wait.clear)
+      return
+    } catch (error) {
+      if (error === recheck) {
+        return
+      }
+      if (!(error instanceof PendingRootsRefresh)) {
+        throw error
+      }
+      await waitForPromiseWithSignal(error.refresh, signal)
+    }
+  }
+}
+
 export async function guardWslFileRead<T>(
   path: string,
-  authorize: (refresh?: DeferredRootsRefresh) => Promise<string>,
+  authorize: ResolveRead,
   read: (filePath: string) => Promise<T>,
   options: { wake: boolean; sender: FanoutEventSource; store: RuntimeStore }
 ): Promise<T> {
@@ -64,13 +104,23 @@ export async function guardWslFileRead<T>(
   }
   let admitted = false
   let lifetime = original ? abortWhenRendererGone(options.sender) : undefined
-  const gatedDistro = mount ? (wslFileDistro(mount) ?? original) : original
-  let wait =
-    lifetime && gatedDistro && options.wake
-      ? wslReadAdmission(gatedDistro, lifetime.signal)
-      : undefined
-  const admission: WslDriveWake | undefined = wait ?? lifetime
+  const mounted = mount && wslFileDistro(mount)
+  const gatedDistro = mounted ?? original
+  let wait: ReturnType<typeof wslReadAdmission> | undefined
   try {
+    if (lifetime && gatedDistro && options.wake) {
+      if (mounted && original) {
+        // Start can list the original distro's worktrees without waking the drive's distro.
+        const { signal } = lifetime
+        await runAsWslUserAct(
+          original,
+          () => waitForMountRoots(authorize, options.store, original, mounted, signal),
+          { preflight: true }
+        )
+      }
+      wait = wslReadAdmission(gatedDistro, lifetime.signal)
+    }
+    const admission: WslDriveWake | undefined = wait ?? lifetime
     return await guardWslUncPathAccess(
       source,
       async () => {
