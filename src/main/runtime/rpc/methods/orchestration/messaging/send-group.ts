@@ -3,6 +3,7 @@ import {
   type GroupAgentSnapshot,
   type GroupCandidate
 } from './send-group-candidates'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type {
   MessagePriority,
   MessageType
@@ -54,7 +55,7 @@ export async function sendGroupMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: SendReceipt
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const {
     params,
     runtime,
@@ -243,7 +244,13 @@ export async function sendGroupMessage(args: {
       continue
     }
     const uniqueRecipients = filterReadableGroupRecipients(
-      { runtime, db, senderMailboxKey, warnings: groupWarnings, messageType: params.type },
+      {
+        mail: runtime.parts.mail,
+        db,
+        senderMailboxKey,
+        warnings: groupWarnings,
+        messageType: params.type
+      },
       admittedRecipients
     )
     if (uniqueRecipients.length === 0) {
@@ -299,7 +306,7 @@ export async function sendGroupMessage(args: {
     }
     return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () => {
       for (const message of messages) {
-        runtime.notifyMessageArrived(message.to_handle, message.type)
+        runtime.parts.mail.notifyMessageArrived(message.to_handle, message.type)
       }
       armStrandedGroupMessages(runtime, db, messages)
     })

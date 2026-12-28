@@ -1,5 +1,6 @@
 import { OrchestrationError } from '../orchestration-error'
 import { errorData } from '../federation/remote-owned/remote-owned-answers'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { OrchestrationWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { retryWorkspaceGoneError } from '../../rpc/methods/orchestration/worker/start/worker-start-selector-refusal'
 
@@ -46,7 +47,7 @@ export function federatedFailedReceipt(
     residualResources?: unknown[]
     warning?: string
   }
-): unknown {
+): WorkerStartReceipt {
   const { warning, ...rest } = outcome
   return {
     ...ids,
@@ -69,7 +70,7 @@ export function federatedUnknownReceipt(
   serverName: string,
   launch: OrchestrationWorkerLaunchReceipt,
   warning?: string
-): unknown {
+): WorkerStartReceipt {
   return {
     taskId,
     dispatchId: worker.dispatch_id,

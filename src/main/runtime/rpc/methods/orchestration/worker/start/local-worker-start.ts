@@ -2,6 +2,7 @@ import {
   admitBotBudgetWorkerLaunch,
   recordBotBudgetWorkerLaunch
 } from '../../../../../bot-budget-worker-launch'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -46,7 +47,7 @@ import {
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 
-export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<unknown> {
+export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<WorkerStartReceipt> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
   const recordStart = await prepareWorkerStartCard(runtime, callerSession)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
@@ -120,7 +121,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const launch = terminal
     ? {
         ...preflight.launch,
-        receipt: reusedWorkerLaunchReceipt(runtime, preflight.launch.receipt, terminal)
+        receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
       }
     : preflight.launch
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
@@ -145,8 +146,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
   let failedStage = 'terminal_create'
   const onStage = (stage: string) => void (failedStage = stage)
-  let result: unknown
-  const failStart = (error: unknown, stage = failedStage): Promise<unknown> =>
+  let result: WorkerStartReceipt
+  const failStart = (error: unknown, stage = failedStage): Promise<WorkerStartReceipt> =>
     failWorkerStartWithReceipt({
       runtime,
       structuredSession: placed?.structuredSession ?? null,
@@ -251,7 +252,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     if (placement.startupPromptCarried) {
       bindTerminal()
     }
-    const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
+    const handOver = async (deliveryDeadline = readinessDeadline): Promise<WorkerStartReceipt> => {
       if (!reusedProcess) {
         bindTerminal()
       }

@@ -16,6 +16,7 @@ it('inserts no group mail when a coordinator is replaced during budget admission
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only terminal discovery, routing, and no-bot admission run before the authority refusal.
     const runtime = {
       parts: {
+        mail: { hasMessageWaiterFor: () => false, readTerminalMailHold: () => null },
         queries: {
           listTerminals: async () => ({
             terminals: [{ handle: 'recipient', worktreeId: 'workspace' }]
@@ -23,7 +24,6 @@ it('inserts no group mail when a coordinator is replaced during budget admission
         }
       },
       getLiveTerminalPaneKey: (handle: string) => `${handle}:leaf`,
-      readTerminalMailHold: () => null,
       bots: {
         list: () => {
           if (!replaced) {

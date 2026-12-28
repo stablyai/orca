@@ -69,7 +69,7 @@ describe('remote starts retain every unresolved transmitted attempt', () => {
         resolveOrchestrationWorkerServer: async () => f.server,
         readMachineName: () => 'home',
         getRuntimeId: () => 'runtime',
-        notifyMessageArrived: () => {},
+        parts: { mail: { notifyMessageArrived: () => {} } },
         callOrchestrationWorkerServer: async (
           _id,
           _method,
