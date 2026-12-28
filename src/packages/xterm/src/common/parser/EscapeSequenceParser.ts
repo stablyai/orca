@@ -338,6 +338,9 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
       this._clearedCsi = undefined;
       this._clearedEsc = undefined;
       this._clearedExecute = undefined;
+      this._builtinCsi = undefined;
+      this._builtinEsc = undefined;
+      this._builtinExecute = undefined;
     }));
     this._oscParser = this._register(new OscParser());
     this._dcsParser = this._register(new DcsParser());
