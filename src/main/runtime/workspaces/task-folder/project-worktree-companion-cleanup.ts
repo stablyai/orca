@@ -62,7 +62,8 @@ export async function assertStoredWorktreeCompanionsClean(
   anchorCheckoutPath: string,
   force?: boolean,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
-  discardSubmoduleWork = false
+  discardSubmoduleWork = false,
+  checkForcedChanges = false
 ): Promise<void> {
   if (!store) {
     return
@@ -75,7 +76,8 @@ export async function assertStoredWorktreeCompanionsClean(
     members: meta.taskFolderMembers,
     anchorCheckoutPath,
     force,
-    discardSubmoduleWork
+    discardSubmoduleWork,
+    checkForcedChanges
   })
 }
 

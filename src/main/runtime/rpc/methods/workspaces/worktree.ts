@@ -257,7 +257,7 @@ export const WORKTREE_METHODS = [
           runtime,
           params.worktree,
           resolvedHostId,
-          params,
+          { ...params, keepCompanionChanges: context.clientKind === 'mobile' && params.force },
           () =>
             runtime.parts.workspaces.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
           (target, removal) => {

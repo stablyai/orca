@@ -182,6 +182,15 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
         anchorCheckoutPath: ''
       })
     ).rejects.toThrow(/uncommitted changes/i)
+    // A phone forces every delete and never lists this file, so its force can't delete it.
+    await expect(
+      assertCompanionMembersCleanForRemoval({
+        members: materialized.members,
+        anchorCheckoutPath: '',
+        force: true,
+        checkForcedChanges: true
+      })
+    ).rejects.toThrow(/uncommitted changes: api/i)
 
     await fs.rm(path.join(apiCheckout, 'dirty.txt'))
 
