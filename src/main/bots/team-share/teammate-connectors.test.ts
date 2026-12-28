@@ -37,6 +37,8 @@ import { LarkApiError } from '../../lark/lark-http-transport'
 import { startTelegramPairing } from '../../telegram/telegram-setup-service'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
+import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
+import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
@@ -138,6 +140,7 @@ function fake<T>(value: unknown): T {
 }
 
 beforeEach(() => {
+  runBotsDbWorkerInProcess()
   runtime = new OrcaRuntimeService(
     fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
   )
@@ -151,9 +154,16 @@ beforeEach(() => {
   dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
 })
 
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers()
-  vi.restoreAllMocks()
+  try {
+    // Queue behind the runtime's startup journal read before closing its SQLite files.
+    await runtime.botItems.openedStore()?.newestNumber()
+  } finally {
+    runtime.botItems.dispose()
+    closeBotsDbStores()
+    vi.restoreAllMocks()
+  }
 })
 
 async function call(
