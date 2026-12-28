@@ -339,7 +339,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
   const endUpdate = beginBotHostUpdate(hostId, Object.keys(updates))
   let saved: Bot | false = false
   try {
-    const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
+    const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
       updates
     })
@@ -400,7 +400,7 @@ export function editBotMemory(
 
 /** The changes to the bot's MEMORY.md, newest first. */
 export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistoryView[]> {
-  const { rows } = await callBotRpc<{ rows: BotMemoryHistoryView[] }>(bot, 'bots.memory.history', {
+  const { rows } = await callBotRpc(bot, 'bots.memory.history', {
     botId: bot.id
   })
   return rows
@@ -408,16 +408,14 @@ export async function readBotMemoryHistory(bot: BotRef): Promise<BotMemoryHistor
 
 /** Undoes one change; false when the file no longer had anything of it to undo. */
 export const undoBotMemoryChange = (bot: BotRef, id: string): Promise<boolean> =>
-  callBotRpc<{ undone: boolean }>(bot, 'bots.memory.undo', { botId: bot.id, id }).then(
-    ({ undone }) => undone
-  )
+  callBotRpc(bot, 'bots.memory.undo', { botId: bot.id, id }).then(({ undone }) => undone)
 
 /** A new conversation with the bot beside its Chat, on its agent or `agent`, with its preamble. */
 export const startBotSession = (
   bot: BotRef,
   params: Omit<BotSessionStartParams, 'botId'>
 ): Promise<string> =>
-  callBotRpc<{ sessionId: string }>(bot, 'bots.session.start', { ...params, botId: bot.id }).then(
+  callBotRpc(bot, 'bots.session.start', { ...params, botId: bot.id }).then(
     ({ sessionId }) => sessionId
   )
 
@@ -426,9 +424,7 @@ export const takeOverWorkspace = (
   bot: BotRef,
   params: Omit<BotTakeOverParams, 'botId'>
 ): Promise<string> =>
-  callBotRpc<{ sessionId: string }>(bot, 'bots.takeOver', { ...params, botId: bot.id }).then(
-    ({ sessionId }) => sessionId
-  )
+  callBotRpc(bot, 'bots.takeOver', { ...params, botId: bot.id }).then(({ sessionId }) => sessionId)
 
 export { readBotAvatarPng, readBotAvatarUpload, uploadBotAvatar } from './bot-avatar-rpc'
 

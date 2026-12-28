@@ -4,6 +4,7 @@ import { PaneOwnerContentionError } from './pane-spawn-operation'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyHostPart } from '../../../runtime/terminal/lifecycle/pty-host-part'
+import type { TerminalRecordsPart } from '../../../runtime/terminal/records/terminal-records-part'
 import type { PtyRegistry } from '../../../runtime/terminal/lifecycle/pty-registry-contract'
 import type { PtyRegistryPart } from '../../../runtime/terminal/lifecycle/pty-registry-part'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -61,9 +62,12 @@ export async function discardUnpersistedPtySpawn(
   provider: IPtyProvider,
   result: PtySpawnResult,
   runtime:
-    | (Partial<Pick<OrcaRuntimeService, 'intentionalPtyStops'>> & {
-        parts: { ptyHost: Pick<PtyHostPart, 'markPtyLivenessUnverifiable'> }
-      })
+    | {
+        parts: {
+          ptyHost: Pick<PtyHostPart, 'markPtyLivenessUnverifiable'>
+          records: Pick<TerminalRecordsPart, 'intentionalPtyStops'>
+        }
+      }
     | undefined
 ): Promise<void> {
   if (
@@ -74,7 +78,7 @@ export async function discardUnpersistedPtySpawn(
     return
   }
   // Discard cleanup is intentional stop, not agent completion; preserve the pane tab.
-  const settleStop = runtime?.intentionalPtyStops?.mark(
+  const settleStop = runtime?.parts.records.intentionalPtyStops.mark(
     result.id,
     'replaced',
     result.incarnationId ?? null

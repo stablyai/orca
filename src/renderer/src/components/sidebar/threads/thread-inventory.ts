@@ -179,6 +179,7 @@ function refresh(
         prior.worktree === thread.worktree &&
         prior.repo === thread.repo &&
         prior.agentType === thread.agentType &&
+        prior.currentAgentState === thread.currentAgentState &&
         describe(prior, undefined)?.key === describe(thread, undefined)?.key &&
         workerContext(prior) === workerContext(thread)
       ) {
