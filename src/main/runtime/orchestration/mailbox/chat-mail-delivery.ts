@@ -4,7 +4,7 @@ import { botChatWorkChoiceTexts } from '../../../bots/chats/bot-chat-work-choice
 import { chatMailPlace } from '../../../external-conversations/external-conversation-links'
 import { lazyBotMailOwner } from '../../construction/lazy-bot-runtime-hosts'
 import { chatReplyFollowUp } from '../../rpc/methods/orchestration/messaging/reply-follow-up'
-import { localOrchestrationCliCommand } from '../workers/launch/orchestration-cli-command'
+import { chatOrcaCli } from '../workers/launch/orchestration-cli-command'
 import type { AgentMailDeps } from './agent-mail-contract'
 import type { OrchestrationMailboxNotificationCoordinator } from './notifications/mailbox-notification-coordinator'
 import type { RuntimeMessageWaiter } from './runtime-message-waiters'
@@ -31,7 +31,7 @@ export function createChatMailDelivery(
     resolveStructuredTarget: parts.chatOf,
     redeliver: parts.redeliver,
     escalationAdmission: (...admission) => parts.notifications().escalation(...admission),
-    getCliCommand: localOrchestrationCliCommand,
+    getCliCommand: chatOrcaCli,
     replyFollowUp: chatReplyFollowUp(host.service),
     reportItem: botItemOfReport(bots.botItems),
     itemOwner: botItemOwnerOfMail(() => bots.bots.list()),

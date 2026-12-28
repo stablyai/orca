@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../orchestration/runtime-orchestration-part'
 import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { PreflightAgentDetection } from '../../../../../shared/rpc-contract/preflight/preflight-params'
@@ -21,11 +22,12 @@ import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent
 import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../workspaces/catalog/workspace-selector-candidates'
 
-type InstalledAgentsRuntime = Pick<
-  OrcaRuntimeService,
-  'requireStore' | 'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
-> & {
+type InstalledAgentsRuntime = Pick<OrcaRuntimeService, 'requireStore'> & {
   parts: {
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
     catalog: Pick<
       WorkspaceLookupsPart,
       'resolveAgentDetectionHost' | 'resolveManagedFolderWorkspace' | 'showManagedWorktree'
@@ -79,9 +81,10 @@ export async function readOnWorkspaceAgentHost(
       environmentId = server.environmentId
     }
     if (environmentId) {
-      const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
+      const server =
+        await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
       try {
-        return await runtime.callOrchestrationWorkerServer(
+        return await runtime.parts.orchestration.callOrchestrationWorkerServer(
           environmentId,
           read.method,
           // The execution owner must hold this workspace locally; never follow a pairing cycle.

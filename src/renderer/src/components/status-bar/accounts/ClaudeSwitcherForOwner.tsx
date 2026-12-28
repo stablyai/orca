@@ -6,7 +6,6 @@ import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { useProviderAccountList } from './use-provider-account-list'
 import { providerChatAccountControl } from './ProviderAccountChatButton'
 import React, { useCallback, useState } from 'react'
-import { Collapse } from '@/components/ui/collapse'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -380,7 +379,7 @@ export function ClaudeSwitcherForOwner({
       onOpenChange={handleOpenChange}
     >
       {/* Why: until the host lists its accounts, the empty roster's only row would claim "System default". */}
-      <Collapse open={rosterKnown}>
+      {rosterKnown ? (
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={selectedGroup?.targets ?? []}
@@ -388,12 +387,14 @@ export function ClaudeSwitcherForOwner({
           onOpenSettings={openAccountSettings}
         >
           {rows.filter((row) => !signedOutRowSet.has(row)).map(renderRow)}
-          <Collapse open={signedOutRows.length > 0}>
-            <AccountSwitchSignedOutHeading />
-            {signedOutRows.map(renderRow)}
-          </Collapse>
+          {signedOutRows.length > 0 ? (
+            <>
+              <AccountSwitchSignedOutHeading />
+              {signedOutRows.map(renderRow)}
+            </>
+          ) : null}
         </AccountSwitchSection>
-      </Collapse>
+      ) : null}
     </ProviderDetailsMenu>
   )
 }

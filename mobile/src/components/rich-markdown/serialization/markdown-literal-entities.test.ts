@@ -3,9 +3,10 @@ import { expect, it } from 'vitest'
 import { openEditorSurface as surface } from '../document/rich-markdown-editor-host.test-support'
 import { currentMarkdown } from '../editing/editor-content'
 
-it('keeps literal and decoded references distinct in link destinations through a nearby edit', () => {
+it('keeps literal and decoded references distinct in links, images and titles through a nearby edit', () => {
   const links =
-    '[a&#96;b](docs/a&amp;nbsp;b&copy;.md "Title") [other](docs/c`&#96;&#38;co&#112;y;.md)'
+    '[a&#96;b](docs/a&amp;nbsp;b&copy;.md "Title &amp;copy;") [other](docs/c`&#96;&#38;co&#112;y;.md) ' +
+    'https://example.test/x&amp;copy; ![logo](a&amp;copy;.png "Logo &amp;nbsp;")'
   const { editor, scope } = surface(`${links} Original`)
   editor.firstElementChild!.lastChild!.textContent = ' Edited'
   const saved = currentMarkdown(scope)

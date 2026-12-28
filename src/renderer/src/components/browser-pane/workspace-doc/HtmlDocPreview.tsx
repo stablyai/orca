@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { Collapse } from '@/components/ui/collapse'
 import type {
   DocPreviewFileFailure,
   DocPreviewFileFailureReason
@@ -367,14 +366,6 @@ export function HtmlDocPreview({
   const feedbackBadgeRef = useDocPreviewZoom({ previewId, isActive, isActiveRef, webviewRef })
 
   const handleOpenSource = (): void => openDocPreviewSource(previewDocument)
-  const hasNoticeStrips =
-    !isUnavailable && (downloadBlocked || assetFailures.length > 0 || blockedRequests !== null)
-  const hasAccessRequests = accessRequests.length > 0 && !isUnavailable
-  const [lastAccessRequests, setLastAccessRequests] = useState(accessRequests)
-  if (hasAccessRequests && accessRequests !== lastAccessRequests) {
-    setLastAccessRequests(accessRequests)
-  }
-  const displayedAccessRequests = hasAccessRequests ? accessRequests : lastAccessRequests
 
   return (
     <div
@@ -407,7 +398,7 @@ export function HtmlDocPreview({
         markupDisabled={isUnavailable || state !== 'ready' || guestTools.grab.state !== 'idle'}
         shareControl={buildDocPreviewShareControl(filePath, grant?.location ?? null)}
       />
-      <Collapse open={hasNoticeStrips} className="shrink-0">
+      {isUnavailable ? null : (
         <DocPreviewNoticeStrips
           downloadBlocked={downloadBlocked}
           assetFailures={assetFailures}
@@ -418,18 +409,16 @@ export function HtmlDocPreview({
             )
           }
         />
-      </Collapse>
-      <Collapse open={hasAccessRequests} className="shrink-0">
-        {displayedAccessRequests.length > 0 ? (
-          <DocPreviewDirectoryAccessBanner
-            requests={displayedAccessRequests}
-            busy={accessRequestBusy}
-            worktreeRoot={grant?.location.requestBase ?? worktreeRoot}
-            onDismiss={dismissDirectoryAccess}
-            onAllow={allowDirectoryAccess}
-          />
-        ) : null}
-      </Collapse>
+      )}
+      {accessRequests.length > 0 && !isUnavailable ? (
+        <DocPreviewDirectoryAccessBanner
+          requests={accessRequests}
+          busy={accessRequestBusy}
+          worktreeRoot={grant?.location.requestBase ?? worktreeRoot}
+          onDismiss={dismissDirectoryAccess}
+          onAllow={allowDirectoryAccess}
+        />
+      ) : null}
       <div className="relative flex min-h-0 flex-1 overflow-hidden" ref={containerRef}>
         <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
         <BrowserGuestAnnotateOverlays
