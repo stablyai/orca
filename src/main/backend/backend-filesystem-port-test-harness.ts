@@ -2,8 +2,8 @@ import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BackendRuntimeControlNotifyParamsSchema
-} from '../../shared/backend/backend-control-lane'
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+} from '#shared/backend/backend-control-lane'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -13,7 +13,7 @@ import {
   BackendRuntimeCoreIpcInvokeParamsSchema,
   type BackendCoreIpcHostSendChannel,
   type BackendRuntimeCoreIpcHostParams
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import type { Store } from '../persistence/loading-store/store'
 import type { BackendCoreIpcHost, createBackendCoreIpcHost } from './backend-core-ipc-host'
 import type { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'

@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
 import { createBareOrShiftOnlyKeybindingMatcher } from '@/hooks/app-commands/global-keybinding-fast-path'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { handleTerminalWorkspaceKeyDown } from './terminal-workspace-keydown'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -31,6 +32,16 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
     mobileEmulatorEnabled,
     terminalShortcutPolicy
   } = controller
+  // Outlives the keydown listener, whose refreshes must not drop a half-finished gesture.
+  const [doubleTapReader] = useState(createKeyboardDoubleTapReader)
+  useEffect(() => {
+    addAppKeyListener('keyup', doubleTapReader.readKeyUp)
+    window.addEventListener('blur', doubleTapReader.reset)
+    return () => {
+      removeAppKeyListener('keyup', doubleTapReader.readKeyUp)
+      window.removeEventListener('blur', doubleTapReader.reset)
+    }
+  }, [doubleTapReader])
   useEffect(() => {
     const isMac = navigator.userAgent.includes('Mac')
     const shortcutPlatform: NodeJS.Platform = isMac
@@ -43,7 +54,12 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
       TAB_AND_EDITOR_ACTION_IDS
     )
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (canSkipPlainKeystroke(event, keybindings, NO_PLUGIN_COMMANDS)) {
+      const detected = doubleTapReader.readKeyDown(event)
+      // An earlier listener already acted on this double tap.
+      if (detected && event.defaultPrevented) {
+        return
+      }
+      if (!detected && canSkipPlainKeystroke(event, keybindings, NO_PLUGIN_COMMANDS)) {
         return
       }
       // The workbench stays mounted behind other pages; do not act on tabs the user cannot see.
@@ -51,7 +67,7 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
         isWorkspaceViewShown(useAppStore.getState()) ||
         isFloatingWorkspaceKeyTarget(event.target)
       ) {
-        handleTerminalWorkspaceKeyDown(event, controller, shortcutPlatform)
+        handleTerminalWorkspaceKeyDown(event, controller, shortcutPlatform, detected?.modifier)
       }
     }
     addAppKeyListener('keydown', onKeyDown)
@@ -59,6 +75,7 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- preserve the original listener refresh contract across extraction.
   }, [
     activeWorktreeId,
+    doubleTapReader,
     handleNewBrowserTab,
     handleNewBrowserTabSplitRight,
     handleNewSimulatorTab,

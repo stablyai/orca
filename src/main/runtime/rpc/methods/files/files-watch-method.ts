@@ -1,7 +1,7 @@
 // `files.watch`: a workspace's file changes as a stream; a teammate's watch of a shared bot's folder
 // passes through confinedFolderWatch.
 import { defineStreamingMethod } from '../../core'
-import { FileWatch } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
+import { FileWatch } from '#shared/rpc-contract/filesystem/files-target-params'
 import { runFileWatchStream } from './file-watch-stream-lifecycle'
 import { BOT_FOLDER_READ, confinedFolderWatch } from './files-bot-folder-read'
 

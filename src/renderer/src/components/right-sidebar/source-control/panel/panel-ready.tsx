@@ -1,6 +1,9 @@
 import { SourceControlBranchPicker } from '../branches/SourceControlBranchPicker'
 import { BulkActionBar } from '../commit/bulk-action-bar'
-import { SourceControlHeaderToolbar } from './header-toolbar'
+import {
+  shouldShowSourceControlCompareUnavailableCard,
+  SourceControlHeaderToolbar
+} from './header-toolbar'
 import { SourceControlNotesShelf } from '../notes/notes-shelf'
 import { SourceControlPanelContent } from './panel-content'
 import { SourceControlPanelDialogs } from './panel-dialogs'
@@ -158,6 +161,15 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           operationRow={
             model.conflictOperation === 'unknown' ? null : (
               <SourceControlOperationRow model={model} worktreeId={currentWorktreeId} />
+            )
+          }
+          compareFailureShownBelow={
+            model.changeScope.kind === 'all' &&
+            shouldShowSourceControlCompareUnavailableCard(
+              branchSummary,
+              model.hasUncommittedEntries,
+              model.branchEntries.length > 0,
+              Boolean(model.normalizedFilter)
             )
           }
           graphControl={

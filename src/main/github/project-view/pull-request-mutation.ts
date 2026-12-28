@@ -3,8 +3,8 @@ import { assertPositiveInt, validateSlugArgs } from './project-argument-validati
 import { projectGhExecOptions } from './project-host-execution'
 import { runRest } from './project-rest'
 import { resolveDescriptionUpdate } from './description-update'
-import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
-import type { UpdatePullRequestBySlugArgs } from '../../../shared/github/projects/project-request-types'
+import type { GitHubProjectMutationResult } from '#shared/github/projects/project-result-types'
+import type { UpdatePullRequestBySlugArgs } from '#shared/github/projects/project-request-types'
 
 export async function updatePullRequestBySlug(
   args: UpdatePullRequestBySlugArgs

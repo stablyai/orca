@@ -42,7 +42,6 @@ import { RuntimeWorkspacePortCommands } from '../workspaces/ports/runtime-worksp
 import { createRuntimeFileWatcherRemoval } from '../workspaces/removal/runtime-file-watcher-removal'
 import type { RuntimeWorkspaceFileTargets } from '../workspaces/workspace-file-session-targets'
 import { LazyRuntimeAiVaultCommands } from './lazy-runtime-host-controllers'
-import { agentCliAutoUpdate } from './runtime-agent-cli-auto-update'
 import type { RuntimeCommands, RuntimeCommandsDeps } from './runtime-commands-contract'
 
 export class RuntimeCommandsPart implements RuntimeCommands {
@@ -71,7 +70,6 @@ export class RuntimeCommandsPart implements RuntimeCommands {
   readonly aiVault = new LazyRuntimeAiVaultCommands(
     () => this.deps.host.inputs.prepareAiVaultSessionResume
   )
-  readonly agentCliAutoUpdate = agentCliAutoUpdate
   readonly advertisedCapabilities = new AdvertisedRuntimeCapabilities()
   readonly clientUi = new RuntimeClientUi({
     getStore: () => this.deps.host.store,
@@ -185,7 +183,7 @@ export class RuntimeCommandsPart implements RuntimeCommands {
         startRuntimePullRequestWatches(
           {
             legacySessionTabIds: host.inputs.legacyStructuredSessionTabIds,
-            teammateHomeBots: () => host.store?.getBots?.() ?? [],
+            teammateHomeBots: () => host.store?.getBots() ?? [],
             resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector),
             store: () => host.requireStore()
           },

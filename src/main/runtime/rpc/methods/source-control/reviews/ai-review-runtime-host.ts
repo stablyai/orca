@@ -12,7 +12,7 @@ export function runtimeAiReviewHost(runtime: OrcaRuntimeService): AiReviewHost {
     writeNotes: async (selector, next, base, beforeCommit) => {
       let stored = false
       try {
-        await runtime.updateManagedWorktreeMeta(
+        await runtime.parts.workspaces.updateManagedWorktreeMeta(
           selector,
           { diffComments: next, ...(base !== undefined ? { diffCommentsBase: base } : {}) },
           undefined,

@@ -26,7 +26,7 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './provider-usage-labels'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
-import { formatPoolRosterLabel } from './usage-pool-label'
+import { formatPoolRosterLabel, formatShortPoolWindowName } from './usage-pool-label'
 
 export type UsageSection = { label: string; window: RateLimitWindow }
 
@@ -118,8 +118,8 @@ export function shortUsageLabel(
 /**
  * Which windows a headline may come from. 'primary' (roster, account rows) skips scoped pools
  * (Fable, ZCode MCP, Antigravity 3P) so they never stand in for a primary reading; 'all' (status
- * bar) includes Fable/MCP while providers with a primary pool (Cursor, Copilot, Antigravity) still
- * prefer it in getUsageHeadlineSection.
+ * bar) includes Fable/MCP while providers with a primary pool (Cursor, Copilot, Antigravity,
+ * Claude, ZCode) still prefer it in getUsageHeadlineSection.
  */
 export type UsageHeadlineScope = 'primary' | 'all'
 
@@ -205,13 +205,30 @@ export function getUsageHeadlineSection(
       return { ...primary, label: shortUsageLabel(p, primary, true, t) }
     }
   }
-  if ((p.provider === 'antigravity' || p.provider === 'claude') && scope === 'all') {
+  if (
+    (p.provider === 'antigravity' || p.provider === 'claude' || p.provider === 'zcode') &&
+    scope === 'all'
+  ) {
     const primary = getTightestUsageSection(p, t, 'primary')
     if (primary) {
       return primary
     }
   }
   return getTightestUsageSection(p, t, scope)
+}
+
+/** Short length ("5h", "wk") naming a headline's window; null when its own name already tells it apart. */
+export function formatHeadlineWindowLabel(
+  p: ProviderRateLimits,
+  window: RateLimitWindow,
+  t?: Translate
+): string | null {
+  if (isGroupedUsagePool(window)) {
+    return formatShortPoolWindowName(window, t) || null
+  }
+  const isNamed =
+    isScopedUsageWindow(p, window) || (p.buckets?.some((bucket) => bucket === window) ?? false)
+  return isNamed || window.windowMinutes <= 0 ? null : formatWindowLabel(window.windowMinutes)
 }
 
 /** The most-used scoped (Fable/MCP) window at or above minUsedPercent, labeled for the roster. */

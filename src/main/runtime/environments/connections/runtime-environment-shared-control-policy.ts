@@ -14,7 +14,15 @@ import {
   isWslHostIdleStopped,
   noteWslHostIdleStop
 } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
-import { handleDesktopSharedControlRequest } from '../requests/desktop-staged-reply-policy'
+import { createDesktopSharedControlRequestHandler } from '../requests/desktop-staged-reply-policy'
+
+type SshTunnelPreparation = (environmentId: string) => Promise<void>
+let prepareSshTunnel: SshTunnelPreparation = async () => {}
+
+/** Registered by the desktop so control sockets stay independent of SSH tunnel imports. */
+export function setSharedControlSshTunnelPreparation(prepare: SshTunnelPreparation): void {
+  prepareSshTunnel = prepare
+}
 
 /** When a shared control socket may reconnect, who answers a refused token, and where closes go. */
 export function sharedControlEnvironmentPolicy(
@@ -29,12 +37,13 @@ export function sharedControlEnvironmentPolicy(
   | 'isIdleStopped'
   | 'onIdleStop'
   | 'prepareSleepCheck'
+  | 'prepareTransport'
   | 'onAuthenticationRejected'
   | 'onSocketClosed'
 > {
   return {
     clientCapabilities: desktopRuntimeClientCapabilities(environmentId),
-    handleRequest: handleDesktopSharedControlRequest,
+    handleRequest: createDesktopSharedControlRequestHandler(),
     isManuallyDisconnected: () => isRuntimeEnvironmentManuallyDisconnected(environmentId),
     isCapabilityPaused: () => isRuntimeEnvironmentCapabilityPaused(environmentId),
     // Only a WSL host has a wake for its hold; any other server's idle-stop close is a plain close.
@@ -45,6 +54,7 @@ export function sharedControlEnvironmentPolicy(
         }
       : {}),
     prepareSleepCheck: () => prepareRecipeVmServerSleepCheck(environmentId),
+    prepareTransport: () => prepareSshTunnel(environmentId),
     onAuthenticationRejected: () => handleSharedControlRefusal(environmentId, pairingKey),
     onSocketClosed: (record) => traceSharedControlSocketClose(environmentId, record)
   }

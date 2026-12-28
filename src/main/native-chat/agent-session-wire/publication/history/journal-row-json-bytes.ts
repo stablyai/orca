@@ -1,4 +1,4 @@
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { jsonBytes } from './json-string-shortening'
 
 // Revision objects are immutable, so each row's size is measured once for every viewer and save.

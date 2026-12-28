@@ -15,7 +15,10 @@ import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { getEmergencyUpdateFloor } from './updater-emergency-policy'
 import { compareVersions, isValidVersion } from './updater-fallback'
 import { fetchLatestStableReleaseTag } from './updater-latest-stable-release'
-import { fetchNewerReleaseTagsWithReadiness } from './updater-prerelease-feed'
+import {
+  fetchNewerReleaseTagsWithReadiness,
+  REMOTE_SERVER_FEED_WAIT_MS
+} from './updater-prerelease-feed'
 import { toDelayedUpdate } from './updater-release-delay'
 import {
   applyEmergencyUpdateFloor,
@@ -255,6 +258,7 @@ export async function resolveRemoteServerReleaseTarget(
     ...(isLinuxHeadlessServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
     skipDaemonProtocolHold: true,
     failOnHistoryError: true,
+    feedWaitMs: REMOTE_SERVER_FEED_WAIT_MS,
     signal: deps.signal
   })
   const unavailable = (): RemoteServerReleaseResolution =>

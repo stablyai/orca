@@ -46,7 +46,7 @@ export function mainSurfacesHost(
         worktreeId,
         window.graphAuthority.hasHostWindow()
       ),
-    worktreeInstanceId: (worktreeId) => host.store?.getWorktreeMeta?.(worktreeId)?.instanceId,
+    worktreeInstanceId: (worktreeId) => host.store?.getWorktreeMeta(worktreeId)?.instanceId,
     runtimePageIds: (worktreeId) => browser.runtimeBrowserPageIds(worktreeId),
     livePage: (row) => browser.readBrowserTabLiveRow(row.browserWorkspaceId, row.browserPageId),
     isQuitting: () => window.isFrozenForQuit()

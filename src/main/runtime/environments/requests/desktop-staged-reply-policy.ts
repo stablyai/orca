@@ -10,7 +10,8 @@ import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/request
 import {
   readStagedReplyWithBudget,
   sendSharedControlRequestInParts,
-  type StagedReplyOutcome
+  type StagedReplyOutcome,
+  type StagedReplyRefusal
 } from '#shared/remote-runtime/requests/runtime-rpc-staged-reply-adapter'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as staged from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
@@ -28,10 +29,14 @@ const recordOutcome = (o: StagedReplyOutcome): void =>
 export const desktopDedicatedCapabilitiesForMethod = (m: string): readonly RuntimeCapability[] =>
   METHODS.has(m) ? DEDICATED_CAPS : BASE_CAPS
 
-export const handleDesktopSharedControlRequest: SharedControlRequestHandler = (raw, guard, ...a) =>
-  !METHODS.has(a[0]) || a[5]?.binaryChannel !== undefined
-    ? raw(...a)
-    : sendSharedControlRequestInParts(raw, guard, recordOutcome, ...a)
+/** One per connection: it remembers a refusal to answer in parts. */
+export function createDesktopSharedControlRequestHandler(): SharedControlRequestHandler {
+  const refusal: StagedReplyRefusal = {}
+  return (raw, guard, ...a) =>
+    !METHODS.has(a[0]) || a[5]?.binaryChannel !== undefined
+      ? raw(...a)
+      : sendSharedControlRequestInParts(refusal, raw, guard, recordOutcome, ...a)
+}
 
 export async function sendDesktopOneShotRequest(
   conn: PairedRuntimeConnection,

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { JournalSqlReaderOperation } from '../journal-sql-reader-protocol'
 import type { ReaderSlot } from './journal-sql-reader-slot'
 import type { JournalSqlReaderWorker } from './journal-sql-reader-spawn'
-import type { CrashReportBreadcrumbData } from '../../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 
 /**
  * Each journal reader's oldest unanswered read, recorded on main before the reader gets it. A

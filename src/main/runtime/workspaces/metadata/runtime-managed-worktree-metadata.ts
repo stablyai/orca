@@ -31,6 +31,7 @@ import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineag
 import { assertParentInAnotherStore } from '../lineage/cross-store-parent-store-check'
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
 export type RuntimeManagedWorktreeMetadataPorts = {
   resolveWorktree: (selector: string) => Promise<ResolvedWorktree>
@@ -189,7 +190,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).
   if (isRemovedFolderWorkspaceInstance(args.store, worktree.id, executionHostId)) {
-    throw new Error('selector_not_found')
+    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
   }
   const written = onlyIfNameAutomatic
     ? withoutNameOnceChosen(args.store, target, worktree.branch, metadataUpdates)

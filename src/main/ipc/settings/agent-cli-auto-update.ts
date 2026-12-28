@@ -1,17 +1,18 @@
 import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import { answerAgentCliAutoUpdateCard } from '../../agent-cli-update/agent-cli-consent'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { AGENT_CLI_AUTO_UPDATE_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import type { AGENT_CLI_AUTO_UPDATE_IPC_CHANNELS } from '#shared/backend/backend-local-tools-ipc-channels'
 import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { onSystemResume } from '../../power/system-power-lifecycle'
+import { agentCliAutoUpdate } from '../../runtime/construction/runtime-agent-cli-auto-update'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   AGENT_CLI_AUTO_UPDATE_FIRST_DAY_MS,
   nextAgentCliAutoUpdateDefault,
   pendingAgentCliAutoUpdateDefault
-} from '../../../shared/updater/agent-cli-update-mode'
+} from '#shared/updater/agent-cli-update-mode'
 
 type DefaultStore = Pick<Store, 'getSettings' | 'updateSettings'> &
   StorePartsPick<{ preferences: 'getOnboarding' }>
@@ -63,7 +64,7 @@ export function registerAgentCliAutoUpdate(
   store: Store,
   ipc: IpcHandleRegistrar<AgentCliAutoUpdateIpcChannel>
 ): () => void {
-  const service = runtime.agentCliAutoUpdate()
+  const service = agentCliAutoUpdate(runtime)
   const byDefault = followAgentCliAutoUpdateDefault(store, getAppEnvironment().getVersion())
   let state = service.state
   const onChanged = (next: typeof state): void => {

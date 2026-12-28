@@ -2,7 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Client, Server, utils, type AuthenticationType, type ConnectConfig } from 'ssh2'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshCredentialKind } from '../connection/ssh-connection-callbacks'
 import { buildConnectConfig } from '../connection/ssh-connect-config'
 import { HostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
@@ -92,6 +92,7 @@ type FallbackScenario = {
   answers?: Partial<Record<SshCredentialKind, string | null>>
   cachedPassword?: string
   skippedIdentityFiles?: SkippedIdentityFiles
+  gssapiProbeError?: Error
   host?: Partial<Ssh2CredentialFallbackHost>
 }
 
@@ -118,7 +119,8 @@ async function connectWithPrompts(
         config,
         resolved: null,
         effectiveProxy: undefined,
-        skippedIdentityFiles: scenario.skippedIdentityFiles
+        skippedIdentityFiles: scenario.skippedIdentityFiles,
+        gssapiProbeError: scenario.gssapiProbeError
       },
       {
         target,
@@ -181,6 +183,56 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
       expect(receivedMethods).not.toContain('password')
     }
   )
+
+  it.each([
+    ['timed out, after agent', withAgent, 'System SSH connection timed out'],
+    ['timed out, no agent', noAgent, 'System SSH connection timed out'],
+    [
+      'was refused, no agent',
+      noAgent,
+      'System SSH probe failed (exit 255). stderr: dev@host: Permission denied (gssapi-keyex,gssapi-with-mic).'
+    ]
+  ])(
+    'asks a Kerberos-only host for nothing when the probe %s',
+    async (_name, auth, probeMessage) => {
+      // @ts-expect-error ssh2's types leave out the GSSAPI methods a host can list.
+      listedMethods = ['gssapi-keyex', 'gssapi-with-mic']
+      const gssapiProbeError = new Error(probeMessage)
+      const prompts: SshCredentialKind[] = []
+      const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }
+      await expect(
+        connectWithPrompts({ ...baseTarget, ...auth, port }, { answers, gssapiProbeError }, prompts)
+      ).rejects.toBe(gssapiProbeError)
+      expect(prompts).toEqual([])
+      expect(receivedMethods).not.toContain('password')
+    }
+  )
+
+  it('signs in as usual, with no credential sent early, when listing the methods is inconclusive', async () => {
+    const blocked = Object.assign(new Error('connect EHOSTUNREACH'), { code: 'EHOSTUNREACH' })
+    const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }
+    const probeSystemSsh = vi.fn(async () => {})
+    let sentWhileListing: AuthenticationType[] | undefined
+    const connect = async (config: ConnectConfig): Promise<void> => {
+      if (sentWhileListing) {
+        return ssh2Connect(config)
+      }
+      await ssh2Connect(config).catch(() => {})
+      sentWhileListing = [...receivedMethods]
+      throw blocked
+    }
+    const { prompts } = await connectWithPrompts(
+      { ...baseTarget, ...noAgent, port },
+      {
+        answers,
+        gssapiProbeError: new Error('System SSH connection timed out'),
+        host: { connect, probeSystemSsh }
+      }
+    )
+    expect(sentWhileListing).toEqual(['none'])
+    expect(prompts).toEqual(['passphrase', 'password'])
+    expect(probeSystemSsh).not.toHaveBeenCalled()
+  })
 
   it('never asks for a password once the passphrase retry is denied, cancelled or superseded', async () => {
     const target = { ...baseTarget, ...noAgent, port }

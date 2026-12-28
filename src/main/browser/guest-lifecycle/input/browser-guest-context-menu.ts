@@ -1,10 +1,10 @@
 import { screen } from 'electron'
-import type { BrowserContextMenuRequestedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserContextMenuRequestedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import {
   isContextMenuFromInjectedPress,
   readGuestContextMenuTarget
 } from './browser-guest-context-menu-target'
-import type { BrowserExtensionContextMenuPayload } from '../../../../shared/browser/extensions/browser-extension-context-menu-types'
+import type { BrowserExtensionContextMenuPayload } from '#shared/browser/extensions/browser-extension-context-menu-types'
 import type { ResolveRenderer } from '../browser-guest-renderer-target'
 import { isCurrentLinuxWaylandSession } from '../../../startup/linux-display/current-linux-wayland-session'
 

@@ -1,4 +1,4 @@
-import { capabilityKinds } from '../../../../shared/plugins/capabilities/plugin-capabilities'
+import { capabilityKinds } from '#shared/plugins/capabilities/plugin-capabilities'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
 import { isInvalidDiscoveredPlugin } from '../../discovery/plugin-discovery'
 import type { PluginWorkerSpawnSpec } from '../worker-supervision/plugin-worker-startup'

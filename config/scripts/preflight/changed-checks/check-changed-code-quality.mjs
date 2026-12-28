@@ -14,6 +14,8 @@ import {
 } from '../../git/pr-diff-base/changed-sources.mjs'
 import { dropReverts } from '../../git/pr-diff-base/revert-history.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
+import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
+import { typeAwareScanGroups } from '../../static-analysis/type-aware-lint/narrow-type-aware-projects.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import { scanClassChainGrowth } from './class-chain-growth.mjs'
 import { scanFunctionGrowth } from './function-growth.mjs'
@@ -57,23 +59,9 @@ export const OXLINT_SCANS = [
     args: ['--config', JS_PLUGINS_CONFIG]
   },
   {
-    label: 'casting code quality',
-    args: ['--config', 'config/oxlint-code-quality-casting.json']
-  },
-  {
-    // Added lines only: some older bare imports stay because removing them would change load order.
-    label: 'side-effect imports',
-    args: ['--config', SIDE_EFFECT_IMPORTS_CONFIG]
-  },
-  {
-    // CI native audit runs before mobile install and cannot see its cycles; keep local changed gate aligned.
-    label: 'focused plugins',
-    args: [
-      '--config',
-      'config/oxlint-code-quality-native-plugins.json',
-      '--allow',
-      'import/no-cycle'
-    ]
+    // CI audits before mobile install, when its cycles are invisible.
+    label: 'casts, imports and focused plugins',
+    args: ['--config', 'config/oxlint-changed-plugins.json', '--allow', 'import/no-cycle']
   },
   {
     label: 'type-aware code quality',
@@ -208,6 +196,7 @@ export function collectAddedLineRanges(
       '--unified=0',
       '--inter-hunk-context=0',
       '--no-color',
+      '--no-ext-diff',
       '--src-prefix=a/',
       '--dst-prefix=b/',
       comparisonBase,
@@ -377,7 +366,7 @@ function printDiagnostic(diagnostic, root, level = 'error') {
   console.error(`${level === 'error' ? '' : `${level}: `}${file}:${line} ${code}: ${message}`)
 }
 
-// Why: only the casting scan enforces `assertionStyle: never`, so under the root config an
+// Why: only the focused scan enforces `assertionStyle: never`, so under the root config an
 // `as` cast is legal and the required SAFETY: directive reads as unused. The untyped
 // scan reports that as a warning, which the gate counts, so exempt exactly those directives.
 export function isCastingDirectiveUnusedWarning(diagnostic, root) {
@@ -461,14 +450,13 @@ function isSuppressedDiagnostic(diagnostic, root) {
   return files?.has(normalizedDiagnosticPath(root, diagnostic.filename)) ?? false
 }
 
-function runOxlintScan(root, scan, files, cwd = root) {
+function runOxlintScan(root, scan, files, cwd = root, env = process.env) {
   const { command, prefixArgs } = resolveOxlintInvocation(root)
-  const result = spawnSync(command, [...prefixArgs, ...scan.args, '--format', 'json', ...files], {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 128 * 1024 * 1024,
-    windowsHide: true
-  })
+  const result = spawnSync(
+    command,
+    [...prefixArgs, ...scan.args, ...threadArguments(files.length), '--format', 'json', ...files],
+    { cwd, env, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, windowsHide: true }
+  )
   if (result.error) {
     throw result.error
   }
@@ -523,7 +511,11 @@ export function main(
 
   let failures = 0
   for (const scan of OXLINT_SCANS) {
-    const diagnostics = runOxlintScan(root, scan, files).filter(
+    const groups = scan.args.includes('--type-aware')
+      ? typeAwareScanGroups(root, files)
+      : [{ files, env: process.env }]
+    const found = groups.flatMap((group) => runOxlintScan(root, scan, group.files, root, group.env))
+    const diagnostics = found.filter(
       (diagnostic) =>
         !isSuppressedDiagnostic(diagnostic, root) &&
         !isCastingDirectiveUnusedWarning(diagnostic, root) &&

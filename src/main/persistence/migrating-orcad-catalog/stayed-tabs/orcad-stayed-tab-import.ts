@@ -1,14 +1,14 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   OrcadStayedTabNotTaken,
   OrcadStayedTabsRequest,
   OrcadStayedTabsImportResult
-} from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/orcad-migration/orcad-stayed-tabs-import'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeId } from '#shared/worktree/id'
 import type { StoreRuntimeState } from '../../loading-store/store-runtime-state'
 import type { WriteSchedulingOperations } from '../../loading-store/profile-writing/write-scheduling'
 import type { MetadataLineageOperations } from '../../loading-store/workspace-lineage/metadata-lineage-operations'

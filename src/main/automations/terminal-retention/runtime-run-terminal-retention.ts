@@ -36,11 +36,13 @@ export function createRuntimeRunTerminalRetention(
     if (runTabWasFocused(runtime.parts.sessions, run)) {
       return 'used'
     }
-    return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
+    return run.terminalPtyId
+      ? runtime.parts.views.readTerminalClientUse(run.terminalPtyId)
+      : 'unknown'
   }
   const runPaneHoldsLiveWork = (run: AutomationRun): boolean =>
     !!run.terminalPaneKey &&
-    runtime
+    runtime.parts.agents
       .getAgentStatusRowsForPane(run.terminalPaneKey)
       .some((row) => !row.providerSessionOnly && row.state !== 'done')
 
@@ -52,7 +54,7 @@ export function createRuntimeRunTerminalRetention(
     runPaneHoldsLiveWork,
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
-        ? runtime.confirmTerminalShellAlone(run.terminalPtyId)
+        ? runtime.parts.agents.confirmTerminalShellAlone(run.terminalPtyId)
         : Promise.resolve(false),
     closeRunTerminal: async (run) => {
       const handle = runOwnHandle(runtime, run)
@@ -60,7 +62,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       // Preserve user-created splits in the same tab.
-      await runtime.closeTerminal(handle)
+      await runtime.parts.tabClose.closeTerminal(handle)
       return true
     },
     // Shared workspaces must close run panes rather than accumulate sleeping tabs.

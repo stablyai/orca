@@ -1,9 +1,9 @@
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { isFreshNonDoneAgentStatus } from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentProcessVerdict } from '../../../../shared/agent-status/process/agent-process-presence'
-import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentProcessVerdict } from '#shared/agent-status/process/agent-process-presence'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 export type AgentSwitchRow = Pick<
   AgentStatusIpcPayload,
