@@ -14,12 +14,17 @@ function openNote(markdown: string): Editor {
   })
 }
 
-function deleteText(editor: Editor, text: string, deletesBlock = false): void {
+function positionOf(editor: Editor, text: string): number {
   let from = -1
   editor.state.doc.descendants((node, position) => {
     const offset = from < 0 ? (node.text?.indexOf(text) ?? -1) : -1
     from = offset < 0 ? from : position + offset
   })
+  return from
+}
+
+function deleteText(editor: Editor, text: string, deletesBlock = false): void {
+  const from = positionOf(editor, text)
   const edge = deletesBlock ? 1 : 0
   editor.view.dispatch(editor.state.tr.delete(from - edge, from + text.length + edge))
 }
@@ -33,6 +38,21 @@ it.each([
   replaceChangedRichMarkdown(editor, note)
   editor.commands.undo()
   expect(editor.getMarkdown()).toBe(note)
+  editor.destroy()
+})
+
+it.each([
+  'rewritten sentence\n\none bravo two\n\nend',
+  'alpha charlie\n\nfirst bravo second\n\nend'
+])('neither loses nor repeats moved text when one end of the move was rewritten: %s', (changed) => {
+  const editor = openNote('alpha bravo charlie\n\none two\n\nend')
+  const from = positionOf(editor, 'bravo ')
+  const { tr } = editor.state
+  tr.insertText('bravo ', positionOf(editor, 'two')).delete(from, from + 'bravo '.length)
+  editor.view.dispatch(tr)
+  replaceChangedRichMarkdown(editor, changed)
+  editor.commands.undo()
+  expect(editor.getMarkdown()).toBe(changed)
   editor.destroy()
 })
 

@@ -63,12 +63,9 @@ function loadedDocument(editor: Editor, state: EditorState, markdown: string): P
 }
 
 /** Whether undo or redo could repeat or revert, in the new content, what that content already settles. */
-function wouldUndoTwice(state: EditorState, { ranges, touched }: DocumentChanges): boolean {
-  return getUndoableChanges(state).some(
-    (change) =>
-      touched.some(({ from, to }) => from <= change.to && to >= change.from) &&
-      // The history drops a change when the text on both sides of it is replaced as well.
-      !ranges.some(({ from, to }) => from < change.from && to > change.to)
+function wouldUndoTwice(state: EditorState, { touched }: DocumentChanges): boolean {
+  return getUndoableChanges(state).some((change) =>
+    touched.some(({ from, to }) => from <= change.to && to >= change.from)
   )
 }
 
