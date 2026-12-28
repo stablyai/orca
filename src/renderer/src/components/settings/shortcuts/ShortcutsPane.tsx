@@ -3,12 +3,12 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import React, { useMemo, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
-import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { ShortcutFilterRail } from './ShortcutFilterRail'
 import type { ShortcutFilter } from './ShortcutFilterRail'
 import { ShortcutRowsList } from './ShortcutRowsList'
 import { ShortcutTerminalPolicyControl } from './ShortcutTerminalPolicyControl'
+import { ShortcutIndexHintsControl } from './ShortcutIndexHintsControl'
 import {
   getAlwaysShowIndexShortcutHintsSearchEntry,
   getTerminalShortcutPolicySearchEntry
@@ -39,10 +39,6 @@ export function ShortcutsPane(): React.JSX.Element {
   const terminalShortcutPolicy = useAppStoreKey(
     'settings',
     (settings) => settings?.terminalShortcutPolicy ?? 'orca-first'
-  )
-  const alwaysShowIndexShortcutHints = useAppStoreKey(
-    'settings',
-    (settings) => settings?.alwaysShowIndexShortcutHints === true
   )
   const updateSettings = appStoreActions.updateSettings
   const disableKeybindingAction = appStoreActions.disableKeybindingAction
@@ -184,8 +180,10 @@ export function ShortcutsPane(): React.JSX.Element {
   }
 
   const showPolicy = matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
-  const indexHintsEntry = getAlwaysShowIndexShortcutHintsSearchEntry()
-  const showIndexHints = matchesSettingsSearch(searchQuery, indexHintsEntry)
+  const showIndexHints = matchesSettingsSearch(
+    searchQuery,
+    getAlwaysShowIndexShortcutHintsSearchEntry()
+  )
 
   return (
     <div className="@container/shortcuts flex h-full min-h-0 flex-col gap-6 overflow-hidden">
@@ -199,31 +197,7 @@ export function ShortcutsPane(): React.JSX.Element {
                 updateSettings={updateSettings}
               />
             ) : null}
-            {showIndexHints ? (
-              <SearchableSetting
-                id="always-show-index-shortcut-hints"
-                title={indexHintsEntry.title}
-                description={indexHintsEntry.description}
-                keywords={indexHintsEntry.keywords}
-                className="max-w-none"
-              >
-                <SettingsSwitchRow
-                  label={t(
-                    'auto.components.settings.ShortcutsPane.alwaysShowIndexShortcutHints.label',
-                    'Always show workspace and tab shortcuts'
-                  )}
-                  description={t(
-                    'auto.components.settings.ShortcutsPane.alwaysShowIndexShortcutHints.description',
-                    'Label the first nine workspaces and tabs with the shortcut that selects them. Off: labels appear while you hold the modifier keys.'
-                  )}
-                  setting="alwaysShowIndexShortcutHints"
-                  checked={alwaysShowIndexShortcutHints}
-                  onChange={(checked) =>
-                    void updateSettings({ alwaysShowIndexShortcutHints: checked })
-                  }
-                />
-              </SearchableSetting>
-            ) : null}
+            {showIndexHints ? <ShortcutIndexHintsControl /> : null}
           </SettingsGroup>
         ) : null}
 
