@@ -21,9 +21,9 @@ rename to "next\tname"`
   ])
 })
 
-it('reports a rename-only Codex patch as a renamed file', () => {
-  const patch = '\n\nMoved to: /w/docs/install.md'
-  const expected = { path: '/w/docs/install.md', oldPath: '/w/setup.md', changeKind: 'renamed' }
+it('keeps the exact destination of a rename-only Codex patch', () => {
+  const patch = '\n\nMoved to: /w/docs/install.md '
+  const expected = { path: '/w/docs/install.md ', oldPath: '/w/setup.md', changeKind: 'renamed' }
   expect(editFilesFromPatchText(patch, '/w/setup.md', true)).toEqual([
     { ...expected, added: 0, removed: 0, truncated: false }
   ])

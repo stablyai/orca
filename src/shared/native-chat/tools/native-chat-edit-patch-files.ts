@@ -22,8 +22,8 @@ const MOVE_MARKER = /(?:^|\n)Moved to: (.+)$/
 
 export function splitMoveMarker(patch: string): { body: string; movedTo: string | null } {
   const match = MOVE_MARKER.exec(patch)
-  return match
-    ? { body: patch.slice(0, match.index), movedTo: match[1]!.trim() }
+  return match?.[1]?.trim()
+    ? { body: patch.slice(0, match.index), movedTo: match[1] }
     : { body: patch, movedTo: null }
 }
 
