@@ -1,4 +1,5 @@
 import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '#shared/linear/issue-attribute-filter'
+import { LINEAR_ISSUE_LIST_MAX } from '#shared/linear/issue-read-limits'
 import type { LinearIssue } from '#shared/linear/issue-types'
 import type { LinearCollectionResult, LinearTeam } from '#shared/linear/workspace-types'
 
@@ -23,12 +24,23 @@ export function linearTeamIdsForHost(
     : teamIds.sort()
 }
 
-/** Whether a cached list holds every issue; null when it cannot tell (never read, or a workspace failed). */
-export function linearListCompleteness(
-  list: LinearCollectionResult<LinearIssue> | null | undefined
-): boolean | null {
-  if (list?.hasMore) {
-    return false
+/** The limit at which a list holds every issue, or null when it is not known whether any does. */
+export type LinearListExtent = number | 'truncated' | null
+
+export function linearListExtent(
+  pageSize: number,
+  listAt: (limit: number) => LinearCollectionResult<LinearIssue> | null | undefined,
+  known: LinearListExtent = null
+): LinearListExtent {
+  let truncated = false
+  for (let limit = pageSize; limit <= LINEAR_ISSUE_LIST_MAX; limit += pageSize) {
+    const list = listAt(limit)
+    if (list?.hasMore === false && !list.errors?.length) {
+      return limit
+    }
+    truncated ||= Boolean(list?.hasMore)
   }
-  return list?.hasMore === false && !list.errors?.length ? true : null
+  // A shorter truncated list does not disprove a longer complete one.
+  const stillComplete = typeof known === 'number' && !listAt(known)?.hasMore
+  return truncated && !stillComplete ? 'truncated' : known
 }

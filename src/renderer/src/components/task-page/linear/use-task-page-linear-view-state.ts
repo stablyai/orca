@@ -3,7 +3,7 @@ import { useTaskPageLinearContextState } from './use-task-page-linear-context-st
 import type { TaskPageGroups } from '../task-page-groups'
 import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
-import { useAllTeamsLinearListComplete } from './issues/use-all-teams-linear-list-complete'
+import { useAllTeamsLinearListExtent } from './issues/use-all-teams-linear-list-extent'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
 import { useState, useMemo, useRef, useEffect } from 'react'
@@ -118,16 +118,33 @@ export function useTaskPageLinearViewState(
     }
     return new Set(defaultLinearTeamSelection)
   })
-  const allTeamsListComplete = useAllTeamsLinearListComplete(
+  const allTeamsListExtent = useAllTeamsLinearListExtent(
     scope,
     selectedLinearWorkspaceId,
     linearAttributeFilter
   )
+  const listsIssues = linearMode === 'issues' && !appliedLinearSearch.trim()
   // The list view already filters by team, so only a truncated list needs a read of its own.
   const linearTeamKey =
-    linearMode === 'issues' && !appliedLinearSearch.trim() && !allTeamsListComplete
+    listsIssues && allTeamsListExtent === 'truncated'
       ? linearTeamIdsForHost(groups.linearTeams.availableTeams, linearTeamSelection)?.join()
       : undefined
+  const [pagedLinearTeamKey, setPagedLinearTeamKey] = useState(linearTeamKey)
+  // Reset in render: an effect would first read the new teams at the old limit.
+  if (pagedLinearTeamKey !== linearTeamKey) {
+    setPagedLinearTeamKey(linearTeamKey)
+    setLinearIssueLimit(LINEAR_ITEM_LIMIT)
+    setLinearIssuePage(0)
+    setLinearIssueLoadingTargetPage(null)
+  }
+  // A lower limit would cut a list that is already loaded in full.
+  if (
+    listsIssues &&
+    typeof allTeamsListExtent === 'number' &&
+    linearIssueLimit !== allTeamsListExtent
+  ) {
+    setLinearIssueLimit(allTeamsListExtent)
+  }
   const linearIssueResult = useLinearIssueListResult<LinearIssue[]>(
     JSON.stringify([
       scopeKey,

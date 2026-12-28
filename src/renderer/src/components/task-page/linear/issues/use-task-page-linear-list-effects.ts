@@ -86,7 +86,6 @@ export function useTaskPageLinearListEffects(
     selectedLinearCustomView?.id,
     selectedLinearProject?.id,
     selectedLinearWorkspaceId,
-    linearTeamKey,
     taskSource,
     setLinearIssueLimit,
     setLinearIssueLoadingTargetPage,

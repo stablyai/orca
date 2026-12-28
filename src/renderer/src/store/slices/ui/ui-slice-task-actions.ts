@@ -20,7 +20,7 @@ import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-git
 import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import {
-  linearListCompleteness,
+  linearListExtent,
   linearTeamIdsForHost,
   storedLinearTeamSelection
 } from '../linear/linear-team-choice'
@@ -227,20 +227,23 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
           )
         } else {
           // Why: TaskPage no longer exposes Linear preset filters; keep prefetch aligned with the default unsearched issue list.
-          const allTeamsList = {
-            kind: 'list',
-            filter: 'all',
-            limit: LINEAR_TASK_PREFETCH_LIMIT
-          } as const
-          const cached = state.getCachedLinearIssues(allTeamsList, { sourceContext })
+          const allTeamsList = { kind: 'list', filter: 'all' } as const
+          const extent = linearListExtent(LINEAR_TASK_PREFETCH_LIMIT, (limit) => {
+            const cached = state.getCachedLinearIssues(
+              { ...allTeamsList, limit },
+              { sourceContext }
+            )
+            return Array.isArray(cached) ? null : cached
+          })
           const teamIds =
-            cached && !Array.isArray(cached) && linearListCompleteness(cached)
-              ? undefined
-              : linearTeamIdsForHost(
+            extent === 'truncated'
+              ? linearTeamIdsForHost(
                   state.getCachedLinearTeams(undefined, { sourceContext }) ?? [],
                   new Set(storedLinearTeamSelection(state.settings?.defaultLinearTeamSelection))
                 )
-          state.prefetchLinearIssues({ ...allTeamsList, teamIds }, { sourceContext })
+              : undefined
+          const limit = typeof extent === 'number' ? extent : LINEAR_TASK_PREFETCH_LIMIT
+          state.prefetchLinearIssues({ ...allTeamsList, limit, teamIds }, { sourceContext })
         }
       }
     },
