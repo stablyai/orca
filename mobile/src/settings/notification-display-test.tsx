@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ListRow } from '../components/list/ListGroup'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
+import { shownNow } from '../account/computers/use-account-computers'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import { pushDeliveryTest } from '../notifications/push-registration/mobile-push-delivery-test-operations'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -35,7 +36,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
   const clients = useAllHostClients(hostIds)
   useEffect(() => {
     void loadHostCatalog()
-      .then((hosts) => setHostIds(hosts.map((host) => host.id)))
+      .then((hosts) => setHostIds(shownNow(hosts).map((host) => host.id)))
       .catch(() =>
         setMessage(
           t('settings.notificationDisplayTest.loadFailed', 'Could not load paired desktops.')

@@ -29,7 +29,7 @@
       "unsureTitle": "Impossible de confirmer la suppression",
       "unsureMessage": "Vérifiez votre connexion Internet et réessayez, ou envoyez un e-mail à help@stably.ai.",
       "failedTitle": "Impossible de supprimer votre compte",
-      "failedMessage": "Aucune modification n’a été effectuée. Réessayez ou envoyez un e-mail à help@stably.ai.",
+      "failedMessage": "Réessayez ou envoyez un e-mail à help@stably.ai.",
       "failed": "Impossible de supprimer votre compte. Aucune modification n’a été effectuée. Réessayez ou envoyez un e-mail à help@stably.ai."
     },
     "noComputer": {

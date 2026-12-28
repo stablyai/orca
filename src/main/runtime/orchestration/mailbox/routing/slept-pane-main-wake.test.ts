@@ -361,7 +361,7 @@ function resumeUnderOldTerminalId(
   runtime.startRestoredPane = async (pane) => {
     const name = runtime.parts.resume.sleptAgents.handleForSpawn(`${pane.tabId}:${pane.leafId}`)!
     if (listedFirst) {
-      runtime.markPtyLivenessLive(PTY_ID)
+      runtime.parts.ptyHost.markPtyLivenessLive(PTY_ID)
     }
     if (printsFirst) {
       runtime.parts.ingestion.onPtyData(PTY_ID, '\r\n', 2)

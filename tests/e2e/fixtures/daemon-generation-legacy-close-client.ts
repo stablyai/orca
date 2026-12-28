@@ -156,7 +156,7 @@ async function main(): Promise<void> {
     const runtime = new OrcaRuntimeService(store)
     const calls: Record<string, unknown>[] = []
     const sessionByTabId = new Map(config.sessions.map((session) => [session.tabId, session]))
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: (ptyId, data) => {
         router.write(ptyId, data)
         return true
