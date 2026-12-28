@@ -84,7 +84,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 /** True, false, or undefined for a status we don't know. */
 const isCurrent = (raw) =>
-  STATUS.get('status' in raw ? raw.status : 'released') && !WITHHELD.some((flag) => raw[flag])
+  STATUS.get('status' in raw ? raw.status : 'released') &&
+  !WITHHELD.some((flag) => raw[flag] === true)
 const show = (value) =>
   value === null ? 'no minimum published' : [value ?? 'none'].flat().join(' ')
 const sha = (text) => createHash('sha256').update(text).digest('hex')
