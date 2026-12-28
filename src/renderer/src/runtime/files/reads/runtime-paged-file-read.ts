@@ -69,16 +69,27 @@ export function pinRemoteFileAddress(address: RuntimeRemoteFileAddress): Runtime
  */
 export async function readRemoteFileInChunks(
   address: RuntimeRemoteFileAddress,
-  maxBytes?: number
+  maxBytes?: number,
+  isWanted?: () => boolean
 ): Promise<PagedRemoteFileRead> {
   const remote = pinRemoteFileAddress(address)
   return readFileInChunks(
     {
       stat: () => statRemoteRuntimeFile(remote),
-      readChunk: (offset, length) => readRemoteRuntimeFileChunk(remote, offset, length)
+      readChunk: async (offset, length) => {
+        assertStillWanted(isWanted)
+        return readRemoteRuntimeFileChunk(remote, offset, length)
+      }
     },
     { maxBytes }
   )
+}
+
+/** Before each request of a read that may be given up. */
+export function assertStillWanted(isWanted: (() => boolean) | undefined): void {
+  if (isWanted?.() === false) {
+    throw new Error('Nobody waits for this file any more.')
+  }
 }
 
 /** Host calls for one file; a paired web client binds them to its own session. */
@@ -107,6 +118,7 @@ export async function readFileInChunks(
   const bytes = new Uint8Array(before.size)
   let pageMtime: number | undefined
   let pageCtime: number | undefined
+  let pageIdentity: string | undefined
   let offset = 0
   for (;;) {
     const chunk = await nullWhenUnsupported(() => reader.readChunk(offset, chunkBytes))
@@ -116,10 +128,12 @@ export async function readFileInChunks(
     // Compare pages to each other. A mount can report different times for the path and handle.
     pageMtime ??= chunk.mtime
     pageCtime ??= chunk.ctime
+    pageIdentity ??= chunk.fileIdentity
     if (
       (chunk.size !== undefined && chunk.size !== before.size) ||
       (chunk.mtime !== undefined && chunk.mtime !== pageMtime) ||
-      (chunk.ctime !== undefined && chunk.ctime !== pageCtime)
+      (chunk.ctime !== undefined && chunk.ctime !== pageCtime) ||
+      (chunk.fileIdentity !== undefined && chunk.fileIdentity !== pageIdentity)
     ) {
       throw new Error(REMOTE_FILE_CHANGED_DURING_READ_MESSAGE)
     }
@@ -228,7 +242,8 @@ function readFileBytesOnce(
 /** `files.readPreview`, falling back to a chunked read when the file is too large for one reply. */
 export async function readRemoteFilePreview(
   address: RuntimeRemoteFileAddress,
-  options: { pageOversized: boolean; preferBinaryBytes?: boolean; maxPagedBytes?: number }
+  options: { pageOversized: boolean; preferBinaryBytes?: boolean; maxPagedBytes?: number },
+  isWanted?: () => boolean
 ): Promise<RendererRuntimeFilePreviewResult> {
   const remote = pinRemoteFileAddress(address)
   try {
@@ -244,7 +259,7 @@ export async function readRemoteFilePreview(
     ) {
       throw error
     }
-    const paged = await readRemoteFileInChunks(remote, options.maxPagedBytes)
+    const paged = await readRemoteFileInChunks(remote, options.maxPagedBytes, isWanted)
     // Why: an older host that cannot page, or a file past the shared cap, keeps its size error.
     if (paged.kind !== 'ok') {
       throw error

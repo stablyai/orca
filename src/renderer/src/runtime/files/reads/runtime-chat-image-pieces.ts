@@ -12,6 +12,7 @@ import {
   type RuntimeRemoteFileAddress
 } from './runtime-file-range-client'
 import {
+  assertStillWanted,
   PAGED_REMOTE_FILE_MAX_BYTES,
   pagedFilePreviewResult,
   pinRemoteFileAddress,
@@ -31,7 +32,7 @@ const PIECE_TARGET_MS = 2_000
 const pieceSizes = new WeakMap<RuntimeEnvironmentRegistration, { link: string; bytes: number }>()
 
 export type ChatImageRead = {
-  /** Asked before every piece; false abandons the read. */
+  /** Asked before every request for the picture; false gives the read up. */
   isWanted?: () => boolean
   /** The size its host granted, for hosts that leave it out of every piece. */
   byteLength?: number
@@ -61,7 +62,7 @@ export async function readRemoteChatImage(
   const options = { pageOversized: true, preferBinaryBytes: true, maxPagedBytes }
   return bytes
     ? pagedFilePreviewResult(path, bytes, options)
-    : readRemoteFilePreview(remote, options)
+    : readRemoteFilePreview(remote, options, chatImage.isWanted)
 }
 
 /** Null when the host cannot serve pieces, or they do not make one version of the picture. */
@@ -74,9 +75,7 @@ export async function readChatImageInPieces({
 }: ChatImagePieces): Promise<Uint8Array<ArrayBuffer> | null> {
   const host = getRuntimeEnvironmentRegistration(environmentId)
   const readSized = async (offset: number): Promise<RuntimeFileReadChunkResult> => {
-    if (isWanted?.() === false) {
-      throw new Error('Nobody shows this picture any more.')
-    }
+    assertStillWanted(isWanted)
     const link = connectionOf(environmentId)
     const known = host && pieceSizes.get(host)
     const length = known?.link === link ? known.bytes : FIRST_PIECE_BYTES
@@ -99,24 +98,26 @@ export async function readChatImageInPieces({
   try {
     const first = await readSized(0)
     const size = first.size ?? byteLength ?? (first.eof ? first.bytesRead : undefined)
-    if (size === undefined) {
-      return null
+    if (size !== undefined) {
+      const paged = await readFileInChunks(
+        {
+          // The pieces say whether the file changed, so nothing is asked before or after them.
+          stat: async () => ({ size, mtime: 0, isDirectory: false }),
+          readChunk: async (offset) => (offset === 0 ? first : readSized(offset))
+        },
+        { maxBytes }
+      )
+      if (paged.kind === 'ok') {
+        return paged.bytes
+      }
     }
-    const paged = await readFileInChunks(
-      {
-        // The pieces say whether the file changed, so nothing is asked before or after them.
-        stat: async () => ({ size, mtime: 0, isDirectory: false }),
-        readChunk: async (offset) => (offset === 0 ? first : readSized(offset))
-      },
-      { maxBytes }
-    )
-    return paged.kind === 'ok' ? paged.bytes : null
   } catch (error) {
-    if (asksForOneReply(error)) {
-      return null
+    if (!asksForOneReply(error)) {
+      throw error
     }
-    throw error
   }
+  assertStillWanted(isWanted)
+  return null
 }
 
 function connectionOf(environmentId: string): string {

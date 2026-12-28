@@ -254,7 +254,14 @@ export function loadLocalImageAbsolutePath(
   const unwanted = () =>
     superseded() ||
     (loadPromise !== undefined && tileOnlyReads.has(loadPromise) && !isLocalImageInUse(cacheKey))
-  const source = { rootPath, isWanted: () => !unwanted() }
+  // Gone from the running reads at once: whoever asks from here on needs a read of their own.
+  const giveUpUnwanted = (): boolean => {
+    if (unwanted() && !superseded()) {
+      finishLocalImageRead(cacheKey, null)
+    }
+    return unwanted()
+  }
+  const source = { rootPath, isWanted: () => !giveUpUnwanted() }
   loadPromise = enqueueLocalImageLoad(() => {
     beginLocalImageRead(cacheKey)
     return readLocalImagePreview(absolutePath, connectionId, runtimeContext, access, source).then(
@@ -290,7 +297,7 @@ export function loadLocalImageAbsolutePath(
         return cacheLocalImageBlob(cacheKey, url, blob.size) ? url : null
       }
     )
-  }, unwanted)
+  }, giveUpUnwanted)
     .catch((error: unknown) => {
       if (!unwanted()) {
         logLocalImageReadFailure(cacheKey, absolutePath, 'read-error', error)

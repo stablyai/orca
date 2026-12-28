@@ -9,7 +9,7 @@ import { filePreviewExtension } from '../../../../../shared/file-preview/file-pr
 import type { AttachmentTextChunk } from '#shared/attachment-text/attachment-text-source'
 import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import { readChatImageInPieces, type ChatImageRead } from './runtime-chat-image-pieces'
-import type { RendererRuntimeFilePreviewResult } from './runtime-paged-file-read'
+import { assertStillWanted, type RendererRuntimeFilePreviewResult } from './runtime-paged-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
@@ -32,7 +32,7 @@ export async function readRuntimeAttachmentPreview(
   const options = { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
   const mimeType = IMAGE_FILE_MIME_TYPES[filePreviewExtension(path)]
   if (chatImage && mimeType) {
-    let first: AttachmentTextChunk | undefined
+    let expectedSnapshot: string | undefined
     const binaryBytes = await readChatImageInPieces({
       ...chatImage,
       environmentId: target.environmentId,
@@ -42,10 +42,10 @@ export async function readRuntimeAttachmentPreview(
         const piece = await callRuntimeRpc<AttachmentTextChunk>(
           target,
           'agentSessionAttachment.readTextChunk',
-          { path, offset, length, ...(first ? { expectedSnapshot: first.snapshot } : {}) },
+          { path, offset, length, expectedSnapshot },
           { timeoutMs: 60_000, chatImage: true, expectedEnvironmentPairingRevision }
         )
-        first ??= piece
+        expectedSnapshot ??= piece.snapshot
         return piece
       }
     })
@@ -72,11 +72,13 @@ export async function readRuntimeAttachmentPreview(
       throw error
     }
     const content = await readAttachmentBase64InRanges(
-      (request) =>
-        callRuntimeRpc(target, 'agentSessionAttachment.readTextChunk', request, {
+      async (request) => {
+        assertStillWanted(chatImage?.isWanted)
+        return callRuntimeRpc(target, 'agentSessionAttachment.readTextChunk', request, {
           ...options,
           expectedEnvironmentRuntimeId: host.runtimeId
-        }),
+        })
+      },
       path,
       AGENT_SESSION_ATTACHMENT_MAX_BYTES,
       { concurrency: 2 }

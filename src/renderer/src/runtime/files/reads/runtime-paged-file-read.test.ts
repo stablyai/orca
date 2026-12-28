@@ -5,7 +5,10 @@ import {
   getLocalImageCacheKey,
   loadLocalImageAbsolutePath
 } from '@/components/editor/document-images/useLocalImageSrc'
-import { subscribeToLocalImageCacheKey } from '@/components/editor/document-images/local-image-src-cache'
+import {
+  resetLocalImageCacheState,
+  subscribeToLocalImageCacheKey
+} from '@/components/editor/document-images/local-image-src-cache'
 import { streamDownloadedFile } from './runtime-remote-file-download'
 import {
   fsCancelDownloadedFile,
@@ -195,27 +198,39 @@ describe('remote reads larger than one RPC reply', () => {
     await expect(read).rejects.toThrow('File changed on disk')
   })
 
-  it('does not join two versions of a chat picture rewritten before its last piece', async () => {
-    const before = Buffer.alloc(4 * MB, 1)
-    const after = Buffer.alloc(4 * MB, 2)
-    const stats = [{ size: 4 * MB, mtime: 10 }]
-    serveRemoteFile('plot.png', {
-      bytes: after,
-      stats,
-      readChunk: (params) => {
-        if (params.offset + params.length >= 4 * MB) {
-          stats[0] = { size: 4 * MB, mtime: 20 }
+  it.each([
+    { change: 'rewritten', next: { mtime: 20, fileIdentity: '1:1' } },
+    {
+      change: 'replaced by another file of the same times',
+      next: { mtime: 10, fileIdentity: '1:2' }
+    }
+  ])(
+    'does not join two versions of a chat picture $change before its last piece',
+    async ({ next }) => {
+      const before = Buffer.alloc(4 * MB, 1)
+      const after = Buffer.alloc(4 * MB, 2)
+      const stats = [{ size: 4 * MB, mtime: 10, fileIdentity: '1:1' }]
+      serveRemoteFile('plot.png', {
+        bytes: after,
+        stats,
+        readChunk: (params) => {
+          if (params.offset + params.length >= 4 * MB) {
+            stats[0] = { size: 4 * MB, ...next }
+          }
+          const [stamp] = stats
+          const page = sliceChunk(
+            params,
+            stamp.mtime + stamp.fileIdentity === '101:1' ? before : after
+          )
+          return { ...page, ...stamp }
         }
-        const { mtime } = stats[0]
-        const page = sliceChunk(params, mtime === 20 ? after : before)
-        return { ...page, size: 4 * MB, mtime }
-      }
-    })
+      })
 
-    const picture = await readChatPicture('plot.png')
+      const picture = await readChatPicture('plot.png')
 
-    expect(Buffer.compare(picture.binaryBytes ?? Buffer.alloc(0), after)).toBe(0)
-  })
+      expect(Buffer.compare(picture.binaryBytes ?? Buffer.alloc(0), after)).toBe(0)
+    }
+  )
 
   it('starts small again after a chat picture timed out', async () => {
     replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1 }])
@@ -276,6 +291,39 @@ describe('remote reads larger than one RPC reply', () => {
     const tile = read(true)
     expect(await read(false)).toMatch(/^blob:/)
     expect(await tile).toMatch(/^blob:/)
+
+    // Whenever an export asks while the tile's read is being given up, it gets the picture.
+    const depths = Array.from({ length: 60 }, (_, depth) => depth)
+    const exported: (string | null)[] = []
+    for (const depth of depths) {
+      resetLocalImageCacheState()
+      const answered = Promise.withResolvers<void>()
+      hide = show()
+      const leave = hide
+      hide = () => {
+        leave()
+        answered.resolve()
+      }
+      void read(true)
+      await answered.promise
+      for (let turn = 0; turn < depth; turn += 1) {
+        await Promise.resolve()
+      }
+      exported.push(await read(false))
+    }
+    expect(exported.filter((url) => !url?.startsWith('blob:'))).toEqual([])
+
+    // An older host refuses pieces: nobody waits, so its one-reply read must not start either.
+    resetLocalImageCacheState()
+    const leave = show()
+    const methods: string[] = []
+    runtimeEnvironmentCall.mockImplementation(({ method }: RuntimeRpcRequest) => {
+      methods.push(method)
+      leave()
+      return Promise.resolve(fail('method_not_found', `Unknown method: ${method}`))
+    })
+    expect(await read(true)).toBeNull()
+    expect(methods).toEqual(['files.readChunk'])
   })
 
   it('rejects a chunk whose payload does not match its byte count', async () => {
