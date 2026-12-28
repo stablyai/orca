@@ -16,7 +16,9 @@ export function readLocalImagePreview(
   if (rootPath) {
     const read = (path: string): Promise<RendererRuntimeFilePreviewResult> =>
       readLocalImagePreview(path, connectionId, runtimeContext, access, { isWanted })
-    return read(rootPath).catch(() => read(absolutePath))
+    return read(rootPath).catch((error: unknown) =>
+      isWanted?.() === false ? Promise.reject(error) : read(absolutePath)
+    )
   }
   try {
     if (!runtimeContext) {
