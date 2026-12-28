@@ -22,7 +22,7 @@ export type CodexDemoChat = {
   /** Picks a model, with the picker open, and waits until the picker settles, on `level` if given. */
   switchTo: (model: DemoModel, level?: string) => Promise<void>
   closePicker: () => Promise<void>
-  /** Every state the page goes through from now until the returned function is called. */
+  /** Every state the page goes through from now until, once the returned function is called, it stays the same for a second. */
   watch: () => Promise<() => Promise<PickerState[]>>
 }
 
@@ -119,11 +119,13 @@ export function demoChat(page: Page, stubDir: string): CodexDemoChat {
           }
         }
         const states = [read()]
+        let changedAt = performance.now()
         // Page changes, not frames: a hidden window paints too rarely to show a short wrong level.
         const observer = new MutationObserver(() => {
           const now = read()
           if (JSON.stringify(now) !== JSON.stringify(states.at(-1))) {
             states.push(now)
+            changedAt = performance.now()
           }
         })
         observer.observe(document.body, {
@@ -132,11 +134,19 @@ export function demoChat(page: Page, stubDir: string): CodexDemoChat {
           childList: true,
           subtree: true
         })
-        return { states, stop: () => observer.disconnect() }
+        // The host's answer can come after the picker looks settled, and nothing on the page marks it.
+        const stop = async () => {
+          changedAt = performance.now()
+          while (performance.now() - changedAt < 1_000) {
+            await new Promise((resolve) => setTimeout(resolve, 50))
+          }
+          observer.disconnect()
+        }
+        return { states, stop }
       }, LEVELS)
       return () =>
-        watching.evaluate(({ states, stop }) => {
-          stop()
+        watching.evaluate(async ({ states, stop }) => {
+          await stop()
           return states
         })
     }
