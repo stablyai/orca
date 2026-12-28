@@ -27407,7 +27407,7 @@
   "notifications": {
     "agentStatus": {
       "needsInput": "necesita información",
-      "working": "está trabajando",
+      "working": "trabajando",
       "stopped": "se detuvo",
       "failed": "falló",
       "finished": "terminó"
