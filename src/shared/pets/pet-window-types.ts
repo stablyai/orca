@@ -1,4 +1,4 @@
-import type { CustomPet } from './pet-types'
+import type { CustomPet, PetBobMode } from './pet-types'
 
 export const PET_AGENT_BASE_ANIMATIONS = ['idle', 'running', 'waiting', 'review'] as const
 export type PetAgentBaseAnimation = (typeof PET_AGENT_BASE_ANIMATIONS)[number]
@@ -9,6 +9,7 @@ export type PetWindowPresentation = {
   customPet: CustomPet | null
   size: number
   baseAnimation: PetAgentBaseAnimation
+  bobMode?: PetBobMode
 }
 
 /** Asked from the pet's own window, applied by the Orca window that owns the pet preferences. */

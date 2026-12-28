@@ -209,6 +209,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'customPets',
   'petSize',
   'petOutsideWindow',
+  'petBobMode',
   'petWindowAnchor',
   'sidekickVisible',
   'sidekickId',

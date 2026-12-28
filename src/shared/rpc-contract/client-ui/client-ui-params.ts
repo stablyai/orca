@@ -1,5 +1,6 @@
 import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
+import { PET_BOB_MODES } from '../../pets/pet-types'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ClientUiStatusBarFields } from './client-ui-status-bar-params'
 import { BotItemActivityMarksParam, BotSidebarViewParam } from './client-ui-bot-params'
@@ -286,6 +287,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       customPets: UnknownRecordArray.optional(),
       petSize: z.number().finite().optional(),
       petOutsideWindow: z.boolean().optional(),
+      petBobMode: z.enum(PET_BOB_MODES).optional(),
       sidekickVisible: z.boolean().optional(),
       sidekickId: z.string().optional(),
       customSidekicks: UnknownRecordArray.optional(),

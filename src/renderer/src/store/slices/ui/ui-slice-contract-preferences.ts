@@ -23,7 +23,7 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import type { AutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import type { WorkspaceStatusDefinition } from '../../../../../shared/worktree/types'
 import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
-import type { CustomPet } from '../../../../../shared/pets/pet-types'
+import type { CustomPet, PetBobMode } from '#shared/pets/pet-types'
 import type { ReleaseChannel } from '../../../../../shared/updater/release-channel'
 import type { ChangelogData, UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -221,6 +221,9 @@ export type UISliceSurfaces = {
   /** Persisted choice; a machine that cannot show the pet's own window still draws it inside Orca. */
   petOutsideWindow: boolean
   setPetOutsideWindow: (outside: boolean) => void
+  /** Floating bob preference: auto skips multi-frame sprites, on always bobs, off never bobs. */
+  petBobMode: PetBobMode
+  setPetBobMode: (mode: PetBobMode) => void
   pendingRevealWorktree: UISliceCore['pendingRevealWorktree']
   pendingRevealSidebarRow: UISliceCore['pendingRevealSidebarRow']
   revealWorktreeInSidebar: UISliceCore['revealWorktreeInSidebar']

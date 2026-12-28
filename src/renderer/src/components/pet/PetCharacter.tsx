@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
+import { PET_BOB_MODE_DEFAULT, type PetBobMode } from '#shared/pets/pet-types'
 import type { PetAgentBaseAnimation } from '../../../../shared/pets/pet-window-types'
 import { resolvePetAnimationName } from './pet-animation'
 import { DetectedSpriteFrame, SpriteFrame } from './pet-sprite-frames'
@@ -30,12 +31,14 @@ export function PetCharacter({
   size,
   baseAnimation,
   interaction,
+  bobMode = PET_BOB_MODE_DEFAULT,
   steppedBob = false
 }: {
   pet: ResolvedPet
   size: number
   baseAnimation: PetAgentBaseAnimation
   interaction: PetPointerInteraction
+  bobMode?: PetBobMode
   // One whole-pixel step at a time: a smooth bob redraws an always-on-top window at the display's full rate.
   steppedBob?: boolean
 }): React.JSX.Element {
@@ -49,6 +52,7 @@ export function PetCharacter({
   const bobAnimate = motionAllowed && !dragging
   // Persisted animations are unvalidated, so tolerate missing entries.
   const hasOwnAnimation = Object.values(sprite?.animations ?? {}).some((anim) => anim?.frames > 1)
+  const shouldBob = bobMode === 'on' || (bobMode === 'auto' && !hasOwnAnimation)
   const animationName = resolvePetAnimationName(baseAnimation, {
     dragging,
     dragAnimation,
@@ -61,9 +65,9 @@ export function PetCharacter({
       style={{
         cursor: dragging ? 'grabbing' : 'grab',
         // Keep play state in the shorthand: changing `animation` alone would reset it to running.
-        animation: hasOwnAnimation
-          ? 'none'
-          : `pet-bob 1.2s ${steppedBob ? 'steps(4)' : 'ease-in-out'} infinite ${bobAnimate ? 'running' : 'paused'}`,
+        animation: shouldBob
+          ? `pet-bob 1.2s ${steppedBob ? 'steps(4)' : 'ease-in-out'} infinite ${bobAnimate ? 'running' : 'paused'}`
+          : 'none',
         touchAction: 'none',
         // Keep a minimum grab area while loading would otherwise collapse fit-content dimensions.
         minWidth: 24,

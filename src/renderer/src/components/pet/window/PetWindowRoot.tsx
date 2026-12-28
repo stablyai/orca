@@ -17,7 +17,7 @@ declare global {
 
 const ORIGIN = { x: 0, y: 0 }
 
-function PetInWindow({ petId, customPet, size, baseAnimation }: PetWindowPresentation) {
+function PetInWindow({ petId, customPet, size, baseAnimation, bobMode }: PetWindowPresentation) {
   const pet = useResolvedPet(petId, customPet)
   const frameRef = useRef<HTMLDivElement>(null)
   const grabbedRef = useRef(ORIGIN)
@@ -82,6 +82,7 @@ function PetInWindow({ petId, customPet, size, baseAnimation }: PetWindowPresent
         size={size}
         baseAnimation={baseAnimation}
         interaction={interaction}
+        bobMode={bobMode}
         steppedBob
       />
     </div>

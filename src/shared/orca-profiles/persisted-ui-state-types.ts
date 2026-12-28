@@ -14,7 +14,7 @@ import type { StatusBarUsageMode } from '../status-bar/status-bar-usage-mode'
 import type { UsageMachine } from '../agent-usage/display/usage-machine'
 import type { StatusBarUsageFormat } from '../status-bar/status-bar-usage-format'
 import type { PersistedTrustedOrcaHooks } from '../workspace-setup/orca-yaml-hook-types'
-import type { CustomPet } from '../pets/pet-types'
+import type { CustomPet, PetBobMode } from '../pets/pet-types'
 import type {
   AgentActivityDisplayMode,
   ManualRepoOrderEntry,
@@ -359,6 +359,8 @@ export type PersistedUIState = {
   petSize?: number
   /** Shows the pet in its own always-on-top window instead of inside Orca. */
   petOutsideWindow?: boolean
+  /** Floating bob preference: auto skips multi-frame sprites, on always bobs, off never bobs. */
+  petBobMode?: PetBobMode
   /** Where that window's pet stands (bottom center, screen DIPs). Desktop-only. */
   petWindowAnchor?: { x: number; y: number } | null
   /** Legacy keys from before the sidekick -> pet rename; read only during migration, new writes use pet* above. */

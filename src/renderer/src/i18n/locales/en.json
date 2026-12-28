@@ -7575,7 +7575,11 @@
             "petFallbackLabel": "Pet",
             "petHiddenLabel": "{{pet}} hidden",
             "showOutsideWindow": "Show outside Orca window",
-            "outsideUnavailable": "Not on Wayland"
+            "outsideUnavailable": "Not on Wayland",
+            "floatingMotionAuto": "Auto",
+            "floatingMotionOn": "On",
+            "floatingMotionOff": "Off",
+            "floatingMotion": "Floating motion"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "No external ports detected",
