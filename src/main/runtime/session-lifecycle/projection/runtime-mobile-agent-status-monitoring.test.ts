@@ -205,20 +205,27 @@ function selectRestored(row: AgentStatusIpcPayload, reading: RestoredShellsReadi
 }
 
 it('keeps a restored hold of any age while its screen lists the shells', () => {
-  expect(selectRestored(restoredHold, 'listed')).toBe(restoredHold)
-  const shown = buildRestored(restoredHold, 'listed')
+  expect(selectRestored(restoredHold, { listedAt: now })).toBe(restoredHold)
+  const shown = buildRestored(restoredHold, { listedAt: now })
   expect(shown?.workingMode).toBe('monitoring')
   expect(shown?.restoredUnconfirmed).toBeUndefined()
   expect(shown?.evidenceObservedAt).toBe(now)
+
+  // Later output outdates the frame; the limit then runs from the last screen that listed the shells.
+  const minute = 60_000
+  expect(buildRestored(restoredHold, { listedAt: now - 30 * minute })?.workingMode).toBe(
+    'monitoring'
+  )
+  expect(selectRestored(restoredHold, { listedAt: now - 31 * minute })).toBeNull()
 })
 
 it('never holds a restored row past the normal limit on a screen it could not read', () => {
-  expect(selectRestored(restoredHold, 'unread')).toBeNull()
-  expect(buildRestored(restoredHold, 'unread')?.workingMode).toBeUndefined()
+  expect(selectRestored(restoredHold, { listedAt: null })).toBeNull()
+  expect(buildRestored(restoredHold, { listedAt: null })?.workingMode).toBeUndefined()
 
   const recent = { ...restoredHold, receivedAt: now - 60_000 }
-  expect(selectRestored(recent, 'unread')).toBe(recent)
-  const shown = buildRestored(recent, 'unread')
+  expect(selectRestored(recent, { listedAt: null })).toBe(recent)
+  const shown = buildRestored(recent, { listedAt: null })
   expect(shown?.workingMode).toBe('monitoring')
   expect(shown?.evidenceObservedAt).toBe(now - 60_000)
 })

@@ -81,11 +81,12 @@ export function isHeldRestoredPermission(
   )
 }
 
-/** What a pane's screen says of the background shells a restored Claude hold waits on. */
-export type RestoredShellsReading = 'listed' | 'unread' | 'gone'
+/** What a pane's screen says of the background shells a restored Claude hold waits on: `gone`, or when a
+ *  screen last listed them; null when none has since this runtime attached. */
+export type RestoredShellsReading = 'gone' | { listedAt: number | null }
 
 /** When a restored Claude background-shell hold was last evidenced; null when it does not stand. Claude sends
- *  no hook until a shell ends, so its screen renews the hold; an unread screen leaves the row's own age to decide. */
+ *  no hook until a shell ends, so each screen that lists the shells renews the hold; the normal limit runs from the last one. */
 export function restoredShellHoldEvidenceAt(
   row: Pick<
     AgentStatusIpcPayload,
@@ -109,14 +110,15 @@ export function restoredShellHoldEvidenceAt(
   ) {
     return null
   }
-  const reading = readShells?.()
-  const now = Date.now()
-  if (reading === 'listed') {
-    // Whole minutes, so an unchanged tab list still compares equal and is not sent again.
-    return now - (now % 60_000)
+  const reading = readShells?.() ?? 'gone'
+  if (reading === 'gone') {
+    return null
   }
-  const observedAt = row.evidenceObservedAt ?? row.receivedAt
-  return reading === 'unread' && now - observedAt <= AGENT_STATUS_STALE_AFTER_MS ? observedAt : null
+  const listedAt = reading.listedAt ?? 0
+  // Whole minutes, so an unchanged tab list still compares equal and is not sent again.
+  const listedMinute = listedAt - (listedAt % 60_000)
+  const evidenceAt = Math.max(row.evidenceObservedAt ?? row.receivedAt, listedMinute)
+  return Date.now() - evidenceAt <= AGENT_STATUS_STALE_AFTER_MS ? evidenceAt : null
 }
 
 /** A caller that confirms the row on screen may accept stale rows. */

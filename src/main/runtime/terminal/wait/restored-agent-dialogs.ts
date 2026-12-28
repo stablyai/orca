@@ -15,6 +15,9 @@ import type { TerminalScreens } from '../output/terminal-screens'
 import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
 
+/** Output outdates a frame at once, so a pane that prints constantly is not captured on every read. */
+const SHELL_SCREEN_RENEWAL_MS = 60_000
+
 export type RestoredAgentDialogsHost = {
   getPty(
     ptyId: string
@@ -32,6 +35,8 @@ export class RestoredAgentDialogs {
   private readonly ruledOut = new Set<string>()
   /** PTYs whose screen has listed no background shells since this runtime attached; their restored holds are spent. */
   private readonly shellsRuledOut = new Set<string>()
+  /** When a screen last listed each PTY's background shells; later output outdates the frame, not the time. */
+  private readonly shellsListedAt = new Map<string, number>()
   private readonly shellScreenRequests = new Set<string>()
 
   constructor(
@@ -53,27 +58,34 @@ export class RestoredAgentDialogs {
     return !this.ruledOut.has(ptyId)
   }
 
-  /** Same latch for a restored background-shell hold; an unread screen is no evidence either way.
-   *  Status readers are synchronous, so a pane no current screen covers asks for one the next read judges. */
+  /** Same latch for a restored background-shell hold; an unread screen repeats when the shells were last listed.
+   *  Status readers are synchronous, so a pane no current screen covers asks for one, judged as it lands. */
   readBackgroundShells(ptyId: string): RestoredShellsReading {
     if (this.shellsRuledOut.has(ptyId)) {
       return 'gone'
     }
     // Not latched: a reattach can replay an old title.
     if (this.liveTitleSupersedesHold(ptyId)) {
+      this.shellsListedAt.delete(ptyId)
       return 'gone'
     }
+    const now = Date.now()
+    const listedAt = this.shellsListedAt.get(ptyId) ?? null
     const screen = this.trustedScreens.read(ptyId)
     if (!screen) {
-      this.requestShellScreen(ptyId)
-      return 'unread'
+      if (listedAt === null || now - listedAt >= SHELL_SCREEN_RENEWAL_MS) {
+        this.requestShellScreen(ptyId)
+      }
+      return { listedAt }
     }
     if (!screen.lines.some((line) => line.trim() !== '')) {
-      return 'unread'
+      return { listedAt }
     }
     if (claudeBackgroundShellsOnScreen(screen.lines, screen.tailRows)) {
-      return 'listed'
+      this.shellsListedAt.set(ptyId, now)
+      return { listedAt: now }
     }
+    this.shellsListedAt.delete(ptyId)
     this.shellsRuledOut.add(ptyId)
     return 'gone'
   }
@@ -93,6 +105,7 @@ export class RestoredAgentDialogs {
   forget(ptyId: string): void {
     this.ruledOut.delete(ptyId)
     this.shellsRuledOut.delete(ptyId)
+    this.shellsListedAt.delete(ptyId)
   }
 
   /** Reads a screen no current frame covers, for an async boundary about to judge a restored wait. */
@@ -132,6 +145,8 @@ export class RestoredAgentDialogs {
     this.shellScreenRequests.add(ptyId)
     void this.trustedScreens
       .catchUp(ptyId)
+      // Judged as it lands: output before the next status read would outdate it unseen.
+      .then(() => this.readBackgroundShells(ptyId))
       .catch(() => undefined)
       .finally(() => this.shellScreenRequests.delete(ptyId))
   }
