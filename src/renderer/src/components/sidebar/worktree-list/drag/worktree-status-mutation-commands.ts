@@ -137,7 +137,7 @@ function sidebarStatusDropOrder(
   dropArgs: WorktreeStatusDropAtIndexArgs,
   draggedKeys: readonly string[],
   rowsFor: DropWriteRows
-): ReturnType<typeof buildManualOrderUpdatesForGroupDrop> {
+): ReturnType<typeof buildManualOrderUpdatesForGroupDrop> | null {
   const dragged = new Set(draggedKeys)
   const targetGroupKey = hostScopedDragGroupKey(
     getWorkspaceStatusGroupKey(dropArgs.status),
@@ -149,12 +149,22 @@ function sidebarStatusDropOrder(
       ? group
       : { ...group, worktreeIds: group.worktreeIds.filter((key) => dragged.has(key)) }
   )
+  const keys = groups.flatMap((group) => group.worktreeIds)
   const ranks = new Map<string, number>()
-  for (const key of groups.flatMap((group) => group.worktreeIds)) {
+  let previous = Infinity
+  let reindex = false
+  for (const key of keys) {
     const [row, duplicate] = rowsFor.orderByKey(key)
-    if (row && !duplicate) {
-      ranks.set(key, row.manualOrder ?? row.sortOrder)
+    if (!row || duplicate) {
+      return null
     }
+    const rank = row.manualOrder ?? row.sortOrder
+    // Switching to Manual must preserve the visible order of the destination lane.
+    if (!dragged.has(key)) {
+      reindex ||= rank >= previous
+      previous = rank
+    }
+    ranks.set(key, rank)
   }
   return buildManualOrderUpdatesForGroupDrop({
     groups,
@@ -162,8 +172,8 @@ function sidebarStatusDropOrder(
     draggedIds: draggedKeys,
     dropIndex: dropArgs.dropIndex,
     now: Date.now(),
-    rankByWorktreeId: ranks,
-    allWorktreeIds: [...ranks.keys()]
+    rankByWorktreeId: reindex ? undefined : ranks,
+    allWorktreeIds: keys
   })
 }
 
@@ -181,8 +191,12 @@ export function moveWorktreesToStatusAtIndex(
   // Sidebar lanes key their cards by host identity: rank only the copies this drop writes.
   const draggedKeys = uniqueDraggedKeys(dropArgs.worktreeIds.flatMap(selection.rowsFor.status))
   const order = sidebarStatusDropOrder(dropArgs, draggedKeys, selection.rowsFor)
+  if (!order) {
+    reportStatusFailure()
+    return
+  }
   const dragged = new Set(draggedKeys)
-  // A dense gap requires reranking peers. Never extend that write to an unselected host.
+  // Never extend a lane reindex to an unselected host.
   const hosts = new Set(
     order.orderedIds
       .filter((key) => dragged.has(key))
