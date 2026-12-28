@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import * as chatSettings from './web-native-chat-settings'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
@@ -26,7 +27,6 @@ import { SETTINGS_STORAGE_KEY, UI_STORAGE_KEY, readJson, writeJson } from '../we
 let skillsPageOwner: string | null = null
 
 export type WebSettingsApi = NonNullable<PreloadApi['settings']>
-type SettingsResult = { settings: Partial<GlobalSettings> }
 
 export function getStoredSettings(): GlobalSettings {
   webRuntimeState.activeEnvironment ??= readStoredWebRuntimeEnvironment()
@@ -124,7 +124,7 @@ function settleRuntimeSettings(patch: Partial<GlobalSettings>): GlobalSettings {
 
 /** The only host settings a browser copies from settings.get and settings.update; it keeps its own for the rest. */
 function hostSettingsKeptByBrowser(
-  host: Partial<GlobalSettings>,
+  host: HostSettingsReply,
   environmentId: string,
   environmentStillActive: boolean,
   pairingStillActive: boolean
@@ -158,7 +158,7 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
   }
   try {
     // A reply after the host changed still merges; publish keeps consent to the pairing that answered.
-    const result = await callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000)
+    const result = await callRuntimeResult('settings.get', undefined, 15_000)
     const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
     if (currentEnvironment?.id === requestedEnvironment.id) {
@@ -258,12 +258,8 @@ export async function syncRuntimeBackedSettings(
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
           typeof runtimeUpdates.worktreeCardDetailsRow === 'boolean' ||
           typeof runtimeUpdates.experimentalWorktreeCardV2 === 'boolean'
-            ? await chatSettings.call<SettingsResult>(
-                requestedEnvironment,
-                'settings.update',
-                runtimeUpdates
-              )
-            : await callRuntimeResult<SettingsResult>('settings.update', runtimeUpdates, 15_000)
+            ? await chatSettings.call(requestedEnvironment, 'settings.update', runtimeUpdates)
+            : await callRuntimeResult('settings.update', runtimeUpdates, 15_000)
         chatSettings.publish(requestedEnvironment, result.settings)
         const sameEnvironment = prefNorm.isSameRuntimeEnvironment(
           requireActiveEnvironmentOrNull(),
@@ -306,11 +302,7 @@ export async function updateRuntimePRBotAuthorOverride(args: {
 }): Promise<GlobalSettings> {
   if (requireActiveEnvironmentOrNull()) {
     // Why: don't report a successful mark the authoritative runtime failed to persist and will later overwrite.
-    const result = await callRuntimeResult<{ settings: Partial<GlobalSettings> }>(
-      'settings.updatePRBotAuthorOverride',
-      args,
-      15_000
-    )
+    const result = await callRuntimeResult('settings.updatePRBotAuthorOverride', args, 15_000)
     return settleRuntimeSettings({
       prBotAuthorOverrides: normalizePRBotAuthorOverrides(result.settings.prBotAuthorOverrides)
     })
