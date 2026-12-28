@@ -1,8 +1,5 @@
-import {
-  finishNativeChatComposerSubmission,
-  readNativeChatComposerDraft
-} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { captureNativeChatComposerSubmission } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { recoverUnsentSlashDraft } from './recover-unsent-slash-draft'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
@@ -206,24 +203,25 @@ export function useNativeChatPtyComposerSend(args: {
         const unshownReply =
           settleNativeChatReplySend(args.draftScopeKey, reply?.id) && !pendingId ? reply : null
         const takenAt = nativeChatReplyCustody(args.draftScopeKey)
-        const submission =
-          classification !== 'chat' && pendingHandle?.outcome
-            ? captureNativeChatComposerSubmission(args.draftScopeKey)
-            : null
-        void pendingHandle?.outcome?.then((outcome) => {
-          // Canceled before Enter or refused by the host: uncertain, but the agent never ran it.
-          const unsent =
-            outcome === 'not-submitted' ||
-            (submission !== null &&
-              outcome === 'uncertain' &&
-              (writeRefused || pendingHandle?.enterSent?.() === false))
-          if (submission) {
-            finishNativeChatComposerSubmission(args.draftScopeKey, submission, unsent)
-          }
-          if (unsent && unshownReply) {
+        const restoreReply = (): void => {
+          if (unshownReply) {
             restoreNativeChatReplyTarget(args.draftScopeKey, unshownReply, takenAt)
           }
-        })
+        }
+        if (classification !== 'chat' && pendingHandle) {
+          recoverUnsentSlashDraft(
+            args.draftScopeKey,
+            pendingHandle,
+            () => writeRefused,
+            restoreReply
+          )
+        } else {
+          void pendingHandle?.outcome?.then((outcome) => {
+            if (outcome === 'not-submitted') {
+              restoreReply()
+            }
+          })
+        }
         args.setDraft('')
         args.setCaret(0)
         args.clearSkillOrigin()
