@@ -40,6 +40,13 @@ jobs:
         with:
           save-cache: 'true'
 
+      - name: Seed the xterm build for ARM checks
+        if: matrix.runner == 'ubuntu-24.04-arm' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: ./.github/actions/prepare-xterm-build
+        with:
+          seed: 'true'
+
       - name: Seed common Vitest transforms
         if: matrix.runner == 'ubuntu-24.04-arm' && github.ref == 'refs/heads/main'
         continue-on-error: true

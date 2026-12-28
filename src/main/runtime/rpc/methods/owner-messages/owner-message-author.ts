@@ -25,7 +25,7 @@ export async function authorOf(
       orcaSessionId: session.orcaSessionId
     }
   }
-  const terminal = context.runtime.verifyOrchestrationCompatibilityCaller(
+  const terminal = context.runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(
     context.orchestrationCompatibilityEvidence,
     { currentRuntimeLaunchSufficient: true }
   )

@@ -104,7 +104,7 @@ export async function handTypedAgentPane(
   ) {
     return null
   }
-  const authority = runtime.getOrchestrationDispatchAuthority(terminalHandle)
+  const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(terminalHandle)
   if (
     !authority?.ptyId ||
     !authority.processIncarnation ||
@@ -124,7 +124,7 @@ export async function handTypedAgentPane(
     return null
   }
   // The terminal may have been replaced while its processes were read.
-  const current = runtime.getOrchestrationDispatchAuthority(terminalHandle)
+  const current = runtime.parts.orchestration.getOrchestrationDispatchAuthority(terminalHandle)
   return current?.processIncarnation === authority.processIncarnation &&
     current.paneKey === authority.paneKey
     ? authority.paneKey

@@ -26,7 +26,7 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesAdd,
     handler: async ({ kind, title, body, callerProcessId }, context) => {
       const author = await authorOf(context, callerProcessId)
-      const settings = context.runtime.requireStore().getSettings()
+      const settings = context.runtime.parts.host.requireStore().getSettings()
       if (settings.experimentalAppRail !== true || settings.experimentalActivityCenter !== true) {
         throw new OrchestrationError(
           'activity_off',
@@ -35,13 +35,15 @@ export const OWNER_MESSAGE_METHODS = [
         )
       }
       const writer = authorAgentOf(context.runtime, author)
-      const message = context.runtime.getOrchestrationDb().ownerMessages.add(author, {
-        kind,
-        title,
-        // A body file written on Windows reads the same as any other.
-        body: (body ?? '').replace(/\r\n?/g, '\n'),
-        ...writer
-      })
+      const message = context.runtime.parts.orchestration
+        .getOrchestrationDb()
+        .ownerMessages.add(author, {
+          kind,
+          title,
+          // A body file written on Windows reads the same as any other.
+          body: (body ?? '').replace(/\r\n?/g, '\n'),
+          ...writer
+        })
       context.runtime.parts.mail.notifyOwnerMessagesChanged()
       return { message }
     }
@@ -54,7 +56,9 @@ export const OWNER_MESSAGE_METHODS = [
     handler: async ({ kind, callerProcessId }, context) => {
       const author = await authorOf(context, callerProcessId)
       return {
-        messages: context.runtime.getOrchestrationDb().ownerMessages.listOpenOf(author, kind)
+        messages: context.runtime.parts.orchestration
+          .getOrchestrationDb()
+          .ownerMessages.listOpenOf(author, kind)
       }
     }
   }),
@@ -65,7 +69,7 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesRemove,
     handler: async ({ kind, id, callerProcessId }, context) => {
       const author = await authorOf(context, callerProcessId)
-      const { ownerMessages } = context.runtime.getOrchestrationDb()
+      const { ownerMessages } = context.runtime.parts.orchestration.getOrchestrationDb()
       // Another agent's message reads as absent.
       const own = ownerMessages.listOpenOf(author, kind).some((open) => open.id === id)
       if (!own || !ownerMessages.close(id, 'agent')) {
@@ -87,7 +91,10 @@ export const OWNER_MESSAGE_METHODS = [
     handler: (_params, context) => {
       ownerOnly(context, OWNER_ONLY)
       // Never creates the database: a host no agent wrote on has nothing to list.
-      const messages = context.runtime.getExistingOrchestrationDb()?.ownerMessages.listOpen() ?? []
+      const messages =
+        context.runtime.parts.orchestration
+          .getExistingOrchestrationDb()
+          ?.ownerMessages.listOpen() ?? []
       // A chat's row and tab follow the session running it now, which /clear replaces.
       const chatPane = createCanonicalSessionPaneResolver(readAgentSessionRecordStore())
       return {
@@ -106,7 +113,11 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesOwnerClear,
     handler: ({ id }, context) => {
       ownerOnly(context, OWNER_ONLY)
-      if (context.runtime.getExistingOrchestrationDb()?.ownerMessages.close(id, 'owner')) {
+      if (
+        context.runtime.parts.orchestration
+          .getExistingOrchestrationDb()
+          ?.ownerMessages.close(id, 'owner')
+      ) {
         context.runtime.parts.mail.notifyOwnerMessagesChanged()
       }
       return { id }
