@@ -28,6 +28,13 @@ const IDENTITY_REPORT = 'ci-shards/unit-module-cache-identity.json'
 const CACHE_REPORT = 'ci-shards/unit-module-cache.json'
 const CACHE_FORMAT = '1.0.0-beta.10'
 
+function rootManifestInputs(bytes) {
+  const manifest = JSON.parse(bytes.toString('utf8'))
+  // Commands don't affect module resolution. Imports of package.json still key on its full source.
+  delete manifest.scripts
+  return Buffer.from(JSON.stringify(manifest))
+}
+
 function digestInputs(root, files) {
   const hash = createHash('sha256')
   for (const file of [...new Set(files)].sort()) {
@@ -35,7 +42,8 @@ function digestInputs(root, files) {
       hash.update(`${file}\0missing\0`)
       continue
     }
-    const bytes = readFileSync(join(root, file))
+    const source = readFileSync(join(root, file))
+    const bytes = file === 'package.json' ? rootManifestInputs(source) : source
     hash.update(`${file}\0${bytes.length}\0`).update(bytes)
   }
   return hash.digest('hex')

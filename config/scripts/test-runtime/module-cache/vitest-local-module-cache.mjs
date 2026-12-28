@@ -49,7 +49,7 @@ function sharedModuleCache(root, key) {
 
 /**
  * Persist Vitest transforms between local runs. The policy hash covers what Vitest's
- * per-module key misses (lockfile, tsconfig, package.json, runner scripts), so any such
+ * per-module key misses (lockfile, tsconfig, package resolution, runner scripts), so any such
  * change starts a fresh directory. Worktrees of one clone share it. CI keeps its own shard-keyed cache.
  */
 export async function localModuleCacheEnv(root, env = process.env) {
