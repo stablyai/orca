@@ -1,4 +1,4 @@
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export type GlabApiResponse = {
   body: string

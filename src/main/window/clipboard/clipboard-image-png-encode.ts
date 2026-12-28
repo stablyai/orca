@@ -1,6 +1,6 @@
 import type { NativeImage } from 'electron'
-import { encodeClipboardImageWithinLimit } from '../../../shared/clipboard/clipboard-image'
-import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
+import { encodeClipboardImageWithinLimit } from '#shared/clipboard/clipboard-image'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 
 export function encodeClipboardNativeImagePng(
   image: Pick<NativeImage, 'getSize' | 'resize' | 'toPNG'>

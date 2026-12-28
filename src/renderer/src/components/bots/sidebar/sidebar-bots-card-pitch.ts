@@ -34,7 +34,3 @@ export function useSidebarBotsCardPitch(): boolean {
   }, [pitch, tipSeen])
   return pitch
 }
-
-export function resetSidebarBotsCardPitchForTest(): void {
-  pitchedThisLaunch = false
-}

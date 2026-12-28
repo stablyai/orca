@@ -2,12 +2,10 @@
  * The driver's first durable step: export the slept scope and journal it as `prepared`. Nothing has
  * reached the host yet, so every failure here is a refusal with its reason, never a put-back.
  */
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type {
-  WslMoveCutover,
-  WslMoveFocusBeforePause
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveCutover, WslMoveFocusBeforePause } from '#shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '#shared/errors/error-message'
+import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
 import { journalWslMove } from '../manifest-scope/wsl-move-delta-plan'
 import { hasUnsettledWslMoveDriveTabs } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
@@ -24,6 +22,9 @@ import {
   daemonHistoryLeafOf,
   type WslMoveSleptScrollback
 } from '../terminal-state/wsl-move-slept-scrollback'
+
+// The move's plain errors start with their code; what follows can hold paths.
+const CODE_BEFORE_TEXT = /^[a-z]+_\w+(?=[:\s]|$)/u
 
 export async function journalSleptWslMove(
   deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'userDataPath' | 'initiator' | 'readCatalog'>,
@@ -93,6 +94,7 @@ export async function journalSleptWslMove(
     }
     console.warn('[wsl-move] Could not prepare the move:', error)
     return refusal('wsl_move_export_incomplete', {
+      errorCode: wslMoveErrorCode(error) ?? CODE_BEFORE_TEXT.exec(message)?.[0] ?? 'Error',
       reasons: [`Orca could not prepare these projects' saved state (${message}).`]
     })
   }

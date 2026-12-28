@@ -6,7 +6,7 @@ import { ChevronDown } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
-import { nativeChatPermissionModeLabel } from '../../native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import type { AgentPickerKeptDefaultPermission } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import {
   AgentPermissionChoiceName,

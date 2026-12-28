@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { BotItemsStore } from '../../../../../bots/bot-items-store'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
+import { BotsDbWorkerClient } from '../../../../../bots/db-worker/bots-db-worker-client'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
+import { partialRuntimeStore } from '../../../../construction/test-context/runtime-store-partial-fixture'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { getQuestionTaker } from '../../../../orchestration/db/messages/mail-taker'
 import {
@@ -87,6 +89,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   let runId: string
   let visible: Set<string>
   let itemsStore: BotItemsStore | undefined
+  let pendingSubmission: boolean
 
   function setupRunningWorker(
     sessionId: string,
@@ -101,7 +104,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     const paneKey = mintStructuredWorkerPaneKey(sessionId)
     const processIncarnation = structuredWorkerProcessIncarnation(sessionId)
     h.records.set(sessionId, sessionRecord(sessionId))
-    const { dispatch, task } = h.db.createStartingWorkerDispatch({
+    const { dispatch, task } = h.db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'Active worker task',
       taskRunId: runId,
       creator: { kind: 'session', orcaSessionId: SESSION_X },
@@ -110,7 +113,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       runtimeEpoch: h.runtime.getRuntimeId(),
       ...(originRef ? { originRef } : {})
     })
-    h.db.prepareStartingWorkerAuthority({
+    h.db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle,
       paneKey,
@@ -124,7 +127,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     h.db.db
       .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
       .run(sessionId, dispatch.id)
-    h.db.markWorkerDispatchReady(dispatch.id)
+    h.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     visible.add(sessionId)
     return { dispatchId: dispatch.id, taskId: task.id, handle, sessionId }
   }
@@ -155,7 +158,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       throw new Error(`Expected question admission, got ${admitted.kind}`)
     }
     if (take) {
-      h.db.markAsRead([admitted.message.id], { kind: 'session', sessionId: SESSION_X })
+      h.db.inbox.markAsRead([admitted.message.id], { kind: 'session', sessionId: SESSION_X })
     }
     return admitted.message.id
   }
@@ -206,11 +209,11 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     sendReceipt: Record<string, unknown>,
     forQuestion?: string
   ) {
-    const settled = h.db.getDispatchContextById(dispatchId)
+    const settled = h.db.dispatches.getDispatchContextById(dispatchId)
     expect(settled?.status).toBe('completed')
 
     // Never a success receipt for mail stranded unread in the closed mailbox.
-    expect(h.db.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
+    expect(h.db.inbox.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
 
     const followUp = getFollowUpDispatch(h.db, dispatchId)
     expect(followUp).toBeDefined()
@@ -228,9 +231,9 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       // send won before settlement: mail was inserted synchronously into the active Dispatch,
       // then worker_done marked unread follow-up mail and carried it to the follow-up Dispatch.
       expect(sendReceipt.message).toMatchObject({ to_handle: `dispatch:${dispatchId}` })
-      expect(h.db.getUnreadMessages(`dispatch:${followUp!.id}`).map((m) => m.subject)).toContain(
-        'Urgent follow-up'
-      )
+      expect(
+        h.db.inbox.getUnreadMessages(`dispatch:${followUp!.id}`).map((m) => m.subject)
+      ).toContain('Urgent follow-up')
       if (forQuestion) {
         expect(sendReceipt.forQuestion).toEqual({ question: forQuestion, linked: true })
         expect(settled?.for_message_id).toBe(forQuestion)
@@ -239,6 +242,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   }
 
   beforeEach(async () => {
+    pendingSubmission = false
     visible = new Set([SESSION_X, SESSION_ASKER])
     h = createSessionCallerHarness(hostRef, () => ({
       present: true,
@@ -257,17 +261,19 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
         chatSessionId: SESSION_X
       })
     ])
-    const surfaces: Pick<
-      StructuredAgentSessionHost,
-      'isSessionTabVisible' | 'revealSession' | 'send'
-    > = {
-      isSessionTabVisible: (sessionId) => visible.has(sessionId),
-      revealSession: async (sessionId) => ({
-        sessionId,
-        workspaceId: WORKSPACE_X,
-        agent: 'claude',
-        readable: true
-      }),
+    const surfaces: Pick<StructuredAgentSessionHost, 'send'> & {
+      tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible'>
+      reads: Pick<StructuredAgentSessionHost['reads'], 'revealSession'>
+    } = {
+      tabs: { isSessionTabVisible: (sessionId) => visible.has(sessionId) },
+      reads: {
+        revealSession: async (sessionId) => ({
+          sessionId,
+          workspaceId: WORKSPACE_X,
+          agent: 'claude',
+          readable: true
+        })
+      },
       send: async (_caller, request) => {
         const { clientOperationId } = request.envelope
         return {
@@ -281,25 +287,33 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
               clientMessageId: clientOperationId,
               fence: 7,
               payloadFingerprint: 'follow-up-task',
-              dispatchState: 'accepted',
-              providerItemId: 'turn-1',
+              dispatchState: pendingSubmission ? 'pending' : 'accepted',
+              providerItemId: pendingSubmission ? null : 'turn-1',
               reason: null,
               submittedAt: 1,
-              resolvedAt: 2
+              resolvedAt: pendingSubmission ? null : 2
             }
           }
         }
       }
     }
-    Object.assign(hostRef.current!, { captureAgentStartDestination: () => null }, surfaces)
-    vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
-    vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue()
-    vi.spyOn(h.runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), surfaces.reads)
+    Object.assign(hostRef.current!, {
+      captureAgentStartDestination: () => null,
+      tabs: surfaces.tabs,
+      waitForSendSettlement: async () => undefined,
+      send: surfaces.send
+    })
+    vi.spyOn(h.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
+    vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue()
+    vi.spyOn(h.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
       supported: true
     })
-    vi.spyOn(h.runtime, 'publishStructuredAgentSessionTab').mockImplementation(async (input) => {
-      visible.add(input.sessionId)
-    })
+    vi.spyOn(h.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
+      async (input) => {
+        visible.add(input.sessionId)
+      }
+    )
     runId = idOf(
       resultOf(
         await h.dispatch(
@@ -333,8 +347,11 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     const number = itemsStore.get(uid)!.number
     const remote = memoryBotItemsRemote(itemsStore)
     vi.spyOn(h.runtime.bots, 'assertEnabled').mockImplementation(() => {})
-    vi.spyOn(h.runtime.botItems, 'store').mockReturnValue(remote)
-    vi.spyOn(h.runtime.botItems, 'existingStore').mockResolvedValue(remote)
+    Object.assign(hostRef.current!, { hasSession: () => true, subscribeStatus: () => () => {} })
+    vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue(partialRuntimeStore())
+    vi.spyOn(BotsDbWorkerClient.prototype, 'items').mockReturnValue(remote)
+    vi.spyOn(h.runtime.botWork, 'started').mockResolvedValue()
+    h.runtime.botItems.store()
     return { uid, number, remote }
   }
 
@@ -358,6 +375,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   }
 
   afterEach(() => {
+    h.runtime.botItems.dispose()
     itemsStore?.dispose()
     itemsStore = undefined
     h.close()
@@ -406,7 +424,61 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     expect(response).toMatchObject({ ok: false, error: { code: 'item_closed' } })
     await flushAsyncFollowThrough()
     expect(getFollowUpDispatch(h.db, worker.dispatchId)).toBeUndefined()
-    expect(h.db.getUnreadMessages(`dispatch:${worker.dispatchId}`)).toEqual([])
+    expect(h.db.inbox.getUnreadMessages(`dispatch:${worker.dispatchId}`)).toEqual([])
+  })
+
+  async function reopenForWaitingItem() {
+    const { uid, number, remote } = setupItemForRace()
+    const worker = setupRunningWorker(SESSION_Y, `bot-item:${uid}`)
+    resultOf(await sendDispatcher.dispatch(workerDoneRequest(worker)))
+    visible.delete(SESSION_Y)
+    await flushAsyncFollowThrough()
+    const links = await remote.links(uid)
+    expect(links.map((link) => link.ref)).toEqual([worker.dispatchId])
+    const actor = { kind: 'bot', botId: 'bot_target', chatId: SESSION_X } as const
+    await remote.set(uid, { status: 'waiting', note: 'Waiting for review' }, actor)
+
+    const receipt = resultOf(
+      await sendDispatcher.dispatch(
+        sendToWorkerRequest(worker.dispatchId, { subject: 'Continue', item: String(number) })
+      )
+    )
+    await flushAsyncFollowThrough()
+    expect(receipt).toMatchObject({ delivery: 'reopened', linkedItem: { number } })
+    return { uid, remote, links, receipt, actor }
+  }
+
+  it('picks up a waiting item when its worker reopens without linking the follow-up twice', async () => {
+    const { uid, remote, links, receipt } = await reopenForWaitingItem()
+    expect(receipt.state).toBe('ready')
+    expect(await remote.links(uid)).toEqual(links)
+    expect(await remote.get(uid)).toMatchObject({ status: 'working', waitEvent: null })
+  })
+
+  it('picks up the original wait only once when a reopened worker is confirmed later', async () => {
+    pendingSubmission = true
+    const { uid, remote, links, receipt, actor } = await reopenForWaitingItem()
+    expect(receipt.state).toBe('outcome_unknown')
+    const id = String(receipt.dispatchId)
+    expect(h.db.workerDispatches.getWorkerDispatch(id)?.state).toBe('start_unknown')
+    expect((await remote.get(uid))?.status).toBe('waiting')
+
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), {
+      agentRunning: (session: string) => session === SESSION_Y,
+      agentStarting: () => false,
+      agentStartedFor: () => undefined
+    })
+    h.runtime.parts.mail.structuredSessionMail.onStatus({ sessionId: SESSION_Y, status: 'working' })
+    await flushAsyncFollowThrough()
+    expect(h.db.workerDispatches.getWorkerDispatch(id)?.state).toBe('ready')
+    expect(h.db.dispatches.getDispatchContextById(id)?.status).toBe('dispatched')
+    expect(await remote.links(uid)).toEqual(links)
+    expect(await remote.get(uid)).toMatchObject({ status: 'working', waitEvent: null })
+
+    const wait = await remote.set(uid, { status: 'waiting', note: 'Waiting for checks' }, actor)
+    h.runtime.botItems.dispatchChanged(id)
+    await flushAsyncFollowThrough()
+    expect(await remote.get(uid)).toMatchObject({ status: 'waiting', waitEvent: wait.eventId })
   })
 
   it('leaves no question link or take stamp when db.insertMessage throws', async () => {
@@ -417,7 +489,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     const edges: QuestionEdge[] = []
     const unlisten = listenForQuestionEdges((edge) => edges.push(edge))
     try {
-      vi.spyOn(h.db, 'insertMessage').mockImplementationOnce(() => {
+      vi.spyOn(h.db.messages, 'insertMessage').mockImplementationOnce(() => {
         throw new Error('simulated sqlite write failure')
       })
 
@@ -430,7 +502,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
 
       expect(response.ok).toBe(false)
       await Promise.resolve()
-      expect(h.db.getDispatchContextById(worker.dispatchId)?.for_message_id).toBeNull()
+      expect(h.db.dispatches.getDispatchContextById(worker.dispatchId)?.for_message_id).toBeNull()
       expect(getQuestionTaker(h.db, untakenQuestionId)).toBeNull()
       expect(edges).toEqual([])
     } finally {

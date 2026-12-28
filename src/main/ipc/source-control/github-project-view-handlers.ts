@@ -1,5 +1,5 @@
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
-import type { GitHubProjectViewChannel } from '../../../shared/github/github-ipc-channels'
+import type { GitHubProjectViewChannel } from '#shared/github/github-ipc-channels'
 import { runAsDefaultWslCliUserAct } from '../../git/command-runner/hosted-cli/default-wsl-cli-fallback'
 import type {
   AddIssueCommentBySlugArgs,
@@ -19,7 +19,7 @@ import type {
   UpdateProjectItemFieldArgs,
   UpdatePullRequestBySlugArgs,
   WakeWslDistroArg
-} from '../../../shared/github/projects/project-request-types'
+} from '#shared/github/projects/project-request-types'
 import {
   addIssueCommentBySlug,
   deleteIssueCommentBySlug,

@@ -66,7 +66,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: '詳細設定'
   },
   'auto.hooks.useSettingsNavigationMetadata.225071c560': {
-    ko: '실험적',
+    ko: '실험 기능',
     zh: '实验性',
     ja: '実験的機能'
   },

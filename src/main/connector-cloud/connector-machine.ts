@@ -7,6 +7,7 @@ import type {
   ConnectorTrigger
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorTurnAutomation } from '../../shared/connector-trigger-event-contract'
+import type { TriggerDelivery } from './connector-triggers'
 import type { TurnAutomations } from './connector-turn-automations'
 import type { RecordHandled, ThreadMuteOutcome } from './connector-thread-mute'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
@@ -34,7 +35,7 @@ export type ConnectorMachine = {
   beforeFirstHello?: () => Promise<void>
   triggers: () => ConnectorTrigger[]
   /** Hands a matched event to its bot automation; false once the automation no longer takes it. */
-  runTrigger: (delivery: Extract<ConnectorDelivery, { kind: 'trigger' }>) => Promise<boolean>
+  runTrigger: (delivery: TriggerDelivery) => Promise<boolean>
   /** The automations a bot's start or send also carries, run in that turn; null for none. */
   turnAutomations?: (entries: readonly ConnectorTurnAutomation[]) => TurnAutomations | null
   /** A request a bot thread's mute handles before the agent (accepted, no turn); null when it goes

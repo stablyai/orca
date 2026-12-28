@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import process from 'node:process'
+import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
 
 export const AST_GREP_CONFIG = 'config/sgconfig.yml'
 export const AST_GREP_SCAN_PATHS = ['src', 'config', 'tests', 'mobile']
@@ -48,6 +49,7 @@ export function scanAstGrep(
     .split('\n')
     .filter((line) => line.trim())
     .map((line) => JSON.parse(line))
+    .filter((match) => !isVendoredSource(match.file))
 }
 
 /** `hint` rules gate added lines and nothing else; `info` flaky-test rules are owned by their ratchet. */

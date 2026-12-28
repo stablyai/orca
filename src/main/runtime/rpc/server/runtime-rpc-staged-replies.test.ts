@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
-import { readRuntimeRpcStagedReply } from '../../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
+import { readRuntimeRpcStagedReply } from '#shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
 import {
   RUNTIME_RPC_MAX_STAGED_REPLY_BYTES,
   RUNTIME_RPC_STAGED_REPLY_PART_CHARS
-} from '../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+} from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 
 describe('staged RPC replies', () => {
   it('hands the asking device back the exact reply, and no other device', async () => {

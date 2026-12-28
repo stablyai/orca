@@ -1,26 +1,28 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { ownersRequestOnly } from './bots/access/owner-turn'
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
-import { ownerOnly } from './bots-caller-gates'
+import { ownerOnly } from './bots/access/caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
-import { releaseHeldBotMail } from '../../../bots/bot-paused-mail'
+import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
-import { syncBotHomePermission } from '../../../bots/bot-home-permission-sync'
-import { relinkBotSkills } from '../../../bots/bot-skill-projects'
+import { syncBotHomePermission } from '../../../bots/workspaces/bot-home-permission-sync'
+import { relinkBotSkills } from '../../../bots/skills/bot-skill-projects'
 import {
   getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds
-} from '../../../bots/bot-project-runtime-env'
-import { linkBotOwnSkills } from '../../../bots/bot-own-skills'
-import { botHomeFolder } from '../../../bots/bot-home'
-import { advanceBotToolsEpoch } from '../../../bots/bot-tools-revision'
+} from '../../../bots/workspaces/bot-project-runtime-env'
+import { linkBotOwnSkills } from '../../../bots/skills/bot-own-skills'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
+import { advanceBotToolsEpoch } from '../../../bots/tools/bot-tools-revision'
 import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
-import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
+import { syncBotLaunchOptions } from '../../../bots/chats/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/workspaces/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
@@ -36,6 +38,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }
+  }
+  if (u.codeWork !== undefined || u.questions !== undefined) {
+    await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
+      botToken: params.botToken,
+      shared: context.runtime.bots.list().find(({ id }) => id === params.botId) ?? null
+    })
   }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
@@ -135,7 +143,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
-    const repos = context.runtime.listRepos()
+    const repos = context.runtime.parts.catalog.listRepos()
     const projectStore = {
       getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
       getProjects: () => context.runtime.listProjects(),
@@ -150,7 +158,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
     await botToolRelay.revokeHostMcp(bot.id, home)
-    context.runtime.notifyMcpServersChanged()
+    context.runtime.parts.events.notifyMcpServersChanged()
   }
   if (
     params.updates.agent !== undefined ||

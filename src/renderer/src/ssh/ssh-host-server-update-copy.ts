@@ -42,6 +42,15 @@ export function managedUpdateLine(
           'Runs an older version of Orca’s server than this app; the last update was rolled back. Use Update server to try again.'
         )
       }
+    case 'start-failed':
+      return {
+        tone: 'warning',
+        text: t(
+          'auto.components.settings.sshHostServer.behindStartFailed',
+          'Runs an older version of Orca’s server than this app; the new one failed to start twice. Use Update server to try again.'
+        ),
+        ...withDetail(update.detail)
+      }
     case 'no-template':
       return {
         tone: 'muted',

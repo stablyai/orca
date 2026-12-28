@@ -15,7 +15,7 @@ describe('orchestration.send empty or unknown run: mailboxes', () => {
 
   function setup(): void {
     ;({ db, runtime, ctx } = harness.setup())
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   }
 
   const unreadFor = (handle: string): { n: number } => {

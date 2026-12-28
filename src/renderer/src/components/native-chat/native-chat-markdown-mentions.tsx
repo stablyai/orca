@@ -10,6 +10,8 @@ import {
 } from '../../../../shared/bots/turns/bot-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
 import {
+  showSlackBold,
+  showSlackCodeEscapes,
   SLACK_MENTION_HREF,
   type SlackPeople
 } from '../../../../shared/connectors/slack-message-markup'
@@ -182,8 +184,8 @@ function BotChatMentionChip({
   )
 }
 
-/** Chips room members' `@Name`s; with `slackMentions`, a Slack message's drawn mentions too; with
- *  `slackPeople`, Slack's mention tokens. */
+/** Chips room members' `@Name`s; with `slackMentions`, a Slack message's mentions, code and bold too;
+ *  with `slackPeople`, Slack's mention tokens. */
 export function createNativeChatMentionExtension(
   names: readonly string[],
   everyone = true,
@@ -193,6 +195,14 @@ export function createNativeChatMentionExtension(
   return {
     remarkPlugins: [
       () => (tree: MarkdownNode, file: { value: unknown }) => {
+        if (slackMentions) {
+          showSlackCodeEscapes(tree)
+          const source = String(file.value)
+          showSlackBold(
+            tree,
+            ({ position }: MarkdownNode) => source[position?.start?.offset ?? -1] === '*'
+          )
+        }
         if (slackPeople) {
           showSlackMentionTokens(tree, slackPeople, mentionNode)
         }

@@ -17,10 +17,13 @@ import {
 import {
   BARE_URL_TAIL_ATTRIBUTE,
   OPEN_PATH_ATTRIBUTE,
+  RAW_LINK_TARGET_ATTRIBUTE,
   WORKSPACE_IMAGE_PATH_ATTRIBUTE,
   bareUrlHtml,
   renderInline
 } from './markdown-inline-render'
+
+export { holdSpelledAngle } from './markdown-spelled-angles'
 
 export type InlineLineBreaks = 'newline' | 'cell' | 'item'
 export const LINE_BREAK_TAG = '<br />'
@@ -134,7 +137,7 @@ export function protectUrl(
   laterClose: boolean
 ): void {
   // Extra punctuation typed after an auto-link can be a separate text node.
-  while (kinds[index] === PART_PLAIN && !/[\s<>]|:\/\/|\]\(/.test(parts[index]!)) {
+  while (kinds[index] === PART_PLAIN && !/[\s<>]|&\0|:\/\/|\]\(/.test(parts[index]!)) {
     index--
   }
   const value = parts[index] ?? ''
@@ -211,7 +214,10 @@ export function anchorMd(
   }
   const href = el.getAttribute('href') ?? ''
   const original = href.includes('(') && el.getAttribute(OPEN_PATH_ATTRIBUTE) === href
-  const target = `${linkAddress(encodeLiteralEntities(href), original)}${titleMarkdown(el)}`
+  const raw = el.getAttribute(RAW_LINK_TARGET_ATTRIBUTE)
+  const escapedHref =
+    raw && decodeMarkdownEntities(raw) === href ? raw : encodeLiteralEntities(href)
+  const target = `${linkAddress(escapedHref, original)}${titleMarkdown(el)}`
   let mode = 0
   let runs: BacktickRuns | null = null
   let text = label(0, null)

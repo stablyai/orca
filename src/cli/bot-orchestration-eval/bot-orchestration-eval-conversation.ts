@@ -6,7 +6,11 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { BOT_FIRST_RUN_RULES, botRulesBlock, buildBotPreamble } from '../../main/bots/bot-preamble'
+import {
+  BOT_FIRST_RUN_RULES,
+  botRulesBlock,
+  buildBotPreamble
+} from '../../main/bots/turns/bot-preamble'
 import { formatBotRulesUpdate } from '../../shared/bots/turns/bot-rules-update-text'
 import { botConnectedChatApps } from '../../shared/connectors/chat-app-registry'
 import { parseClaude, parseCodex } from './bot-orchestration-eval-agent-stream'

@@ -42,7 +42,10 @@ function sentText(): string {
     .join('')
 }
 
-type PaneOptions = { keepTypeAheadThroughWake?: () => boolean }
+type PaneOptions = {
+  keepTypeAheadThroughWake?: () => boolean
+  onTypingDiscardedAtReplacement?: () => void
+}
 
 async function createServerPaneTransport(options: PaneOptions = {}) {
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
@@ -59,12 +62,17 @@ async function createServerPaneTransport(options: PaneOptions = {}) {
 }
 
 /** Completes the latest subscribe as a real host does: `subscribed`, then the snapshot. */
-async function completeSubscribe(count: number): Promise<void> {
+async function completeSubscribe(count: number, inputLedgerId?: string): Promise<void> {
   await vi.waitFor(() => expect(subscribeFrameCount()).toBe(count))
   const streamId = latestSubscribePayload().streamId
   subscriptionCallbacks?.onResponse({
     ok: true,
-    result: { type: 'subscribed', streamId, capabilities: {} }
+    result: {
+      type: 'subscribed',
+      streamId,
+      capabilities: inputLedgerId ? { inputAck: 1 } : {},
+      ...(inputLedgerId ? { inputLedgerId } : {})
+    }
   })
   emitSnapshot(streamId, 'prompt$ ')
 }
@@ -285,4 +293,261 @@ describe('a server pane against a host that sleeps it', () => {
     expect(fake.received('terminal-2')).toBe('echo A\recho B\recho C\r')
     expect(fake.received('terminal-1')).toBe('')
   })
+})
+
+describe('a bound server pane whose terminal is replaced while it reconnects', () => {
+  beforeEach(resetRemoteRuntimeTransport)
+
+  it.each([
+    { typed: 'echo typed\r', successor: 'terminal-2', notices: 1, sent: '' },
+    { typed: '', successor: 'terminal-2', notices: 0, sent: '' },
+    { typed: 'echo typed\r', successor: 'terminal-1', notices: 0, sent: 'echo typed\r' }
+  ])(
+    'typing "$typed" and binding $successor reports $notices losses',
+    async ({ typed, successor, notices, sent }) => {
+      const onTypingDiscardedAtReplacement = vi.fn()
+      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
+      resolvedPaneHandle = 'terminal-1'
+      transport.attach({
+        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+        cols: 80,
+        rows: 24,
+        callbacks: {}
+      })
+      await completeSubscribe(1)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+      resolvedPaneHandle = successor
+      subscriptionCallbacks?.onClose?.()
+      if (typed) {
+        transport.sendInput(typed, 'driving')
+      }
+      await completeSubscribe(2)
+      await vi.waitFor(() => expect(transport.hasUndeliveredInput?.()).toBe(false))
+      transport.sendInput('echo after\r', 'driving')
+
+      await vi.waitFor(() => expect(sentText()).toBe(`${sent}echo after\r`))
+      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
+    }
+  )
+
+  it.each([
+    { how: 'binds another terminal', replacedBy: 'publish', notices: 1 },
+    { how: 'gets its expired SSH terminal replaced', replacedBy: 'recoverPane', notices: 1 },
+    { how: 'finds its host restarted', replacedBy: 'restart', notices: 1 },
+    { how: 'comes back to the same terminal', replacedBy: null, notices: 0 }
+  ])(
+    'reports $notices losses for keys the host never confirmed when the pane $how',
+    async ({ replacedBy, notices }) => {
+      const onTypingDiscardedAtReplacement = vi.fn()
+      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
+      const answer = runtimeCall.getMockImplementation()!
+      runtimeCall.mockImplementation(async (request: { method: string }) =>
+        request.method === 'terminal.recoverPane'
+          ? { ok: true, result: { terminal: { handle: 'terminal-2' } } }
+          : answer(request)
+      )
+      transport.attach({
+        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+        cols: 80,
+        rows: 24,
+        callbacks: {}
+      })
+      await completeSubscribe(1, 'ledger-1')
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      // The connection still looks alive, so the line is sent, to a terminal that is already gone.
+      transport.sendInput('echo typed\r', 'driving')
+      await vi.waitFor(() => expect(sentText()).toBe('echo typed\r'))
+
+      if (replacedBy === 'publish') {
+        resolvedPaneHandle = 'terminal-2'
+      }
+      subscriptionCallbacks?.onClose?.()
+      if (replacedBy === 'recoverPane') {
+        await vi.waitFor(() => expect(subscribeFrameCount()).toBe(2))
+        subscriptionCallbacks?.onResponse({
+          ok: true,
+          result: {
+            type: 'error',
+            streamId: latestSubscribePayload().streamId,
+            message: 'SSH_SESSION_EXPIRED: pty-1'
+          }
+        })
+      }
+      await completeSubscribe(
+        replacedBy === 'recoverPane' ? 3 : 2,
+        replacedBy ? 'ledger-2' : 'ledger-1'
+      )
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      subscriptionSendBinary.mockClear()
+      transport.sendInput('echo after\r', 'driving')
+
+      await vi.waitFor(() => expect(sentText()).toContain('echo after\r'))
+      expect(sentText()).toBe('echo after\r')
+      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
+    }
+  )
+
+  it.each([
+    { how: 'another terminal', handle: 'terminal-2', ledger: 'ledger-2', notices: 1 },
+    {
+      how: 'the same terminal name on a restarted host',
+      handle: 'terminal-1',
+      ledger: 'ledger-2',
+      notices: 1
+    },
+    { how: 'the same terminal', handle: 'terminal-1', ledger: 'ledger-1', notices: 0 }
+  ])(
+    'reports $notices losses for a line typed after a relay dropped the stream when the pane gets $how',
+    async ({ handle, ledger, notices }) => {
+      const onTypingDiscardedAtReplacement = vi.fn()
+      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
+      transport.attach({
+        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+        cols: 80,
+        rows: 24,
+        callbacks: {}
+      })
+      await completeSubscribe(1, 'ledger-1')
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      let failSend = (): void => {}
+      const answer = runtimeCall.getMockImplementation()!
+      runtimeCall.mockImplementation((request: { method: string }) =>
+        request.method === 'terminal.send'
+          ? new Promise((resolve) => {
+              failSend = () =>
+                resolve({
+                  ok: false,
+                  error: {
+                    code: 'remote_runtime_unavailable',
+                    message: 'The host is not available.'
+                  }
+                })
+            })
+          : answer(request)
+      )
+      // Any other refusal leaves the pane bound without a stream, so typing goes out as a single call.
+      subscriptionCallbacks?.onError?.({ code: 'forbidden', message: 'Not relayed.' })
+      transport.sendInput('echo typed\r', 'driving')
+      await vi.waitFor(() =>
+        expect(runtimeCall).toHaveBeenCalledWith(
+          expect.objectContaining({ method: 'terminal.send' })
+        )
+      )
+      resolvedPaneHandle = handle
+      failSend()
+      await completeSubscribe(2, ledger)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      transport.sendInput('echo after\r', 'driving')
+
+      await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
+      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
+    }
+  )
+
+  it.each([
+    { host: 'a host that confirms input', ledger: 'ledger-1', failsAfterReturn: false },
+    { host: 'an older host', ledger: undefined, failsAfterReturn: false },
+    { host: 'a host that confirms input', ledger: 'ledger-1', failsAfterReturn: true }
+  ])(
+    'forgets failed lines once $host brings the same terminal back (fails after return: $failsAfterReturn)',
+    async ({ ledger, failsAfterReturn }) => {
+      const onTypingDiscardedAtReplacement = vi.fn()
+      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
+      transport.attach({
+        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+        cols: 80,
+        rows: 24,
+        callbacks: {}
+      })
+      await completeSubscribe(1, ledger)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      const failSends: (() => void)[] = []
+      const answer = runtimeCall.getMockImplementation()!
+      runtimeCall.mockImplementation((request: { method: string }) =>
+        request.method === 'terminal.send'
+          ? new Promise((resolve) => {
+              failSends.push(() =>
+                resolve({
+                  ok: false,
+                  error: {
+                    code: 'remote_runtime_unavailable',
+                    message: 'The host is not available.'
+                  }
+                })
+              )
+            })
+          : answer(request)
+      )
+      subscriptionCallbacks?.onError?.({ code: 'forbidden', message: 'Not relayed.' })
+      transport.sendInput('echo one\r', 'driving')
+      await vi.waitFor(() => expect(failSends).toHaveLength(1))
+      transport.sendInput('echo two\r', 'driving')
+      await vi.waitFor(() => expect(failSends).toHaveLength(2))
+
+      failSends[0]()
+      if (!failsAfterReturn) {
+        failSends[1]()
+      }
+      await completeSubscribe(2, ledger)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      failSends[1]()
+
+      resolvedPaneHandle = 'terminal-2'
+      subscriptionCallbacks?.onClose?.()
+      await completeSubscribe(3, ledger && 'ledger-2')
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+      transport.sendInput('echo after\r', 'driving')
+
+      await vi.waitFor(() => expect(sentText()).toBe('echo after\r'))
+      expect(onTypingDiscardedAtReplacement).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    { when: 'before new keys', typedInReplacement: '' },
+    { when: 'as new keys arrive', typedInReplacement: 'echo new\r' }
+  ])(
+    'reports held keys once, $when, when the host replaces an expired SSH terminal',
+    async ({ typedInReplacement }) => {
+      const onTypingDiscardedAtReplacement = vi.fn()
+      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
+      const answer = runtimeCall.getMockImplementation()!
+      runtimeCall.mockImplementation(async (request: { method: string }) =>
+        request.method === 'terminal.recoverPane'
+          ? { ok: true, result: { terminal: { handle: 'terminal-2' } } }
+          : answer(request)
+      )
+      transport.attach({
+        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+        cols: 80,
+        rows: 24,
+        callbacks: {}
+      })
+      await completeSubscribe(1)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+      subscriptionCallbacks?.onClose?.()
+      transport.sendInput('echo typed\r', 'driving')
+      await vi.waitFor(() => expect(subscribeFrameCount()).toBe(2))
+      subscriptionCallbacks?.onResponse({
+        ok: true,
+        result: {
+          type: 'error',
+          streamId: latestSubscribePayload().streamId,
+          message: 'SSH_SESSION_EXPIRED: pty-1'
+        }
+      })
+      await vi.waitFor(() => expect(latestSubscribePayload().terminal).toBe('terminal-2'))
+      if (typedInReplacement) {
+        transport.sendInput(typedInReplacement, 'driving')
+      }
+      await completeSubscribe(3)
+      await vi.waitFor(() => expect(transport.hasUndeliveredInput?.()).toBe(false))
+      transport.sendInput('echo after\r', 'driving')
+
+      await vi.waitFor(() => expect(sentText()).toBe(`${typedInReplacement}echo after\r`))
+      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(1)
+    }
+  )
 })

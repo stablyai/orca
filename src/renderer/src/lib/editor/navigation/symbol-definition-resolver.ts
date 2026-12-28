@@ -3,6 +3,7 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
   buildDeclarationPattern,
@@ -13,6 +14,12 @@ import {
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
+import {
+  isImportedDirectory,
+  isNamedByVersionFolder,
+  matchesGoPackageQualifier,
+  type GoPackageQualifier
+} from './go-package-qualifier'
 import { toModuleStartTarget } from './import-candidate-paths'
 import {
   extractImportSpecifierAtColumn,
@@ -26,8 +33,10 @@ import {
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
+import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
+import { withLineContent } from './parsed-source-lines'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 export type SymbolDefinitionTarget = {
@@ -41,6 +50,8 @@ export type SymbolDefinitionTarget = {
   endLine: number
   /** 1-based end column. */
   endColumn: number
+  /** The line as parsed, when the target was found in a file read from disk. */
+  lineContent?: string
   /** True when the target is the start of a whole module rather than a declaration. */
   isModule?: boolean
 }
@@ -126,7 +137,9 @@ export async function resolveSymbolDefinitions(
     return cached
   }
 
-  const findDefs = host.findDefinitions ?? findDefinitionsInText
+  const findSites = host.findDefinitions ?? findDefinitionsInText
+  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
+    withLineContent(await findSites(grammarId, content, symbolName), content)
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -199,6 +212,19 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
+  const goPackage = await confirmGoPackage(
+    sameFile?.goPackageQualifier ?? null,
+    request,
+    host,
+    cacheScopeKey
+  )
+  if (request.signal?.aborted) {
+    return []
+  }
+  // `store.New` names the imported package's `New`, never one in this file or package.
+  if (sameFile && goPackage) {
+    sameFile = { ...sameFile, targets: [], ownDeclTargets: [], outOfScopeTargets: [] }
+  }
   const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
     resolutionCache.set(cacheKey, sameFileResult)
@@ -206,7 +232,7 @@ export async function resolveSymbolDefinitions(
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
-  if (hasWorktree) {
+  if (hasWorktree && !goPackage) {
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -266,9 +292,15 @@ export async function resolveSymbolDefinitions(
   }
   let hadReadFailure = false
   const readCandidates = new Set<string>()
-  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
-    const candidates = selectRankedCrossFileCandidates(
-      files.filter((file) => !readCandidates.has(file.filePath)),
+  const isInImportedDirectory = (file: SearchFileResult): boolean =>
+    goPackage !== null &&
+    isImportedDirectory(
+      goPackage,
+      directoryOf(normalizeRelativePath(file.relativePath, request.worktreePath))
+    )
+  const rankCandidates = (files: SearchFileResult[]) =>
+    selectRankedCrossFileCandidates(
+      files,
       request.filePath,
       request.relativePath,
       request.worktreePath,
@@ -276,6 +308,13 @@ export async function resolveSymbolDefinitions(
       request.symbolName,
       MAX_CANDIDATE_FILES
     )
+  const findInFiles = async (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> => {
+    const unread = files.filter((file) => !readCandidates.has(file.filePath))
+    // Files nearer the caller can fill the candidate cap, so the imported directory goes first.
+    const candidates = [
+      ...rankCandidates(unread.filter(isInImportedDirectory)),
+      ...rankCandidates(unread.filter((file) => !isInImportedDirectory(file)))
+    ].slice(0, MAX_CANDIDATE_FILES)
     const perCandidateResults = await mapWithBoundedConcurrency(
       candidates,
       READ_CONCURRENCY,
@@ -294,6 +333,9 @@ export async function resolveSymbolDefinitions(
           fileData.content.length > MAX_PARSE_BYTES ||
           request.signal?.aborted
         ) {
+          return []
+        }
+        if (!canDeclareInGoPackage(goPackage, request, candidate.relativePath, fileData.content)) {
           return []
         }
         const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
@@ -336,6 +378,51 @@ export async function resolveSymbolDefinitions(
     resolutionCache.set(cacheKey, results)
   }
   return results
+}
+
+/** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
+async function confirmGoPackage(
+  qualifier: GoPackageQualifier | null,
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost,
+  cacheScopeKey: string
+): Promise<GoPackageQualifier | null> {
+  if (!qualifier || !request.worktreePath || !isNamedByVersionFolder(qualifier)) {
+    return qualifier
+  }
+  const siblingDeclarations = await resolvePackageSiblingDefinitions({
+    ...request,
+    family: 'go',
+    symbolName: qualifier.name,
+    cacheScopeKey,
+    host,
+    findDefs: async (...args) =>
+      (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
+  })
+  return siblingDeclarations.length > 0 ? null : qualifier
+}
+
+/** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */
+function canDeclareInGoPackage(
+  qualifier: GoPackageQualifier | null,
+  request: ResolveDefinitionRequest,
+  relativePath: string,
+  content: string
+): boolean {
+  if (!qualifier) {
+    return true
+  }
+  const packageName = extractGoPackageName(content)
+  const directory = directoryOf(relativePath)
+  // An external test (`package store_test`) shares its directory with the package it imports.
+  const isOwnPackage =
+    directory === directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)) &&
+    packageName === extractGoPackageName(request.sourceText)
+  return !isOwnPackage && matchesGoPackageQualifier(qualifier, packageName, directory)
+}
+
+function directoryOf(relativePath: string): string {
+  return relativePath.slice(0, Math.max(relativePath.lastIndexOf('/'), 0))
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {

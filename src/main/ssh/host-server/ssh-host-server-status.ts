@@ -1,9 +1,6 @@
-import type {
-  SshManagedServerStatus,
-  SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
-import { isOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
-import { allowsDirectSshRelay } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import type { SshManagedServerStatus, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { isOwnedSshTargetId } from '#shared/execution-host/execution-host'
+import { allowsDirectSshRelay } from '#shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 
 const statuses = new Map<string, SshManagedServerStatus>()
 let servedListener: ((targetId: string) => void) | null = null

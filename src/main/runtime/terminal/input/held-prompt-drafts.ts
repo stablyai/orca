@@ -18,7 +18,6 @@ export type HeldPromptDraftsHost = {
   getPaneAgent(ptyId: string): TerminalAgent | null
   getPtyAgent(ptyId: string): TerminalAgent | null
   prefersProvider(ptyId: string): boolean
-  getOutputSequence(ptyId: string): number
   readWaitScreen(ptyId: string): Promise<RuntimeVisibleTerminalState | null | undefined>
 }
 
@@ -38,7 +37,7 @@ export class HeldPromptDrafts {
       return false
     }
     const draft = readCursorAgentPasteDraft(this.screens.readRuled(ptyId)?.lines ?? [])
-    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0)
+    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0, 'cursor')
   }
 
   /** Fail-closed synchronous check run after prepareScreenBeforeEnter on deferred mail Enters. */
@@ -53,13 +52,8 @@ export class HeldPromptDrafts {
         isAntigravity
       )
     }
-    const state = this.screens.wholeModel(ptyId)
-    if (
-      !state ||
-      state.unrepaintedReflowGrid !== undefined ||
-      state.outputSequence < this.host.getOutputSequence(ptyId) ||
-      state.emulator.isSynchronizedOutput
-    ) {
+    const state = this.screens.caughtUpModel(ptyId)
+    if (!state) {
       return 'unreadable'
     }
     const context = state.emulator.getCursorLineContext()
@@ -67,8 +61,10 @@ export class HeldPromptDrafts {
     if (draft === null) {
       // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
       // of releasing into a blind redrive that would double-stage over the first pointer. OMP hides
-      // its caret under a selector, which an Enter would answer.
-      return isAntigravity || (agent === 'omp' && context?.cursorHidden) ? 'unreadable' : 'matched'
+      // its caret under a selector, which an Enter would answer; Kimi's box is read even unfocused.
+      return isAntigravity || agent === 'kimi' || (agent === 'omp' && context?.cursorHidden)
+        ? 'unreadable'
+        : 'matched'
     }
     return isHeldAgentPromptDraft(draft || undefined, pointer, 0) ? 'matched' : 'missing'
   }
