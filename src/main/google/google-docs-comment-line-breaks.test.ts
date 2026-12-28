@@ -161,6 +161,30 @@ describe('commentOnDoc multi-line and overlapping quotes', () => {
     })
   })
 
+  it('anchors a leading literal backslash-pipe without counting its pipe twice', async () => {
+    const cell = row([{ content: '\\| Deploy\n', startIndex: 20 }])
+    const { api, writes } = mockDocsApi({
+      documentId: DOC_ID,
+      body: { content: [{ table: { tableRows: [cell] } }] }
+    })
+    await commentOnDoc(api, { ref: DOC_ID, on: '\\| Deploy', text: 'Check order' })
+    expect(writes[0]?.json).toMatchObject({
+      requests: [{ insertComment: { range: { startIndex: 20, endIndex: 29 } } }]
+    })
+  })
+
+  it('counts a literal backslash-pipe and an independent pipe in the same cell', async () => {
+    const cell = row([{ content: '\\| Deploy\u000bnow and | Deploy\u000bnow\n', startIndex: 20 }])
+    const { api, writes } = mockDocsApi({
+      documentId: DOC_ID,
+      body: { content: [{ table: { tableRows: [cell] } }] }
+    })
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: '\\| Deploy<br>now', text: 'Which one?' })
+    ).rejects.toThrow('is in the doc 2 times')
+    expect(writes).toHaveLength(0)
+  })
+
   it('refuses a quote matching both a literal backslash-pipe and a rendered pipe', async () => {
     const cells = row(
       [{ content: 'Build \\| Deploy\n', startIndex: 20 }],
