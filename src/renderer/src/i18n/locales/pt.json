@@ -501,7 +501,7 @@
       "openAnyway": "Abrir assim mesmo"
     },
     "fileLoad": {
-      "hostUnresolved": "O host não encontrou o espaço de trabalho deste arquivo. Ele pode ter sido removido, ou talvez o host ainda não saiba que esse espaço de trabalho existe. Tente novamente ou feche esta aba na barra de abas.",
+      "hostUnresolved": "O host não encontrou o espaço de trabalho deste arquivo. Ele pode ter sido removido, ou o host ainda não sabe da sua existência. Tente novamente ou feche esta aba na barra de abas.",
       "remoteTooLarge": "Este arquivo é grande demais para ser aberto a partir do host.",
       "hostConnecting": "Conectando ao host remoto… tentando novamente assim que o espaço de trabalho estiver pronto.",
       "hostUnreachable": "Não foi possível acessar o host remoto. Verifique a conexão e tente novamente."
@@ -7553,7 +7553,7 @@
             "nodeDistMirror": "espelho",
             "nodeDistNodejs": "nodejs",
             "markdownDefaultViewDesc": "Clique com o botão direito no seletor de visualização de uma aba Markdown para mudar a visualização inicial.",
-            "markdownSourceKw": "código-fonte, origem",
+            "markdownSourceKw": "código-fonte",
             "markdownRichKw": "rico",
             "d9168badd2": "Atraso do Salvamento Automático",
             "34cda90656": "Cronômetro do Cache de Prompt",
@@ -13380,8 +13380,8 @@
         "editorTypography": {
           "fontSizeUnit": "px",
           "lineHeightAuto": "Automático",
-          "ligaturesAutoEnabled": "Automático - ativadas para “{{value0}}”.",
-          "ligaturesAutoDisabled": "Automático - desativadas para “{{value0}}”.",
+          "ligaturesAutoEnabled": "Automático - ativadas para \"{{value0}}\".",
+          "ligaturesAutoDisabled": "Automático - desativadas para \"{{value0}}\".",
           "ligaturesOff": "Desativadas",
           "ligaturesAuto": "Automático",
           "ligaturesOn": "Ativadas",
