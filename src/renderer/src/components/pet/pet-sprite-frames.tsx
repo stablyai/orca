@@ -54,6 +54,8 @@ export function SpriteFrame({
       <style>{keyframesCss}</style>
       <div style={{ width: renderedW, height: renderedH, overflow: 'hidden' }}>
         <div
+          // A new element per animation: Chromium can keep showing the old frame when a paused one replaces a running one.
+          key={animKeyframesId}
           style={{
             width: frames * renderedW,
             height: renderedH,
