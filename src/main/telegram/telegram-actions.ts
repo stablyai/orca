@@ -212,16 +212,17 @@ function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly
   const q = (rawQuery ?? '').trim()
   const personOnly = q.startsWith('@')
   // Cleaned like the listed names, but never cut: the rest of a long name may tell two apart.
-  const needle = foldSearchText(
-    personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, q.length)
-  )
+  const query = personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, q.length)
+  const needle = foldSearchText(query)
+  // Not folded: an exact match decides who gets a post, and Ali and Alı are different people.
+  const exactNeedle = query.toLowerCase()
   const isExact = (e: Dest) =>
-    Boolean(needle) &&
-    ((e.username ? foldSearchText(e.username) === needle : false) ||
+    Boolean(exactNeedle) &&
+    (e.username?.toLowerCase() === exactNeedle ||
       (!personOnly &&
-        (foldSearchText(e.name) === needle ||
-          (e.listedName ? foldSearchText(e.listedName) === needle : false) ||
-          String(e.chatId) === needle)))
+        (e.name.toLowerCase() === exactNeedle ||
+          e.listedName?.toLowerCase() === exactNeedle ||
+          String(e.chatId) === exactNeedle)))
   return entries
     .filter(
       (e) =>
