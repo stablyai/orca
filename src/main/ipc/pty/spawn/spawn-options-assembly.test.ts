@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
@@ -94,4 +97,36 @@ describe('a team that blocks full access', () => {
     })
     expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
   })
+})
+
+it('resumes a Claude session only once it has a transcript, else starts it under the same id', async () => {
+  stubPlatform('darwin')
+  const home = mkdtempSync(join(tmpdir(), 'orca-claude-unprompted-'))
+  vi.stubEnv('HOME', home)
+  vi.stubEnv('USERPROFILE', home)
+  vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, '.claude'))
+  const id = 'd95c0caf-1fee-4705-8940-e30bf056ede1'
+  const transcriptPath = join(home, '.claude', 'projects', '-repo', `${id}.jsonl`)
+  const restart = () =>
+    assemble({
+      args: {
+        cols: 80,
+        rows: 24,
+        launchAgent: 'claude',
+        resumeProviderSession: { key: 'session_id', id, transcriptPath }
+      },
+      launchCommand: `claude '--model' 'opus' '--effort' 'high' '--resume' '${id}'`
+    })
+  try {
+    expect((await restart()).spawnOptions.command).toBe(
+      `claude '--model' 'opus' '--effort' 'high' '--session-id' '${id}'`
+    )
+    mkdirSync(dirname(transcriptPath), { recursive: true })
+    writeFileSync(transcriptPath, '{}\n')
+    expect((await restart()).spawnOptions.command).toBe(
+      `claude '--model' 'opus' '--effort' 'high' '--resume' '${id}'`
+    )
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })

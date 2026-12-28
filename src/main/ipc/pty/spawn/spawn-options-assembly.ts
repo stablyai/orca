@@ -26,7 +26,7 @@ import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv, resolveTerminalProjectEnv } from './terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
-import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import { withClaudeResumeFallback } from './claude-resume-fallback'
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { PtySpawnIpcArgs } from './spawn-types'
@@ -139,7 +139,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     settings?.terminalInlineImages,
     input.headlessHost
   )
-  const resumeCommand = await withClaudeForkResumeFallback(
+  const resumeCommand = await withClaudeResumeFallback(
     input,
     openCodeLaunch.command,
     launchAgent,

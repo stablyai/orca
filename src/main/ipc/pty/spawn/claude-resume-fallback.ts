@@ -7,10 +7,11 @@ import {
   tokenizeStartupCommand,
   type AgentStartupShell
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { ClaudeSessionContinuationTracker } from '#shared/agent-hook-listener/claude-session-continuation'
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
 
-type ForkResumeInput = Pick<
+type ClaudeResumeInput = Pick<
   PtySpawnLaunchOptionsInput,
   'codexRuntime' | 'expectedWslDistro' | 'cwd'
 > & {
@@ -21,12 +22,13 @@ type ForkResumeInput = Pick<
 }
 
 /**
- * Claude writes no transcript for a fork nothing was sent in, so resuming the fork's own id fails
- * with "No conversation found" (#72389). Reopen the parent's copy, as the pane first did. Only a
- * transcript proven absent changes the launch; anything unreadable keeps the resume as built.
+ * Claude writes no transcript for a session nothing was sent in, so resuming its id fails with
+ * "No conversation found". A fork reopens its parent's copy, as the pane first did (#72389); any
+ * other session starts again under its own id (#81800). Only a transcript proven absent changes the
+ * launch; anything unreadable keeps the resume as built.
  */
-export async function withClaudeForkResumeFallback(
-  input: ForkResumeInput,
+export async function withClaudeResumeFallback(
+  input: ClaudeResumeInput,
   command: string | undefined,
   agent: string | undefined,
   shell: AgentStartupShell
@@ -36,7 +38,6 @@ export async function withClaudeForkResumeFallback(
   if (
     !command ||
     agent !== 'claude' ||
-    !parentId ||
     !session ||
     session.key !== 'session_id' ||
     session.id === parentId ||
@@ -47,17 +48,33 @@ export async function withClaudeForkResumeFallback(
     return command
   }
   const tokenized = tokenizeStartupCommand(command, shell)
-  if (!tokenized.ok || findClaudeExecutableIndex(tokenized.tokens, shell) === -1) {
+  if (
+    !tokenized.ok ||
+    findClaudeExecutableIndex(tokenized.tokens, shell) === -1 ||
+    !(await claudeTranscriptAbsent(input, session))
+  ) {
     return command
   }
-  const parentForkArgv = getAgentForkArgv('claude', { key: 'session_id', id: parentId })
-  return parentForkArgv && (await claudeTranscriptAbsent(input, session))
-    ? buildAgentResumeLaunchCommand('claude', command, parentForkArgv, shell)
-    : command
+  const argv = parentId
+    ? getAgentForkArgv('claude', { key: 'session_id', id: parentId })
+    : await unpromptedSessionArgv(session)
+  return argv ? buildAgentResumeLaunchCommand('claude', command, argv, shell) : command
+}
+
+async function unpromptedSessionArgv(
+  session: AgentProviderSessionMetadata
+): Promise<string[] | null> {
+  // Without a recorded path the transcript may be in a folder Orca does not search.
+  if (!session.transcriptPath) {
+    return null
+  }
+  // A moved conversation has its transcript under another id, which only a resume can open.
+  const moved = await new ClaudeSessionContinuationTracker().resolve(session)
+  return moved ? null : ['claude', '--session-id', session.id]
 }
 
 async function claudeTranscriptAbsent(
-  input: ForkResumeInput,
+  input: ClaudeResumeInput,
   session: AgentProviderSessionMetadata
 ): Promise<boolean> {
   const wslDistro = input.expectedWslDistro?.trim() || null
