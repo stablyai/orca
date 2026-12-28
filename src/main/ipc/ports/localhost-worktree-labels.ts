@@ -81,6 +81,7 @@ function parseRegisterArgs(value: unknown): LocalhostWorktreeLabelRoute {
     targetUrl,
     projectName,
     worktreeName,
+    worktreePath: readOptionalString(candidate.worktreePath),
     repoId: readOptionalString(candidate.repoId),
     worktreeId: readOptionalString(candidate.worktreeId)
   }
