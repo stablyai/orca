@@ -2,6 +2,7 @@ import type { PtySpawnOutcome } from '../../ipc/pty/spawn/spawn-outcome'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-input-part'
+import type { PtyHostPart } from '../../runtime/terminal/lifecycle/pty-host-part'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../providers/pty/spawn-result'
 import { ptyIncarnationById, ptyOwnership } from '../../providers/pty/ownership-state'
@@ -13,10 +14,12 @@ import {
 } from '#shared/agent-launch/startup/opencode-startup-prompt'
 import { OpenCodeStartupPromptClaims } from './opencode-startup-prompt-claims'
 
-type OpenCodePromptRuntime = Pick<
-  OrcaRuntimeService,
-  'terminalRunFacts' | 'isPtyStopRequested' | 'subscribeToPtyExit'
-> & { parts: { input: Pick<TerminalInputPart, 'readOpenCodeStartupPromptOwner'> } }
+type OpenCodePromptRuntime = Pick<OrcaRuntimeService, 'terminalRunFacts'> & {
+  parts: {
+    input: Pick<TerminalInputPart, 'readOpenCodeStartupPromptOwner'>
+    ptyHost: Pick<PtyHostPart, 'isPtyStopRequested' | 'subscribeToPtyExit'>
+  }
+}
 const claims = new OpenCodeStartupPromptClaims()
 
 export function reserveOpenCodeStartupPrompt(nonce: string, digest: string): boolean {
@@ -114,7 +117,7 @@ export function bindOpenCodeStartupPromptOwner(options: {
           ptyOwnership.get(result.id) !== LOCAL_EXECUTION_HOST_ID ||
           ptyIncarnationById.get(result.id) !== incarnation ||
           provider.hasPty?.(result.id) !== true ||
-          runtime.isPtyStopRequested(result.id)
+          runtime.parts.ptyHost.isPtyStopRequested(result.id)
         ) {
           return null
         }
@@ -127,6 +130,6 @@ export function bindOpenCodeStartupPromptOwner(options: {
       () => unsubscribe()
     )
   ) {
-    unsubscribe = runtime.subscribeToPtyExit(result.id, () => claims.cancel(nonce))
+    unsubscribe = runtime.parts.ptyHost.subscribeToPtyExit(result.id, () => claims.cancel(nonce))
   }
 }
