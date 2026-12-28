@@ -141,7 +141,11 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
 
 /** A day counts once; one before the last counted, after a clock change, does not count. */
 function dailyCountRate(key: string, saved: TelemetrySettings | undefined, now: number): 0 | 1 {
-  const last = dailyCountDays.get(key) ?? saved?.dailyCountDays?.[key] ?? -1
+  const savedDay =
+    key === 'claude_added_model_refused'
+      ? saved?.addedModelRefusedDay
+      : saved?.managedAgentUpdateDays?.[key]
+  const last = dailyCountDays.get(key) ?? savedDay ?? -1
   const counted = last >= utcDayNumber(now)
   return isHealthSampled(saved?.installId) && !counted ? 1 : 0
 }
@@ -249,7 +253,11 @@ export function noteTelemetryEventQueued(
         store.updateSettings({
           telemetry: {
             ...telemetry,
-            dailyCountDays: { ...telemetry.dailyCountDays, [dailyKey]: day }
+            ...(name === 'claude_added_model_refused'
+              ? { addedModelRefusedDay: day }
+              : {
+                  managedAgentUpdateDays: { ...telemetry.managedAgentUpdateDays, [dailyKey]: day }
+                })
           }
         })
       }
