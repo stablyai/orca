@@ -43,6 +43,23 @@ export function unwrapRuntimeRpcResult<TResult>(response: RuntimeRpcResponse<TRe
   return response.result
 }
 
+export function runtimeRpcErrorData(error: unknown): object {
+  // Orca Web's transport errors carry it themselves.
+  const data =
+    error instanceof RuntimeRpcCallError
+      ? error.response.error.data
+      : error instanceof Error && 'data' in error
+        ? error.data
+        : undefined
+  return typeof data === 'object' && data !== null ? data : {}
+}
+
+/** The request never left this client, so nothing on the host can have run. */
+export function isRuntimeRequestUnsent(error: unknown): boolean {
+  const data = runtimeRpcErrorData(error)
+  return 'requestSent' in data && data.requestSent === false
+}
+
 /** Older hosts send these refusals as runtime_error, which stays an unknown outcome. */
 export function isRuntimeFileWriteRefusal(error: unknown): error is RuntimeRpcCallError {
   return error instanceof RuntimeRpcCallError && error.code === FILE_WRITE_REFUSED_CODE
