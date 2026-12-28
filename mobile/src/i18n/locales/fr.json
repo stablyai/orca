@@ -3404,16 +3404,6 @@
       "sessions": "Sessions"
     },
     "usage": {
-      "active": "Actif",
-      "connectDesktop": "Connectez {{desktop}} pour voir l'utilisation des comptes d'agent.",
-      "emptyTitle": "Aucune utilisation pour l'instant",
-      "refresh": "Actualiser l'utilisation",
-      "showUsageFor": "Afficher l'utilisation de",
-      "updatedAgo": "Mis à jour il y a {{time}}",
-      "updatedJustNow": "Mis à jour à l'instant",
-      "pairComputer": "Appairez un ordinateur pour voir l'utilisation des comptes d'agent.",
-      "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
-      "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur",
       "widgetAutomaticDesktop": "Mis à jour le plus récemment",
       "widgetResetsIn": "Réinitialisation dans {{duration}}",
       "widgetLimitAutomatic": "Utilisation la plus élevée",
@@ -3432,7 +3422,17 @@
       "widgetResetTime": "Délai de réinitialisation",
       "widgetResetAuto": "Automatique",
       "widgetResetShow": "Afficher",
-      "widgetResetHide": "Masquer"
+      "widgetResetHide": "Masquer",
+      "active": "Actif",
+      "connectDesktop": "Connectez {{desktop}} pour voir l'utilisation des comptes d'agent.",
+      "emptyTitle": "Aucune utilisation pour l'instant",
+      "refresh": "Actualiser l'utilisation",
+      "showUsageFor": "Afficher l'utilisation de",
+      "updatedAgo": "Mis à jour il y a {{time}}",
+      "updatedJustNow": "Mis à jour à l'instant",
+      "pairComputer": "Appairez un ordinateur pour voir l'utilisation des comptes d'agent.",
+      "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
+      "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur"
     },
     "bots": {
       "newGroupOn": "Créer un groupe sur",

@@ -3261,16 +3261,6 @@
       "sessions": "Oturumlar"
     },
     "usage": {
-      "active": "Etkin",
-      "connectDesktop": "Ajan hesabı kullanımını görmek için {{desktop}} ile bağlantı kurun.",
-      "emptyTitle": "Henüz kullanım yok",
-      "refresh": "Kullanımı yenile",
-      "showUsageFor": "Kullanımı gösterilecek masaüstü",
-      "updatedAgo": "{{time}} önce güncellendi",
-      "updatedJustNow": "Az önce güncellendi",
-      "pairComputer": "Ajan hesabı kullanımını görmek için bir masaüstü bilgisayarla eşleştirin.",
-      "addAccountsOnComputer": "Masaüstünde Ayarlar → Hesaplar bölümünden hesap ekleyin.",
-      "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar",
       "widgetAutomaticDesktop": "En son güncellenen",
       "widgetResetsIn": "{{duration}} içinde sıfırlanır",
       "widgetLimitAutomatic": "En yüksek kullanım",
@@ -3289,7 +3279,17 @@
       "widgetResetTime": "Sıfırlanma süresi",
       "widgetResetAuto": "Otomatik",
       "widgetResetShow": "Göster",
-      "widgetResetHide": "Gizle"
+      "widgetResetHide": "Gizle",
+      "active": "Etkin",
+      "connectDesktop": "Ajan hesabı kullanımını görmek için {{desktop}} ile bağlantı kurun.",
+      "emptyTitle": "Henüz kullanım yok",
+      "refresh": "Kullanımı yenile",
+      "showUsageFor": "Kullanımı gösterilecek masaüstü",
+      "updatedAgo": "{{time}} önce güncellendi",
+      "updatedJustNow": "Az önce güncellendi",
+      "pairComputer": "Ajan hesabı kullanımını görmek için bir masaüstü bilgisayarla eşleştirin.",
+      "addAccountsOnComputer": "Masaüstünde Ayarlar → Hesaplar bölümünden hesap ekleyin.",
+      "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar"
     },
     "bottomBar": {
       "newWorkspace": "Yeni çalışma alanı"

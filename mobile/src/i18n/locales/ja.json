@@ -3317,16 +3317,6 @@
       "sessions": "セッション"
     },
     "usage": {
-      "active": "使用中",
-      "connectDesktop": "Agent アカウントの使用状況を表示するには、{{desktop}} に接続してください。",
-      "emptyTitle": "使用状況はまだありません",
-      "refresh": "使用状況を更新",
-      "showUsageFor": "使用状況を表示するコンピュータ",
-      "updatedAgo": "{{time}}前に更新",
-      "updatedJustNow": "たった今更新",
-      "pairComputer": "Agent アカウントの使用状況を表示するには、コンピュータとペアリングしてください。",
-      "addAccountsOnComputer": "コンピュータの Orca で「設定」→「AI プロバイダーアカウント」を開き、アカウントを追加してください。",
-      "openComputerAccountsHint": "このコンピュータのアカウントを開きます",
       "widgetAutomaticDesktop": "最近更新したもの",
       "widgetResetsIn": "{{duration}}後にリセット",
       "widgetLimitAutomatic": "使用率が最も高いもの",
@@ -3345,7 +3335,17 @@
       "widgetResetTime": "リセットまでの時間",
       "widgetResetAuto": "自動",
       "widgetResetShow": "表示",
-      "widgetResetHide": "非表示"
+      "widgetResetHide": "非表示",
+      "active": "使用中",
+      "connectDesktop": "Agent アカウントの使用状況を表示するには、{{desktop}} に接続してください。",
+      "emptyTitle": "使用状況はまだありません",
+      "refresh": "使用状況を更新",
+      "showUsageFor": "使用状況を表示するコンピュータ",
+      "updatedAgo": "{{time}}前に更新",
+      "updatedJustNow": "たった今更新",
+      "pairComputer": "Agent アカウントの使用状況を表示するには、コンピュータとペアリングしてください。",
+      "addAccountsOnComputer": "コンピュータの Orca で「設定」→「AI プロバイダーアカウント」を開き、アカウントを追加してください。",
+      "openComputerAccountsHint": "このコンピュータのアカウントを開きます"
     },
     "bots": {
       "noBotsTitle": "ボットはまだありません",

@@ -1033,16 +1033,6 @@
       "sessions": "Sessions"
     },
     "usage": {
-      "refresh": "Refresh usage",
-      "showUsageFor": "Show usage for",
-      "connectDesktop": "Connect {{desktop}} to see agent account usage.",
-      "updatedJustNow": "Updated just now",
-      "updatedAgo": "Updated {{time}} ago",
-      "active": "Active",
-      "emptyTitle": "No usage yet",
-      "pairComputer": "Pair a computer to see agent account usage.",
-      "addAccountsOnComputer": "Add accounts in Orca on your computer, in Settings → Accounts.",
-      "openComputerAccountsHint": "Opens this computer’s accounts",
       "widgetAutomaticDesktop": "Most recently updated",
       "widgetResetsIn": "Resets in {{duration}}",
       "widgetLimitAutomatic": "Highest usage",
@@ -1061,7 +1051,17 @@
       "widgetResetTime": "Reset time",
       "widgetResetAuto": "Auto",
       "widgetResetShow": "Show",
-      "widgetResetHide": "Hide"
+      "widgetResetHide": "Hide",
+      "refresh": "Refresh usage",
+      "showUsageFor": "Show usage for",
+      "connectDesktop": "Connect {{desktop}} to see agent account usage.",
+      "updatedJustNow": "Updated just now",
+      "updatedAgo": "Updated {{time}} ago",
+      "active": "Active",
+      "emptyTitle": "No usage yet",
+      "pairComputer": "Pair a computer to see agent account usage.",
+      "addAccountsOnComputer": "Add accounts in Orca on your computer, in Settings → Accounts.",
+      "openComputerAccountsHint": "Opens this computer’s accounts"
     },
     "bots": {
       "noBotsTitle": "No bots yet",

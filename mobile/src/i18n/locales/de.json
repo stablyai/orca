@@ -3324,16 +3324,6 @@
       "sessions": "Sitzungen"
     },
     "usage": {
-      "active": "Aktiv",
-      "connectDesktop": "Verbinde dich mit {{desktop}}, um die Nutzung der Agentenkonten zu sehen.",
-      "emptyTitle": "Noch keine Nutzung",
-      "refresh": "Nutzung aktualisieren",
-      "showUsageFor": "Nutzung anzeigen für",
-      "updatedAgo": "Vor {{time}} aktualisiert",
-      "updatedJustNow": "Gerade eben aktualisiert",
-      "pairComputer": "Kopple einen Computer, um die Nutzung der Agentenkonten zu sehen.",
-      "addAccountsOnComputer": "Konten in Orca auf dem Computer unter Einstellungen → Konten bei KI-Anbietern hinzufügen.",
-      "openComputerAccountsHint": "Öffnet die Konten dieses Computers",
       "widgetAutomaticDesktop": "Zuletzt aktualisiert",
       "widgetResetsIn": "Zurücksetzung in {{duration}}",
       "widgetLimitAutomatic": "Höchste Nutzung",
@@ -3352,7 +3342,17 @@
       "widgetResetTime": "Zurücksetzungszeit",
       "widgetResetAuto": "Automatisch",
       "widgetResetShow": "Anzeigen",
-      "widgetResetHide": "Ausblenden"
+      "widgetResetHide": "Ausblenden",
+      "active": "Aktiv",
+      "connectDesktop": "Verbinde dich mit {{desktop}}, um die Nutzung der Agentenkonten zu sehen.",
+      "emptyTitle": "Noch keine Nutzung",
+      "refresh": "Nutzung aktualisieren",
+      "showUsageFor": "Nutzung anzeigen für",
+      "updatedAgo": "Vor {{time}} aktualisiert",
+      "updatedJustNow": "Gerade eben aktualisiert",
+      "pairComputer": "Kopple einen Computer, um die Nutzung der Agentenkonten zu sehen.",
+      "addAccountsOnComputer": "Konten in Orca auf dem Computer unter Einstellungen → Konten bei KI-Anbietern hinzufügen.",
+      "openComputerAccountsHint": "Öffnet die Konten dieses Computers"
     },
     "bots": {
       "noBotsTitle": "Noch keine Bots",

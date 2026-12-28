@@ -3404,16 +3404,6 @@
       "sessions": "Sesiones"
     },
     "usage": {
-      "active": "Activa",
-      "connectDesktop": "Conecta {{desktop}} para ver el uso de las cuentas de agentes.",
-      "emptyTitle": "Aún no hay datos de uso",
-      "refresh": "Actualizar uso",
-      "showUsageFor": "Mostrar uso de",
-      "updatedAgo": "Actualizado hace {{time}}",
-      "updatedJustNow": "Actualizado ahora mismo",
-      "pairComputer": "Empareja un equipo para ver el uso de las cuentas de agentes.",
-      "addAccountsOnComputer": "En tu equipo, añade cuentas en Orca desde Ajustes → Cuentas.",
-      "openComputerAccountsHint": "Abre las cuentas de este equipo",
       "widgetAutomaticDesktop": "Actualizado más recientemente",
       "widgetResetsIn": "Se restablece en {{duration}}",
       "widgetLimitAutomatic": "Mayor uso",
@@ -3432,7 +3422,17 @@
       "widgetResetTime": "Tiempo de restablecimiento",
       "widgetResetAuto": "Automático",
       "widgetResetShow": "Mostrar",
-      "widgetResetHide": "Ocultar"
+      "widgetResetHide": "Ocultar",
+      "active": "Activa",
+      "connectDesktop": "Conecta {{desktop}} para ver el uso de las cuentas de agentes.",
+      "emptyTitle": "Aún no hay datos de uso",
+      "refresh": "Actualizar uso",
+      "showUsageFor": "Mostrar uso de",
+      "updatedAgo": "Actualizado hace {{time}}",
+      "updatedJustNow": "Actualizado ahora mismo",
+      "pairComputer": "Empareja un equipo para ver el uso de las cuentas de agentes.",
+      "addAccountsOnComputer": "En tu equipo, añade cuentas en Orca desde Ajustes → Cuentas.",
+      "openComputerAccountsHint": "Abre las cuentas de este equipo"
     },
     "bots": {
       "noBotsTitle": "Aún no hay bots",

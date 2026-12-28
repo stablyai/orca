@@ -3398,16 +3398,6 @@
       "sessions": "Sessões"
     },
     "usage": {
-      "active": "Ativa",
-      "connectDesktop": "Conecte {{desktop}} para ver o uso das contas de agentes.",
-      "emptyTitle": "Ainda não há dados de uso",
-      "refresh": "Atualizar uso",
-      "showUsageFor": "Mostrar uso de",
-      "updatedAgo": "Atualizado há {{time}}",
-      "updatedJustNow": "Atualizado agora mesmo",
-      "pairComputer": "Pareie um desktop para ver o uso das contas de agentes.",
-      "addAccountsOnComputer": "Adicione contas em Configurações → Contas no desktop.",
-      "openComputerAccountsHint": "Abre as contas deste desktop",
       "widgetAutomaticDesktop": "Atualizado mais recentemente",
       "widgetResetsIn": "Redefinição em {{duration}}",
       "widgetLimitAutomatic": "Maior uso",
@@ -3426,7 +3416,17 @@
       "widgetResetTime": "Tempo de redefinição",
       "widgetResetAuto": "Automático",
       "widgetResetShow": "Mostrar",
-      "widgetResetHide": "Ocultar"
+      "widgetResetHide": "Ocultar",
+      "active": "Ativa",
+      "connectDesktop": "Conecte {{desktop}} para ver o uso das contas de agentes.",
+      "emptyTitle": "Ainda não há dados de uso",
+      "refresh": "Atualizar uso",
+      "showUsageFor": "Mostrar uso de",
+      "updatedAgo": "Atualizado há {{time}}",
+      "updatedJustNow": "Atualizado agora mesmo",
+      "pairComputer": "Pareie um desktop para ver o uso das contas de agentes.",
+      "addAccountsOnComputer": "Adicione contas em Configurações → Contas no desktop.",
+      "openComputerAccountsHint": "Abre as contas deste desktop"
     },
     "bots": {
       "noBotsTitle": "Ainda não há bots",
