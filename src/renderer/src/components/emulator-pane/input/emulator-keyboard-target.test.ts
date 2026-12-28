@@ -28,13 +28,14 @@ describe('typing into the emulator pane', () => {
     )
     act(() => result.current.enableKeyboardCapture())
 
+    const paste = {
+      clipboardData: { getData: () => 'secret' },
+      preventDefault: () => {},
+      stopPropagation: () => {}
+    }
     await act(async () => {
-      result.current.handlePaste({
-        clipboardData: { getData: () => 'secret' },
-        preventDefault: () => {},
-        stopPropagation: () => {}
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlePaste reads only these members.
-      } as never)
+      result.current.handlePaste(paste as never)
     })
 
     const typed = callRuntimeRpc.mock.calls.find(([, method]) => method === 'emulator.type')
