@@ -33,6 +33,7 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { BotItemChatOpenTargetResult } from '../../../../../../shared/rpc-contract/bots-items-params'
 import { openBotChatTab } from '../../chats/bot-session-open'
+import { cancelBotItemQuestionOpen } from './bot-item-question-chat-target'
 
 function shownChatTab(home: string): Tab | null {
   const state = useAppStore.getState()
@@ -74,6 +75,11 @@ export function useItemChatFollow(
 }
 
 let pending: ItemChatFollow | undefined
+
+/** A question opened after the item keeps the screen. The item still opens beside it. */
+export function cancelItemChatFollow(): void {
+  pending?.cancel()
+}
 
 /** Activity starts before Home can request focus for its restored chat. Panel rows only
  *  follow from another chat, so browsing items never replaces an editor or browser. */
@@ -219,6 +225,7 @@ export function beginItemChatFollow(
       if (!deps) {
         return
       }
+      cancelBotItemQuestionOpen()
       const activate = deps.activate
       // Focusing a newly published split can supersede the open after activation succeeds.
       deps.activate = (args) => {

@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { openBotChatTab } from '@/components/bots/chats/bot-session-open'
+import { cancelItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
 import {
   beginBotItemQuestionOpen,
   isCurrentBotItemQuestionOpen,
@@ -83,6 +84,7 @@ export async function openRoutedBotQuestion(
   }
   latestQuestionOrder = order
   cancelPendingBotThreadOpen()
+  cancelItemChatFollow()
   // Taken before any wait, so a newer click in this window wins.
   const requestId = beginBotItemQuestionOpen()
   const wanted = (): boolean =>

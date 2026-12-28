@@ -61,7 +61,9 @@ export async function applyBotOpenRequest(
   hasNewerInput?: (forwardedClickAt?: number) => boolean
 ): Promise<void> {
   const { target } = request
-  noteRoutedBotOpen(request, order)
+  if (target.kind !== 'item' || request.reviewId) {
+    noteRoutedBotOpen(request, order)
+  }
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openRequestedBotTarget(request, signal))
   }
@@ -158,6 +160,8 @@ export async function applyBotOpenRequest(
     if (isBehindRoutedQuestion(order) || moved()) {
       return
     }
+    // Counted only now, so an item that newer input drops leaves a waiting question alone.
+    noteRoutedBotOpen(request, order)
     const openKind = target.followChat ? 'owner-activity-item' : 'owner-item'
     // Session restore skips paired folders. A later selection must win while the owner loads one.
     return runBotItemLinkOpen(

@@ -11,6 +11,7 @@ import { questionHomeOwned, questionOwnedElsewhere } from '../opening/bot-questi
 import type { Bot } from '#shared/bot-types'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { openBotChatTab } from '../../chats/bot-session-open'
+import { cancelItemChatFollow } from '../opening/bot-item-beside-chat-open'
 import { openBotQuestionInOwnerWindow } from '../opening/bot-question-cross-window'
 import {
   beginBotItemQuestionOpen,
@@ -54,6 +55,7 @@ export function BotItemQuestionChatAction({
         className
       )}
       onClick={() => {
+        cancelItemChatFollow()
         if (!owned()) {
           if (
             questionOwnedElsewhere(workspaceId, bot.hostId, sessionId) &&
