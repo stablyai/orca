@@ -2,6 +2,7 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 import { slug as slugMarkdownHeading } from 'github-slugger'
 import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
 import { markMarkdownDocumentListUsed } from './markdown-document-list-use'
+import { parseMarkdownWikiImage } from '@/lib/editor/markdown/markdown-wiki-images'
 
 export const MARKDOWN_DOC_LINK_PREFIX = '#orca-doc-link='
 
@@ -18,6 +19,14 @@ type MarkdownNode = {
   type: string
   value?: string
   children?: MarkdownNode[]
+  position?: { start: { offset?: number }; end: { offset?: number } }
+}
+
+type MarkdownImageNode = {
+  type: 'image'
+  url: string
+  alt: string
+  data: { hProperties: { width?: number; height?: number } }
 }
 
 export type MarkdownDocLinkTextPart =
@@ -272,10 +281,19 @@ export function formatMarkdownDocLink(target: string, alias?: string | null): st
   return `[[${formatMarkdownDocLinkBody(target, alias)}]]`
 }
 
-export function splitMarkdownDocLinkText(value: string): MarkdownDocLinkTextPart[] {
-  const parts: MarkdownDocLinkTextPart[] = []
+export function splitMarkdownDocLinkText(value: string): MarkdownDocLinkTextPart[]
+export function splitMarkdownDocLinkText(
+  value: string,
+  sourceText: string | undefined
+): (MarkdownDocLinkTextPart | MarkdownImageNode)[]
+export function splitMarkdownDocLinkText(
+  value: string,
+  sourceText?: string
+): (MarkdownDocLinkTextPart | MarkdownImageNode)[] {
+  const parts: (MarkdownDocLinkTextPart | MarkdownImageNode)[] = []
   let textStart = 0
   let searchFrom = 0
+  let sourceSearchFrom = 0
   let end = -1
 
   while (searchFrom < value.length) {
@@ -289,7 +307,37 @@ export function splitMarkdownDocLinkText(value: string): MarkdownDocLinkTextPart
       break
     }
 
-    const link = parseMarkdownDocLink(value.slice(start + 2, end))
+    const body = value.slice(start + 2, end)
+    const image =
+      sourceText !== undefined && value[start - 1] === '!' ? parseMarkdownWikiImage(body) : null
+    if (image && sourceText !== undefined) {
+      const raw = value.slice(start - 1, end + 2)
+      const sourceStart = sourceText.indexOf(raw, sourceSearchFrom)
+      if (sourceStart !== -1) {
+        sourceSearchFrom = sourceStart + raw.length
+        let slash = sourceStart
+        while (sourceText[slash - 1] === '\\') {
+          slash -= 1
+        }
+        if ((sourceStart - slash) % 2 === 0) {
+          if (start - 1 > textStart) {
+            parts.push({ type: 'text', value: value.slice(textStart, start - 1) })
+          }
+          parts.push({
+            type: 'image',
+            url: image.src,
+            alt: image.alt,
+            data: {
+              hProperties: { width: image.width, height: image.height }
+            }
+          })
+          textStart = end + 2
+        }
+      }
+      searchFrom = end + 2
+      continue
+    }
+    const link = parseMarkdownDocLink(body)
     if (!link) {
       searchFrom = start + (value[start + 2] === '[' ? 1 : 2)
       continue
@@ -333,7 +381,7 @@ function createDocLinkNode(target: string, label: string): MarkdownLinkNode {
   }
 }
 
-function transformChildren(node: MarkdownNode): void {
+function transformChildren(node: MarkdownNode, source: string | undefined): void {
   if (!node.children || node.type === 'link' || node.type === 'image') {
     return
   }
@@ -341,15 +389,15 @@ function transformChildren(node: MarkdownNode): void {
   const nextChildren: MarkdownNode[] = []
   for (const child of node.children) {
     if (child.type === 'text' && child.value !== undefined) {
-      for (const part of splitMarkdownDocLinkText(child.value)) {
+      const position = child.position
+      const sourceText = position && source?.slice(position.start.offset, position.end.offset)
+      for (const part of splitMarkdownDocLinkText(child.value, sourceText)) {
         nextChildren.push(
-          part.type === 'text'
-            ? { type: 'text', value: part.value }
-            : createDocLinkNode(part.target, part.label)
+          part.type === 'docLink' ? createDocLinkNode(part.target, part.label) : part
         )
       }
     } else {
-      transformChildren(child)
+      transformChildren(child, source)
       nextChildren.push(child)
     }
   }
@@ -357,6 +405,9 @@ function transformChildren(node: MarkdownNode): void {
   node.children = nextChildren
 }
 
-export function remarkMarkdownDocLinks(): (tree: MarkdownNode) => void {
-  return (tree) => transformChildren(tree)
+export function remarkMarkdownDocLinks(): (
+  tree: MarkdownNode,
+  file?: { toString(): string }
+) => void {
+  return (tree, file) => transformChildren(tree, file?.toString())
 }

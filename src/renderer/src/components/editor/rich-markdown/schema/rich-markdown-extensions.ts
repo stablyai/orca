@@ -8,7 +8,7 @@ import {
 import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragraph'
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
-import { RichMarkdownImage } from '../links/rich-markdown-linked-image'
+import { createWikiImageTokenizer, RichMarkdownImage } from '../links/rich-markdown-linked-image'
 import { RichMarkdownPlaceholder } from './rich-markdown-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable, richMarkdownTableCells } from '../tables/rich-markdown-table'
@@ -125,6 +125,7 @@ export function createRichMarkdownExtensions({
     RichMarkdownClipboardLinkOrigin,
     // Load local images through IPC/blob URLs so dev-server cross-origin restrictions cannot block file URLs.
     RichMarkdownImage.extend({
+      markdownTokenizer: createWikiImageTokenizer(codec.transport),
       addStorage() {
         return {
           contextVersion: 0,

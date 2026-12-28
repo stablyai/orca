@@ -8,6 +8,7 @@ import type { LocalFileAccess } from '../../../../../shared/file-access/local-fi
 import { filesystemPathToFileUri } from '../../../../../shared/file-links/file-uri-path'
 import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
 import { resolveImageAbsolutePath } from '../markdown/link-routing/markdown-preview-links'
+import { markdownWikiImageHref } from '@/lib/editor/markdown/markdown-wiki-images'
 import {
   isBrowserAttachmentFileToken,
   readBrowserAttachmentFile
@@ -130,11 +131,16 @@ export function resolveLocalImagePaths(
   filePath: string,
   runtimeContext?: LocalImageRuntimeContext
 ): { absolutePath: string; rootPath: string | null } | null {
-  const absolutePath = resolveImageAbsolutePath(rawSrc, filePath)
+  const wikiHref = markdownWikiImageHref(rawSrc)
+  const absolutePath = resolveImageAbsolutePath(wikiHref ? `./${wikiHref}` : rawSrc, filePath)
   if (!absolutePath) {
     return null
   }
-  const rootSrc = repositoryRootHref(rawSrc, filePath, runtimeContext?.worktreePath)
+  const rootSrc = repositoryRootHref(
+    wikiHref && !wikiHref.startsWith('./') ? `/${wikiHref}` : rawSrc,
+    filePath,
+    runtimeContext?.worktreePath
+  )
   return { absolutePath, rootPath: rootSrc ? resolveImageAbsolutePath(rootSrc, filePath) : null }
 }
 

@@ -15,6 +15,7 @@ import {
 } from '../document/rich-markdown-source-transport'
 import { renderRichMarkdownDocLinkHtml } from './rich-markdown-doc-link-dom'
 import { canHoldDocLink, DOC_LINK_PATTERN } from './rich-markdown-doc-link-scan'
+import { parseMarkdownWikiImage } from '@/lib/editor/markdown/markdown-wiki-images'
 
 const docLinkDissolveKey = new PluginKey('docLinkDissolve')
 const docLinkAutoConvertKey = new PluginKey('docLinkAutoConvert')
@@ -39,14 +40,18 @@ function buildPreviewDecorations(state: EditorState, storage: DocLinkStorage): D
       return
     }
     for (const match of node.text.matchAll(DOC_LINK_PATTERN)) {
+      const hasBang = match[0].startsWith('!')
+      if (hasBang && parseMarkdownWikiImage(match[1])) {
+        continue
+      }
       const link = isReservedRichMarkdownTransportBody(match[1])
         ? null
         : parseMarkdownDocLink(match[1])
       if (!link || match.index === undefined) {
         continue
       }
-      const from = pos + match.index
-      const to = from + match[0].length
+      const from = pos + match.index + Number(hasBang)
+      const to = pos + match.index + match[0].length
       // Decorate only the match under the cursor; others soon become atoms and would briefly flicker.
       if (cursor <= from || cursor > to) {
         continue
@@ -251,23 +256,34 @@ export function createMarkdownDocLink(transport: RichMarkdownSourceTransport) {
               }
 
               for (const match of node.text.matchAll(DOC_LINK_PATTERN)) {
+                const hasBang = match[0].startsWith('!')
+                const image = hasBang ? parseMarkdownWikiImage(match[1]) : null
                 const link = isReservedRichMarkdownTransportBody(match[1])
                   ? null
                   : parseMarkdownDocLink(match[1])
-                if (!link || match.index === undefined) {
+                if ((!link && !image) || match.index === undefined) {
                   continue
                 }
 
-                const from = pos + match.index
-                const to = from + match[0].length
+                const from = pos + match.index + Number(hasBang && !image)
+                const to = pos + match.index + match[0].length
 
                 // Keep cursor-owned link text editable; preview decorations provide resolution feedback until the cursor leaves.
                 if (cursor > from && cursor <= to) {
                   continue
                 }
 
-                const docLinkNode = nodeType.create({ target: link.target, label: link.alias })
-                tr.replaceWith(tr.mapping.map(from), tr.mapping.map(to), docLinkNode)
+                const replacement = image
+                  ? newState.schema.nodes.image?.create(
+                      { ...image, wikiImageBody: match[1] },
+                      null,
+                      node.marks
+                    )
+                  : link && nodeType.create({ target: link.target, label: link.alias })
+                if (!replacement) {
+                  continue
+                }
+                tr.replaceWith(tr.mapping.map(from), tr.mapping.map(to), replacement)
                 modified = true
               }
             })
