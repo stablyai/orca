@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare component fixture captures and releases
+run-name: Measure test database cleanup
 on:
   workflow_dispatch:
 
@@ -9,8 +9,8 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure six fixture captures and verify teardown
-    runs-on: ubuntu-24.04
+    name: Compare eight worker and precheck tests
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -25,316 +25,61 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: c3575f1e695cf51736de2e27f852dad06bf61725
+          ref: c4910bd099f196abf5894c9265d018c56d495543
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          native-runtime: none
-          defer-workspace-build: 'false'
+          native-runtime: node
           node-version: '24'
-      - name: Install headless Chromium
-        shell: bash
-        run: pnpm exec playwright install --only-shell chromium
 
-      - name: Compare capture bytes, timing and browser lifetimes
+      - name: Verify open and close counts and time selected tests
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = c3575f1e695cf51736de2e27f852dad06bf61725
-          test "$(git rev-parse HEAD^)" = bc93e8192c735c264f837d34303d9884dcd61bf6
-          export RUNDIR="$RUNNER_TEMP/fixture-comparison"
+          test "$(git rev-parse HEAD)" = c4910bd099f196abf5894c9265d018c56d495543
+          test "$(git rev-parse HEAD^)" = 3cfe8aaefe2d9cd50ceaa44425fb0f54a966f75a
+          export RUNDIR="$RUNNER_TEMP/db-fixtures"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
-
-          cat > "$CANDIDATES/fixture.py" <<'PROBE'
-          from pathlib import Path
-          import json,sys,os,time,subprocess,hashlib,urllib.request
-          D=Path(os.environ['RUNDIR']); repo=Path.cwd()
-          assert (repo/'.git').exists() and os.environ['ORCA_BACKGROUND_LAUNCH']=='1'
-          variant=sys.argv[1]; assert variant in ('before','after','reuse')
-          state=repo/'.cache/fixtures/server.json'
-          assert not state.exists()
-          output=D/variant
-          args=['native-chat/tools/tasks/dock/NativeChatWorkerDock:openRows360','settings/accounts/providers/AntigravityAccountUsageCards:accountUsageDetails','bots/items/list/BotItemsList:waiting']
-          cli=['node','config/scripts/component-fixtures/fixtures-shot.mjs']
-          server=['node','--expose-gc','config/scripts/component-fixtures/fixture-server.mjs']
-          def health():
-           with urllib.request.urlopen(info['url']+'/__fixtures/health',timeout=8)as r:h=json.load(r)
-           assert h['ok'] and h['pid']==child.pid and not h.get('stopping')
-          def run(flags):
-           cmd=cli+flags+['--json','--theme','both','--out',output]+args
-           response=subprocess.run(cmd,capture_output=True,text=True,timeout=180)
-           if response.returncode:
-            print(response.stderr[-1000:],response.stdout[-1600:])
-            raise ValueError('Capture failed')
-           payload=json.loads(response.stdout)
-           assert len(payload['results'])==6 and not payload.get('error')
-           assert [(r['id'],r['theme'])for r in payload['results']]==[(id,t)for id in args for t in ('dark','light')]
-           hashes={}
-           for row in payload['results']:
-            assert not row.get('error') and not row.get('pageErrors')
-            f=Path(row['path']);assert f.parent==output
-            data=f.read_bytes();assert data.startswith(b'\x89PNG') and len(data)>512
-            hashes[f.name]=hashlib.sha256(data).hexdigest()
-           assert len(hashes)==6
-           p=D/'before.json'
-           if variant=='before':p.write_text(json.dumps(hashes))
-           else:
-            old=json.loads(p.read_text())
-            diffs=[k for k,v in hashes.items() if old.get(k)!=v]
-            assert hashes==old,diffs
-           print(variant,'verified six captures',payload['totalMs'],'cli ms', [(r['theme'],r['ms'])for r in payload['results']])
-          if variant=='after':
-           run(['--once'])
-           assert not state.exists()
-          else:
-           log=D/(variant+'.log')
-           with log.open('w')as stream:
-            child=subprocess.Popen(server,stdout=stream,stderr=stream)
-            try:
-             until=time.monotonic()+115
-             while not state.exists() and time.monotonic()<until:
-              assert child.poll() is None, log.read_text()[-1200:]
-              time.sleep(.1)
-             info=json.loads(state.read_text());assert info['pid']==child.pid
-             health()
-             run(['--once'] if variant=='reuse' else [])
-             health()
-             print(variant,'shared server still healthy')
-            finally:
-             if child.poll() is None:
-              if state.exists() and json.loads(state.read_text())['pid']==child.pid:
-               subprocess.run(cli+['--stop'],timeout=25,check=True)
-              else:child.terminate()
-              child.wait(timeout=25)
-             assert child.returncode==0
-             if state.exists():
-              assert json.loads(state.read_text())['pid']==child.pid
-              state.unlink()
-          assert not state.exists()
-          print('PASS',variant,'no published server left after cleanup', flush=True)
-          PROBE
-          cat > "$CANDIDATES/report.py" <<'PROBE'
-          import json,os
-          from pathlib import Path
-          d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
-          assert [r['kind']for r in rows]==['before','after','reuse']
-          summary=['### Component fixture capture and cleanup',
-          'Three fixtures in two themes. Cold Vite caches, same runner and two CPUs. Each run includes startup and teardown. Before and reuse start the normal fixture server in the foreground and stop it explicitly. After lets the CLI handle the lifecycle. Each image must match the original PNG bytes. Sampled process tree PSS includes anonymous, shared and swapped pages.','',
-          '| Version | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---:|---:|---:|---:|---:|']
-          for r in rows:
-           summary.append('| '+r['kind']+' | '+' | '.join(f'{r[k]:.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
-          print(*summary,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
-          PROBE
-          cat > "$CANDIDATES/meter.py" <<'PROBE'
-          import json, os, resource, subprocess, sys, time
-          from pathlib import Path
-          def tree_pss(pid):
-              result=0
-              pending={pid}
-              seen=set()
-              while pending:
-                  pid=pending.pop()
-                  if pid in seen:continue
-                  seen.add(pid)
-                  p=Path('/proc',str(pid))
-                  try:
-                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
-                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
-                      for task in (p/'task').iterdir():
-                          try:pending.update(int(t) for t in (task/'children').read_text().split())
-                          except OSError:pass
-                  except OSError:pass
-              return result/1024
-
-          import ctypes
-          # Capture esbuild CPU even if the client exits before its service is reaped.
-          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
-          kind,label=sys.argv[1:3]
-          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
-          t=time.monotonic()
-          proc=subprocess.Popen(sys.argv[3:])
-          while proc.poll() is None:
-              sample=tree_pss(proc.pid)
-              stamp=time.monotonic()-t
-              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
-              lastTime=stamp; lastPss=sample
-              peak=max(peak,sample)
-              try:
-                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
-              except (OSError,IndexError,ValueError):pass
-              time.sleep(.024)
-          while True:
-              try:os.wait()
-              except ChildProcessError:break
-          elapsed=time.monotonic()-t
-          if proc.returncode:sys.exit(proc.returncode)
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          assert peak>0
-          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
-          print(row,flush=True)
-          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
-          PROBE
-          cat > "$CANDIDATES/bench.sh" <<'PROBE'
-          set -euo pipefail
-          q=config/scripts/component-fixtures
-          paths=("$q/fixtures-shot.mjs" "$q/fixture-server-client.mjs" "$q/fixture-server.mjs" docs/agents-md-refs/component-fixtures.md)
-          test "$(git diff --name-only HEAD^ HEAD|sort)" = "$(printf '%s\n' "${paths[@]}"|sort)"
-          export MIMALLOC_PURGE_DELAY=0
-          if [ "$RUNNER_OS" = Windows ]; then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
-          py=python3
-          if [ "$RUNNER_OS" = Windows ];then py=python;fi
-          test ! -e .cache/fixtures/server.json
-          trap 'if [ -s .cache/fixtures/server.log ];then tail -12 .cache/fixtures/server.log|cut -c1-192;fi' ERR
-          for v in before after reuse;do
-            base=HEAD
-            if [ "$v" = before ];then base=HEAD^;fi
-            git restore --source="$base" --worktree -- "${paths[@]}"
-            if [ -d .cache/vite/fixtures ];then mv .cache/vite/fixtures ".cache/vite/before-$v";fi
-            if [ "$RUNNER_OS" = Linux ];then
-              "$py" "$RUNDIR/meter.py" "$v" shots "$py" "$RUNDIR/fixture.py" "$v"
-            else
-              "$py" "$RUNDIR/fixture.py" "$v"
-            fi
-          done
-          test ! -e .cache/fixtures/server.json
-          pnpm fixtures:shot --once --list > "$RUNDIR/list"
-          grep -q 'BotItemsList:waiting' "$RUNDIR/list"
-          if pnpm fixtures:shot --once 'orca-nonexistent-fixture' > "$RUNDIR/log" 2>&1;then exit 1;fi
-          grep -q 'No fixture matches' "$RUNDIR/log"
-          test ! -e .cache/fixtures/server.json
-          echo 'PASS list and no match'
-          if [ "$RUNNER_OS" = Linux ];then "$py" "$RUNDIR/report.py";fi
-          git diff --exit-code -- "${paths[@]}"
-          PROBE
-
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
-  platform:
-    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify foreground and shared fixture captures on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        os: [windows-2022, macos-15]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
-    env:
-      ORCA_BACKGROUND_LAUNCH: '1'
-      RAYON_NUM_THREADS: '2'
-      GOMAXPROCS: '2'
-      UV_THREADPOOL_SIZE: '2'
-      ROLLDOWN_WORKER_THREADS: '2'
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-
-          ref: c3575f1e695cf51736de2e27f852dad06bf61725
-          fetch-depth: 2
-      - uses: ./.github/actions/install-node-dependencies
-        with:
-          cache-pnpm-store: 'false'
-          native-runtime: none
-          defer-workspace-build: 'false'
-          node-version: '24'
-      - name: Install headless Chromium
-        shell: bash
-        run: pnpm exec playwright install --only-shell chromium
-
-      - name: Compare capture bytes, timing and browser lifetimes
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = c3575f1e695cf51736de2e27f852dad06bf61725
-          test "$(git rev-parse HEAD^)" = bc93e8192c735c264f837d34303d9884dcd61bf6
-          export RUNDIR="$RUNNER_TEMP/fixture-comparison"
-          export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
-          mkdir -p "$RUNDIR"
-
-          cat > "$CANDIDATES/fixture.py" <<'PROBE'
-          from pathlib import Path
-          import json,sys,os,time,subprocess,hashlib,urllib.request
-          D=Path(os.environ['RUNDIR']); repo=Path.cwd()
-          assert (repo/'.git').exists() and os.environ['ORCA_BACKGROUND_LAUNCH']=='1'
-          variant=sys.argv[1]; assert variant in ('before','after','reuse')
-          state=repo/'.cache/fixtures/server.json'
-          assert not state.exists()
-          output=D/variant
-          args=['native-chat/tools/tasks/dock/NativeChatWorkerDock:openRows360','settings/accounts/providers/AntigravityAccountUsageCards:accountUsageDetails','bots/items/list/BotItemsList:waiting']
-          cli=['node','config/scripts/component-fixtures/fixtures-shot.mjs']
-          server=['node','--expose-gc','config/scripts/component-fixtures/fixture-server.mjs']
-          def health():
-           with urllib.request.urlopen(info['url']+'/__fixtures/health',timeout=8)as r:h=json.load(r)
-           assert h['ok'] and h['pid']==child.pid and not h.get('stopping')
-          def run(flags):
-           cmd=cli+flags+['--json','--theme','both','--out',output]+args
-           response=subprocess.run(cmd,capture_output=True,text=True,timeout=180)
-           if response.returncode:
-            print(response.stderr[-1000:],response.stdout[-1600:])
-            raise ValueError('Capture failed')
-           payload=json.loads(response.stdout)
-           assert len(payload['results'])==6 and not payload.get('error')
-           assert [(r['id'],r['theme'])for r in payload['results']]==[(id,t)for id in args for t in ('dark','light')]
-           hashes={}
-           for row in payload['results']:
-            assert not row.get('error') and not row.get('pageErrors')
-            f=Path(row['path']);assert f.parent==output
-            data=f.read_bytes();assert data.startswith(b'\x89PNG') and len(data)>512
-            hashes[f.name]=hashlib.sha256(data).hexdigest()
-           assert len(hashes)==6
-           p=D/'before.json'
-           if variant=='before':p.write_text(json.dumps(hashes))
-           else:
-            old=json.loads(p.read_text())
-            diffs=[k for k,v in hashes.items() if old.get(k)!=v]
-            assert hashes==old,diffs
-           print(variant,'verified six captures',payload['totalMs'],'cli ms', [(r['theme'],r['ms'])for r in payload['results']])
-          if variant=='after':
-           run(['--once'])
-           assert not state.exists()
-          else:
-           log=D/(variant+'.log')
-           with log.open('w')as stream:
-            child=subprocess.Popen(server,stdout=stream,stderr=stream)
-            try:
-             until=time.monotonic()+115
-             while not state.exists() and time.monotonic()<until:
-              assert child.poll() is None, log.read_text()[-1200:]
-              time.sleep(.1)
-             info=json.loads(state.read_text());assert info['pid']==child.pid
-             health()
-             run(['--once'] if variant=='reuse' else [])
-             health()
-             print(variant,'shared server still healthy')
-            finally:
-             if child.poll() is None:
-              if state.exists() and json.loads(state.read_text())['pid']==child.pid:
-               subprocess.run(cli+['--stop'],timeout=25,check=True)
-              else:child.terminate()
-              child.wait(timeout=25)
-             assert child.returncode==0
-             if state.exists():
-              assert json.loads(state.read_text())['pid']==child.pid
-              state.unlink()
-          assert not state.exists()
-          print('PASS',variant,'no published server left after cleanup', flush=True)
+          cat > "$CANDIDATES/trace.cjs" <<'PROBE'
+          const {appendFileSync}=require('node:fs')
+          const {DatabaseSync}=require('node:sqlite')
+          const {exec,close}=DatabaseSync.prototype, tracked=new WeakSet()
+          function note(event) {appendFileSync(process.env.DB_EVENTS,event+' '+process.pid+'\n')}
+          DatabaseSync.prototype.exec=function(...a){
+           const r=exec.apply(this,a)
+           if(typeof a[0]==='string'&&/PRAGMA auto_vacuum = INCREMENTAL;/.test(a[0])&&/PRAGMA cache_size = -32768;/.test(a[0])&&!tracked.has(this)){
+            tracked.add(this)
+            note('open')
+           }
+           return r
+          }
+          DatabaseSync.prototype.close=function(...a){
+           const r=close.apply(this,a)
+           if(tracked.delete(this)) note('close')
+           return r
+          }
           PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
           import json,os
           from pathlib import Path
+          from statistics import mean
+          from collections import Counter
           d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
-          assert [r['kind']for r in rows]==['before','after','reuse']
-          summary=['### Component fixture capture and cleanup',
-          'Three fixtures in two themes. Cold Vite caches, same runner and two CPUs. Each run includes startup and teardown. Before and reuse start the normal fixture server in the foreground and stop it explicitly. After lets the CLI handle the lifecycle. Each image must match the original PNG bytes. Sampled process tree PSS includes anonymous, shared and swapped pages.','',
-          '| Version | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---:|---:|---:|---:|---:|']
-          for r in rows:
-           summary.append('| '+r['kind']+' | '+' | '.join(f'{r[k]:.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
+          assert len(rows)==6
+          summary=['### Test database lifetime',
+          'Two targeted files, eight cases. Count the orchestration initialization pragma batch and successful closes using a Node preload, with identical instrumentation on both sides. Warm one shared CI transform cache before the two measured pairs in opposite order. Tree PSS includes anonymous, shared and swapped memory.','',
+          '| Version | n | Open | Close | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---:|---:|---:|---:|---:|---:|---:|---:|']
+          for v,opened,closed in [('before',13,0),('after',10,10)]:
+           for phase in ['prime','one','two']:
+            c=Counter(line.split()[0] for line in (d/f'{v}-{phase}.events').read_text().splitlines())
+            assert c['open']==opened and c['close']==closed,(v,phase,c)
+           rr=[r for r in rows if r['kind']==v and r['label']!='prime']
+           assert len(rr)==2
+           summary.append(f'| {v} | {len(rr)} | {opened} | {closed} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
@@ -389,34 +134,34 @@ jobs:
           PROBE
           cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          q=config/scripts/component-fixtures
-          paths=("$q/fixtures-shot.mjs" "$q/fixture-server-client.mjs" "$q/fixture-server.mjs" docs/agents-md-refs/component-fixtures.md)
-          test "$(git diff --name-only HEAD^ HEAD|sort)" = "$(printf '%s\n' "${paths[@]}"|sort)"
-          export MIMALLOC_PURGE_DELAY=0
-          if [ "$RUNNER_OS" = Windows ]; then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
-          py=python3
-          if [ "$RUNNER_OS" = Windows ];then py=python;fi
-          test ! -e .cache/fixtures/server.json
-          trap 'if [ -s .cache/fixtures/server.log ];then tail -12 .cache/fixtures/server.log|cut -c1-192;fi' ERR
-          for v in before after reuse;do
-            base=HEAD
-            if [ "$v" = before ];then base=HEAD^;fi
-            git restore --source="$base" --worktree -- "${paths[@]}"
-            if [ -d .cache/vite/fixtures ];then mv .cache/vite/fixtures ".cache/vite/before-$v";fi
-            if [ "$RUNNER_OS" = Linux ];then
-              "$py" "$RUNDIR/meter.py" "$v" shots "$py" "$RUNDIR/fixture.py" "$v"
-            else
-              "$py" "$RUNDIR/fixture.py" "$v"
-            fi
-          done
-          test ! -e .cache/fixtures/server.json
-          pnpm fixtures:shot --once --list > "$RUNDIR/list"
-          grep -q 'BotItemsList:waiting' "$RUNDIR/list"
-          if pnpm fixtures:shot --once 'orca-nonexistent-fixture' > "$RUNDIR/log" 2>&1;then exit 1;fi
-          grep -q 'No fixture matches' "$RUNDIR/log"
-          test ! -e .cache/fixtures/server.json
-          echo 'PASS list and no match'
-          if [ "$RUNNER_OS" = Linux ];then "$py" "$RUNDIR/report.py";fi
-          git diff --exit-code -- "${paths[@]}"
+          a=src/main/automations/dispatch/bot-automation-precheck-env.test.ts;b=src/main/runtime/terminal/lifecycle/worker-close-cause.test.ts;
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "$a" "$b"|sort)"
+          export NO_COLOR=1
+          export ORCA_UNIT_MODULE_CACHE_PATH="$RUNDIR/shared"
+          mkdir "$ORCA_UNIT_MODULE_CACHE_PATH"
+          export NODE_OPTIONS="--require=$RUNDIR/trace.cjs"
+          run_probe(){
+           local variant=$1 label=$2 base=HEAD
+           local log="$RUNDIR/$variant-$label.log"
+           if [ "$variant" = before ];then base=HEAD^;fi
+           git restore --source="$base" --worktree -- "$a" "$b"
+           export DB_EVENTS="$RUNDIR/$variant-$label.events"
+           echo "Measure $variant $label"
+           timeout 170s python3 "$RUNDIR/meter.py" "$variant" "$label" pnpm test "$a" "$b" --maxWorkers=2 >"$log" 2>&1 || { tail -22 "$log";exit 1; }
+           tail -8 "$log"
+           grep -Eq 'Test Files +2 passed' "$log"
+           grep -Eq 'Tests +8 passed' "$log"
+           if grep -Eq '[0-9]+ unhandled error|[0-9]+ failed' "$log";then exit 1;fi
+           sort "$DB_EVENTS"|uniq -c
+          }
+          run_probe before prime
+          run_probe after prime
+          run_probe before one
+          run_probe after one
+          run_probe after two
+          run_probe before two
+          git restore --source=HEAD --worktree -- "$a" "$b"
+          python3 "$RUNDIR/report.py"
           PROBE
-          bash "$RUNDIR/bench.sh"
+
+          timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
