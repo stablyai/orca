@@ -140,18 +140,6 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
 
 export type BotItemRowAction = { kind: 'open' } | { kind: 'done' } | { kind: 'cancel' }
 
-/** A handoff chat can repeat the entire item title after its sender. Keep distinct origins intact. */
-function repeatedTitleSender(item: BotItem, place: string | null): string | null {
-  if (!place || item.chat.kind !== 'chat' || place !== item.chat.title) {
-    return null
-  }
-  const separator = place.indexOf(': ')
-  if (separator <= 0 || place.slice(separator + 2) !== item.title) {
-    return null
-  }
-  return place.slice(0, separator).trim() || null
-}
-
 function BotItemRowView({
   bot,
   item,
@@ -174,10 +162,7 @@ function BotItemRowView({
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
-  const sender = face ? repeatedTitleSender(item, place) : null
-  const origin = sender
-    ? t('automations.botEvents.from', 'from {{people}}', { people: sender })
-    : place
+  const chatTitle = place && item.chat.kind === 'chat' ? item.chat.title : null
   const closed = item.status === 'done' || item.status === 'canceled'
   // Done here would discard the unanswered question; the item's own view can still close it.
   const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
@@ -304,9 +289,9 @@ function BotItemRowView({
               {place ? (
                 <span
                   className="block truncate text-xs leading-4 text-muted-foreground"
-                  title={face ? `${face.name} · ${place}` : place}
+                  title={face ? `${face.name} · ${chatTitle || place}` : place}
                 >
-                  {face ? `${face.name} · ${origin}` : place}
+                  {face ? `${face.name} · ${place}` : place}
                 </span>
               ) : null}
             </span>

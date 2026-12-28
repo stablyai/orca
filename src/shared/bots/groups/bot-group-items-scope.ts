@@ -105,11 +105,12 @@ export const botGroupItemInGroup = (i: ScopedItem, ids: ReadonlySet<string>): bo
 export const botGroupItemSource = (
   i: ScopedItem,
   gs: readonly BotGroup[],
-  lb: BotGroupSourceLabels
+  lb: BotGroupSourceLabels,
+  chatTitle = i.chat.title
 ) =>
   i.chat.kind === 'home'
     ? ((i.madeBy ? groupName(gs, i.madeBy.chatId) : null) ?? lb.home)
-    : (groupName(gs, i.chat.id) ?? (i.chat.title || lb.chatFallback))
+    : (groupName(gs, i.chat.id) ?? (chatTitle || lb.chatFallback))
 
 export const botGroupChatSource = (
   chatId: string | null,
