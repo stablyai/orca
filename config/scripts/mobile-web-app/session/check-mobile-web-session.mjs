@@ -334,7 +334,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
         }
         // A stream's last events can land after the scenario closes the page.
         post({ id: frame.id, ...reply }).then(
-          () => calls.emit(frame.method),
+          () => calls.emit(frame.method, frame.params),
           () => undefined
         )
       },
@@ -373,6 +373,7 @@ async function runScenario({ scenario, browser, origin, mockHost, artifactsDir }
         await page.goto(origin)
         await scenario.run({
           page,
+          init,
           post,
           calls,
           subscriptions,
