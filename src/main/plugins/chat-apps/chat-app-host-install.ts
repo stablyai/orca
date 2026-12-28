@@ -11,14 +11,17 @@ import type {
 } from './chat-app-connection-keeper'
 
 export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnectionKeeper> & {
-  /** Rejects when it could not be written down that the bot's accounts go; then nothing changed. */
+  /** Rejects when it could not be written down that the bot's accounts go; then they stay. */
   forgetBot: (botId: string) => Promise<void>
 }
 
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
 export function installChatAppHost(options: {
   userDataPath: string
-  deps: Pick<ChatAppConnectionKeeperDeps, 'botExists' | 'received' | 'onStateChanged'>
+  deps: Pick<
+    ChatAppConnectionKeeperDeps,
+    'botExists' | 'botBeingDeleted' | 'received' | 'onStateChanged'
+  >
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
   const credentialFilePath = () => chatAppAccountsPath(userDataPath)
@@ -60,10 +63,9 @@ export function installChatAppHost(options: {
       }
     } catch (error) {
       console.warn('[chat-apps] could not remove accounts', error)
-      throw new Error(
-        'The logins of connected chat apps could not be deleted, so nothing was removed. Try again.',
-        { cause: error }
-      )
+      throw new Error('The logins of connected chat apps could not be deleted. Try again.', {
+        cause: error
+      })
     }
   }
   const stopRemoving = onPluginRemoving((pluginKey) =>

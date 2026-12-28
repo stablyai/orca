@@ -17,7 +17,11 @@ import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-
 export type ChatAppConnectionKeeperDeps = Pick<
   ChatAppLineDeps,
   'store' | 'botExists' | 'received' | 'clearPluginData'
-> & { onStateChanged?: () => void }
+> & {
+  /** From before `forgetBot` until the bot is gone: no login may come after the mark. */
+  botBeingDeleted: (botId: string) => boolean
+  onStateChanged?: () => void
+}
 
 export type ChatAppAccountStatus = Omit<ChatAppAccount, 'login' | 'halted' | 'leaving'> &
   ChatAppLineStatus
@@ -161,7 +165,8 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId' | 'login'> & { account?: string }
   ): ChatAppRefusal | null {
     const { pluginKey, app, botId, login } = input
-    if (this.stopped || !this.deps.botExists(botId)) {
+    const { botExists, botBeingDeleted } = this.deps
+    if (this.stopped || !botExists(botId) || botBeingDeleted(botId)) {
       return { ok: false, reason: 'gone' }
     }
     if (!runningChatApp(pluginKey, app)) {

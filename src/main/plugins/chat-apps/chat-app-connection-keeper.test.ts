@@ -10,7 +10,10 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import type { BotMessagingHosts } from '../../runtime/agent-session/bots/bot-removal'
 import type { PluginService } from '../plugin-service'
+import { installTestPlugin } from '../plugin-service.test-fixture'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
 import type {
   PluginChatConnectInput,
@@ -150,6 +153,7 @@ describe('ChatAppConnectionKeeper', () => {
     const keeper = new ChatAppConnectionKeeper({
       store,
       botExists: (botId) => bots.includes(botId),
+      botBeingDeleted: () => false,
       received: async () => undefined,
       clearPluginData: (pluginKey, account) => {
         if (clearFails) {
@@ -552,37 +556,147 @@ describe('ChatAppConnectionKeeper', () => {
     expect(existsSync(join(folder, 'accounts.enc'))).toBe(false)
   })
 
-  // Else the login stays behind with nobody left to delete it, and connects when it is installed again.
-  it('uninstalls no plugin whose logins cannot be deleted', async () => {
+  /** The accounts as the app starts them, with the real plugin service and the real deletion of a bot. */
+  async function startApp() {
+    vi.resetModules()
+    await setTestSecrets()
+    const { installChatAppAccounts } =
+      await import('../../startup/plugin-startup/install-chat-app-accounts')
+    const { BotController } = await import('../../bots/core/bot-controller')
+    const { localBotHomeFilesystem } = await import('../../bots/workspaces/bot-home')
     const { uninstallInstalledPlugin } = await import('../installation/plugin-uninstall')
+    const { bindChatAppPlugins } = await import('./chat-app-plugin-slot')
     const { chatAppAccountsPath } = await import('./chat-app-account-store')
-    const { installChatAppHost } = await import('./chat-app-host-install')
-    const file = chatAppAccountsPath(folder)
+    const { PluginService } = await import('../plugin-service')
+    const bots = [makeTestBot({ id: 'bot-1', folder: 'scout' })]
+    const store = {
+      getBots: () => bots,
+      removeBot: () => bots.splice(0),
+      getSettings: () => ({}),
+      getFolderWorkspaces: () => [],
+      getProjectGroups: () => [],
+      flushPendingOrThrowAsync: async () => undefined
+    }
+    const messaging: Partial<BotMessagingHosts> = {}
+    const runtime = { parts: { bots: messaging }, notifyBotsChanged: vi.fn() }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the accounts read only these members.
+    installChatAppAccounts(runtime as never, store as never, folder)
+    const host = messaging.chatAppHostLifecycle!
+    // An update took the chat app out of the plugin; its accounts are still saved.
+    const installed = await installTestPlugin(folder, { id: 'my-app' }, {})
+    const service = new PluginService({
+      userDataPath: folder,
+      hostVersion: '1.4.0',
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => ({ [installed.pluginKey]: installed.consentFingerprint }),
+      getDevPluginPaths: () => []
+    })
+    await service.initialize()
+    const approved = () => service.findApprovedPlugin(installed.pluginKey, true)
+    const { findApprovedPlugin, ...rest } = plugin.service
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot calls only these members.
+    bindChatAppPlugins({
+      ...rest,
+      findApprovedPlugin: (key: string) => approved() && findApprovedPlugin(key)
+    } as never)
+    const connect = async (token: string) => {
+      const started = await host.ensureStarted()
+      if (started.status !== 'ready') {
+        throw new Error(started.status)
+      }
+      plugin.me = { id: token, name: token }
+      return started.host.connect({
+        pluginKey: installed.pluginKey,
+        app: 'my-app',
+        botId: 'bot-1',
+        login: { token }
+      })
+    }
+    const deps = {
+      getStore: () => store,
+      notifyBotsWritten: () => undefined,
+      forgetLogins: host.forgetBot,
+      deleteBotAutomations: async () => undefined,
+      botsRoot: () => folder,
+      slackIconsRoot: () => folder,
+      filesystem: localBotHomeFilesystem
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleting a bot calls only these members.
+    const controller = new BotController(deps as never)
+    quitOrca = async () => host.stop()
+    return {
+      bots,
+      connect,
+      deps,
+      file: chatAppAccountsPath(folder),
+      service,
+      deleteBot: () => controller.delete({ botId: 'bot-1', deleteFolder: true }),
+      uninstall: () =>
+        uninstallInstalledPlugin({
+          pluginService: service,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uninstalling only clears the plugin's settings.
+          store: { getSettings: () => ({}), updateSettings: () => undefined } as never,
+          pluginKey: installed.pluginKey
+        })
+    }
+  }
+
+  // Else a login stays behind with nobody left to delete it, and connects when it is installed again.
+  it('uninstalls a plugin with every login, also one that came while it waited for its turn', async () => {
+    const { connect, file, service, uninstall } = await startApp()
+    expect(await connect('first')).toMatchObject({ ok: true })
+    const held = Promise.withResolvers<void>()
+    const reconcile = service.contentPacks.reconcile.bind(service.contentPacks)
+    vi.spyOn(service.contentPacks, 'reconcile').mockImplementationOnce(async (...args) => {
+      await held.promise
+      return reconcile(...args)
+    })
+    const refreshed = service.refresh()
+    const uninstalled = uninstall()
+    expect(await connect('second')).toMatchObject({ ok: true })
+    held.resolve()
+    await refreshed
+    expect(await uninstalled).toBe(true)
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+    expect(plugin.tries.map(({ closed }) => closed)).toEqual([true, true])
+  })
+
+  it('stops an uninstall and a deletion while the logins cannot be deleted', async () => {
+    const { bots, deleteBot, file, service, uninstall } = await startApp()
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, `sealed:${Buffer.from('{').toString('hex')}`)
-    await setTestSecrets()
-    const host = installChatAppHost({
-      userDataPath: folder,
-      deps: { botExists: () => true, received: async () => undefined }
-    })
-    const removePlugin = vi.fn()
-    const manifest = { main: 'main.ts', contributes: { chatApps: [] } }
-    const uninstalling = uninstallInstalledPlugin({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: uninstalling reads only these members before it removes.
-      pluginService: {
-        options: { userDataPath: folder },
-        getDiscovered: () => [{ pluginKey: 'acme.my-app', isDev: false, manifest }],
-        removePlugin,
-        refresh: vi.fn()
-      } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settings are touched only after the removal began.
-      store: {} as never,
-      pluginKey: 'acme.my-app'
-    })
-    await expect(uninstalling).rejects.toThrow('nothing was removed')
-    expect(removePlugin).not.toHaveBeenCalled()
-    await expect(host.forgetBot('bot-1')).rejects.toThrow('nothing was removed')
-    host.stop()
+    const { LazyPluginWorkerController } = await import('../workers/lazy-plugin-worker-controller')
+    const stopped = vi.spyOn(LazyPluginWorkerController.prototype, 'deactivate')
+    const changed = vi.fn()
+    service.onChanged(changed)
+    await expect(uninstall()).rejects.toThrow('could not be deleted')
+    expect(service.findApprovedPlugin('samples.my-app')).not.toBeNull()
+    expect(stopped).not.toHaveBeenCalled()
+    // An account that asked meanwhile waits for this.
+    expect(changed).toHaveBeenCalled()
+    await expect(deleteBot()).rejects.toThrow('could not be deleted')
+    expect(bots).toHaveLength(1)
+  })
+
+  it('deletes a bot with every login, and lets none in while it is being deleted', async () => {
+    const { bots, connect, deleteBot, deps, file } = await startApp()
+    expect(await connect('first')).toMatchObject({ ok: true })
+    const home = join(folder, 'scout')
+    mkdirSync(home)
+    writeFileSync(join(home, 'bot.json'), '{"id":"another"}')
+    await expect(deleteBot()).rejects.toThrow('bot_folder_not_owned')
+    expect(plugin.last.closed).toBe(false)
+    rmSync(home, { recursive: true })
+    let late: unknown
+    deps.deleteBotAutomations = async () => {
+      late = await connect('second')
+    }
+    await deleteBot()
+    expect(late).toEqual({ ok: false, reason: 'gone' })
+    expect(bots).toEqual([])
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
+    expect(plugin.tries.map(({ closed }) => closed)).toEqual([true])
   })
 
   it('finishes a removal at the next start of the app, and does not connect meanwhile', async () => {
@@ -615,7 +729,7 @@ describe('ChatAppConnectionKeeper', () => {
     data.set('own', 1)
     const host = installChatAppHost({
       userDataPath: folder,
-      deps: { botExists: () => true, received: async () => undefined }
+      deps: { botExists: () => true, botBeingDeleted: () => false, received: async () => undefined }
     })
     await vi.waitFor(() => expect(existsSync(file)).toBe(false))
     expect(data.keys()).toEqual(['own'])
@@ -660,6 +774,7 @@ describe('ChatAppConnectionKeeper', () => {
     const keeper = new ChatAppConnectionKeeper({
       store: new ChatAppAccountStore(join(folder, 'accounts.enc')),
       botExists: () => true,
+      botBeingDeleted: () => false,
       received: async () => undefined,
       clearPluginData: () => undefined
     })
@@ -831,7 +946,7 @@ describe('ChatAppConnectionKeeper', () => {
     const { installChatAppHost } = await import('./chat-app-host-install')
     const host = installChatAppHost({
       userDataPath: folder,
-      deps: { botExists: () => true, received: async () => undefined }
+      deps: { botExists: () => true, botBeingDeleted: () => false, received: async () => undefined }
     })
     expect(await host.ensureStarted()).toEqual({ status: 'off' })
   })
