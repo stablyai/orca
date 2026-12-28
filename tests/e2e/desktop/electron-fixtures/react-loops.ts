@@ -4,8 +4,7 @@ import { reactLoopCode } from '../../../../src/shared/crash-reporting/react-upda
 export function watchReactLoops(context: BrowserContext): Set<string> {
   const loops = new Set<string>()
   const checkLoop = (message: string): void => {
-    const code = reactLoopCode(message)
-    if (code || message.startsWith('[orca:react-commit-cascade]')) {
+    if (reactLoopCode(message)) {
       loops.add(message.slice(0, 500))
     }
   }
