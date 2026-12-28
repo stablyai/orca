@@ -1,5 +1,5 @@
 import { sameJournalCursor } from '../native-chat/agent-session-journal/replay/journal-cursor'
-import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { saveHomeSummary, type HomeSummarySource } from './bot-home-summary'
 import { HomeRotationReads } from './bot-home-rotation-reads'
 import {
@@ -9,10 +9,10 @@ import {
   prepareHomeSummary
 } from './bot-home-summary-runtime'
 import { join } from 'node:path'
-import { isNativeLocalLocation } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
-import type { Bot } from '../../shared/bot-types'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
+import type { Bot } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   conversationRecordReader,

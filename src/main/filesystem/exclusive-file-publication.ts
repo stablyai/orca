@@ -1,6 +1,6 @@
 import { link } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { grantDirAclAsync } from '../windows/windows-directory-acl'
 import { isPermissionError } from './permission-errors'
 

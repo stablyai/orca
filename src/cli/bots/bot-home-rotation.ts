@@ -6,7 +6,7 @@ import {
   HOME_ROTATION_OFF,
   BotHomeRotationPatch,
   type BotHomeRotation
-} from '../../shared/bots/bot-home-rotation'
+} from '#shared/bots/bot-home-rotation'
 import { callBots, findBot } from './bot'
 
 export const BOT_HOME_ROTATION_HANDLERS: Record<string, CommandHandler> = {

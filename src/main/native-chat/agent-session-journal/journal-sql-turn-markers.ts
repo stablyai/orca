@@ -1,10 +1,10 @@
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readJournalStoredItem } from './items/journal-stored-output-rows'
-import { latestStructuredAgentContextFacts } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
-import { isAgentSessionContextClear } from '../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { latestStructuredAgentContextFacts } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import { isAgentSessionContextClear } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 
 /** Turns and clears, newest first; ties keep the later-admitted row, as an insertion-order fold does. */
 export const TURN_MARKERS = `SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker

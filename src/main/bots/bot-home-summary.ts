@@ -1,6 +1,6 @@
 import { sameJournalCursor } from '../native-chat/agent-session-journal/replay/journal-cursor'
 import { rm } from 'node:fs/promises'
-import { nodeFileContentsEqual } from '../../shared/file-content/node-file-content-equality'
+import { nodeFileContentsEqual } from '#shared/file-content/node-file-content-equality'
 import { publishFileWithoutOverwriteAsync } from '../filesystem/exclusive-file-publication'
 import {
   durableWriteTempPath,
@@ -8,12 +8,12 @@ import {
   syncDirectory
 } from '../filesystem/durable-file-write'
 import * as z from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { join } from 'node:path'
-import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/row-content/native-chat-prose'
-import { redactSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
-import { botMemoryChange } from '../../shared/bot-memory-lines'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { nativeChatProseToMarkdown } from '#shared/native-chat/transcript/row-content/native-chat-prose'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
+import { botMemoryChange } from '#shared/bot-memory-lines'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
 import type { BotMemoryRecord } from './soul-memory/bot-memory-record'
 import type { BotHomeFilesystem } from './workspaces/bot-home'

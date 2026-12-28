@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
-import { HOME_ROTATION_OFF } from '../../../../../shared/bots/bot-home-rotation'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import { HOME_ROTATION_OFF } from '#shared/bots/bot-home-rotation'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { BotHomeRotationSection } from './BotHomeRotationSection'
 

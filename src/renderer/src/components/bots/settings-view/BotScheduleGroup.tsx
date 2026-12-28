@@ -1,13 +1,10 @@
 import { Eye, Moon, RotateCcw } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import {
-  botLookAround,
-  lookAroundSupported
-} from '../../../../../shared/bots/look-around/bot-look-around'
-import { botTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import type { Bot } from '#shared/bot-types'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { botLookAround, lookAroundSupported } from '#shared/bots/look-around/bot-look-around'
+import { botTidyUp } from '#shared/bots/soul-memory/bot-tidy-up'
 import { lookAroundValue, tidyUpValue } from './bot-settings-row-states'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'

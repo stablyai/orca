@@ -4,8 +4,8 @@ import {
   resolveLineageRunningSession
 } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { randomUUID } from 'node:crypto'
-import type { Bot } from '../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../shared/bots/access/bot-acts-for'
+import type { Bot } from '#shared/bot-types'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from './runs/bot-automation-sessions'
 import { systemBackgroundRunPower } from './automations/bot-background-run-power'

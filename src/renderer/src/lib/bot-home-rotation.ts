@@ -1,5 +1,5 @@
-import type { Bot } from '../../../shared/bot-types'
-import type { BotHomeRotation } from '../../../shared/bots/bot-home-rotation'
+import type { Bot } from '#shared/bot-types'
+import type { BotHomeRotation } from '#shared/bots/bot-home-rotation'
 import { callBotRpc, type BotRef } from './bot-hosts'
 import { publishBots, readHostBots } from './bot-catalog-snapshot'
 import { beginBotHostUpdate } from './bot-host-refresh'

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { HomeRotationReads } from './bot-home-rotation-reads'
-import { HOME_ROTATION_OFF } from '../../shared/bots/bot-home-rotation'
+import { HOME_ROTATION_OFF } from '#shared/bots/bot-home-rotation'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-09T12:00:00') }))
 afterEach(() => vi.useRealTimers())

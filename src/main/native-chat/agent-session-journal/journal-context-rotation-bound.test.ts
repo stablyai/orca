@@ -4,7 +4,7 @@ import { migrateJournalDomainSchema } from './database/journal-domain-migrations
 import { runJournalTransaction } from './database/journal-database'
 import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
 import { readJournalDomainItems } from './history/journal-sql-item-reads'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 it('keeps context outside the bounded rotation window unknown while preserving full readers', () => {
   const db = new Database(':memory:')
