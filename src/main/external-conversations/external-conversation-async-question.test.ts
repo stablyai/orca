@@ -551,7 +551,7 @@ describe('non-blocking async question state rule', () => {
           buildTelegramStartInput(routed, text, [])
         )
     }
-    const viaLark = (text: string, msgType = 'text') => {
+    const viaLark = (text: string, msgType = 'text', images: string[] = []) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a named sender outside a topic needs no Lark read or saved state.
       const params = {
         client: {},
@@ -559,7 +559,7 @@ describe('non-blocking async question state rule', () => {
         containerId: 'oc_garden',
         externalId: lark.externalId,
         existingThread: null,
-        images: [],
+        images,
         text,
         routed: {
           app: { appId: 'cli_demo' },
@@ -616,6 +616,8 @@ describe('non-blocking async question state rule', () => {
       'closed'
     ])
     expect(await closedAs(lark, viaLark(''))).toEqual(['closed'])
+    // Only a tag, in reply to an older picture.
+    expect(await closedAs(lark, viaLark('', 'text', ['/invented/beds.png']))).toEqual(['closed'])
   })
 
   it('refuses a queued button answer when an earlier typed message closes the question first', async () => {
