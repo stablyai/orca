@@ -347,4 +347,39 @@ describe('sleeping-agent resume scopes repo and worktree lookup to the target ho
       command: "claude '--resume' 'sess-123'"
     })
   })
+
+  it('still changes to the recorded folder when conflicting rows leave the owner unresolved', () => {
+    const id = 'repo-1::shared-wt'
+    const rows = (['local', 'runtime:win-box'] as const).map((hostId) =>
+      makeWorktree({ id, repoId: 'repo-1', path: 'C:\\work\\app-wt', hostId })
+    )
+    useAppStore.setState({
+      repos: [
+        makeRepo({ id: 'repo-1', path: 'C:\\work\\app', executionHostId: 'local' }),
+        makeRepo({ id: 'repo-1', path: 'C:\\work\\app', executionHostId: 'runtime:win-box' })
+      ],
+      worktreesByRepo: { 'repo-1': rows },
+      detectedWorktreesByRepo: {
+        'repo-1': {
+          repoId: 'repo-1',
+          authoritative: true,
+          source: 'git',
+          worktrees: rows.map((row) => ({
+            ...row,
+            ownership: 'orca-managed',
+            visible: true,
+            selectedCheckout: false
+          }))
+        }
+      },
+      activeWorktreeId: null,
+      activeWorkspaceExecutionHostId: null
+    })
+
+    expect(launchCommand(id, 'C:\\work\\app-wt\\packages\\web')).toEqual({
+      ok: true,
+      command:
+        "Set-Location -LiteralPath 'C:\\work\\app-wt\\packages\\web'; claude '--resume' 'sess-123'"
+    })
+  })
 })

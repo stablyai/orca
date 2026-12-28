@@ -3,11 +3,9 @@ import {
   getConnectionIdForWorktreeCopy,
   getConnectionIdFromState
 } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
 import {
@@ -45,32 +43,14 @@ export type ResumeSleepingAgentSessionsOptions = {
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
-function resolveResumeWorktree(
-  state: AppStoreState,
-  worktreeId: string,
-  executionHostId: ExecutionHostId
-) {
-  // Scope to the resolved host; fall back to qualified owner resolution for legacy unstamped rows.
-  return (
-    state.getKnownWorktreeById(worktreeId, executionHostId) ??
-    resolveQualifiedWorktreeExecutionOwner(
-      selectWorktreesByRepo(state),
-      state.repos,
-      worktreeId,
-      executionHostId
-    )?.worktree
-  )
-}
-
 function resolveResumeConnectionId(
   state: AppStoreState,
   worktreeId: string,
   executionHostId: ExecutionHostId,
-  worktree: ReturnType<typeof resolveResumeWorktree>
+  worktree: ReturnType<AppStoreState['getKnownWorktreeById']>
 ): string | null | undefined {
   if (parseWorkspaceKey(worktreeId)?.type !== 'folder' && worktree) {
-    // Match both execution host and nested SSH target so twin repos on another host or the same
-    // server never supply a different host's SSH connectionId.
+    // Why: a same-id repo on another host or nested SSH target must not lend its connection.
     const repo = findRepoOfWorktree(state.repos, worktree)
     if (repo) {
       return getRepoSshConnectionId(repo)
@@ -88,7 +68,9 @@ function getResumeLaunchContext(
 ): { resumeTarget: AgentResumeLaunchTarget; launchCwd: string | undefined } {
   // The resume tab is created without a shell override, so the global Windows shell wins.
   const executionHostId = getExecutionHostIdForWorktree(state, worktreeId)
-  const worktree = resolveResumeWorktree(state, worktreeId, executionHostId)
+  const worktree = state.getKnownWorktreeById(worktreeId, executionHostId)
+  // Why: with no copy proven on the host, a listed path still keeps the resume's folder change.
+  const launchCwd = (worktree ?? state.getKnownWorktreeById(worktreeId))?.path
   // Why: a folder or nested-SSH workspace on a server runs on its SSH target, not the server.
   const connectionId = resolveResumeConnectionId(state, worktreeId, executionHostId, worktree)
   const resumeTarget = resolveAgentResumeLaunchTarget({
@@ -97,7 +79,7 @@ function getResumeLaunchContext(
       : undefined,
     connectionId,
     executionHostId,
-    worktreePath: worktree?.path,
+    worktreePath: launchCwd,
     terminalWindowsShell: state.settings?.terminalWindowsShell,
     remotePlatform: resolveSshHostReportedPlatform(
       state,
@@ -112,7 +94,7 @@ function getResumeLaunchContext(
       executionHostId
     )
   })
-  return { resumeTarget, launchCwd: worktree?.path }
+  return { resumeTarget, launchCwd }
 }
 
 // Mobile wake runs on the desktop host renderer; create recovery tabs without stealing desktop navigation.
