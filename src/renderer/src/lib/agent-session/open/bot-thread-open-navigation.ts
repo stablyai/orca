@@ -57,6 +57,15 @@ function changedSelection(state: AppState, previous: AppState, groupTabId: Group
   )
 }
 
+/** Restore opens tabs and can drop a deleted workspace. Only going to another place is the user's. */
+function isRestoreSelection(state: AppState, previous: AppState): boolean {
+  return (
+    !(state.workspaceSessionReady && state.terminalStartupRestorationReady) &&
+    state.activeView === previous.activeView &&
+    (state.activeWorktreeId === null || state.activeWorktreeId === previous.activeWorktreeId)
+  )
+}
+
 export async function withBotThreadOpenNavigation(
   signal: AbortSignal,
   open: (navigate: BotThreadNavigate) => Promise<void>,
@@ -80,7 +89,10 @@ export async function withBotThreadOpenNavigation(
     const previous = seen
     seen = state
     // Orca chose this workspace while the window loads; the user went nowhere.
-    if (options?.ignoreAutomaticSelection && isAutomaticWorkspaceOpen()) {
+    if (
+      options?.ignoreAutomaticSelection &&
+      (isAutomaticWorkspaceOpen() || isRestoreSelection(state, previous))
+    ) {
       return
     }
     if (!navigating && changedSelection(state, previous, groupTabId)) {

@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/workspace-view/sleeping-workspace-visibility'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../shared/worktree/row-display/card-properties'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { isMainWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 
@@ -26,9 +27,11 @@ export function hydratePersistedUIAfterStartupRead({
   seedPendingRuntimeRepoRemovals(persistedUI.pendingRuntimeRepoRemovals)
   replayPendingRuntimeRepoRemovalsForReadyServers()
   // Secondary windows always show their workspace workbench, never main-only top-level pages.
-  hydratePersistedUI(
-    !isMainWindow() ? { ...persistedUI, activeView: 'terminal' } : persistedUI,
-    'startup'
+  runAsAutomaticWorkspaceOpen(() =>
+    hydratePersistedUI(
+      !isMainWindow() ? { ...persistedUI, activeView: 'terminal' } : persistedUI,
+      'startup'
+    )
   )
   return true
 }
