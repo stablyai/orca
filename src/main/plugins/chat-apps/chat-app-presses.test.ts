@@ -60,7 +60,9 @@ async function ask(
   )
   const edit = vi.fn(async (..._args: unknown[]) => ({ kind: 'done' }))
   const live = { can: ['edit'], limits: { text: { max: 60 }, buttons: { max: most } }, edit }
-  const outbox = { say, connectionOf: () => live }
+  let open = live
+  const outbox = { say, connectionOf: () => open }
+  const reconnect = () => (open = { ...live })
   const state = {
     ready: async () => undefined,
     datesAll: () => true,
@@ -95,7 +97,7 @@ async function ask(
       sender: NOOR,
       ...more
     })
-  return { answer, say, edit, seam, news, press }
+  return { answer, say, edit, seam, news, press, presses, bot, reconnect }
 }
 
 it('answers with the pressed choice once, and shows whose it was', async () => {
@@ -111,7 +113,10 @@ it('answers with the pressed choice once, and shows whose it was', async () => {
   expect(answer.mock.calls[0]!.slice(2, 4)).toEqual(['p1', { optionId: 'b' }])
   // The chat app brings the press again, and somebody else presses the old post.
   expect(await press()).toEqual(said)
-  expect(await press({ id: 'k2' })).toEqual({ note: expect.stringContaining('no longer') })
+  expect(await press({ id: 'k2' })).toEqual({
+    note: expect.stringContaining('no longer'),
+    post: { buttons: [] }
+  })
   expect(answer).toHaveBeenCalledOnce()
 })
 
@@ -121,8 +126,7 @@ it.each([
   ['another program', { sender: { id: 'noor', bot: true } }, account],
   ['another chat', { at: { chat: 'other', message: 'post-1' } }, account],
   ['another post', { at: { chat: 'room', message: 'post-2' } }, account],
-  ['an old button', { button: 'abc-1' }, account],
-  ['no choice', { button: 'x' }, account],
+  ['another thread', { at: { chat: 'room', message: 'post-1', thread: 't2' } }, account],
   ['another account', {}, { ...account, id: 'acme.my-app/my-app/other/scout' }]
 ])('takes no press of %s', async (_who, more, on) => {
   const { answer, press } = await ask()
@@ -139,7 +143,7 @@ it('never shows a yes before Orca has it, and closes the post later when that ta
   await vi.advanceTimersByTimeAsync(1_000)
   expect(await press({ id: 'k2' })).toEqual({ note: expect.stringContaining('already') })
   await vi.advanceTimersByTimeAsync(1_000)
-  expect(await first).toEqual({})
+  expect(await first).toEqual({ note: expect.stringContaining('not confirmed') })
   expect(edit).not.toHaveBeenCalled()
   taken.resolve({ outcome: 'accepted' })
   await vi.advanceTimersByTimeAsync(0)
@@ -149,7 +153,7 @@ it('never shows a yes before Orca has it, and closes the post later when that ta
 it('keeps the buttons when Orca could not take the answer', async () => {
   const { answer, press } = await ask()
   answer.mockResolvedValueOnce({ outcome: 'unknown', reason: 'writer_failed' })
-  expect(await press()).toEqual({ note: expect.stringContaining('Check the question in Orca') })
+  expect(await press()).toEqual({ note: expect.stringContaining('Check in Orca') })
   answer.mockRejectedValueOnce(new Error('disk is full'))
   expect(await press({ id: 'k2' })).toEqual({ note: expect.stringContaining('Check') })
   expect(await press({ id: 'k3' })).toHaveProperty('post')
@@ -173,7 +177,7 @@ it('takes the buttons away when the question is answered in Orca', async () => {
     { text: 'Tea or coffee?\n\n✓ Selected: Tea in Orca', buttons: [] }
   ])
   expect(say).toHaveBeenCalledOnce()
-  expect(await press()).toEqual({ note: expect.stringContaining('no longer') })
+  expect(await press()).toMatchObject({ note: expect.stringContaining('no longer') })
   expect(answer).not.toHaveBeenCalled()
 })
 
@@ -189,4 +193,71 @@ it('asks in words when the buttons do not fit or the app refuses them', async ()
   const approval = { ...DRINK, kind: 'approval', tool: 'Bash' }
   const { say } = await ask(undefined, { prompt: approval })
   expect(say.mock.calls[0]![3].buttons).toBeUndefined()
+})
+
+it('takes only a button that it sent, and none after the app refused them', async () => {
+  const { answer, press, say } = await ask()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as the questions made them.
+  const [{ id }] = say.mock.calls[0]![3].buttons as [{ id: string }]
+  const [token] = id.split('-')
+  for (const button of [`${token}-`, `${id}-1`, `${token}-2`]) {
+    expect(await press({ button, id: button })).toEqual({ note: expect.any(String) })
+  }
+  // One of before a restart loses its dead buttons, and keeps its words.
+  expect(await press({ button: 'abc-1', id: 'old' })).toMatchObject({ post: { buttons: [] } })
+  expect(answer).not.toHaveBeenCalled()
+  const refuses = await ask((buttons) =>
+    buttons ? { kind: 'never', why: 'refused' } : { kind: 'done', id: 'post-1' }
+  )
+  expect(await refuses.press()).not.toHaveProperty('post')
+  expect(refuses.answer).not.toHaveBeenCalled()
+})
+
+it('lets no late press speak over the one who was faster', async () => {
+  const { answer, press, news, edit } = await ask()
+  const taken = Promise.withResolvers<object>()
+  answer.mockReturnValue(taken.promise)
+  const late = press()
+  news({ answered: true, answeredWith: 'Tea' })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(edit).toHaveBeenCalledOnce()
+  taken.resolve({ outcome: 'refused', reason: 'prompt_not_pending' })
+  expect(await late).toEqual({ note: expect.stringContaining('no longer') })
+})
+
+it('gives nobody the answer to the press of somebody else, and forgets an account', async () => {
+  const { press, presses } = await ask()
+  await press()
+  expect(await press({ sender: { id: 'maya' } })).toEqual({ note: expect.any(String) })
+  expect(await press({ at: { chat: 'room', message: 'post-2' } })).toEqual({
+    note: expect.any(String)
+  })
+  presses.forget(ACCOUNT)
+  expect(await press()).toMatchObject({ note: expect.stringContaining('no longer') })
+})
+
+it('looks again who presses when it had to wait for the post', async () => {
+  for (const change of ['member', 'connection'] as const) {
+    const sent = Promise.withResolvers<ChatSendResult>()
+    const { press, bot, reconnect, answer } = await ask(() => sent.promise)
+    const early = press({ sender: { id: 'maya' } })
+    if (change === 'member') {
+      bot.members = []
+    } else {
+      reconnect()
+    }
+    sent.resolve({ kind: 'done', id: 'post-1' })
+    expect(await early).toEqual({ note: expect.any(String) })
+    expect(answer).not.toHaveBeenCalled()
+  }
+})
+
+it('stays within the limit of the app, however long the choice and the name are', async () => {
+  const label = 'Always the same as the last time'
+  const { press } = await ask(undefined, {
+    prompt: { ...DRINK, options: [DRINK.options[0], { id: 'b', label }] }
+  })
+  const { post } = await press({ sender: { id: 'noor', name: 'Noor Lindgren of Acme' } })
+  expect(post!.text!.length).toBeLessThanOrEqual(60)
+  expect(post!.text).toContain('✓ Selected')
 })

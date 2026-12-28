@@ -247,7 +247,7 @@ declare module 'orca/chat' {
   }
   export interface PressAnswer {
     note?: string // only for this person
-    post?: Change // the new look of the post
+    post?: Partial<Change> // the new look of the post; without a text it keeps its own
   }
 
   // Orca does not call the parts below yet.

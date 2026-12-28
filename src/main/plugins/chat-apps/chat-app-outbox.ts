@@ -148,7 +148,8 @@ export class ChatAppOutbox {
       const isLast = index === posts.length - 1
       const next = { ...newPost(post), ...(buttons && isLast ? { buttons } : {}) }
       const sent = await this.send(open!, externalId, next, { ...options, thread })
-      result = sent ? { ...sent, text: post } : result
+      // Null when the connection is over: the rest is still missing.
+      result = sent ? { ...sent, text: post } : { kind: 'later' }
       if (result.kind === 'unknown' && asksIn) {
         this.notify(open!, 'answerUnsure', next.id, asksIn, post)
       }
