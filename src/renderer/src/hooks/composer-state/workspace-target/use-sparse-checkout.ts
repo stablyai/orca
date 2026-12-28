@@ -14,11 +14,15 @@ const NO_PRESETS: SparsePreset[] = []
 
 /** The repo's sparse checkout presets, the one picked for this worktree, and what Create sends for it. */
 export function useSparseCheckout({
+  initial,
+  enabled,
   repoId,
   executionHostId,
   connectionId,
   isGit
 }: {
+  initial?: { presetId: string; directories: string }
+  enabled: boolean
   repoId: string
   executionHostId: ExecutionHostId | null
   connectionId: string | null | undefined
@@ -26,20 +30,35 @@ export function useSparseCheckout({
 }) {
   const t = useTranslate()
   const presetsByRepo = useAppStoreKey('sparsePresetsByRepo')
-  const [picked, setPicked] = useState<SparsePreset | null>(null)
+  const [picked, setPicked] = useState<Pick<SparsePreset, 'id' | 'directories'> | null>(() =>
+    initial
+      ? { id: initial.presetId, directories: normalizeSparseDirectoryLines(initial.directories) }
+      : null
+  )
 
   const presets =
     (executionHostId && presetsByRepo[sparsePresetCacheKey(repoId, executionHostId)]) || NO_PRESETS
 
+  if (
+    initial &&
+    picked?.id === initial.presetId &&
+    executionHostId &&
+    presetsByRepo[sparsePresetCacheKey(repoId, executionHostId)] &&
+    !presets.some((preset) => preset.id === picked.id)
+  ) {
+    setPicked(null)
+  }
+
   // Load before a pick: the list in Advanced is always visible.
   useEffect(() => {
-    if (!repoId || !isGit || connectionId || !executionHostId) {
+    if (!enabled || !repoId || !isGit || connectionId || !executionHostId) {
       return
     }
     if (presetsByRepo[sparsePresetCacheKey(repoId, executionHostId)] === undefined) {
       void appStoreActions.fetchSparsePresets(repoId, executionHostId)
     }
   }, [
+    enabled,
     repoId,
     isGit,
     connectionId,

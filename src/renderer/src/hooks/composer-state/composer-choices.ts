@@ -59,6 +59,7 @@ export function composerSnapshotSource(
     | 'runtimeTargetSelection'
     | 'sourceContextState'
     | 'workspaceIdentityState'
+    | 'sparseCheckout'
     | 'asyncComposerState'
     | 'derivedComposerState'
   >
@@ -66,7 +67,8 @@ export function composerSnapshotSource(
   const { isProjectGroupTarget, repoId, unlistedEphemeralVmRecipeId, selectedEphemeralVmRecipeId } =
     groups.runtimeTargetSelection
   const { note, taskSourceContext } = groups.sourceContextState
-  const { keptSetupChoice, sparseDirectories, sparseSelectedPresetId } = groups.asyncComposerState
+  const { keptSetupChoice } = groups.asyncComposerState
+  const { selectedPresetId, request } = groups.sparseCheckout
   const identity = groups.workspaceIdentityState
   const decision = isProjectGroupTarget
     ? groups.derivedComposerState.groupSetup.decision
@@ -77,9 +79,10 @@ export function composerSnapshotSource(
     choices: {
       note: note || undefined,
       setupDecision: decision ?? undefined,
-      sparse: sparseSelectedPresetId
-        ? { presetId: sparseSelectedPresetId, directories: sparseDirectories }
-        : undefined,
+      sparse:
+        selectedPresetId && request
+          ? { presetId: selectedPresetId, directories: request.directories.join('\n') }
+          : undefined,
       compareBaseRef: identity.compareBaseRef,
       branchNameOverride: identity.branchNameOverride,
       branchNameOverridePreservesNameEdits:

@@ -56,7 +56,7 @@ export function useFolderSubmitOrchestration(
     | 'initialTargetState'
     | 'runtimeTargetSelection'
     | 'sourceContextState'
-    | 'workspaceIdentityState'
+    | 'disabledTuiAgents'
     | 'asyncComposerState'
     | 'derivedComposerState'
     | 'githubSubmitResolution'
@@ -69,7 +69,7 @@ export function useFolderSubmitOrchestration(
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
   const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
-  const { disabledTuiAgents } = groups.workspaceIdentityState
+  const { disabledTuiAgents } = groups
   const { revealSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
     groups.asyncComposerState
   const { groupSetup } = groups.derivedComposerState

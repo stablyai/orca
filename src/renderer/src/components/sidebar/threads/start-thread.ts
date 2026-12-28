@@ -12,13 +12,22 @@ import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-t
 import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { resolveDefaultAgentForWorktreeNewTab } from '@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
-import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/worktree-activation-outcome'
+import {
+  reportAgentWorkspaceActivation,
+  workspaceNavigationRequested
+} from '@/lib/workspace/activation/worktree-activation-outcome'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   type ExecutionHostId,
   parseRoutableExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { THREAD_HOME_REQUEST } from '../../../../../shared/folder-workspaces/thread-home'
+import {
+  THREAD_HOME_GROUP_PREFIX,
+  THREAD_HOME_REQUEST
+} from '../../../../../shared/folder-workspaces/thread-home'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { projectlessThreadHostId } from './projectless-thread-host'
@@ -77,7 +86,7 @@ export async function startThread(
     throw new Error(
       translate(
         'threads.host',
-        'Home is unavailable on this host. Start in an open workspace instead.'
+        'Threads without a project are unavailable on this host. Start in an open workspace instead.'
       )
     )
   }
@@ -94,117 +103,165 @@ export async function startThread(
       state.activeView !== initial.activeView
     )
   }
-  let worktreeId = destination?.id
-  if (!destination) {
-    const home = await appStoreActions.createFolderWorkspace(
+  let worktreeId: string
+  let allocated: FolderWorkspace | undefined
+  if (destination) {
+    worktreeId = destination.id
+  } else {
+    const created = await appStoreActions.createFolderWorkspace(
       { projectGroupId: THREAD_HOME_REQUEST, agentLaunchMode: 'structured' },
       { runtimeEnvironmentId: host.kind === 'runtime' ? host.environmentId : null }
     )
-    if (superseded()) {
-      return false
-    }
-    if (!home) {
-      throw new Error(translate('threads.homeError', 'Could not open Home.'))
-    }
-    worktreeId = folderWorkspaceKey(home.folderWorkspace.id)
-  }
-  if (cancelled() || !worktreeId) {
-    return false
-  }
-  // Resolve inventory for the selected copy before changing the user's actual selection.
-  const destinationId = worktreeId
-  const scope = { worktreeId: destinationId, workspaceExecutionHostId: host.id }
-  const launchState = () => agentTabLaunchStore(useAppStore.getState(), scope)
-  const selected = useAppStore.getState().getKnownWorktreeById(worktreeId, host.id)
-  if (
-    !selected ||
-    selected.isArchived ||
-    selected.isBare ||
-    selected.botOwner ||
-    selected.orchestrationProvenance ||
-    getResolvedExecutionHostIdForWorktree(launchState(), worktreeId) !== host.id
-  ) {
-    throw workspaceUnavailable()
-  }
-  const activation = {
-    executionHostId: host.id,
-    providesInitialSurface: true,
-    revealInSidebar: false,
-    clearSidebarFilters: false
-  }
-  if (options.agent === null) {
-    if (superseded()) {
-      return false
-    }
-    const outcome = activateAndRevealWorkspaceWithOutcome(destinationId, activation)
-    if (!('opened' in outcome)) {
-      if (!outcome.refused.failureNotified) {
-        throw workspaceUnavailable()
-      }
-      return false
-    }
-    options.onOpening?.()
-    const { activeGroupIdByWorktree } = useAppStore.getState()
-    await openNewTerminalTabInWorkspace(
-      useAppStore.getState,
-      destinationId,
-      activeGroupIdByWorktree[destinationId],
-      { command: options.terminalCommand }
-    )
-    return true
-  }
-  const target = getDetectionTargetIdentityForWorktree(launchState(), worktreeId)
-  const agent =
-    options.agent ?? (await resolveDefaultAgentForWorktreeNewTab(launchState, worktreeId))
-  if (superseded()) {
-    return false
-  }
-  if (!agent) {
-    toast.error(
-      translate(
-        'threads.noAgent',
-        'Choose an available default agent in Settings to start a thread.'
-      )
-    )
-    return false
-  }
-  let opening = false
-  const result = launchAgentInNewTabWithOutcome({
-    ...options.launch,
-    requestId: createNonSecureContextUuid(),
-    agent,
-    worktreeId: destinationId,
-    workspaceExecutionHostId: host.id,
-    // The launcher may still be waiting for the host to choose chat or terminal.
-    beforeSurfaceOpen: () => {
+    if (!created) {
       if (superseded()) {
         return false
       }
-      const state = launchState()
-      const current = state.getKnownWorktreeById(destinationId, host.id)
+      throw new Error(translate('threads.homeError', 'Could not start a thread without a project.'))
+    }
+    const { id, folderPath } = created.folderWorkspace
+    // Never launch in or delete an older host's shared Home.
+    if (
+      !created.folderWorkspace.projectGroupId.startsWith(THREAD_HOME_GROUP_PREFIX) ||
+      folderPath.split(/[\\/]/).pop() !== id
+    ) {
+      throw new Error(
+        translate(
+          'threads.host',
+          'Threads without a project are unavailable on this host. Start in an open workspace instead.'
+        )
+      )
+    }
+    allocated = created.folderWorkspace
+    worktreeId = folderWorkspaceKey(id)
+  }
+  let opening = false
+  let navigationRequested = false
+  try {
+    if (superseded() || !worktreeId) {
+      return false
+    }
+    // Resolve inventory for the selected copy before changing the user's actual selection.
+    const scope = { worktreeId, workspaceExecutionHostId: host.id }
+    const launchState = () => agentTabLaunchStore(useAppStore.getState(), scope)
+    const availableWorkspace = (state: ReturnType<typeof launchState>) => {
+      const workspace = state.getKnownWorktreeById(worktreeId, host.id)
       if (
-        !current ||
-        current.isArchived ||
-        current.isBare ||
-        current.botOwner ||
-        current.orchestrationProvenance ||
-        current.path !== selected.path ||
-        target !== getDetectionTargetIdentityForWorktree(state, destinationId) ||
-        getResolvedExecutionHostIdForWorktree(state, destinationId) !== host.id
+        !workspace ||
+        workspace.isArchived ||
+        workspace.isBare ||
+        workspace.botOwner ||
+        workspace.orchestrationProvenance ||
+        getResolvedExecutionHostIdForWorktree(state, worktreeId) !== host.id
       ) {
-        toast.error(translate('threads.moved', 'Workspace host changed. Try again.'))
+        return null
+      }
+      return workspace
+    }
+    const initialLaunchState = launchState()
+    const selected = availableWorkspace(initialLaunchState)
+    if (!selected) {
+      throw new Error(
+        translate('threads.unavailable', 'That workspace is unavailable. Choose another workspace.')
+      )
+    }
+    const activation = {
+      executionHostId: host.id,
+      providesInitialSurface: true,
+      revealInSidebar: false,
+      clearSidebarFilters: false
+    }
+    if (options.agent === null) {
+      if (superseded()) {
         return false
       }
-      const outcome = activateAndRevealWorkspaceWithOutcome(destinationId, activation)
-      opening = reportAgentWorkspaceActivation(outcome, agent)
-      if (opening) {
-        options.onOpening?.()
+      const outcome = activateAndRevealWorkspaceWithOutcome(worktreeId, activation)
+      navigationRequested = workspaceNavigationRequested(outcome)
+      if (!('opened' in outcome)) {
+        if (!outcome.refused.failureNotified) {
+          throw workspaceUnavailable()
+        }
+        return false
       }
-      return opening
+      options.onOpening?.()
+      const { activeGroupIdByWorktree } = useAppStore.getState()
+      await openNewTerminalTabInWorkspace(
+        useAppStore.getState,
+        worktreeId,
+        activeGroupIdByWorktree[worktreeId],
+        { command: options.terminalCommand }
+      )
+      return true
     }
-  })
-  if (!opening && result && 'structuredSettlement' in result) {
-    await result.structuredSettlement
+    const target = getDetectionTargetIdentityForWorktree(initialLaunchState, worktreeId)
+    const agent =
+      options.agent ?? (await resolveDefaultAgentForWorktreeNewTab(launchState, worktreeId))
+    if (superseded()) {
+      return false
+    }
+    if (!agent) {
+      toast.error(
+        translate(
+          'threads.noAgent',
+          'Choose an available default agent in Settings to start a thread.'
+        )
+      )
+      return false
+    }
+    const result = launchAgentInNewTabWithOutcome({
+      ...options.launch,
+      requestId: createNonSecureContextUuid(),
+      agent,
+      worktreeId,
+      workspaceExecutionHostId: host.id,
+      // The launcher may still be waiting for the host to choose chat or terminal.
+      beforeSurfaceOpen: () => {
+        if (superseded()) {
+          return false
+        }
+        const state = launchState()
+        if (
+          availableWorkspace(state)?.path !== selected.path ||
+          target !== getDetectionTargetIdentityForWorktree(state, worktreeId)
+        ) {
+          toast.error(translate('threads.moved', 'Workspace host changed. Try again.'))
+          return false
+        }
+        const outcome = activateAndRevealWorkspaceWithOutcome(worktreeId, activation)
+        navigationRequested = workspaceNavigationRequested(outcome)
+        opening = reportAgentWorkspaceActivation(outcome, agent)
+        if (opening) {
+          options.onOpening?.()
+        }
+        return opening
+      }
+    })
+    // A deferred launch invokes beforeSurfaceOpen only after the host answers.
+    if (!navigationRequested && result && !('refused' in result)) {
+      await result.structuredSettlement
+    }
+  } finally {
+    if (allocated && !navigationRequested && !stale()) {
+      await discardUnusedThread(allocated, host.id)
+    }
   }
   return opening
+}
+
+async function discardUnusedThread(allocated: FolderWorkspace, hostId: ExecutionHostId) {
+  const state = useAppStore.getState()
+  const key = folderWorkspaceKey(allocated.id)
+  const current = findFolderWorkspaceOwner(state, allocated.id, hostId)
+  // The allocation is published while agent detection is still pending.
+  if (
+    current?.folderPath !== allocated.folderPath ||
+    current.projectGroupId !== allocated.projectGroupId ||
+    state.activeWorktreeId === key ||
+    state.everActivatedWorktreeIds.has(key) ||
+    state.unifiedTabsByWorktree[key]?.length ||
+    state.tabsByWorktree[key]?.length ||
+    getWorkspaceMarkerWindowKey(key, hostId)
+  ) {
+    return
+  }
+  await appStoreActions.deleteFolderWorkspace(allocated.id, { executionHostId: hostId })
 }

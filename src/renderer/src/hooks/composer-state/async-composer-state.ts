@@ -65,15 +65,6 @@ export function useComposerAsyncState(
   }, [])
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 
-  const initialSparse = initialChoices?.sparse
-  const [sparseEnabled, setSparseEnabled] = useState(initialSparse !== undefined)
-
-  const [sparseDirectories, setSparseDirectories] = useState(initialSparse?.directories ?? '')
-
-  const [sparseSelectedPresetId, setSparseSelectedPresetId] = useState<string | null>(
-    initialSparse?.presetId ?? null
-  )
-
   const lastAutoNameRef = useRef<string>(undefined!)
   lastAutoNameRef.current ??= initialChoices
     ? initialChoices.autoName
@@ -157,12 +148,6 @@ export function useComposerAsyncState(
     setupChoiceRevealRequest,
     revealSetupChoice,
     clearSetupChoiceReveal,
-    sparseEnabled,
-    setSparseEnabled,
-    sparseDirectories,
-    setSparseDirectories,
-    sparseSelectedPresetId,
-    setSparseSelectedPresetId,
     lastAutoNameRef,
     branchAutoNameRef,
     lastAutoNoteRef,
