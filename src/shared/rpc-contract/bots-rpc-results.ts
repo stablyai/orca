@@ -28,6 +28,10 @@ import type {
 import type { GoogleSetupBlocker } from '../google/google-setup-blocker'
 import type { GoogleSetupRun } from '../google/google-setup-run'
 import type { SkillCloudOperation } from '../skills/sharing/skill-cloud-contract'
+import type { MayLack } from './older-host-reply'
+
+/** Hosts before v1.4.272 leave out `wait`. */
+export type BotItemAnswer = MayLack<BotItem, 'wait'>
 
 // Read loosely: a paired host of another version may send anything.
 type BotAgentChoicesAnswer = {
@@ -59,7 +63,7 @@ export type BotsListAnswer = {
 }
 
 type BotItemWriteAnswer = {
-  item: BotItem
+  item: BotItemAnswer
   eventId: string | null
   created?: boolean
   unchanged?: boolean
@@ -113,13 +117,13 @@ export type BotRpcResults = {
   'bots.items.list': {
     botId: string
     botName: string
-    items: BotItem[]
+    items: BotItemAnswer[]
     counts: Partial<Record<BotItemStatus, number>>
     nextCursor?: string
   }
   'bots.items.reassign': BotItemWriteAnswer
   'bots.items.set': BotItemWriteAnswer
-  'bots.items.show': BotItemShown & { nextCursor?: string }
+  'bots.items.show': Omit<BotItemShown, 'item'> & { item: BotItemAnswer; nextCursor?: string }
   'bots.list': BotsListAnswer
   'bots.lookAround.set': { change: string }
   'bots.memory.forget': { forgot: boolean }
