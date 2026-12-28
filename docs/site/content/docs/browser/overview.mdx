@@ -27,7 +27,7 @@ Every Orca worktree has its own browser. It's a real Chromium window — address
 - New tabs load in the background even when they are not active, so their URL, title, and navigation state are ready when you switch to them. Restored inactive tabs may still load lazily.
 - HTML previews expose their document path in the address bar. Enter a web URL to convert the preview into a browser tab in place; enter a workspace HTML path in a browser tab to convert it back to a preview. **Back** crosses the conversion when the tab has no intervening history.
 
-Orca shortcuts, split focus, and mouse back/forward buttons continue to work while a page has focus. Links opened from a terminal or chat open beside the pane that supplied them. When an agent uses the browser, its cursor and activity badge appear on the page; select the browser link in chat to jump to that page.
+Orca shortcuts, split focus, and mouse back/forward buttons continue to work while a page has focus. Links opened from a terminal or chat open beside the pane that supplied them. When an agent uses the browser, its cursor and activity badge appear on the page; its tab also shows an inner glow and a larger cursor over the site icon. Select the browser link in chat to jump to that page.
 
 ## Worktree scoping
 
@@ -52,7 +52,7 @@ For SSH workspaces, **Browse through SSH workspace hosts** controls whether brow
 
 ## Link routing
 
-Under [Settings → Browser & computer use → Link Routing](/docs/settings), choose whether http(s) links from the terminal, markdown, and editor open in Orca's per-worktree browser or the system browser.
+Under [Settings → Browser & computer use → Link routing](/docs/settings), choose whether http(s) links from the terminal, markdown, and editor open in Orca's per-worktree browser or the system browser.
 
 Use **Open links as** in Browser settings to choose whether a link opens beside its source pane as a split or as a tab in that pane.
 

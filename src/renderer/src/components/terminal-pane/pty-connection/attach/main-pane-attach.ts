@@ -20,7 +20,7 @@ import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagn
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
 import {
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
-  notifyWindowsCodexRestartKeptOldAccount,
+  notifyConfirmedCodexRestartRecovery,
   handleWindowsCodexRestartError,
   settleKeptWindowsCodexRestartPty
 } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
@@ -175,7 +175,7 @@ export function restartMainStartedPane(
           }
           void reattachMainStartedPane(session).then((attached) => {
             if (attached && result.keptOldAccount && result.ptyId && !session.disposed) {
-              void notifyWindowsCodexRestartKeptOldAccount(result.ptyId, 'codex', replaced)
+              notifyConfirmedCodexRestartRecovery(result.ptyId, replaced)
             }
           })
         },

@@ -94,27 +94,50 @@ function isUntabbedNumstatRow(lineText: string): boolean {
   )
 }
 
-/** The path on a git `--stat`, `--numstat` or mode line that names one file, read from the repo root. */
+// Git prints a directory named "~" literally, even when the shell would expand it.
+function gitPathText(path: string): string {
+  return /^~[\\/]/.test(path) ? `./${path}` : path
+}
+
+/** A complete path printed by Git, including the destination of an unshortened rename. */
 export function detectGitSinglePathLinks(lineText: string): ParsedTerminalFileLink[] {
   if (isUntabbedNumstatRow(lineText)) {
     return []
   }
   const pathField = readGitPathField(lineText)
-  // Why: a shortened stat path (`.../a.ts`) is incomplete, and ` => ` names two files.
-  if (!pathField || pathField.field.startsWith('.../') || pathField.field.includes(' => ')) {
+  if (!pathField || pathField.field.startsWith('.../')) {
     return []
   }
   const { start, field } = pathField
-  return [
-    {
-      pathText: field,
+  const link = (offset: number): ParsedTerminalFileLink => {
+    const pathText = field.slice(offset)
+    return {
+      pathText: gitPathText(pathText),
       line: null,
       column: null,
-      startIndex: start,
+      startIndex: start + offset,
       endIndex: start + field.length,
-      displayText: field
+      displayText: pathText
     }
-  ]
+  }
+  const arrow = field.indexOf(' => ')
+  if (arrow === -1) {
+    return [link(0)]
+  }
+  if (
+    arrow === 0 ||
+    arrow + 4 === field.length ||
+    SUMMARY_MODE_PREFIX.test(lineText) ||
+    /[{}"]/.test(field) ||
+    arrow !== field.lastIndexOf(' => ')
+  ) {
+    return []
+  }
+  const destination = link(arrow + 4)
+  // A stat row can name a literal file containing " => ". The longest existing path wins.
+  return SUMMARY_PREFIXES.some((prefix) => lineText.startsWith(prefix))
+    ? [destination]
+    : [link(0), destination]
 }
 
 /** The renamed path on a git `--stat`, `--numstat` or summary line written as `prefix{old => new}suffix`, read from the repo root. */
@@ -147,7 +170,7 @@ export function detectGitBraceRenameLinks(lineText: string): ParsedTerminalFileL
   }
   return [
     {
-      pathText,
+      pathText: gitPathText(pathText),
       line: null,
       column: null,
       startIndex: start,

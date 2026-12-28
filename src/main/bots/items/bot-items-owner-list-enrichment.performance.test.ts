@@ -110,6 +110,7 @@ function snapshot(ids: readonly string[], body: string | null = null) {
   return {
     states: new Map(ids.map((id) => [id, { worker: workerForRef(id), report }])),
     keep: () => {},
+    publish: () => false,
     stale: async () => false
   }
 }

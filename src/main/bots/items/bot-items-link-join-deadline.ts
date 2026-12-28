@@ -401,14 +401,21 @@ async function runAttempt(
   }
   const withinBudget = () =>
     attempt < 1 && performance.now() - startedAt < STALE_RETRY_BUDGET_MS && !isExpired()
-  const retry = budget
-    ? withinBudget() && (await stale(budget.signal)) && withinBudget()
-    : (await stale(options.signal)) && attempt < MAX_STALE_RETRIES
-  if (retry) {
+  const canRetry = () => (budget ? withinBudget() : attempt < MAX_STALE_RETRIES)
+  const retry =
+    (!budget || withinBudget()) &&
+    (await stale(budget ? budget.signal : options.signal)) &&
+    canRetry()
+  if (options.signal?.aborted) {
+    return new Map()
+  }
+  if (isExpired()) {
+    scheduleKeep(snapshot)
+    return new Map()
+  }
+  if (retry || (snapshot.publish(reads) && canRetry())) {
     return runAttempt(deps, unique, options, attempt + 1, startedAt, budget, partial)
   }
-  if (!options.signal?.aborted) {
-    scheduleKeep(snapshot)
-  }
+  scheduleKeep(snapshot)
   return reads
 }

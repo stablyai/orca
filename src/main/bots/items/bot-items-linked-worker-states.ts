@@ -6,6 +6,8 @@ import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { linkedWorkerWrites } from '../../runtime/orchestration/db/worker-status-notice'
+import type { WorkerRead } from './bot-items-link-join-deadline'
+import { LinkedWorkerPhases } from './bot-item-worker-links'
 import { readWorkers } from '../work/bot-work-workers-read'
 import {
   DispatchWriteSequenceTracker,
@@ -45,11 +47,13 @@ function emptySnapshot() {
   return {
     states: new Map<string, LinkedWorkerState | null>(),
     keep: () => {},
+    publish: () => false,
     stale: async () => false
   }
 }
 
 export class LinkedWorkerStates {
+  readonly phases = new LinkedWorkerPhases()
   private readonly kept = new Map<string, Kept>()
   /** Kept refs by the Dispatches in their `notedBy`, so a notice naming one drops them at once. */
   private readonly refsOf = new Map<string, Set<string>>()
@@ -135,6 +139,7 @@ export class LinkedWorkerStates {
     states: Map<string, LinkedWorkerState | null>
     keep: () => void | Promise<void>
     stale: (signal?: AbortSignal) => Promise<boolean>
+    publish: (reads: Map<string, WorkerRead>) => boolean
   }> {
     const db = this.workRuntime.getOrchestrationDb()
     if (db !== this.source) {
@@ -147,6 +152,8 @@ export class LinkedWorkerStates {
     const barrier = this.barrierOf(db)
     const noticeStartSeq = this.noticeWrites.current()
     const readStartSeq = this.dispatchWrites.current()
+    const unscoped = this.unscopedWrites
+    const publish = this.phases.begin()
     const candidates = unique.flatMap((ref) => {
       const kept = this.kept.get(ref)
       return kept ? [[ref, kept] as const] : []
@@ -278,6 +285,14 @@ export class LinkedWorkerStates {
         }
         return undefined
       },
+      publish: (reads) =>
+        publish(
+          reads,
+          (ref, latest) =>
+            db !== this.source ||
+            unscoped !== this.unscopedWrites ||
+            this.dispatchWrites.hasWriteSince(latest ? [ref, latest] : [ref], readStartSeq)
+        ),
       stale: async (signal) =>
         (await this.changedSince(db, checked, used, signal))[0].size > 0 ||
         this.noticeWrites.hasWriteSince(missing, noticeStartSeq) ||

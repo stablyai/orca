@@ -117,7 +117,7 @@ export function registerReviewBaseHandlers(
         wakeWslDistro?: boolean
       }
     ): Promise<GitLabMrStartPoint | { error: string }> => {
-      return runtime.resolveManagedMrBase({
+      return runtime.parts.workspaces.resolveManagedMrBase({
         repoSelector: `id:${args.repoId}`,
         mrIid: args.mrIid,
         sourceBranch: args.sourceBranch,

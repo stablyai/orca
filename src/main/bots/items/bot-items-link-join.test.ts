@@ -16,7 +16,47 @@ import type { BotWorkWorker } from '../work/bot-work-types'
 import { ownerStatusShouldWake, readOwnerCloseInactiveWorkLinks } from './bot-item-passive-wake'
 import { batchDispatchReports, taskReport } from './bot-items-linked-worker-print-reads'
 import { LinkedWorkerStates } from './bot-items-linked-worker-states'
+import { botItemWorkerRow } from '#shared/bots/items/bot-item-link-rows'
+import { BotItemSchema } from '#shared/bots/items/bot-item-schema'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import { botItemHasLiveWake, isBotItemLive } from '#shared/bots/items/bot-items'
 import { BotItemLinkJoin } from './bot-items-link-join'
+
+it('preserves a resting follow-up across the item wire without settling its dispatch', () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linkView receives the batched worker read directly.
+  const join = new BotItemLinkJoin({} as never, () => ({ pr: {}, issue: {} }))
+  const link = join.linkView(
+    { itemUid: 'uid-1', kind: 'dispatch', ref: 'original', addedEvent: 1 },
+    {
+      worker: {
+        dispatchId: 'follow-up',
+        taskId: 'task',
+        title: 'Check layout',
+        agent: null,
+        state: 'working',
+        turnEnded: true,
+        stopped: false,
+        startFailed: false,
+        host: 'local',
+        hostName: null,
+        worktreeId: null,
+        startedAt: 1,
+        settledAt: null
+      },
+      report: null,
+      pr: null
+    }
+  )
+  const item = BotItemSchema.parse(makeTestBotItem(1, { links: [link] }))
+  const [worker] = item.links
+  expect(isBotItemLive(item)).toBe(false)
+  expect(botItemHasLiveWake(item)).toBe(true)
+  expect(worker?.kind === 'dispatch' && botItemWorkerRow(worker)).toMatchObject({
+    dispatchId: 'follow-up',
+    state: 'running',
+    idle: true
+  })
+})
 
 it('matches a pr link to its cached PR when the repository casing differs', () => {
   const url = 'https://github.com/StablyAI/Orca/pull/42'
@@ -236,7 +276,7 @@ describe('item worker links', () => {
       ).toBe(true)
       read.mockClear().mockImplementation(async () => {
         now += elapsed
-        return { states: new Map(), keep: () => {}, stale: async () => true }
+        return { states: new Map(), keep: () => {}, publish: () => false, stale: async () => true }
       })
       await join.readLinkedWorkers([ref], { ownerDetail: true })
       expect(read).toHaveBeenCalledTimes(elapsed < 2000 ? 2 : 1)
@@ -299,6 +339,7 @@ describe('item worker links', () => {
     vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => ({
       states: new Map(ids.map((id) => [id, { worker: localWorker(id), report: null }])),
       keep: () => {},
+      publish: () => false,
       stale: async () => false
     }))
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
@@ -476,6 +517,7 @@ describe('item worker links', () => {
       vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockResolvedValueOnce({
         states: new Map(refs.map((ref) => [ref, { worker: localWorker(ref), report: null }])),
         keep: () => {},
+        publish: () => false,
         stale: async () => false
       })
       let active = 0
@@ -526,6 +568,7 @@ describe('item worker links', () => {
         return {
           states,
           keep: () => {},
+          publish: () => false,
           stale: async () => false
         }
       })
@@ -564,6 +607,7 @@ describe('item worker links', () => {
     vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockResolvedValueOnce({
       states: new Map(),
       keep: () => {},
+      publish: () => false,
       stale: async () => {
         throw boom
       }
@@ -585,6 +629,7 @@ describe('item worker links', () => {
     vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockResolvedValueOnce({
       states: new Map(refs.map((ref) => [ref, { worker: localWorker(ref), report: null }])),
       keep: () => {},
+      publish: () => false,
       stale: async () => false
     })
     let active = 0

@@ -62,7 +62,7 @@ export function MobileTasksLegacySurface({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
-  const addProject = useMobileTasksAddProject(model, workspaceCreation.workspaceCreateDraft)
+  const addProject = useMobileTasksAddProject(model, workspaceCreation.form.target)
   const {
     error,
     githubMode,

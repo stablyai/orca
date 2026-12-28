@@ -104,7 +104,7 @@ function registerWindowsTargetHandlers(
       planDistroWorktreeMoves(
         {
           ...planDeps,
-          listChats: () => runtime.workspaceChatRecords.listContinuable(),
+          listChats: () => runtime.parts.chats.workspaceChatRecords.listContinuable(),
           readSavedState: () => {
             const workspaceSession = store.getWorkspaceSession()
             return {
