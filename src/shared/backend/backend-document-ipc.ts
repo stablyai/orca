@@ -1,3 +1,4 @@
+// Direct: small reads, status, streams. Changes and large content: main.
 import { backendRoleMessages } from './backend-service-constants'
 import type { BACKEND_GIT_IPC_INVOKE_CHANNELS } from './backend-filesystem-ipc-channels'
 
@@ -11,19 +12,14 @@ const invokes = new Set<string>([
   'git:checkIgnored',
   'git:findHugeFoldersToIgnore',
   'git:conflictOperation',
-  'git:mutationInFlight',
-  'git:diff',
   'git:refs',
   'git:history',
-  'git:blame',
   'git:atRiskLocalFiles',
   'git:cancelAtRiskLocalFiles',
   'git:rebaseAutoStash',
   'git:branchCompare',
   'git:commitCompare',
   'git:upstreamStatus',
-  'git:branchDiff',
-  'git:commitDiff',
   'git:remoteFileUrl',
   'git:remoteCommitUrl'
 ] satisfies (typeof BACKEND_GIT_IPC_INVOKE_CHANNELS)[number][])
