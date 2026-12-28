@@ -4,6 +4,8 @@ import { OWNER_MESSAGE_KINDS, OWNER_MESSAGE_LIMITS } from '../../owner-messages/
 import { OptionalString, requiredString } from '../rpc-param-primitives'
 
 const Kind = () => z.enum(OWNER_MESSAGE_KINDS)
+// The calling orca process, so a hand-typed agent's call can be traced to that agent.
+const CallerProcessId = () => z.number().int().positive().optional()
 
 export const OwnerMessagesAdd = lazyZodSchema(() =>
   z.object({
@@ -24,14 +26,21 @@ export const OwnerMessagesAdd = lazyZodSchema(() =>
           `The body is over ${OWNER_MESSAGE_LIMITS.body} characters; put the detail in a file and name it.`
         )
         .optional()
-    )
+    ),
+    callerProcessId: CallerProcessId()
   })
 )
 
-export const OwnerMessagesList = lazyZodSchema(() => z.object({ kind: Kind() }))
+export const OwnerMessagesList = lazyZodSchema(() =>
+  z.object({ kind: Kind(), callerProcessId: CallerProcessId() })
+)
 
 export const OwnerMessagesRemove = lazyZodSchema(() =>
-  z.object({ kind: Kind(), id: requiredString('Name the message by its id.') })
+  z.object({
+    kind: Kind(),
+    id: requiredString('Name the message by its id.'),
+    callerProcessId: CallerProcessId()
+  })
 )
 
 export const OwnerMessagesOwnerClear = lazyZodSchema(() =>

@@ -23,8 +23,8 @@ export const OWNER_MESSAGE_METHODS = [
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesAdd,
-    handler: async ({ kind, title, body }, context) => {
-      const author = await authorOf(context)
+    handler: async ({ kind, title, body, callerProcessId }, context) => {
+      const author = await authorOf(context, callerProcessId)
       const settings = context.runtime.requireStore().getSettings()
       if (settings.experimentalAppRail !== true || settings.experimentalActivityCenter !== true) {
         throw new OrchestrationError(
@@ -45,8 +45,8 @@ export const OWNER_MESSAGE_METHODS = [
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesList,
-    handler: async ({ kind }, context) => {
-      const author = await authorOf(context)
+    handler: async ({ kind, callerProcessId }, context) => {
+      const author = await authorOf(context, callerProcessId)
       return {
         messages: context.runtime.getOrchestrationDb().ownerMessages.listOpenOf(author, kind)
       }
@@ -57,8 +57,8 @@ export const OWNER_MESSAGE_METHODS = [
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesRemove,
-    handler: async ({ kind, id }, context) => {
-      const author = await authorOf(context)
+    handler: async ({ kind, id, callerProcessId }, context) => {
+      const author = await authorOf(context, callerProcessId)
       const { ownerMessages } = context.runtime.getOrchestrationDb()
       // Another agent's message reads as absent.
       const own = ownerMessages.listOpenOf(author, kind).some((open) => open.id === id)

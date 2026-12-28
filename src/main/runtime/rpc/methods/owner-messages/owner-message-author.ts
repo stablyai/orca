@@ -1,12 +1,22 @@
 // Who wrote an agent's question or note: the agent the host verified, never a name the request carries.
+// Accepted: an Orca chat session; an agent Orca launched (its launch token); or, on macOS and Linux, an
+// agent typed by hand into an Orca terminal on this computer, when the calling `orca` process runs under
+// that agent in front of the pane it names. The process id is the CLI's own word, so this stops a plain
+// shell, a process that merely inherited a pane's variables, and an agent in another pane; it does not
+// stop a process of the same user that lies about its id, which could equally read a launch token.
 import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../core'
+import { handTypedAgentPane, type ReadProcessTable } from './hand-typed-agent-caller'
 
 const AGENTS_ONLY =
-  'Only an agent running in an Orca terminal pane or chat on this computer can write to its owner. Run this from inside that agent, not from a plain shell.'
+  'Only an agent running in an Orca terminal pane or chat on this computer can write to its owner: one Orca launched, or one typed into an Orca terminal on macOS or Linux, calling orca itself. Run this from inside that agent, not from a plain shell.'
 
-export async function authorOf(context: RpcContext): Promise<OwnerMessageAuthor> {
+export async function authorOf(
+  context: RpcContext,
+  callerPid: number | undefined,
+  readProcessTable?: ReadProcessTable
+): Promise<OwnerMessageAuthor> {
   const session = sessionCallerOf(context.orchestrationCaller)
   if (session) {
     return {
@@ -19,7 +29,8 @@ export async function authorOf(context: RpcContext): Promise<OwnerMessageAuthor>
     context.orchestrationCompatibilityEvidence,
     { currentRuntimeLaunchSufficient: true }
   )
-  const paneKey = terminal?.paneKey ?? (await handTypedAgentPane(context))
+  const paneKey =
+    terminal?.paneKey ?? (await handTypedAgentPane(context, callerPid, readProcessTable))
   if (!paneKey) {
     throw new InvalidArgumentError(AGENTS_ONLY)
   }
@@ -28,42 +39,4 @@ export async function authorOf(context: RpcContext): Promise<OwnerMessageAuthor>
     paneKey,
     orcaSessionId: null
   }
-}
-
-/**
- * An agent the owner typed into an Orca terminal has no launch token, so the pane it names is checked
- * instead: on this computer, with agent status reported, and a recognized agent in its foreground.
- * This proves the pane, not the caller; a plain shell there has no agent in front and is refused.
- */
-async function handTypedAgentPane({
-  runtime,
-  orchestrationCompatibilityEvidence: evidence
-}: RpcContext): Promise<string | null> {
-  const terminalHandle = evidence?.terminalHandle?.trim() ?? ''
-  const paneKey = evidence?.paneKey?.trim() ?? ''
-  // A WSL or SSH terminal's stamp needs its own verification, which a hand-typed agent lacks.
-  if (!terminalHandle || !paneKey || evidence?.host !== undefined) {
-    return null
-  }
-  const authority = runtime.getOrchestrationDispatchAuthority(terminalHandle)
-  if (
-    !authority?.ptyId ||
-    !authority.processIncarnation ||
-    authority.paneKey !== paneKey ||
-    authority.hostScope.kind !== 'local'
-  ) {
-    return null
-  }
-  // Rows can be posted by any shell holding the hook token and outlive the agent: only a first gate.
-  if (runtime.getAgentStatusRowsForPane(paneKey).length === 0) {
-    return null
-  }
-  if (!(await runtime.identifyLiveTerminalAgent(terminalHandle))) {
-    return null
-  }
-  // The terminal may have been replaced while its foreground was read.
-  const current = runtime.getOrchestrationDispatchAuthority(terminalHandle)
-  return current?.processIncarnation === authority.processIncarnation && current.paneKey === paneKey
-    ? paneKey
-    : null
 }
