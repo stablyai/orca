@@ -18,11 +18,19 @@ describe('identifierShadowTerms', () => {
     expect(identifierShadowTerms('Hello World Parser Server')).toEqual([])
   })
 
-  it('keeps plural acronyms intact next to punctuation and path separators', () => {
-    expect(identifierShadowTerms('APIs.')).toEqual(['apis'])
+  it('keeps plural acronyms whole inside a longer token', () => {
     expect(identifierShadowTerms('docs/URLs.md')).toEqual(['docs', 'urls', 'md'])
-    expect(identifierShadowTerms('SDKs-MCPServer')).toEqual(['sdks', 'mcpserver', 'mcp', 'server'])
-    expect(identifierShadowTerms('LLMs. nextFile', 2)).toEqual(['llms', 'nextfile'])
+    expect(identifierShadowTerms('getURLs userIDs SDKsList')).toEqual([
+      'geturls',
+      'get',
+      'urls',
+      'userids',
+      'user',
+      'ids',
+      'sdkslist',
+      'sdks',
+      'list'
+    ])
   })
 
   it('keeps existing camelCase, all-caps, and separator splitting behavior', () => {

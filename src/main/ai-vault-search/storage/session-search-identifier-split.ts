@@ -1,9 +1,9 @@
 // Store split identifier terms separately so queries can match part of a symbol or path.
 
 const RAW_TOKEN = /[A-Za-z0-9_./-]+/g
-const CAMEL_PIECE = /[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+/g
+// Plural acronyms come first, or `URLs` splits into `UR` and `Ls`.
+const CAMEL_PIECE = /[A-Z]{2,}s(?![a-z])|[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+/g
 const INTERESTING = /[_./-]|[a-z0-9][A-Z]|[A-Z]{2}[a-z]{2}|^[A-Z]{2,}[0-9_]*$/
-const PLURAL_ACRONYM = /^[A-Z]{2,}s$/
 const MIN_TOKEN = 3
 const MAX_TOKEN = 120
 const MIN_PIECE = 2
@@ -77,8 +77,7 @@ export function identifierShadowTerms(text: string, limit = 4000): string[] {
       if (emitTerm(piece, seen, out, limit)) {
         return out
       }
-      // Separators admit the whole token even when a piece like "APIs" would be skipped alone.
-      if (hasMixedCase(piece) && !PLURAL_ACRONYM.test(piece)) {
+      if (hasMixedCase(piece)) {
         CAMEL_PIECE.lastIndex = 0
         let camelMatch: RegExpExecArray | null
         while ((camelMatch = CAMEL_PIECE.exec(piece)) !== null) {
