@@ -20,12 +20,16 @@ import {
 let savedProxyApplied: Promise<boolean> = Promise.resolve(true)
 let savedProxySettings: NetworkProxySettings | null = null
 let savedProxyAppliedForRun: Promise<boolean> | null = null
+let savedProxySettingsForRun: NetworkProxySettings | null = null
+let savedProxyRetryInFlight: Promise<boolean> | null = null
 let savedProxyRunArrival = Promise.withResolvers<void>()
 
 /** Resets telemetry's saved-proxy gate for a newly started runtime backend process. */
 export function beginSavedProxyWaitForBackendRun(): void {
   const previous = savedProxyRunArrival
   savedProxyAppliedForRun = null
+  savedProxySettingsForRun = null
+  savedProxyRetryInFlight = null
   savedProxyRunArrival = Promise.withResolvers<void>()
   previous.resolve()
 }
@@ -33,6 +37,7 @@ export function beginSavedProxyWaitForBackendRun(): void {
 /** Applies the backend's saved proxy; relayed requests wait for it and fail closed on setup failure. */
 export function applySavedProxySettings(settings: NetworkProxySettings): Promise<boolean> {
   savedProxySettings = settings
+  savedProxySettingsForRun = settings
   const applied = applyElectronProxySettings(settings).then(
     (result) => {
       if (result.source === 'invalid-settings') {
@@ -47,6 +52,7 @@ export function applySavedProxySettings(settings: NetworkProxySettings): Promise
   )
   savedProxyApplied = applied
   savedProxyAppliedForRun = applied
+  savedProxyRetryInFlight = null
   savedProxyRunArrival.resolve()
   return applied
 }
@@ -54,10 +60,11 @@ export function applySavedProxySettings(settings: NetworkProxySettings): Promise
 /**
  * Waits until main finishes applying this backend run's saved proxy settings.
  * Wait ends when applySavedProxySettings settles for this run (success, including invalid-settings
- * direct fallback as in normal mode, or failure -> fail closed) or when signal aborts
- * (request cancel/timeout, telemetry shutdown deadline, or backend control disconnect).
+ * direct fallback as in normal mode, or failure after one shared retry -> fail closed) or when
+ * signal aborts (request cancel/timeout, telemetry shutdown deadline, or backend control disconnect).
  */
 async function waitForSavedProxyAppliedForRun(signal: AbortSignal): Promise<void> {
+  let didWaitOnRetry = false
   while (true) {
     if (signal.aborted) {
       throw abortSignalReason(signal)
@@ -67,14 +74,26 @@ async function waitForSavedProxyAppliedForRun(signal: AbortSignal): Promise<void
       await waitForPromiseWithSignal(savedProxyRunArrival.promise, signal)
       continue
     }
+    const wasRetry = pending === savedProxyRetryInFlight
     const applied = await waitForPromiseWithSignal(pending, signal)
     if (savedProxyAppliedForRun !== pending) {
       continue
     }
-    if (!applied) {
+    if (applied) {
+      return
+    }
+    if (wasRetry || didWaitOnRetry || !savedProxySettingsForRun) {
       throw new Error('Orca could not apply the saved network proxy.')
     }
-    return
+    // One shared retry per failed apply so transient proxy errors recover without a backend restart.
+    didWaitOnRetry = true
+    const retried = applySavedProxySettings(savedProxySettingsForRun)
+    savedProxyRetryInFlight = retried
+    void retried.finally(() => {
+      if (savedProxyRetryInFlight === retried) {
+        savedProxyRetryInFlight = null
+      }
+    })
   }
 }
 

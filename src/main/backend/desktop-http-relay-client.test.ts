@@ -104,13 +104,15 @@ describe('desktop HTTP relay', () => {
     )
   })
 
-  it('waits for this backend run saved proxy before sending telemetry, fails closed on setup failure, and ends wait on abort', async () => {
+  it('waits for this backend run saved proxy before sending telemetry, retries once on recovery, fails closed while broken, and ends wait on abort', async () => {
     const fetchSpy = vi.fn(async () => Response.json({ status: 1 }))
     const setProxyGate = Promise.withResolvers<void>()
     let failSetProxy = false
+    let setProxyCalls = 0
     setDefaultProxySessionResolver(() => ({
       resolveProxy: async () => 'DIRECT',
       setProxy: async () => {
+        setProxyCalls += 1
         if (failSetProxy) {
           throw new Error('setProxy failed')
         }
@@ -144,7 +146,7 @@ describe('desktop HTTP relay', () => {
     expect((await inFlight).status).toBe(200)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
 
-    // 4. Failed proxy setup fails closed just like normal mode (never sends direct).
+    // 4. Failed proxy setup fails closed while broken, then recovers on the same run via one shared retry.
     beginSavedProxyWaitForBackendRun()
     failSetProxy = true
     expect(
@@ -158,6 +160,17 @@ describe('desktop HTTP relay', () => {
     ).rejects.toThrow('saved network proxy')
     expect(fetchSpy).toHaveBeenCalledTimes(1)
 
+    failSetProxy = false
+    const callsBeforeRecovery = setProxyCalls
+    const [recoveredA, recoveredB] = await Promise.all([
+      relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, new AbortController().signal),
+      relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, new AbortController().signal)
+    ])
+    expect(recoveredA.status).toBe(200)
+    expect(recoveredB.status).toBe(200)
+    expect(setProxyCalls - callsBeforeRecovery).toBe(1)
+    expect(fetchSpy).toHaveBeenCalledTimes(3)
+
     // 5. Invalid persisted proxy URL matches normal mode (falls back to direct with warning).
     beginSavedProxyWaitForBackendRun()
     failSetProxy = false
@@ -170,7 +183,7 @@ describe('desktop HTTP relay', () => {
     expect(
       (await relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, new AbortController().signal)).status
     ).toBe(200)
-    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(fetchSpy).toHaveBeenCalledTimes(4)
 
     // 6. Aborting while waiting for proxySettings ends the wait immediately without sending.
     beginSavedProxyWaitForBackendRun()
@@ -178,6 +191,6 @@ describe('desktop HTTP relay', () => {
     const abortedWait = relayTelemetryHttpFetch(VALID_TELEMETRY_PARAMS, abort.signal)
     abort.abort(new Error('backend stopped'))
     await expect(abortedWait).rejects.toThrow('backend stopped')
-    expect(fetchSpy).toHaveBeenCalledTimes(2)
+    expect(fetchSpy).toHaveBeenCalledTimes(4)
   })
 })
