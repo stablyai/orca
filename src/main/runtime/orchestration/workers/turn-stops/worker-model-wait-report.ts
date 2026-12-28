@@ -163,7 +163,8 @@ export function reportWorkerModelWait(
     if (
       notice.kind === 'waiting' &&
       !notice.lastSeen &&
-      deps.agentFallback?.(db, dispatch, hung, write)
+      // Nothing here is stored for later: the notice counts once the move takes it.
+      deps.agentFallback?.(db, dispatch, hung, write, () => {})
     ) {
       return true
     }
