@@ -110,6 +110,21 @@ export function useNativeChatViewportAlign({
     }
   }, [scrollRef, virtualizer])
 
+  /** Holds a jump for its command, which reports once when it is over; a newer jump keeps its own hold. */
+  const holdUntilSettled = useCallback((held: HeldAlign) => {
+    alignRef.current = held
+    return (reached: boolean) => {
+      if (alignRef.current !== held) {
+        return
+      }
+      if (reached) {
+        held.arrived = true
+      } else {
+        alignRef.current = null
+      }
+    }
+  }, [])
+
   // Read actual geometry; stale scroll marks/end events can precede the jump’s first frame.
   const isOnTarget = useCallback(
     (held: HeldAlign, container: HTMLDivElement) => {
@@ -145,13 +160,22 @@ export function useNativeChatViewportAlign({
     const isUnread =
       command?.index === held.index &&
       Math.abs(container.scrollTop - command.lastTargetOffset) <= ALIGN_ARRIVED_PX
-    held.index = itemKeys.indexOf(String(held.key))
-    if (held.index === -1 || !(isUnread || isOnTarget(held, container))) {
+    const moved = { ...held, index: itemKeys.indexOf(String(held.key)) }
+    if (moved.index === -1 || !(isUnread || isOnTarget(moved, container))) {
       releaseIndexTarget()
       return
     }
-    virtualizer.scrollToIndex(held.index, { align: held.edge, behavior: 'auto' })
-  }, [isOnTarget, isVisible, itemKeys, releaseIndexTarget, scrollRef, virtualizer])
+    const onSettled = holdUntilSettled(moved)
+    virtualizer.scrollToIndex(moved.index, { align: moved.edge, behavior: 'auto', onSettled })
+  }, [
+    holdUntilSettled,
+    isOnTarget,
+    isVisible,
+    itemKeys,
+    releaseIndexTarget,
+    scrollRef,
+    virtualizer
+  ])
 
   const alignToViewportTop = useCallback(
     (element: HTMLElement, edge: NativeChatAlignEdge = 'start', inset = 0) => {
@@ -174,20 +198,24 @@ export function useNativeChatViewportAlign({
           })
           holdJumpDrawnAbove(drawnAbove)
         }
-        alignRef.current = {
-          index,
-          edge,
-          key: virtualizer.options.getItemKey(index),
-          arrived: false
-        }
-        const hasReadView =
-          Math.abs(container.scrollTop - (virtualizer.scrollOffset ?? 0)) <= UNSEEN_SCROLL_PX
-        if (hasReadView && isOnTarget(alignRef.current, container)) {
+        const held = { index, edge, key: virtualizer.options.getItemKey(index), arrived: false }
+        const onSettled = holdUntilSettled(held)
+        // Unclamped: a row the list is still too short to reach needs its command.
+        const rowStart = virtualizer.measurementsCache[index]?.start
+        const isInPlace = (offset: number | null) =>
+          offset !== null && Math.abs(container.scrollTop - offset) <= UNSEEN_SCROLL_PX
+        if (
+          edge === 'start' &&
+          rowStart !== undefined &&
+          isInPlace(rowStart - drawnAbove) &&
+          isInPlace(virtualizer.scrollOffset)
+        ) {
           // A write that moves nothing is never read back, and until it is, corrections are dropped.
           virtualizer.cancelScroll()
+          held.arrived = true
           return
         }
-        virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto' })
+        virtualizer.scrollToIndex(index, { align: edge, behavior: 'auto', onSettled })
         return
       }
       // A folded member sits inside a second virtualizer. Its drawn rect includes the gaps both windows applied.
@@ -197,9 +225,9 @@ export function useNativeChatViewportAlign({
       const start = offset - drawnAbove
       const top =
         edge === 'end' ? Math.max(0, start + element.offsetHeight - container.clientHeight) : start
-      alignRef.current = { offset: top, arrived: false }
+      const onSettled = holdUntilSettled({ offset: top, arrived: false })
       if (virtualizer.scrollElement) {
-        virtualizer.scrollToOffset(top, { align: 'start', behavior: 'auto' })
+        virtualizer.scrollToOffset(top, { align: 'start', behavior: 'auto', onSettled })
         return
       }
       const max = Math.max(0, container.scrollHeight - container.clientHeight)
@@ -212,7 +240,7 @@ export function useNativeChatViewportAlign({
     [
       finishReaderTakeover,
       holdJumpDrawnAbove,
-      isOnTarget,
+      holdUntilSettled,
       programmaticScrollMarks,
       scrollRef,
       virtualizer
