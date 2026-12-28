@@ -71,10 +71,11 @@ export function resolveTabNumberShortcutTarget(
 /** The 1–9 digit whose tab shortcut reaches this unified tab, if any; split copies share an entity id. */
 export function tabNumberShortcutDigit(
   state: TabNumberShortcutState,
-  tabId: string
+  tabId: string,
+  worktreeId?: string
 ): string | undefined {
   for (let index = 0; index < 9; index += 1) {
-    const target = resolveTabNumberShortcutTarget(state, index)
+    const target = resolveTabNumberShortcutTarget(state, index, undefined, worktreeId)
     if (!target) {
       return undefined
     }
