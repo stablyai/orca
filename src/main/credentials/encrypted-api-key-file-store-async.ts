@@ -73,14 +73,17 @@ export function createEncryptedApiKeyFileStoreAsync({
     return { kind, payload: Buffer.from(rest.slice(separator + 1), 'base64') }
   }
 
-  function readEnvelope(envelope: Envelope): string {
+  async function readEnvelope(envelope: Envelope): Promise<string> {
     if (envelope.kind === 'plaintext') {
       return envelope.payload.toString('utf8')
     }
-    if (!getSecretStore().isEncryptionAvailable()) {
+    const secretStore = getSecretStore()
+    if (!secretStore.isEncryptionAvailable()) {
       throw new Error(`${providerLabel} API key could not be decrypted`)
     }
-    return getSecretStore().decryptString(envelope.payload)
+    return secretStore.decryptStringAsync
+      ? await secretStore.decryptStringAsync(envelope.payload)
+      : secretStore.decryptString(envelope.payload)
   }
 
   function run<T>(operation: () => Promise<T>): Promise<T> {
@@ -197,7 +200,10 @@ export function createEncryptedApiKeyFileStoreAsync({
         }
         const secretStore = getSecretStore()
         if (secretStore.isEncryptionAvailable()) {
-          await write(encode('encrypted', secretStore.encryptString(trimmed)))
+          const cipher = secretStore.encryptStringAsync
+            ? await secretStore.encryptStringAsync(trimmed)
+            : secretStore.encryptString(trimmed)
+          await write(encode('encrypted', cipher))
         } else {
           if (requireRestrictedPlaintext && process.platform === 'win32') {
             throw new Error(`${providerLabel} API key could not be stored securely on this device`)
@@ -233,7 +239,7 @@ export function createEncryptedApiKeyFileStoreAsync({
             )
           }
           const raw = await readFile(keyPath)
-          const value = readEnvelope(decode(raw))
+          const value = await readEnvelope(decode(raw))
           if (beforeSignature !== null) {
             const after = await stat(keyPath, { bigint: true })
             const afterSignature = signature(after)

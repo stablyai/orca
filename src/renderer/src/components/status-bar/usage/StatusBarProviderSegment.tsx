@@ -376,6 +376,7 @@ export function ProviderSegment({
       : undefined
 
   const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
+  const showBalanceSuffix = showBalance && !(p.provider === 'ollama' && balanceLabel)
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
@@ -429,7 +430,7 @@ export function ProviderSegment({
           </React.Fragment>
         ))
       )}
-      {!template && showBalance && p.extraUsage ? (
+      {!template && showBalanceSuffix && p.extraUsage ? (
         <>
           <span className="text-muted-foreground">·</span>
           <span className="tabular-nums">{formatCompactExtraUsage(p.extraUsage, t)}</span>

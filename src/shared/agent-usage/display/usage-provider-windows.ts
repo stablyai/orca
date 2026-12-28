@@ -73,7 +73,11 @@ export function isSpendWithoutLimit(
 
 /** Everything the desktop shows; mobile has no spend label, so it asks hasWindowsOrPrepaidBalance. */
 export function hasUsageData(provider: ProviderRateLimits): boolean {
-  return hasWindowsOrPrepaidBalance(provider) || isSpendWithoutLimit(provider.extraUsage)
+  return (
+    hasWindowsOrPrepaidBalance(provider) ||
+    isSpendWithoutLimit(provider.extraUsage) ||
+    (provider.provider === 'ollama' && Boolean(provider.extraUsage || provider.ollamaUsageTotals))
+  )
 }
 
 export function hasWindowsOrPrepaidBalance(provider: ProviderUsageWindows): boolean {

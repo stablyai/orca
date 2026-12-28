@@ -2,11 +2,13 @@ import { fetchOllamaCloudRateLimits, ollamaCloudMissingCredentials } from './oll
 import { readOllamaCloudApiKey } from '../../../ollama/ollama-cloud-api-key-store'
 import { settledProviderResult } from '../../service/service-sibling-provider-result'
 import type { SettledProviderResult } from '../../service/service-sibling-provider-result'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 
 /** One API key, no account switcher: read inside the cycle so a save mid-cycle starts next round.
  *  An unreadable/decryption-failed key is an Ollama-only error; it must never reject the cycle. */
 export async function prepareOllamaResultPromise(
-  signal: AbortSignal
+  signal: AbortSignal,
+  networkProxySettings?: NetworkProxySettings
 ): Promise<SettledProviderResult> {
   let apiKey: string | null = null
   try {
@@ -26,7 +28,7 @@ export async function prepareOllamaResultPromise(
   }
   return settledProviderResult(
     apiKey
-      ? fetchOllamaCloudRateLimits({ apiKey, signal })
+      ? fetchOllamaCloudRateLimits({ apiKey, signal, networkProxySettings })
       : Promise.resolve(ollamaCloudMissingCredentials())
   )
 }

@@ -17,6 +17,7 @@ export class OllamaUsage {
       | 'applyStalePolicy'
       | 'currentState'
       | 'isProviderUsageEnabled'
+      | 'networkProxySettings'
       | 'providerUsageAbortSignal'
       | 'providerUsageGate'
       | 'trackActiveFailureStreak'
@@ -26,7 +27,7 @@ export class OllamaUsage {
   ) {}
 
   fetch(signal: AbortSignal): Promise<SettledProviderResult> {
-    return prepareOllamaResultPromise(signal)
+    return prepareOllamaResultPromise(signal, this.host.networkProxySettings())
   }
 
   prepareFullCycleFetch(

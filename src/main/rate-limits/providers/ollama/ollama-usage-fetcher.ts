@@ -8,7 +8,9 @@ import type {
   RateLimitWindow,
   OllamaUsageTotals
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { OLLAMA_CLOUD_BASE_URL } from '#shared/ollama-cloud'
+import { getMainHttpClient } from '../../../network/http-client'
 
 /** Ollama cloud usage API: https://docs.ollama.com/api/balance.md, https://docs.ollama.com/api/cloud-usage.md */
 const BALANCE_URL = `${OLLAMA_CLOUD_BASE_URL}/api/balance`
@@ -177,7 +179,7 @@ type ProviderRateLimitsShape = ProviderRateLimits
 export async function fetchOllamaCloudRateLimits(options: {
   apiKey: string
   signal?: AbortSignal
-  networkProxySettings?: unknown
+  networkProxySettings?: NetworkProxySettings
 }): Promise<ProviderRateLimitsShape> {
   const updatedAt = Date.now()
   const headers = {
@@ -185,25 +187,75 @@ export async function fetchOllamaCloudRateLimits(options: {
     'Content-Type': 'application/json'
   }
   const timeoutSignal = abortSignalWithTimeout(options.signal, API_TIMEOUT_MS)
+  const requestController = new AbortController()
+  const requestSignal = AbortSignal.any([timeoutSignal, requestController.signal])
   try {
-    const [balanceResponse, usageResponse] = await Promise.all([
-      fetch(BALANCE_URL, { method: 'GET', redirect: 'error', headers, signal: timeoutSignal }),
-      fetch(USAGE_URL_30D, { method: 'GET', redirect: 'error', headers, signal: timeoutSignal })
-    ])
-    if (!balanceResponse.ok || !usageResponse.ok) {
-      for (const response of [balanceResponse, usageResponse]) {
-        if (!response.ok) {
-          void cancelUnreadResponseBody(response)
+    const client = getMainHttpClient()
+    const requestInit = {
+      method: 'GET',
+      redirect: 'error' as const,
+      headers,
+      signal: requestSignal
+    }
+    const request = (url: string): Promise<Response> =>
+      Promise.resolve().then(() => {
+        if (options.networkProxySettings?.httpProxyUrl) {
+          if (!client.fetchThroughProxy) {
+            throw new Error(
+              'Ollama configures a proxy that this host cannot enforce for usage checks.'
+            )
+          }
+          return client.fetchThroughProxy(options.networkProxySettings, url, requestInit)
         }
+        return client.fetch(url, requestInit)
+      })
+
+    const abortSiblingOnFailure = (url: string): Promise<Response> =>
+      request(url).catch((error: unknown) => {
+        requestController.abort()
+        throw error
+      })
+    const [balanceResult, usageResult] = await Promise.allSettled([
+      abortSiblingOnFailure(BALANCE_URL),
+      abortSiblingOnFailure(USAGE_URL_30D)
+    ])
+    if (balanceResult.status === 'rejected' || usageResult.status === 'rejected') {
+      const responses = [
+        ...(balanceResult.status === 'fulfilled' ? [balanceResult.value] : []),
+        ...(usageResult.status === 'fulfilled' ? [usageResult.value] : [])
+      ]
+      await Promise.all(responses.map(cancelUnreadResponseBody))
+      if (balanceResult.status === 'rejected') {
+        throw balanceResult.reason
       }
+      if (usageResult.status === 'rejected') {
+        throw usageResult.reason
+      }
+      throw new Error('Ollama usage request failed')
+    }
+    const balanceResponse = balanceResult.value
+    const usageResponse = usageResult.value
+    if (!balanceResponse.ok || !usageResponse.ok) {
+      await Promise.all([balanceResponse, usageResponse].map(cancelUnreadResponseBody))
       return failed(
         `Ollama usage request failed (${balanceResponse.status}/${usageResponse.status})`,
         'server',
         updatedAt
       )
     }
-    const balance = parseOllamaBalanceResponse(await balanceResponse.json())
-    const parsedUsage = UsageResponseSchema.safeParse(await usageResponse.json())
+    const jsonResults = await Promise.allSettled([balanceResponse.json(), usageResponse.json()])
+    if (jsonResults.some((result) => result.status === 'rejected')) {
+      await Promise.all([balanceResponse, usageResponse].map(cancelUnreadResponseBody))
+      const failure = jsonResults.find((result) => result.status === 'rejected')
+      throw failure?.status === 'rejected'
+        ? failure.reason
+        : new Error('Could not read Ollama usage response')
+    }
+    const [balancePayload, usagePayload] = jsonResults.map((result) =>
+      result.status === 'fulfilled' ? result.value : undefined
+    )
+    const balance = parseOllamaBalanceResponse(balancePayload)
+    const parsedUsage = UsageResponseSchema.safeParse(usagePayload)
     if (!parsedUsage.success) {
       return failed('Could not parse Ollama usage response', 'parse', updatedAt)
     }
