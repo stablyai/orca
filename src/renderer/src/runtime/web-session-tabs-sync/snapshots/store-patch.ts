@@ -184,6 +184,9 @@ export function applyWebSessionTabsStorePatch(
               allowCompletionNotification.wakeHiddenSinceMs
             )
           const notifyCompletion =
+            (priorRow?.switchAlertAt !== undefined &&
+              notificationStatus.switchAlertAt === undefined &&
+              notificationStatus.mainAgent?.outcome === 'failure') ||
             allowCompletionNotification === true ||
             (typeof allowCompletionNotification === 'object' &&
               (allowCompletionNotification.live === true || wakeEdge)) ||

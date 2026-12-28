@@ -1,6 +1,8 @@
-import { dispatchSwitchFailure } from '@/components/terminal-pane/notifications/dispatch-terminal-notification'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { syncAgentHookCompletionNotificationsForStoreUpdate } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
+import {
+  dispatchSwitchFailure,
+  syncAgentHookCompletionNotificationsForStoreUpdate
+} from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { registerAgentStatusListeners } from './agent-status-listeners'
 import { useAppStore } from '@/store/index'
 import { createAgentStatusPaneRoutingIndex } from '@/hooks/ipc-events/agent-status/agent-status-pane-routing-index'
@@ -239,7 +241,7 @@ export function registerAgentStatusIpcBridge(unsubs: (() => void)[]): AgentStatu
     if (!applyLiveAgentStatusBatch(batch)) {
       lastLiveAgentStatusApplyAt = 0
     }
-    releases?.forEach(dispatchSwitchFailure)
+    releases?.forEach((failure) => dispatchSwitchFailure(failure))
   }
 
   function enqueueLiveAgentStatus(data: AgentStatusIpcPayload): void {

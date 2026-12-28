@@ -95,6 +95,7 @@ export type AgentStatusEntry = {
   turnStartedAt?: number
   /** The host's turn-end stamp; see `AgentStatusIpcPayload.turnEndedAt`. */
   turnEndedAt?: number
+  switchAlertAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
   turnEndDisposition?: TurnEndDisposition
   agentType?: AgentType
@@ -278,7 +279,10 @@ const VALID_STATES: ReadonlySet<string> = new Set<string>(AGENT_STATUS_STATES)
 /** identified proves a new/continued/repeated turn; ambiguous cannot distinguish repeats from missed openings. Absence is legacy (older hosts, replays, unclassified agents). */
 export type TurnEndDisposition = 'identified' | 'ambiguous'
 
-export type HostTurnEndFacts = { turnEndedAt?: number; turnEndDisposition?: TurnEndDisposition }
+export type HostTurnEndFacts = Pick<
+  AgentStatusEntry,
+  'turnEndedAt' | 'turnEndDisposition' | 'switchAlertAt'
+>
 
 export function isTurnEndDisposition(value: unknown): value is TurnEndDisposition {
   return value === 'identified' || value === 'ambiguous'
@@ -287,6 +291,7 @@ export function isTurnEndDisposition(value: unknown): value is TurnEndDispositio
 /** The host's turn-end facts of a row, for the copies that carry them. */
 export function pickHostTurnEnd(row: HostTurnEndFacts): HostTurnEndFacts {
   return {
+    ...(row.switchAlertAt !== undefined ? { switchAlertAt: row.switchAlertAt } : {}),
     ...(row.turnEndedAt !== undefined ? { turnEndedAt: row.turnEndedAt } : {}),
     ...(row.turnEndDisposition !== undefined ? { turnEndDisposition: row.turnEndDisposition } : {})
   }
