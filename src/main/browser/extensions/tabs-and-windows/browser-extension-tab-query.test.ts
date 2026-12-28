@@ -32,7 +32,10 @@ function makeTab(overrides: Partial<chrome.tabs.Tab> = {}): chrome.tabs.Tab {
 function matchUrl(pattern: string, rawUrl: string): boolean {
   const parsed = parseTabQueryUrlPatterns(pattern)
   expect(parsed.ok).toBe(true)
-  return parsed.ok && parsed.matchers[0](rawUrl)
+  return (
+    parsed.ok &&
+    matchesOrcaTabQuery(makeTab({ url: rawUrl }), {}, { ...CONTEXT, urlMatchers: parsed.matchers })
+  )
 }
 
 describe('parseTabQueryUrlPatterns', () => {

@@ -19,7 +19,9 @@ export type OrcaTabQuery = {
   groupId?: number
 }
 
-export type TabUrlMatcher = (rawUrl: string) => boolean
+type TabUrlTarget = { url: URL; path: string; decodedPath: () => string }
+
+export type TabUrlMatcher = (target: TabUrlTarget) => boolean
 
 export type OrcaTabQueryContext = {
   callerWindowId: number | null
@@ -101,18 +103,28 @@ function decodePathEscapes(path: string): string {
 }
 
 /** Chromium's URLPattern::MatchesPath: compares raw or decoded forms; `/dir/*` also matches `/dir`. */
-function compileUrlPath(patternPath: string): (url: URL) => boolean {
+function compileUrlPath(patternPath: string): TabUrlMatcher {
   const decodedPattern = decodePathEscapes(patternPath)
   const matchRaw = compileStarGlob(patternPath)
   const matchDecoded = compileStarGlob(decodedPattern)
-  return (url) => {
-    const path = `${url.pathname || '/'}${url.search}`
-    if (matchRaw(path)) {
+  return (target) => {
+    if (matchRaw(target.path)) {
       return true
     }
-    const decodedPath = decodePathEscapes(path)
+    const decodedPath = target.decodedPath()
     return decodedPattern === `${decodedPath}/*` || matchDecoded(decodedPath)
   }
+}
+
+/** Parses and decodes a tab URL at most once, however many patterns test it. */
+function parseTabUrlTarget(rawUrl: string): TabUrlTarget | null {
+  const url = URL.parse(rawUrl)
+  if (!url) {
+    return null
+  }
+  const path = `${url.pathname || '/'}${url.search}`
+  let decodedPath: string | undefined
+  return { url, path, decodedPath: () => (decodedPath ??= decodePathEscapes(path)) }
 }
 
 function trimTrailingDots(host: string): string {
@@ -159,10 +171,7 @@ function normalizePatternHost(host: string): string | null {
  */
 function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
   if (pattern === '<all_urls>') {
-    return (rawUrl) => {
-      const parsed = URL.parse(rawUrl)
-      return parsed !== null && parsed.protocol !== 'file:'
-    }
+    return ({ url }) => url.protocol !== 'file:'
   }
   const separator = pattern.includes('://') ? '://' : ':'
   const schemeEnd = pattern.indexOf(separator)
@@ -181,10 +190,7 @@ function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
   }
   if (!isStandard) {
     const matchPath = compileUrlPath(rest)
-    return (rawUrl) => {
-      const parsed = URL.parse(rawUrl)
-      return parsed?.protocol === `${scheme}:` && matchPath(parsed)
-    }
+    return (target) => target.url.protocol === `${scheme}:` && matchPath(target)
   }
   const match = HOST_PORT_PATH_PATTERN.exec(rest)
   if (!match) {
@@ -201,26 +207,23 @@ function compileTabQueryUrlPattern(pattern: string): TabUrlMatcher | null {
   const wantedHost = trimTrailingDots(normalizedHost)
   const normalizedPort = port === '*' ? '*' : String(Number(port))
   const matchPath = compileUrlPath(match[3])
-  return (rawUrl) => {
-    const parsed = URL.parse(rawUrl)
-    if (!parsed) {
-      return false
-    }
-    const urlScheme = parsed.protocol.slice(0, -1)
+  return (target) => {
+    const { url } = target
+    const urlScheme = url.protocol.slice(0, -1)
     const schemeMatches =
       scheme === '*' ? ['http', 'https', 'ws', 'wss'].includes(urlScheme) : scheme === urlScheme
     if (!schemeMatches) {
       return false
     }
-    const urlHost = trimTrailingDots(parsed.hostname.toLowerCase())
+    const urlHost = trimTrailingDots(url.hostname.toLowerCase())
     const hostMatches =
       wantedHost === '*' ||
       (wantedHost.startsWith('*.')
         ? urlHost === wantedHost.slice(2) || urlHost.endsWith(wantedHost.slice(1))
         : urlHost === wantedHost)
     const portMatches =
-      normalizedPort === '*' || normalizedPort === (parsed.port || DEFAULT_PORTS[urlScheme])
-    return hostMatches && portMatches && matchPath(parsed)
+      normalizedPort === '*' || normalizedPort === (url.port || DEFAULT_PORTS[urlScheme])
+    return hostMatches && portMatches && matchPath(target)
   }
 }
 
@@ -265,8 +268,8 @@ export function matchesOrcaTabQuery(
     urlMatchers = parsed.matchers
   }
   if (urlMatchers.length > 0) {
-    const tabUrl = tab.url
-    if (tabUrl === undefined || !urlMatchers.some((match) => match(tabUrl))) {
+    const target = tab.url === undefined ? null : parseTabUrlTarget(tab.url)
+    if (!target || !urlMatchers.some((match) => match(target))) {
       return false
     }
   }
