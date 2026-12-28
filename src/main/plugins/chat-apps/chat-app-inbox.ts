@@ -75,6 +75,17 @@ type Asked = {
   role: SenderRole
 }
 
+/** `isLinked`: the chat has read the start of its thread already. */
+function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
+  const start = isLinked ? undefined : threadStart
+  const quoted = replyTo && replyTo.id !== start?.id ? replyTo : (start ?? replyTo)
+  return {
+    quoted,
+    opening: start === quoted ? undefined : start,
+    hasWords: [quoted, start].some((words) => words?.text?.trim())
+  }
+}
+
 /** What becomes of a message in a plugin's chat app: who may ask, which chat it goes to, and what of
  *  it is kept. Resolving tells the chat app that Orca has it. */
 export class ChatAppInbox {
@@ -109,7 +120,7 @@ export class ChatAppInbox {
     claim: () => Promise<boolean>
   ): Promise<void> {
     const { state, now = Date.now } = this.deps
-    const { chat, sender, thread, addressed, replyTo, threadStart } = message
+    const { chat, sender, thread, addressed } = message
     const bot = this.deps.bot(account.botId)
     const seam = this.deps.seam()
     if (!bot || !seam) {
@@ -148,9 +159,7 @@ export class ChatAppInbox {
     const key = { source: 'plugin' as const, externalId }
     const isLinked = seam.linkedChat(key, bot.id) !== null
     const ongoing = isGroup && isLinked
-    // The chat has read the start of its thread already.
-    const start = isLinked ? undefined : threadStart
-    const quoted = replyTo && replyTo.id !== start?.id ? replyTo : (start ?? replyTo)
+    const { quoted, opening, hasWords } = aboutWhat(message, isLinked)
     const decision = await this.admission.evaluateThread(bot, account.owner, {
       accountId: account.id,
       place: {
@@ -161,7 +170,7 @@ export class ChatAppInbox {
       },
       author,
       text,
-      hasContent: Boolean(text || mentioned || quoted?.text?.trim() || start?.text?.trim()),
+      hasContent: Boolean(text || mentioned || hasWords),
       mentioned,
       addressedToOther: addressed === 'others',
       botSenderId: account.me,
@@ -184,7 +193,6 @@ export class ChatAppInbox {
     }
     // A chain that goes on has said it all before; whatever else is in the group is not about it.
     const earlier = isGroup && !(ongoing && inChain) ? this.heard(account.id, place) : []
-    const opening = start === quoted ? undefined : start
     const input = this.startInput(
       { account, bot, message, quoted, opening, text, isGroup, earlier, role: decision.role },
       key
