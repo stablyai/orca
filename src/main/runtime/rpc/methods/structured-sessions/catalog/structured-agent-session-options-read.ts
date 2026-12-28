@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { runAsWslMovedChat } from '../../../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import {
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
@@ -45,6 +46,12 @@ import { readPickedAgentCommands } from './structured-agent-session-picked-comma
 import { refreshModelRequirementsInBackground } from '../../../../../agent-cli-update/agent-cli-model-requirements'
 import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+
+type CommandAdds<Field extends keyof AgentSessionSlashCommand> = AddedReplyField<
+  AgentSessionSlashCommand,
+  Field
+>
 
 function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
   const {
@@ -64,11 +71,11 @@ function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessio
     (command.name.startsWith('skill:') && command.name.length > 'skill:'.length)
   return {
     ...rest,
-    ...(description ? { description } : {}),
-    ...(displayName ? { displayName } : {}),
-    ...(argumentHint ? { argumentHint } : {}),
-    ...(keepPath && path ? { path } : {}),
-    ...(unavailableReason ? { unavailableReason } : {})
+    ...(description ? ({ description } satisfies CommandAdds<'description'>) : {}),
+    ...(displayName ? ({ displayName } satisfies CommandAdds<'displayName'>) : {}),
+    ...(argumentHint ? ({ argumentHint } satisfies CommandAdds<'argumentHint'>) : {}),
+    ...(keepPath && path ? ({ path } satisfies CommandAdds<'path'>) : {}),
+    ...(unavailableReason ? ({ unavailableReason } satisfies CommandAdds<'unavailableReason'>) : {})
   }
 }
 
@@ -87,7 +94,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ContinuationContextParams,
-    handler: async (params, ctx) =>
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.continuationContext']> =>
       (await requireInstalledStructuredHost(ctx, params.sessionId)).continuationContext(params)
   }),
   defineMethod({
@@ -105,7 +112,10 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CommandsParams,
-    handler: async ({ sessionId, pickedAgent }, ctx) => {
+    handler: async (
+      { sessionId, pickedAgent },
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.commands']> => {
       // A pick this client can't run gets no list; a refusal would only be retried.
       if (pickedAgent && !clientReadsStructuredSessionAgent(ctx, pickedAgent.agent)) {
         return {}
@@ -124,12 +134,15 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     share: SHARE_BY_SESSION,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
-    handler: async (params, ctx) => {
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.options']> => {
       const readsWithoutModel = clientReadsOptionsWithoutModel(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       const options = await host.mutations.readOptions(params.sessionId, { readsWithoutModel })
       const conversation = host.deps.store.getConversation(params.sessionId)
-      const result = { ...options, sessionNeverStarted: conversation?.neverStarted }
+      const result = {
+        ...options,
+        sessionNeverStarted: conversation?.neverStarted
+      } satisfies RpcResultByMethod['agentSession.options']
       if (result.current.model === undefined && !readsWithoutModel) {
         return {
           ...result,
@@ -150,7 +163,10 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ModelCatalogParams,
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
-    handler: async ({ worktree, ...params }, ctx) => {
+    handler: async (
+      { worktree, ...params },
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.modelCatalog']> => {
       requireStructuredAgentAudience(ctx, params.agent)
       if (!params.savedOnly && independentAgentModelCatalog(optionCatalogAgent(params.agent))) {
         refreshModelRequirementsInBackground()
