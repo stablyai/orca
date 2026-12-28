@@ -54,7 +54,7 @@ function requireFileChannelConnection(params: FileChannelAuthorityParams, contex
   if (!clientCapabilities?.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)) {
     throw new Error('browser_client_host_capability_required')
   }
-  if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
+  if (params.authorityRuntimeId !== runtime.parts.host.getRuntimeId()) {
     throw new Error('browser_client_host_authority_mismatch')
   }
   const leases = runtime.parts.browser.hostLeases

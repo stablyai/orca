@@ -115,7 +115,7 @@ export async function closeBotChatOnRequest(
 
   const tabPinned = (): boolean =>
     (
-      runtime.requireStore().getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs?.[
+      runtime.parts.host.requireStore().getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs?.[
         resolved.record.location.workspaceId
       ] ?? []
     ).some((tab) => tab.isPinned && savedSessionId(tab) === sessionId)
