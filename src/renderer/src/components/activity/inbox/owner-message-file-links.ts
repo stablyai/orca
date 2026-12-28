@@ -36,6 +36,7 @@ function resolveOnHost(
     return {
       worktreeId,
       worktreePath: directory.directory,
+      hostId,
       // This computer's messages come from its own runtime, which serves its SSH workspaces too.
       runtimeEnvironmentId: server ? server.environmentId : null
     }
