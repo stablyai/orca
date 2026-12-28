@@ -114,6 +114,7 @@ type TerminalStops = {
   stoppedPtyIds: string[]
   /** An older server proves its stop without naming the terminals. */
   stoppedHosts: WorkspaceSleepHost[]
+  unstoppedHosts: WorkspaceSleepHost[]
   failure?: string
   lostContact: boolean
 }
@@ -123,7 +124,12 @@ async function sleepTerminals(
   deps: WorkspaceSleepDeps,
   { worktreeId, terminalHost, twinTerminalHosts = [] }: WorkspaceSleepTarget
 ): Promise<TerminalStops> {
-  const stops: TerminalStops = { stoppedPtyIds: [], stoppedHosts: [], lostContact: false }
+  const stops: TerminalStops = {
+    stoppedPtyIds: [],
+    stoppedHosts: [],
+    unstoppedHosts: [],
+    lostContact: false
+  }
   await Promise.all(
     [terminalHost, ...twinTerminalHosts].map(async (host) => {
       try {
@@ -131,6 +137,7 @@ async function sleepTerminals(
         stops.stoppedHosts.push(host)
       } catch (error) {
         stops.failure ??= errorMessage(error)
+        stops.unstoppedHosts.push(host)
         stops.lostContact ||= terminalLostContact(host, error)
         if (
           error instanceof Error &&
@@ -299,10 +306,11 @@ export async function sleepWorkspace(
       ...move
     })
   }
-  const { failure } = terminals
+  const { failure, unstoppedHosts } = terminals
   return {
     worktreeId,
     ...(failure ? { failure } : {}),
+    ...(failure && target.twinTerminalHosts?.length ? { unstoppedHosts } : {}),
     ...(vmSuspendFailure ? { vmSuspendFailure } : {}),
     chatFailed: chats.failed,
     ...(chats.moveRefusals.length > 0 ? { chatMoveRefusals: chats.moveRefusals } : {}),

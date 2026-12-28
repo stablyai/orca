@@ -257,6 +257,7 @@ describe('WorkspaceSleepCoordinator admission', () => {
     const [partial] = await sleepWith(env('env-1'), env('offline'))
     expect(log).toContain('offline')
     expect(partial.failure).toBe('timed out')
+    expect(partial.unstoppedHosts).toEqual([env('offline')])
     expect(notices.at(-1)).toMatchObject({ slept: false, stoppedHosts: [self, env('env-1')] })
   })
 

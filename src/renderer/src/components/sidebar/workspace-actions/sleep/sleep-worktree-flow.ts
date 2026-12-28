@@ -1,7 +1,12 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import type { WorkspaceSleepOutcome } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { appStoreActions } from '@/store/actions'
@@ -101,7 +106,17 @@ export function toastWorkspaceSleepOutcome(outcome: WorkspaceSleepOutcome): void
 
 function outcomeErrors(outcome: WorkspaceSleepOutcome): string[] {
   if (outcome.failure !== undefined) {
-    return [describeSleepFailure(new Error(outcome.failure))]
+    const failure = describeSleepFailure(new Error(outcome.failure))
+    // Name the copies: a workspace's rows share one status, which cannot show that only some run.
+    const hosts = (outcome.unstoppedHosts ?? []).map((host) =>
+      selectExecutionHostDisplayLabel(
+        useAppStore.getState(),
+        host.kind === 'environment'
+          ? toRuntimeExecutionHostId(host.environmentId)
+          : (host.hostId ?? LOCAL_EXECUTION_HOST_ID)
+      )
+    )
+    return [hosts.length > 0 ? `${hosts.join(', ')}: ${failure}` : failure]
   }
   return outcome.chatFailed ? [describeChatStopFailure()] : []
 }
