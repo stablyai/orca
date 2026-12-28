@@ -8,8 +8,17 @@ export const DEVICE_STORE_MAX_VALUE_LENGTH = 512 * 1024
 // Upper bound on inflated JSON bytes decoded from one stored entry (~8 MiB).
 const DEVICE_STORE_MAX_INFLATED_BYTES = 8 * 1024 * 1024
 
-export function gzipJsonString(json: string, level: GzipOptions['level'] = 1): Uint8Array {
+function gzipJsonString(json: string, level: GzipOptions['level'] = 1): Uint8Array {
   return gzipSync(strToU8(json), { level })
+}
+
+export function gzipJsonStringWithinCap(
+  json: string,
+  maxInflatedBytes: number,
+  level: GzipOptions['level'] = 1
+): Uint8Array | null {
+  const bytes = strToU8(json)
+  return bytes.byteLength > maxInflatedBytes ? null : gzipSync(bytes, { level })
 }
 
 // Store values are base64(gzip(JSON)) in both tables: the store seals the bytes the base64 names.

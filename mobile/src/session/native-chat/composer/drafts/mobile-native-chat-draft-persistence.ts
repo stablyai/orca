@@ -22,7 +22,7 @@ import {
 } from './mobile-native-chat-saved-drafts'
 import {
   decodeGzipJsonBytes,
-  gzipJsonString
+  gzipJsonStringWithinCap
 } from '../../../../device-store/device-store-value-codec'
 import {
   deviceStoreDraftBackend,
@@ -135,7 +135,11 @@ const encodeLegacySlot = (value: unknown): string | null => {
   if (json.length <= PAGE_STORAGE_MAX_VALUE_CHARS) {
     return json
   }
-  const gzipped = gzipJsonString(json, 6)
+  // Enforce the same inflated byte budget as the reader so a saved slot never vanishes on reopen.
+  const gzipped = gzipJsonStringWithinCap(json, LEGACY_MAX_INFLATED_BYTES, 6)
+  if (!gzipped) {
+    return json
+  }
   const compressed = `${LEGACY_COMPRESSED_PREFIX}${gzipped.length}:${encodeBytes14(gzipped)}`
   return compressed.length < json.length ? compressed : json
 }
