@@ -5,7 +5,7 @@ import {
   type RawGiteaCombinedStatus,
   type RawGiteaPullRequest
 } from './pull-request-mappers'
-import { findPullRequestByHeadFilter } from './pull-request-head-filter'
+import { findPullRequestByHeadFilter, supportsHeadFilter } from './pull-request-head-filter'
 import { matchesBranch, readGiteaPushRepoNames } from './pull-request-head-ownership'
 import {
   findVisibleBranchPullRequest,
@@ -254,7 +254,7 @@ export async function getGiteaPullRequestForBranch(
       : byHead
     direct = isUnverified ? undefined : visible
     if (byHead === null) {
-      // Gitea's head filter omits fork PRs, so a branch pushed to a fork needs the scan.
+      // Gitea's head filter omits fork PRs, unlike Forgejo's, so a branch pushed to a fork needs the scan.
       const pushesTo = await readGiteaPushRepoNames({
         repoPath,
         branchName,
@@ -262,7 +262,8 @@ export async function getGiteaPullRequestForBranch(
         localGitOptions: getHostedReviewLocalGitOptions(options)
       })
       const base = `${repo.owner}/${repo.repo}`.toLowerCase()
-      direct = pushesTo?.some((name) => name !== base) ? undefined : null
+      const pushesToFork = pushesTo?.some((name) => name !== base)
+      direct = pushesToFork && !(await supportsHeadFilter(apiBase)) ? undefined : null
     }
   } else if (branchName && isInspected) {
     // Background cards share the one bounded scan instead of sending a request per branch.
