@@ -1,0 +1,44 @@
+# SCRATCH, never merged: lab/tun/RULE.md, and what loading the desktop's files leaves in memory on each system.
+name: scratch rest
+on:
+  push:
+    branches: [nwparker/scratch-tun-rest]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  servers:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        n: [rest]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24.22.3 }
+      - run: |
+          set -euo pipefail
+          gh run download 52178204402 -n "server-${{ matrix.arch }}" -D ~/dl; tar -C ~ --zstd -xf ~/dl/lab.tar.zst; rm -r ~/dl
+          cp lab/tun/{tun.mjs,rest.py} ~/lab/; cd ~/lab; mv slots packed; mkdir slots
+          for s in plain same tun; do cp -r --reflink=never packed/base slots/$s; done; rm -r packed
+          sudo sync; find slots -type f -exec cat {} + > /dev/null
+          N=2
+          REST=1 JOB_N='${{ matrix.arch }}-${{ matrix.n }}' ARMS=n-plain,n-same,n-tun,b-plain,b-same,b-tun ROWS=none taskset -c 3 node tun.mjs $N "tun-${{ matrix.arch }}-${{ matrix.n }}.jsonl" 2>&1 | tee harness.log
+          python3 -I rest.py tun-*.jsonl
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'tun-${{ matrix.arch }}-${{ matrix.n }}',
+            path: "~/lab/tun-*.jsonl\n~/lab/harness.log",
+            retention-days: 14
+          }

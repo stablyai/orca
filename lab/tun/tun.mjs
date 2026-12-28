@@ -498,6 +498,13 @@ for (; r < ROUNDS && !code; r++) {
     for (const v of shuffle(V)) {
       put({ r, op: 'idle', v, daemon: usage(S[v].daemon), server: usage(S[v].c.pid) })
     }
+    // The servers return freed memory after two quiet minutes (idle-malloc-trim.ts).
+    if (process.env.REST) {
+      await sleep(300_000)
+      for (const v of V) {
+        put({ r, op: 'rested', v, daemon: usage(S[v].daemon), server: usage(S[v].c.pid) })
+      }
+    }
     for (const [op, f] of Object.entries(OPS).filter(
       ([op]) => op === 'warm' || ROWS.includes(op)
     )) {
@@ -533,7 +540,7 @@ for (; r < ROUNDS && !code; r++) {
     for (const v of shuffle(V)) {
       await fill(S[v])
     }
-    for (const after of [12]) {
+    for (const after of process.env.REST ? [12, 300] : [12]) {
       await sleep(after * 1000)
       for (const v of shuffle(V)) {
         put({ r, op: 'memory', v, after, daemon: usage(S[v].daemon), server: usage(S[v].c.pid) })
