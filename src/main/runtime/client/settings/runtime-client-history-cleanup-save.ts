@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   touchesHistoryCleanup,
   type WorkspaceChatHistorySettings
-} from '../../../../shared/settings/workspace-chat-history-settings'
+} from '#shared/settings/workspace-chat-history-settings'
 
 // Replies well inside the desktop editor's 15 s request timeout.
 const SAVE_REPLY_WAIT_MS = 5_000
