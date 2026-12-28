@@ -65,7 +65,7 @@ it('finds the committed file under the letter case Git tracks when the host igno
   repo = dir
   const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
   await git(['init', '-q'])
-  await git(['config', 'core.ignorecase', 'true'])
+  await git(['config', 'core.ignorecase', 'on'])
   await mkdir(join(dir, 'components'))
   await writeFile(join(dir, 'components', 'Card.tsx'), 'old\n')
   await git(['add', '.'])
@@ -84,7 +84,7 @@ it('finds the committed file under the letter case Git tracks when the host igno
   })
 
   // Where case matters these are two files, and this one is new.
-  await git(['config', 'core.ignorecase', 'false'])
+  await git(['config', 'core.ignorecase', 'off'])
   expect(await getDiff(dir, 'Components/Card.tsx', false, true)).toMatchObject({
     originalContent: '',
     modifiedContent: 'new\n'
