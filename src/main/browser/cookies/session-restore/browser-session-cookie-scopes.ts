@@ -1,6 +1,6 @@
 /** Scope bookkeeping for saved session cookies: what changed, and what Electron's cookie list can settle. */
 import type { Cookie } from 'electron'
-import type { CdpCookie } from '../browser-cdp-cookie'
+import { hasUnnameablePartition, type CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey, cdpSameSite, cookieScopeKey } from '../browser-cookie-clear-store'
 import { readJsonCookiePartition } from '../sources/browser-cookie-source-partition'
 
@@ -229,12 +229,7 @@ export function sameSavedCookies(
  */
 export function exactCookieIdentity(cookie: CdpCookie): string | null {
   const scope = cdpCookieScopeKey(cookie)
-  // CDP marks un-nameable partitions with partitionKeyOpaque (true for opaque, false without partitionKey for nonce).
-  if (
-    !scope ||
-    cookie.partitionKeyOpaque === true ||
-    (cookie.partitionKeyOpaque !== undefined && !cookie.partitionKey)
-  ) {
+  if (!scope || hasUnnameablePartition(cookie)) {
     return null
   }
   const partition = readJsonCookiePartition(cookie.partitionKey, false)
