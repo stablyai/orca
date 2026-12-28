@@ -65,7 +65,7 @@ internal class MobileWebShellSpare(
   val document = MobileWebShellDocument(activity)
   val parking: ViewGroup = MobileWebShellParking(activity)
   private val loadStates = mutableListOf<Map<String, Any>>()
-  // In order, each once: the page repeats itself until it is answered.
+  // Each once, in the order last sent: the page repeats itself until it is answered, and its last place counts.
   private val frames = LinkedHashSet<String>()
 
   init {
@@ -79,7 +79,10 @@ internal class MobileWebShellSpare(
 
   /** A page's first frame is its ready; one that was answered goes on to draw, and the app hears the rest later. */
   override fun documentBridgeMessage(json: String) {
-    frames += json
+    if (json != frames.firstOrNull()) {
+      frames -= json
+      frames += json
+    }
     if (frames.size > MAX_KEPT_FRAMES) {
       MobileWebShellSparePool.discard(this)
       return
