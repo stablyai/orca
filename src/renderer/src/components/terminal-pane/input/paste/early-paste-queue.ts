@@ -124,7 +124,9 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
     shell.stopWaiting()
     void flush()
   }
-  const shell = createStartingShell(deps, release)
+  // Once another window has the terminal, main ignores what this one writes.
+  const handOver = (): void => writeBeforeDetach(inner, takeHeld(), shell.pasteMode())
+  const shell = createStartingShell({ ...deps, onReleased: handOver }, release)
 
   const takeHeld = (): HeldInput[] => {
     const taken = held
@@ -276,9 +278,8 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
     async connect(options) {
       shell.forget()
       owner.ask(options.sessionId)
-      const connected = Promise.resolve(
-        inner.connect({ ...options, callbacks: observed(options.callbacks) })
-      )
+      const callbacks = observed(options.callbacks)
+      const connected = Promise.resolve(inner.connect({ ...options, callbacks }))
       dropIf(owner.isUnkept())
       connecting = connected.catch(() => {})
       const result = await connected.finally(() => dropIf(owner.isUnkept()))
@@ -313,7 +314,7 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
     },
     detach(options) {
       dropIf(owner.isReplaced())
-      writeBeforeDetach(inner, takeHeld(), shell.pasteMode())
+      handOver()
       reset()
       inner.detach?.(options)
     },

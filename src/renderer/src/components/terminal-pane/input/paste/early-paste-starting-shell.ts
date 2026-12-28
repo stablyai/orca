@@ -1,4 +1,5 @@
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { subscribeToPtyData } from '../../pty-transport/delivery/pty-data-sidecar-subscriptions'
 import type { PtyCallbacks } from '../../pty-transport/pty-transport-types'
 
@@ -18,6 +19,9 @@ export type StartingShellDeps = {
   whenOutputParsed: () => Promise<unknown>
 }
 
+/** `onReleased`: the pane's window is giving the terminal to another one. */
+type ShellDeps = StartingShellDeps & { onReleased: () => void }
+
 type StartingShellState = {
   fresh: boolean
   ready: boolean
@@ -28,7 +32,7 @@ type StartingShellState = {
 }
 
 /** Tells when a starting shell can take a paste, from its output and its cursor line. */
-export function createStartingShell(deps: StartingShellDeps, onReady: (markers: boolean) => void) {
+export function createStartingShell(deps: ShellDeps, onReady: (markers: boolean) => void) {
   let outputTail = ''
   /** The tty echoes keys typed before the prompt, which moves the cursor too. */
   let typedColumns = 0
@@ -106,8 +110,14 @@ export function createStartingShell(deps: StartingShellDeps, onReady: (markers: 
     /** Main sends a hidden pane no output, so it would miss the signal. */
     watchHiddenOutput(ptyId: string | null): void {
       stopWatching?.()
-      stopWatching =
-        ptyId && !isRemoteRuntimePtyId(ptyId) ? subscribeToPtyData(ptyId, shell.observe) : undefined
+      stopWatching = undefined
+      if (ptyId && !isRemoteRuntimePtyId(ptyId)) {
+        const stopData = subscribeToPtyData(ptyId, shell.observe)
+        const stopRelease = window.api.ownership?.onRelease(
+          () => isOwnershipReleaseHeld(ptyId) && deps.onReleased()
+        )
+        stopWatching = () => [stopData, stopRelease].forEach((stop) => stop?.())
+      }
     },
     stopWaiting(): void {
       clearTimeout(limitTimer)

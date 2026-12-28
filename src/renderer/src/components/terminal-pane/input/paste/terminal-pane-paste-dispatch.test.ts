@@ -4,6 +4,11 @@ import {
   BRACKETED_PASTE_START
 } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import type { PtyCallbacks, PtyTransport } from '../../pty-transport/pty-transport-types'
+import {
+  abortOwnershipReleaseHold,
+  beginOwnershipReleaseHold,
+  takeOwnershipHeldInput
+} from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { withEarlyPasteQueue } from './early-paste-queue'
 import { TERMINAL_PASTE_DIRECT_MAX_BYTES } from './terminal-paste-limits'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
@@ -273,6 +278,30 @@ describe('a paste made before the shell is ready', () => {
     expect(pane.sent).toEqual(['echo demo\r', 'x'])
   })
 
+  it.each(['moves', 'fails to move'])(
+    'goes out once, in order, when its tab %s',
+    async (outcome) => {
+      let onRelease = () => {}
+      const ownership = { onRelease: (listener: () => void) => ((onRelease = listener), vi.fn()) }
+      const pty = new Proxy({}, { get: () => () => () => {} })
+      vi.stubGlobal('window', { api: { ownership, pty } })
+      const pane = createStartingPane({ asked: 'pty-1' })
+      await pane.paste('echo demo\n')
+      pane.type('x')
+      beginOwnershipReleaseHold('transfer-1', ['pty-1'])
+      onRelease()
+      const written: string[] = []
+      if (outcome === 'moves') {
+        written.push(...takeOwnershipHeldInput('transfer-1')['pty-1'].map(({ data }) => data))
+      }
+      abortOwnershipReleaseHold('transfer-1', (_ptyId, { data }) => void written.push(data))
+      pane.print(PASTE_MODE_ON)
+      pane.detach()
+      vi.unstubAllGlobals()
+      expect([written, pane.sent]).toEqual([['echo demo\rx'], []])
+    }
+  )
+
   it('keeps what a refused write left, in order, for the next attach', async () => {
     const pane = createStartingPane()
     await pane.paste('echo demo\n')
@@ -325,12 +354,12 @@ describe('a paste made before the shell is ready', () => {
     await pane.paste(`${'a'.repeat(70_000)}\n`)
     await pane.paste(`${'b'.repeat(70_000)}\n`)
     pane.print(PASTE_MODE_ON)
-    while (pane.sent.length < 6) {
+    while (!pane.sent.at(-1)?.includes('\r')) {
       await Promise.resolve()
     }
     pane.type('\x03')
     await vi.advanceTimersByTimeAsync(1)
-    expect(pane.sent.slice(6)).toEqual([BRACKETED_PASTE_END, '\x03'])
+    expect(pane.sent.join('')).toBe(`\x1b[200~${'a'.repeat(70_000)}\r\x1b[201~\x03`)
   })
 
   it('has paste markers when the shell gets ready while a large paste is being measured', async () => {
