@@ -44,7 +44,7 @@ import { providerTimelineSink } from '../../../native-chat/agent-session-timelin
 import { acpStructuredAgentDefinition } from '../acp-structured-agent-definitions'
 import { applyAcpSessionOption } from '../../options/acp-session-option-write'
 import { prepareAcpMessageOptions } from '../../turns/acp-message-execution-options'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 const folders: string[] = []
 afterEach(async () => {
@@ -99,7 +99,15 @@ async function openAntigravityChat(
     })
   )
   agent.on('session/set_model', (frame) => {
-    activeModel = (frame.params as { modelId: string }).modelId
+    const { params } = frame
+    if (
+      params &&
+      typeof params === 'object' &&
+      'modelId' in params &&
+      typeof params.modelId === 'string'
+    ) {
+      activeModel = params.modelId
+    }
     agent.reply(frame, {})
   })
   agent.on('session/prompt', (frame) => {

@@ -7,7 +7,7 @@ import {
   type LaunchPatchMeta,
   type LaunchOptionsStageTarget
 } from '../../../runtime/agent-session/records/agent-session-record-options'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionChangeOrigin } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
