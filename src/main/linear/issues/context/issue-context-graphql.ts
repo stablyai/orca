@@ -145,6 +145,11 @@ export const ISSUE_FIELDS = `
   ${ISSUE_AGENT_FIELDS}
 `
 
+const DRAWER_CHILDREN_FIELDS = `
+  nodes { id identifier title url state { name type color } }
+  pageInfo { hasNextPage endCursor }
+`
+
 export const ISSUE_QUERY = `
   query OrcaAgentLinearIssue($id: String!, $includeDrawerFields: Boolean = false) {
     issue(id: $id) {
@@ -155,7 +160,17 @@ export const ISSUE_QUERY = `
       }
       project @include(if: $includeDrawerFields) { url }
       children(first: 25) @include(if: $includeDrawerFields) {
-        nodes { id identifier title url state { name type color } }
+        ${DRAWER_CHILDREN_FIELDS}
+      }
+    }
+  }
+`
+
+export const DRAWER_CHILDREN_QUERY = `
+  query OrcaLinearDrawerChildren($id: String!, $after: String!) {
+    issue(id: $id) {
+      children(first: 25, after: $after) {
+        ${DRAWER_CHILDREN_FIELDS}
       }
     }
   }

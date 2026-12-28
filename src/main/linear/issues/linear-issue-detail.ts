@@ -1,14 +1,20 @@
-import type { LinearIssue } from '../../../shared/linear/issue-types'
+import type { LinearIssue, LinearIssueChildSummary } from '../../../shared/linear/issue-types'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { isAuthError } from '../accounts/linear-account-client'
-import { ISSUE_QUERY } from './context/issue-context-graphql'
+import { LinearError, type LinearGraphQLError } from '../requests/linear-graphql-errors'
+import { DRAWER_CHILDREN_QUERY, ISSUE_QUERY } from './context/issue-context-graphql'
+import { LinearAgentAccessError } from './context/linear-access-errors'
+import {
+  linearConnectionHasNextPage,
+  type LinearConnection
+} from './context/linear-connection-pages'
 import type { LinearIssueNode, LinearRawVariables } from './linear-issue-query-documents'
 import { mapRawIssueForWorkspace } from './linear-issue-query-support'
-import { loadLinearSdk } from '../requests/linear-sdk'
 
-type LinearIssueDetailNode = LinearIssueNode & {
-  children?: { nodes?: NonNullable<LinearIssue['subIssues']> } | null
+type IssueChildren = {
+  children?: LinearConnection<LinearIssueChildSummary>
 }
+type LinearIssueDetailNode = LinearIssueNode & IssueChildren
 type LinearIssueDetailResponse = { issue?: LinearIssueDetailNode | null }
 
 const OPTIONAL_RELATIONS = {
@@ -24,6 +30,73 @@ function isOptionalRelation(field: string | undefined): field is keyof typeof OP
   return field !== undefined && Object.hasOwn(OPTIONAL_RELATIONS, field)
 }
 
+function isOptionalRelationError(
+  error: unknown,
+  relation?: keyof typeof OPTIONAL_RELATIONS
+): error is LinearError & { errors: LinearGraphQLError[] } {
+  return (
+    error instanceof LinearError &&
+    !isAuthError(error) &&
+    error.status === 200 &&
+    !!error.errors?.length &&
+    error.errors.every(
+      ({ path, type }) =>
+        type !== 'AuthenticationError' &&
+        path?.[0] === 'issue' &&
+        isOptionalRelation(path[1]) &&
+        (relation === undefined || path[1] === relation)
+    )
+  )
+}
+
+async function readSubIssues(
+  entry: LinearClientForWorkspace,
+  id: string,
+  firstPage: IssueChildren['children']
+): Promise<LinearIssueChildSummary[] | undefined> {
+  const children = new Map<string, LinearIssueChildSummary>()
+  const seenCursors = new Set<string>()
+  let page = firstPage
+  try {
+    while (page?.nodes) {
+      const hasNext = linearConnectionHasNextPage(page)
+      const after = page.pageInfo?.endCursor
+      if (page.nodes.length === 0 && (hasNext || seenCursors.size > 0)) {
+        return undefined
+      }
+      if (after && seenCursors.has(after)) {
+        return undefined
+      }
+      for (const child of page.nodes) {
+        if (!children.has(child.id)) {
+          children.set(child.id, child)
+        }
+      }
+      if (!hasNext) {
+        return [...children.values()]
+      }
+      if (!after) {
+        return undefined
+      }
+      seenCursors.add(after)
+      const result = await entry.client.client.rawRequest<
+        { issue?: IssueChildren | null },
+        LinearRawVariables
+      >(DRAWER_CHILDREN_QUERY, { id, after })
+      page = result.data?.issue?.children
+    }
+    return undefined
+  } catch (error) {
+    if (
+      (error instanceof LinearAgentAccessError && error.code === 'linear_partial') ||
+      isOptionalRelationError(error, 'children')
+    ) {
+      return undefined
+    }
+    throw error
+  }
+}
+
 export async function readLinearIssueDetail(
   entry: LinearClientForWorkspace,
   id: string
@@ -36,14 +109,7 @@ export async function readLinearIssueDetail(
     >(ISSUE_QUERY, { id, includeDrawerFields: true })
     issue = result.data?.issue
   } catch (error) {
-    if (
-      !(error instanceof loadLinearSdk().LinearError) ||
-      isAuthError(error) ||
-      error.errors?.some(({ type }) => type === 'AuthenticationError') ||
-      error.status !== 200 ||
-      !error.errors?.length ||
-      !error.errors.every(({ path }) => path?.[0] === 'issue' && isOptionalRelation(path[1]))
-    ) {
+    if (!isOptionalRelationError(error)) {
       throw error
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SDK partial data uses this request's selected provider schema.
@@ -65,6 +131,6 @@ export async function readLinearIssueDetail(
   return {
     ...mapRawIssueForWorkspace(entry, issue),
     updatedAt: new Date(issue.updatedAt).toISOString(),
-    subIssues: issue.children?.nodes
+    subIssues: await readSubIssues(entry, id, issue.children)
   }
 }
