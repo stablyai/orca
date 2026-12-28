@@ -269,6 +269,11 @@ jobs:
            temp=d/'work'/revision/'scratch'
            temp.mkdir(parents=True)
            env['TMPDIR']=str(temp)
+           setup=sp.run(['pnpm','run','build:packages'],env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=240)
+           print('Developer dependencies outside timing',revision,setup.stdout[-270:],flush=True)
+           setup.check_returncode()
+           assert not git('status','--porcelain'),git('status','--porcelain')[:280]
+           retire(revision+'-setup')
            def measure(name,args):
             stamp=revision+'-'+name
             print('::group::'+stamp+' '+' '.join(map(str,args)),flush=True)
@@ -279,6 +284,7 @@ jobs:
             print(result[-5500:],flush=True)
             print('::endgroup::',flush=True)
             proc.check_returncode()
+            assert 'using pnpm v' not in result, 'unexpected install during timed command'
             if name.endswith('tests'):
              assert '10 passed' in result and 'diff-line-counts' in result
             else:
@@ -306,16 +312,16 @@ jobs:
           assert len(results)==8
           def tasks(label,phase):
            raw=(d/(label+'-'+phase+'-gate.log')).read_text()
-           t=re.findall(r'^✓ (.+?) \\(([0-9.]+)s\\)$',raw,re.M)
+           t=re.findall(r'^✓ (.+?) \(([0-9.]+)s\)$',raw,re.M)
            return {name:float(seconds) for name,seconds in t}
           rows=['### Developer cycle on one hosted Linux runner',
-                'One local variable rename, ten scoped test cases and the normal check:changed gate. Same app, lockfile, dependencies and CPU set. Developer caches isolated by revision. A second rename reuses the first run of that revision. Each phase is a single sample.',
+                'One local variable rename, ten scoped test cases and the normal check:changed gate. Same app, lockfile, dependencies and CPU set. Package installation and initial workspace setup outside timing. Developer caches isolated by revision. A second rename reuses the first run of that revision. Each phase is a single sample.',
                 'Memory is the sampled process tree sum of anonymous, shared, and swapped PSS. GiB s is that sum integrated over time. Writes are Linux block I/O accounting.','',
                 '| Edit | Version | Segment | Wall s | CPU s | Peak GiB | GiB s | Writes MiB |',
                 '|---|---|---|---:|---:|---:|---:|---:|']
           for phase in ('first','second'):
            before,after=(tasks(label,phase) for label in ('before','after'))
-           assert before.keys()==after.keys() and len(after)>=37,(before.keys()^after.keys(),len(after))
+           assert before.keys()==after.keys() and len(after)==43,(before.keys()^after.keys(),len(after))
            print('Matched',len(before),'checks for',phase,'edit')
            for label in ('before','after'):
             segments=[results[label,phase+'-'+kind]for kind in ('tests','gate')]
