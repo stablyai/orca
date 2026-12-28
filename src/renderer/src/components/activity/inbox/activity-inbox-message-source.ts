@@ -34,7 +34,7 @@ type SourceState = Pick<AppState, (typeof MESSAGE_SOURCE_KEYS)[number]>
  * The computer a message's workspace is on: its writer is on this one, so the workspace is local or one
  * this computer reaches over SSH. Null while no single owner names it.
  */
-export function selectMessageHostId(
+export function selectProvenMessageHostId(
   state: SourceState,
   worktreeId: string,
   thread: AgentPaneThread | null
@@ -44,13 +44,24 @@ export function selectMessageHostId(
     return listed.id
   }
   const connectionId = getConnectionIdFromState(state, worktreeId)
-  if (connectionId !== undefined) {
-    return connectionId === null ? LOCAL_EXECUTION_HOST_ID : toSshExecutionHostId(connectionId)
+  if (connectionId === undefined) {
+    return null
   }
-  // The same id on several computers: the message was written on this one.
-  return getConnectionIdForWorktreeCopy(state, worktreeId, LOCAL_EXECUTION_HOST_ID) === undefined
-    ? null
-    : LOCAL_EXECUTION_HOST_ID
+  return connectionId === null ? LOCAL_EXECUTION_HOST_ID : toSshExecutionHostId(connectionId)
+}
+
+/** The same to name the place by; of several copies this computer's, which proves nothing about its files. */
+export function selectMessageHostId(
+  state: SourceState,
+  worktreeId: string,
+  thread: AgentPaneThread | null
+): ExecutionHostId | null {
+  return (
+    selectProvenMessageHostId(state, worktreeId, thread) ??
+    (getConnectionIdForWorktreeCopy(state, worktreeId, LOCAL_EXECUTION_HOST_ID) === undefined
+      ? null
+      : LOCAL_EXECUTION_HOST_ID)
+  )
 }
 
 function withGroup(state: SourceState, groupId: string | null | undefined, name: string): string {
