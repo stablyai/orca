@@ -204,7 +204,9 @@ export function BotAutomationEditor(props: {
     try {
       // Asked again now: the host can have reconnected on an older Orca, which drops the choice.
       if (updates.bot && showsRunChat(updates.bot)) {
-        const capabilities = readProbedHostCapabilities(await hostStatusProbe.request(client))
+        const capabilities = readProbedHostCapabilities(
+          await hostStatusProbe.request(client, undefined, { failWhenDisconnected: true })
+        )
         if (!capabilities?.includes(AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY)) {
           setError(
             t(
