@@ -25,6 +25,15 @@ function Chat(props: { ask: AskPrompt | null; startedAt: number | null; statusKn
   return null
 }
 
+it('keeps an answer edited while the new wait start is unknown', () => {
+  const editKey = mobileNativeChatPromptDraftKey('chat', 'session-edit', 'rev')
+  const firstWait = { '0': { picks: [0], other: 'first wait' } }
+  const edited = { '0': { picks: [1], other: 'edited while start unknown' } }
+  mobileNativeChatAskDrafts(editKey, 100)?.onChange(firstWait)
+  mobileNativeChatAskDrafts(editKey, null)?.onChange(edited)
+  expect(mobileNativeChatAskDrafts(editKey, 200)?.saved).toEqual(edited)
+})
+
 it('keeps an unsent terminal answer for the wait it was typed in, and only that one', () => {
   const saved = (startedAt: number | null) => mobileNativeChatAskDrafts(key, startedAt)?.saved
   const tree = create(<Chat ask={null} startedAt={null} statusKnown={false} />)
