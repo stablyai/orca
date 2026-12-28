@@ -105,13 +105,17 @@ export function removeManagedCommands(
       removedKeys.add('hooks')
     }
 
-    const nextDefinition: HookDefinition = {}
+    const keptEntries: [string, unknown][] = []
     for (const [key, value] of Object.entries(definition)) {
       if (removedKeys.has(key)) {
         continue
       }
-      nextDefinition[key] = key === 'hooks' && filteredHooks !== undefined ? filteredHooks : value
+      keptEntries.push([
+        key,
+        key === 'hooks' && filteredHooks !== undefined ? filteredHooks : value
+      ])
     }
+    const nextDefinition: HookDefinition = Object.fromEntries(keptEntries)
 
     const hasCommandAfterCleanup =
       directCommandKeys.some((key) => typeof nextDefinition[key] === 'string') ||
