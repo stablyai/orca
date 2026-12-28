@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../control/remote-runtime-shared-control-types'
 import type { RuntimeRpcFailure, RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
@@ -125,7 +126,9 @@ export const UNREACHED_RUNTIME_HOST_CODES: ReadonlySet<string> = new Set([
   'runtime_unavailable'
 ])
 
-export type RuntimeHostStatusResponse = RuntimeRpcResponse<RuntimeStatus>
+export type RuntimeHostStatusResponse = RuntimeRpcResponse<
+  Extract<RpcResultByMethod['status.get'], RuntimeStatus>
+>
 
 export function runtimeHostStatusTimeout(
   transport: RuntimeHostStatusSnapshot['transport']

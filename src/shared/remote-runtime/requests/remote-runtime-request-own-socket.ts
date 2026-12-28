@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { Socket } from 'node:net'
 import WebSocket from 'ws'
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
@@ -312,7 +313,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         attempt,
         signal,
         readStatus: (handshake) =>
-          sendRemoteRuntimeRequestOnOwnSocket<RuntimeStatus>(
+          sendRemoteRuntimeRequestOnOwnSocket<
+            Extract<RpcResultByMethod['status.get'], RuntimeStatus>
+          >(
             connection,
             'status.get',
             undefined,
