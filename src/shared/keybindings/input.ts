@@ -44,8 +44,7 @@ export function keybindingFromInputWithOptions(
       options
     )
   }
-  // Matching ignores Alt code digits, so a recorded one would never fire.
-  const key = isWindowsAltCodeDigit(input, platform) ? null : keyTokenFromInput(input, platform)
+  const key = keyTokenFromInput(input, platform)
   if (!key) {
     return keybindingValidationFailure('modifierOnly')
   }
@@ -87,6 +86,12 @@ export function keybindingFromInputForAction(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): KeybindingValidationResult {
+  // Matching ignores Alt code digits, so a recorded one would never fire.
+  if (isWindowsAltCodeDigit(input, platform)) {
+    return keybindingValidationFailure(
+      isDigitIndexActionId(actionId) ? 'digitKeyRequired' : 'invalidFormat'
+    )
+  }
   const result = keybindingFromInputWithOptions(
     input,
     platform,
