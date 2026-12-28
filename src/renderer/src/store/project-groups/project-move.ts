@@ -3,7 +3,8 @@ import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equalit
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
 import type { Repo } from '#shared/repository/repo-types'
-import { matchesMembership } from '#shared/project/groups/project-group-membership-overrides'
+import { getLastRootProjectRank } from '#shared/sidebar-list/sections/root-project-order'
+import { matchesMembership, sidebarRepos } from '#shared/project/groups/project-group-membership-overrides'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isSameRepoRow } from '../repos/repo-host-identity'
 import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalog-identity'
@@ -27,6 +28,7 @@ export function createProjectMove(
   get: AppStoreGet,
   writeMemberships: ReturnType<typeof createMembershipWriter>
 ): RepoSlice['moveProjectToGroup'] {
+  const savingRootOrders = new Set<number>()
   return serializeProjectMoves(async (project, groupId, order, options) => {
     const fail = (notify: () => void): false => {
       if (options?.errorFeedback !== 'silent') {
@@ -34,6 +36,7 @@ export function createProjectMove(
       }
       return false
     }
+    let appendedOrder: number | undefined
     try {
       const repo = get().repos.find((candidate) => isSameRepoRow(candidate, project))
       const repoHostId = repo ? getRepoExecutionHostId(repo) : null
@@ -49,6 +52,12 @@ export function createProjectMove(
       // Older catalogs can silently ungroup a repo when the requested destination is missing.
       if (groupId !== null && (options?.nativeOnly ? own : choices).length !== 1) {
         return fail(notifyProjectMoveFailed)
+      }
+      if (groupId === null && order === undefined) {
+        const last = getLastRootProjectRank(sidebarRepos(get()), get().projectGroups)
+        appendedOrder = Math.max(last, ...savingRootOrders) + 1
+        savingRootOrders.add(appendedOrder)
+        order = appendedOrder
       }
       const localEdit = options?.nativeOnly
         ? null
@@ -160,6 +169,10 @@ export function createProjectMove(
     } catch (err) {
       console.error('Failed to move repo to group:', err)
       return fail(() => notifyProjectMoveFailed(readIpcErrorMessage(err)))
+    } finally {
+      if (appendedOrder !== undefined) {
+        savingRootOrders.delete(appendedOrder)
+      }
     }
   })
 }

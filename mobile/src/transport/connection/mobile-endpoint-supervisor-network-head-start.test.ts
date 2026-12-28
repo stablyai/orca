@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
+import { DIRECT_DIAL_GRACE_MS } from '../relay/mobile-relay-direct-grace-timer'
 import type { MobileEndpointSupervisorDependencies } from './mobile-endpoint-supervisor-contract'
 import type { ConnectionState } from './connection-state'
 import type { MobileConnectionPath } from './stable-logical-rpc-client'
@@ -109,7 +110,7 @@ describe('direct-grace head start across network changes', () => {
       await vi.advanceTimersByTimeAsync(0)
 
       h.logical.publishState('connecting')
-      await vi.advanceTimersByTimeAsync(2_499)
+      await vi.advanceTimersByTimeAsync(DIRECT_DIAL_GRACE_MS - 1)
       expect(h.openRelay).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
       expect(h.openRelay).toHaveBeenCalledTimes(1)
@@ -158,7 +159,7 @@ describe('direct-grace head start across network changes', () => {
       expect(h.lastGoodPathWasDirectHere).toHaveBeenCalledTimes(1)
 
       h.logical.publishState('connecting')
-      await vi.advanceTimersByTimeAsync(2_499)
+      await vi.advanceTimersByTimeAsync(DIRECT_DIAL_GRACE_MS - 1)
       expect(h.openRelay).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1)
       expect(h.openRelay).toHaveBeenCalledTimes(1)
@@ -195,14 +196,14 @@ describe('direct-grace head start across network changes', () => {
       expect(home.lastGoodPathWasDirectHere).not.toHaveBeenCalled()
       expect(home.openRelay).not.toHaveBeenCalled()
 
-      // Meanwhile office switches onto its own LAN and gets its 2.5 s head start independently.
+      // Meanwhile office switches onto its own LAN and gets its direct head start independently.
       office.setNetwork('WIFI:10.0.1', true)
       office.supervisor.nudge('network-change')
       await vi.advanceTimersByTimeAsync(10_000)
       expect(office.logical.getActivePath()).toBe('lan')
 
       office.logical.publishState('connecting')
-      await vi.advanceTimersByTimeAsync(2_499)
+      await vi.advanceTimersByTimeAsync(DIRECT_DIAL_GRACE_MS - 1)
       expect(office.logical.getActivePath()).toBe('lan')
       await vi.advanceTimersByTimeAsync(1)
       expect(office.logical.getActivePath()).toBe('relay')

@@ -34,23 +34,23 @@ function rowStaysInTail(row: NativeChatMessage): boolean {
 
 /** Streaming replaces the last message or appends one: re-project only the last unit or two, or null for a full pass. */
 export function projectMobileNativeChatTail(
-  input: readonly NativeChatMessage[],
+  recorded: readonly NativeChatMessage[],
   agent: AgentType,
   previous: MobileNativeChatProjection
-): MobileNativeChatProjection | null {
-  const candidate = input.at(-1)
-  const kept = input.length - 1
-  if (!candidate || (kept !== previous.input.length && kept !== previous.input.length - 1)) {
+): Omit<MobileNativeChatProjection, 'input'> | null {
+  const candidate = recorded.at(-1)
+  const kept = recorded.length - 1
+  if (!candidate || (kept !== previous.recorded.length && kept !== previous.recorded.length - 1)) {
     return null
   }
-  const replaced = previous.input[kept]
+  const replaced = previous.recorded[kept]
   if (replaced && replaced.id !== candidate.id) {
     return null
   }
   for (let index = 0; index < kept; index += 1) {
     if (
-      input[index] !== previous.input[index] ||
-      (!replaced && input[index]!.id === candidate.id) ||
+      recorded[index] !== previous.recorded[index] ||
+      (!replaced && recorded[index]!.id === candidate.id) ||
       previous.sources[index]!.parentId === candidate.id
     ) {
       return null
@@ -137,7 +137,7 @@ export function projectMobileNativeChatTail(
     noteMobileNativeChatRowTail(rows, previous.rows, keptRows, 'all')
   }
   return {
-    input,
+    recorded,
     agent,
     sources: replaceTail(previous.sources, kept, [source]),
     images: replaceTail(

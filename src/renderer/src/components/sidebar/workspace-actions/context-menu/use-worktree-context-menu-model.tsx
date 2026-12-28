@@ -3,7 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { useWorktreeMenuData } from './use-worktree-menu-data'
 import { useMenuLineageParent } from './use-menu-lineage-parent'
@@ -33,13 +34,15 @@ import { getWorktreeContextMenuBatchLabels } from './workspace-batch-action-labe
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
+const EMPTY_WORKSPACE_STATUSES: readonly WorkspaceStatusDefinition[] = []
+
 export type WorktreeContextMenuProps = {
   worktree: Worktree
   children: React.ReactNode
   contentClassName?: string
   selectedWorktrees?: readonly Worktree[]
   onContextMenuSelect?: (event: React.MouseEvent<HTMLElement>) => readonly Worktree[]
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: string) => void
   onOpenChange?: (open: boolean) => void
   onLifecycleComplete?: () => void
   /** The row stands for a workspace open in another window: alone, its menu only shows it or brings it back. */
@@ -116,8 +119,14 @@ export function useWorktreeContextMenuModel({
   const scopeRef = useRef<HTMLDivElement>(null)
   const contextMenuOpenedAtRef = useRef<number | null>(null)
   const activeContextWorktrees = menuOpen ? contextWorktrees : effectiveSelectedWorktrees
-  const { workspaceStatuses, statusesForWorktree } =
-    useContextWorkspaceStatuses(activeContextWorktrees)
+  const statusAssignableWorktrees = useMemo(
+    () => activeContextWorktrees.filter((item) => !isThreadHomeWorktree(item)),
+    [activeContextWorktrees]
+  )
+  const { workspaceStatuses: rawWorkspaceStatuses, statusesForWorktree } =
+    useContextWorkspaceStatuses(statusAssignableWorktrees)
+  const workspaceStatuses =
+    statusAssignableWorktrees.length > 0 ? rawWorkspaceStatuses : EMPTY_WORKSPACE_STATUSES
   const isMultiContext = activeContextWorktrees.length > 1
   const workspaceScope = parseWorkspaceKey(worktree.id)
   const folderWorkspaceId =
@@ -168,8 +177,8 @@ export function useWorktreeContextMenuModel({
   )
   const contextDeletePending = isMultiContext ? deletingContext : deletingSubtree
   const contextWorkspaceStatus = useMemo(
-    () => getSharedWorkspaceStatus(activeContextWorktrees, statusesForWorktree),
-    [activeContextWorktrees, statusesForWorktree]
+    () => getSharedWorkspaceStatus(statusAssignableWorktrees, statusesForWorktree),
+    [statusAssignableWorktrees, statusesForWorktree]
   )
   const batchDeleteWorktrees = useMemo(
     () =>
@@ -210,7 +219,8 @@ export function useWorktreeContextMenuModel({
               worktree: {
                 id: worktree.id,
                 instanceId: worktree.instanceId,
-                hostId: worktree.hostId
+                hostId: worktree.hostId,
+                runtimeOwnerEnvironmentId: worktree.runtimeOwnerEnvironmentId
               },
               folderWorkspaceId
             }
@@ -222,7 +232,14 @@ export function useWorktreeContextMenuModel({
       }
       onOpenChange?.(open)
     },
-    [folderWorkspaceId, onOpenChange, worktree.hostId, worktree.id, worktree.instanceId]
+    [
+      folderWorkspaceId,
+      onOpenChange,
+      worktree.hostId,
+      worktree.id,
+      worktree.instanceId,
+      worktree.runtimeOwnerEnvironmentId
+    ]
   )
 
   useEffect(() => {
