@@ -80,7 +80,7 @@ export function sendBackendBootstrap(
           ...capturedBootstrap,
           ...req,
           desktopOwner: owner,
-          ...(role === 'runtime' ? { desktopLaunchId, sshHolds: backendSshHolds } : {}),
+          ...(role === 'runtime' ? { desktopLaunchId, desktopPid: process.pid, sshHolds: backendSshHolds } : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})

@@ -154,13 +154,14 @@ export async function killWorkspacePort(
   store: PortProbeStore,
   args: WorkspacePortKillRequest,
   getProbes: () => readonly WorkspacePortProbe[] | Promise<readonly WorkspacePortProbe[]> = () =>
-    getStoreWorkspacePortProbes(store, args.repoId)
+    getStoreWorkspacePortProbes(store, args.repoId),
+  protectedPids?: readonly number[]
 ): Promise<WorkspacePortKillResult> {
   const { pid } = args
   if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(args.port)) {
     return refuseWorkspacePortStop('workspacePortInvalidTarget')
   }
-  if (pid === process.pid) {
+  if (pid === process.pid || protectedPids?.includes(pid)) {
     return refuseWorkspacePortStop('workspacePortCannotStopSelf')
   }
 
