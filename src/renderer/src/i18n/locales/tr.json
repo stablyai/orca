@@ -35235,6 +35235,7 @@
       "removeNote": "Oturum bilgileri silinir ve artık kimse orada {{name}} ile iletişime geçemez. Eklenti yüklü kalır.",
       "removeConfirm": "Kaldır",
       "removeFailed": "{{app}} kaldırılamadı.",
+      "unreachable": "Şu anda {{app}} uygulamasına bağlanılamıyor. Orca denemeye devam ediyor.",
       "through": "{{plugin}} eklentisi üzerinden",
       "removeAction": "{{app}} uygulamasını kaldır…",
       "notRunning": "{{plugin}} eklentisi çalışmıyor.",

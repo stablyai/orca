@@ -36106,6 +36106,7 @@
       "removeNote": "Se elimina el inicio de sesión y nadie podrá preguntar allí a {{name}}. El plugin sigue instalado.",
       "removeConfirm": "Quitar",
       "removeFailed": "No se pudo quitar {{app}}.",
+      "unreachable": "No se puede conectar con {{app}} en este momento. Orca lo sigue intentando.",
       "through": "Mediante el plugin {{plugin}}",
       "removeAction": "Quitar {{app}}…",
       "notRunning": "El plugin {{plugin}} no se está ejecutando.",

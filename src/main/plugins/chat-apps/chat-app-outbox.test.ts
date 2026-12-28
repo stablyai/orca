@@ -200,6 +200,23 @@ it('keeps the thread that the app opens in a chat of two for that one answer', a
   expect(asked.map(({ thread }) => thread)).toEqual([undefined, 't1', 't1', undefined])
 })
 
+it('keeps a long answer together when the app names a thread that only a reply would open', async () => {
+  app = ({ id }) => ({ kind: 'done', id, thread: id })
+  owe(LONG)
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  expect(asked.map(({ thread }) => thread)).toEqual([undefined, undefined, undefined])
+})
+
+it('rings nobody with a name in an answer, and leaves code and addresses as they are', async () => {
+  const kept = 'see `@here`, a@example.com and [@maya](https://example.com/@maya)'
+  owe(`Thanks @ben and @all, ${kept}, https://example.com/@ben`)
+  startOrca()
+  await expect.poll(waiting).toBe(0)
+  const quiet = '@\u200b'
+  expect(texts()).toEqual([`Thanks ${quiet}ben and ${quiet}all, ${kept}, https://example.com/@ben`])
+})
+
 it('knows that a post did not go which still waited for another one of the chat', async () => {
   app = () => new Promise(() => undefined)
   owe('one', { place: 'room:thread/t1', message: 'q1' })

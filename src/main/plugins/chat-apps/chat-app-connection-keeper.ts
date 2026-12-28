@@ -26,7 +26,7 @@ import {
 import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-plugin-slot'
 
 export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botExists'> & {
-  inbox: Pick<ChatAppInbox, 'connected' | 'received' | 'people' | 'forget' | 'close'>
+  inbox: Pick<ChatAppInbox, 'connected' | 'received' | 'seen' | 'people' | 'forget' | 'close'>
   outbox: Pick<ChatAppOutbox, 'connected' | 'disconnected' | 'repliesFilled'>
   bot: (botId: string) => Bot | undefined
   clearPluginData: (pluginKey: string, account: string) => void | Promise<void>
@@ -361,11 +361,15 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         }
         await this.deps.inbox.received(account, message, () => this.claim(record, message))
       },
+      seen: async (record) => {
+        const id = listedId(record)
+        return id ? this.deps.inbox.seen(id) : undefined
+      },
       onLive: (record, connection) => {
         const account = talker(record)
         if (account && connection) {
           this.deps.outbox.connected(account, connection)
-          this.deps.inbox.connected()
+          this.deps.inbox.connected(account.id)
         } else if (account) {
           this.deps.outbox.disconnected(account.id)
         }

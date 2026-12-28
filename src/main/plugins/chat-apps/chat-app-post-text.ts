@@ -5,21 +5,26 @@ import { openFence } from '../../connector-cloud/connector-snapshot'
 import { closeBlock, CODE_UNITS, UTF8 } from '../../external-conversations/cut-prompt-text'
 import { findTextBreak } from '../../local-connectors/text-break'
 
+/** An "@" that a chat app could read as a name, or as everybody; not the one of an e-mail address. */
+const PING = /(?<![\p{L}\p{N}_])@(?=[\p{L}\p{N}_])/gu
+/** An answer rings nobody by accident: what cannot be seen takes the name from its "@". */
+const withoutPings = (text: string): string => text.replace(PING, '@\u200b')
+
 const FORMATTING_TAG =
   /<!--[^]*?-->|<\/?(?:a|b|blockquote|center|code|del|details|div|em|h[1-6]|hr|i|img|kbd|li|mark|ol|p|pre|s|small|span|strong|sub|summary|sup|table|tbody|td|th|thead|tr|u|ul)(?:\s[^<>]*)?\/?>/gi
 
 /** An answer in the small Markdown every chat app plugin knows: headings, tables, HTML and pictures
- *  become text and links, the rest stays as it was written. */
+ *  become text and links, names ring nobody, the rest stays as it was written. */
 export async function toPostMarkdown(markdown: string): Promise<string> {
   try {
     const root = (await loadMarkdownParser()).parse(markdown)
     const text = write(root, markdown, false).trim()
     // Nothing but a picture without an address, or an empty tag.
-    return text || markdown
+    return text || withoutPings(markdown)
   } catch (error) {
     // Such as thousands of nested quotes: the answer must still go out.
     console.warn('[chat-apps] could not simplify an answer; sending it as written', error)
-    return markdown
+    return withoutPings(markdown)
   }
 }
 
@@ -72,7 +77,8 @@ function write(node: Nodes, source: string, inLink: boolean): string {
     )
   }
   if (!('children' in node) || node.children.length === 0) {
-    return raw
+    // In a link it could be part of the address.
+    return node.type === 'text' && !inLink ? withoutPings(raw) : raw
   }
   const first = node.children[0]!
   const last = node.children.at(-1)!

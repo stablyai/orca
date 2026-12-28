@@ -20,11 +20,17 @@ declare module 'orca/chat' {
     connect(input: {
       account: string // a random key for this login; start your storage keys with it
       login: Login // what the person typed, by the key of the field
+      seen?: Seen // left out the first time: then nothing was missed
       chat: Chat
       signal: AbortSignal
     }): Promise<Connection>
   }
   export type Login = Record<string, string>
+  /** What Orca has from before. Pass on what came since, oldest first; twice does no harm. */
+  export interface Seen {
+    since: number // when the account was first connected: for a chat that is not in the list
+    chats: Record<string, { message: string; sentAt?: number }> // the newest message of each
+  }
 
   export interface Connection {
     me: Person // who the bot is, with the same id as when it writes
@@ -43,7 +49,9 @@ declare module 'orca/chat' {
 
   export interface Chat {
     // the calls to Orca
-    received(message: Incoming): Promise<void>
+    // In the order of the calls. A promise, for example while a name is looked up, holds back the
+    // ones after it; if it fails, Orca connects again.
+    received(message: Incoming | Promise<Incoming>): Promise<void>
     status(report: {
       state: 'ok' | 'disconnected' | 'signed-out' | 'blocked'
       text?: string // only the owner sees it
@@ -58,14 +66,15 @@ declare module 'orca/chat' {
     sentAt?: number // milliseconds since 1970; left out if the app does not say
     text: string // only the sender's own words, without the mention of the bot
     addressed: 'me' | 'others' | 'nobody'
-    replyTo?: Quote & { id: string } // the message it answers
+    replyTo?: Quote & { id: string } // the message it answers, only if the person picked it
+    threadStart?: Quote & { id: string } // the first message of its thread; the bot reads it once
   }
   export interface Outgoing {
     id: string // a UUID, the same if Orca tries again
     chat: string
     thread?: string
     replyTo?: string // the question, only in groups; open a thread there if the app has them
-    text: string // Markdown; empty only if the post has files
+    text: string // Markdown, names in it ring nobody; empty only if the post has files
   }
   export interface Place {
     id: string
@@ -109,7 +118,7 @@ declare module 'orca/chat' {
 
   export interface Sent {
     id?: string // without it the post cannot be edited
-    thread?: string // the thread it is in, or that replies to it will be in
+    thread?: string // the thread it is in now; not one that only a reply would open
     sentAt?: number // when the app says it was posted
   }
 

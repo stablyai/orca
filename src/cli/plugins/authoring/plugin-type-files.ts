@@ -27,14 +27,14 @@ const TYPES_TSCONFIG = {
   compilerOptions: {
     strict: true,
     noEmit: true,
-    target: 'ES2022',
+    target: 'ES2024',
     module: 'ESNext',
     moduleResolution: 'Bundler',
     allowImportingTsExtensions: true,
     isolatedModules: true,
     jsx: 'react-jsx',
     jsxImportSource: 'orca',
-    lib: ['ES2022', 'DOM'],
+    lib: ['ES2024', 'DOM'],
     // tsc 7 reaches `orca` via the symlinked path and the typeRoots via the realpath, so a plugin
     // under a symlink (macOS /tmp) loads the typings twice (TS2300 duplicate identifiers).
     preserveSymlinks: true,

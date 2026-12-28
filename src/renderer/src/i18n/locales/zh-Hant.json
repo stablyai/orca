@@ -35376,6 +35376,7 @@
       "removeNote": "其登入資訊將會刪除，之後任何人都無法在那裡向 {{name}} 提問。外掛程式仍會保持安裝。",
       "removeConfirm": "移除",
       "removeFailed": "無法移除 {{app}}。",
+      "unreachable": "目前無法連線到 {{app}}。Orca 會繼續嘗試。",
       "through": "透過外掛程式 {{plugin}}",
       "removeAction": "移除 {{app}}…",
       "notRunning": "外掛 {{plugin}} 未在執行。",

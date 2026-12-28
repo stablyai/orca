@@ -35474,6 +35474,7 @@
       "removeNote": "로그인 정보가 삭제되고, 그곳에서는 아무도 {{name}}에게 요청할 수 없게 됩니다. 플러그인은 설치된 상태로 남습니다.",
       "removeConfirm": "제거",
       "removeFailed": "{{app}}을(를) 제거할 수 없습니다.",
+      "unreachable": "지금은 {{app}}에 연결할 수 없습니다. Orca가 계속 시도합니다.",
       "through": "{{plugin}} 플러그인을 통해 연결됨",
       "removeAction": "{{app}} 제거…",
       "notRunning": "{{plugin}} 플러그인이 실행 중이 아닙니다.",

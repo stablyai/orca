@@ -68,6 +68,14 @@ const personSchema = lazyZodSchema(() =>
   })
 )
 
+const quoteSchema = lazyZodSchema(() =>
+  z.object({
+    id: id(),
+    sender: personSchema.optional(),
+    text: cut(QUOTE_TEXT_MAX_LENGTH).optional()
+  })
+)
+
 const incomingSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
@@ -81,13 +89,8 @@ const incomingSchema = lazyZodSchema(() =>
     sentAt: time().optional(),
     text: z.string().max(CHAT_MESSAGE_TEXT_MAX_LENGTH),
     addressed: word(['me', 'others', 'nobody'], 'nobody'),
-    replyTo: z
-      .object({
-        id: id(),
-        sender: personSchema.optional(),
-        text: cut(QUOTE_TEXT_MAX_LENGTH).optional()
-      })
-      .optional()
+    replyTo: quoteSchema.optional(),
+    threadStart: quoteSchema.optional()
   })
 )
 export type ChatIncoming = z.infer<typeof incomingSchema>
@@ -212,12 +215,22 @@ export type ChatOutgoing = {
 
 export type ChatLogin = Record<string, string>
 
+/** What Orca has of an account from before, so that the plugin can pass on what came since. */
+const seenSchema = lazyZodSchema(() =>
+  z.object({
+    since: z.number(),
+    chats: z.record(z.string(), z.object({ message: z.string(), sentAt: z.number().optional() }))
+  })
+)
+export type ChatSeen = z.infer<typeof seenSchema>
+
 export const chatConnectParamsSchema = lazyZodSchema(() =>
   z.object({
     connection: connectionId(),
     app: z.string(),
     account: z.string(),
-    login: z.record(z.string(), z.string())
+    login: z.record(z.string(), z.string()),
+    seen: seenSchema.optional()
   })
 )
 export const chatSendParamsSchema = lazyZodSchema(() =>

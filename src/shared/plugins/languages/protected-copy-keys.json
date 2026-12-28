@@ -1327,6 +1327,7 @@
     "bots.pluginChat.notRunning",
     "bots.pluginChat.otherAccount",
     "bots.pluginChat.says",
+    "bots.pluginChat.unreachable",
     "bots.settingsView.thisComputerDetail",
     "bots.setup.copyHowToAsk",
     "bots.setup.for",
