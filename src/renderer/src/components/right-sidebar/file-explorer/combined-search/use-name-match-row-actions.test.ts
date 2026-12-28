@@ -18,7 +18,7 @@ function renderActions() {
       activeWorktreeId: 'folder:shared',
       searchActive: false,
       clearSearch: noop,
-      pathOwner: { kind: 'local' } as never,
+      pathOwner: 'local',
       displayRootPath: '/repo',
       connectionId: null,
       runtimeDownloadContext: null,

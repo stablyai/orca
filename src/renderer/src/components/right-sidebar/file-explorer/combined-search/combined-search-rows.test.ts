@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchResult } from '#shared/file-search/code-search-types'
 import { createCombinedSearchRows, type CombinedSearchRowModel } from './combined-search-rows'
 
 const EMPTY_TEXT: SearchResult = { files: [], totalMatches: 0, truncated: false }

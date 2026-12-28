@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { joinPath } from '@/lib/path'
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import { listFileExplorerFolders, readListedFolderEntries } from './file-explorer-folder-list'
 
 const ROOT = '/repo'

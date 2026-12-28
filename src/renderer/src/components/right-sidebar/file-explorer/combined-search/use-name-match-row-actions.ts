@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   writeWorkspaceFileDragPaths,
   writeWorkspaceFileDragSourceIfResolved
@@ -90,7 +91,10 @@ export function useNameMatchRowActions({
     }
   }, [actionOwner])
   // Why: a folder twin can switch hosts without a new ID or root, and the row belongs to the old host.
-  const folderHostId = useAppStore((s) => getSelectedFolderTwinHostId(s, activeWorktreeId))
+  const folderHostId = useAppStoreFields(
+    ['activeWorktreeId', 'activeWorkspaceExecutionHostId'],
+    (s) => getSelectedFolderTwinHostId(s, activeWorktreeId)
+  )
   useLayoutEffect(
     () => cancelTreeAction,
     [activeWorktreeId, displayRootPath, folderHostId, cancelTreeAction]

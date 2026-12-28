@@ -1,10 +1,7 @@
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
-import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
-import type {
-  DirEntryCursor,
-  DirEntryPage
-} from '../../../../../../shared/file-listing/file-dir-page'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import type { DirEntryCursor, DirEntryPage } from '#shared/file-listing/file-dir-page'
 import {
   isDotfileRelativePath,
   shouldIncludeFileExplorerEntry

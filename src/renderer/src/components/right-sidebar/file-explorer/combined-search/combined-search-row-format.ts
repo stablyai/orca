@@ -1,4 +1,4 @@
-import type { SearchFileResult } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchFileResult } from '#shared/file-search/code-search-types'
 
 const fileMaxLineDigitsCache = new WeakMap<SearchFileResult, number>()
 

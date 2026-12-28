@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
-import {
-  buildIgnoredSet,
-  isPathIgnored
-} from '../../../../../../shared/git/status/git-path-decoration'
+import { buildIgnoredSet, isPathIgnored } from '#shared/git/status/git-path-decoration'
 import { useFileListOperationOwner } from '@/lib/files/explorer/file-explorer-operation-owner'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { getWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'

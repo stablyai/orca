@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { subscribeFileExplorerWatch } from '../watching/file-explorer-watch-transport'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -9,11 +9,8 @@ import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-
 import {
   FILE_READ_DIR_MAX_PAGE_ENTRIES,
   type DirEntryCursor
-} from '../../../../../../shared/file-listing/file-dir-page'
-import {
-  buildIgnoredSet,
-  isPathIgnored
-} from '../../../../../../shared/git/status/git-path-decoration'
+} from '#shared/file-listing/file-dir-page'
+import { buildIgnoredSet, isPathIgnored } from '#shared/git/status/git-path-decoration'
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationRoute,
