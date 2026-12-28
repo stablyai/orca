@@ -175,7 +175,11 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
       : []),
     ...(automation.once ? [`once: ${formatOnce(automation)}`] : []),
     ...(hasAutomationSchedule(automation)
-      ? [`schedule: ${formatAutomationSchedule(automation.rrule)}`, `rrule: ${automation.rrule}`]
+      ? [
+          `schedule: ${formatAutomationSchedule(automation.rrule)}`,
+          `rrule: ${automation.rrule}`,
+          ...(automation.timezone ? [`timezone: ${automation.timezone}`] : [])
+        ]
       : [`schedule: none${automation.on?.length ? ' (runs on events)' : ''}`]),
     // The --on value to keep it, then what it means.
     ...(automation.on ?? []).map(
