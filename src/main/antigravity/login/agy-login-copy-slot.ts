@@ -62,10 +62,9 @@ export async function resolveAgyCopySlot(input: {
   }
   const unifiedPath = join(appDataDir, antigravityTokenFileForSlot('unified'))
   const unifiedPresence = await probeFilePresence(unifiedPath)
-  if (
-    unifiedPresence === 'absent' &&
-    !(await hasCrossProcessAntigravityCredentialSwitch(unifiedPath))
-  ) {
+  const unifiedMissing =
+    unifiedPresence === 'absent' && !(await hasCrossProcessAntigravityCredentialSwitch(unifiedPath))
+  if (unifiedMissing && !input.requireConfirmedFileLogin) {
     return { slot: 'legacy', needsFlag: false }
   }
   const keyringState =
@@ -83,6 +82,9 @@ export async function resolveAgyCopySlot(input: {
   }
   if (keyringState === 'unconfirmed' && input.requireConfirmedFileLogin) {
     return { slot: 'unreadable', needsFlag: false }
+  }
+  if (unifiedMissing) {
+    return { slot: 'legacy', needsFlag: false }
   }
   if (unifiedPresence === 'unreadable') {
     return { slot: 'unreadable', needsFlag: false }

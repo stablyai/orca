@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { credential } from '../accounts/native-account-test-fixtures'
+import { parseAntigravityNativeCredential } from '../credentials/native-credential-codec'
 import {
   ANTIGRAVITY_LEGACY_TOKEN_FILE,
   ANTIGRAVITY_UNIFIED_SESSION_FILE,
@@ -74,5 +75,45 @@ it.skipIf(process.platform === 'win32')(
       grantId: null,
       readable: false
     })
+
+    // Unified file gone while its session flag remains: must stay unreadable (never signed out or
+    // crediting a stale legacy file) when the keyring is locked, slow, holds a login, or lacks secret-tool.
+    rmSync(unifiedPath)
+    const legacyPath = join(appData, ANTIGRAVITY_LEGACY_TOKEN_FILE)
+    const unconfirmedKeyringStates: (() => void)[] = [
+      () => linuxSpy.mockRejectedValue(new Error('Your Linux keyring is locked')),
+      () => linuxSpy.mockRejectedValue(new Error('Timed out waiting for Linux Secret Service')),
+      () =>
+        linuxSpy.mockResolvedValue(parseAntigravityNativeCredential(credential('keyring-login'))),
+      () =>
+        linuxSpy.mockRejectedValue(
+          new linuxCredentials.AntigravityKeyringToolMissingError(
+            'secret-tool',
+            'secret-tool missing'
+          )
+        )
+    ]
+    for (const hasLegacyFile of [false, true]) {
+      if (hasLegacyFile) {
+        writeFileSync(legacyPath, credential('stale-legacy'), { mode: 0o600 })
+      } else {
+        rmSync(legacyPath, { force: true })
+      }
+      for (const setupKeyring of unconfirmedKeyringStates) {
+        setupKeyring()
+        expect(await readAgyLoginStoreSnapshot(store)).toMatchObject({
+          contents: 'unreadable',
+          grantId: null,
+          readable: false
+        })
+      }
+    }
+
+    // Once the keyring is confirmed absent/empty, the remaining legacy file is readable.
+    linuxSpy.mockResolvedValue(null)
+    const confirmedLegacy = await readAgyLoginStoreSnapshot(store)
+    expect(confirmedLegacy.readable).toBe(true)
+    expect(confirmedLegacy.slot).toBe('legacy')
+    expect(confirmedLegacy.grantId).toMatch(/^file:legacy:/)
   }
 )
