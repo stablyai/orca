@@ -35,6 +35,9 @@ const TMP_CANVAS_GLYPH_PADDING = 2;
 /** Same blocks as Orca's RTL character joiner. The surrogates cover U+10800-10FFF and U+1E800-1EFFF. */
 const STARTS_WITH_RTL = /^[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\uD802\uD803\uD83A\uD83B]/;
 
+// Orca: Devanagari to Sinhala, whose joined phrases are fitted to their cells.
+const CONTAINS_INDIC = /[\u0900-\u0DFF]/;
+
 const enum Constants {
   /**
    * The amount of pixel padding to allow in each row. Setting this to zero would make the atlas
@@ -905,7 +908,11 @@ export class TextureAtlas implements ITextureAtlas {
 
     // Draw the character
     if (!customGlyph) {
-      this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight, maxTextWidth);
+      if (chWidth > 1 && CONTAINS_INDIC.test(chars)) {
+        this._fillIndicText(chars, chWidth * this._config.deviceCellWidth, padding);
+      } else {
+        this._tmpCtx.fillText(chars, padding, padding + this._config.deviceCharHeight, maxTextWidth);
+      }
     }
 
     // If this character is underscore and beyond the cell bounds, shift it up until it is visible
@@ -1112,6 +1119,28 @@ export class TextureAtlas implements ITextureAtlas {
     activePage.version = ++AtlasPage.nextVersion;
 
     return rasterizedGlyph;
+  }
+
+  // Orca: condense a joined Indic phrase wider than its cells; widen the spaces of a narrower one.
+  private _fillIndicText(text: string, cellsWidth: number, padding: number): void {
+    const y = padding + this._config.deviceCharHeight;
+    const textWidth = this._tmpCtx.measureText(text).width;
+    const words = text.split(' ');
+    if (textWidth >= cellsWidth || words.length === 1) {
+      this._tmpCtx.fillText(text, padding, y, cellsWidth);
+      return;
+    }
+    // At most half a cell per space, so words still read as one phrase; any rest stays at the end.
+    const spare = Math.min((cellsWidth - textWidth) / (words.length - 1), this._config.deviceCellWidth / 2);
+    const spaceWidth = this._tmpCtx.measureText(' ').width + spare;
+    let x = padding;
+    for (const word of words) {
+      if (word) {
+        this._tmpCtx.fillText(word, x, y);
+        x += this._tmpCtx.measureText(word).width;
+      }
+      x += spaceWidth;
+    }
   }
 
   /**
