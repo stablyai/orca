@@ -1,0 +1,694 @@
+case,engine,source,added_rtt_ms,limit_kbps,page_delay_ms,metric,unit,before,after
+PTY drag,android,claude,0,,,First change,ms,66,60
+PTY drag,android,claude,0,,,Longest gap,ms,45,51
+PTY drag,android,claude,0,,,Last change after final move,ms,44,59
+PTY drag,android,claude,0,,,Numbered results moved,,75,75
+PTY drag,android,claude,0,,,Visible updates,,19,21
+PTY drag,android,claude,0,,,Reports sent,,24,24
+PTY drag,android,claude,0,,,Wheel sends,,24,24
+PTY drag,android,claude,0,,,Largest batch,reports,1,1
+PTY drag,android,claude,0,,,Framed output,B,11990,11457
+PTY brake,android,claude,0,,,Reports after braking,,0,0
+PTY brake,android,claude,0,,,Last change after final move,ms,115,125
+PTY brake,android,claude,0,,,Framed output,B,5875,6538
+PTY drag,android,opencode,0,,,First change,ms,19,26
+PTY drag,android,opencode,0,,,Longest gap,ms,50,49
+PTY drag,android,opencode,0,,,Last change after final move,ms,57,63
+PTY drag,android,opencode,0,,,Numbered results moved,,50,50
+PTY drag,android,opencode,0,,,Visible updates,,24,24
+PTY drag,android,opencode,0,,,Reports sent,,24,24
+PTY drag,android,opencode,0,,,Wheel sends,,24,24
+PTY drag,android,opencode,0,,,Largest batch,reports,1,1
+PTY drag,android,opencode,0,,,Framed output,B,20476,20476
+PTY brake,android,opencode,0,,,Reports after braking,,0,0
+PTY brake,android,opencode,0,,,Last change after final move,ms,114,110
+PTY brake,android,opencode,0,,,Framed output,B,11980,11634
+PTY drag,android,claude,320,,,First change,ms,333,332
+PTY drag,android,claude,320,,,Longest gap,ms,200,50
+PTY drag,android,claude,320,,,Last change after final move,ms,333,347
+PTY drag,android,claude,320,,,Numbered results moved,,39,81
+PTY drag,android,claude,320,,,Visible updates,,7,14
+PTY drag,android,claude,320,,,Reports sent,,24,24
+PTY drag,android,claude,320,,,Wheel sends,,11,13
+PTY drag,android,claude,320,,,Largest batch,reports,12,3
+PTY drag,android,claude,320,,,Framed output,B,5292,7743
+PTY brake,android,claude,320,,,Reports after braking,,6,0
+PTY brake,android,claude,320,,,Last change after final move,ms,506,427
+PTY brake,android,claude,320,,,Framed output,B,3629,4195
+PTY drag,android,opencode,320,,,First change,ms,337,337
+PTY drag,android,opencode,320,,,Longest gap,ms,213,67
+PTY drag,android,opencode,320,,,Last change after final move,ms,356,354
+PTY drag,android,opencode,320,,,Numbered results moved,,50,50
+PTY drag,android,opencode,320,,,Visible updates,,7,11
+PTY drag,android,opencode,320,,,Reports sent,,24,24
+PTY drag,android,opencode,320,,,Wheel sends,,11,8
+PTY drag,android,opencode,320,,,Largest batch,reports,12,4
+PTY drag,android,opencode,320,,,Framed output,B,9758,7746
+PTY brake,android,opencode,320,,,Reports after braking,,5,0
+PTY brake,android,opencode,320,,,Last change after final move,ms,541,431
+PTY brake,android,opencode,320,,,Framed output,B,8345,4791
+PTY drag 2,android,claude,320,,,First change,ms,348,331
+PTY drag 2,android,claude,320,,,Longest gap,ms,215,45
+PTY drag 2,android,claude,320,,,Last change after final move,ms,344,345
+PTY drag 2,android,claude,320,,,Numbered results moved,,37,81
+PTY drag 2,android,claude,320,,,Visible updates,,9,15
+PTY drag 2,android,claude,320,,,Reports sent,,24,24
+PTY drag 2,android,claude,320,,,Wheel sends,,11,13
+PTY drag 2,android,claude,320,,,Largest batch,reports,12,3
+PTY drag 2,android,claude,320,,,Framed output,B,5141,8248
+PTY drag 2,android,opencode,320,,,First change,ms,349,334
+PTY drag 2,android,opencode,320,,,Longest gap,ms,235,68
+PTY drag 2,android,opencode,320,,,Last change after final move,ms,370,368
+PTY drag 2,android,opencode,320,,,Numbered results moved,,50,50
+PTY drag 2,android,opencode,320,,,Visible updates,,8,10
+PTY drag 2,android,opencode,320,,,Reports sent,,24,24
+PTY drag 2,android,opencode,320,,,Wheel sends,,11,8
+PTY drag 2,android,opencode,320,,,Largest batch,reports,12,4
+PTY drag 2,android,opencode,320,,,Framed output,B,9758,7746
+PTY drag 3,android,claude,320,,,First change,ms,334,345
+PTY drag 3,android,claude,320,,,Longest gap,ms,217,59
+PTY drag 3,android,claude,320,,,Last change after final move,ms,329,361
+PTY drag 3,android,claude,320,,,Numbered results moved,,37,81
+PTY drag 3,android,claude,320,,,Visible updates,,6,12
+PTY drag 3,android,claude,320,,,Reports sent,,24,24
+PTY drag 3,android,claude,320,,,Wheel sends,,11,13
+PTY drag 3,android,claude,320,,,Largest batch,reports,12,3
+PTY drag 3,android,claude,320,,,Framed output,B,5141,7717
+PTY drag 3,android,opencode,320,,,First change,ms,334,337
+PTY drag 3,android,opencode,320,,,Longest gap,ms,230,68
+PTY drag 3,android,opencode,320,,,Last change after final move,ms,367,371
+PTY drag 3,android,opencode,320,,,Numbered results moved,,50,50
+PTY drag 3,android,opencode,320,,,Visible updates,,7,10
+PTY drag 3,android,opencode,320,,,Reports sent,,24,24
+PTY drag 3,android,opencode,320,,,Wheel sends,,11,8
+PTY drag 3,android,opencode,320,,,Largest batch,reports,12,4
+PTY drag 3,android,opencode,320,,,Framed output,B,9758,8459
+PTY drag,android,claude,320,250,,First change,ms,361,351
+PTY drag,android,claude,320,250,,Longest gap,ms,200,65
+PTY drag,android,claude,320,250,,Last change after final move,ms,359,364
+PTY drag,android,claude,320,250,,Numbered results moved,,39,81
+PTY drag,android,claude,320,250,,Visible updates,,9,15
+PTY drag,android,claude,320,250,,Reports sent,,24,24
+PTY drag,android,claude,320,250,,Wheel sends,,10,13
+PTY drag,android,claude,320,250,,Largest batch,reports,12,3
+PTY drag,android,claude,320,250,,Framed output,B,5159,7743
+PTY brake,android,claude,320,250,,Reports after braking,,5,0
+PTY brake,android,claude,320,250,,Last change after final move,ms,522,429
+PTY brake,android,claude,320,250,,Framed output,B,3610,3956
+PTY drag,android,opencode,320,250,,First change,ms,368,374
+PTY drag,android,opencode,320,250,,Longest gap,ms,99,67
+PTY drag,android,opencode,320,250,,Last change after final move,ms,385,371
+PTY drag,android,opencode,320,250,,Numbered results moved,,50,50
+PTY drag,android,opencode,320,250,,Visible updates,,11,9
+PTY drag,android,opencode,320,250,,Reports sent,,24,24
+PTY drag,android,opencode,320,250,,Wheel sends,,10,8
+PTY drag,android,opencode,320,250,,Largest batch,reports,12,4
+PTY drag,android,opencode,320,250,,Framed output,B,8654,7746
+PTY brake,android,opencode,320,250,,Reports after braking,,6,0
+PTY brake,android,opencode,320,250,,Last change after final move,ms,558,455
+PTY brake,android,opencode,320,250,,Framed output,B,9096,4641
+PTY drag,android,claude,320,125,,First change,ms,369,366
+PTY drag,android,claude,320,125,,Longest gap,ms,92,67
+PTY drag,android,claude,320,125,,Last change after final move,ms,402,528
+PTY drag,android,claude,320,125,,Numbered results moved,,39,71
+PTY drag,android,claude,320,125,,Visible updates,,11,14
+PTY drag,android,claude,320,125,,Reports sent,,24,24
+PTY drag,android,claude,320,125,,Wheel sends,,10,13
+PTY drag,android,claude,320,125,,Largest batch,reports,12,3
+PTY drag,android,claude,320,125,,Framed output,B,5158,7601
+PTY brake,android,claude,320,125,,Reports after braking,,5,0
+PTY brake,android,claude,320,125,,Last change after final move,ms,548,403
+PTY brake,android,claude,320,125,,Framed output,B,3610,2242
+PTY drag,android,opencode,320,125,,First change,ms,405,403
+PTY drag,android,opencode,320,125,,Longest gap,ms,71,87
+PTY drag,android,opencode,320,125,,Last change after final move,ms,584,552
+PTY drag,android,opencode,320,125,,Numbered results moved,,50,50
+PTY drag,android,opencode,320,125,,Visible updates,,11,11
+PTY drag,android,opencode,320,125,,Reports sent,,24,24
+PTY drag,android,opencode,320,125,,Wheel sends,,10,8
+PTY drag,android,opencode,320,125,,Largest batch,reports,12,4
+PTY drag,android,opencode,320,125,,Framed output,B,8654,8459
+PTY brake,android,opencode,320,125,,Reports after braking,,6,0
+PTY brake,android,opencode,320,125,,Last change after final move,ms,795,444
+PTY brake,android,opencode,320,125,,Framed output,B,9096,3331
+PTY repeated,android,claude,100,250,,First change,ms,184,154
+PTY repeated,android,claude,100,250,,Longest gap,ms,62,66
+PTY repeated,android,claude,100,250,,Last change after final move,ms,213,243
+PTY repeated,android,claude,100,250,,Numbered results moved,,35,54
+PTY repeated,android,claude,100,250,,Visible updates,,13,16
+PTY repeated,android,claude,100,250,,Reports sent,,24,24
+PTY repeated,android,claude,100,250,,Wheel sends,,21,20
+PTY repeated,android,claude,100,250,,Largest batch,reports,2,3
+PTY repeated,android,claude,100,250,,Framed output,B,12193,12984
+PTY repeated,android,claude,100,250,,Injected writes,,50,50
+PTY repeated,android,claude,100,250,,Peak downstream queue,ms,67,103
+PTY repeated,android,opencode,100,250,,First change,ms,143,147
+PTY repeated,android,opencode,100,250,,Longest gap,ms,68,66
+PTY repeated,android,opencode,100,250,,Last change after final move,ms,348,309
+PTY repeated,android,opencode,100,250,,Numbered results moved,,50,50
+PTY repeated,android,opencode,100,250,,Visible updates,,16,17
+PTY repeated,android,opencode,100,250,,Reports sent,,24,24
+PTY repeated,android,opencode,100,250,,Wheel sends,,16,15
+PTY repeated,android,opencode,100,250,,Largest batch,reports,4,4
+PTY repeated,android,opencode,100,250,,Framed output,B,17912,17126
+PTY repeated,android,opencode,100,250,,Injected writes,,50,50
+PTY repeated,android,opencode,100,250,,Peak downstream queue,ms,212,181
+PTY varied,android,claude,100,250,,First change,ms,246,260
+PTY varied,android,claude,100,250,,Longest gap,ms,96,114
+PTY varied,android,claude,100,250,,Last change after final move,ms,642,608
+PTY varied,android,claude,100,250,,Numbered results moved,,24,33
+PTY varied,android,claude,100,250,,Visible updates,,14,12
+PTY varied,android,claude,100,250,,Reports sent,,24,24
+PTY varied,android,claude,100,250,,Wheel sends,,16,14
+PTY varied,android,claude,100,250,,Largest batch,reports,3,4
+PTY varied,android,claude,100,250,,Framed output,B,28380,28373
+PTY varied,android,claude,100,250,,Injected writes,,50,50
+PTY varied,android,claude,100,250,,Peak downstream queue,ms,465,472
+PTY varied,android,opencode,100,250,,First change,ms,193,190
+PTY varied,android,opencode,100,250,,Longest gap,ms,133,110
+PTY varied,android,opencode,100,250,,Last change after final move,ms,811,806
+PTY varied,android,opencode,100,250,,Numbered results moved,,50,50
+PTY varied,android,opencode,100,250,,Visible updates,,15,14
+PTY varied,android,opencode,100,250,,Reports sent,,24,24
+PTY varied,android,opencode,100,250,,Wheel sends,,14,12
+PTY varied,android,opencode,100,250,,Largest batch,reports,4,4
+PTY varied,android,opencode,100,250,,Framed output,B,34430,33391
+PTY varied,android,opencode,100,250,,Injected writes,,50,50
+PTY varied,android,opencode,100,250,,Peak downstream queue,ms,632,616
+PTY jitter,android,claude,320,,,First change,ms,337,325
+PTY jitter,android,claude,320,,,Longest gap,ms,217,95
+PTY jitter,android,claude,320,,,Last change after final move,ms,336,359
+PTY jitter,android,claude,320,,,Numbered results moved,,37,35
+PTY jitter,android,claude,320,,,Visible updates,,7,8
+PTY jitter,android,claude,320,,,Reports sent,,24,24
+PTY jitter,android,claude,320,,,Wheel sends,,11,11
+PTY jitter,android,claude,320,,,Largest batch,reports,11,5
+PTY jitter,android,claude,320,,,Framed output,B,4970,6046
+PTY jitter,android,claude,320,,,Injected writes,,0,0
+PTY jitter,android,opencode,320,,,First change,ms,345,336
+PTY jitter,android,opencode,320,,,Longest gap,ms,221,150
+PTY jitter,android,opencode,320,,,Last change after final move,ms,365,358
+PTY jitter,android,opencode,320,,,Numbered results moved,,50,50
+PTY jitter,android,opencode,320,,,Visible updates,,7,8
+PTY jitter,android,opencode,320,,,Reports sent,,24,24
+PTY jitter,android,opencode,320,,,Wheel sends,,11,8
+PTY jitter,android,opencode,320,,,Largest batch,reports,12,4
+PTY jitter,android,opencode,320,,,Framed output,B,8567,8515
+PTY jitter,android,opencode,320,,,Injected writes,,0,0
+"Input handlers, short",android,claude,320,,,First change,ms,,339
+"Input handlers, short",android,claude,320,,,Longest gap,ms,,34
+"Input handlers, short",android,claude,320,,,Last change after final move,ms,,364
+"Input handlers, short",android,claude,320,,,Numbered results moved,,0,2
+"Input handlers, short",android,claude,320,,,Visible updates,,0,3
+"Input handlers, short",android,claude,320,,,Reports sent,,0,3
+"Input handlers, short",android,claude,320,,,Wheel sends,,0,3
+"Input handlers, short",android,claude,320,,,Largest batch,reports,0,1
+"Input handlers, short",android,claude,320,,,Framed output,B,0,1516
+"Input handlers, warm",android,claude,320,,,First change,ms,340,334
+"Input handlers, warm",android,claude,320,,,Longest gap,ms,201,50
+"Input handlers, warm",android,claude,320,,,Last change after final move,ms,334,347
+"Input handlers, warm",android,claude,320,,,Numbered results moved,,37,82
+"Input handlers, warm",android,claude,320,,,Visible updates,,8,15
+"Input handlers, warm",android,claude,320,,,Reports sent,,24,24
+"Input handlers, warm",android,claude,320,,,Wheel sends,,11,13
+"Input handlers, warm",android,claude,320,,,Largest batch,reports,12,3
+"Input handlers, warm",android,claude,320,,,Framed output,B,5141,7682
+"Input handlers, brake",android,claude,320,,,First change,ms,338,329
+"Input handlers, brake",android,claude,320,,,Longest gap,ms,209,35
+"Input handlers, brake",android,claude,320,,,Last change after final move,ms,503,410
+"Input handlers, brake",android,claude,320,,,Numbered results moved,,18,31
+"Input handlers, brake",android,claude,320,,,Visible updates,,8,8
+"Input handlers, brake",android,claude,320,,,Reports sent,,13,14
+"Input handlers, brake",android,claude,320,,,Wheel sends,,9,8
+"Input handlers, brake",android,claude,320,,,Largest batch,reports,5,3
+"Input handlers, brake",android,claude,320,,,Framed output,B,3610,3938
+"Input handlers, brake",android,claude,320,,,Reports after braking,,5,0
+"Input handlers, key",android,claude,320,,,First change,ms,339,331
+"Input handlers, key",android,claude,320,,,Longest gap,ms,198,34
+"Input handlers, key",android,claude,320,,,Last change after final move,ms,273,144
+"Input handlers, key",android,claude,320,,,Numbered results moved,,16,27
+"Input handlers, key",android,claude,320,,,Visible updates,,7,7
+"Input handlers, key",android,claude,320,,,Reports sent,,13,13
+"Input handlers, key",android,claude,320,,,Wheel sends,,9,7
+"Input handlers, key",android,claude,320,,,Largest batch,reports,5,3
+"Input handlers, key",android,claude,320,,,Framed output,B,3626,3762
+"Input handlers, key",android,claude,320,,,Key to dispatch,ms,172,2
+"Input handlers, short",android,opencode,320,,,First change,ms,,348
+"Input handlers, short",android,opencode,320,,,Longest gap,ms,,51
+"Input handlers, short",android,opencode,320,,,Last change after final move,ms,,383
+"Input handlers, short",android,opencode,320,,,Numbered results moved,,0,3
+"Input handlers, short",android,opencode,320,,,Visible updates,,0,3
+"Input handlers, short",android,opencode,320,,,Reports sent,,0,3
+"Input handlers, short",android,opencode,320,,,Wheel sends,,0,2
+"Input handlers, short",android,opencode,320,,,Largest batch,reports,0,2
+"Input handlers, short",android,opencode,320,,,Framed output,B,0,2606
+"Input handlers, warm",android,opencode,320,,,First change,ms,346,345
+"Input handlers, warm",android,opencode,320,,,Longest gap,ms,217,67
+"Input handlers, warm",android,opencode,320,,,Last change after final move,ms,360,367
+"Input handlers, warm",android,opencode,320,,,Numbered results moved,,50,56
+"Input handlers, warm",android,opencode,320,,,Visible updates,,8,10
+"Input handlers, warm",android,opencode,320,,,Reports sent,,24,24
+"Input handlers, warm",android,opencode,320,,,Wheel sends,,11,8
+"Input handlers, warm",android,opencode,320,,,Largest batch,reports,12,4
+"Input handlers, warm",android,opencode,320,,,Framed output,B,9758,7773
+"Input handlers, brake",android,opencode,320,,,First change,ms,338,337
+"Input handlers, brake",android,opencode,320,,,Longest gap,ms,199,72
+"Input handlers, brake",android,opencode,320,,,Last change after final move,ms,523,424
+"Input handlers, brake",android,opencode,320,,,Numbered results moved,,31,31
+"Input handlers, brake",android,opencode,320,,,Visible updates,,8,6
+"Input handlers, brake",android,opencode,320,,,Reports sent,,13,13
+"Input handlers, brake",android,opencode,320,,,Wheel sends,,9,5
+"Input handlers, brake",android,opencode,320,,,Largest batch,reports,5,4
+"Input handlers, brake",android,opencode,320,,,Framed output,B,8345,5692
+"Input handlers, brake",android,opencode,320,,,Reports after braking,,5,0
+"Input handlers, key",android,opencode,320,,,First change,ms,342,345
+"Input handlers, key",android,opencode,320,,,Longest gap,ms,161,66
+"Input handlers, key",android,opencode,320,,,Last change after final move,ms,276,150
+"Input handlers, key",android,opencode,320,,,Numbered results moved,,31,30
+"Input handlers, key",android,opencode,320,,,Visible updates,,8,6
+"Input handlers, key",android,opencode,320,,,Reports sent,,13,13
+"Input handlers, key",android,opencode,320,,,Wheel sends,,9,5
+"Input handlers, key",android,opencode,320,,,Largest batch,reports,5,4
+"Input handlers, key",android,opencode,320,,,Framed output,B,8295,5137
+"Input handlers, key",android,opencode,320,,,Key to dispatch,ms,168,1
+"Local gesture, short",android,local,320,,,First change,ms,33,15
+"Local gesture, short",android,local,320,,,Longest gap,ms,17,21
+"Local gesture, short",android,local,320,,,Rows moved,,3,3
+"Local gesture, short",android,local,320,,,Reports sent,,0,0
+"Local gesture, warm",android,local,320,,,First change,ms,26,7
+"Local gesture, warm",android,local,320,,,Longest gap,ms,22,19
+"Local gesture, warm",android,local,320,,,Rows moved,,24,24
+"Local gesture, warm",android,local,320,,,Reports sent,,0,0
+Android swipe 1,android,claude,0,,,Touch moves,,21,23
+Android swipe 1,android,claude,0,,,Tap after release,ms,121,154
+Android swipe 1,android,claude,0,,,First change,ms,85,18
+Android swipe 1,android,claude,0,,,Longest gap,ms,33,38
+Android swipe 1,android,claude,0,,,Numbered results moved,,102,114
+Android swipe 1,android,claude,0,,,Reports after braking,,0,0
+Android swipe 1,android,claude,0,,,Last change after brake,ms,25,33
+Android swipe 1,android,claude,0,,,Reports sent,,29,31
+Android swipe 2,android,claude,0,,,Touch moves,,24,23
+Android swipe 2,android,claude,0,,,Tap after release,ms,114,135
+Android swipe 2,android,claude,0,,,First change,ms,20,18
+Android swipe 2,android,claude,0,,,Longest gap,ms,34,50
+Android swipe 2,android,claude,0,,,Numbered results moved,,114,112
+Android swipe 2,android,claude,0,,,Reports after braking,,0,0
+Android swipe 2,android,claude,0,,,Last change after brake,ms,40,36
+Android swipe 2,android,claude,0,,,Reports sent,,30,30
+Android swipe 1,android,opencode,0,,,Touch moves,,23,23
+Android swipe 1,android,opencode,0,,,Tap after release,ms,129,104
+Android swipe 1,android,opencode,0,,,First change,ms,21,21
+Android swipe 1,android,opencode,0,,,Longest gap,ms,56,50
+Android swipe 1,android,opencode,0,,,Numbered results moved,,48,48
+Android swipe 1,android,opencode,0,,,Reports after braking,,0,0
+Android swipe 1,android,opencode,0,,,Last change after brake,ms,-119,-86
+Android swipe 1,android,opencode,0,,,Reports sent,,30,29
+Android swipe 2,android,opencode,0,,,Touch moves,,23,22
+Android swipe 2,android,opencode,0,,,Tap after release,ms,118,112
+Android swipe 2,android,opencode,0,,,First change,ms,24,20
+Android swipe 2,android,opencode,0,,,Longest gap,ms,49,40
+Android swipe 2,android,opencode,0,,,Numbered results moved,,48,48
+Android swipe 2,android,opencode,0,,,Reports after braking,,0,0
+Android swipe 2,android,opencode,0,,,Last change after brake,ms,-98,-100
+Android swipe 2,android,opencode,0,,,Reports sent,,29,26
+Android swipe 1,android,claude,320,,,Touch moves,,14,13
+Android swipe 1,android,claude,320,,,Tap after release,ms,124,121
+Android swipe 1,android,claude,320,,,First change,ms,336,334
+Android swipe 1,android,claude,320,,,Longest gap,ms,133,48
+Android swipe 1,android,claude,320,,,Numbered results moved,,46,95
+Android swipe 1,android,claude,320,,,Reports after braking,,0,0
+Android swipe 1,android,claude,320,,,Last change after brake,ms,308,306
+Android swipe 1,android,claude,320,,,Reports sent,,29,27
+Android swipe 2,android,claude,320,,,Touch moves,,13,15
+Android swipe 2,android,claude,320,,,Tap after release,ms,117,105
+Android swipe 2,android,claude,320,,,First change,ms,334,335
+Android swipe 2,android,claude,320,,,Longest gap,ms,84,45
+Android swipe 2,android,claude,320,,,Numbered results moved,,48,98
+Android swipe 2,android,claude,320,,,Reports after braking,,1,0
+Android swipe 2,android,claude,320,,,Last change after brake,ms,365,311
+Android swipe 2,android,claude,320,,,Reports sent,,29,27
+Android swipe 1,android,opencode,320,,,Touch moves,,14,14
+Android swipe 1,android,opencode,320,,,Tap after release,ms,124,143
+Android swipe 1,android,opencode,320,,,First change,ms,337,353
+Android swipe 1,android,opencode,320,,,Longest gap,ms,99,81
+Android swipe 1,android,opencode,320,,,Numbered results moved,,48,48
+Android swipe 1,android,opencode,320,,,Reports after braking,,2,0
+Android swipe 1,android,opencode,320,,,Last change after brake,ms,234,208
+Android swipe 1,android,opencode,320,,,Reports sent,,30,31
+Android swipe 2,android,opencode,320,,,Touch moves,,14,13
+Android swipe 2,android,opencode,320,,,Tap after release,ms,119,127
+Android swipe 2,android,opencode,320,,,First change,ms,336,337
+Android swipe 2,android,opencode,320,,,Longest gap,ms,62,69
+Android swipe 2,android,opencode,320,,,Numbered results moved,,48,48
+Android swipe 2,android,opencode,320,,,Reports after braking,,0,0
+Android swipe 2,android,opencode,320,,,Last change after brake,ms,209,216
+Android swipe 2,android,opencode,320,,,Reports sent,,28,27
+"Fixture, 24 moves cold",android,screen,320,,,Reports sent,,19,24
+"Fixture, 24 moves cold",android,screen,320,,,First change,ms,655,329
+"Fixture, 24 moves cold",android,screen,320,,,Input opens before first move,,0,1
+"Fixture, 2 px reverse",android,screen,320,,,Old direction reports after reversal,,8,0
+"Fixture, 2 px wheel reverse",android,screen,320,,,Old direction reports after reversal,,8,0
+"Fixture, 3 moves",android,screen,320,,,Reports sent,,0,3
+"Fixture, 3 moves",android,screen,320,,,First change,ms,,333
+"Fixture, 3 moves",android,screen,320,,,Input opens before first move,,0,1
+"Fixture, Tap to stop",android,screen,320,,,Reports after braking,,6,0
+"Fixture, Reverse",android,screen,320,,,Old direction reports after reversal,,4,0
+"Fixture, Touch cancel",android,screen,320,,,Reports after braking,,2,0
+"Fixture, Escape",android,screen,320,,,Key to dispatch,ms,179,5
+Synthetic output,chrome,screen,10,,,Reports sent,,24,24
+Synthetic output,chrome,screen,10,,,First change,ms,12,12
+Synthetic output,chrome,screen,10,,,Longest gap,ms,30,30
+Synthetic output,chrome,screen,10,,,Last change after final move,ms,25,25
+Synthetic output,chrome,screen,100,200,,Reports sent,,24,24
+Synthetic output,chrome,screen,100,200,,First change,ms,151,150
+Synthetic output,chrome,screen,100,200,,Longest gap,ms,50,50
+Synthetic output,chrome,screen,100,200,,Last change after final move,ms,410,412
+Synthetic output,chrome,screen,320,200,,Reports sent,,24,24
+Synthetic output,chrome,screen,320,200,,First change,ms,373,370
+Synthetic output,chrome,screen,320,200,,Longest gap,ms,51,52
+Synthetic output,chrome,screen,320,200,,Last change after final move,ms,439,390
+"Local scrollback, touch",android,local,320,,,Median first change (5),ms,20,3
+"Local scrollback, touch",android,local,320,,,Terminal writes,,0,0
+"Local scrollback, touch",android,local,320,,,First change 1,ms,18,2
+"Local scrollback, touch",android,local,320,,,First change 2,ms,18,3
+"Local scrollback, touch",android,local,320,,,First change 3,ms,20,3
+"Local scrollback, touch",android,local,320,,,First change 4,ms,20,3
+"Local scrollback, touch",android,local,320,,,First change 5,ms,20,4
+"Local scrollback, wheel",android,local,320,,,Median first change (5),ms,24,8
+"Local scrollback, wheel",android,local,320,,,Terminal writes,,0,0
+"Local scrollback, wheel",android,local,320,,,First change 1,ms,24,4
+"Local scrollback, wheel",android,local,320,,,First change 2,ms,24,7
+"Local scrollback, wheel",android,local,320,,,First change 3,ms,24,8
+"Local scrollback, wheel",android,local,320,,,First change 4,ms,36,10
+"Local scrollback, wheel",android,local,320,,,First change 5,ms,36,19
+"Local scrollback, background",android,local,320,,,Position unchanged,,yes,yes
+"Local scrollback, live",android,local,320,,,Rows moved,,21,21
+"Local scrollback, live",android,local,320,,,Reading position held,,yes,yes
+"Local scrollback, live",android,local,320,,,Terminal writes,,0,0
+"Local scrollback, subRow",android,local,320,,,Rows moved,,0,0
+"Local scrollback, subRow",android,local,320,,,Visible updates,,0,0
+"Local scrollback, subRow",android,local,320,,,Terminal writes,,0,0
+"Local scrollback, continuous",android,local,320,,,Rows moved,,24,24
+"Local scrollback, continuous",android,local,320,,,Visible updates,,24,24
+"Local scrollback, continuous",android,local,320,,,Terminal writes,,0,0
+"Local scrollback, continuous",android,local,320,,,First change,ms,26,4
+"Local scrollback, reverse",android,local,320,,,Rows moved,,-23,-23
+"Local scrollback, reverse",android,local,320,,,Visible updates,,23,22
+"Local scrollback, reverse",android,local,320,,,Terminal writes,,0,0
+"Local scrollback, reverse",android,local,320,,,First change,ms,39,34
+"Local scrollback, burst",android,local,320,,,Rows moved,,39,39
+"Local scrollback, burst",android,local,320,,,Visible updates,,13,10
+"Local scrollback, burst",android,local,320,,,Terminal writes,,0,0
+"Local scrollback, burst",android,local,320,,,First change,ms,20,32
+"Local scrollback, toStart",android,local,320,,,Rows moved,,132,132
+"Local scrollback, toStart",android,local,320,,,Visible updates,,1,1
+"Local scrollback, toStart",android,local,320,,,Terminal writes,,0,0
+"Local scrollback, toStart",android,local,320,,,First change,ms,32,11
+"Local scrollback, toEnd",android,local,320,,,Rows moved,,-288,-284
+"Local scrollback, toEnd",android,local,320,,,Visible updates,,1,1
+"Local scrollback, toEnd",android,local,320,,,Terminal writes,,0,0
+"Local scrollback, toEnd",android,local,320,,,First change,ms,28,7
+"Local scrollback, follow",android,local,320,,,Returned to live end,,yes,yes
+"Local scrollback, wheel",webkit,local,320,,,Median first change (5),ms,26,7
+"Local scrollback, wheel",webkit,local,320,,,Terminal writes,,0,0
+"Local scrollback, wheel",webkit,local,320,,,First change 1,ms,20,4
+"Local scrollback, wheel",webkit,local,320,,,First change 2,ms,25,7
+"Local scrollback, wheel",webkit,local,320,,,First change 3,ms,26,7
+"Local scrollback, wheel",webkit,local,320,,,First change 4,ms,27,9
+"Local scrollback, wheel",webkit,local,320,,,First change 5,ms,35,19
+"Local scrollback, background",webkit,local,320,,,Position unchanged,,yes,yes
+"Local scrollback, live",webkit,local,320,,,Rows moved,,16,16
+"Local scrollback, live",webkit,local,320,,,Reading position held,,yes,yes
+"Local scrollback, live",webkit,local,320,,,Terminal writes,,0,0
+"Local scrollback, subRow",webkit,local,320,,,Rows moved,,0,0
+"Local scrollback, subRow",webkit,local,320,,,Visible updates,,0,0
+"Local scrollback, subRow",webkit,local,320,,,Terminal writes,,0,0
+"Local scrollback, continuous",webkit,local,320,,,Rows moved,,24,24
+"Local scrollback, continuous",webkit,local,320,,,Visible updates,,24,24
+"Local scrollback, continuous",webkit,local,320,,,Terminal writes,,0,0
+"Local scrollback, continuous",webkit,local,320,,,First change,ms,26,7
+"Local scrollback, reverse",webkit,local,320,,,Rows moved,,-23,-23
+"Local scrollback, reverse",webkit,local,320,,,Visible updates,,20,21
+"Local scrollback, reverse",webkit,local,320,,,Terminal writes,,0,0
+"Local scrollback, reverse",webkit,local,320,,,First change,ms,36,18
+"Local scrollback, burst",webkit,local,320,,,Rows moved,,39,39
+"Local scrollback, burst",webkit,local,320,,,Visible updates,,16,15
+"Local scrollback, burst",webkit,local,320,,,Terminal writes,,0,0
+"Local scrollback, burst",webkit,local,320,,,First change,ms,26,29
+"Local scrollback, toStart",webkit,local,320,,,Rows moved,,157,157
+"Local scrollback, toStart",webkit,local,320,,,Visible updates,,1,1
+"Local scrollback, toStart",webkit,local,320,,,Terminal writes,,0,0
+"Local scrollback, toStart",webkit,local,320,,,First change,ms,25,13
+"Local scrollback, toEnd",webkit,local,320,,,Rows moved,,-266,-266
+"Local scrollback, toEnd",webkit,local,320,,,Visible updates,,1,1
+"Local scrollback, toEnd",webkit,local,320,,,Terminal writes,,0,0
+"Local scrollback, toEnd",webkit,local,320,,,First change,ms,22,10
+"Local scrollback, follow",webkit,local,320,,,Returned to live end,,yes,yes
+12 steps in one burst,android,local,320,,,Rows moved,,11,12
+12 steps in one burst,android,local,320,,,Visible updates,,1,1
+24 wheel steps (1 per frame),android,local,320,,,Median update,ms,33,17
+24 wheel steps (1 per frame),android,local,320,,,p95 update,ms,37,18
+24 wheel steps (1 per frame),android,local,320,,,Visible updates,,24,24
+24 wheel steps (1 per frame),android,local,320,,,Rows moved,,24,24
+24 wheel steps (1 per frame),android,local,320,,,Longest synchronous handler,ms,0.3,0.7
+24 wheel steps (1 per frame),android,local,320,,,Terminal writes,,0,0
+48 wheel steps (2 per frame),android,local,320,,,Median update,ms,33,16
+48 wheel steps (2 per frame),android,local,320,,,p95 update,ms,36,19
+48 wheel steps (2 per frame),android,local,320,,,Visible updates,,24,24
+48 wheel steps (2 per frame),android,local,320,,,Rows moved,,48,48
+48 wheel steps (2 per frame),android,local,320,,,Longest synchronous handler,ms,0.2,0.5
+48 wheel steps (2 per frame),android,local,320,,,Terminal writes,,0,0
+36 wheel steps (60 Hz),android,local,320,,,Median update,ms,25,7
+36 wheel steps (60 Hz),android,local,320,,,p95 update,ms,27,9
+36 wheel steps (60 Hz),android,local,320,,,Visible updates,,36,36
+36 wheel steps (60 Hz),android,local,320,,,Rows moved,,36,36
+36 wheel steps (60 Hz),android,local,320,,,Longest synchronous handler,ms,0.5,0.7
+36 wheel steps (60 Hz),android,local,320,,,Terminal writes,,0,0
+58 wheel steps (120 Hz),android,local,320,,,Median update,ms,26,7
+58 wheel steps (120 Hz),android,local,320,,,p95 update,ms,33,14
+58 wheel steps (120 Hz),android,local,320,,,Visible updates,,29,30
+58 wheel steps (120 Hz),android,local,320,,,Rows moved,,58,58
+58 wheel steps (120 Hz),android,local,320,,,Longest synchronous handler,ms,0.2,0.9
+58 wheel steps (120 Hz),android,local,320,,,Terminal writes,,0,0
+12 steps in one burst,webkit,local,320,,,Rows moved,,12,12
+12 steps in one burst,webkit,local,320,,,Visible updates,,1,1
+24 wheel steps (1 per frame),webkit,local,320,,,Median update,ms,33,17
+24 wheel steps (1 per frame),webkit,local,320,,,p95 update,ms,37,18
+24 wheel steps (1 per frame),webkit,local,320,,,Visible updates,,24,24
+24 wheel steps (1 per frame),webkit,local,320,,,Rows moved,,24,24
+24 wheel steps (1 per frame),webkit,local,320,,,Longest synchronous handler,ms,1,1
+24 wheel steps (1 per frame),webkit,local,320,,,Terminal writes,,0,0
+48 wheel steps (2 per frame),webkit,local,320,,,Median update,ms,33,17
+48 wheel steps (2 per frame),webkit,local,320,,,p95 update,ms,35,19
+48 wheel steps (2 per frame),webkit,local,320,,,Visible updates,,24,24
+48 wheel steps (2 per frame),webkit,local,320,,,Rows moved,,48,48
+48 wheel steps (2 per frame),webkit,local,320,,,Longest synchronous handler,ms,1,1
+48 wheel steps (2 per frame),webkit,local,320,,,Terminal writes,,0,0
+36 wheel steps (60 Hz),webkit,local,320,,,Median update,ms,22,7
+36 wheel steps (60 Hz),webkit,local,320,,,p95 update,ms,25,11
+36 wheel steps (60 Hz),webkit,local,320,,,Visible updates,,36,36
+36 wheel steps (60 Hz),webkit,local,320,,,Rows moved,,36,36
+36 wheel steps (60 Hz),webkit,local,320,,,Longest synchronous handler,ms,1,1
+36 wheel steps (60 Hz),webkit,local,320,,,Terminal writes,,0,0
+58 wheel steps (120 Hz),webkit,local,320,,,Median update,ms,28,12
+58 wheel steps (120 Hz),webkit,local,320,,,p95 update,ms,33,16
+58 wheel steps (120 Hz),webkit,local,320,,,Visible updates,,29,29
+58 wheel steps (120 Hz),webkit,local,320,,,Rows moved,,58,58
+58 wheel steps (120 Hz),webkit,local,320,,,Longest synchronous handler,ms,2,2
+58 wheel steps (120 Hz),webkit,local,320,,,Terminal writes,,0,0
+Open Chat,android,claude,320,,,Taps,,2,1
+Open Chat,android,claude,320,,,Taps back to terminal,,2,1
+Open Chat,android,claude,320,,,Action to first messages,ms,883,495
+Open Chat,android,claude,320,,,Cached reopen,ms,498,27
+Open Chat,android,claude,320,,,Terminal writes,,0,0
+Open Chat,android,claude,320,,,Shift after refresh,px,0,0
+First drag,android,claude,320,,,First scroll event,ms,18,17
+First drag,android,claude,320,,,Distance,px,292,292
+Drag while refresh held,android,claude,320,,,First scroll event,ms,16,16
+Drag while refresh held,android,claude,320,,,Distance,px,292,292
+Open Chat,android,opencode,320,,,Taps,,2,1
+Open Chat,android,opencode,320,,,Taps back to terminal,,2,1
+Open Chat,android,opencode,320,,,Action to first messages,ms,766,442
+Open Chat,android,opencode,320,,,Cached reopen,ms,357,50
+Open Chat,android,opencode,320,,,Terminal writes,,0,0
+Open Chat,android,opencode,320,,,Shift after refresh,px,0,0
+First drag,android,opencode,320,,,First scroll event,ms,17,18
+First drag,android,opencode,320,,,Distance,px,292,292
+Drag while refresh held,android,opencode,320,,,First scroll event,ms,17,17
+Drag while refresh held,android,opencode,320,,,Distance,px,292,292
+Peek,android,claude,320,,320,Older reads,,1,0
+Peek,android,claude,320,,320,Older page JSON,B,16879,0
+Peek,android,claude,320,,320,Distance,px,292,292
+Peek,android,claude,320,,320,Terminal writes,,0,0
+Peek,android,claude,320,,320,First scroll event,ms,17,17
+Fast,android,claude,320,,320,Older reads,,3,3
+Fast,android,claude,320,,320,Older page JSON,B,50609,50609
+Fast,android,claude,320,,320,Distance,px,11014,11040
+Fast,android,claude,320,,320,Terminal writes,,0,0
+Fast,android,claude,320,,320,Planned speed,screens per s,5,5
+Fast,android,claude,320,,320,Blocked at edge,ms,0,0
+Fast,android,claude,320,,320,Longest edge stall,ms,0,0
+Peek,android,opencode,320,,320,Older reads,,1,0
+Peek,android,opencode,320,,320,Older page JSON,B,13434,0
+Peek,android,opencode,320,,320,Distance,px,292,292
+Peek,android,opencode,320,,320,Terminal writes,,0,0
+Peek,android,opencode,320,,320,First scroll event,ms,18,17
+Fast,android,opencode,320,,320,Older reads,,3,3
+Fast,android,opencode,320,,320,Older page JSON,B,40260,40260
+Fast,android,opencode,320,,320,Distance,px,11027,11054
+Fast,android,opencode,320,,320,Terminal writes,,0,0
+Fast,android,opencode,320,,320,Planned speed,screens per s,5,5
+Fast,android,opencode,320,,320,Blocked at edge,ms,0,0
+Fast,android,opencode,320,,320,Longest edge stall,ms,0,0
+Flick,android,opencode,320,,800,Older reads,,2,1
+Flick,android,opencode,320,,800,Older page JSON,B,26886,13434
+Flick,android,opencode,320,,800,Distance,px,1696,1248
+Flick,android,opencode,320,,800,Terminal writes,,0,0
+Flick,android,opencode,320,,800,First scroll event,ms,17,17
+Slow,android,opencode,320,,800,Older reads,,2,1
+Slow,android,opencode,320,,800,Older page JSON,B,26886,13434
+Slow,android,opencode,320,,800,Distance,px,4240,4254
+Slow,android,opencode,320,,800,Terminal writes,,0,0
+Slow,android,opencode,320,,800,Planned speed,screens per s,1.9,1.9
+Slow,android,opencode,320,,800,Blocked at edge,ms,0,0
+Slow,android,opencode,320,,800,Longest edge stall,ms,0,0
+Rapid,android,opencode,320,,800,Older reads,,3,3
+Rapid,android,opencode,320,,800,Older page JSON,B,40260,40260
+Rapid,android,opencode,320,,800,Distance,px,10195,10100
+Rapid,android,opencode,320,,800,Terminal writes,,0,0
+Rapid,android,opencode,320,,800,Planned speed,screens per s,8,8
+Rapid,android,opencode,320,,800,Blocked at edge,ms,467,471
+Rapid,android,opencode,320,,800,Longest edge stall,ms,467,471
+Peek,android,opencode,1,,1,Older reads,,1,0
+Peek,android,opencode,1,,1,Older page JSON,B,13434,0
+Peek,android,opencode,1,,1,Distance,px,292,292
+Peek,android,opencode,1,,1,Terminal writes,,0,0
+Peek,android,opencode,1,,1,First scroll event,ms,16,17
+Rapid,android,opencode,1,,1,Older reads,,4,4
+Rapid,android,opencode,1,,1,Older page JSON,B,49188,49188
+Rapid,android,opencode,1,,1,Distance,px,12793,12776
+Rapid,android,opencode,1,,1,Terminal writes,,0,0
+Rapid,android,opencode,1,,1,Planned speed,screens per s,8,8
+Rapid,android,opencode,1,,1,Blocked at edge,ms,0,0
+Rapid,android,opencode,1,,1,Longest edge stall,ms,0,0
+Changing delay,android,opencode,320,,30-800-330,Older reads,,3,3
+Changing delay,android,opencode,320,,30-800-330,Older page JSON,B,40260,40260
+Changing delay,android,opencode,320,,30-800-330,Distance,px,10992,11024
+Changing delay,android,opencode,320,,30-800-330,Terminal writes,,0,0
+Changing delay,android,opencode,320,,30-800-330,Planned speed,screens per s,5,5
+Changing delay,android,opencode,320,,30-800-330,Blocked at edge,ms,0,0
+Changing delay,android,opencode,320,,30-800-330,Longest edge stall,ms,0,0
+Structured chat,android,opencode,320,,320,Older reads,,0,0
+Structured chat,android,opencode,320,,320,Older page JSON,B,0,0
+Structured chat,android,opencode,320,,320,Distance,px,292,292
+Structured chat,android,opencode,320,,320,Terminal writes,,0,0
+Structured chat,android,opencode,320,,320,First scroll event,ms,16,17
+4 rows initially,android,opencode,320,,320,Initial older reads,,1,1
+4 rows initially,android,opencode,320,,320,Terminal writes,,0,0
+8 rows total,android,opencode,320,,320,Initial older reads,,0,0
+8 rows total,android,opencode,320,,320,Terminal writes,,0,0
+Long messages,android,opencode,320,,320,Older reads,,1,0
+Long messages,android,opencode,320,,320,Older page JSON,B,39624,0
+Long messages,android,opencode,320,,320,Distance,px,292,292
+Long messages,android,opencode,320,,320,Terminal writes,,0,0
+Long messages,android,opencode,320,,320,First scroll event,ms,17,17
+Rapid 2,android,opencode,320,,800,Older reads,,3,3
+Rapid 2,android,opencode,320,,800,Older page JSON,B,40260,40260
+Rapid 2,android,opencode,320,,800,Distance,px,10238,10101
+Rapid 2,android,opencode,320,,800,Terminal writes,,0,0
+Rapid 2,android,opencode,320,,800,Planned speed,screens per s,8,8
+Rapid 2,android,opencode,320,,800,Blocked at edge,ms,484,487
+Rapid 2,android,opencode,320,,800,Longest edge stall,ms,484,487
+Rapid 3,android,opencode,320,,800,Older reads,,3,3
+Rapid 3,android,opencode,320,,800,Older page JSON,B,40260,40260
+Rapid 3,android,opencode,320,,800,Distance,px,10107,10193
+Rapid 3,android,opencode,320,,800,Terminal writes,,0,0
+Rapid 3,android,opencode,320,,800,Planned speed,screens per s,8,8
+Rapid 3,android,opencode,320,,800,Blocked at edge,ms,464,473
+Rapid 3,android,opencode,320,,800,Longest edge stall,ms,464,473
+Flick 2,android,opencode,320,,800,Touch duration,ms,199,220
+Flick 2,android,opencode,320,,800,Older reads,,2,1
+Flick 2,android,opencode,320,,800,Older page JSON,B,26886,13434
+Flick 2,android,opencode,320,,800,Distance,px,1750,1571
+Flick 2,android,opencode,320,,800,Terminal writes,,0,0
+Flick 2,android,opencode,320,,800,First scroll event,ms,17,17
+Flick 3,android,opencode,320,,800,Touch duration,ms,205,175
+Flick 3,android,opencode,320,,800,Older reads,,2,1
+Flick 3,android,opencode,320,,800,Older page JSON,B,26886,13434
+Flick 3,android,opencode,320,,800,Distance,px,1747,1788
+Flick 3,android,opencode,320,,800,Terminal writes,,0,0
+Flick 3,android,opencode,320,,800,First scroll event,ms,17,17
+Flick with fixed timestamps 1,android,opencode,320,,800,Touch duration,ms,108,108
+Flick with fixed timestamps 1,android,opencode,320,,800,Older reads,,2,1
+Flick with fixed timestamps 1,android,opencode,320,,800,Older page JSON,B,26886,13434
+Flick with fixed timestamps 1,android,opencode,320,,800,Distance,px,2975,2975
+Flick with fixed timestamps 1,android,opencode,320,,800,Terminal writes,,0,0
+Flick with fixed timestamps 1,android,opencode,320,,800,First scroll event,ms,17,17
+Flick with fixed timestamps 2,android,opencode,320,,800,Touch duration,ms,108,108
+Flick with fixed timestamps 2,android,opencode,320,,800,Older reads,,2,1
+Flick with fixed timestamps 2,android,opencode,320,,800,Older page JSON,B,26886,13434
+Flick with fixed timestamps 2,android,opencode,320,,800,Distance,px,2975,2975
+Flick with fixed timestamps 2,android,opencode,320,,800,Terminal writes,,0,0
+Flick with fixed timestamps 2,android,opencode,320,,800,First scroll event,ms,17,17
+Edit 160,android,opencode,320,,,Original y for row 98,px,204,204
+Edit 160,android,opencode,320,,,Final y for row 98,px,,204
+Edit 160,android,opencode,320,,,Scroll offset adjustment,px,2040,0
+Edit 160,android,opencode,320,,,Additional reads,,2,1
+Edit 160,android,opencode,320,,,Transcript JSON,B,35795,35748
+Edit 160,android,opencode,320,,,Terminal writes,,0,0
+Reopen,android,opencode,320,,,Original y for row 98,px,204,204
+Reopen,android,opencode,320,,,Final y for row 98,px,,204
+Reopen,android,opencode,320,,,Scroll offset adjustment,px,2040,0
+Reopen,android,opencode,320,,,Additional reads,,2,1
+Reopen,android,opencode,320,,,Transcript JSON,B,35772,35725
+Reopen,android,opencode,320,,,Terminal writes,,0,0
+Delete 144,android,opencode,320,,,Deleted message absent,,yes,yes
+Delete 144,android,opencode,320,,,Distance between neighbors,px,100,100
+Delete 144,android,opencode,320,,,Original y for row 98,px,204,204
+Delete 144,android,opencode,320,,,Final y for row 98,px,,204
+Delete 144,android,opencode,320,,,Scroll offset adjustment,px,2040,88
+Delete 144,android,opencode,320,,,Additional reads,,2,1
+Delete 144,android,opencode,320,,,Transcript JSON,B,35540,35493
+Delete 144,android,opencode,320,,,Terminal writes,,0,0
+Delete 98,android,opencode,320,,,Deleted message absent,,yes,yes
+Delete 98,android,opencode,320,,,Distance between neighbors,px,76,76
+Delete 98,android,opencode,320,,,Original y for row 98,px,204,204
+Delete 98,android,opencode,320,,,Final y for row 98,px,,
+Delete 98,android,opencode,320,,,Scroll offset adjustment,px,2040,88
+Delete 98,android,opencode,320,,,Additional reads,,2,1
+Delete 98,android,opencode,320,,,Transcript JSON,B,35526,35479
+Delete 98,android,opencode,320,,,Terminal writes,,0,0
+Delete 98 while away,android,opencode,320,,,Deleted message absent,,yes,yes
+Delete 98 while away,android,opencode,320,,,Distance between neighbors,px,76,76
+Delete 98 while away,android,opencode,320,,,Original y for row 98,px,204,204
+Delete 98 while away,android,opencode,320,,,Final y for row 98,px,,
+Delete 98 while away,android,opencode,320,,,Scroll offset adjustment,px,2040,88
+Delete 98 while away,android,opencode,320,,,Additional reads,,2,1
+Delete 98 while away,android,opencode,320,,,Transcript JSON,B,35523,35476
+Delete 98 while away,android,opencode,320,,,Terminal writes,,0,0
+4 edits,android,opencode,320,,,Original y for row 98,px,204,204
+4 edits,android,opencode,320,,,Final y for row 98,px,,204
+4 edits,android,opencode,320,,,Scroll offset adjustment,px,2040,0
+4 edits,android,opencode,320,,,Additional reads,,8,1
+4 edits,android,opencode,320,,,Transcript JSON,B,143186,62811
+4 edits,android,opencode,320,,,Terminal writes,,0,0
+Delete 144,android,opencode2,320,,,Deleted message absent,,yes,yes
+Delete 144,android,opencode2,320,,,Distance between neighbors,px,100,100
+Delete 144,android,opencode2,320,,,Original y for row 98,px,204,204
+Delete 144,android,opencode2,320,,,Final y for row 98,px,,204
+Delete 144,android,opencode2,320,,,Scroll offset adjustment,px,2040,88
+Delete 144,android,opencode2,320,,,Additional reads,,2,1
+Delete 144,android,opencode2,320,,,Transcript JSON,B,36971,36924
+Delete 144,android,opencode2,320,,,Terminal writes,,0,0
+Append 161,android,claude,320,,,Original y for row 98,px,204,204
+Append 161,android,claude,320,,,Final y for row 98,px,204,204
+Append 161,android,claude,320,,,Scroll offset adjustment,px,-76,-76
+Append 161,android,claude,320,,,Additional reads,,0,0
+Append 161,android,claude,320,,,Transcript JSON,B,337,337
+Append 161,android,claude,320,,,Terminal writes,,0,0
+Reopen,android,claude,320,,,Original y for row 98,px,204,204
+Reopen,android,claude,320,,,Final y for row 98,px,204,204
+Reopen,android,claude,320,,,Scroll offset adjustment,px,0,0
+Reopen,android,claude,320,,,Additional reads,,0,0
+Reopen,android,claude,320,,,Transcript JSON,B,483,483
+Reopen,android,claude,320,,,Terminal writes,,0,0

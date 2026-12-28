@@ -15,6 +15,7 @@ import {
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
 import type {
   OrchestrationEntryCaller,
   OrchestrationSessionCaller
@@ -154,7 +155,7 @@ export async function resolveOrchestrationSessionCaller(
 
 /** The record of the session an id names, refused unless that session runs on this host and may act now. */
 export async function readActingSessionRecord(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   claimed: unknown,
   method: string
 ): Promise<{ sessionId: OrcaSessionId; record: AgentSessionRecord }> {
@@ -172,7 +173,7 @@ export async function readActingSessionRecord(
 
 /** The workspace an acting session runs in, refused like readActingSessionRecord. */
 export async function readActingSessionWorkspaceKey(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   sessionId: string,
   method: string
 ): Promise<string> {
@@ -180,12 +181,12 @@ export async function readActingSessionWorkspaceKey(
 }
 
 async function readSessionRecord(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   sessionId: string
 ): Promise<AgentSessionRecord> {
   let store: AgentSessionRecordStore | null
   try {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     store = getStructuredAgentSessionHost()?.deps.store ?? null
   } catch {
     store = null
