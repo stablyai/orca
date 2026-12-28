@@ -4,11 +4,11 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import * as z from 'zod'
-import { shareDevicePath, UNKNOWN_SHARE_REFUSAL } from '../../../shared/connector-share-contract'
-import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
+import { shareDevicePath, UNKNOWN_SHARE_REFUSAL } from '#shared/connector-share-contract'
+import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 export type BotSharePhoneCredential = { botId: string; shareId: string; deviceId: string }
 

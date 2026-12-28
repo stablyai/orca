@@ -373,6 +373,7 @@ export function BotLarkSetupDialog(p: {
           region={step.region}
           error={step.error}
           isLocal={bot.hostId === LOCAL_EXECUTION_HOST_ID}
+          teammate={Boolean(bot.shareViewer)}
         />
       ) : step.kind === 'pending-admin' ? (
         <LarkPendingAdminStep {...common} step={step} onCheckAgain={() => checkAgain(step)} />

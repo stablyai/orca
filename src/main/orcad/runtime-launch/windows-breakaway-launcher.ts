@@ -4,8 +4,8 @@ import { closeSync, openSync, readSync, renameSync, statSync, writeFileSync } fr
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { quoteWindowsArgument } from '@orca/process-host/windows-command-line'
-import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
-import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import {
   formatWindowsBreakawayLaunchReport,
   WINDOWS_BREAKAWAY_ENV_FLAG,
@@ -17,8 +17,8 @@ import {
   WINDOWS_BREAKAWAY_STDOUT_FLAG,
   type WindowsBreakawayLaunchContract,
   type WindowsBreakawayLaunchReport
-} from '../../../shared/remote-runtime/orcad-lifecycle/windows-breakaway-launch'
-import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+} from '#shared/remote-runtime/orcad-lifecycle/windows-breakaway-launch'
+import { ORCAD_WINDOWS_PROCESS_TREE_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 
 /** Both bundles stage the addon under this name beside their entry script. */
 const WINDOWS_PROCESS_TREE_ADDON = `./${ORCAD_WINDOWS_PROCESS_TREE_FILENAME}`

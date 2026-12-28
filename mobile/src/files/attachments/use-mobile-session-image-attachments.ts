@@ -119,7 +119,6 @@ export function useMobileSessionImageAttachments({
     structuredNativeChat,
     attachmentSessionId: structuredNativeChat && phoneAttachments ? nativeChatSessionId : null,
     files: nativeChatFiles.files,
-    onFilesSent: nativeChatFiles.removeFiles,
     showToast,
     onSendError: onNativeChatSendError,
     baseSend: nativeChatBaseSend,

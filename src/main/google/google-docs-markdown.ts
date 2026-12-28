@@ -19,21 +19,17 @@ const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g
 const LABEL = String.raw`((?:\\.|[^[\]\\])+)`
 // An image goes in as a link on its alt text; a linked image keeps only its outer link.
 const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABEL}\]\(`
-const emphasisPattern = ({
-  opener = '',
-  closer = '',
-  boldStop = ''
-}: { opener?: string; closer?: string; boldStop?: string } = {}) =>
-  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)(?<!\s)(?!${GLOB_DOUBLE_STAR_PATTERN})\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
-const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}|${LINK_LABEL}`, 'gu')
-const LABEL_INLINE = new RegExp(
-  `${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern({
-    opener: String.raw`(?!\s)`,
-    closer: String.raw`(?<!\s)`,
-    boldStop: String.raw`(?!\\?\s\*\*\S)`
-  })}`,
-  'gu'
-)
+// CommonMark flanking: a literal `src/** ` or `f(**kwargs)` must not pair with a later marker.
+const SAME_LINE_BOLD = String.raw`(?:(?!\\?(?:\s\*\*\S|[([{]\*\*[\p{L}\p{N}_]))(?:\\[^\n\v]|[^\\\n\v]))+?(?<!\s)`
+const SAME_LINE_ITALIC = String.raw`(?:\\[^\n\v]|[^*\\\s])(?:\\[^\n\v]|[^*\\\n\v])*?(?<!\s)(?!(?<=[([{])\*+[\p{L}\p{N}_])`
+// Across a wrap the rule is strict; on one line `**Note:**text` still closes.
+const WRAPPED_OPENER = String.raw`(?:(?<=(?:^|(?!\*)[\s\p{P}\p{S}])\*{1,3})|(?![\p{P}\p{S}]))`
+const WRAPPED_CLOSER = String.raw`(?<!\s)(?!(?<=[\p{P}\p{S}])\*{1,3}[^\s\p{P}\p{S}])`
+const WRAPPED_BOLD = String.raw`${WRAPPED_OPENER}(?:(?!\\?(?:\s\*\*\S|(?!\\)[\p{P}\p{S}]\*\*[^\s\p{P}\p{S}]))(?:\\.|[^\\]))+?${WRAPPED_CLOSER}`
+const WRAPPED_ITALIC = String.raw`(?<!(?<!\\)\*\*)${WRAPPED_OPENER}(?:\\.|[^*\\\s])(?:\\.|[^*\\])*?${WRAPPED_CLOSER}(?!\*\*)`
+const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__)[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
+const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
+const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
 
 /** Decodes escapes in styled text, leaving code spans inside it as written. */
 function decodeInlineText(inner: string): string {
@@ -54,6 +50,22 @@ function decodeInlineText(inner: string): string {
   return text + inner.slice(last)
 }
 
+/** Whether a code span that opens in `line[start, end)` is still open at `end`. */
+function endsInsideCode(
+  line: string,
+  start: number,
+  end: number,
+  codeEnds: Map<number, number>
+): boolean {
+  let last = start
+  for (const { 1: escaped, index } of line.slice(start, end).matchAll(ESCAPE_OR_BACKTICKS)) {
+    if (escaped === undefined && start + index >= last) {
+      last = codeEnds.get(start + index) ?? last
+    }
+  }
+  return last > end
+}
+
 /** One line's inline marks: the text without them, and where each style goes. */
 function inline(line: string, offset: number, marks = INLINE): { text: string; spans: Span[] } {
   const codeEnds = codeSpanEnds(line)
@@ -67,6 +79,15 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
     const linkText = linkedImage ?? label
     const codeEnd = ticks === undefined ? undefined : codeEnds.get(match.index)
     if (ticks !== undefined && codeEnd === undefined) {
+      continue
+    }
+    const marker = (bold1 ?? bold2) === undefined ? 1 : 2
+    if (
+      (bold1 ?? bold2 ?? italic1 ?? italic2) !== undefined &&
+      /[\n\v]/.test(whole) &&
+      endsInsideCode(line, match.index + marker, marks.lastIndex - marker, codeEnds)
+    ) {
+      marks.lastIndex = match.index + marker
       continue
     }
     let link: { url: string; end: number } | undefined
@@ -95,7 +116,7 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
     const start = offset + text.length
     if (ticks !== undefined) {
       // Code spans keep backslashes literally; other inline text uses Markdown escapes.
-      const code = line.slice(match.index + ticks.length, last - ticks.length)
+      const code = line.slice(match.index + ticks.length, last - ticks.length).replaceAll('\n', ' ')
       // CommonMark strips one space from each side when both are there, unless it is all spaces.
       const padded = code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)
       text += padded ? code.slice(1, -1) : code
@@ -164,13 +185,14 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   let open: 'paragraph' | 'item' | false = false
   let hardBreak: 'spaces' | 'backslash' | undefined
   // Held until its last line, so a style, link or code span can wrap onto the next line.
+  // A soft wrap stays `\n` in it until written.
   let pending: { line: string; style: ParagraphStyle } | undefined
   // Only a paragraph outside a quote or table takes a `===` or `---` line under it as its heading mark.
   let underlinable = false
   const write = (line: string, style: ParagraphStyle, raw: boolean) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
-    out.push(shown.text)
+    out.push(shown.text.replaceAll('\n', ' '))
     length = start + shown.text.length
     paragraphs.push({ start, end: length, ...style })
     spans.push(...shown.spans)
@@ -251,7 +273,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     ) {
       // A vertical tab is Docs' line break inside the same paragraph.
       const above = hardBreak === 'backslash' ? pending.line.slice(0, -1) : pending.line
-      pending.line = `${above}${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`
+      pending.line = `${above}${hardBreak ? '\v' : '\n'}${trimmed.replace(/^>\s?/, '')}`
       underlinable &&= !trimmed.startsWith('>')
       hardBreak = hardBreaks.get(index)
       continue

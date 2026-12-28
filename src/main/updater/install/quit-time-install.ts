@@ -1,3 +1,7 @@
+import { writeFile } from 'node:fs/promises'
+import { getQuitInstallMarkerPath } from '#shared/remote-runtime/bootstrap/quit-install-marker'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import { isMacInstallerReady } from '../mac-install/updater-mac-install'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
@@ -6,7 +10,7 @@ import type { UpdateFeed } from '../releases/update-feed'
 /** Whether a download installs when Orca quits normally, or waits for a restart someone asked for. */
 export class QuitTimeInstall {
   private supported = false
-  private rejectedInstaller = false
+  private lastDownload: 'none' | 'accepted' | 'rejected' = 'none'
   private requiredDownloadVersion: string | undefined
   private isMacStagingHeldForTeam = false
 
@@ -41,23 +45,21 @@ export class QuitTimeInstall {
     if (feed.loadedUpdater && this.supported) {
       this.isMacStagingHeldForTeam = teamRules.defersMacStaging()
       feed.loadedUpdater.autoInstallOnAppQuit =
-        !this.rejectedInstaller && !required && !this.isMacStagingHeldForTeam
+        this.lastDownload !== 'rejected' && !required && !this.isMacStagingHeldForTeam
     }
   }
 
   acceptsDownload(version: string, obsolete: boolean): boolean {
     const { feed, teamRules } = this.updater
     // Cache validation can finish after cancellation. MacUpdater reads this flag before staging.
-    this.rejectedInstaller = obsolete || teamRules.hold(version)
+    const accepted = !obsolete && !teamRules.hold(version)
+    this.lastDownload = accepted ? 'accepted' : 'rejected'
     this.isMacStagingHeldForTeam ||= teamRules.defersMacStaging()
     if (feed.loadedUpdater) {
       feed.loadedUpdater.autoInstallOnAppQuit =
-        !this.rejectedInstaller &&
-        this.supported &&
-        !this.isMacStagingHeldForTeam &&
-        !teamRules.requires(version)
+        accepted && this.supported && !this.isMacStagingHeldForTeam && !teamRules.requires(version)
     }
-    return !this.rejectedInstaller
+    return accepted
   }
 
   /** A required download restarts on the team's deadline, so quitting must not install it. */
@@ -70,12 +72,29 @@ export class QuitTimeInstall {
     if (feed.loadedUpdater && this.supported) {
       const version = status.pendingInstallVersion()
       feed.loadedUpdater.autoInstallOnAppQuit =
-        !this.rejectedInstaller &&
+        this.lastDownload !== 'rejected' &&
         !this.isMacStagingDeferred() &&
         !teamRules.defersMacStaging() &&
         this.requiredDownloadVersion !== version &&
         !teamRules.requires(version) &&
         teamRules.allows(version)
+    }
+  }
+
+  /** Tells `orca open` not to start Orca again under the installer that runs once this process exits. */
+  async recordInstallOnQuit(): Promise<void> {
+    const installsOnQuit =
+      this.supported &&
+      this.lastDownload === 'accepted' &&
+      this.updater.feed.loadedUpdater?.autoInstallOnAppQuit === true
+    // Squirrel installs what it staged, whatever electron-updater's flag says by now.
+    if (!installsOnQuit && !isMacInstallerReady()) {
+      return
+    }
+    try {
+      await writeFile(getQuitInstallMarkerPath(getCanonicalUserDataPath()), String(process.pid))
+    } catch (error) {
+      console.warn('[updater] Could not record the install on quit:', error)
     }
   }
 }

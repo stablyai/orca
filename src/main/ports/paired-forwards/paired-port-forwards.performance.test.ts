@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../shared/secure-storage/windows-security-addon'
+} from '#shared/secure-storage/windows-security-addon'
 import { runtimeHostKeyFingerprint } from '../../runtime/environments/catalog/runtime-environment-host-key'
 import {
   closeAllPairedPortForwards,

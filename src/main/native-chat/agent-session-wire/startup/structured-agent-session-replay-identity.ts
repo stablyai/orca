@@ -1,5 +1,5 @@
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import type { AgentSessionAccountHome as Home } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { AgentSessionAccountHome as Home } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 // Replay pins are in-process objects, retained unchanged for the lifetime of the journaled send.
 const identities = new WeakMap<
   Home,

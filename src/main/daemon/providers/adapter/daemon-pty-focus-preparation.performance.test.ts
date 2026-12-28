@@ -13,7 +13,7 @@ import {
 } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { RuntimeTerminalWriter } from '../../../runtime/terminal/input/runtime-terminal-writer'
 import { createTerminalWriteGuards } from '../../../runtime/terminal/input/terminal-input-admission'
-import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 
 async function startDaemonWithSession() {
   const dir = mkdtempSync(join(tmpdir(), 'daemon-focus-prep-'))
@@ -39,7 +39,7 @@ async function startDaemonWithSession() {
   const adapter = new DaemonPtyAdapter({ socketPath, tokenPath })
   await adapter.spawn({ sessionId: 'pty-1', cols: 80, rows: 24 })
   const driver = { kind: 'mobile' as const, clientId: 'phone-1' }
-  const runtime = { getDriver: () => driver }
+  const views = { getDriver: () => driver }
   const writer = new RuntimeTerminalWriter(
     (id, data) => adapter.write(id, data),
     () => process.platform,
@@ -52,7 +52,7 @@ async function startDaemonWithSession() {
       { text, enter: false, interrupt: false },
       text,
       createTerminalWriteGuards(
-        runtime,
+        views,
         {
           inputKind: 'driving',
           inputSource: 'mobile',

@@ -1,7 +1,7 @@
-import { buildExcludePathPrefixes } from '../../../shared/quick-open/quick-open-filter'
-import { FileInventoryCapacityError } from '../../../shared/file-listing/file-inventory-budget'
-import { RipgrepFilenameError } from '../../../shared/ripgrep/ripgrep-filename-decoder'
-import { RipgrepUnavailableError } from '../../../shared/ripgrep/ripgrep-process-availability'
+import { buildExcludePathPrefixes } from '#shared/quick-open/quick-open-filter'
+import { FileInventoryCapacityError } from '#shared/file-listing/file-inventory-budget'
+import { RipgrepFilenameError } from '#shared/file-listing/ripgrep-filename-decoder'
+import { RipgrepUnavailableError } from '#shared/ripgrep/ripgrep-process-availability'
 
 /** An ignored pass that timed out or failed transiently; a broken rg, bad name or full budget is not. */
 export function isDroppableIgnoredPassFailure(error: unknown): boolean {

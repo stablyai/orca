@@ -143,7 +143,7 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
     return null
   }
   const ptyId = workerPanePtyId(args.runtime, terminalHandle, args.readiness)
-  return ptyId ? watchSetupEnd(args.runtime, ptyId) : null
+  return ptyId ? watchSetupEnd(args.runtime.parts.output, ptyId) : null
 }
 
 /** Waits, within the caller's budget, for the placed worker to take its brief. Null: it can now. Else
@@ -273,7 +273,11 @@ async function settleReadinessWait(
   }
   throw terminalExitError(
     wait.blockedReason
-      ? await agentStartupBlockedMessage(runtime, setupStage.terminalHandle, wait.blockedReason)
+      ? await agentStartupBlockedMessage(
+          runtime.parts.queries,
+          setupStage.terminalHandle,
+          wait.blockedReason
+        )
       : unobserved
         ? `Orca lost sight of Setup (${wait.reason}), so it never sent the brief; Setup may still be running.`
         : structuredSession

@@ -1,6 +1,6 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { MiniMaxEndpoint } from '../../../../shared/settings/global-settings-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { MiniMaxEndpoint } from '#shared/settings/global-settings-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   extractMiniMaxCookieValue,
   fetchMiniMaxWithApiKey,

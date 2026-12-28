@@ -1,17 +1,17 @@
-import type { RendererStatusPublication } from '../../shared/agent-status/renderer-status-publication'
+import type { RendererStatusPublication } from '#shared/agent-status/renderer-status-publication'
 import {
   BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS,
   BACKEND_WINDOW_GRAPH_LIFECYCLE_NOTIFY_CHANNEL,
   BackendWindowGraphLifecycleEventSchema
-} from '../../shared/backend/backend-window-graph-ipc-channels'
-import { BackendWindowVisibilityStateSchema } from '../../shared/backend/backend-window-host-contract'
-import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
+} from '#shared/backend/backend-window-graph-ipc-channels'
+import { BackendWindowVisibilityStateSchema } from '#shared/backend/backend-window-host-contract'
+import { WindowAgentSenderDeltaEncoder } from '#shared/orchestration/mailbox/agent-sender-publication-delta'
 import type {
   RuntimeRendererSyncWindowGraph,
   RuntimeStatus,
   RuntimeSyncWindowGraphResult
-} from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
@@ -79,7 +79,7 @@ export function registerBackendWindowGraphIpcHandlers({
         return
       }
       if (ev.isMain) {
-        runtime.agentList.withhold()
+        runtime.parts.events.agentList.withhold()
       }
       const fence = runtime.graphAuthority.isHeadless
         ? null
@@ -97,15 +97,18 @@ export function registerBackendWindowGraphIpcHandlers({
         graphPart.graphLifecycle.markRendererReloadCancelled(ev.windowId, active.fence)
       }
       if (ev.isMain) {
-        runtime.agentList.restore()
+        runtime.parts.events.agentList.restore()
       }
+      return
+    }
+    if (ev.op === 'loadFinished') {
       return
     }
     if (ev.op === 'rendererFailed') {
       activeReloadFences.delete(ev.windowId)
       graphPart.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
       if (ev.isMain) {
-        runtime.agentList.set(null)
+        runtime.parts.events.agentList.set(null)
       }
       return
     }
@@ -113,7 +116,7 @@ export function registerBackendWindowGraphIpcHandlers({
     windows.set(ev.windowId, 'closed')
     senderDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
-      runtime.agentList.set(null)
+      runtime.parts.events.agentList.set(null)
     }
     graphPart.graphLifecycle.markGraphUnavailable(ev.windowId)
   }
@@ -154,7 +157,7 @@ export function registerBackendWindowGraphIpcHandlers({
         graph.projectSectionCatalog &&
         publishMobileProjectSections(graph.projectSectionCatalog, windowId)
       ) {
-        runtime.notifyReposChangedForRemoteClients()
+        runtime.parts.events.notifyReposChangedForRemoteClients()
       }
       return senderDeltaEncoder.encodeReply(
         windowId,
@@ -193,11 +196,11 @@ export function registerBackendWindowGraphIpcHandlers({
   )
 
   registrar.handle('runtime:getBrowserRemoteViewerPages', () =>
-    runtime.getBrowserRemoteViewerPages()
+    runtime.parts.browser.getBrowserRemoteViewerPages()
   )
 
   registrar.handle('runtime:getClientHostedBrowserRows', () =>
-    runtime.listClientHostedBrowserRows()
+    runtime.parts.browser.listClientHostedBrowserRows()
   )
 
   registrar.handle(
