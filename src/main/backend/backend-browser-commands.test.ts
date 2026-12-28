@@ -144,3 +144,38 @@ it('preserves agent identity and prevents a queued action after the backend dies
     main.close()
   }
 })
+
+it('opens in the new owner when the workspace moves while its window is loading', async () => {
+  const { getRuntimeDesktopSurface, setRuntimeDesktopSurface } =
+    await import('../runtime/construction/runtime-desktop-surface')
+  const { createBrowserTabInRenderer } =
+    await import('../runtime/browser/tabs/browser-tab-renderer-create')
+  const previous = getRuntimeDesktopSurface()
+  let owner = 'first'
+  setRuntimeDesktopSurface({
+    ...previous,
+    windowIdOfKey: (key) => (key === 'first' ? 2 : key === 'second' ? 3 : 1),
+    hasWindow: () => true,
+    hasLiveRenderer: () => true,
+    isBrowserTabsReady: (id) => id !== 2,
+    whenBrowserTabsReady: async () => {
+      owner = 'second'
+      return true
+    },
+    requestRenderer: async <T>(id: number) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only tab creation requests reach this renderer.
+      return { requestId: 'create', browserPageId: `window-${id}` } as T
+    }
+  })
+  try {
+    const host = {
+      getAuthoritativeWindowId: () => 1,
+      ownerWindowKeyForBrowserTarget: async () => owner
+    }
+    expect(
+      await createBrowserTabInRenderer(host, 'about:blank', 'workspace', null, undefined)
+    ).toEqual({ browserPageId: 'window-3' })
+  } finally {
+    setRuntimeDesktopSurface(previous)
+  }
+})

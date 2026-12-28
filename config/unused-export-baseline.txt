@@ -48,7 +48,6 @@ browser-cookie-import-picker-rows.ts BrowserCookieImportPickerSection
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt
 browser-page-prompt-held-state.ts hasHeldWorktreeBrowserPrompt
 browser-screencast-binary-control-test-harness.ts createJpegBase64
-browser-target-window.ts resolveBrowserTargetWindowId
 bun-aot-rollout-policy-live-update.ts bunAotRolloutPolicyCacheFileName
 bun-aot-runtime-download.ts BunAotDownloadErrorCode
 bun-aot-runtime-lifecycle.ts FALLBACK_CIRCUIT_BREAKER_THRESHOLD

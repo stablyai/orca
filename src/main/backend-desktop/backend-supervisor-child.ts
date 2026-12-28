@@ -125,7 +125,7 @@ export function spawnBackendChild(args: {
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
   let heavyWorkers: ReturnType<typeof createBackendHeavyWorkers> | undefined
-  const control = new BackendPortRpc(
+  const control: BackendPortRpc = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
     createBackendDesktopCapabilities(
@@ -134,7 +134,8 @@ export function spawnBackendChild(args: {
       args.options?.onRuntimeControl,
       args.role === 'runtime'
         ? { handle: (params) => heavyWorkers?.handle(params) ?? null }
-        : undefined
+        : undefined,
+      () => control
     ),
     undefined,
     undefined,
