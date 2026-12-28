@@ -1,12 +1,12 @@
 import process from 'node:process'
-import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
-import type { OrcadNativePreflightReport } from '../../../shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
+import { isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
+import type { OrcadNativePreflightReport } from '#shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
 import {
   probeRustPtyHostReadiness,
   type RustPtyHostReadiness
 } from '../../pty/rust-pty-host/rust-pty-binary-path'
 import { setRuntimeTerminalUnavailableCause } from '../../runtime/terminal/launch/native-terminal-availability'
-import { terminalUnavailableMessage } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
+import { terminalUnavailableMessage } from '#shared/remote-runtime/protocol/runtime-capability-degradation'
 import {
   checkNodePtyPrecondition,
   formatNodePtyPreconditionReport,
@@ -32,12 +32,7 @@ type NativePreflightHooks = {
   exit?: (code: number) => never
 }
 
-/** Abort proven load failures before native require; inconclusive probes may still boot. */
-export function runOrcadNativePreflight(hooks: NativePreflightHooks = {}): boolean {
-  return runOrcadNativePreflightVerdict(hooks) !== 'blocked'
-}
-
-/** As runOrcadNativePreflight, reporting the verdict: only an 'ok' may qualify the slot. */
+/** Only an 'ok' may qualify the slot. */
 export function runOrcadNativePreflightVerdict(
   hooks: NativePreflightHooks = {}
 ): NodePtyPreconditionVerdict['status'] {

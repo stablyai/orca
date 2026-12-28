@@ -2,8 +2,8 @@
 // free/busy, between set hours on weekdays in this account's zone. A calendar Google won't show is
 // unknown, never free.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { CalendarSuggestView, FreeSlot } from '../../shared/google/google-write-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { CalendarSuggestView, FreeSlot } from '#shared/google/google-write-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { attendeeEmails } from './google-calendar-attendees'
 import { CALENDAR, pickCalendar } from './google-calendar-read'
@@ -119,9 +119,14 @@ export async function suggestCalendarTime(
   const busy: { start: number; end: number }[] = []
   for (const id of ['primary', ...people]) {
     const entry = answer.calendars[id]
-    const reason = entry ? entry.errors?.[0]?.reason : 'notFound'
-    if (!entry || reason) {
-      unknown.push({ email: id, reason: REASONS[reason ?? ''] ?? `Google said ${reason}` })
+    if (!entry || (entry.errors?.length ?? 0) > 0) {
+      const reason = entry ? entry.errors?.find((error) => error.reason)?.reason : 'notFound'
+      unknown.push({
+        email: id,
+        reason: reason
+          ? (REASONS[reason] ?? `Google said ${reason}`)
+          : "Google couldn't share their availability"
+      })
       continue
     }
     busy.push(

@@ -26,7 +26,9 @@ export const ADMIN_TOKEN_MAX_AGE_S = 120
 async function sha256B64url(bytes: ArrayBuffer): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   let binary = ''
-  for (const byte of digest) { binary += String.fromCharCode(byte) }
+  for (const byte of digest) {
+    binary += String.fromCharCode(byte)
+  }
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
@@ -36,24 +38,44 @@ function signingKeys(...keys: (string | undefined)[]): string[] {
 }
 
 // Verifies the bearer token for `op` over the body; returns the parsed body or null (401).
-export async function verifyAdminRequest(env: Env, request: Request, op: AdminOp): Promise<{ body: unknown } | null> {
+export async function verifyAdminRequest(
+  env: Env,
+  request: Request,
+  op: AdminOp
+): Promise<{ body: unknown } | null> {
   const issuer = env.WAKE_ADMIN_ISSUER
-  if (!env.WAKE_ADMIN_KEY || !issuer) { return null }
+  if (!env.WAKE_ADMIN_KEY || !issuer) {
+    return null
+  }
   const auth = request.headers.get('authorization') ?? ''
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
-  if (!token) { return null }
+  if (!token) {
+    return null
+  }
   const declared = Number(request.headers.get('content-length') ?? Number.NaN)
-  if (!(declared >= 0 && declared <= ADMIN_BODY_MAX)) { return null }
+  if (!(declared >= 0 && declared <= ADMIN_BODY_MAX)) {
+    return null
+  }
   const raw = await request.arrayBuffer()
-  if (raw.byteLength > ADMIN_BODY_MAX) { return null }
+  if (raw.byteLength > ADMIN_BODY_MAX) {
+    return null
+  }
   for (const key of signingKeys(env.WAKE_ADMIN_KEY, env.WAKE_ADMIN_KEY_NEXT)) {
     const verified = await verifyWith(token, key, issuer, op, raw)
-    if (verified) { return verified }
+    if (verified) {
+      return verified
+    }
   }
   return null
 }
 
-export async function verifyWith(token: string, key: string, issuer: string, op: AdminOp, raw: ArrayBuffer): Promise<{ body: unknown } | null> {
+export async function verifyWith(
+  token: string,
+  key: string,
+  issuer: string,
+  op: AdminOp,
+  raw: ArrayBuffer
+): Promise<{ body: unknown } | null> {
   try {
     const { payload } = await jwtVerify(token, new TextEncoder().encode(key), {
       algorithms: ['HS256'],
@@ -61,8 +83,12 @@ export async function verifyWith(token: string, key: string, issuer: string, op:
       issuer,
       maxTokenAge: ADMIN_TOKEN_MAX_AGE_S
     })
-    if (payload.purpose !== CONNECTOR_WAKE_ADMIN_PURPOSE || payload.op !== op) { return null }
-    if (payload.bodySha256 !== (await sha256B64url(raw))) { return null }
+    if (payload.purpose !== CONNECTOR_WAKE_ADMIN_PURPOSE || payload.op !== op) {
+      return null
+    }
+    if (payload.bodySha256 !== (await sha256B64url(raw))) {
+      return null
+    }
     return { body: JSON.parse(new TextDecoder().decode(raw)) }
   } catch {
     return null

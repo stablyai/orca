@@ -13,7 +13,13 @@ import {
   View
 } from 'react-native'
 import { FileText, Image as ImageIcon, X } from 'lucide-react-native'
-import { concentricRadius, radii, spacing, pressedStyle } from '../../../../theme/mobile-theme'
+import {
+  concentricRadius,
+  radii,
+  spacing,
+  pressedStyle,
+  type
+} from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { formatPreviewByteLength } from '../../../../files/preview/mobile-file-preview-response'
@@ -64,7 +70,7 @@ function ComposerImageThumb({
   onRemove?: (id: string) => void
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   const t = useMobileTranslation()
   const { uri, loading, onError } = useMobileComposerImagePreview(image, imageSource)
   const label = imageLabel(image.path, t)
@@ -129,7 +135,7 @@ export function MobileNativeChatComposerAttachments({
   numbered?: boolean
 }): React.JSX.Element | null {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   const t = useMobileTranslation()
   const locale = useMobileUiLocale()
   const onOpenFile = useMobileNativeChatOpenFile()
@@ -235,7 +241,7 @@ export function MobileNativeChatComposerAttachments({
 
 function RemoveBadge({ label, onPress }: { label: string; onPress: () => void }) {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(composerAttachmentStylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
@@ -250,7 +256,7 @@ function RemoveBadge({ label, onPress }: { label: string; onPress: () => void })
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+export const composerAttachmentStylesSheet = themedStyleSheet((colors) => ({
   strip: {
     flexGrow: 0,
     marginBottom: 10
@@ -317,7 +323,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   fileMeta: {
     color: colors.textMuted,
-    fontSize: 11.5,
+    fontSize: type.badge.fontSize,
     marginTop: 1
   },
   uploading: {
@@ -341,8 +347,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   numberText: {
     color: colors.onAccent,
-    fontSize: 10,
-    fontWeight: '600',
+    ...type.badge,
     fontVariant: ['tabular-nums']
   },
   // Keep most of the badge inside its item for Android touch delivery; strip padding protects the overhang.

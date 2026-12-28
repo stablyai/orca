@@ -74,6 +74,15 @@ __orca_osc133_preexec() {
   builtin typeset -g __orca_in_command=1
 }`
 
+// macOS zshrc binds only terminfo's ESC O Home/End; xterm sends ESC [ until application cursor mode, which stock zsh never enables.
+// A keymap without CSI bindings (no right arrow) keeps Esc instant; binding one would bring back the KEYTIMEOUT wait.
+const ZSH_MACOS_HOME_END_BLOCK = `  if [[ "$OSTYPE" == darwin* ]]; then
+    local __orca_home_end="$(builtin bindkey -M main '^[[H'; builtin bindkey -M main '^[[F'; builtin bindkey -M main '^[[C')"
+    [[ "$__orca_home_end" == *'[C" undefined-key'* ]] && __orca_home_end=
+    [[ "$__orca_home_end" == *'[H" undefined-key'* ]] && builtin bindkey -M main '^[[H' beginning-of-line
+    [[ "$__orca_home_end" == *'[F" undefined-key'* ]] && builtin bindkey -M main '^[[F' end-of-line
+  fi`
+
 function joinBlocks(blocks: (string | null)[]): string {
   return blocks.filter((block): block is string => block !== null).join('\n')
 }
@@ -150,9 +159,29 @@ ${joinBlocks([
     /\n$/,
     ''
   ),
-  `  if [[ -n "\${_orca_histfile:-}" ]]; then
-    HISTFILE="$_orca_histfile"
+  `  if [[ -n "\${_orca_histfile:-}" && "\${HISTFILE:-}" != "$_orca_histfile" ]]; then
+    # Before this hook, zsh loaded the file that the startup files named (macOS /etc/zshrc).
+    # fc -p assigns both sizes: an unset one would become 0, and restoring a readonly HISTSIZE would abort this hook.
+    if (( $+HISTSIZE && $+SAVEHIST )) && [[ -o share_history && -r "$_orca_histfile" && "\${(t)HISTSIZE}" != *readonly* ]]; then
+      # Only fc -p records where share_history's next import starts, or it would list this file again.
+      local _orca_startup_histfile="\${HISTFILE:-}" _orca_histsize="$HISTSIZE"
+      HISTFILE=""
+      builtin fc -p "$_orca_histfile" 1 "$SAVEHIST"
+      # A list holds at least one entry: fc -p leaves this file's last, older than the rest and evicted below.
+      local _orca_first_event="\${(k)history}"
+      HISTSIZE="$_orca_histsize"
+      [[ ! -r "$_orca_startup_histfile" ]] || builtin fc -R "$_orca_startup_histfile"
+      builtin fc -R
+      if (( \${+history[\${_orca_first_event:-0}]} )); then
+        HISTSIZE=$(( \${#history} - 1 ))
+        HISTSIZE="$_orca_histsize"
+      fi
+    else
+      HISTFILE="$_orca_histfile"
+      [[ ! -r "$HISTFILE" ]] || builtin fc -R
+    fi
   fi`,
+  ZSH_MACOS_HOME_END_BLOCK,
   lineInitRegistration,
   ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION
 ])}

@@ -1,5 +1,6 @@
 import { ExternalLink, Github, Gitlab, Terminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -20,7 +21,7 @@ import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
 function integrationStatusLabel(
   status: 'connected' | 'unavailable' | 'not-installed' | 'not-authenticated' | 'checking',
@@ -91,23 +92,30 @@ function ProviderAccountScopeDetails({
     )
   )
   const subordinateRowClass = useIntegrationSubordinateRowClass('text-xs')
+  const hasChildren = Boolean(children)
   // Under the Settings Host menu the menu names the host, so the card says nothing of it.
-  if (hostScope && !children) {
-    return null
+  if (hostScope) {
+    return (
+      <Collapse open={hasChildren}>
+        <div className="pt-4">
+          <IntegrationCardDetails className="mt-0">{children}</IntegrationCardDetails>
+        </div>
+      </Collapse>
+    )
   }
   return (
     <IntegrationCardDetails>
-      {hostScope ? null : (
-        <ProviderHostScopeControl
-          labelPrefix={t(
-            'auto.components.settings.cli.source.control.integration.cards.account_scope_prefix',
-            'Account scope'
-          )}
-          scope={accountScope}
-          className={subordinateRowClass}
-        />
-      )}
-      {children}
+      <ProviderHostScopeControl
+        labelPrefix={t(
+          'auto.components.settings.cli.source.control.integration.cards.account_scope_prefix',
+          'Account scope'
+        )}
+        scope={accountScope}
+        className={subordinateRowClass}
+      />
+      <Collapse open={hasChildren}>
+        <div className="space-y-2">{children}</div>
+      </Collapse>
     </IntegrationCardDetails>
   )
 }

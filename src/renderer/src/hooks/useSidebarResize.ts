@@ -58,6 +58,10 @@ export function getNextSidebarResizeWidth({
   maxWidth: number
 }): number {
   const delta = (clientX - startX) * deltaSign
+  // Back at the start, or shrinking something already under its minimum, changes nothing.
+  if (delta === 0 || (delta < 0 && startWidth < minWidth)) {
+    return startWidth
+  }
   return clampSidebarResizeWidth(startWidth + delta, minWidth, maxWidth)
 }
 

@@ -6,7 +6,7 @@ import {
   writeIssueCommandUnlessWslStopped
 } from '../../workspace-hooks/issue-command-file'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { joinWorktreeRelativePath } from '../files/paths/runtime-relative-paths'
+import { joinWorktreeRelativePath } from '../../filesystem/runtime-relative-paths'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
@@ -32,7 +32,7 @@ export class RuntimeRepositoryIssueCommand {
     }
     const connectionId = getRepoDialableSshTargetId(repo)
     if (!connectionId) {
-      // A paired client's Settings render must not start this host's stopped distro (E9).
+      // A paired client's Settings render must not start this host's stopped distro.
       return readIssueCommandUnlessWslStopped(repo.path, {
         ...options,
         gitOptions: () => this.deps.getLocalGitArgs(repo)[0] ?? {}

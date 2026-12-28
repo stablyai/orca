@@ -1,7 +1,7 @@
 import type { Stats } from 'node:fs'
 import { lstat } from '../../../filesystem/asar-transparent-fs'
-import type { ImportSkipReason } from '../../../../shared/file-import/filesystem-import-result'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { ImportSkipReason } from '#shared/file-import/filesystem-import-result'
+import { errorMessage } from '#shared/errors/error-message'
 import { isPermissionError } from '../../../filesystem/permission-errors'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 

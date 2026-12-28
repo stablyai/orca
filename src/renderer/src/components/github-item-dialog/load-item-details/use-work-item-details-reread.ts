@@ -7,7 +7,7 @@ import {
   invalidateWorkItemDetailsCacheForKey
 } from './work-item-details-cache'
 
-/** Owes a details re-read, and decides which reads may start a stopped WSL distro (E9). */
+/** Owes a details re-read, and decides which reads may start a stopped WSL distro. */
 export function useWorkItemDetailsReread(args: {
   workItem: GitHubWorkItem | null
   repoPath: string | null

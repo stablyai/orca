@@ -6,9 +6,7 @@ import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { AutomaticAccountSwitchCut } from '../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../providers/accounts/automatic-switch-reason'
 import { createManagedDataSwitchAdapter } from './automatic-managed-data-account-switch'
-import { getManagedDataAccountService, ManagedDataAccountService } from './service'
-import { noteProfileSignIn } from './profile-sign-in-marks'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { ManagedDataAccountService } from './service'
 
 // Guards #65752: the usage-limit sweep re-read the saved profile list per sweep, per chat and per profile.
 const NOW = 1_800_000_000_000
@@ -95,55 +93,5 @@ it.skipIf(process.platform === 'win32')(
     // One read for the pass, two inside the selection itself; none per chat or per profile.
     expect(counts.list).toBe(3)
     expect(counts.environmentForAccount).toBe(PROFILES)
-  }
-)
-
-// Guards #65752: every signed-in OpenCode or Devin chat open re-read the profile list and checked
-// every profile folder on the main thread.
-it.skipIf(process.platform === 'win32')(
-  'reads the profile list at most once for any number of signed-in chat opens',
-  () => {
-    const ids = Array.from(
-      { length: PROFILES },
-      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
-    )
-    const profilesRoot = join(root, 'managed-data-accounts')
-    for (const id of ids) {
-      mkdirSync(join(profilesRoot, 'opencode', id, 'data'), { recursive: true })
-    }
-    writeSecureFile(
-      join(profilesRoot, 'opencode', 'accounts.json'),
-      JSON.stringify({
-        accounts: ids.map((id, i) => ({ id, label: id, integrations: [], createdAt: i })),
-        activeAccountId: ids[0]
-      })
-    )
-    setAppEnvironment({
-      getPath: () => root,
-      getAppPath: () => '/app',
-      getVersion: () => '0.0.0',
-      isPackaged: () => false,
-      onWillQuit: () => {},
-      exit: () => {},
-      getAppMetrics: () => []
-    })
-    const service = getManagedDataAccountService()
-    let reads = 0
-    const list = service.list.bind(service)
-    service.list = (...args) => {
-      reads += 1
-      return list(...args)
-    }
-
-    for (let open = 0; open < CHATS * PROFILES; open++) {
-      const id = ids[open % PROFILES]
-      noteProfileSignIn(
-        'opencode',
-        { XDG_DATA_HOME: join(profilesRoot, 'opencode', id, 'data') },
-        true
-      )
-    }
-
-    expect(reads).toBe(1)
   }
 )

@@ -21,7 +21,13 @@ const SINCE = PLUGIN_STATUS_BAR_SINCE
 export const pluginStatusBarItemDisplayFields = {
   text: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH))
     .optional()
-    .meta(pluginFieldDoc('Short label shown in the status bar.', SINCE, ['3 blocked'])),
+    .meta(
+      pluginFieldDoc(
+        `Short label shown in the status bar. At most ${PLUGIN_STATUS_BAR_TEXT_MAX_LENGTH} characters.`,
+        SINCE,
+        ['3 blocked']
+      )
+    ),
   icon: z
     .enum(PLUGIN_PANEL_ICONS)
     .optional()
@@ -32,7 +38,12 @@ export const pluginStatusBarItemDisplayFields = {
     .meta(pluginFieldDoc('Colour of the item. Defaults to `neutral`.', SINCE, ['warning'])),
   tooltip: safePluginDisplayText(z.string().max(PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH))
     .optional()
-    .meta(pluginFieldDoc('Shown on hover. Defaults to the plugin name.', SINCE))
+    .meta(
+      pluginFieldDoc(
+        `Shown on hover. Defaults to the plugin name. At most ${PLUGIN_STATUS_BAR_TOOLTIP_MAX_LENGTH} characters.`,
+        SINCE
+      )
+    )
 }
 
 export const pluginStatusBarItemContributionSchema = lazyZodSchema(() =>

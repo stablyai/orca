@@ -44,7 +44,9 @@ export function parseProjectInput(
       ) {
         return null
       }
-      return { owner, number, host: url.host.toLowerCase(), viewNumber }
+      const rawHost = url.host.toLowerCase()
+      const host = rawHost === 'www.github.com' ? 'github.com' : rawHost
+      return { owner, number, host, viewNumber }
     }
   } catch {
     return null

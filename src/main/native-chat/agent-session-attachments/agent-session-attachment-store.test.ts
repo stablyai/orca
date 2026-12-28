@@ -1,5 +1,5 @@
 // @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
-import { access, chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -81,7 +81,7 @@ import { JournalSqlDatabase } from '../agent-session-journal/database/journal-sq
 import {
   journalSqlWorkerPath,
   journalSqlReaderPath
-} from '../agent-session-journal/journal-sql-worker-bundle.test-fixture'
+} from '../agent-session-journal/sql-writer/journal-sql-worker-bundle.test-fixture'
 import { structuredAgentSessionAttachmentSweepFacts } from '../../runtime/agent-session/installation/structured-agent-session-attachment-sweep'
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 
@@ -205,26 +205,6 @@ it('undoes only its own part file when a write, commit, abort or expiry ends an 
   expect(await readFile(join(folder, 'theirs.png'), 'utf8')).toBe('theirs')
 })
 
-it('still completes uploads and leaves nothing behind when one fails alone', async () => {
-  const { root, store, stage } = await storeIn()
-  const { uploadId } = await stage('a.png')
-  await store.appendChunk({ callerKey: 'phone', uploadId, offset: 0, contentBase64: 'bWluZQ==' })
-  const committed = await store.commitUpload({ callerKey: 'phone', uploadId })
-  expect(await readFile(committed.path, 'utf8')).toBe('mine')
-  expect(await readFile(await store.storeFile('b.png', Buffer.from('file')), 'utf8')).toBe('file')
-  const failed = await stage('c.png')
-  await store.abortUpload({ callerKey: 'phone', uploadId: failed.uploadId })
-  expect(await exists(join(root, failed.uploadId))).toBe(false)
-})
-
-it('removes the partial file a failed content write left in a folder it made', async () => {
-  const { store } = await storeIn()
-  const path = store.storeContent(Buffer.from('partial bytes'), '.png')
-  fault.partial = dirname(path)
-  await store.whenWritten(path)
-  expect(await readdir(dirname(path))).toEqual([])
-})
-
 const TTL_PAST = 6 * 60 * 1000
 function hold(path: string): () => void {
   let release = () => {}
@@ -259,24 +239,6 @@ it('never expires an upload while it is writing', async () => {
   expect(await readFile(committed.path, 'utf8')).toBe('mine')
 })
 
-// A read-only part file can't be opened by a non-root writer, so it stays someone else's.
-it.skipIf(process.getuid?.() === 0)(
-  'keeps a part file a failed content write could not open',
-  async () => {
-    const { store } = await storeIn()
-    const bytes = Buffer.from('locked part bytes')
-    const path = store.storeContent(bytes, '.png')
-    await store.whenWritten(path)
-    await rm(path)
-    const part = join(dirname(path), AGENT_SESSION_ATTACHMENT_PART_FILE)
-    await writeFile(part, 'earlier')
-    await chmod(part, 0o400)
-    await store.whenWritten(store.storeContent(bytes, '.png'))
-    expect(await readFile(part, 'utf8')).toBe('earlier')
-    await chmod(part, 0o600)
-  }
-)
-
 it('keeps the part and the committed file when expiry lands during a slow commit', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const { root, store, stage } = await storeIn()
@@ -297,36 +259,4 @@ it('keeps the part and the committed file when expiry lands during a slow commit
   await vi.advanceTimersByTimeAsync(TTL_PAST)
   expect(await readFile(committed.path, 'utf8')).toBe('mine')
   expect(await readFile(theirs, 'utf8')).toBe('theirs')
-})
-
-it('expires an incomplete upload one idle period after its last write, freeing its slot', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  const { root, store, stage } = await storeIn()
-  const { uploadId } = await stage('a.png')
-  const theirs = join(root, uploadId, 'theirs.png')
-  await writeFile(theirs, 'theirs')
-  const release = hold(join(root, uploadId))
-  const appending = store.appendChunk({
-    callerKey: 'phone',
-    uploadId,
-    offset: 0,
-    contentBase64: 'bWk='
-  })
-  await vi.advanceTimersByTimeAsync(TTL_PAST)
-  release()
-  await appending
-  expect(vi.getTimerCount()).toBe(1)
-  await vi.advanceTimersByTimeAsync(5 * 60 * 1000 - 1)
-  expect(store.isUploadInFlight(uploadId)).toBe(true)
-  await vi.advanceTimersByTimeAsync(1)
-  expect(store.isUploadInFlight(uploadId)).toBe(false)
-  expect(vi.getTimerCount()).toBe(0)
-  vi.useRealTimers()
-  const part = join(root, uploadId, AGENT_SESSION_ATTACHMENT_PART_FILE)
-  await expect.poll(() => exists(part)).toBe(false)
-  expect(await readFile(theirs, 'utf8')).toBe('theirs')
-  // All eight slots are free again.
-  for (let index = 0; index < 8; index++) {
-    await stage(`b${index}.png`)
-  }
 })

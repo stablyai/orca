@@ -1,11 +1,11 @@
-/** D1: prefer guest-mounted source, otherwise stream tar. Stage and verify Windows-side digests before per-file atomic promotion; serialize with flock when available. */
+/** Prefer guest-mounted source, otherwise stream tar. Stage and verify Windows-side digests before per-file atomic promotion; serialize with flock when available. */
 import { createHash, randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { Readable } from 'node:stream'
-import { parseWslUncPath, toLinuxPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toLinuxPath } from '#shared/file-access/wsl-paths'
 import type { RemoteInstallTransport } from '../../managed-server/install/remote-install-transport'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { REMOTE_INSTALL_TIMEOUT_MS } from '../../managed-server/install/remote-deploy-timing'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'

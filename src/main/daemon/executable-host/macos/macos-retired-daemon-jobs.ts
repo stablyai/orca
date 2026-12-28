@@ -4,8 +4,8 @@ import { runProcess, spawnProcess } from '@orca/process-host'
 import {
   mapWithConcurrency,
   mapWithConcurrencyUntilFailure
-} from '../../../../shared/concurrency/map-with-concurrency'
-import { SearchSubprocessLineAccumulator } from '../../../../shared/process-streams/search-subprocess-lines'
+} from '#shared/concurrency/map-with-concurrency'
+import { SearchSubprocessLineAccumulator } from '#shared/process-streams/search-subprocess-lines'
 import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
   getDaemonPidPath,
@@ -153,7 +153,7 @@ export async function listMacDaemonJobsForUninstall(userDataPath: string) {
   return jobs.filter((_, index) => !stopped[index])
 }
 
-// KeepAlive is off. Only a stopped job may be booted out.
+// KeepAlive is off. Only a stopped or persistently never-run job may be booted out.
 export async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
   const jobs = limitRunningJobs(await readMacDaemonJobs(userDataPath))
   await mapWithConcurrencyUntilFailure(jobs, MAC_JOB_CHECK_CONCURRENCY, async (job) => {

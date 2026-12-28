@@ -1,6 +1,7 @@
 import { filterRecord, omitStoredFields, withoutKey } from '../persistence/stored-record-fields'
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from '../tab-groups/tab-order'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
+import { withClosedTabs } from '../terminal-surfaces/closed-terminal-tab-tombstones'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
 import { keptAfterEditorClose } from '../editor-tabs/workspace-layout-editor-tab-file'
 import {
@@ -174,10 +175,7 @@ function recordClosedTerminalTabs(
   record: LayoutClosedTab
 ): WorkspaceLayoutModel {
   const workspace = model.workspaces[key]!
-  const closedTerminalTabs = { ...workspace.closedTerminalTabs }
-  for (const tabId of tabIds) {
-    closedTerminalTabs[tabId] = record
-  }
+  const closedTerminalTabs = withClosedTabs(workspace.closedTerminalTabs, tabIds, record)
   return withWorkspace(model, key, { ...workspace, closedTerminalTabs })
 }
 

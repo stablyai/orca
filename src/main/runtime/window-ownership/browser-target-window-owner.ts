@@ -1,30 +1,27 @@
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import {
-  personWorkspacePartition,
-  type WorkspaceSessionPartitionId
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/window-ownership/window-claims'
+import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/worktree/host-qualified-identity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
+import type { SessionTabListsPart } from '../session-tabs/publication/session-tab-lists-part'
+import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-contract'
+import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
 import type { WindowOwnershipService } from './window-ownership'
 
 export type BrowserTargetWindowOwnerStore = {
-  getRepo?(repoId: string): unknown
-  getFolderWorkspace?(folderWorkspaceId: string): unknown
+  getRepo(repoId: string): unknown
+  getFolderWorkspace(folderWorkspaceId: string): unknown
 }
 
 export type BrowserTargetWindowOwnerRuntime = {
@@ -32,18 +29,11 @@ export type BrowserTargetWindowOwnerRuntime = {
     WindowOwnershipService,
     'hasNonMainOwners' | 'onStateChanged' | 'groups'
   >
-  readonly remoteServerLayouts?: {
-    readWorkspace(ws: WorkspaceIdentity): WorkspaceLayout | undefined
-    readonly partitions?: { readonly activePureEnvs: ReadonlySet<string> }
+  readonly parts: {
+    readonly catalog: Pick<WorkspaceLookups, 'resolveWorkspaceIdentity'>
+    readonly layout: Pick<WorkspaceLayouts, 'remoteServerLayouts' | 'workspaceLayoutReads'>
+    readonly tabs: Pick<SessionTabListsPart, 'findWorkspaceForBrowserPage' | 'findWorkspaceForTab'>
   }
-  readonly workspaceLayoutReads?: {
-    readPartition(hostId: WorkspaceSessionPartitionId): {
-      readonly layout: { readonly workspaces: Record<string, WorkspaceLayout | undefined> }
-    } | null
-  }
-  resolveWorkspaceIdentity(worktreeId: string, hostHint?: ExecutionHostId | null): WorkspaceIdentity
-  findWorkspaceForBrowserPage(browserPageId: string): WorkspaceIdentity | null
-  findWorkspaceForTab(tabId: string): WorkspaceIdentity | null
 }
 
 type OwnershipRef = BrowserTargetWindowOwnerRuntime['windowOwnership']
@@ -85,24 +75,24 @@ function isKnownStoreWorkspace(
   return Boolean(
     store &&
     (scope?.type === 'folder'
-      ? store.getFolderWorkspace?.(scope.folderWorkspaceId)
-      : store.getRepo?.(
-          getRepoIdFromWorktreeId(scope?.type === 'worktree' ? scope.worktreeId : wt)
-        ))
+      ? store.getFolderWorkspace(scope.folderWorkspaceId)
+      : store.getRepo(getRepoIdFromWorktreeId(scope?.type === 'worktree' ? scope.worktreeId : wt)))
   )
 }
 
 function readHostLayout(runtime: BrowserTargetWindowOwnerRuntime, ws: WorkspaceIdentity) {
-  const remote = runtime.remoteServerLayouts?.readWorkspace(ws)
+  const { remoteServerLayouts, workspaceLayoutReads } = runtime.parts.layout
+  const remote = remoteServerLayouts.readWorkspace(ws)
   if (remote) {
     return remote
   }
   const hostId = getExecutionHostIdFromWorktreeHostIdentity(ws)
   const wt = getWorktreeIdFromHostIdentity(ws)
-  return hostId
-    ? runtime.workspaceLayoutReads?.readPartition(personWorkspacePartition(wt) ?? hostId)?.layout
-        .workspaces[wt]
-    : undefined
+  if (!hostId) {
+    return undefined
+  }
+  const partition = workspaceLayoutReads.readPartition(personWorkspacePartition(wt) ?? hostId)
+  return partition?.layout.workspaces[wt]
 }
 
 function matchTwinWorkspace(
@@ -112,7 +102,7 @@ function matchTwinWorkspace(
   nonMainForWt: readonly WorkspaceIdentity[],
   match: (layout: WorkspaceLayout) => boolean
 ): WorkspaceIdentity | null {
-  const remote = runtime.remoteServerLayouts
+  const remote = runtime.parts.layout.remoteServerLayouts
   for (const ws of nonMainForWt) {
     const layout = ws !== direct ? readHostLayout(runtime, ws) : undefined
     if (layout && match(layout)) {
@@ -122,9 +112,9 @@ function matchTwinWorkspace(
   if (!runtime.windowOwnership.groups.hasNonMainClaim(direct)) {
     return null
   }
-  for (const envId of remote?.partitions?.activePureEnvs ?? []) {
+  for (const envId of remote.partitions.activePureEnvs) {
     const ws = workspaceIdentityOf(toRuntimeExecutionHostId(envId), worktreeId)
-    const layout = ws !== direct ? remote?.readWorkspace(ws) : undefined
+    const layout = ws !== direct ? remote.readWorkspace(ws) : undefined
     if (layout && match(layout)) {
       return ws
     }
@@ -148,7 +138,9 @@ export function resolveBrowserTargetOwnerWindowKey(
   }
   const { groups } = windowOwnership
   const nonMainForWt = worktreeId ? nonMainClaimsForWorktree(windowOwnership, worktreeId) : []
-  const resolved = worktreeId ? runtime.resolveWorkspaceIdentity(worktreeId, hostId) : null
+  const resolved = worktreeId
+    ? runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, hostId)
+    : null
   const direct =
     resolved && worktreeId
       ? hostId || groups.hasNonMainClaim(resolved) || isKnownStoreWorkspace(store, worktreeId)
@@ -164,10 +156,10 @@ export function resolveBrowserTargetOwnerWindowKey(
         ? direct
         : (matchTwinWorkspace(runtime, direct, worktreeId, nonMainForWt, match) ?? direct)
     }
-    const remote = runtime.remoteServerLayouts
-    for (const keys of remote ? groups.nonMainWorkspaceKeySets() : []) {
+    const remote = runtime.parts.layout.remoteServerLayouts
+    for (const keys of groups.nonMainWorkspaceKeySets()) {
       for (const ws of keys) {
-        const layout = remote?.readWorkspace(ws)
+        const layout = remote.readWorkspace(ws)
         if (layout && match(layout)) {
           return ws
         }
@@ -178,7 +170,7 @@ export function resolveBrowserTargetOwnerWindowKey(
   if (pageId) {
     const ws = resolveScoped(
       (l) => l.browserTabs?.some((t) => t.id === pageId || t.pageIds?.includes(pageId)) === true,
-      () => runtime.findWorkspaceForBrowserPage(pageId)
+      () => runtime.parts.tabs.findWorkspaceForBrowserPage(pageId)
     )
     if (ws) {
       return groups.ownerOfBrowserPage(ws, pageId)
@@ -187,7 +179,7 @@ export function resolveBrowserTargetOwnerWindowKey(
   if (tabId) {
     const ws = resolveScoped(
       (l) => l.tabs.some((t) => t.id === tabId),
-      () => runtime.findWorkspaceForTab(tabId)
+      () => runtime.parts.tabs.findWorkspaceForTab(tabId)
     )
     if (ws) {
       return groups.ownerOfTab(ws, tabId)

@@ -4,7 +4,6 @@ import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
-import '../../workspace-status/presentation/workspace-status'
 import {
   hasWorkspaceDragData,
   readWorkspaceDragDataIds

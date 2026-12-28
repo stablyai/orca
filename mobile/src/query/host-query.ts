@@ -12,10 +12,9 @@ import {
   type UseQueryOptions,
   type UseQueryResult
 } from '@tanstack/react-query'
-import type { RuntimeClientEventStreamMessage } from '../../../src/shared/remote-runtime/session-graph/runtime-client-events'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useHostConnectionInvalidation } from './host-connection-invalidation'
-import { useHostEventRouter } from './host-event-router'
+import { type HostQuerySignal, useHostEventRouter } from './host-event-router'
 import {
   hostQueryKey,
   type HostQueryKey,
@@ -31,12 +30,13 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   // Calls the domain's loader. `previous` is the cached data a revalidation may build on; live reads pass none.
   // Absent for a family only its screen can read (its inputs live in the screen); that screen passes `read`.
   fetch?: HostQueryFetch<TInput, TData>
+  // Fills in what an answer could not read from the one cached as it lands, on live reads too.
+  keepCached?: (data: TData, cached: TData | undefined) => TData
   staleTime?: StaleTimeFunction<TData, Error, TData, HostQueryKey>
   gcTime?: number
   // Reads a stale answer on foreground: one with no change signal, or one an event marked while hidden.
   refetchOnWindowFocus?: boolean
-  // For a screen that offers its own Retry, so a lost read is reported instead of sent again.
-  retry?: false
+  retry?: false | ((failureCount: number, error: unknown) => boolean)
   // Kept fresh by a subscription, so the connected edge leaves it alone.
   streamBacked?: boolean
   // Desktop change events that make this family stale (host-event-router), and the least time between reads they cause.
@@ -45,15 +45,7 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   persist?: HostQueryPersist<TData>
 }
 
-export type HostSignalEvent = Exclude<RuntimeClientEventStreamMessage, { type: 'ready' | 'end' }>
-
-export type HostQuerySignal = {
-  events: readonly HostSignalEvent['type'][]
-  floorMs?: number
-  // Narrows a listed event to the queries it names; without it every query in the family is stale.
-  matches?: (event: HostSignalEvent, target: HostQueryTarget, key?: QueryKey) => boolean
-  catchUp?: (key: QueryKey, duplicate: boolean) => boolean
-}
+export type { HostQuerySignal, HostSignalEvent } from './host-event-router'
 
 type HostQueryFetch<TInput extends HostQueryParams, TData> = (
   client: RpcClient,
@@ -90,25 +82,29 @@ function buildHostQueryOptions<TInput extends HostQueryParams, TData, TSelected 
   client: RpcClient,
   hostId: string,
   target: HostQueryTarget,
-  input: TInput
+  input: TInput,
+  live = false
 ): UseQueryOptions<TData, Error, TSelected, HostQueryKey> & {
   queryKey: HostQueryKey
   initialData?: undefined
 } {
-  const { family, fetch, streamBacked, signal, persist, ...freshness } = query
+  const { family, fetch, keepCached, streamBacked, signal, persist, ...freshness } = query
   const queryKey = hostQueryKey(hostId, family, target, input)
   return {
     ...freshness,
     queryKey,
     // No abort signal: the host has no cancel, and a screen that unmounts still wants the answer cached.
     queryFn: fetch
-      ? ({ client: queryClient, queryKey: activeKey }) =>
-          fetch(hostReadClient(client), target, input, queryClient.getQueryData<TData>(queryKey), {
-            live: false,
+      ? ({ client: queryClient, queryKey: activeKey }) => {
+          const cached = () => queryClient.getQueryData<TData>(queryKey)
+          const answer = fetch(hostReadClient(client), target, input, live ? undefined : cached(), {
+            live,
             queryKey: activeKey,
-            previousFromStore: holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
+            previousFromStore: !live && holdsRestoredHostQueryData(queryClient, hashKey(queryKey)),
             hostId
           })
+          return keepCached ? answer.then((data) => keepCached(data, cached())) : answer
+        }
       : skipToken,
     meta: { streamBacked, signal, persist }
   }
@@ -140,23 +136,14 @@ export async function readHostQueryLive<TInput extends HostQueryParams, TData>(
     const queryKey = hostQueryKey(hostId, query.family, target, input)
     await queryClient.cancelQueries({ queryKey, exact: true }, { silent: true })
   }
-  const { fetch } = query
   const { read } = options
-  const live =
-    fetch &&
-    (() =>
-      fetch(hostReadClient(client), target, input, undefined, {
-        live: true,
-        previousFromStore: false,
-        hostId
-      }))
-  if (!read && !live) {
+  if (!read && !query.fetch) {
     throw new Error(`${query.family} is read by its screen`)
   }
   const data = await queryClient.query({
-    ...hostQueryOptions(query, client, hostId, target, input),
+    ...buildHostQueryOptions(query, client, hostId, target, input, true),
     // Only a call-site reader takes the signal: taking it lets TanStack cancel the read once no screen observes it.
-    queryFn: read ? ({ signal }) => read(signal) : live,
+    ...(read ? { queryFn: ({ signal }: { signal: AbortSignal }) => read(signal) } : {}),
     staleTime: 0
   })
   await new Promise<void>((resolve) => notifyManager.schedule(resolve))

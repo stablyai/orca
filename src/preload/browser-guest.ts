@@ -10,11 +10,13 @@ import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-vis
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestDarkScrollbar } from './browser/scrollbars/browser-guest-dark-scrollbar'
 import { isHeaderRewriteSiteHost } from '../shared/browser/identity/browser-site-hosts'
+import { BROWSER_GUEST_COPY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-events'
 import { BROWSER_GUEST_PROTECTION_REPORT } from '../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../shared/browser/identity/browser-subframe-unload'
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
 import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
 import { installBrowserGuestLinkChordClickReport } from './browser/links/browser-guest-link-chord-click-report'
+import { installBrowserGuestPinchZoom } from './browser/pinch-zoom/browser-guest-pinch-zoom'
 import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { BROWSER_GUEST_LINK_CHORD_CLICK_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-link-chord-click'
 import { installBrowserGuestNoOpenerNavigationReport } from './browser/links/browser-guest-noopener-navigation-report'
@@ -59,11 +61,21 @@ if (process.isMainFrame) {
       on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
     })
   }
+  installBrowserGuestPinchZoom(ipcRenderer)
   contextBridge.executeInMainWorld({
     func: installBrowserWindowCloseGuard,
     args: [() => ipcRenderer.sendToHost(PRELOAD_BROWSER_GUEST_WINDOW_CLOSE_CHANNEL)]
   })
 }
+// Guest events never reach the embedder. Signal the copy without exposing any clipboard data.
+function onGuestCopy(event: ClipboardEvent): void {
+  if (event.isTrusted) {
+    ipcRenderer.sendToHost(BROWSER_GUEST_COPY_CHANNEL)
+  }
+}
+window.addEventListener('copy', onGuestCopy, true)
+window.addEventListener('cut', onGuestCopy, true)
+
 // Every frame runs isolated-world boolean-only edit/PiP/PDF reporting so clean iframe pages can be discarded without leaking cross-origin data.
 installBrowserGuestEditProtection({
   send: (channel, payload) => ipcRenderer.send(channel, payload),

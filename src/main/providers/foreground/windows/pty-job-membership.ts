@@ -1,7 +1,6 @@
 import type { IPty } from 'node-pty'
 import {
   isPtyJobOwnershipAvailable,
-  listPtyJobProcessIds,
   listPtyJobProcessIdsAsync,
   ptyShellProcessId
 } from '../../../windows/windows-pty-job'
@@ -23,16 +22,6 @@ function normalizeJobMembership(
     membership.delete(proc.pid)
   }
   return membership
-}
-
-/** Read job membership without console-helper forks (#10857); null is unverifiable, never exit proof.
- * Complete membership proves known-anchor liveness/exit and shell-alone state. Unanchored extra members
- * may be detached leftovers, so callers must age-bound that evidence rather than claim agent liveness. */
-export function readWindowsPtyJobProcessIds(
-  proc: IPty,
-  listJobProcessIds: (proc: IPty) => readonly number[] | null = listPtyJobProcessIds
-): ReadonlySet<number> | null {
-  return normalizeJobMembership(proc, listJobProcessIds(proc))
 }
 
 /** Live async job membership read for out-of-process PTY hosts (and sync fallback for node-pty). */

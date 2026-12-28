@@ -45,7 +45,7 @@ file of at most 16 KiB, or 64 KiB for an icon theme.
   background and on `--chat-user-message`, `--chat-muted-foreground` 4.5:1 on the chat
   background and on code blocks, and
   `--worktree-sidebar-active`, `--chat-user-message`, `--chat-inline-code` (against the chat link
-  color), `--chat-code-block` and the diff line and character tints 4.5:1 with the text drawn on
+  color, and the bold color unless `--chat-inline-code-foreground` is set), `--chat-code-block` and the diff line and character tints 4.5:1 with the text drawn on
   them. Those surfaces, `--chat-inline-code`, `--chat-selection`, `--editor-selection` and
   `--host-badge` may be translucent; they are checked as painted over the surface beneath.
 - An omitted surface token paints exactly what Orca paints without a theme. The code editor's

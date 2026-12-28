@@ -1,6 +1,7 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { translate } from '@/i18n/i18n'
 import { noopUnsubscribe } from '../web-storage'
+import type { BrowserCookieRefreshTarget } from '../../../../../shared/browser/cookies/browser-cookie-refresh'
 
 function desktopOnlyExtensionsResult(): { ok: false; error: string } {
   return {
@@ -18,6 +19,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     preparePageAttach: () => Promise.reject(new Error('Browser pages require desktop')),
     onPageAttachFailed: () => () => {},
     reportGuestVisibility: () => {},
+    reportGuestReadFavicon: () => {},
     refuseGuestIdleDiscard: () => {},
     onGuestIdleDiscardDue: () => () => {},
     reserveGuestDiscard: async () => false,
@@ -33,8 +35,6 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     setViewportOverride: () => Promise.resolve(false),
     reportViewportScrollState: () => {},
     setAnnotationViewportBridge: () => Promise.resolve(false),
-    // A web client never hosts pages, so it has no lease to publish over.
-    publishClientPageMetadata: () => Promise.resolve({ status: 'refused' as const }),
     onGuestLoadFailed: () => noopUnsubscribe,
     onCertificateFailureChanged: () => noopUnsubscribe,
     onPasskeyRequestChanged: () => noopUnsubscribe,
@@ -146,9 +146,9 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
           'Browser data import is unavailable in the web client.'
         )
       }),
-    sessionCookieRefreshSource: (target) =>
+    sessionCookieRefreshSource: (target: BrowserCookieRefreshTarget) =>
       Promise.resolve(target?.environmentId ? null : { source: null }),
-    sessionRefreshCookies: (target) =>
+    sessionRefreshCookies: (target: BrowserCookieRefreshTarget) =>
       Promise.resolve(
         target?.environmentId && !target.browserPageId
           ? null

@@ -29,10 +29,21 @@ export function renderMobileTasksItemBodyEditor(model: ConnectionPresentationMod
     updateGitHubIssueMetadata,
     updateGitHubPullRequestMetadata,
     updateGitLabIssueMetadata,
+    styles,
     t
   } = model
   if (!actionItem || !detailPayload) {
     return null
+  }
+  if (detailPayload.provider === 'github' && detailPayload.bodyUnavailable) {
+    return (
+      <Text style={styles.detailMuted}>
+        {t(
+          'pullRequest.commentsSection.descriptionLoadFailed',
+          'Could not load description. Tap refresh to try again.'
+        )}
+      </Text>
+    )
   }
   return SHOW_MOBILE_DETAIL_METADATA_EDITORS &&
     ((actionItem.provider === 'github' &&

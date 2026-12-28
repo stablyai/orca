@@ -3,6 +3,7 @@ import {
   appendFileSync,
   existsSync,
   globSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,7 +14,7 @@ import { join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { pathToFileURL } from 'node:url'
 import { runProcessSync } from '@orca/process-host'
-import { collectNodeServerInputs } from '../../node-server/qualification/node-server-change-scope.mjs'
+import { build } from 'esbuild'
 import { workspacePackageManifests } from '../../workspace/source-exports/workspace-source-exports.mjs'
 import { writeAssignment } from '../sharding/ci-shard-assignment.mjs'
 import {
@@ -40,27 +41,52 @@ function digestInputs(root, files) {
   return hash.digest('hex')
 }
 
+const NON_SOURCE_DIRECTORIES = new Set(['node_modules', 'dist', 'out'])
+
+// globSync still lists and matches every path under an excluded tree; pruning costs a tenth of the CPU.
+export function listTransformManifests(root, directory = '') {
+  return readdirSync(join(root, directory), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${directory}${entry.name}`
+    if (entry.isDirectory()) {
+      return entry.name.startsWith('.') ||
+        NON_SOURCE_DIRECTORIES.has(entry.name) ||
+        path === 'mobile/vendor'
+        ? []
+        : listTransformManifests(root, `${path}/`)
+    }
+    return entry.name === 'package.json' || /^tsconfig.*\.json$/.test(entry.name) ? [path] : []
+  })
+}
+
 export async function moduleCachePolicyHash(root = ROOT) {
   const runnerScripts = globSync('config/scripts/vitest*.{mjs,ts}', { cwd: root }).filter(
     (file) => !file.includes('.test.')
   )
-  const configInputs = await collectNodeServerInputs({
-    root,
+  // Follow Vitest's local config and launcher imports, leaving packages external just as Vite does.
+  const { metafile } = await build({
+    absWorkingDir: root,
     entryPoints: [
       'config/vitest.config.ts',
       'config/scripts/test-runtime/execution-policy/run-vitest.mjs',
       'config/scripts/ci/sharding/ci-unit-timing-reporter.mjs',
       ...runnerScripts
-    ]
+    ],
+    bundle: true,
+    platform: 'node',
+    packages: 'external',
+    format: 'esm',
+    outdir: '.vitest-config-inputs',
+    write: false,
+    metafile: true,
+    logLevel: 'silent'
   })
   return digestInputs(root, [
-    ...configInputs,
+    ...Object.keys(metafile.inputs),
     ...workspacePackageManifests(root),
     // tsconfig and package.json (type/imports) steer transforms but are not in Vitest's per-module key.
-    ...globSync(['config/patches/**', '**/tsconfig*.json', '**/package.json'], {
-      cwd: root,
-      exclude: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/out/**', 'mobile/vendor/**']
-    }).filter((file) => statSync(join(root, file)).isFile()),
+    ...[...globSync('config/patches/**', { cwd: root }), ...listTransformManifests(root)].filter(
+      (file) => statSync(join(root, file)).isFile()
+    ),
     'package.json',
     'pnpm-lock.yaml',
     'pnpm-workspace.yaml',

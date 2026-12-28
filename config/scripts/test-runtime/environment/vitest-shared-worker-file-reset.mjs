@@ -122,10 +122,12 @@ function dropGlobalsOutside(knownKeys) {
   const dropped = []
   for (const key of Reflect.ownKeys(globalThis)) {
     const name = String(key)
-    if (!knownKeys.has(key) && !LAZY_GLOBAL_REGISTRY.test(name)) {
-      if (Reflect.deleteProperty(globalThis, key)) {
-        dropped.push(name)
-      }
+    if (
+      !knownKeys.has(key) &&
+      !LAZY_GLOBAL_REGISTRY.test(name) &&
+      Reflect.deleteProperty(globalThis, key)
+    ) {
+      dropped.push(name)
     }
   }
   return dropped
