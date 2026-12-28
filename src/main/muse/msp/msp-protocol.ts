@@ -89,10 +89,24 @@ export const mspInitializeResultSchema = lazyZodSchema(() =>
 export type MspInitializeResult = z.infer<typeof mspInitializeResultSchema>
 
 export const mspModelEffortVariantSchema = lazyZodSchema(() =>
-  z.looseObject({
-    effort: z.string(),
-    description: z.string().nullish()
-  })
+  z
+    .looseObject({
+      effort: z.string().optional(),
+      tier: z.string().optional(),
+      description: z.string().nullish()
+    })
+    .refine((variant) => typeof variant.effort === 'string' || typeof variant.tier === 'string', {
+      message: 'Expected effort or tier'
+    })
+    .transform((variant) => {
+      const { tier, effort, ...rest } = variant
+      return {
+        ...rest,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refine() above guarantees tier is a string whenever effort is absent.
+        effort: effort ?? (tier as string),
+        ...(variant.description !== undefined ? { description: variant.description } : {})
+      }
+    })
 )
 
 export const mspModelCatalogEntrySchema = lazyZodSchema(() =>
