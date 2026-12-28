@@ -78,6 +78,11 @@ function howToAnswer(isDirect: boolean, datesAll: boolean, what: string): string
   return isDirect ? `Type ${what} here.` : `Reply to this message and mention me with ${what}.`
 }
 
+function buttonOf(option: Option, id: string, isApproval: boolean): ChatButton {
+  const style = isApproval ? approvalLook(option) : undefined
+  return { id, label: option.label, ...(style ? { style } : {}) }
+}
+
 /** Shows the questions of an assistant in the chat app, and reads what people type as the answer. */
 export class ChatAppQuestions {
   private readonly cards = new ConnectorPromptCards<Card>(({ token }) => token, true)
@@ -319,10 +324,7 @@ export class ChatAppQuestions {
     const options = choices ?? (whole ? decides : undefined) ?? []
     const buttons =
       options.length > 0 && options.length <= (limits?.buttons?.max ?? 0)
-        ? options.map((option, index) => {
-            const style = isApproval ? approvalLook(option) : undefined
-            return { id: `${token}-${index}`, label: option.label, ...(style ? { style } : {}) }
-          })
+        ? options.map((option, index) => buttonOf(option, `${token}-${index}`, isApproval))
         : undefined
     const list = fitOptionMeanings((room) => optionMeanings(choices ?? [], room, true).join('\n'))
     const how = takesWords
