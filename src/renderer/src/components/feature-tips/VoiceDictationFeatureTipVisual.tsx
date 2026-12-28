@@ -28,7 +28,13 @@ const DEMO_WORKED_SECONDS = 52
 const noop = (): void => {}
 
 /** The app's own listening pill, laid out in flow and driven by the demo clock. */
-function DemoDictationPill({ frame }: { frame: DictationDemoFrame }): JSX.Element {
+function DemoDictationPill({
+  frame,
+  finished
+}: {
+  frame: DictationDemoFrame
+  finished: boolean
+}): JSX.Element {
   const t = useTranslate()
   return (
     <DictationPillShell anchor={null} inline testId="feature-tip-dictation-pill">
@@ -36,7 +42,7 @@ function DemoDictationPill({ frame }: { frame: DictationDemoFrame }): JSX.Elemen
         label={t('auto.components.dictation.DictationIndicator.cancel', 'Cancel')}
         onClick={noop}
       />
-      <DictationPillWaveform level={frame.level} active fills={!frame.heard} />
+      <DictationPillWaveform level={frame.level} active paused={finished} fills={!frame.heard} />
       {frame.heard ? (
         <DictationPillWords committed={frame.heard} tentative="" speechPending={false} />
       ) : null}
@@ -101,7 +107,7 @@ export function VoiceDictationFeatureTipVisual(): JSX.Element {
                 className="h-0 shrink-0 px-4 transition-[height] ease-out data-[on=true]:h-[2.625rem]"
                 style={{ transitionDuration: `${DICTATION_DEMO_SLOT_GROW_MS}ms` }}
               >
-                {frame.pill ? <DemoDictationPill frame={frame} /> : null}
+                {frame.pill ? <DemoDictationPill frame={frame} finished={finished} /> : null}
               </div>
               <FeatureTipChatComposer
                 send={frame.draft ? 'ready' : 'empty'}

@@ -24,7 +24,6 @@ export function createDictationWaveformTrace() {
   let head = 0
   let shown = 0
   let peak = 0
-  let still = 0
   let sinceStep = 0
   let lastAt: number | null = null
 
@@ -86,9 +85,7 @@ export function createDictationWaveformTrace() {
     },
     /** Reduced motion: bars grow with the voice in place; nothing scrolls, ripples or sweeps. */
     drawStill(frame: DictationWaveformFrame): void {
-      // Falls slowly, so the gaps between syllables don't make it flicker.
-      still = frame.active ? Math.max(loudness(frame.level), still * 0.8) : 0
-      const voice = still
+      const voice = frame.active ? loudness(frame.level) : 0
       drawBars(frame, BAR_PITCH, (age) => ({
         size: voice * (0.55 + 0.45 * Math.sin(age * 1.7) * Math.cos(age * 0.6)),
         alpha: REST_ALPHA + (1 - REST_ALPHA) * voice

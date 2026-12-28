@@ -136,6 +136,9 @@ function readPillBox(
   if (rect.width <= PANE_INSET * 2 || rect.height === 0) {
     return null
   }
+  if (placement === 'above' && rect.top < ABOVE_GAP + PILL_HEIGHT) {
+    return null
+  }
   const edge = placement === 'above' ? rect.top - ABOVE_GAP : rect.bottom - OVER_GAP
   return {
     left: rect.left + rect.width / 2,
@@ -208,12 +211,15 @@ function observeAnchor(
 
   const unsubscribe = anchor.subscribe?.(update)
   update()
-  if (anchor.placement === 'field') {
+  const startPage = anchor.element.closest('[data-start-page]')
+  startPage?.setAttribute('data-dictation-open', '')
+  if (startPage || anchor.placement === 'field') {
     document.addEventListener('scroll', update, true)
   }
   window.addEventListener('resize', update)
   document.addEventListener('animationend', onAnimationEnd)
   return () => {
+    startPage?.removeAttribute('data-dictation-open')
     unsubscribe?.()
     observer.disconnect()
     document.removeEventListener('scroll', update, true)

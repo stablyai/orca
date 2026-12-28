@@ -10,12 +10,13 @@ type DictationWaveformProps = {
   level: number
   /** Follows the voice; otherwise the trace holds still and a highlight sweeps it. */
   active: boolean
+  paused?: boolean
   /** Sets the width. */
   className?: string
 }
 
 /** The voice of the last few seconds, scrolling left as it is heard. */
-export function DictationWaveform({ level, active, className }: DictationWaveformProps) {
+export function DictationWaveform({ level, active, paused, className }: DictationWaveformProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [trace] = useState(createDictationWaveformTrace)
   const reducedMotion = usePrefersReducedMotion()
@@ -61,7 +62,7 @@ export function DictationWaveform({ level, active, className }: DictationWavefor
   }, [])
 
   useEffect(() => {
-    if (reducedMotion) {
+    if (reducedMotion || paused) {
       return
     }
     let frame = requestAnimationFrame(function tick(now) {
@@ -69,7 +70,7 @@ export function DictationWaveform({ level, active, className }: DictationWavefor
       frame = requestAnimationFrame(tick)
     })
     return () => cancelAnimationFrame(frame)
-  }, [reducedMotion])
+  }, [reducedMotion, paused])
 
   useEffect(() => {
     if (reducedMotion) {

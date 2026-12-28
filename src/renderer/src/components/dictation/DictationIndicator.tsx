@@ -178,11 +178,13 @@ function DictationPillMeter({
 export function DictationPillWaveform({
   level,
   active,
+  paused,
   fills,
   className
 }: {
   level: number
   active: boolean
+  paused?: boolean
   fills: boolean
   className?: string
 }) {
@@ -190,6 +192,7 @@ export function DictationPillWaveform({
     <DictationWaveform
       level={level}
       active={active}
+      paused={paused}
       className={cn(
         'basis-16 transition-[flex-grow] duration-200 ease-out motion-reduce:transition-none',
         fills ? 'grow' : 'grow-0',
