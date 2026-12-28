@@ -185,7 +185,8 @@ export function claudeStructuredLaunchPart(
         pluginDir: visuals.pluginDir,
         scratchDirectory: visuals.visuals.folder
       },
-      linkedRoot: linked.root
+      linkedRoot: linked.root,
+      appResultsPluginDir: flags.appResultsPluginDir
     })
     const permission = claudeStructuredPermissionOptions(basis.permissionMode ?? 'ask')
     // --resume fails without a transcript; --session-id collides with an existing one.

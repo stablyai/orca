@@ -59,7 +59,9 @@ export function createClaudeMcpAppControls(
                 tool,
                 arguments: args,
                 result_not_for_model: true,
-                check_permissions: true
+                check_permissions: true,
+                // An app reads a tool's own failure as a result; without this the CLI fails the request.
+                soft_error_result: true
               })
             : missing('mcp_call')
         },
