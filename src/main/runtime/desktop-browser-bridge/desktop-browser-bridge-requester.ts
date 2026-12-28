@@ -1,4 +1,4 @@
-import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-request-protocol'
+import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-request-protocol'
 import {
   getActiveRpcDesktopBridgeRequester,
   type ActiveRpcDesktopBridgeRequester

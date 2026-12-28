@@ -10,7 +10,11 @@ import type {
   WorkspacePortProbe
 } from '../../shared/workspace/ports/workspace-ports'
 import type { PortProbeStore } from './workspace-port-probe-cache'
-import { killWorkspacePort, scanWorkspacePortProbes } from './workspace-port-ownership'
+import {
+  killWorkspacePort,
+  refuseWorkspacePortStop,
+  scanWorkspacePortProbes
+} from './workspace-port-ownership'
 
 export type WorkspacePortExecutionHostDeps = {
   /** Workspaces this host runs itself; the only processes Stop may signal here. */
@@ -52,10 +56,7 @@ export async function killWorkspacePortOnExecutionHost(
   deps: WorkspacePortExecutionHostDeps & { store: PortProbeStore }
 ): Promise<WorkspacePortKillResult> {
   if (normalizeExecutionHostId(request.executionHostId) !== resolvedHostId) {
-    return {
-      ok: false,
-      reason: 'This port was found on a different host than the workspace runs on. Rescan first.'
-    }
+    return refuseWorkspacePortStop('workspacePortHostMismatch')
   }
   const host = parseExecutionHostId(resolvedHostId)
   if (host?.kind === 'local') {
@@ -67,7 +68,7 @@ export async function killWorkspacePortOnExecutionHost(
   }
   // Unserved SSH ownership cannot authorize Stop; refuse rather than signal this machine.
   if (host?.kind === 'ssh') {
-    return { ok: false, reason: 'Stopping processes on an SSH host is not supported yet.' }
+    return refuseWorkspacePortStop('workspacePortSshStopUnsupported')
   }
-  return { ok: false, reason: 'This workspace does not run on this server.' }
+  return refuseWorkspacePortStop('workspacePortNotOnServer')
 }

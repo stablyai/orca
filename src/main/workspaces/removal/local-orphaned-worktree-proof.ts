@@ -1,5 +1,5 @@
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   getLocalWorktreePathAccess,
   toLocalWorktreeRuntimePaths,

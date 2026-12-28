@@ -60,5 +60,46 @@ export function createPromptTextMapping(promptLeafText: (node: ProseMirrorNode) 
     return end
   }
 
-  return { promptText, promptTextOffset, promptTextPosition }
+  /** promptTextPosition for ascending offsets, in one walk of the document. */
+  function promptTextPositions(
+    doc: ProseMirrorNode,
+    offsets: readonly number[],
+    side: 'before' | 'after'
+  ): number[] {
+    const positions: number[] = []
+    let next = 0
+    let base = 0
+    let end = 1
+    const take = (position: (remaining: number) => number, below: number): void => {
+      while (next < offsets.length && offsets[next] < below) {
+        positions.push(position(offsets[next++] - base))
+      }
+    }
+    for (let index = 0, blockStart = 0; index < doc.childCount && next < offsets.length; index++) {
+      const block = doc.child(index)
+      if (index > 0) {
+        take(() => end, base + 1)
+        base++
+      }
+      let start = blockStart + 1
+      for (let child = 0; child < block.childCount; child++) {
+        const node = block.child(child)
+        const length = (node.text ?? promptLeafText(node)).length
+        take(() => start, base + 1)
+        take(
+          (remaining) =>
+            node.isText ? start + remaining : side === 'before' ? start : start + node.nodeSize,
+          base + length
+        )
+        base += length
+        start += node.nodeSize
+      }
+      end = start
+      blockStart += block.nodeSize
+    }
+    take(() => end, Infinity)
+    return positions
+  }
+
+  return { promptText, promptTextOffset, promptTextPosition, promptTextPositions }
 }

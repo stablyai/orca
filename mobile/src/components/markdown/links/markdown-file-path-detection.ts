@@ -2,7 +2,10 @@
 
 import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
-import { parseNativeChatLineFragment } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import {
+  decodeNativeChatLiteralFileHref,
+  parseNativeChatLineFragment
+} from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import {
   detectTerminalFileUriLinks,
   parseTerminalFileUriDestination
@@ -129,6 +132,10 @@ export function splitFilePathLineSuffix(pathText: string): {
   line: number | null
   column: number | null
 } {
+  const literal = decodeNativeChatLiteralFileHref(pathText)
+  if (literal) {
+    return { path: literal, line: null, column: null }
+  }
   if (/^file:\//i.test(pathText)) {
     const fileUri = parseTerminalFileUriDestination(pathText)
     if (fileUri) {

@@ -1,3 +1,4 @@
+import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationStore } from '../orchestration-store'
 import type { MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
@@ -213,6 +214,9 @@ export class QuestionStore extends OrchestrationStore {
           )
         }
         this.orchestration.inbox.markAsRead([question.message_id], { kind: 'reply' })
+        const paired = this.orchestration.federatedDispatches.getFederatedDispatch(
+          question.dispatch_id
+        )
         if (question.status === 'answered') {
           const { inbox } = this.orchestration
           const answer = inbox.getMessageById(question.answer_message_id ?? '')
@@ -223,6 +227,14 @@ export class QuestionStore extends OrchestrationStore {
             inbox
               .getThreadMessagesFor(question.message_id, null, answer.sequence)
               .findLast((later) => later.reply_to === question.message_id) ?? answer
+          // No row: an older home's relay refused the answer, or it was swept. Resending it is safe in both cases.
+          if (
+            paired &&
+            message.id === answer.id &&
+            !this.orchestration.relayQueue.hasQuestionReply(question)
+          ) {
+            this.orchestration.relayQueue.enqueueQuestionReply(question, answer)
+          }
           if (message.body === params.body) {
             return {
               question: exposeQuestionTimestamps(question),
@@ -231,7 +243,7 @@ export class QuestionStore extends OrchestrationStore {
               continuesWorker: false
             }
           }
-          if (generation === null || !this.takesLaterAnswer(question)) {
+          if (generation === null || !this.takesLaterAnswer(question, paired?.protocol_version)) {
             throw new OrchestrationError(
               'answer_conflict',
               `Question ${params.messageId} already has a different answer.`
@@ -250,10 +262,6 @@ export class QuestionStore extends OrchestrationStore {
           replyTo: question.message_id,
           runId: params.runId
         })
-        // The answer is the worker's mail; a federated worker's copy lives on its execution host.
-        if (this.orchestration.federatedDispatches.getFederatedDispatch(question.dispatch_id)) {
-          this.orchestration.inbox.markAsReadAndDelivered([message.id], { kind: 'orca' })
-        }
         // A later answer is only mail: the question keeps its first.
         this.db
           .prepare(
@@ -268,6 +276,11 @@ export class QuestionStore extends OrchestrationStore {
           this.orchestration.workerReports.markUnreadMailForFollowUp(question.dispatch_id)
         }
         const answered = this.getQuestionRaw(question.message_id) as QuestionRow
+        if (paired) {
+          // The worker reads its copy on the execution host. Commit the relay with the mail.
+          this.orchestration.relayQueue.enqueueQuestionReply(answered, message)
+          this.orchestration.inbox.markAsReadAndDelivered([message.id], { kind: 'orca' })
+        }
         const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
         return {
           question: exposeQuestionTimestamps(answered),
@@ -279,15 +292,27 @@ export class QuestionStore extends OrchestrationStore {
     )
   }
 
-  /** The Run answered first, and the worker here still works or reported cleanly. */
-  private takesLaterAnswer({ dispatch_id: id, answered_by_generation }: QuestionRow): boolean {
-    const { dispatches, federatedDispatches, workerStops } = this.orchestration
+  /** Only a Run answer can be followed by another reply to the same question. */
+  private takesLaterAnswer(
+    { dispatch_id: id, answered_by_generation }: QuestionRow,
+    protocolVersion: number | undefined
+  ): boolean {
+    if (answered_by_generation === null) {
+      return false
+    }
+    const { dispatches, workerDispatches, workerStops } = this.orchestration
     const status = dispatches.getDispatchContextById(id)?.status
-    const works =
-      (status === 'pending' || status === 'dispatched') &&
-      !workerStops.isWorkerStopRequested(id) &&
-      !federatedDispatches.getFederatedDispatch(id)
-    return answered_by_generation !== null && (works || reportedCleanly(this.orchestration, id))
+    if (status !== 'pending' && status !== 'dispatched') {
+      return reportedCleanly(this.orchestration, id)
+    }
+    if (workerStops.isWorkerStopRequested(id)) {
+      return false
+    }
+    return (
+      protocolVersion === undefined ||
+      (protocolVersion >= ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION &&
+        workerDispatches.getWorkerDispatch(id)?.state === 'ready')
+    )
   }
 
   /** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it
@@ -347,7 +372,7 @@ export class QuestionStore extends OrchestrationStore {
       .flatMap((row) => (typeof row.message_id === 'string' ? [row.message_id] : []))
   }
 
-  closeQuestionsForDispatch(dispatchId: string): string[] {
+  closeQuestionsForDispatch(dispatchId: string, continuesWorker = false): string[] {
     return this.notifyCrewAfter('closeQuestionsForDispatch', dispatchId, () => {
       // Unread automatic notices belong to the ended task; ordinary coordinator mail can start a follow-up.
       const { inbox } = this.orchestration
@@ -359,7 +384,7 @@ export class QuestionStore extends OrchestrationStore {
         )
       }
       // Every settlement passes here, so transfer helper mail to the Run here too.
-      handHelperMailToRun(this.orchestration, dispatchId)
+      handHelperMailToRun(this.orchestration, dispatchId, continuesWorker)
       const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
       if (questionIds.length === 0) {
         return []

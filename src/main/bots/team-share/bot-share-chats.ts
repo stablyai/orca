@@ -45,6 +45,18 @@ export function botShareScopeOf(
   return context.callerScope?.kind === 'bot-share' ? context.callerScope : null
 }
 
+/** For ids only their handler can place, as a pairing's: a teammate's call may name only the shared
+ *  agent's. An id of no agent is left to the handler. */
+export function holdToSharedAgent(
+  context: Pick<RpcContext, 'callerScope'>,
+  botId: string | undefined
+): void {
+  const scope = botShareScopeOf(context)
+  if (scope && botId !== undefined && botId !== scope.botId) {
+    throw new Error('method_not_found')
+  }
+}
+
 /** Whose Home a call's chat work lands in: a teammate's own, the owner's on their view of his
  *  workspace, and the owner's for anyone else. */
 export function callerBotHome(context: Pick<RpcContext, 'callerScope'>): BotHomeOf {

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { UsageCall } from '../../shared/backend/backend-service-contract'
+import type { UsageCall } from '#shared/backend/backend-service-contract'
 
 type HostUsageAnalytics = (call: UsageCall) => Promise<unknown>
 
