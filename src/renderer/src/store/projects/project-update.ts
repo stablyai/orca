@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import type { AppStoreGet, AppStoreSet } from '../types'
+import type { Project } from '../../../../shared/project/project-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import type { RepoSlice } from '../repos/repo-state'
@@ -13,6 +14,7 @@ import {
   mergeUpdatedProjectCompatibilityProject
 } from '../../../../shared/project/catalog/project-compatibility-merge'
 import { normalizeProjectRow } from '../../../../shared/project/catalog/project-catalog-row-normalization'
+import { normalizeProjectTags } from '../../../../shared/project/project-tags'
 import {
   adoptEndpointProject,
   preserveLocalDiskMembersAfterEndpointUpdate,
@@ -47,6 +49,10 @@ export function createProjectUpdateActions(
         if (!updatedProject) {
           return false
         }
+        if ('tags' in updates && !projectReturnedRequestedTags(updatedProject, updates.tags)) {
+          // Why: an older paired server strips the unknown `tags` field and echoes the unchanged project.
+          return false
+        }
         // Why: the merge spreads updatedProject.sourceRepoIds, which throws if the host sent a non-array.
         const normalizedProject = adoptEndpointProject(target, normalizeProjectRow(updatedProject))
         const runtimePreferenceChanged = 'localWindowsRuntimePreference' in updates
@@ -72,8 +78,12 @@ export function createProjectUpdateActions(
           get().clearLocalDetectedAgents()
           notifyInstalledAgentSkillsChanged()
         }
-        // Mirror portable project config (e.g. secretConnectors, secretDeclarations) to other paired non-SSH hosts.
-        if (updates.config) {
+        // Mirror portable project config (e.g. secretConnectors, secretDeclarations) and tags to other paired non-SSH hosts.
+        const portableUpdates = {
+          ...(updates.config ? { config: updates.config } : {}),
+          ...('tags' in updates ? { tags: updates.tags } : {})
+        }
+        if (Object.keys(portableUpdates).length > 0) {
           const primaryHostId = hostId ?? LOCAL_EXECUTION_HOST_ID
           const siblingHostIds = new Set(
             get()
@@ -89,16 +99,25 @@ export function createProjectUpdateActions(
           if (siblingHostIds.size > 0) {
             const siblingList = [...siblingHostIds]
             const mirrorResults = await Promise.allSettled(
-              siblingList.map((siblingHostId) => {
+              siblingList.map(async (siblingHostId) => {
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
-                return siblingTarget.kind === 'local'
-                  ? window.api.projects.update({ projectId, updates: { config: updates.config } })
-                  : callRuntimeRpc(
-                      siblingTarget,
-                      'project.update',
-                      { projectId, updates: { config: updates.config } },
-                      { timeoutMs: 10_000, background: true }
-                    )
+                const mirrored =
+                  siblingTarget.kind === 'local'
+                    ? await window.api.projects.update({ projectId, updates: portableUpdates })
+                    : (
+                        await callRuntimeRpc(
+                          siblingTarget,
+                          'project.update',
+                          { projectId, updates: portableUpdates },
+                          { timeoutMs: 10_000, background: true }
+                        )
+                      ).project
+                if (
+                  'tags' in updates &&
+                  (!mirrored || !projectReturnedRequestedTags(mirrored, updates.tags))
+                ) {
+                  throw new Error('host did not save the project tags')
+                }
               })
             )
             const failedLabels: string[] = []
@@ -137,4 +156,17 @@ export function createProjectUpdateActions(
       }
     }
   }
+}
+
+/** False when the host ignored a requested tag write, e.g. an older server that does not know `tags`. */
+export function projectReturnedRequestedTags(
+  updated: Pick<Project, 'tags'>,
+  requested: readonly string[] | undefined
+): boolean {
+  if (!Array.isArray(updated.tags)) {
+    return false
+  }
+  const wanted = normalizeProjectTags(requested)
+  const saved = normalizeProjectTags(updated.tags)
+  return wanted.length === saved.length && wanted.every((tag, index) => tag === saved[index])
 }

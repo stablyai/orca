@@ -6,6 +6,7 @@ import type {
   ProjectUpdateArgs
 } from '../../../shared/project/project-types'
 import { normalizeProjectRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
+import { normalizeProjectTags } from '../../../shared/project/project-tags'
 
 export type ProjectRecordState = {
   projects: Project[]
@@ -103,6 +104,19 @@ export function applyProjectRecordUpdates(
       project.config = updates.config
     }
     touchedPortableConfig = true
+  }
+  if ('tags' in updates) {
+    // Why: tags keep their own timestamp, so a tags-only edit must not make this row's older config look newer.
+    const previousTagsAt = project.tagsUpdatedAt ?? project.configUpdatedAt ?? 0
+    project.tags = normalizeProjectTags(updates.tags)
+    project.tagsUpdatedAt = Math.max(now, previousTagsAt + 1)
+  } else if (
+    touchedPortableConfig &&
+    project.tags !== undefined &&
+    project.tagsUpdatedAt === undefined
+  ) {
+    // Why: an unrelated portable edit must not lend its newer configUpdatedAt to tags this row never re-saved.
+    project.tagsUpdatedAt = project.configUpdatedAt ?? 0
   }
   if ('localWindowsRuntimePreference' in updates) {
     for (const repoId of project.sourceRepoIds) {

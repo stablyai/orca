@@ -36,6 +36,7 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { normalizeProjectTag, projectsWithCliTags } from '../../shared/project/project-tags'
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
 import { resolveRepoPathArgument, resolveSetupPathArgument } from './repo-path-arguments'
 import { resolveWorktreeBasePathArgument } from './worktree-base-path-argument'
@@ -97,12 +98,17 @@ async function getOptionalSetupHostId(
 }
 
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
-  'project list': async ({ client, json }) => {
+  'project list': async ({ client, json, flags }) => {
     const response = await client.call<{ projects: Project[] }>('project.list')
-    const result = json
-      ? { ...response.result, projects: response.result.projects.map(withoutEmbeddedIconData) }
-      : response.result
-    printResult({ ...response, result }, json, formatProjectList)
+    // Raw value: normalizeProjectTag trims it and rejects control characters, as Settings does.
+    const tagFilter = getPresentStringFlag(flags, 'tag')
+    const wanted = tagFilter === undefined ? undefined : normalizeProjectTag(tagFilter)
+    if (wanted === null) {
+      throw new RuntimeClientError('invalid_argument', '--tag requires a non-empty tag')
+    }
+    const tagged = projectsWithCliTags(response.result.projects, wanted)
+    const projects = json ? tagged.map(withoutEmbeddedIconData) : tagged
+    printResult({ ...response, result: { ...response.result, projects } }, json, formatProjectList)
   },
   'project setups': async ({ flags, client, json }) => {
     const projectFilter = getOptionalStringFlag(flags, 'project')

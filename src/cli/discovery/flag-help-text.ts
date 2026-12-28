@@ -58,6 +58,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   limit: '--limit <n>            Maximum number of rows to return',
   local: '--local                Target the current project instead of the global install',
   skill: '--skill <name>         Bundled skill to act on; repeat for several',
+  tag: '--tag <tag>            Only list projects that include this tag',
   'max-elements': '--max-elements <n>    Show at most n elements of the accessibility tree',
   member:
     '--member <id-or-name>  Git repository member to include in a Multi-Repo Project workspace; repeat for several',

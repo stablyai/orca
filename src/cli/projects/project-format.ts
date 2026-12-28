@@ -6,8 +6,9 @@ import type {
   ProjectHostSetupResult,
   ProjectHostSetupUpdateResult
 } from '../../shared/project/project-types'
+import { projectTags } from '../../shared/project/project-tags'
 
-type ProjectListRow = Pick<Project, 'id' | 'displayName' | 'providerIdentity'>
+type ProjectListRow = Pick<Project, 'id' | 'displayName' | 'providerIdentity' | 'tags'>
 
 export function formatProjectList(result: { projects: ProjectListRow[] }): string {
   if (result.projects.length === 0) {
@@ -18,7 +19,9 @@ export function formatProjectList(result: { projects: ProjectListRow[] }): strin
       const identity = project.providerIdentity
         ? `${project.providerIdentity.provider}:${project.providerIdentity.owner}/${project.providerIdentity.repo}`
         : 'no-provider'
-      return `${project.id}  ${project.displayName}  ${identity}`
+      const tags = projectTags(project)
+      const tagSuffix = tags.length > 0 ? `  tags:${tags.join(',')}` : ''
+      return `${project.id}  ${project.displayName}  ${identity}${tagSuffix}`
     })
     .join('\n')
 }

@@ -238,6 +238,9 @@ export function upgradeFolderScanGroupToMultiRepoProject(
     })
   }
   resolvedProject.members = nextMembers
+  if (resolvedProject.tags !== undefined && resolvedProject.tagsUpdatedAt === undefined) {
+    resolvedProject.tagsUpdatedAt = resolvedProject.configUpdatedAt ?? 0
+  }
   resolvedProject.configUpdatedAt = Math.max(now, (resolvedProject.configUpdatedAt ?? 0) + 1)
   resolvedProject.updatedAt = now
 
