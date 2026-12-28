@@ -272,20 +272,27 @@ function readLiveWorkerCompletionFlags(
   statusInputs: WorktreeActivityInputs,
   worktreeId: string,
   hostId?: ExecutionHostId
-): { hasCompletedWorker: boolean; hasUnsettledWorker: boolean } {
+): { hasCompletedWorker: boolean; hasUnsettledWorker: boolean; hasFailedWorker: boolean } {
   if (!hostId) {
     const summary = selectWorktreeAgentActivitySummary(statusInputs, worktreeId)
     return {
       hasCompletedWorker: summary.hasCompletedWorker,
-      hasUnsettledWorker: summary.hasUnsettledWorker
+      hasUnsettledWorker: summary.hasUnsettledWorker,
+      hasFailedWorker: summary.hasFailedWorker
     }
   }
   const agents = getSharedWorktreeAgentRowsSelector(worktreeId, hostId)(statusInputs)
   let hasCompletedWorker = false
   let hasUnsettledWorker = false
+  let hasFailedWorker = false
   for (const { entry } of agents) {
     if (hasUnsettledOrchestrationDispatch(entry.orchestration)) {
       hasUnsettledWorker = true
+    } else if (
+      entry.orchestration?.dispatchStatus === 'failed' ||
+      entry.orchestration?.dispatchStatus === 'circuit_broken'
+    ) {
+      hasFailedWorker = true
     } else if (
       entry.orchestration?.dispatchStatus === 'completed' &&
       entry.state === 'done' &&
@@ -295,7 +302,7 @@ function readLiveWorkerCompletionFlags(
       hasCompletedWorker = true
     }
   }
-  return { hasCompletedWorker, hasUnsettledWorker }
+  return { hasCompletedWorker, hasUnsettledWorker, hasFailedWorker }
 }
 
 export function selectWorktreeCompletedState(
@@ -310,7 +317,7 @@ export function selectWorktreeCompletedState(
   } = {}
 ): boolean {
   const sidebarStatus = selectWorktreeActivityStatus(statusInputs, worktreeId, options.hostId)
-  const { hasCompletedWorker, hasUnsettledWorker } = readLiveWorkerCompletionFlags(
+  const { hasCompletedWorker, hasUnsettledWorker, hasFailedWorker } = readLiveWorkerCompletionFlags(
     statusInputs,
     worktreeId,
     options.hostId
@@ -344,11 +351,13 @@ export function selectWorktreeCompletedState(
       isMainWorktree: options.isMainWorktree,
       linkedPrState: options.linkedPrState,
       hasUnsettledDispatch: hasUnsettledWorker,
-      latestDispatchStatus: durableVetoed
-        ? null
-        : durableCompletedWorker || hasCompletedWorker
-          ? 'completed'
-          : null,
+      latestDispatchStatus: hasFailedWorker
+        ? 'failed'
+        : durableVetoed
+          ? null
+          : durableCompletedWorker || hasCompletedWorker
+            ? 'completed'
+            : null,
       hasOpenLinkedItem: durableVetoed,
       hasDoneLinkedItem: durableDoneItem,
       evidenceUnavailable: durableSnapshot?.unavailable === true

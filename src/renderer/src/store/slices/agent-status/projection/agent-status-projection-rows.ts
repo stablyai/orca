@@ -48,6 +48,13 @@ function applyOrchestrationWorkerFlags(
     return
   }
   if (
+    orchestration?.dispatchStatus === 'failed' ||
+    orchestration?.dispatchStatus === 'circuit_broken'
+  ) {
+    flags.hasFailedWorker = true
+    return
+  }
+  if (
     orchestration?.dispatchStatus === 'completed' &&
     entry.state === 'done' &&
     !entry.interrupted &&

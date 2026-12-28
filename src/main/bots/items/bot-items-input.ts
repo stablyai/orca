@@ -28,6 +28,8 @@ export type BotItemLinkInput = {
   ref: string
   /** A pasted PR URL that earlier versions stored verbatim. Used only for matching. */
   legacyUrl?: string
+  /** Raw `file:` body from a `file://` URL before URI canonicalization. Used only for lookup matching. */
+  legacyFileRef?: string
 }
 
 export type BotItemCloseOptions = {

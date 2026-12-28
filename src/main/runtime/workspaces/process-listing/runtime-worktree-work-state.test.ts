@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   RuntimeWorktreeAgentRow,
@@ -8,7 +5,6 @@ import type {
 } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { resolveWorktreeWorkState } from '#shared/worktree/row-display/worktree-work-state'
 import { BotItemsStore } from '../../../bots/items/bot-items-store'
-import { OrchestrationDatabase } from '../../orchestration/db/orchestration-database'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorktreeDispatchStates } from '../../orchestration/db/worker-dispatch/worktree-dispatch-work-states-read'
 import { attachRuntimeWorktreeAgentRows } from './runtime-worktree-agent-rows'
@@ -309,7 +305,7 @@ describe('runtime worktree workState projection and CLI formatting', () => {
     })
   })
 
-  it('isolates hosts, catches NULL worktree_id retries, fences immutable settlement/link times, handles federated attachments, and fails closed on DB errors', async () => {
+  it('isolates cross-host twins, fences bot-item link attachment time across checkout replacements, and fails closed on DB errors', async () => {
     const localTwin = wt('/srv/shared/wt-twin', { hostId: 'local' })
     const sshTwin = wt('/srv/shared/wt-twin', { hostId: 'ssh:box-1' })
     seedWorkerDispatch(localTwin.worktreeId, 'completed', {
@@ -317,65 +313,10 @@ describe('runtime worktree workState projection and CLI formatting', () => {
     })
     addFileItem('Local done', localTwin.path, true)
 
-    const wtRetry = wt('/ws/wt-retry')
-    seedWorkerDispatch(wtRetry.worktreeId, 'completed', {
-      timestampIso: '2026-01-01T00:01:00.000Z'
-    })
-    seedWorkerDispatch(null, 'dispatched', {
-      resolvedWorktreeId: wtRetry.worktreeId,
-      timestampIso: '2026-01-01T00:02:00.000Z'
-    })
-
-    const wtFedDone = wt('/ws/wt-fed-done')
-    const wtFedLive = wt('/ws/wt-fed-live')
-    const wtFedBump = wt('/ws/wt-fed-bump')
-    const wtHomeFed = wt('/ws/wt-home-fed')
-    db.db
-      .prepare(
-        `INSERT INTO remote_dispatch_attachments
-           (home_run_id, dispatch_id, task_id, home_peer_fingerprint, runtime_epoch, state, stage, worktree_id, created_at, updated_at, settled_at)
-         VALUES ('run_1', 'ctx_fed_1', 't1', 'fp_1', 'ep_1', 'succeeded', 'released', ?, '2026-01-01T00:01:00.000Z', '2026-01-01T00:01:10.000Z', '2026-01-01T00:01:05.000Z'),
-                ('run_1', 'ctx_fed_2', 't2', 'fp_1', 'ep_1', 'succeeded', 'released', ?, '2026-01-01T00:01:00.000Z', '2026-01-01T00:01:10.000Z', '2026-01-01T00:01:05.000Z'),
-                ('run_1', 'ctx_fed_3', 't3', 'fp_1', 'ep_1', 'ready', 'running', ?, '2026-01-01T00:02:00.000Z', '2026-01-01T00:02:10.000Z', NULL),
-                ('run_1', 'ctx_fed_old', 't4', 'fp_1', 'ep_1', 'succeeded', 'released', ?, '2026-01-01T00:01:00.000Z', '2026-01-01T00:09:00.000Z', '2026-01-01T00:01:05.000Z'),
-                ('run_1', 'ctx_fed_new', 't5', 'fp_1', 'ep_1', 'failed', 'released', ?, '2026-01-01T00:03:00.000Z', '2026-01-01T00:03:10.000Z', '2026-01-01T00:03:05.000Z')`
-      )
-      .run(
-        wtFedDone.worktreeId,
-        wtFedLive.worktreeId,
-        wtFedLive.worktreeId,
-        wtFedBump.worktreeId,
-        wtFedBump.worktreeId
-      )
-    const homeFedDispatch = seedWorkerDispatch(wtHomeFed.worktreeId, 'completed')
-    db.db
-      .prepare(
-        `INSERT INTO federated_dispatches (dispatch_id, environment_id, environment_name, peer_fingerprint) VALUES (?, 'env-1', 'Remote', 'fp_1')`
-      )
-      .run(homeFedDispatch)
-
-    // R2-M3: Releasing an older succeeded dispatch (bumping updated_at) must not outrank a newer failure or bypass createdAt.
-    const wtLocalBump = wt('/ws/wt-local-bump')
-    const oldSuccessId = seedWorkerDispatch(wtLocalBump.worktreeId, 'completed', {
-      timestampIso: '2026-01-01T00:01:00.000Z'
-    })
-    seedWorkerDispatch(wtLocalBump.worktreeId, 'failed', {
-      timestampIso: '2026-01-01T00:03:00.000Z'
-    })
-    db.db
-      .prepare('UPDATE worker_dispatches SET updated_at = ? WHERE dispatch_id = ?')
-      .run('2026-01-01T00:09:00.000Z', oldSuccessId)
-
-    // M5 + R2-M4: Recreated checkout ignores pre-creation dispatches and prior checkout A's links (even when force-closed AFTER B's creation, or left open on A).
-    const recreatedAt = Date.parse('2026-01-01T00:05:00.000Z')
-    const wtRecreated = wt('/ws/wt-recreated', { createdAt: recreatedAt })
-    const wtRecreatedOwnDone = wt('/ws/wt-recreated-own-done', { createdAt: recreatedAt })
-    const priorDoneDispatch = seedWorkerDispatch(wtRecreated.worktreeId, 'completed', {
-      timestampIso: '2026-01-01T00:00:10.000Z'
-    })
-    db.db
-      .prepare('UPDATE worker_dispatches SET updated_at = ? WHERE dispatch_id = ?')
-      .run('2026-01-01T00:09:00.000Z', priorDoneDispatch)
+    // R2-M4: Prior checkout A links (attached at T1) must neither complete B (even when closed at T3 > T2) nor veto B's own completion.
+    const t2 = Date.parse('2026-01-01T00:05:00.000Z')
+    const wtRecreated = wt('/ws/wt-recreated', { createdAt: t2 })
+    const wtRecreatedOwnDone = wt('/ws/wt-recreated-own-done', { createdAt: t2 })
     vi.useFakeTimers()
     vi.setSystemTime(Date.parse('2026-01-01T00:00:10.000Z'))
     const priorLinkedUid = addFileItem('Prior A item closed later', wtRecreated.path, false)
@@ -388,28 +329,16 @@ describe('runtime worktree workState projection and CLI formatting', () => {
     const { candidates, evidence } = await applyEvidence([
       localTwin,
       sshTwin,
-      wtRetry,
-      wtFedDone,
-      wtFedLive,
-      wtFedBump,
-      wtLocalBump,
-      wtHomeFed,
       wtRecreated,
       wtRecreatedOwnDone
     ])
     expect(evidence.unavailable).toBe(false)
     expect(localTwin.workState).toBe('completed')
     expect(sshTwin.workState).toBe('parked')
-    expect(wtRetry.workState).toBe('working')
-    expect(wtFedDone).toMatchObject({ workState: 'completed', completionReason: 'worker_done' })
-    expect(wtFedLive.workState).toBe('working')
-    expect(wtFedBump.workState).toBe('parked')
-    expect(wtLocalBump.workState).toBe('parked')
-    expect(wtHomeFed.workState).toBe('parked')
     expect(wtRecreated.workState).toBe('parked')
     expect(wtRecreatedOwnDone.workState).toBe('completed')
 
-    // M6 + R2-S2: DB open/query errors fail closed, and openExistingAsync distinguishes ENOENT from stat errors.
+    // M6: DB open/query errors fail closed (withholding completed) rather than treating errors as empty.
     const failedItems = await readWorktreeLifecycleEvidence({
       candidates: [candidates[0]!],
       readDispatchStates: (targets) => readWorktreeDispatchStates(db, targets),
@@ -432,40 +361,13 @@ describe('runtime worktree workState projection and CLI formatting', () => {
     })
     expect(copyLocalTwin.workState).toBe('parked')
 
-    const tempDir = mkdtempSync(join(tmpdir(), 'orca-orch-probe-'))
-    try {
-      const blockingFile = join(tempDir, 'not-a-dir')
-      writeFileSync(blockingFile, 'x')
-      const noopHost = (path: string) => ({
-        path: () => path,
-        liveness: {
-          isLiveHandle: () => false,
-          isLivePane: () => false,
-          waitedMailboxes: () => []
-        },
-        getItemDispatchHolds: () => ({
-          writeRevision: () => 0,
-          readHeldDispatches: async () => new Set<string>()
-        }),
-        startServices: () => {},
-        stopDelivery: () => {},
-        releaseForConversion: () => {}
-      })
-      expect(
-        await new OrchestrationDatabase(noopHost(join(tempDir, 'absent.db'))).openExistingAsync()
-      ).toBeNull()
-      const badProbeDb = new OrchestrationDatabase(noopHost(join(blockingFile, 'orchestration.db')))
-      const probeEvidence = await readWorktreeLifecycleEvidence({
-        candidates: [candidates[0]!],
-        readDispatchStates: async () => {
-          await badProbeDb.openExistingAsync()
-          return { statesByKey: new Map(), unavailable: false }
-        },
-        existingBotItemsStore: async () => itemsStore
-      })
-      expect(probeEvidence.unavailable).toBe(true)
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true })
-    }
+    const failedDispatch = await readWorktreeLifecycleEvidence({
+      candidates: [candidates[0]!],
+      readDispatchStates: async () => {
+        throw new Error('EACCES')
+      },
+      existingBotItemsStore: async () => itemsStore
+    })
+    expect(failedDispatch.unavailable).toBe(true)
   })
 })

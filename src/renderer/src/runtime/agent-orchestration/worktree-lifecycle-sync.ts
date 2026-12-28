@@ -188,19 +188,26 @@ async function readHostLifecycle(hostId: ExecutionHostId, state: HostSyncState):
     )
     if (isCurrent()) {
       const snapshot = parseWorktreeLifecycleSnapshot(result, hostId)
-      if (snapshot) {
-        requestStore.getState().setDurableWorktreeLifecycle(hostId, snapshot)
-      }
+      // Invalid replies clear stale completed state (fail closed) instead of leaving green badges behind.
+      requestStore
+        .getState()
+        .setDurableWorktreeLifecycle(hostId, snapshot ?? { entries: {}, unavailable: true })
     }
   } catch (error) {
-    if (
-      isCurrent() &&
-      target.kind === 'environment' &&
-      error instanceof RuntimeRpcCallError &&
-      error.code === 'method_not_found'
-    ) {
-      state.unsupportedAt = requestGen
-      state.unsupportedRevision = requestRevision
+    if (isCurrent()) {
+      if (
+        target.kind === 'environment' &&
+        error instanceof RuntimeRpcCallError &&
+        error.code === 'method_not_found'
+      ) {
+        state.unsupportedAt = requestGen
+        state.unsupportedRevision = requestRevision
+      } else {
+        // Transient RPC errors fail closed so reopened items or failed refreshes cannot leave stale completion behind.
+        requestStore
+          .getState()
+          .setDurableWorktreeLifecycle(hostId, { entries: {}, unavailable: true })
+      }
     }
   } finally {
     if (isSameSlot()) {

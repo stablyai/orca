@@ -15,6 +15,8 @@ export type WorktreeAgentActivitySummary = {
   hasCompletedWorker: boolean
   /** At least one orchestration worker in this worktree still has an unsettled dispatch. */
   hasUnsettledWorker: boolean
+  /** At least one orchestration worker pane in this worktree reports `failed` or `circuit_broken`. */
+  hasFailedWorker: boolean
   agentStatusPaneIdsByTabId: Record<string, ReadonlySet<string>>
   /** Stale rows suppress generated permission labels while preserving native title fallback. */
   stalePaneIdsByTabId: Record<string, ReadonlySet<string>>

@@ -154,6 +154,26 @@ describe('sidebar completed-worktree projection', () => {
         linkedPrState: null
       })
     ).toBe(false)
+
+    // S3: An idle pane with dispatchStatus failed/circuit_broken alongside a completed worker vetoes sidebar completion like worktree ps.
+    for (const failedStatus of ['failed', 'circuit_broken'] as const) {
+      const mixedFailedState = makeAppState([
+        makeEntry({
+          paneKey: `tab-1:${LEAF_1}`,
+          state: 'done',
+          orchestration: { taskId: 'task_1', dispatchId: 'ctx_1', dispatchStatus: 'completed' }
+        }),
+        makeEntry({
+          paneKey: `tab-1:${LEAF_2}`,
+          state: 'done',
+          orchestration: { taskId: 'task_2', dispatchId: 'ctx_2', dispatchStatus: failedStatus }
+        })
+      ])
+      expect(selectWorktreeCompletedState(mixedFailedState, 'repo-1::/ws/wt-1')).toBe(false)
+      expect(
+        selectWorktreeCompletedState(mixedFailedState, 'repo-1::/ws/wt-1', { hostId: 'local' })
+      ).toBe(false)
+    }
   })
 
   it('survives closing the last worker pane, supports Done-only items, enforces open-item vetoes, creation boundaries, fail-closed snapshots, and host isolation', () => {
@@ -376,6 +396,21 @@ describe('sidebar completed-worktree projection', () => {
           }
         }
       })
+
+      // 3. M5: Transient RPC error or invalid reply on current generation clears stale completed state (fail closed) until next refresh succeeds.
+      refreshWorktreeLifecycle(hostId)
+      expect(pending).toHaveLength(4)
+      pending[3]!.reject(new Error('network timeout'))
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(snapshots.get(hostId)).toEqual({ entries: {}, unavailable: true })
+
+      refreshWorktreeLifecycle(hostId)
+      expect(pending).toHaveLength(5)
+      pending[4]!.resolve('invalid-payload')
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(snapshots.get(hostId)).toEqual({ entries: {}, unavailable: true })
     } finally {
       uninstall()
       rpcSpy.mockRestore()

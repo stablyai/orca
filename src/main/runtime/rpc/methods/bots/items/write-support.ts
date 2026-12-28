@@ -163,7 +163,12 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   }
   if (/^file:\/\//i.test(value)) {
     const decoded = canonicalizeBotItemFileUrl(value)
-    return { kind: 'file', ref: decoded ?? value }
+    const legacyFileRef = value.slice('file:'.length)
+    return {
+      kind: 'file',
+      ref: decoded ?? value,
+      ...(decoded && legacyFileRef && legacyFileRef !== decoded ? { legacyFileRef } : {})
+    }
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
 }

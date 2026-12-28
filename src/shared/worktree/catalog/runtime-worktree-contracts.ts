@@ -33,8 +33,6 @@ import type {
   WorktreeWorkState
 } from '../row-display/worktree-work-state'
 
-export type { WorktreeCompletionReason, WorktreeWorkState }
-
 export type RuntimeWorktreeAgentRow = {
   paneKey: string
   /** What `worker-start --terminal` takes for this agent: its terminal handle, or a chat's session address. Old hosts omit it. */

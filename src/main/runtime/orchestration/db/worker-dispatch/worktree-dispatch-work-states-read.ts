@@ -71,7 +71,10 @@ type NormalizedDispatchRow = {
   hostId: ExecutionHostId
   status: DispatchStatus
   unsettled: boolean
-  latestTimestamp: string | null
+  /** Exact creation timestamp recorded when this dispatch created its worktree (null when targeting existing). */
+  effectCreatedAt: number | null
+  dispatchCreatedAtRaw: string | null
+  dispatchCreatedEpoch: number
   sortEpoch: number
 }
 
@@ -98,11 +101,10 @@ function mapWorkerStateToStatus(workerState: string | null): DispatchStatus | nu
   return null
 }
 
-function resolveDispatchRowHost(row: RawDispatchRow): ExecutionHostId | null {
-  if (row.source === 'remote_attachment') {
-    return LOCAL_EXECUTION_HOST_ID
-  }
-  const createdEffect = row.effects ? readCreatedWorktreeEffect(row.effects, row.worktree_id) : null
+function resolveDispatchRowHost(
+  row: RawDispatchRow,
+  createdEffect: ReturnType<typeof readCreatedWorktreeEffect>
+): ExecutionHostId | null {
   const scope = readWorkerTerminalHostScope(createdEffect?.hostScope ?? row.host_scope)
   if (scope.kind === 'absent' || scope.kind === 'local') {
     return LOCAL_EXECUTION_HOST_ID
@@ -113,35 +115,36 @@ function resolveDispatchRowHost(row: RawDispatchRow): ExecutionHostId | null {
   return null
 }
 
-function pickImmutableTimestamp(row: Pick<RawDispatchRow, 'created_at' | 'settled_at'>): {
-  raw: string | null
-  epoch: number
-} {
+function pickImmutableSortEpoch(row: Pick<RawDispatchRow, 'created_at' | 'settled_at'>): number {
   // Never read mutable `updated_at`: terminal release rewrites it after settlement.
   const settledEpoch = dispatchCompletionEpoch(row.settled_at)
   const createdEpoch = dispatchCompletionEpoch(row.created_at)
   if (settledEpoch !== null && (createdEpoch === null || settledEpoch >= createdEpoch)) {
-    return { raw: row.settled_at, epoch: settledEpoch }
+    return settledEpoch
   }
-  if (createdEpoch !== null) {
-    return { raw: row.created_at, epoch: createdEpoch }
-  }
-  return { raw: null, epoch: 0 }
+  return createdEpoch ?? 0
 }
 
-function isRowBeforeCheckoutCreation(
-  latestTimestamp: string | null,
-  sortEpoch: number,
+function isRowFromPriorCheckout(
+  row: NormalizedDispatchRow,
   checkoutCreatedAt: number | undefined
 ): boolean {
-  if (checkoutCreatedAt === undefined || latestTimestamp === null || sortEpoch <= 0) {
+  if (checkoutCreatedAt === undefined) {
+    return false
+  }
+  // A creating dispatch binds to the exact checkout instance timestamp it created.
+  if (row.effectCreatedAt !== null) {
+    return row.effectCreatedAt < checkoutCreatedAt
+  }
+  // A dispatch targeting an existing checkout cannot belong to a checkout created later.
+  if (row.dispatchCreatedAtRaw === null || row.dispatchCreatedEpoch <= 0) {
     return false
   }
   // SQLite `datetime('now')` lacks sub-second precision; floor the boundary for whole-second values.
-  const effectiveBoundary = latestTimestamp.includes('.')
+  const effectiveBoundary = row.dispatchCreatedAtRaw.includes('.')
     ? checkoutCreatedAt
     : Math.floor(checkoutCreatedAt / 1000) * 1000
-  return sortEpoch < effectiveBoundary
+  return row.dispatchCreatedEpoch < effectiveBoundary
 }
 
 function normalizeRawDispatchRow(raw: unknown): NormalizedDispatchRow | null {
@@ -164,7 +167,10 @@ function normalizeRawDispatchRow(raw: unknown): NormalizedDispatchRow | null {
     settled_at: typeof row.settled_at === 'string' ? row.settled_at : null,
     source: row.source === 'remote_attachment' ? 'remote_attachment' : 'local'
   }
-  const hostId = resolveDispatchRowHost(normalized)
+  const createdEffect = normalized.effects
+    ? readCreatedWorktreeEffect(normalized.effects, normalized.worktree_id)
+    : null
+  const hostId = resolveDispatchRowHost(normalized, createdEffect)
   if (!hostId) {
     return null
   }
@@ -178,15 +184,16 @@ function normalizeRawDispatchRow(raw: unknown): NormalizedDispatchRow | null {
   if (!status) {
     return null
   }
-  const { raw: latestTimestamp, epoch: sortEpoch } = pickImmutableTimestamp(normalized)
   return {
     dispatchId: normalized.dispatch_id,
     worktreeId: normalized.worktree_id,
     hostId,
     status,
     unsettled,
-    latestTimestamp,
-    sortEpoch
+    effectCreatedAt: createdEffect?.createdAt ?? null,
+    dispatchCreatedAtRaw: normalized.created_at,
+    dispatchCreatedEpoch: dispatchCompletionEpoch(normalized.created_at) ?? 0,
+    sortEpoch: pickImmutableSortEpoch(normalized)
   }
 }
 
@@ -210,7 +217,7 @@ const DISPATCH_STATE_QUERY_SQL = `
          r.worktree_id AS worktree_id,
          NULL AS dispatch_status,
          r.state AS worker_state,
-         NULL AS host_scope,
+         tr.host_scope AS host_scope,
          r.effects AS effects,
          r.created_at AS created_at,
          r.settled_at AS settled_at,
@@ -218,6 +225,7 @@ const DISPATCH_STATE_QUERY_SQL = `
     FROM json_each(?) AS target
     CROSS JOIN remote_dispatch_attachments AS r
       ON r.worktree_id = target.value
+    LEFT JOIN worker_terminal_resources AS tr ON tr.owner_dispatch_id = r.dispatch_id
 `
 
 type NormalizedTarget = {
@@ -278,11 +286,7 @@ export function readWorktreeDispatchStates(
       continue
     }
     const matching = rows
-      .filter(
-        (row) =>
-          row.unsettled ||
-          !isRowBeforeCheckoutCreation(row.latestTimestamp, row.sortEpoch, target.createdAt)
-      )
+      .filter((row) => !isRowFromPriorCheckout(row, target.createdAt))
       .sort((a, b) => b.sortEpoch - a.sortEpoch || b.dispatchId.localeCompare(a.dispatchId))
     if (matching.length === 0) {
       continue

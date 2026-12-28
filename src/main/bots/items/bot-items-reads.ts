@@ -166,7 +166,9 @@ export class BotItemsReads {
         : ' AND chat_id IN (SELECT value FROM json_each(?))'
     const prUrls = query.link?.kind === 'pr' ? readPlainUrlsOfPr(this.db, query.link.ref) : []
     const legacyFileRefs =
-      query.link?.kind === 'file' ? legacyFileLinkQueryRefs(query.link.ref) : []
+      query.link?.kind === 'file'
+        ? legacyFileLinkQueryRefs(query.link.ref, query.link.legacyFileRef)
+        : []
     const extraLinkClause =
       prUrls.length > 0
         ? " OR (kind = 'url' AND ref IN (SELECT value FROM json_each(?)))"

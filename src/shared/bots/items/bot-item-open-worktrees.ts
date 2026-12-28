@@ -9,7 +9,7 @@ import {
   foldDarwinPrivateTmp,
   isPosixAbsolutePath,
   isRuntimePathAbsolute,
-  normalizeRuntimePathForComparison,
+  normalizeRuntimePathForLocalPlatform,
   resolveRuntimePath
 } from '../../file-access/cross-platform-path'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
@@ -98,30 +98,43 @@ export function canonicalizeBotItemFileUrl(rawUrl: string): string | null {
   }
   const authority = rest.slice(0, slashIndex)
   const decodedPath = safeDecodeUriPath(rest.slice(slashIndex))
-  return `//${authority}${decodedPath}`
+  // Backslash UNC distinguishes newly decoded URI writes from legacy raw `//host/...` URI bodies.
+  return `\\\\${authority}${decodedPath.replaceAll('/', '\\')}`
 }
 
 /**
  * Legacy raw `item_links.ref` forms previously written by `parseItemLink` for `file://...` URLs
- * (`///...`, `//localhost/...`, percent-encoded `//<host>/...`) so `item list --link` still finds old rows.
+ * (`///...`, `//localhost/...`, `//<host>/...`, plus exact `rawLegacyRef` for arbitrary percent escapes)
+ * so `item list --link` still finds old rows.
  */
-export function legacyFileLinkQueryRefs(canonicalRef: string): string[] {
+export function legacyFileLinkQueryRefs(canonicalRef: string, rawLegacyRef?: string): string[] {
   const trimmed = canonicalRef.trim()
   if (!trimmed) {
     return []
   }
   const refs = new Set<string>()
-  const add = (candidate: string): void => {
-    if (candidate && candidate !== trimmed) {
-      refs.add(candidate)
+  const add = (candidate: string | undefined): void => {
+    const value = candidate?.trim()
+    if (value && value !== trimmed) {
+      refs.add(value)
     }
   }
-  if (trimmed.startsWith('//') && !trimmed.startsWith('///')) {
+  add(rawLegacyRef)
+  if (trimmed.startsWith('\\\\')) {
+    const slash = trimmed.indexOf('\\', 2)
+    if (slash > 2) {
+      const authority = trimmed.slice(2, slash)
+      const forwardTail = trimmed.slice(slash).replaceAll('\\', '/')
+      add(`//${authority}${forwardTail}`)
+      add(`//${authority}${encodeUriPathSegments(forwardTail)}`)
+    }
+  } else if (trimmed.startsWith('//') && !trimmed.startsWith('///')) {
     const slash = trimmed.indexOf('/', 2)
     if (slash > 2) {
       const authority = trimmed.slice(2, slash)
-      const encodedTail = encodeUriPathSegments(trimmed.slice(slash))
-      add(`//${authority}${encodedTail}`)
+      const tail = trimmed.slice(slash)
+      add(`\\\\${authority}${tail.replaceAll('/', '\\')}`)
+      add(`//${authority}${encodeUriPathSegments(tail)}`)
     }
   } else if (trimmed.startsWith('/')) {
     const encoded = encodeUriPathSegments(trimmed)
@@ -140,19 +153,36 @@ export function legacyFileLinkQueryRefs(canonicalRef: string): string[] {
   return [...refs]
 }
 
-/** Normalizes a plain registered worktree path without URI percent-decoding (preserves literal `%`). */
+/** Normalizes a plain registered worktree path without URI percent-decoding (preserves literal `%` and POSIX backslashes). */
 export function normalizeRegisteredWorktreePath(
   rawPath: string,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
   localPlatform: NodeJS.Platform = defaultLocalPlatform()
 ): string | null {
   const trimmed = rawPath.trim()
-  if (!trimmed || !isRuntimePathAbsolute(trimmed)) {
+  if (!trimmed) {
     return null
   }
-  const normalized = normalizeRuntimePathForComparison(resolveRuntimePath(trimmed, trimmed))
-  // Only fold local macOS `/private/tmp` <-> `/tmp`; never apply client-OS aliases to SSH/remote hosts.
-  return hostId === LOCAL_EXECUTION_HOST_ID && isPosixAbsolutePath(normalized)
+  const isPosix = isPosixAbsolutePath(trimmed)
+  const isWindowsRoot =
+    !isPosix &&
+    (/^[A-Za-z]:[\\/]/.test(trimmed) || trimmed.startsWith('\\\\') || trimmed.startsWith('//'))
+  if (!isPosix && !isWindowsRoot) {
+    return null
+  }
+  const pathFlavor = isPosix ? 'posix' : 'windows'
+  if (!isRuntimePathAbsolute(trimmed, pathFlavor)) {
+    return null
+  }
+  const resolved = resolveRuntimePath(trimmed, trimmed, pathFlavor)
+  if (pathFlavor === 'windows') {
+    return normalizeRuntimePathForLocalPlatform(resolved, 'win32')
+  }
+  // Preserve Linux and SSH byte/Unicode distinctions; fold macOS NFC and `/private/tmp` only on local darwin.
+  const comparisonPlatform: NodeJS.Platform =
+    hostId === LOCAL_EXECUTION_HOST_ID ? localPlatform : 'linux'
+  const normalized = normalizeRuntimePathForLocalPlatform(resolved, comparisonPlatform)
+  return hostId === LOCAL_EXECUTION_HOST_ID
     ? foldDarwinPrivateTmp(normalized, localPlatform)
     : normalized
 }
