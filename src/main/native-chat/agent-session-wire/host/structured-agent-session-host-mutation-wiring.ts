@@ -1,3 +1,4 @@
+import { setStructuredAgentSessionAgent } from '../operations/structured-agent-session-set-agent'
 import {
   rebindKeptStructuredAgentSessionAgent,
   retryKeptStructuredAgentSessionAgent
@@ -180,6 +181,10 @@ export function structuredAgentSessionMutationDelegates(
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof setStructuredAgentSessionOption>[2]
     ) => setStructuredAgentSessionOption(context(), caller, params),
+    setAgent: (
+      request: Parameters<typeof setStructuredAgentSessionAgent>[1],
+      authority: Parameters<typeof setStructuredAgentSessionAgent>[2]
+    ) => setStructuredAgentSessionAgent(context(), request, authority),
     setTargetSelection: (
       caller: StructuredAgentSessionCaller,
       params: Parameters<typeof setStructuredAgentSessionTargetSelection>[2]

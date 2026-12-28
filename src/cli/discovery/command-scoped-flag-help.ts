@@ -246,6 +246,14 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     agent:
       '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   },
+  'chat set-agent': {
+    session: '--session <id>        Local chat session id or copied chat tab ID',
+    agent: '--agent <agent>       Structured chat agent ID',
+    model: '--model <id>          Model listed for that agent',
+    effort: '--effort <level>      Effort offered by that model',
+    'update-bot-default':
+      '--update-bot-default  Also change the bot default when switching its Home Chat agent'
+  },
   'chat rename': {
     session: '--session <id>        Chat session id (defaults to the chat this runs in)',
     name: '--name <text>         New name for the chat'

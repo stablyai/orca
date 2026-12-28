@@ -98,6 +98,64 @@ function switchRecord(
 }
 
 describe('bot composer harness switch default sync', () => {
+  it('requires consent for a Home switch and keeps a Side switch out of the saved bot defaults', async () => {
+    const initial = makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'owner-home',
+      chatAgent: 'claude'
+    })
+    const env = await createBotHarness(initial)
+    for (const sessionId of ['owner-side', 'owner-home']) {
+      const home = sessionId === 'owner-home'
+      const rig = await createQueuedMessageTestRig({
+        agent: 'claude',
+        sessionId,
+        restartable: true,
+        location: {
+          ...HOST_TEST_LOCATION,
+          workspaceId: folderWorkspaceKey(initial.folderWorkspaceId),
+          workspaceKind: 'folder'
+        },
+        hostDeps: {
+          resolveSwitchAccountHome: async () => ({
+            variable: 'CODEX_HOME',
+            path: '/private-fixture/codex'
+          }),
+          onProviderSwitched: env.wiring.onProviderSwitched
+        }
+      })
+      try {
+        const request = { sessionId, agent: 'codex', model: 'gpt-5.4', operationId: 'switch' }
+        const authority = {
+          checkOwner: () => {},
+          homeSync: home ? env.wiring.onProviderSwitched : undefined,
+          defaultMatches: () => env.bot().agent === 'codex',
+          readCatalog: async () => ({
+            origin: 'probe' as const,
+            fetchedAt: 1,
+            models: [{ id: 'gpt-5.4', label: 'GPT', isDefault: true, efforts: [] }]
+          })
+        }
+        await expect(
+          rig.host.mutations.setAgent({ ...request, updateBotDefault: !home }, authority)
+        ).rejects.toThrow(/--update-bot-default/)
+        expect(rig.store.getRecord(sessionId)?.provider).toBe('claude')
+        expect(env.bot().agent).toBe('claude')
+        await rig.host.mutations.setAgent({ ...request, updateBotDefault: home }, authority)
+        expect(rig.store.getRecord(sessionId)?.provider).toBe('codex')
+        const saved = await localBotHomeFilesystem.readText(
+          join(env.botsRoot, initial.id, 'bot.json')
+        )
+        expect(JSON.parse(saved ?? '{}')).toMatchObject({ agent: home ? 'codex' : 'claude' })
+        expect(env.bot().launch).toEqual(home ? { model: 'gpt-5.4' } : initial.launch)
+      } finally {
+        await rig.dispose()
+      }
+    }
+  })
+
   it('syncs bot.agent, bot.launch, chatAgent, bot.json, and automations on owner Home Chat switch and lands on computer-wide account with no launchedAccount/acquiredAccount', async () => {
     const initial = makeTestBot({
       id: 'bot-1',

@@ -1,3 +1,5 @@
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -56,7 +58,133 @@ async function createRig() {
   return rig
 }
 
+const pick = {
+  sessionId: SESSION,
+  agent: 'codex',
+  model: 'gpt-5.4',
+  effort: 'high',
+  operationId: 'selection'
+}
+const authority = {
+  checkOwner: () => {},
+  defaultMatches: () => false,
+  readCatalog: async () => ({
+    origin: 'probe' as const,
+    fetchedAt: 1,
+    models: [
+      {
+        id: 'gpt-5.4',
+        label: 'GPT',
+        isDefault: true,
+        efforts: [
+          { value: 'high', label: 'High' },
+          { value: 'low', label: 'Low' }
+        ]
+      }
+    ]
+  })
+}
+
 describe('in-chat harness switching invariants', () => {
+  it('keeps history and one divider across an immediate switch, same-agent edit and restart', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await expect(current.host.mutations.setAgent(pick, authority)).rejects.toThrow(
+      /finish its work/
+    )
+    await appendAssistantReply(current, 'claude', 'Original Claude context.', 'turn-1')
+    await current.settleAccepted(first, 'one')
+    await eventually(() =>
+      expect(
+        current.host.collaboratorsForTests().conversationDelivery.loop.isRunning(SESSION)
+      ).toBe(false)
+    )
+    const fence = currentFence(current)
+    await expect(current.host.mutations.setAgent(pick, authority)).resolves.toMatchObject({
+      status: 'applied',
+      current: { agent: 'codex', model: 'gpt-5.4', effort: 'high' }
+    })
+    const switched = current.store.getRecord(SESSION)!
+    expect(switched.lease.runtimeFence).toBe(fence + 2)
+    expect(switched.lease.claimStatus).toBe('released')
+    expect(switched.providerHandoff?.fromProvider).toBe('claude')
+    await expect(
+      current.host.mutations.setAgent({ ...pick, effort: 'invalid' }, authority)
+    ).rejects.toThrow(/effort/)
+    expect(current.store.getRecord(SESSION)?.options?.effort).toBe('high')
+    const edit = { ...pick, effort: 'low', operationId: 'edit' }
+    await expect(current.host.mutations.setAgent(edit, authority)).resolves.toMatchObject({
+      status: 'applied'
+    })
+    await expect(
+      current.host.mutations.setAgent({ ...edit, operationId: 'repeat' }, authority)
+    ).resolves.toMatchObject({ status: 'unchanged' })
+    await current.crashRestartHostFromDisk()
+    const saved = current.store.getRecord(SESSION)!
+    expect(saved.options).toMatchObject({ model: 'gpt-5.4', effort: 'low' })
+    expect(saved.providerHandleChain).toEqual(switched.providerHandleChain)
+    expect(saved.lease.runtimeFence).toBe(fence + 2)
+    const history = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!history.ok) {
+      throw new Error('history refused')
+    }
+    const bodies = history.page.items.map((item) => item.body)
+    expect(
+      bodies.filter(
+        (body) =>
+          body.kind === 'status' &&
+          body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+      )
+    ).toHaveLength(1)
+    expect(bodies.filter((body) => body.kind === 'message' && body.role === 'user')).toHaveLength(1)
+    expect(bodies).toContainEqual(
+      expect.objectContaining({
+        kind: 'message',
+        role: 'assistant',
+        blocks: [{ type: 'text', text: 'Original Claude context.' }]
+      })
+    )
+  })
+
+  it('keeps the live owner and handle chain when the target loses its account or cannot ask for approval', async () => {
+    rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      restartable: true,
+      hostDeps: {
+        resolveSwitchAccountHome: async () => {
+          throw new Error('signed out')
+        }
+      }
+    })
+    const before = rig.store.getRecord(SESSION)!
+    await expect(rig.host.mutations.setAgent({ ...pick, agent: 'pi' }, authority)).rejects.toThrow(
+      /ask before/
+    )
+    await expect(rig.host.mutations.setAgent(pick, authority)).rejects.toThrow(/account/)
+    const after = rig.store.getRecord(SESSION)!
+    expect(after.provider).toBe('claude')
+    expect(after.lease).toEqual(before.lease)
+    expect(after.providerHandleChain).toEqual(before.providerHandleChain)
+  })
+
+  it('preserves a composer choice admitted during the account and listing lookup', async () => {
+    const current = await createRig()
+    const staged = { agent: 'codex', options: { model: 'other' } }
+    await expect(
+      current.host.mutations.setAgent(pick, {
+        ...authority,
+        readCatalog: async () => {
+          await stageTarget(current, staged)
+          return authority.readCatalog()
+        }
+      })
+    ).rejects.toThrow(/staged/)
+    expect(current.store.getRecord(SESSION)).toMatchObject({
+      provider: 'claude',
+      stagedTargetSelection: staged
+    })
+  })
+
   it('mints a fresh providerContextBoundary on Claude -> Codex -> Claude after a Codex turn', async () => {
     const current = await createRig()
     const firstId = await current.workingSend()

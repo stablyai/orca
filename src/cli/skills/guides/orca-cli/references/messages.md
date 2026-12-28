@@ -15,6 +15,14 @@ ORCA agent list --json
 
 With `truncated: true` a second match can be missing: complete `worktree ps` and `terminal list` with `--limit <totalCount>`, narrow `agent list` with `--worktree <selector>`. If no agent or more than one fits, ask the user which one.
 
+## Change an idle local chat’s agent
+
+```text
+ORCA chat set-agent --session <orca_session_id:id> --agent <agent> --model <id> [--effort <level>] [--update-bot-default] --json
+```
+
+Keeps history and sends nothing. Use `--update-bot-default` only when the owner requests a Home Chat agent switch and the corresponding change to the bot’s defaults. Side Chat switches and same-agent edits leave defaults alone.
+
 ## Rename
 
 ```text

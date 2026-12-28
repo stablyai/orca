@@ -7,6 +7,7 @@ import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-se
 import { queuedPickPermissionMode } from './structured-agent-session-provider-handoff'
 
 export type ProviderSwitchCommitTarget = {
+  checkCurrent?: () => void
   provider: string
   accountHome: AgentSessionAccountHome
   options?: Record<string, string>
@@ -28,6 +29,7 @@ export function providerSwitchPermissionCheck(
   target: ProviderSwitchCommitTarget
 ): () => void {
   return () => {
+    target.checkCurrent?.()
     const latest = deps.store.getRecord(sessionId)
     if (
       !latest ||

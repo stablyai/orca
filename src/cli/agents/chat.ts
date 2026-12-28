@@ -1,14 +1,70 @@
+import { randomUUID } from 'node:crypto'
+import type { SetAgentResult } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-set-agent-params'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
-import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import {
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '#shared/agent-session/identity/orca-session-address'
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
 
+function chatId(raw: string): string {
+  const reference = normalizeAgentReference(raw)
+  return parseOrcaSessionAddress(reference) ?? reference
+}
+
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
+  'chat set-agent': async ({ flags, client, json }) => {
+    if (client.isRemote) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Run chat set-agent on the chat host with --environment local.'
+      )
+    }
+    const sessionId = chatId(
+      getRequiredStringFlag(flags, 'session')
+        .trim()
+        .replace(/^chat:/, '')
+    )
+    if (!isOrcaSessionId(sessionId)) {
+      throw new RuntimeClientError('invalid_argument', 'Expected a chat session ID for --session.')
+    }
+    const result = await client
+      .call<SetAgentResult>(
+        'agentSession.setAgent',
+        {
+          sessionId,
+          agent: getRequiredStringFlag(flags, 'agent'),
+          model: getRequiredStringFlag(flags, 'model'),
+          effort: getPresentNonBlankStringFlag(flags, 'effort'),
+          updateBotDefault: flags.get('update-bot-default') === true,
+          operationId: randomUUID()
+        },
+        { timeoutMs: 30000 }
+      )
+      .catch((error: unknown) => {
+        if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+          throw new RuntimeClientError('incompatible_runtime', 'Update Orca to use chat set-agent.')
+        }
+        throw error
+      })
+    printResult(result, json, ({ status, current, botDefault }) =>
+      [
+        status,
+        current.agent,
+        current.model,
+        current.effort,
+        botDefault === 'unchanged' ? '' : `(bot default ${botDefault})`
+      ]
+        .filter(Boolean)
+        .join(' ')
+    )
+  },
   'chat rename': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     // An empty --session must not fall back to this chat; the injected id is local-only.
@@ -24,8 +80,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     // Accept copied chat tab IDs and the `orca_session_id:` address `orca agent list` prints.
-    const reference = normalizeAgentReference(rawSessionId)
-    const sessionId = parseOrcaSessionAddress(reference) ?? reference
+    const sessionId = chatId(rawSessionId)
     const result = await client
       .call<ChatRenameResult>('agentSession.rename', { sessionId, name })
       .catch((error: unknown) => {

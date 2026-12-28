@@ -1174,6 +1174,7 @@ import {
   EarlierOperationsParams,
   SendRecordedParams
 } from './structured-agent-session/structured-agent-session-send-recorded-params'
+import { SetAgentParams } from './structured-agent-session/structured-agent-session-set-agent-params'
 import {
   LiveTextShownParams,
   SubscribeParams
@@ -1479,6 +1480,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.rewindCheckpoint': RewindCheckpointParams,
   'agentSession.send': SendParams,
   'agentSession.sendRecorded': SendRecordedParams,
+  'agentSession.setAgent': SetAgentParams,
   'agentSession.setOption': SetOptionParams,
   'agentSession.setTargetSelection': SetTargetSelectionParams,
   'agentSession.signInEnv': OptionsParams,

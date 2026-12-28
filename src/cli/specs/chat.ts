@@ -3,6 +3,22 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 
 export const CHAT_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['chat', 'set-agent'],
+    summary: 'Set the agent and model for an idle local chat without sending a message',
+    rootHelp: { section: 'Chats' },
+    usage:
+      'orca chat set-agent --session <id> --agent <agent> --model <id> [--effort <level>] [--update-bot-default] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session', 'agent', 'model', 'effort', 'update-bot-default'],
+    booleanFlags: ['update-bot-default'],
+    notes: [
+      'Use orca agent models --agent <agent> to find model IDs and effort levels.',
+      'Switching agents in your Home Chat requires --update-bot-default and changes the bot’s default agent and launch options. Same-agent edits affect only this chat.'
+    ],
+    examples: [
+      'orca chat set-agent --session <sessionId> --agent codex --model gpt-5.4 --effort high'
+    ]
+  },
+  {
     path: ['chat', 'rename'],
     summary: 'Rename a chat tab',
     rootHelp: { section: 'Chats' },

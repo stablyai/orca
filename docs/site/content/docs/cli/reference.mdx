@@ -350,6 +350,16 @@ orca chat rename --name "Migrate auth"
 
 Renames a chat tab, the same as renaming it by hand. `--session` takes the `sessionId` that `orca agent launch` prints. Run inside a chat, it defaults to that chat; with `--environment` it is required.
 
+### Set the agent for an idle chat
+
+```bash
+orca chat set-agent --session <sessionId> --agent codex --model gpt-5.4 --effort high --json
+```
+
+Run on the local host. Use `orca agent models --agent <agent>` for model IDs and effort levels. The chat keeps its history. Switching agents stops the idle agent and adds a divider when there is history. The command sends no message and does not retry a failed turn.
+
+Changing a Home Chat’s agent also changes the bot’s default agent and launch options. Pass `--update-bot-default` only for that switch. If the result says `unconfirmed`, check the bot settings before making another change. Side Chat switches and same-agent edits affect only the selected chat.
+
 ## Files
 
 ```bash
