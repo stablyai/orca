@@ -33,7 +33,15 @@ const arrive = (first: string[], next: string[], slotIsBelowSelection: boolean) 
   const search = {}
   const place = (ids: string[]) =>
     placeChatHistory(
-      { search, paint, items: ids.map(chat), count: ids.length, expanded: 0 },
+      {
+        search,
+        paint,
+        items: ids.map(chat),
+        count: ids.length,
+        expanded: 0,
+        messages: 'off',
+        hasMore: false
+      },
       { sections: 2, bestQualityRank: 2 }
     )
   paint.record({ ...place(first), search, expanded: 0, slotIsBelowSelection })
@@ -68,5 +76,34 @@ describe('names that arrive after the list was painted', () => {
     const late = arrive(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd', 'e'], false)
     expect(late.rows).toEqual([['a', 'b', 'c'], []])
     expect(late.slot.overflowCount).toBe(2)
+  })
+
+  it('add a match in messages without moving a selected "See more"', () => {
+    const paint = createChatHistoryPaint()
+    const search = {}
+    const inMessages = {
+      ...chat('m'),
+      chat: {
+        id: 'm',
+        hostId: 'local' as const,
+        sessionId: 'm',
+        workspaceId: 'w',
+        name: 'm',
+        updatedAt: 0,
+        excerpt: 'words'
+      }
+    }
+    const names = ['a', 'b', 'c'].map(chat)
+    const place = (messages: 'waiting' | 'settled', items: ExtraPaletteItem[]) =>
+      placeChatHistory(
+        { search, paint, items, count: items.length, expanded: 0, messages, hasMore: false },
+        { sections: 2, bestQualityRank: 2 }
+      )
+    const first = place('waiting', names)
+    expect(first.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 1 })
+    paint.record({ ...first, search, expanded: 0, slotIsBelowSelection: false })
+    const late = place('settled', [...names, inMessages])
+    expect(late.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 1 })
+    expect(late.end.visible).toEqual([inMessages])
   })
 })

@@ -12,7 +12,7 @@ import { shallow } from '@/store/shallow'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { foldDottedI } from '#shared/palette-match/normalized-text'
-import { preparePaletteQuery } from '#shared/palette-match/palette-query'
+import { preparePaletteQuery, type PreparedPaletteQuery } from '#shared/palette-match/palette-query'
 
 /** Neither part holds a line break. */
 export const paletteChatId = (hostId: ExecutionHostId, id: string): string => `${hostId}\n${id}`
@@ -26,6 +26,8 @@ export type PaletteChat = {
   name: string
   agent?: string
   updatedAt: number
+  /** The matching words, for a chat found by its messages. */
+  excerpt?: string
 }
 /** A group's room or thread, which its members' own chats open as. */
 export type PaletteChatRoom = Omit<PaletteChat, 'sessionId' | 'updatedAt'> & {
@@ -48,7 +50,7 @@ const MIN_MS_BETWEEN_READS = 500
 const SINGLE_SPACED_ASCII = /^(?: ?[!-~])*$/
 
 /** Same folding as `preparePaletteQuery`, without the offsets only a drawn match needs. */
-function foldName(name: string): string {
+export function foldName(name: string): string {
   return SINGLE_SPACED_ASCII.test(name)
     ? name.toLowerCase()
     : foldDottedI(name.normalize('NFC').toLowerCase())
@@ -82,6 +84,17 @@ function readRoom({ feed }: Host, { sessionIds, ...room }: PaletteChatRoom) {
   return updatedAt > 0
     ? { ...room, sessionId: sessionIds[ages.indexOf(updatedAt)]!, updatedAt }
     : undefined
+}
+
+/** 0 the whole name, 1 its start, 2 all words anywhere, 3 no match. */
+function nameTier(
+  { normalized, tokens }: Extract<PreparedPaletteQuery, { state: 'ready' }>,
+  folded: string
+): number {
+  if (!tokens.every((token) => folded.includes(token.text))) {
+    return 3
+  }
+  return folded === normalized ? 0 : folded.startsWith(normalized) ? 1 : 2
 }
 
 const feedState = ({ feed }: Host): readonly unknown[] => {
@@ -135,13 +148,6 @@ export function createPaletteChatNames() {
     if (prepared.state !== 'ready') {
       return { chats: [], count }
     }
-    const { normalized, tokens } = prepared
-    const tierOf = (folded: string): number => {
-      if (!tokens.every((token) => folded.includes(token.text))) {
-        return 3
-      }
-      return folded === normalized ? 0 : folded.startsWith(normalized) ? 1 : 2
-    }
     const add = (tier: number, chat: PaletteChat): void => {
       count += 1
       const at = best.findLastIndex(
@@ -160,7 +166,7 @@ export function createPaletteChatNames() {
       const places = host.feed.getChatPlaces()
       const allowed = new Map<string, boolean>()
       for (const chat of host.chats) {
-        const tier = tierOf(chat.folded)
+        const tier = nameTier(prepared, chat.folded)
         // Where it is now, so a deleted or moved chat never waits for the next read.
         const workspaceId = tier < 3 && places?.byId.get(chat.sessionId)?.workspace.id
         if (workspaceId) {
@@ -173,7 +179,7 @@ export function createPaletteChatNames() {
         }
       }
       for (const room of rooms) {
-        const tier = room.hostId === host.hostId ? tierOf(foldName(room.name)) : 3
+        const tier = room.hostId === host.hostId ? nameTier(prepared, foldName(room.name)) : 3
         const chat = tier < 3 && !listed.has(room.id) && readRoom(host, room)
         if (chat && scope.has(paletteChatId(host.hostId, room.workspaceId))) {
           add(tier, chat)
@@ -182,17 +188,58 @@ export function createPaletteChatNames() {
     }
     return { chats: best.map(({ chat }) => chat), count }
   }
-  /** What `id` opens as its computer has it now; undefined once the chat or its room is gone. */
-  const find = (id: string, rooms: readonly PaletteChatRoom[]): PaletteChat | undefined => {
-    const [hostId = '', sessionId = ''] = id.split('\n')
+  /** A listed chat as its computer has it now; undefined once the chat or its room is gone. */
+  const find = (
+    listed: PaletteChat,
+    rooms: readonly PaletteChatRoom[]
+  ): (PaletteChat & { unnamed?: true }) | undefined => {
+    const { id, hostId, sessionId, excerpt } = listed
     const host = hosts.get(hostId)
     const room = rooms.find((other) => other.id === id)
-    return host && (room ? readRoom(host, room) : readChat(host, sessionId))
+    const chat = host && (room ? readRoom(host, room) : readChat(host, sessionId))
+    if (chat || !host || room || excerpt === undefined || isBotGroupMemberSession(sessionId)) {
+      return chat && { ...chat, excerpt }
+    }
+    // Found by its messages: it may have no name, or its computer may send none.
+    const places = host.feed.getChatPlaces()
+    const place = places?.byId.get(sessionId)
+    return places && !place
+      ? undefined
+      : { ...listed, workspaceId: place?.workspace.id ?? listed.workspaceId, unnamed: true }
+  }
+  /** Which chats found by their messages to list. One whose name matches too is left to its name. */
+  const ofMessages = (
+    query: string,
+    found: readonly PaletteChat[],
+    rooms: readonly PaletteChatRoom[],
+    scope: ReadonlySet<string>,
+    taken: ReadonlySet<string>
+  ): PaletteChat[] => {
+    const prepared = preparePaletteQuery(query)
+    const chats = new Map<string, PaletteChat>()
+    for (const hit of found) {
+      const room = rooms.find(
+        ({ hostId, sessionIds }) => hostId === hit.hostId && sessionIds.includes(hit.sessionId)
+      )
+      const chat = find(room ? { ...hit, id: room.id } : hit, rooms)
+      if (
+        chat &&
+        !taken.has(chat.id) &&
+        !chats.has(chat.id) &&
+        scope.has(paletteChatId(chat.hostId, chat.workspaceId)) &&
+        (chat.unnamed ||
+          prepared.state !== 'ready' ||
+          nameTier(prepared, foldName(chat.name)) === 3)
+      ) {
+        chats.set(chat.id, chat)
+      }
+    }
+    return [...chats.values()]
   }
   // Copied on every change, so its identity says when to search again.
-  let names = { search, find }
+  let names = { search, find, ofMessages }
   const changed = (): void => {
-    names = { search, find }
+    names = { search, find, ofMessages }
     notify()
   }
 

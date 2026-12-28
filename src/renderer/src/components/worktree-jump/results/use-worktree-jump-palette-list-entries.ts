@@ -124,7 +124,9 @@ export function useWorktreeJumpPaletteListEntries({
       entries.push(...buildPaletteExtraSectionEntries(extraSections, slot, t, handleExpandSection))
       if (slot === (chatPlacement.slot.leads ? 'leading' : 'after-previews')) {
         chatSlotRows = entries.length - start
-        chatSlotEnd = entries.length
+        // New rows go above the slot's own "See more", so a selected one is not above them.
+        const endsInHint = chatSlotRows > 0 && entries.at(-1)?.type === 'hint'
+        chatSlotEnd = entries.length - Number(endsInHint)
       }
     }
     const showWorktreeHeader = visibleWorktreeItems.length > 0

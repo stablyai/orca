@@ -33,6 +33,7 @@ import {
   sessionSearchStatusDetails,
   sessionSearchStatusMessage
 } from '../../session-search/session-search-status'
+import { rememberSessionSearchConsent } from '@/runtime/hosts/connections/session-search-consent'
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
 import { useRuntimeEnvironmentCatalog } from '../runtime-environments/catalog/use-runtime-environment-catalog'
 import { appStoreActions } from '@/store/actions'
@@ -150,7 +151,11 @@ export function SessionHistorySettingsPane({
       // Handle hosts serially and keep one failure from stopping the rest.
       for (const entry of enableableServers) {
         try {
-          await window.api.aiVault.setSearchEnabled(toRuntimeExecutionHostId(entry.id), true)
+          const { enabled } = await window.api.aiVault.setSearchEnabled(
+            toRuntimeExecutionHostId(entry.id),
+            true
+          )
+          rememberSessionSearchConsent(entry.id, enabled)
         } catch {
           setError(serverToggleErrorMessage(entry.name))
         }

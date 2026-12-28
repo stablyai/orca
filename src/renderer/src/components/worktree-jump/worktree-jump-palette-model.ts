@@ -17,6 +17,7 @@ import { CREATE_WORKSPACE_QUICK_ACTION_ID } from '@/components/cmd-j/quick-actio
 import type { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 
 import type { CmdJTaskSearchResult } from '../cmd-j/task-search-results'
+import type { PaletteChat } from '../cmd-j/palette-chat-names'
 import type { PaletteExtraResult } from '../cmd-j/palette-extra-results'
 
 export type TaskPaletteItem = { id: string; type: 'task'; result: CmdJTaskSearchResult }
@@ -69,6 +70,8 @@ export type ExtraPaletteItem = {
   type: 'extra'
   sourceId: string
   result: PaletteExtraResult
+  /** The saved chat a Chat history row lists. */
+  chat?: PaletteChat
 }
 
 export type SectionHeader = { id: string; type: 'section-header'; label: string }

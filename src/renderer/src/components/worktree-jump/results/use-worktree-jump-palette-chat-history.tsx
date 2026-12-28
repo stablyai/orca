@@ -1,5 +1,5 @@
 import { MessageSquare } from 'lucide-react'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { botGroupSessionIds } from '#shared/bots/groups/bot-group'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
@@ -63,6 +63,7 @@ import {
   createChatHistoryPaint,
   type ChatHistoryResults
 } from './palette-chat-history-placement'
+import { usePaletteMessageSearch } from './use-palette-message-search'
 import type { WorktreeJumpPaletteExtraResults } from './use-worktree-jump-palette-extra-results'
 import type { WorktreeJumpPaletteFilter } from './use-worktree-jump-palette-filter'
 
@@ -224,18 +225,37 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
   }, [botsCap, extraSections, input.openTabItems, keptTabId, query, tabsCap])
   const listed = useShallow((ids: typeof listedNow) => ids)(listedNow)
 
-  const { chats, count } = useMemo(() => {
+  const messageSearch = usePaletteMessageSearch({
+    ...input,
+    query,
+    hostIds,
+    expanded,
+    countOutcome: paint.countSearch
+  })
+  const readPainted = useCallback((): PaletteChat[] => {
     const painted = paint.read(search)
     const rows = painted ? [...painted.slot.visible, ...painted.end.visible] : []
-    const held = rows.flatMap((item) => {
-      const chat = item.type === 'extra' && names.find(item.result.id, rooms)
+    return rows.flatMap((item) => {
+      const chat = item.type === 'extra' && item.chat && names.find(item.chat, rooms)
       return chat && scope.has(paletteChatId(chat.hostId, chat.workspaceId)) ? [chat] : []
     })
+  }, [names, paint, rooms, scope, search])
+  const named = useMemo(() => {
+    const held = readPainted()
     const taken = new Set([...listed, ...held.map((chat) => chat.id)])
     const free = Math.max(0, CHATS_ALONE + expanded - held.length)
     const found = names.search(query, hostIds, rooms, scope, taken, free)
     return { chats: [...held, ...found.chats], count: held.length + found.count }
-  }, [expanded, hostIds, listed, names, paint, query, rooms, scope, search])
+  }, [expanded, hostIds, listed, names, query, readPainted, rooms, scope])
+  // Matches in messages only add rows, so an answer never searches the names again.
+  const { chats, count } = useMemo(() => {
+    const byName = new Set(named.chats.map((chat) => chat.id))
+    const held = readPainted().filter((chat) => !byName.has(chat.id))
+    const taken = new Set([...listed, ...byName, ...held.map((chat) => chat.id)])
+    const found = names.ofMessages(query, messageSearch.chats, rooms, scope, taken)
+    const added = [...held, ...found]
+    return { chats: [...named.chats, ...added], count: named.count + added.length }
+  }, [listed, messageSearch.chats, named, names, query, readPainted, rooms, scope])
   // A later row that opens a chat already painted here would be its second one.
   const otherRows = useMemo(() => {
     if (chats.length === 0) {
@@ -261,17 +281,18 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
             ? resolvePaletteRepoForWorktree(workspace, repoMap, repoByHostIdentity)
             : undefined
         const fields = [{ id: 'name', text: title, role: 'primary' as const }]
-        const match = matchPaletteExtraFields(id, fields, query)
+        // Matching words in its messages say nothing about how well its name matches.
+        const match = chat.excerpt === undefined ? matchPaletteExtraFields(id, fields, query) : null
         const badge = getPaletteHostBadge(hostId, hostOptions, hostFilterActive)
         const open = (): void => {
-          const now = names.find(id, rooms)
+          const now = names.find(chat, rooms)
           const place = now && paletteChatId(hostId, now.workspaceId)
           const isHome = !!place && homeNames.has(place)
           if (!place || !scope.has(place) || !isOpenable(now, isHome, defaultHostId)) {
             structuredSessionOpenFeedback.gone(agent)
             return
           }
-          paint.pick()
+          paint.pick(chat.excerpt === undefined ? 'name' : 'message')
           void activateAiVaultStructuredSession({
             structuredSession: { sessionId: now.sessionId, workspaceId: now.workspaceId },
             agent,
@@ -282,13 +303,14 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
           id: encodePaletteIdentity(['extra', CHAT_HISTORY_SECTION_ID, id]),
           type: 'extra',
           sourceId: CHAT_HISTORY_SECTION_ID,
+          chat,
           result: {
             id,
             title,
             titleRanges: match?.rangesByField.get('name') ?? [],
             rank: match?.rank ?? null,
             qualityClass: match?.qualityClass ?? null,
-            lastActiveAt: chat.updatedAt,
+            lastActiveAt: chat.updatedAt || null,
             order,
             leading: (
               <span className="text-muted-foreground/85" aria-hidden="true">
@@ -342,8 +364,16 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
     [openSession, paint]
   )
   const chatHistory = useMemo<ChatHistoryResults>(
-    () => ({ search, paint, items, count, expanded }),
-    [count, expanded, items, paint, search]
+    () => ({
+      search,
+      paint,
+      items,
+      count,
+      expanded,
+      messages: messageSearch.state,
+      hasMore: messageSearch.hasMore
+    }),
+    [count, expanded, items, messageSearch.hasMore, messageSearch.state, paint, search]
   )
-  return { ...otherRows, chatHistory }
+  return { ...otherRows, chatHistory, messageSearch }
 }
