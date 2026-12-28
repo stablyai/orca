@@ -14,7 +14,7 @@ Four side by side, one active at a time, every one started afresh in every round
 
 Each server uses its own build's terminal daemon, on Node. Jobs check commits and checksums first. All four run on the same Mac in the same round. The order comes from all 24 orders in random sequence, kept apart for each operation.
 
-If #85649 is rebased before the start, the new commits are written here first and the function checks are repeated on them.
+#85649 stays on this commit for the measurement. See "What a pass covers".
 
 ## Rounds
 
@@ -23,7 +23,34 @@ If #85649 is rebased before the start, the new commits are written here first an
 | `type` | starts on a new profile and again (three of each on Apple, one on Intel), warm-up, 6 x 25 keys beside a flood, 60 quiet keys, 8 Ctrl+C presses x 6 (Apple) or x 2 (Intel) | 504 (8 jobs of 63) | 1,302 (14 jobs of 93) |
 | `work` | memory idle, warm-up, 6 x (10 MB output, 3 colour, 3 agent output), 2 agent dialogs, memory after | 300 (4 jobs of 75) | 304 (8 jobs of 38) |
 
+| `chat1`, `chat5` | memory with 1 and with 5 chats, see below | from the trial | from the trial |
+
+`chat` rounds are spread evenly through the `work` jobs. Their number is written here after the trial and before the first counted round.
+
 The number of rounds is fixed. None are added, whatever the result.
+
+## Memory with chats
+
+Memory is the main reason for this switch, and the older result was mixed, so a pass has to answer it.
+
+In a `chat` round all four servers run together. Each makes its chats, each chat gets an answer of about 200 KB from a stand-in agent, and the server is restarted. After that every chat is used once more. When the last answer is complete, all four are left alone for at least 5 minutes and then read within a few seconds. The stand-in agent runs on the same Node beside every server.
+
+Read for the server, and for the server with its daemon and children: the physical footprint and the resident size.
+
+**Limit:** Bun is not above Node, against main and against `old`: the upper end of the 95% interval is at most 0.
+
+**If footprint and resident size disagree, the footprint decides.** This was written before the trial. It was known then that Bun's footprint had been far lower in the older measurement, and that the resident size had been mixed. The reasons do not depend on that:
+
+- The footprint is what macOS charges to a process, and what Activity Monitor shows as its memory. It holds everything the process has written, also after macOS compressed it or moved it to disk. Only that memory has to be kept.
+- The resident size leaves out compressed pages, so a server looks smaller when the Mac is short of memory. With four servers on one Mac that depends on luck, and did happen to a Node server in the older measurement.
+- It also counts pages that macOS can drop at any time without writing them: the program file itself, and memory the server has already given back.
+
+So on chat rounds:
+
+- The footprint rows must pass the control and the limit. If not, the chip does not pass.
+- The resident rows are judged by the same numbers but cannot fail the chip. If Bun is proven larger there, or the row is not shown to be at or below Node, the verdict and the PR text must say so in the same sentence as the pass. `footprint` output for each server is stored with every round, to show which pages make the difference.
+
+This exception is for chat rounds only. In the rounds without chats Bun must not be above Node on either.
 
 ## Statistic
 
@@ -33,12 +60,12 @@ In a round: the mean over passes of each pass's median, or the 95th percentile o
 
 1. **Control.** On every decidable row the whole 95% interval of `mainB - mainA` lies within +-2.5%.
 2. **Within the limit.** On every decidable row the upper end of Bun's 95% interval is at most +5%, against main and against `old`. For memory rows it is at most 0: not larger than Node.
-3. **No regression.** Bun is not proven slower or larger on any row, decidable or not, against either. "Proven" means above zero at a level that gives 5% false alarms for all of a chip's comparisons together (48, so 3.08 standard errors). Any size counts, also below 5%.
+3. **No regression.** Bun is not proven slower or larger on any row, decidable or not, against either; resident size with chats is reported as described above instead. "Proven" means above zero at a level that gives 5% false alarms for all of a chip's comparisons together (64, so 3.16 standard errors). Any size counts, also below 5%.
 4. **Behaviour.** Every dialog is recognised with the same reasons as Node. Bun has no more failed operations than the worst Node server. A Ctrl+C without a prompt within 60 seconds is a failed operation.
 
-Rows: typing beside a flood (p50, p95), quiet typing (p50, p95), Ctrl+C (p50, p95), 10 MB, colour and agent output, server CPU for flood, output and agent output, first start, start again, and footprint and resident size of the server and of the server with its daemon and children (idle and after), and peak footprint.
+Rows: typing beside a flood (p50, p95), quiet typing (p50, p95), Ctrl+C (p50, p95), 10 MB, colour and agent output, server CPU for flood, output and agent output, first start, start again, and footprint and resident size of the server and of the server with its daemon and children (idle and after), and peak footprint. With 1 and with 5 chats: footprint and resident size of the server, and of the server with its daemon and children.
 
-**Not decidable with a reasonable number of jobs**, so printed but never called "within 5%":
+**Not decidable with a reasonable number of jobs**, so these are printed and always reported as "not proven", never as "within 5%", also in the PR text:
 
 - Intel: Ctrl+C p95 (about 5,100 rounds needed), quiet typing p95 (about 1,800)
 - both chips: how long a dialog takes to show (about 1,700 on Apple, 3,400 on Intel). The answer after the server's 2-second look is only printed.
@@ -51,7 +78,7 @@ They can still fail under point 3.
 - **Not proven**: no regression, but point 1 or 2 fails or rounds are missing.
 - **Passes on the decidable rows**: everything holds. The report names the undecidable rows next to it; it may not say "zero regressions" about them.
 
-A difference whose 95% interval is above zero but does not meet point 3 is listed as suspected. With 48 comparisons about one such row is expected by luck. If main's Node server is slower than `old`, that is reported as a finding about main; a Bun result slower than `old` still counts.
+A difference whose 95% interval is above zero but does not meet point 3 is listed as suspected. With 64 comparisons one or two such rows are expected by luck. If main's Node server is slower than `old`, that is reported as a finding about main; a Bun result slower than `old` still counts.
 
 ## Failed jobs and rounds
 
@@ -63,11 +90,24 @@ A difference whose 95% interval is above zero but does not meet point 3 is liste
 
 ## Before the first counted round
 
-The harness gets the fourth server and the two kinds of round. One trial job of each kind and chip (6 rounds) follows. Only its round times, failed operations and orders are read, and its rounds never count. If a job would take more than 5 hours 30 minutes, the same rounds are split over more jobs.
+One trial job for each chip runs 6 rounds of every kind. Only its round times, failed operations, orders, and the memory difference between the two identical servers are read (`trial.py`), nothing about Bun or `old`. Its rounds never count. The number of `chat` rounds is sized from that difference, for a control within +-2.5% with 97.5% chance. If a job would take more than 5 hours 30 minutes, the same rounds are split over more jobs.
+
+Counted rounds also wait for the Ctrl+C question to be judged, and for the coordinator's word.
+
+## Macs
+
+At most 6 at a time for this study. No new job starts beyond 2 while the Mac daemon tests or checks on main wait for a Mac. The queue is read before each batch (`turn.sh`).
+
+## What a pass covers
+
+Only the measured build, `89c70355bc0`. After #85649 is rebased, before it can rely on this result:
+
+- the function checks run again on the new build;
+- a short before/after check compares the measured build with the rebased one, Bun with Bun and Node with Node, to show that newer commits on main did not change the result. Its rule is written before it runs. It cannot turn a failed or unproven result into a pass.
 
 ## What this does not cover
 
-Memory with chats loaded, macOS 26 and 27, signed builds, real user profiles. The older result that resident memory with chats was above one of the Node servers in two cases stands, and is not answered here.
+macOS 26 and 27, signed builds, real user profiles, a real chat agent, more than 5 chats, or chats left alone for hours.
 
 ## Chance of a wrong answer
 
