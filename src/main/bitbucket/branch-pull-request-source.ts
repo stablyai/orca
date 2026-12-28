@@ -11,6 +11,11 @@ type ReadNewest = (
   pageLength: number
 ) => Promise<readonly RawBitbucketPullRequest[]>
 
+type BranchPullRequest = RawBitbucketPullRequest & {
+  /** A fork's PR, while the branch's push repository could not be read. */
+  isUnverifiedFork?: boolean
+}
+
 // Bitbucket's largest pull request page; `~` matches substrings, so results are re-checked.
 const OWNED_SOURCE_PAGE_LENGTH = 50
 const RECENT_PAGE_LENGTH = 10
@@ -33,7 +38,7 @@ function escapeBitbucketQueryString(value: string): string {
 export async function findOwnedBranchPullRequest(
   readNewest: ReadNewest,
   args: ReviewPushRepoArgs
-): Promise<RawBitbucketPullRequest | null> {
+): Promise<BranchPullRequest | null> {
   const branchFilter = `source.branch.name = "${escapeBitbucketQueryString(args.branchName)}"`
   const recent = await readNewest([branchFilter], RECENT_PAGE_LENGTH)
   if (recent.length === 0) {
@@ -76,7 +81,7 @@ export async function findOwnedBranchPullRequest(
         return baseOpen
       }
     }
-    return recent[0]
+    return { ...recent[0], isUnverifiedFork: isFromFork(recent[0], base) }
   }
 
   // Remote URL casing is not authoritative, so push repos use the case-insensitive `~` operator.

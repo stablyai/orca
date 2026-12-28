@@ -143,6 +143,29 @@ describe.skipIf(process.platform === 'win32')('manual SSH host off port 22 in VS
     )
   })
 
+  it('follows the port and proxy of the saved Host from an unedited port of 22', async () => {
+    const unedited = { port: 22 } as const
+    const address = expect.objectContaining({
+      spawnArgs: ['--remote', 'ssh-remote+alice@192.0.2.10', '/srv/app']
+    })
+    const proxied = 'Host dev-box\n  HostName 192.0.2.10\n  User alice\n  ProxyJump hop\n'
+    expect(await open(`${DEV_BOX}  User alice\n`, unedited)).toEqual(OPENED)
+    expect(await open(proxied, unedited)).toEqual(OPENED)
+    expect(await open(proxied, { ...unedited, jumpHost: 'hop' })).toEqual(OPENED)
+    // Behind a proxy Orca dials the Host itself, so its new HostName wins over the saved address.
+    const moved = 'Host dev-box\n  HostName 192.0.2.11\n  User alice\nHost *\n  ProxyJump hop\n'
+    expect(await open(moved, unedited)).toEqual(OPENED)
+    expect(await open(moved, { ...unedited, hostPinned: true })).toEqual(address)
+    expect(await open('Host dev-box\n  HostName 192.0.2.10\n  User root\n', unedited)).toEqual(
+      address
+    )
+    expect(await open('', { ...unedited, jumpHost: 'hop' })).toEqual(address)
+    // Both reach the machine, but the Host would force its own key.
+    const oldKey =
+      'Host dev-box\n  HostName 192.0.2.10\n  User alice\n  IdentityFile /keys/old\n  IdentitiesOnly yes\n'
+    expect(await open(oldKey, { ...unedited, identityFile: '/keys/new' })).toEqual(address)
+  })
+
   it('refuses when Orca uses an ssh override the editor does not', async () => {
     vi.stubEnv('ORCA_SYSTEM_SSH_PATH', join(home, 'ssh'))
     expect(await open(`${DEV_BOX}  User alice\n`)).toEqual(REFUSED)
