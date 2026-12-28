@@ -27,6 +27,8 @@ export type BackendDesktopCoreClient = {
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
+  canStopAllSessions(): Promise<boolean>
+  confirmNoDaemonSessionsRemain(): Promise<boolean>
 }
 
 /** Main-side client for main-only `desktop:core` calls; a lost or invalid backend reply fails closed. */
@@ -100,6 +102,14 @@ export function createBackendDesktopCoreCalls(
         throw new Error('Backend returned an invalid network share approval reply.')
       }
       return parsed.data
+    },
+
+    async canStopAllSessions() {
+      return (await invoke({ call: 'canStopAllSessions' })) === true
+    },
+
+    async confirmNoDaemonSessionsRemain() {
+      return (await invoke({ call: 'confirmNoDaemonSessionsRemain' })) === true
     }
   }
 }

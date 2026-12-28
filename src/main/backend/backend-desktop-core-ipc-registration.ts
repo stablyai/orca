@@ -26,7 +26,7 @@ type BackendDesktopCoreResult =
   | PermitShellNetworkPathsResult
   | GetSshTargetResult
   | ApproveUncHostResult
-  | true
+  | boolean
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
@@ -86,6 +86,12 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
             await createStoreShellCorePort(store).approveUncHost(req.args.host, req.args.persist)
           )
         }
+      }
+      if (req.call === 'canStopAllSessions') {
+        return (await import('../ipc/pty/ipc/pty-management')).canStopAllSessions()
+      }
+      if (req.call === 'confirmNoDaemonSessionsRemain') {
+        return (await import('../ipc/pty/ipc/pty-management')).confirmNoDaemonSessionsRemain()
       }
       const [
         { ensureStructuredAgentSessionHostUnlessRefused },

@@ -181,9 +181,13 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
     revealInBackground,
     title: state.devInstanceIdentity?.name ?? app.name,
-    getKeybindings: () => keybindings?.getOverrides() ?? {},
+    getKeybindings: () =>
+      (backendOwned ? state.core.keybindings : keybindings)?.getOverrides() ?? {},
     getFloatingWorkspaceShortcutsActive: () =>
-      keybindings?.committedFloatingWorkspaceShortcutsActive() ?? false,
+      (backendOwned
+        ? state.core.keybindings
+        : keybindings
+      )?.committedFloatingWorkspaceShortcutsActive() ?? false,
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
       if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         markExpectedRendererReload(webContentsId)

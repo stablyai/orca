@@ -25,6 +25,11 @@ export type DaemonFolderAccessResetResult =
   | { outcome: 'reset_failed' }
   | { outcome: 'probed'; mismatch: DaemonFolderAccessMismatchNotice | null }
 
+export type MacFolderAccessPromptResult =
+  | { status: 'unsupported' }
+  | { status: 'reset_failed' }
+  | { status: 'prompted'; prompted: boolean }
+
 const TCC_SERVICE_BY_CWD_CLASS: Record<MacTccFolderClass, string> = {
   documents: 'SystemPolicyDocumentsFolder',
   desktop: 'SystemPolicyDesktopFolder',
@@ -73,6 +78,28 @@ function emitResetOutcome(cwdClass: DaemonPtyCwdClass, access: FreshDaemonAccess
   }
 }
 
+/** Runs the Orca-attributed TCC reset and folder prompt on Electron main. */
+export async function resetAndPromptMacFolderAccess(
+  cwdClass: MacTccFolderClass,
+  canonicalPath: string,
+  signal?: AbortSignal
+): Promise<MacFolderAccessPromptResult> {
+  if (process.platform !== 'darwin' || signal?.aborted) {
+    return { status: 'unsupported' }
+  }
+  const bundleId = await readMacosBundleId(runningAppBundlePath())
+  if (bundleId === null || signal?.aborted) {
+    return { status: 'unsupported' }
+  }
+  if (!(await resetMacosTccPermission(TCC_SERVICE_BY_CWD_CLASS[cwdClass], bundleId)).ok) {
+    return { status: 'reset_failed' }
+  }
+  if (signal?.aborted) {
+    return { status: 'prompted', prompted: false }
+  }
+  return { status: 'prompted', prompted: await promptByReadingFolder(canonicalPath) }
+}
+
 export async function resetFolderAccessForDaemon(
   identity: DaemonEndpointIdentity | null
 ): Promise<DaemonFolderAccessResetResult> {
@@ -83,14 +110,11 @@ export async function resetFolderAccessForDaemon(
   if (!target || !isMacTccFolderClass(target.cwdClass)) {
     return { outcome: 'unsupported' }
   }
-  const bundleId = await readMacosBundleId(runningAppBundlePath())
-  if (bundleId === null) {
-    return { outcome: 'unsupported' }
+  const step = await resetAndPromptMacFolderAccess(target.cwdClass, target.canonicalPath)
+  if (step.status !== 'prompted') {
+    return { outcome: step.status }
   }
-  if (!(await resetMacosTccPermission(TCC_SERVICE_BY_CWD_CLASS[target.cwdClass], bundleId)).ok) {
-    return { outcome: 'reset_failed' }
-  }
-  const prompted = await promptByReadingFolder(target.canonicalPath)
+  const prompted = step.prompted
   // An unanswered prompt cannot yield a post-reset access verdict.
   if (prompted) {
     await refreshDaemonFolderAccessProbe(identity, { force: true })
