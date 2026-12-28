@@ -24,6 +24,8 @@ export type ServerWorkspaces = {
   hiddenHostIds?: readonly string[]
   /** Servers a shown value leaves out because their rows list under this phone's own pairing. */
   unlistedHostIds?: readonly string[]
+  /** A directly paired copy still makes its installation ambiguous for lineage. */
+  lineageHosts?: readonly MobileRelayHost[]
 }
 
 export const NO_SERVER_WORKSPACES: ServerWorkspaces = { hosts: [], worktrees: [] }
@@ -307,7 +309,8 @@ export function listedServerWorkspaces(
       : {
           hosts: workspaces.hosts.filter((host) => isShown(host.hostId)),
           worktrees: workspaces.worktrees.filter((row) => !row.hostId || isShown(row.hostId)),
-          unlistedHostIds: unlistedIds
+          unlistedHostIds: unlistedIds,
+          lineageHosts: workspaces.hosts
         }
   listedByReply.set(workspaces, { listed, shown })
   return shown
