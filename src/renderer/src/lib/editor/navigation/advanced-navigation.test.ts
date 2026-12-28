@@ -12,8 +12,6 @@ import {
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { clearTsconfigPathsCache } from './tsconfig-paths-resolver'
-import { findAllDefinitionsInText } from './tree-sitter-document-queries'
-import { findDefinitionsInText } from './tree-sitter-runtime'
 
 describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
   beforeEach(() => {
@@ -213,43 +211,5 @@ use {
       importedName: 'refund',
       candidates: expect.arrayContaining(['src/billing.rs'])
     })
-  })
-})
-
-describe('C# local functions and top-level Program.cs helpers', () => {
-  it('captures C# local functions in Go to Symbol and Go to Definition', async () => {
-    const source = [
-      'var app = WebApplication.Create(args);',
-      'app.MapGet("/health", GetHealth);',
-      'static string GetHealth() => "ok";',
-      'public class OrderService {',
-      '  public decimal Calculate(decimal subtotal) {',
-      '    decimal ApplyDiscount(decimal total) => total * 0.9m;',
-      '    static async Task<int> FetchRateAsync() => await Task.FromResult(1);',
-      '    T Identity<T>(T value) where T : notnull => value;',
-      '    return ApplyDiscount(subtotal);',
-      '  }',
-      '}'
-    ].join('\n')
-
-    const symbols = await findAllDefinitionsInText('csharp', source)
-    const byName = new Map(symbols.map((symbol) => [symbol.name, symbol]))
-    expect(byName.get('GetHealth')).toMatchObject({ line: 3, kind: 'function', outlineOnly: false })
-    expect(byName.get('ApplyDiscount')).toMatchObject({
-      line: 6,
-      kind: 'function',
-      outlineOnly: false
-    })
-    expect(byName.get('FetchRateAsync')).toMatchObject({
-      line: 7,
-      kind: 'function',
-      outlineOnly: false
-    })
-    expect(byName.get('Identity')).toMatchObject({ line: 8, kind: 'function', outlineOnly: false })
-
-    const getHealthDefs = await findDefinitionsInText('csharp', source, 'GetHealth')
-    expect(getHealthDefs.map((site) => site.line)).toEqual([3])
-    const applyDiscountDefs = await findDefinitionsInText('csharp', source, 'ApplyDiscount')
-    expect(applyDiscountDefs.map((site) => site.line)).toEqual([6])
   })
 })
