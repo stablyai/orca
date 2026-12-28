@@ -19,7 +19,7 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { FEED_ASKS_SHOWN, type FeedAsk } from './use-feed-asks'
-import { useHeldListOrder } from './tabs/use-list-order-hold'
+import { type ListOrderHold, useHeldListOrder } from './tabs/use-list-order-hold'
 import { useOpenFeedAsk } from './use-open-feed-ask'
 
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
@@ -27,6 +27,16 @@ export const FEED_WORKING_SHOWN = 3
 const noToggle = () => {}
 const agentRowKey = (row: AgentListRow) => row.key
 const feedAskRowKey = (line: FeedAskRow) => line.key
+
+/** Keep the newest rows visible even when an older line moves up from below the cutoff. */
+function visibleRows<T>(live: readonly T[], held: readonly T[], limit: number): T[] {
+  const top = live.slice(0, limit)
+  if (live === held) {
+    return top
+  }
+  const visible = new Set(top)
+  return held.filter((row) => visible.has(row))
+}
 
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
@@ -59,13 +69,11 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   onSeeAllAsks: () => void
   /** Home's bots, to group each bot's asks on one line. */
   bots: readonly HomeBotRow[]
-  /** Freeze relative row order while the user scrolls. */
-  holdOrder?: boolean
+  holdOrder: ListOrderHold
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const { asks } = props
-  const holdOrder = props.holdOrder ?? false
+  const { asks, holdOrder } = props
   const working = useMemo(
     () => props.rows.filter((row) => rowWorks(row, props.now)),
     [props.rows, props.now]
@@ -74,7 +82,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
   const nameDesktop = new Set(heldWorking.map((agent) => agent.hostId)).size > 1
-  const shownWorking = heldWorking.slice(0, FEED_WORKING_SHOWN)
+  const shownWorking = visibleRows(working, heldWorking, FEED_WORKING_SHOWN)
   const shownWorkspaces = shownWorking.map(agentRowWorkspaceKey)
   const sharesWorkspace = (key: string) =>
     shownWorkspaces.indexOf(key) !== shownWorkspaces.lastIndexOf(key)
@@ -141,7 +149,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
     [asks, props.bots, props.unfetchedItemsByBot]
   )
   const heldLines = useHeldListOrder(lines, feedAskRowKey, holdOrder)
-  const shownLines = heldLines.slice(0, FEED_ASKS_SHOWN)
+  const shownLines = visibleRows(lines, heldLines, FEED_ASKS_SHOWN)
   const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
   const moreAsks = heldLines.length - shownLines.length + (props.unfetchedBots ?? 0)
   const showNeedsYou = shownLines.length > 0 || (totalAsks > 0 && !props.asksLoading)

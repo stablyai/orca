@@ -1,194 +1,166 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  type RefObject
+} from 'react'
+import { Animated, Platform, type GestureResponderEvent, type ScrollViewProps } from 'react-native'
+import { mergeHeldOrder } from '../../../../src/shared/collections/held-order'
+import { useAppLeavesForeground } from '../../mobile-web-shell/session/use-app-leaves-foreground'
 
-/** Short settle tail after scroll ends so a tap landing right after a flick still hits its row. */
 const ORDER_HOLD_TAIL_MS = 800
+type Motion = 'drag' | 'momentum'
+type DeferredLists = Set<() => void>
+export type ListOrderHold = RefObject<DeferredLists | null> | null
 
-export type OrderHoldScrollProps = {
-  onScrollBeginDrag: () => void
-  onScrollEndDrag: () => void
-  onMomentumScrollBegin: () => void
-  onMomentumScrollEnd: () => void
-  onTouchStart: () => void
-  onTouchCancel: () => void
+function holdTail(release: () => void, animated?: ScrollViewProps['onScroll']) {
+  let until = performance.now() + ORDER_HOLD_TAIL_MS
+  const extend = () => {
+    until = performance.now() + ORDER_HOLD_TAIL_MS
+  }
+  const check = () => {
+    const remaining = until - performance.now()
+    if (remaining > 0) {
+      timer = setTimeout(check, Math.ceil(remaining))
+    } else {
+      release()
+    }
+  }
+  let timer = setTimeout(check, ORDER_HOLD_TAIL_MS)
+  if (animated) {
+    Animated.forkEvent(animated, extend)
+  }
+  return {
+    extend,
+    cancel() {
+      clearTimeout(timer)
+      if (animated) {
+        Animated.unforkEvent(animated, extend)
+      }
+    }
+  }
 }
 
-/**
- * Hold a scrollable list's row order while the user drags or flings it, plus a short settle tail.
- */
-export function useOrderHold(active: boolean): {
-  holding: boolean
-  scrollProps: OrderHoldScrollProps
-} {
-  const [holding, setHolding] = useState(false)
-  const draggingRef = useRef(false)
-  const momentumRef = useRef(false)
-  const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+/** Keep tap targets still through the end of a drag or fling. */
+export function useOrderHold(active: boolean, onScroll?: ScrollViewProps['onScroll']) {
+  const holding = useRef<DeferredLists | null>(null)
+  const motion = useRef<Motion | null>(null)
+  const tail = useRef<ReturnType<typeof holdTail> | null>(null)
+  const reset = useCallback(() => {
+    motion.current = null
+    tail.current?.cancel()
+    tail.current = null
+  }, [])
+  const release = useCallback(() => {
+    reset()
+    const deferred = holding.current
+    holding.current = null
+    deferred?.forEach((update) => update())
+  }, [reset])
 
-  if (!active && holding) {
-    setHolding(false)
-  }
-
+  useAppLeavesForeground(release)
   useEffect(() => {
     if (!active) {
-      if (releaseTimerRef.current !== null) {
-        clearTimeout(releaseTimerRef.current)
-        releaseTimerRef.current = null
-      }
-      draggingRef.current = false
-      momentumRef.current = false
+      release()
     }
-  }, [active])
+    return reset
+  }, [active, release, reset])
 
-  useEffect(() => {
-    return () => {
-      if (releaseTimerRef.current !== null) {
-        clearTimeout(releaseTimerRef.current)
-        releaseTimerRef.current = null
-      }
+  const scrollProps = useMemo(() => {
+    if (!active) {
+      return {}
     }
-  }, [])
-
-  const scrollProps = useMemo<OrderHoldScrollProps>(() => {
-    const clearReleaseTimer = () => {
-      if (releaseTimerRef.current !== null) {
-        clearTimeout(releaseTimerRef.current)
-        releaseTimerRef.current = null
+    const begin = (kind: Motion) => {
+      reset()
+      motion.current = kind
+      holding.current ??= new Set()
+    }
+    // Android can swallow taps after a cancelled fling. Track the existing header event instead.
+    const animated = Platform.OS === 'android' ? onScroll : undefined
+    const settle = (kind: Motion) => {
+      if (motion.current === kind) {
+        motion.current = null
+        tail.current = holdTail(release, animated)
       }
     }
-
-    const scheduleRelease = () => {
-      clearReleaseTimer()
-      releaseTimerRef.current = setTimeout(() => {
-        releaseTimerRef.current = null
-        draggingRef.current = false
-        momentumRef.current = false
-        setHolding(false)
-      }, ORDER_HOLD_TAIL_MS)
+    // Web only delivers scroll events. Keep the native header animation off the JS thread.
+    if (Platform.OS === 'web') {
+      const scroll: NonNullable<ScrollViewProps['onScroll']> = (event) => {
+        onScroll?.(event)
+        holding.current ??= new Set()
+        if (tail.current) {
+          tail.current.extend()
+        } else {
+          tail.current = holdTail(release)
+        }
+      }
+      return { onScroll: scroll }
     }
-
     return {
-      onScrollBeginDrag: () => {
-        clearReleaseTimer()
-        draggingRef.current = true
-        momentumRef.current = false
-        setHolding(true)
-      },
-      onScrollEndDrag: () => {
-        draggingRef.current = false
-        if (!momentumRef.current) {
-          scheduleRelease()
+      onScrollBeginDrag: () => begin('drag'),
+      onScrollEndDrag: () => settle('drag'),
+      onMomentumScrollBegin: animated ? undefined : () => begin('momentum'),
+      onMomentumScrollEnd: animated ? undefined : () => settle('momentum'),
+      // Android can interrupt a fling or drag without sending its end event.
+      onTouchStart: (event: GestureResponderEvent) => {
+        if (motion.current && event.nativeEvent.touches.length <= 1) {
+          settle(motion.current)
         }
       },
-      onMomentumScrollBegin: () => {
-        clearReleaseTimer()
-        momentumRef.current = true
-        setHolding(true)
-      },
-      onMomentumScrollEnd: () => {
-        momentumRef.current = false
-        if (!draggingRef.current) {
-          scheduleRelease()
-        }
-      },
-      onTouchStart: () => {
-        // Android tap-to-stop interrupts fling without firing onMomentumScrollEnd.
-        if (momentumRef.current && !draggingRef.current) {
-          momentumRef.current = false
-          scheduleRelease()
-        }
-      },
-      onTouchCancel: () => {
-        if (draggingRef.current) {
-          draggingRef.current = false
-          if (!momentumRef.current) {
-            scheduleRelease()
-          }
-        }
-      }
+      onTouchCancel: () => settle('drag')
     }
-  }, [])
+  }, [active, onScroll, release, reset])
 
-  return { holding: active && holding, scrollProps }
+  return { holding, scrollProps }
 }
 
-/** While held, keep existing positions, drop departed rows, and insert arrivals at their live positions (same as desktop `held-order.ts`). */
-function mergeHeldOrder(held: string[], next: readonly string[]): string[] {
-  const positions = new Map<string, number>()
-  next.forEach((id, index) => positions.set(id, index))
-  const kept = held.filter((id) => positions.has(id))
-  if (kept.length === held.length && kept.length === next.length) {
-    return held
-  }
-  const heldIds = new Set(held)
-  if (positions.size !== next.length || heldIds.size !== held.length) {
-    next.forEach((id, index) => {
-      if (!heldIds.has(id)) {
-        kept.splice(index === 0 ? 0 : kept.indexOf(next[index - 1]) + 1, 0, id)
-      }
-    })
-    return kept.length === held.length && kept.every((id, index) => id === held[index])
-      ? held
-      : kept
-  }
-
-  const merged: string[] = []
-  const appendArrivals = (start: number): void => {
-    for (let i = start; i < next.length && !heldIds.has(next[i]); i++) {
-      merged.push(next[i])
-    }
-  }
-  appendArrivals(0)
-  for (const id of kept) {
-    merged.push(id)
-    const position = positions.get(id)
-    if (position !== undefined) {
-      appendArrivals(position + 1)
-    }
-  }
-  return merged
-}
-
-/**
- * Keep items in their held visual order while `holdOrder` is true, while still reflecting
- * fresh item content, removing departed items, and inserting newly arrived items at their live positions.
- */
+/** Retain the last displayed order during motion, using the latest content and membership. */
 export function useHeldListOrder<T>(
   items: readonly T[],
   getKey: (item: T) => string,
-  holdOrder: boolean
+  holdOrder: ListOrderHold,
+  secondary?: ListOrderHold
 ): readonly T[] {
-  const [heldKeys, setHeldKeys] = useState<string[] | null>(null)
-  const liveKeys = useMemo(() => items.map(getKey), [items, getKey])
-  const nextHeldKeys = useMemo(
-    () => (holdOrder ? (heldKeys === null ? liveKeys : mergeHeldOrder(heldKeys, liveKeys)) : null),
-    [holdOrder, heldKeys, liveKeys]
-  )
-
-  if (nextHeldKeys !== heldKeys) {
-    setHeldKeys(nextHeldKeys)
-  }
-
-  return useMemo(() => {
-    if (nextHeldKeys === null) {
-      return items
-    }
+  const hold = holdOrder?.current ? holdOrder : secondary
+  const deferred = hold?.current
+  const [, refresh] = useReducer((revision: number) => revision + 1, 0)
+  const displayed = useRef(items)
+  const ordered = useMemo(() => {
+    const previous = displayed.current
     if (
-      nextHeldKeys.length === liveKeys.length &&
-      nextHeldKeys.every((key, index) => key === liveKeys[index])
+      !deferred ||
+      items === previous ||
+      (items.length === previous.length &&
+        items.every((item, index) => getKey(item) === getKey(previous[index]!)))
     ) {
       return items
     }
+    const liveKeys = items.map(getKey)
+    const heldKeys = mergeHeldOrder(previous.map(getKey), liveKeys)
+    if (heldKeys.every((key, index) => key === liveKeys[index])) {
+      return items
+    }
     const byKey = new Map<string, T>()
-    for (const item of items) {
-      byKey.set(getKey(item), item)
+    liveKeys.forEach((key, index) => byKey.set(key, items[index]!))
+    return heldKeys.map((key) => byKey.get(key)!)
+  }, [getKey, deferred, items])
+  useLayoutEffect(() => {
+    displayed.current = ordered
+    // Gestures never render the tab. Only lists that deferred an actual move need a refresh.
+    if (!deferred || ordered === items) {
+      return
     }
-    const ordered: T[] = []
-    for (const key of nextHeldKeys) {
-      const item = byKey.get(key)
-      if (item !== undefined) {
-        ordered.push(item)
-      }
+    if (hold?.current !== deferred) {
+      refresh()
+      return
     }
-    return ordered
-  }, [items, getKey, liveKeys, nextHeldKeys])
+    deferred.add(refresh)
+    return () => {
+      deferred.delete(refresh)
+    }
+  }, [ordered, items, hold, deferred])
+  return ordered
 }

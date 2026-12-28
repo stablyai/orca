@@ -66,7 +66,6 @@ export function MobileHomeBotsTab(props: {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
   const tabTitle = useMobileHomeTabTitle()
-  const orderHold = useOrderHold(props.active)
   const title = t('home.tabs.bots', 'Bots')
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
@@ -100,6 +99,13 @@ export function MobileHomeBotsTab(props: {
   const notice = useMemo(
     () => homeBotsNotice(data.bots, t, listed, canCreate),
     [data.bots, t, listed, canCreate]
+  )
+  const orderHold = useOrderHold(
+    props.active &&
+      data.hostCatalogLoaded &&
+      data.hostCatalogAuthoritative &&
+      notice.kind === 'lines',
+    tabTitle.scrollProps.onScroll
   )
   const newActions: ActionSheetAction[] = [
     ...(props.onNewBot

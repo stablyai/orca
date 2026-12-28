@@ -58,7 +58,6 @@ export function MobileHomeFeedTab(
   const { data } = props
   const [refreshing, setRefreshing] = useState(false)
   const animate = useFeedMotion(props.active)
-  const orderHold = useOrderHold(props.active)
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.feed', 'Feed')
   // Settings lives here only, so it shows on every Feed state, pairing and loading included.
@@ -123,10 +122,12 @@ export function MobileHomeFeedTab(
   )
   // An unpaired phone never flashes placeholders: they wait for a computer the phone last knew.
   const expectedComputers = peekedComputers ?? preview.computerCount ?? 0
-  if (!catalogIn && expectedComputers === 0) {
+  const hasComputers = catalogIn ? data.hostCatalog.length > 0 : expectedComputers > 0
+  const orderHold = useOrderHold(props.active && hasComputers, tabTitle.scrollProps.onScroll)
+  if (!catalogIn && !hasComputers) {
     return header
   }
-  if (catalogIn && data.hostCatalog.length === 0) {
+  if (!hasComputers) {
     return (
       <>
         {header}
@@ -172,6 +173,8 @@ export function MobileHomeFeedTab(
             </FeedSection>
             <FeedSection hold={!botsDone} bleed>
               <MobileHomeBotStrip
+                active={props.active}
+                holdOrder={orderHold.holding}
                 rows={faces}
                 placeholders={botPlaceholders}
                 placeholdersHidden={!revealed}

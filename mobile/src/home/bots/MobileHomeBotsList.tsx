@@ -15,7 +15,7 @@ import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 import { MobileHomeBotListRow, NESTED_INSET, type HomeBotAskLine } from './MobileHomeBotListRow'
 import { sameNameKeys } from './MobileHomeBotRow'
 import type { HomeBotPlaces } from './home-bot-pins'
-import { useHeldListOrder } from '../tabs/use-list-order-hold'
+import { type ListOrderHold, useHeldListOrder } from '../tabs/use-list-order-hold'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
 
 type Entry =
@@ -54,14 +54,12 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   askingBotIds: ReadonlySet<string>
   /** Invites sit above the list. */
   underInvites: boolean
-  /** Freeze relative row order while the user scrolls. */
-  holdOrder?: boolean
+  holdOrder: ListOrderHold
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { rows, listedRows, folders, asks, narrowed, titles, places, pinsFolded, onPin } = props
-  const holdOrder = props.holdOrder ?? false
   const arranged = useMemo(() => {
     const askingByKey = new Map<string, HomeBotRow>()
     const rest: HomeBotRow[] = []
@@ -150,9 +148,11 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     }
     return keys
   }, [narrowed, rows, listedRows, props.query])
-  const heldNarrowedRows = useHeldListOrder(rows, botRowKey, holdOrder && narrowed)
-  const heldAsking = useHeldListOrder(arranged.asking, botRowKey, holdOrder && !narrowed)
-  const heldEntries = useHeldListOrder(arranged.entries, botEntryKey, holdOrder && !narrowed)
+  // Hold within each section so a new ask appears even when its folder is collapsed.
+  const { holdOrder } = props
+  const heldNarrowedRows = useHeldListOrder(rows, botRowKey, narrowed ? holdOrder : null)
+  const asking = useHeldListOrder(arranged.asking, botRowKey, narrowed ? null : holdOrder)
+  const entries = useHeldListOrder(arranged.entries, botEntryKey, narrowed ? null : holdOrder)
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const setFolded = useCallback((id: string, folded: boolean) => {
     setFolds((prev) => new Map(prev).set(id, folded))
@@ -191,8 +191,6 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     return heldNarrowedRows.map((row) => botRow(row))
   }
   const { pinned, pinnedAsks } = arranged
-  const asking = heldAsking
-  const entries = heldEntries
   const shownPins = pinsFolded ? [] : pinned
   const askCount = props.askCount - pinnedAsks
   const fresh = (row: HomeBotRow) => row.unread && botFaceState(row, props.askingBotIds) !== 'ask'
@@ -320,7 +318,7 @@ const folderMemberKey = (item: FolderMemberItem) => item.row.key
 
 type FolderMembersProps = {
   items: readonly FolderMemberItem[] | null
-  holdOrder: boolean
+  holdOrder: ListOrderHold
   onPin: HomeBotPinHandlers
   onOpen: RowProps['onOpen']
 }
@@ -351,7 +349,7 @@ function FolderMembersComponent({ items, holdOrder, onPin, onOpen }: FolderMembe
   const heldItems = useHeldListOrder(
     items ?? EMPTY_FOLDER_ITEMS,
     folderMemberKey,
-    holdOrder && items !== null
+    items ? holdOrder : null
   )
   const visible = items === null ? null : heldItems
   return (
