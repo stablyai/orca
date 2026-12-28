@@ -193,6 +193,9 @@ export async function startDesktopBackendRuntimeHost(args: {
       initializeHomeWorkspace: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      openBrowser: async (url, consoleOrigin) => {
+        await callHost({ op: 'openExternal', url, consoleOrigin })
+      },
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',

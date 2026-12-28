@@ -290,7 +290,8 @@ export async function activateBackendRuntime(
     chatJournal.maintenanceAfter,
     chatJournal.open
   )
-  const relay = await attachOrcadRuntimeServices({
+  const { relay, orcaAccount } = await attachOrcadRuntimeServices({
+    openBrowser: host.openBrowser,
     runtime,
     store: profileStore,
     userDataPath: runtimeUserDataPath,
@@ -429,7 +430,7 @@ export async function activateBackendRuntime(
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
   const accountServices = accountLaunch?.services ?? null
-  const extra = { stats, automations, getAdditionalCodexHomePaths }
+  const extra = { orcaAccount, stats, automations, getAdditionalCodexHomePaths }
   host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices })
   return { readiness }
 }
