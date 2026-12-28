@@ -182,6 +182,14 @@ export function cursorAccountFingerprint(session: CursorAuthSession): string {
   return createHash('sha256').update(session.token.subject).digest('hex').slice(0, 12)
 }
 
+/** Hash the team selector. Snapshots compare it; they must not carry the id. */
+export function cursorTeamProvenance(teamId: string | null): string | null {
+  if (!teamId) {
+    return null
+  }
+  return createHash('sha256').update(`cursor-team:${teamId}`).digest('hex').slice(0, 12)
+}
+
 export function makeCursorRateLimitResult(
   status: ProviderRateLimits['status'],
   error: string | null,

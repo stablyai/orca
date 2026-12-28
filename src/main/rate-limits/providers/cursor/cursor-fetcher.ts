@@ -19,7 +19,7 @@ import {
   mapCursorCurrentPeriodUsage,
   type CursorCurrentPeriodUsage,
   mapCursorLegacyRequestQuota,
-  mapCursorTeamUsageStatus,
+  mapCursorUsageStatus,
   mapCursorUsageSummary,
   parseCursorUsageSummary,
   isCursorTeamLimitedSummary
@@ -30,6 +30,7 @@ import {
   CURSOR_EXPIRED_MESSAGE,
   CURSOR_SIGNED_OUT_MESSAGE,
   cursorAccountFingerprint,
+  cursorTeamProvenance,
   cursorUsageSource,
   fetchCursorDashboardJson,
   makeCursorRateLimitResult,
@@ -37,7 +38,7 @@ import {
 } from './cursor-request-session'
 
 const USAGE_SUMMARY_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage-summary`
-const TEAM_USAGE_STATUS_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/v2/usage-status?scope=user`
+const USAGE_STATUS_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/v2/usage-status?scope=user`
 const CURRENT_PERIOD_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
 const LEGACY_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage`
 // Shorter than any monthly billing cycle (28-31 days), e.g. a weekly Premium seat.
@@ -60,19 +61,60 @@ function hasNonZeroUsage(usage: {
   )
 }
 
-/** v2 cents can arrive without a reset; keep the summary date and window. */
-function withSummaryReset(
-  teamWindow: RateLimitWindow,
-  summaryMonthly: RateLimitWindow | null
-): RateLimitWindow {
-  if (teamWindow.resetsAt !== null || summaryMonthly === null) {
-    return teamWindow
+const MAX_TEAM_USAGE_COOLDOWNS = 16
+const teamUsageRetryAt = new Map<string, number>()
+
+function teamUsageCooldownKey(session: CursorAuthSession): string | null {
+  const team = cursorTeamProvenance(session.teamId)
+  return team ? `${cursorAccountFingerprint(session)}:${team}` : null
+}
+
+function teamUsageCoolingDown(session: CursorAuthSession, now = Date.now()): boolean {
+  const key = teamUsageCooldownKey(session)
+  if (!key) {
+    return false
+  }
+  const until = teamUsageRetryAt.get(key)
+  if (until === undefined) {
+    return false
+  }
+  if (until <= now) {
+    teamUsageRetryAt.delete(key)
+    return false
+  }
+  return true
+}
+
+function rememberTeamUsageCooldown(session: CursorAuthSession, retryAtMs: number): void {
+  const key = teamUsageCooldownKey(session)
+  if (!key) {
+    return
+  }
+  if (teamUsageRetryAt.size >= MAX_TEAM_USAGE_COOLDOWNS && !teamUsageRetryAt.has(key)) {
+    const oldest = teamUsageRetryAt.keys().next().value
+    if (oldest !== undefined) {
+      teamUsageRetryAt.delete(oldest)
+    }
+  }
+  teamUsageRetryAt.set(key, retryAtMs)
+}
+
+/** Test isolation. A v2 Retry-After must not leak into the next case. */
+export function clearCursorTeamUsageCooldowns(): void {
+  teamUsageRetryAt.clear()
+}
+
+function withAttemptedTeam(
+  result: ProviderRateLimits,
+  session: CursorAuthSession
+): ProviderRateLimits {
+  const attemptedTeamProvenance = cursorTeamProvenance(session.teamId)
+  if (!attemptedTeamProvenance) {
+    return result
   }
   return {
-    ...teamWindow,
-    windowMinutes: summaryMonthly.windowMinutes,
-    resetsAt: summaryMonthly.resetsAt,
-    resetDescription: summaryMonthly.resetDescription
+    ...result,
+    usageMetadata: { ...result.usageMetadata, attemptedTeamProvenance }
   }
 }
 
@@ -80,16 +122,17 @@ function withSummaryReset(
 async function fetchTeamLimitedUsage(
   session: CursorAuthSession,
   signal: AbortSignal | undefined,
-  networkProxySettings: NetworkProxySettings | undefined
+  networkProxySettings: NetworkProxySettings | undefined,
+  summaryMonthly: RateLimitWindow | null
 ): Promise<RateLimitWindow | null> {
   const teamId = session.teamId
-  if (!teamId) {
+  if (!teamId || teamUsageCoolingDown(session)) {
     return null
   }
   let outcome: CursorDashboardJsonOutcome
   try {
     outcome = await fetchCursorDashboardJson(
-      TEAM_USAGE_STATUS_URL,
+      USAGE_STATUS_URL,
       session,
       signal,
       networkProxySettings,
@@ -105,7 +148,14 @@ async function fetchTeamLimitedUsage(
     }
     return null
   }
-  return outcome.kind === 'data' ? mapCursorTeamUsageStatus(outcome.data) : null
+  if (outcome.kind !== 'data') {
+    const retryAtMs = outcome.result.usageMetadata?.retryAtMs
+    if (outcome.httpStatus === 429 && typeof retryAtMs === 'number') {
+      rememberTeamUsageCooldown(session, retryAtMs)
+    }
+    return null
+  }
+  return mapCursorUsageStatus(outcome.data, summaryMonthly, Date.now())
 }
 
 /** Unified plans always use current-period usage; other plans use it for sub-monthly cycles or when summary reports 0%. */
@@ -160,12 +210,14 @@ function credentialFailure(readResult: CursorAuthReadResult): ProviderRateLimits
     isCursorSessionTokenExpired(readResult.session.token) ||
     isCursorTokenRejected(readResult.session.token.raw)
   ) {
+    const attemptedTeamProvenance = cursorTeamProvenance(readResult.session.teamId)
     return makeCursorRateLimitResult('error', CURSOR_EXPIRED_MESSAGE, {
       usageMetadata: {
         source: cursorUsageSource(readResult.session),
         credentialSource: readResult.session.source,
         authProvenance: cursorAccountFingerprint(readResult.session),
-        failureKind: 'stale-token'
+        failureKind: 'stale-token',
+        ...(attemptedTeamProvenance ? { attemptedTeamProvenance } : {})
       }
     })
   }
@@ -269,7 +321,7 @@ export async function fetchCursorRateLimits(
       authProvenance: cursorAccountFingerprint(activeSession)
     }
     if (outcome.kind === 'result') {
-      return outcome.result
+      return withAttemptedTeam(outcome.result, activeSession)
     }
     const summary = parseCursorUsageSummary(outcome.data)
     const mapped = mapCursorUsageSummary(summary)
@@ -278,18 +330,23 @@ export async function fetchCursorRateLimits(
       const teamWindow = await fetchTeamLimitedUsage(
         activeSession,
         options.signal,
-        options.networkProxySettings
+        options.networkProxySettings,
+        mapped.monthly
       )
       if (teamWindow) {
         // Model pools from the stale summary hide this monthly row (#49904).
         const onDemand = mapped.buckets.filter(
           (bucket) => bucket.name === CURSOR_ON_DEMAND_BUCKET_NAME
         )
+        const teamProvenance = cursorTeamProvenance(activeSession.teamId)
         return makeCursorRateLimitResult('ok', null, {
-          monthly: withSummaryReset(teamWindow, mapped.monthly),
+          monthly: teamWindow,
           ...(onDemand.length > 0 ? { buckets: onDemand } : {}),
           planType: mapped.planType,
-          usageMetadata: metadata
+          usageMetadata: {
+            ...metadata,
+            ...(teamProvenance ? { teamProvenance } : {})
+          }
         })
       }
     }
@@ -373,14 +430,17 @@ export async function fetchCursorRateLimits(
     )
   } catch {
     const activeSession = sessionRef.current
-    return makeCursorRateLimitResult('error', 'Cursor usage request failed', {
-      usageMetadata: {
-        source: cursorUsageSource(activeSession),
-        credentialSource: activeSession.source,
-        authProvenance: cursorAccountFingerprint(activeSession),
-        failureKind: 'network'
-      }
-    })
+    return withAttemptedTeam(
+      makeCursorRateLimitResult('error', 'Cursor usage request failed', {
+        usageMetadata: {
+          source: cursorUsageSource(activeSession),
+          credentialSource: activeSession.source,
+          authProvenance: cursorAccountFingerprint(activeSession),
+          failureKind: 'network'
+        }
+      }),
+      activeSession
+    )
   } finally {
     if (sessionRef.current !== readResult.session) {
       options.onSessionFallback?.(sessionRef.current)

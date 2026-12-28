@@ -81,7 +81,11 @@ export function parseRemoteProjectRefCandidate(
 
   try {
     const url = new URL(trimmed)
-    if (!['http:', 'https:', 'ssh:', 'git:', 'git+ssh:'].includes(url.protocol.toLowerCase())) {
+    if (
+      !['http:', 'https:', 'ssh:', 'git:', 'git+ssh:', 'ssh+git:'].includes(
+        url.protocol.toLowerCase()
+      )
+    ) {
       return null
     }
     return makeProjectRefForTrustedHost(sshHostname ?? hostIdentityFromUrl(url), url.pathname)

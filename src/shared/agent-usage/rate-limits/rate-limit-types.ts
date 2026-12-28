@@ -115,6 +115,10 @@ export type UsageRateLimitMetadata = {
   attemptedAccount?: UsageReadingAccount
   /** Codex: the managed login this auth rejection actually came from. */
   authFailureAccount?: UsageReadingAccount & { accountId: string }
+  /** Cursor: hash of the team whose v2 window this reading published. Not a team id. Older hosts omit it. */
+  teamProvenance?: string
+  /** Cursor: hash of the team this fetch tried, so a different team must not reuse that window. */
+  attemptedTeamProvenance?: string
   /** Antigravity: the active login that produced this reading, when known without prompting. */
   account?: { id: string | null; email: string | null }
   /** True when signed in with a session whose usage endpoint is not yet supported (e.g. Grok Build 2.0). */

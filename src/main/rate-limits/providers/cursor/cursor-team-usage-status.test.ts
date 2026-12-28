@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readCursorProfile } from '../../../foreign-sqlite-readers/readers/cursor-profile'
 import SyncDatabase from '../../../sqlite/sync-database'
+import { hasKnownProvenanceChange } from '../../service/service-result-policy'
 import type { CursorAuthSession } from './cursor-auth'
-import { fetchCursorRateLimits } from './cursor-fetcher'
+import { fetchCursorRateLimits, clearCursorTeamUsageCooldowns } from './cursor-fetcher'
+import { cursorTeamProvenance } from './cursor-request-session'
 
 // Team-limited accounts published the stale usage-summary pool instead of dashboard v2 (#89159).
 
@@ -93,6 +95,7 @@ function install(
 
 afterEach(() => {
   fetchMock.mockReset()
+  clearCursorTeamUsageCooldowns()
 })
 
 it('maps team-limited monthly usage from dashboard v2, not the stale summary (#89159)', async () => {
@@ -131,6 +134,68 @@ it('keeps the summary reset when v2 usage has no reset date', async () => {
   expect(result.monthly?.resetDescription).toBe(
     new Date(1798761600000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
   )
+})
+
+it('keeps the summary when the v2 period is not current', async () => {
+  install(teamSummary, 'current', {
+    availability: 'available',
+    monthlyUsage: {
+      usedCents: CURRENT_USED,
+      limitCents: CURRENT_LIMIT,
+      periodStart: '2020-01-01T00:00:00.000Z',
+      resetsAt: '2020-02-01T00:00:00.000Z'
+    }
+  })
+
+  const result = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+
+  expect(result.monthly?.usedPercent).toBe((STALE_USED / STALE_LIMIT) * 100)
+})
+
+it('does not reuse a team-scoped window after the same account selects another team', async () => {
+  install(teamSummary)
+  const read = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+  expect(read.usageMetadata?.teamProvenance).toBe(cursorTeamProvenance('42'))
+  expect(read.usageMetadata?.teamProvenance).not.toBe('42')
+
+  fetchMock.mockImplementation(async () => new Response(null, { status: 500 }))
+  const otherTeam = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('7') }
+  })
+  const sameTeam = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+
+  expect(otherTeam.usageMetadata?.attemptedTeamProvenance).toBe(cursorTeamProvenance('7'))
+  expect(hasKnownProvenanceChange(read, otherTeam)).toBe(true)
+  expect(hasKnownProvenanceChange(read, sameTeam)).toBe(false)
+})
+
+it('does not retry v2 before Retry-After, and still publishes the summary', async () => {
+  let statusCalls = 0
+  fetchMock.mockImplementation(async (url: string) => {
+    if (!url.includes('usage-status')) {
+      return Response.json(teamSummary)
+    }
+    statusCalls += 1
+    return new Response(null, { status: 429, headers: { 'Retry-After': '60' } })
+  })
+  const first = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+  const second = await fetchCursorRateLimits({
+    authReadResult: { status: 'ok', session: session('42') }
+  })
+
+  expect(first.status).toBe('ok')
+  expect(first.monthly?.usedPercent).toBe((STALE_USED / STALE_LIMIT) * 100)
+  expect(second.status).toBe('ok')
+  expect(second.monthly?.usedPercent).toBe((STALE_USED / STALE_LIMIT) * 100)
+  expect(statusCalls).toBe(1)
 })
 
 it('keeps the usage summary when v2 is unavailable or the request fails', async () => {

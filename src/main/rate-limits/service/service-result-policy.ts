@@ -28,13 +28,16 @@ export function hasKnownProvenanceChange(
   const previousSlot =
     previous?.usageMetadata?.readingAccount ?? previous?.usageMetadata?.attemptedAccount
   const freshSlot = fresh.usageMetadata?.attemptedAccount
+  const previousTeam = previous?.usageMetadata?.teamProvenance
+  const attemptedTeam = fresh.usageMetadata?.attemptedTeamProvenance
   return (
     (previousProvenance !== undefined &&
       freshProvenance !== undefined &&
       previousProvenance !== freshProvenance) ||
     (previousSlot !== undefined &&
       freshSlot !== undefined &&
-      !isSameUsageSlot(previousSlot, freshSlot))
+      !isSameUsageSlot(previousSlot, freshSlot)) ||
+    (previousTeam !== undefined && attemptedTeam !== undefined && previousTeam !== attemptedTeam)
   )
 }
 

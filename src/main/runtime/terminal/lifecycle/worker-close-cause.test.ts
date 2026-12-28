@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerDock } from '../../orchestration/dock/worker-dock-read'
@@ -51,9 +51,15 @@ function expectShownFailure(db: OrchestrationDb, id: string) {
   expect(seen(db, id)).toEqual({ status: 'failed', reason: 'exited', dock: ['failed'] })
 }
 
-async function start() {
+async function createWorkerRuntime() {
   const db = new OrchestrationDb(':memory:')
+  onTestFinished(() => db.close())
   const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+  return { db, runtime }
+}
+
+async function start() {
+  const { db, runtime } = await createWorkerRuntime()
   const id = seedReadyWorker(db, { presence: 'working' })
   db.db
     .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
@@ -115,8 +121,7 @@ it.each([
   { stop: 'closed by someone', replaced: false, reason: 'operator_close', dock: [] },
   { stop: 'replaced by Orca', replaced: true, reason: null, dock: ['failed'] }
 ])('settles a start whose terminal was $stop', async ({ replaced, reason, dock }) => {
-  const db = new OrchestrationDb(':memory:')
-  const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+  const { db, runtime } = await createWorkerRuntime()
   const run = db.runs.createRun({
     objective: 'start',
     coordinatorHandle: 'term_coordinator',
