@@ -13,6 +13,7 @@ import type { MarkdownTextEdit } from '../../../../../../shared/native-chat/inpu
 import {
   matchMentionTrigger,
   mentionLead,
+  mentionReplaceEnd,
   replaceMentionRange
 } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
@@ -39,8 +40,9 @@ export type NativeChatComposerInput = Pick<
   | 'select'
   | 'setSelectionRange'
 > & {
-  /** Follows a surviving character through edits; null means it was replaced or deleted. */
+  positionFileDrop?: (event: DragEvent, cursor?: HTMLElement) => HTMLElement | undefined
   captureInsertion?: () => AttachmentInsertion | undefined
+  /** Follows a surviving character through edits; null means it was replaced or deleted. */
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean
@@ -182,7 +184,6 @@ function insertMentionToken(
   token: string,
   agent?: OrchestrationAgentReference
 ): void {
-  // The draft swallows one space after the caret, as the inserted token brings one.
-  const end = text.startsWith(' ', to) ? to + 1 : to
+  const end = mentionReplaceEnd(text, to, token)
   input?.insertMention?.(from, end, token, agent, mentionLead(text, from))
 }

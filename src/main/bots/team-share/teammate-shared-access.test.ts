@@ -257,7 +257,7 @@ describe('teammate share removal', () => {
       r.runtime.parts.host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     expect(saved()?.unifiedTabs?.[K]).toHaveLength(1)
 
-    r.runtime.finishInterruptedWorktreeRemovals()
+    r.runtime.parts.workspaces.finishInterruptedWorktreeRemovals()
 
     await vi.waitFor(() =>
       expect(killed.sort()).toEqual([leftOver, leftOverSsh, terminal.ptyId].sort())
@@ -613,7 +613,7 @@ describe('teammate emulator stream', () => {
         return info.deviceUdid
       }
     } as unknown as EmulatorBridge
-    r.runtime.setEmulatorBridge(bridge)
+    r.runtime.parts.browser.setEmulatorBridge(bridge)
     return { helper, stopped }
   }
 
@@ -822,8 +822,8 @@ describe('worker starter refusal', () => {
       code: 'worker_starter_unknown'
     })
     // Their chat itself is no one's tab in the Home: the agent showing it opens none of the owner's.
-    expect(r.runtime.chatTabPersonOf(theirs)).toBe('no-one')
-    await showBotSessionTab(r.runtime, r.runtime.bots.list()[0]!, theirs)
+    expect(r.runtime.parts.chats.chatTabPersonOf(theirs)).toBe('no-one')
+    await showBotSessionTab(r.runtime.parts.chats, r.runtime.bots.list()[0]!, theirs)
     expect(await hostChatsOf(r, r.home)).not.toContain(theirs)
   })
 })

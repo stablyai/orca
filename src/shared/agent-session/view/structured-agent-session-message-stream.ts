@@ -8,6 +8,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../journal/agent-session-journal-types'
+import { needsDshResultPairing } from '../journal/agent-session-journal-dsh-results'
 import { compareAgentJournalItems } from '../journal/agent-session-journal-position'
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
 import {
@@ -45,6 +46,7 @@ function drawsOnlyItsOwnRow(item: AgentJournalRenderItem): boolean {
   return (
     isQuestionNeutralAgentJournalItem(item) &&
     !isAgentSessionContextClear(item.body) &&
+    !needsDshResultPairing(item) &&
     !(item.body.kind === 'message' && item.body.command)
   )
 }

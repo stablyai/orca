@@ -21,7 +21,7 @@ export type WslProviderState =
   | { kind: 'pending' }
   | { kind: 'failed'; reason: OwnerUsageFailureReason }
 
-type WslReadProvider = 'claude' | 'codex' | 'antigravity' | 'copilot' | 'grok'
+export type WslReadProvider = 'claude' | 'codex' | 'antigravity' | 'copilot' | 'grok'
 
 /** A WSL distro's usage: Claude, Codex, Antigravity, Copilot, Grok, plus plans read with a key saved here; other locally configured slots fail closed. */
 export function wslOwnerRateLimits(

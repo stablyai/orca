@@ -15,7 +15,7 @@ type PreservedBranchResult = {
   branchDeleteOutcome?: WorktreeBranchDeleteOutcome
   preservedBranch?: {
     branchName: string
-    reason?: 'detached-commits'
+    reason?: 'detached-commits' | 'protected' | 'unverified'
   }
 }
 
@@ -48,6 +48,14 @@ export function printPreservedBranchWarning(result: PreservedBranchResult, json:
   }
   if (result.preservedBranch) {
     const { branchName, reason } = result.preservedBranch
+    if (reason === 'protected' || reason === 'unverified') {
+      console.error(
+        reason === 'protected'
+          ? `warning: kept protected branch "${branchName}"`
+          : `warning: kept "${branchName}" because Git could not verify the default branch`
+      )
+      return
+    }
     console.error(
       reason === 'detached-commits'
         ? `warning: saved the workspace's unpushed commits on new local branch "${branchName}"`

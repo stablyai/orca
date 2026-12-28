@@ -39,9 +39,21 @@ export function useAutomationCardDetails(
     const read = ++reads.current
     const target: AutomationHostTarget =
       environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId }
+    const readAutomation = async (): Promise<Automation> => {
+      const automation = await showAutomationForTarget(target, automationId)
+      // Run now starts the host's current automation, so an open card shows it without waiting for the runs.
+      if (read === reads.current) {
+        setDetails((current) =>
+          current.status === 'ready' && current.automation.id === automationId
+            ? { ...current, automation }
+            : current
+        )
+      }
+      return automation
+    }
     try {
       const [automation, runs] = await Promise.all([
-        showAutomationForTarget(target, automationId),
+        readAutomation(),
         listRecentAutomationRunsForTarget(target, automationId, AUTOMATION_CARD_RECENT_RUNS)
       ])
       if (read === reads.current) {

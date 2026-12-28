@@ -109,7 +109,10 @@ function keepQueriesForMountedPane(
   pending: PendingPtyData
 ): void {
   // A parked pane would answer at its next mount, and a remote view's own reply is accepted once the host pane hides.
-  if (!isHiddenRendererPaneMounted(id) || session.runtime?.hasRemoteTerminalViewSubscriber(id)) {
+  if (
+    !isHiddenRendererPaneMounted(id) ||
+    session.runtime?.parts.views.hasRemoteTerminalViewSubscriber(id)
+  ) {
     return
   }
   // Queries only: a hidden pane ignores the sentinel's mode bytes, and scanning for them can take tens of ms.

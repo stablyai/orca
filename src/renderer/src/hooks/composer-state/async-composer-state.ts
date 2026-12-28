@@ -18,11 +18,9 @@ export function useComposerAsyncState(
     'composerTargetStore' | 'runtimeTargetSelection' | 'sourceContextState'
   >
 ) {
-  const { initialGitHubWorkItem, initialName, initialRepoId, newWorkspaceDraft, persistDraft } =
-    groups.composerTargetStore
+  const { initialGitHubWorkItem, initialName, initialRepoId } = groups.composerTargetStore
   const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
-  const { draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
-    groups.sourceContextState
+  const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
 
   const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
 
@@ -32,9 +30,7 @@ export function useComposerAsyncState(
 
   const [createMultiple, setCreateMultiple] = useState(false)
 
-  const [advancedOpen, setAdvancedOpen] = useState(
-    persistDraft ? Boolean((newWorkspaceDraft?.note ?? '').trim()) : false
-  )
+  const [advancedOpen, setAdvancedOpen] = useState(false)
 
   // A pending request (non-zero) opens Advanced and brings the Run/Skip choice into view once; the
   // choice clears it after revealing so a later remount (project switch) cannot replay it.
@@ -45,16 +41,8 @@ export function useComposerAsyncState(
   }, [])
   const clearSetupChoiceReveal = useCallback(() => setSetupChoiceRevealRequest(0), [])
 
-  const [sparseEnabled, setSparseEnabled] = useState(false)
-
-  const [sparseDirectories, setSparseDirectories] = useState('')
-
-  const [sparseSelectedPresetId, setSparseSelectedPresetId] = useState<string | null>(null)
-
   const lastAutoNameRef = useRef<string>(undefined!)
   lastAutoNameRef.current ??= getInitialAutoManagedWorkspaceName({
-    draftName: persistDraft ? newWorkspaceDraft?.name : null,
-    draftLinkedWorkItem: persistDraft ? draftLinkedWorkItemSeed : null,
     initialName,
     initialLinkedWorkItem: initialLinkedWorkItemSeed,
     ...getJiraIssueKeyCasingSeedOptions()
@@ -130,12 +118,6 @@ export function useComposerAsyncState(
     setupChoiceRevealRequest,
     revealSetupChoice,
     clearSetupChoiceReveal,
-    sparseEnabled,
-    setSparseEnabled,
-    sparseDirectories,
-    setSparseDirectories,
-    sparseSelectedPresetId,
-    setSparseSelectedPresetId,
     lastAutoNameRef,
     branchAutoNameRef,
     lastAutoNoteRef,

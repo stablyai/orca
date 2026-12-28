@@ -88,7 +88,7 @@ it.each(['is closed', 'loses its workspace'])(
     if (event === 'is closed') {
       await runtime.parts.tabClose.closeTerminal(handle)
     } else {
-      runtime.releaseRemovedWorktreeHostSessions(WORKTREE_ID, 'worktree-removal')
+      runtime.parts.browser.releaseRemovedWorktreeHostSessions(WORKTREE_ID, 'worktree-removal')
     }
     expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
       status: 'exited',
