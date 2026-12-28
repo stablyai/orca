@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ensureDevLauncher } from './cli-dev-launcher'
+import { buildUnixCliLauncher, ensureDevLauncher } from './cli-dev-launcher'
 
 describe.skipIf(process.platform === 'win32')('cli-dev-launcher POSIX shims', () => {
   let root = ''
@@ -64,6 +64,43 @@ describe.skipIf(process.platform === 'win32')('cli-dev-launcher POSIX shims', ()
         cliCommand: shimPath,
         devInvocation: '1'
       })
+    }
+  })
+
+  it('preserves NODE_OPTIONS in ORCA_NODE_OPTIONS before unsetting in headless node/bun launchers', () => {
+    const inspectEntry = path.join(root, 'out', 'cli', 'inspect-node-opts.js')
+    writeFileSync(
+      inspectEntry,
+      'process.stdout.write(JSON.stringify({ live: process.env.NODE_OPTIONS ?? null, stashed: process.env.ORCA_NODE_OPTIONS ?? null, repl: process.env.ORCA_NODE_REPL_EXTERNAL_MODULE ?? null }))'
+    )
+    const nodeLauncher = path.join(root, 'orca-node')
+    writeFileSync(
+      nodeLauncher,
+      buildUnixCliLauncher(process.execPath, inspectEntry, root, 'node'),
+      { mode: 0o755 }
+    )
+    const result = spawnSync('sh', [nodeLauncher, 'status'], {
+      env: {
+        PATH: `${path.dirname(process.execPath)}${path.delimiter}/usr/bin${path.delimiter}/bin`,
+        NODE_OPTIONS: '--require ./preload.js --max-old-space-size=1536',
+        NODE_REPL_EXTERNAL_MODULE: './repl.js'
+      },
+      encoding: 'utf8'
+    })
+    expect(result.status).toBe(0)
+    expect(JSON.parse(result.stdout)).toEqual({
+      live: null,
+      stashed: '--require ./preload.js --max-old-space-size=1536',
+      repl: './repl.js'
+    })
+
+    for (const runtime of ['bun-compiled', 'bun-aot'] as const) {
+      const script = buildUnixCliLauncher(process.execPath, inspectEntry, root, runtime)
+      expect(script).toContain('export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"')
+      expect(script).toContain(
+        'export ORCA_NODE_REPL_EXTERNAL_MODULE="${NODE_REPL_EXTERNAL_MODULE-}"'
+      )
+      expect(script.indexOf('export ORCA_NODE_OPTIONS=')).toBeLessThan(script.indexOf('unset '))
     }
   })
 })

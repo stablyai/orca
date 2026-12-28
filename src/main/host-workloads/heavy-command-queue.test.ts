@@ -1,6 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
+import { spawnSync } from 'node:child_process'
 import { watch } from 'node:fs'
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -13,10 +14,13 @@ import {
 import { HeavyCommandQueue } from './heavy-command-queue'
 import { readHeavyCommandOwner } from './heavy-command-owner'
 import {
+  effectiveHostTotalMemoryBytes,
   isHeavyCommandPressure,
   parseDarwinVmPressureLevel,
   unknownHeavyCommandPressure
 } from './heavy-command-pressure'
+import { posixHeavyCommandShim } from './heavy-command-shims'
+import { buildUnixCliLauncher } from '../cli/launchers/cli-dev-launcher'
 import SyncDatabase from '../sqlite/sync-database'
 import { HeavyCommandNotReadyError } from './heavy-command-worker-protocol'
 
@@ -165,6 +169,23 @@ it('retains live leases, cancels queued work and validates nested reservations',
   expect(queue.inheritedLease(first)).toBe(false)
 })
 
+it('releases a stuck starting slot immediately on bypass so queued commands can proceed', async () => {
+  const { queue } = await openQueue()
+  await queue.configure({ ...queue.status().policy, maxConcurrent: 1 })
+  const owner = await readHeavyCommandOwner()
+  const stuck = await queue.enqueue({ owner, kind: 'build', label: 'stuck', cwd: '/workspace' })
+  const waiting = await queue.enqueue({ owner, kind: 'test', label: 'waiting', cwd: '/workspace' })
+  expect((await queue.admit(stuck)).admitted).toBe(true)
+  expect(queue.status().jobs.find((job) => job.id === stuck.id)?.state).toBe('starting')
+  expect(queue.status().occupiedSlots).toBe(1)
+  expect((await queue.admit(waiting)).admitted).toBe(false)
+
+  const released = await queue.control(stuck.id, 'bypass')
+  expect(released.occupiedSlots).toBe(0)
+  expect(released.jobs.find((job) => job.id === stuck.id)?.state).toBe('bypassed')
+  expect((await queue.admit(waiting)).admitted).toBe(true)
+})
+
 it('retains an unregistered child reservation and distinguishes reused process identities', async () => {
   const { queue } = await openQueue()
   await queue.configure({ ...queue.status().policy, maxConcurrent: 1 })
@@ -186,7 +207,9 @@ it('retains an unregistered child reservation and distinguishes reused process i
   await queue.pruneExited()
   expect((await queue.admit(next)).admitted).toBe(false)
   expect(queue.status().occupiedSlots).toBe(1)
-  await queue.control(first.id, 'bypass')
+  const released = await queue.control(first.id, 'bypass')
+  expect(released.occupiedSlots).toBe(0)
+  expect(released.jobs.find((job) => job.id === first.id)?.state).toBe('bypassed')
   await queue.pruneExited()
   expect((await queue.admit(next)).admitted).toBe(true)
   await queue.started(next, process.pid)
@@ -408,3 +431,147 @@ it('detects macOS swap exhaustion and VM pressure without false-triggering on a 
     )
   ).toBe('swap')
 })
+
+it('derives the default policy from constrained container memory instead of host RAM', async () => {
+  const GIB = 1024 ** 3
+  expect(effectiveHostTotalMemoryBytes(64 * GIB, 2 * GIB)).toBe(2 * GIB)
+  expect(effectiveHostTotalMemoryBytes(64 * GIB, 0)).toBe(64 * GIB)
+  expect(effectiveHostTotalMemoryBytes(64 * GIB, undefined)).toBe(64 * GIB)
+  expect(effectiveHostTotalMemoryBytes(64 * GIB, 128 * GIB)).toBe(64 * GIB)
+
+  const original = Object.getOwnPropertyDescriptor(process, 'constrainedMemory')
+  Object.defineProperty(process, 'constrainedMemory', {
+    configurable: true,
+    writable: true,
+    value: () => 2 * GIB
+  })
+  try {
+    expect(unknownHeavyCommandPressure().totalMemoryBytes).toBe(2 * GIB)
+
+    const root = await mkdtemp(join(tmpdir(), 'orca-heavy-container-'))
+    directories.push(root)
+    const directory = join(root, 'queue')
+    const queue = await HeavyCommandQueue.open({
+      directory,
+      database: join(directory, 'queue.sqlite'),
+      policy: join(directory, 'settings', 'policy.json')
+    })
+    queues.push(queue)
+
+    expect(queue.status().policy).toMatchObject({
+      maxConcurrent: 1,
+      minimumAvailableMemoryBytes: 512 * 1024 ** 2,
+      nodeHeapMiB: 512
+    })
+
+    await queue.samplePressure(async () => ({
+      ...unknownHeavyCommandPressure(),
+      totalMemoryBytes: 2 * GIB,
+      availableMemoryBytes: 1 * GIB,
+      freeDiskBytes: 100 * GIB,
+      // ast-grep-ignore: test-no-wall-clock -- Queue staleness compares against real SQLite timestamps.
+      collectedAt: Date.now()
+    }))
+    const lease = await queue.enqueue({
+      owner: await readHeavyCommandOwner(),
+      kind: 'test',
+      label: 'container test',
+      cwd: directory
+    })
+    expect((await queue.admit(lease)).admitted).toBe(true)
+  } finally {
+    if (original) {
+      Object.defineProperty(process, 'constrainedMemory', original)
+    } else {
+      Reflect.deleteProperty(process, 'constrainedMemory')
+    }
+  }
+})
+
+it.skipIf(process.platform === 'win32')(
+  'preserves explicit NODE_OPTIONS across POSIX heavy-command shims and Unix headless launchers',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-heavy-shim-node-opts-'))
+    directories.push(root)
+    const binDir = join(root, 'bin')
+    const shimDir = join(root, 'heavy-command-shims', 'v5')
+    await mkdir(binDir, { recursive: true })
+    await mkdir(shimDir, { recursive: true })
+
+    const realVitest = join(binDir, 'vitest')
+    await writeFile(realVitest, '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+    const cliEntry = join(root, 'cli-entry.cjs')
+    await writeFile(
+      cliEntry,
+      'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), nodeOptions: process.env.NODE_OPTIONS ?? null, orcaNodeOptions: process.env.ORCA_NODE_OPTIONS ?? null, orcaNodeRepl: process.env.ORCA_NODE_REPL_EXTERNAL_MODULE ?? null }))\n'
+    )
+
+    const nodeLauncher = join(root, 'orca-node-launcher')
+    await writeFile(nodeLauncher, buildUnixCliLauncher(process.execPath, cliEntry, root, 'node'), {
+      mode: 0o755
+    })
+    const legacyUnsetOnlyLauncher = join(root, 'orca-legacy-launcher')
+    await writeFile(
+      legacyUnsetOnlyLauncher,
+      `#!/bin/sh\nset -eu\nunset NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE\nexec "${process.execPath}" "${cliEntry}" "$@"\n`,
+      { mode: 0o755 }
+    )
+
+    for (const [name, launcher] of [
+      ['node-launcher', nodeLauncher],
+      ['legacy-unset-only', legacyUnsetOnlyLauncher]
+    ] as const) {
+      const shim = join(shimDir, `vitest-${name}`)
+      await writeFile(shim, posixHeavyCommandShim('vitest', launcher, realVitest), { mode: 0o755 })
+      await chmod(shim, 0o755)
+
+      const withExplicit = spawnSync(shim, ['run'], {
+        env: {
+          PATH: `${shimDir}:${binDir}:/usr/bin:/bin`,
+          NODE_OPTIONS: '--require ./preload.js --max-old-space-size=1536',
+          NODE_REPL_EXTERNAL_MODULE: './repl.js'
+        },
+        encoding: 'utf8'
+      })
+      expect(withExplicit.status).toBe(0)
+      const captured = JSON.parse(withExplicit.stdout) as {
+        argv: string[]
+        nodeOptions: string | null
+        orcaNodeOptions: string | null
+        orcaNodeRepl: string | null
+      }
+      expect(captured.argv).toEqual(['work', 'wrap', '--', realVitest, 'run'])
+      expect(captured.nodeOptions).toBeNull()
+      expect(captured.orcaNodeOptions).toBe('--require ./preload.js --max-old-space-size=1536')
+      expect(captured.orcaNodeRepl).toBe('./repl.js')
+
+      const preloadOnly = spawnSync(shim, ['run'], {
+        env: {
+          PATH: `${shimDir}:${binDir}:/usr/bin:/bin`,
+          NODE_OPTIONS: '--require ./preload.js'
+        },
+        encoding: 'utf8'
+      })
+      expect(preloadOnly.status).toBe(0)
+      const capturedPreload = JSON.parse(preloadOnly.stdout) as {
+        nodeOptions: string | null
+        orcaNodeOptions: string | null
+      }
+      expect(capturedPreload.nodeOptions).toBeNull()
+      expect(capturedPreload.orcaNodeOptions).toBe('--require ./preload.js')
+
+      const withoutNodeOptions = spawnSync(shim, ['run'], {
+        env: {
+          PATH: `${shimDir}:${binDir}:/usr/bin:/bin`,
+          ORCA_NODE_OPTIONS: '--require ./stale.js'
+        },
+        encoding: 'utf8'
+      })
+      expect(withoutNodeOptions.status).toBe(0)
+      const capturedCleared = JSON.parse(withoutNodeOptions.stdout) as {
+        orcaNodeOptions: string | null
+      }
+      expect(capturedCleared.orcaNodeOptions).toBe('')
+    }
+  }
+)

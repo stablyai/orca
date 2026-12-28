@@ -24,7 +24,11 @@ import {
   readSavedHeavyCommandPolicy,
   stageHeavyCommandPolicy
 } from './heavy-command-policy-file'
-import { isHeavyCommandPressure, unknownHeavyCommandPressure } from './heavy-command-pressure'
+import {
+  effectiveHostTotalMemoryBytes,
+  isHeavyCommandPressure,
+  unknownHeavyCommandPressure
+} from './heavy-command-pressure'
 
 export type HeavyCommandLease = { id: string; token: string }
 
@@ -113,8 +117,7 @@ export class HeavyCommandQueue {
         const saved = await readSavedHeavyCommandPolicy(paths.policy)
         await database.write((db) => {
           const current = db.prepare('SELECT payload FROM heavy_command_policy WHERE id = 1').get()
-          const initial =
-            saved ?? defaultHeavyCommandPolicy(unknownHeavyCommandPressure().totalMemoryBytes)
+          const initial = saved ?? defaultHeavyCommandPolicy(effectiveHostTotalMemoryBytes())
           if (!current || (saved && Number(saved.revision) > Number(policy(db).revision))) {
             db.prepare(
               'INSERT OR REPLACE INTO heavy_command_policy(id, payload) VALUES (1, ?)'

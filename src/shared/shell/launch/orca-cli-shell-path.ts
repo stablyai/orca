@@ -36,4 +36,15 @@ if set -q ORCA_MANAGED_AGENT_PATH
       set -gx PATH $PATH "$_orca_agent_dir"
     end
   end
+end
+if set -q ORCA_HEAVY_COMMAND_BIN; and test -n "$ORCA_HEAVY_COMMAND_BIN"
+  if not set -q PATH[1]; or test "x$PATH[1]" != "x$ORCA_HEAVY_COMMAND_BIN"
+    set -l _orca_heavy_rest
+    for _orca_path_entry in $PATH
+      if test "x$_orca_path_entry" != "x$ORCA_HEAVY_COMMAND_BIN"
+        set -a _orca_heavy_rest "$_orca_path_entry"
+      end
+    end
+    set -gx PATH "$ORCA_HEAVY_COMMAND_BIN" $_orca_heavy_rest
+  end
 end`

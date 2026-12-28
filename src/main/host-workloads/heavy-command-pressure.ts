@@ -60,9 +60,20 @@ export function isHeavyCommandPressure(value: unknown): value is HeavyCommandPre
   )
 }
 
+export function effectiveHostTotalMemoryBytes(
+  hostTotalMemoryBytes: number = os.totalmem(),
+  constrainedMemoryBytes: number | undefined = process.constrainedMemory?.()
+): number {
+  return nonnegative(constrainedMemoryBytes) &&
+    constrainedMemoryBytes > 0 &&
+    constrainedMemoryBytes < hostTotalMemoryBytes
+    ? constrainedMemoryBytes
+    : hostTotalMemoryBytes
+}
+
 export function unknownHeavyCommandPressure(): HeavyCommandPressure {
   return {
-    totalMemoryBytes: os.totalmem(),
+    totalMemoryBytes: effectiveHostTotalMemoryBytes(),
     availableMemoryBytes: null,
     compressedMemoryBytes: null,
     swapTotalBytes: null,
@@ -196,11 +207,10 @@ export async function collectHeavyCommandPressure(
     supplementalMemory(windowsLauncher),
     boundedSystemVolumeSpace()
   ])
-  let totalMemoryBytes = memory?.totalMemory ?? os.totalmem()
+  const rawTotalMemoryBytes = memory?.totalMemory ?? os.totalmem()
+  const totalMemoryBytes = effectiveHostTotalMemoryBytes(rawTotalMemoryBytes)
   let availableMemoryBytes = memory?.availableMemory ?? null
-  const constrained = process.constrainedMemory?.() ?? 0
-  if (constrained > 0 && constrained < totalMemoryBytes) {
-    totalMemoryBytes = constrained
+  if (totalMemoryBytes < rawTotalMemoryBytes) {
     const available = process.availableMemory?.()
     availableMemoryBytes = nonnegative(available)
       ? Math.min(availableMemoryBytes ?? available, available)

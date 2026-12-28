@@ -19,8 +19,10 @@ import {
 } from '#shared/shell/testing/fish-binary-requirement'
 import {
   buildFishVendorConfWrapperFile,
+  getFishVendorConfSnippet,
   getFishXdgDataDirsLaunchEnv
 } from './fish-xdg-data-dirs-handoff'
+import { ORCA_CLI_FISH_PATH_RESTORE } from '#shared/shell/launch/orca-cli-shell-path'
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from './posix-shell-startup-command'
 import { getFishShellReadyInitCommand } from './shell-templates'
 
@@ -116,6 +118,23 @@ function makeStubOrca(dir: string): string {
 describe('fish CLI PATH restore', () => {
   it('satisfies ORCA_REQUIRE_FISH when set', () => {
     expect(fishRequirementViolation(fishLookup)).toBeNull()
+  })
+
+  it('restores ORCA_HEAVY_COMMAND_BIN ahead of ORCA_CLI_BIN_DIR without fish_add_path', () => {
+    expect(ORCA_CLI_FISH_PATH_RESTORE).toContain(
+      'if set -q ORCA_HEAVY_COMMAND_BIN; and test -n "$ORCA_HEAVY_COMMAND_BIN"'
+    )
+    expect(ORCA_CLI_FISH_PATH_RESTORE).toContain(
+      'set -gx PATH "$ORCA_HEAVY_COMMAND_BIN" $_orca_heavy_rest'
+    )
+    expect(ORCA_CLI_FISH_PATH_RESTORE).not.toContain('fish_add_path')
+    expect(ORCA_CLI_FISH_PATH_RESTORE.indexOf('ORCA_CLI_BIN_DIR')).toBeLessThan(
+      ORCA_CLI_FISH_PATH_RESTORE.indexOf('ORCA_HEAVY_COMMAND_BIN')
+    )
+    expect(getFishVendorConfSnippet()).toContain('ORCA_HEAVY_COMMAND_BIN')
+    expect(getFishShellReadyInitCommand('\\x1b]777;orca-shell-ready\\x07', true, true)).toContain(
+      'ORCA_HEAVY_COMMAND_BIN'
+    )
   })
 
   describe.skipIf(!fishLookup.available)('live fish PTY', { timeout: 60_000 }, () => {
@@ -219,6 +238,35 @@ describe('fish CLI PATH restore', () => {
       expect(pathEntries.filter((entry) => entry === managedAgentDirA)).toHaveLength(1)
       expect(pathEntries.filter((entry) => entry === managedAgentDirB)).toHaveLength(1)
       expect(pathEntries.at(-1)).toBe(managedAgentDirB)
+    })
+
+    it('restores ORCA_HEAVY_COMMAND_BIN ahead of config.fish fish_add_path and ORCA_CLI_BIN_DIR', async () => {
+      const heavyBinDir = join(root, 'heavy-command-shims')
+      mkdirSync(heavyBinDir, { recursive: true })
+      const { baseEnv, resultPath } = setupFishCase(
+        'vendor-heavy-restore',
+        `fish_add_path ${quoteFish(shadowBinDir)}`
+      )
+      const { values } = await runFishPty({
+        fishPath,
+        args: ['-l', '-i'],
+        env: {
+          ...baseEnv,
+          PATH: `${heavyBinDir}:${baseEnv.PATH}`,
+          ...getFishXdgDataDirsLaunchEnv(wrapperRoot, undefined),
+          ORCA_CLI_BIN_DIR: orcaCliBinDir,
+          ORCA_HEAVY_COMMAND_BIN: heavyBinDir
+        },
+        commands: probeCommands(resultPath),
+        resultPath
+      })
+
+      expect(values.ORCA).toBe(orcaCliBin)
+      expect(values.USER_PATHS).toBe(shadowBinDir)
+      const pathEntries = (values.PATH ?? '').split(':')
+      expect(pathEntries[0]).toBe(heavyBinDir)
+      expect(pathEntries[1]).toBe(orcaCliBinDir)
+      expect(pathEntries.filter((entry) => entry === heavyBinDir)).toHaveLength(1)
     })
 
     it('leaves PATH and $fish_user_paths unchanged when ORCA_CLI_BIN_DIR is unset or empty', async () => {

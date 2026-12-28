@@ -78,7 +78,7 @@ export function HeavyCommandQueueView({
                   {t('heavyCommands.cancel', 'Cancel')}
                 </Button>
               </>
-            ) : job.state === 'running' ? (
+            ) : job.state === 'running' || job.state === 'starting' ? (
               <Button
                 variant="ghost"
                 size="xs"

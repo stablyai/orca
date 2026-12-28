@@ -72,7 +72,9 @@ if [ ! -f "$program" ] || [ ! -x "$program" ]; then
   printf '%s\\n' ${quotePosixShell(`Orca: ${command} is not available in the current PATH`)} >&2
   exit 127
 fi
-${fast}exec ${quotePosixShell(cli)} work wrap -- "$program" "$@"
+${fast}export ORCA_NODE_OPTIONS="\${NODE_OPTIONS-}"
+export ORCA_NODE_REPL_EXTERNAL_MODULE="\${NODE_REPL_EXTERNAL_MODULE-}"
+exec ${quotePosixShell(cli)} work wrap -- "$program" "$@"
 `
 }
 
@@ -97,7 +99,7 @@ async function shimDirectory(cli: string, path: string): Promise<string> {
   }
   const launcher = await lstat(cli)
   const identity = createHash('sha256')
-    .update(JSON.stringify([4, cli, launcher.size, launcher.mtimeMs, resolved]))
+    .update(JSON.stringify([5, cli, launcher.size, launcher.mtimeMs, resolved]))
     .digest('hex')
     .slice(0, 24)
   const parent = join(heavyCommandPaths().directory, 'heavy-command-shims')
