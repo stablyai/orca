@@ -16,7 +16,7 @@ import {
   olderRuntimeUnboundRunNext,
   requireSharedRunRuntime
 } from '../recovery/older-runtime-run-binding'
-import { ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_SHARED_RUNS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
