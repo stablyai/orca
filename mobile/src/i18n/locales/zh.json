@@ -8358,7 +8358,7 @@
         "openChat": "打开聊天",
         "waitCancelled": "等待 {{name}} 已取消",
         "waitExpired": "等待 {{name}} 未唤醒即已过期",
-        "waitWokeAtDeadline": "等待 {{name}} 已在截止时间唤醒",
+        "waitWokeAtDeadline": "等待 {{name}} 在截止时间唤醒",
         "waitWoke": "等待 {{name}} 已唤醒",
         "waitWokeOn": "等待 {{name}} 已唤醒：{{event}}",
         "setWait": "设置了等待 {{name}}",
