@@ -11,10 +11,6 @@ import {
   type AgentSessionConversationNames
 } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-names'
 import {
-  AgentSessionChatPlacesState,
-  type AgentSessionChatPlacesSnapshot
-} from '#shared/agent-session/conversation-naming/agent-session-chat-places'
-import {
   AgentSessionAssociationObservation,
   applyAgentSessionStatusEvent,
   revokeAgentSessionStatusLiveInPlace,
@@ -23,18 +19,17 @@ import {
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
 import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/view/agent-session-status-slept-at'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { subscribeStructuredAgentSessionStatus } from '../requests/structured-agent-session-subscriptions'
+import { holdUntilRelayedHostFollowable } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-follow-hold'
 import {
   onRuntimeEnvironmentRevisionsChanged,
   onRuntimeEnvironmentsRetired
 } from '../../rpc/environment-revisions/runtime-environment-revision'
 import {
-  readSharedBotHosts,
-  sharedBotHostFor,
-  subscribeSharedBotHosts
-} from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { subscribeStructuredAgentSessionStatus } from '../requests/structured-agent-session-subscriptions'
-import { holdUntilRelayedHostFollowable } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-follow-hold'
+  applyStructuredAgentSessionChatPlaces,
+  type StructuredAgentSessionChatPlaces
+} from './structured-agent-session-chat-places'
 import {
   createStructuredAgentSessionStatusDispatch,
   membershipChanges,
@@ -48,29 +43,26 @@ export type StructuredAgentSessionStatusFeedOwner = {
   /** Updated in place alongside `getNamingRevision`; read entries, compare `getNamingRevision` for changes. */
   getNamingSnapshot: () => AgentSessionConversationNames
   getNamingRevision: () => number
-  /** Interned saved-chat places updated in place; compare `subscribeChatPlaces` / `getChatPlacesRevision` for changes. */
-  getChatPlacesSnapshot: () => AgentSessionChatPlacesSnapshot
-  getChatPlacesRevision: () => number
+  /** Saved chats' workspaces and ages; null until the host sends them. */
+  getChatPlaces: () => StructuredAgentSessionChatPlaces | null
+  /** Wakes when a saved chat arrives, leaves, moves or is renamed, never for its age alone. */
+  subscribeChatPlaces: StructuredAgentSessionStatusFeedOwner['subscribe']
   getAssociationRevision: () => number
   getSessionSleepState: (sessionId: string) => number | null | undefined
   getNamingActive: (sessionId: string) => boolean | null
   getSessionObservation: (sessionId: string) => 'live' | 'unverifiable'
   /** Host-wide readers; each update says which sessions it touched. */
   subscribe: (listener: (change: StructuredAgentSessionStatusChange) => void) => () => void
-  /** Palette readers: wakes only on real membership, name, place, support or identity changes. */
-  subscribeChatPlaces: (
-    listener: (change: StructuredAgentSessionStatusChange) => void
-  ) => () => void
   /** Per-chat readers wake only for updates touching their session. */
   subscribeSession: (sessionId: string, listener: () => void) => () => void
 }
 
 const RECONNECT_MAX_DELAY_MS = 5_000
 
-/** `stop` and `discardPlaces` are the map's own lifecycle hooks, not part of the reader contract. */
+/** `stop` and `dropChatPlaces` are the map's own, not part of the owner contract callers hold. */
 type OwnedStatusFeed = StructuredAgentSessionStatusFeedOwner & {
   stop: () => void
-  discardPlaces: () => void
+  dropChatPlaces: () => void
 }
 
 const owners = new Map<string, OwnedStatusFeed>()
@@ -79,93 +71,14 @@ export function structuredAgentSessionStatusFeedKey(target: RuntimeClientTarget)
   return target.kind === 'local' ? 'local' : `environment:${target.environmentId}`
 }
 
-function createChatPlaceTracker(target: RuntimeClientTarget) {
-  const state = new AgentSessionChatPlacesState()
-  const listeners = new Set<(change: StructuredAgentSessionStatusChange) => void>()
-  let revision = 0
-  let awaitingFirstNaming = false
-  let lastRuntimeId: string | null = null
-
-  const emit = (change: StructuredAgentSessionStatusChange): void => {
-    revision += 1
-    for (const listener of Array.from(listeners)) {
-      if (listeners.has(listener)) {
-        listener(change)
-      }
-    }
-  }
-  const discard = (): void => {
-    lastRuntimeId = null
-    if (state.discard()) {
-      emit(null)
-    }
-  }
-  return {
-    getSnapshot: () => state.getSnapshot(),
-    getRevision: () => revision,
-    subscribe: (listener: (change: StructuredAgentSessionStatusChange) => void) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    markFreshSubscription: () => {
-      awaitingFirstNaming = true
-    },
-    discard,
-    beginEvent: (event: AgentSessionStatusEvent, runtimeId?: string) => {
-      let wholeHost = false
-      const changed: string[] = []
-      const markChanged = (sessionId: string): void => {
-        if (!wholeHost) {
-          changed.push(sessionId)
-        }
-      }
-      if (typeof runtimeId === 'string' && runtimeId.length > 0) {
-        if (lastRuntimeId !== null && lastRuntimeId !== runtimeId) {
-          wholeHost = state.discard()
-        }
-        lastRuntimeId = runtimeId
-      }
-      const firstNamingForSubscription =
-        event.type === 'snapshot' && event.namingActiveSessionIds !== undefined
-          ? awaitingFirstNaming
-          : false
-      if (event.type === 'snapshot' && event.namingActiveSessionIds !== undefined) {
-        awaitingFirstNaming = false
-      }
-      const allowPlaces = target.kind !== 'environment' || sharedBotHostFor(target) === null
-      if (
-        state.applyEvent(event, {
-          firstNamingForSubscription,
-          allowPlaces,
-          onChangedId: markChanged
-        }).wholeHost
-      ) {
-        wholeHost = true
-      }
-      return {
-        onNameChanged: (sessionId: string) => {
-          if (state.getSnapshot().supported) {
-            markChanged(sessionId)
-          }
-        },
-        finish: () => {
-          if (wholeHost) {
-            emit(null)
-          } else if (changed.length > 0) {
-            emit(new Set(changed))
-          }
-        }
-      }
-    }
-  }
-}
-
 function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   // Updated in place like a keyed entity store: one session's change must not copy every retained summary.
   const snapshot = new Map<string, AgentSessionStatusSummary>()
   const names = new Map<string, AgentSessionConversationName>()
   let namingRevision = 0
-  const places = createChatPlaceTracker(target)
+  let places: StructuredAgentSessionChatPlaces | null = null
+  let placesRuntimeId: string | undefined
+  const placesDispatch = createStructuredAgentSessionStatusDispatch()
   const associations = new AgentSessionAssociationObservation()
   let namingActiveSessionIds: Set<string> | null = null
   const confirmedSessions = new Set<string>()
@@ -181,17 +94,19 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let reconnectAttempt = 0
   let held: (() => void) | null = null
 
+  const dropChatPlaces = (): void => {
+    if (places) {
+      places = null
+      placesDispatch.emit(null)
+    }
+  }
   const applyEvent = (event: AgentSessionStatusEvent, runtimeId?: string): void => {
-    if (
-      event.type !== 'snapshot' &&
-      event.type !== 'status' &&
-      !(event.type === 'removed' && Array.isArray(event.sessionIds))
-    ) {
-      return
+    if (runtimeId && runtimeId !== placesRuntimeId) {
+      dropChatPlaces()
+      placesRuntimeId = runtimeId
     }
     const touched = new Set<string>()
     let wholeHost = false
-    const placeUpdate = places.beginEvent(event, runtimeId)
     if (event.type === 'snapshot') {
       // Naming metadata precedes the full status snapshot and says nothing about Sleep.
       const resolvesSleep = !sleepResolved && event.namingActiveSessionIds === undefined
@@ -219,22 +134,29 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     } else if (event.type === 'status') {
       confirmedSessions.add(event.session.sessionId)
       knownSleep.set(event.session.sessionId, agentSessionStatusSleptAt(event.session))
-    } else {
+    } else if (event.type === 'removed' && Array.isArray(event.sessionIds)) {
       for (const sessionId of event.sessionIds) {
         confirmedSessions.delete(sessionId)
         knownSleep.delete(sessionId)
       }
+    } else {
+      return
     }
     associations.observe(event)
+    const heldPlaces = places
+    const placesChanged: string[] = []
+    places = applyStructuredAgentSessionChatPlaces(places, event, placesChanged)
     // Mutate in place with a revision counter so a single rename never clones tens of thousands of entries.
-    if (applyAgentSessionConversationNames(names, event, placeUpdate.onNameChanged)) {
+    if (applyAgentSessionConversationNames(names, event, (id) => placesChanged.push(id))) {
       namingRevision += 1
     }
     for (const sessionId of applyAgentSessionStatusEvent(snapshot, event)) {
       touched.add(sessionId)
     }
     emit(wholeHost ? null : touched)
-    placeUpdate.finish()
+    if (places !== heldPlaces || (places && placesChanged.length > 0)) {
+      placesDispatch.emit(places === heldPlaces ? placesChanged : null)
+    }
   }
   const active = (candidate: number): boolean => activations.size > 0 && candidate === generation
   const clearReconnect = (): void => {
@@ -277,7 +199,6 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     scheduleReconnect(generation)
   }
   const subscribeToHost = (candidate: number): void => {
-    places.markFreshSubscription()
     void subscribeStructuredAgentSessionStatus(
       target,
       (event, runtimeId) => {
@@ -319,9 +240,6 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       subscribeToHost(candidate)
       return
     }
-    if (sharedBotHostFor(target) !== null) {
-      places.discard()
-    }
     const environmentId = target.environmentId
     held?.()
     // Asleep on its machine: reopen once it is listed awake, not on a timer that is only refused.
@@ -352,14 +270,12 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
           sleepResolved = true
           emit(null)
         }
-        if (!supported) {
-          places.discard()
-        }
         // Unsupported method is final to avoid endless relay probes; failed capability probes remain retryable.
         if (supported) {
           subscribeToHost(candidate)
           return
         }
+        dropChatPlaces()
         console.warn('[structured-session-status] host too old for the status feed', environmentId)
       })
       .catch(() => loseConnection(candidate))
@@ -396,8 +312,8 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     getSnapshot: () => snapshot,
     getNamingSnapshot: () => names,
     getNamingRevision: () => namingRevision,
-    getChatPlacesSnapshot: places.getSnapshot,
-    getChatPlacesRevision: places.getRevision,
+    getChatPlaces: () => places,
+    subscribeChatPlaces: placesDispatch.subscribe,
     getAssociationRevision: () => associations.revision,
     getSessionSleepState: (sessionId) => {
       const known = knownSleep.get(sessionId)
@@ -407,35 +323,19 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     getSessionObservation: (sessionId) =>
       confirmedSessions.has(sessionId) ? 'live' : 'unverifiable',
     subscribe: dispatch.subscribe,
-    subscribeChatPlaces: places.subscribe,
     subscribeSession: dispatch.subscribeSession,
     stop,
-    discardPlaces: places.discard
+    dropChatPlaces
   }
 }
 
-function discardEnvironmentPlaces(environmentId: string): void {
-  owners.get(`environment:${environmentId}`)?.discardPlaces()
+function dropEnvironmentChatPlaces(environmentIds: readonly string[]): void {
+  for (const id of environmentIds) {
+    owners.get(`environment:${id}`)?.dropChatPlaces()
+  }
 }
-
-onRuntimeEnvironmentsRetired((ids) => ids.forEach(discardEnvironmentPlaces))
-onRuntimeEnvironmentRevisionsChanged((ids) => ids.forEach(discardEnvironmentPlaces))
-
-let knownSharedHostIds = new Set(readSharedBotHosts().map((view) => view.environmentId))
-subscribeSharedBotHosts(() => {
-  const next = new Set(readSharedBotHosts().map((view) => view.environmentId))
-  for (const id of knownSharedHostIds) {
-    if (!next.has(id)) {
-      discardEnvironmentPlaces(id)
-    }
-  }
-  for (const id of next) {
-    if (!knownSharedHostIds.has(id)) {
-      discardEnvironmentPlaces(id)
-    }
-  }
-  knownSharedHostIds = next
-})
+onRuntimeEnvironmentsRetired(dropEnvironmentChatPlaces)
+onRuntimeEnvironmentRevisionsChanged(dropEnvironmentChatPlaces)
 
 export function getStructuredAgentSessionStatusFeed(
   target: RuntimeClientTarget
@@ -455,5 +355,4 @@ export function resetStructuredAgentSessionStatusFeedsForTests(): void {
     owner.stop()
   }
   owners.clear()
-  knownSharedHostIds = new Set(readSharedBotHosts().map((view) => view.environmentId))
 }

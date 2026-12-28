@@ -326,12 +326,13 @@ export type AgentSessionConversationName = {
   agent?: AgentSessionStatusSummary['agent']
 } & Pick<AgentSessionStatusSummary, 'conversationNameSource' | 'forkedFrom'>
 
-/** Interned workspace places aligned 1:1 with `conversationNames` on desktop naming snapshots;
- *  `[workspaceIndex, updatedAt]` for eligible local chats, `null` for excluded records. */
+/** Where each chat in `conversationNames` lives and when it was last active, for desktop readers. */
 export type AgentSessionChatPlaces = {
   workspaces: string[]
-  positions: ([number, number] | null)[]
-  /** True on a server subscription's first naming snapshot so transparent replays reset membership. */
+  /** Two numbers per note, in order: index into `workspaces` (-1: no place), then `updatedAt`.
+   *  Flat because the preload bridge copies every nested array on its own. */
+  positions: number[]
+  /** A subscription's first naming frame, also a replayed one: these are all the places there are. */
   replace?: true
 }
 

@@ -101,6 +101,8 @@ export type StatusPublication = {
   firstInputSubmissionKey: string | null
   /** The current work the published summary was read with; absent until a live read. */
   work?: JournalObserverResult['work']
+  /** Whether readers were last told this chat had started, which its saved place depends on. */
+  started?: boolean
 }
 
 /** Naming activity does not depend on any readable journal or retained summary. */

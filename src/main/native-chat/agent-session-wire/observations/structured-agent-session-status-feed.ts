@@ -224,6 +224,10 @@ export class StructuredAgentSessionStatusFeed {
     const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
     notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
+    const started = record?.neverStarted === false
+    if (record && started !== (publication?.started ?? false)) {
+      this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, sessionId))
+    }
     const previous = publication?.summary
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
     const inputChanged = publication?.firstInputSubmissionKey !== projection.firstInputSubmissionKey
@@ -233,6 +237,7 @@ export class StructuredAgentSessionStatusFeed {
         // Keep the journal clock current for explicit reads without broadcasting duplicate statuses.
         publication.summary = summary
         publication.work = projection.work ?? publication.work
+        publication.started = started
       }
       if (!this.ownership.matchesLocation(sessionId, session.params.location)) {
         this.sink(held, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
@@ -241,6 +246,7 @@ export class StructuredAgentSessionStatusFeed {
     }
     this.published.set(sessionId, {
       summary,
+      started,
       firstInputSubmissionKey: projection.firstInputSubmissionKey,
       ...(projection.work ? { work: projection.work } : {})
     })

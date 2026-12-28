@@ -3,21 +3,22 @@ import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '#shared/agent-session/agent-session-wire'
-import { AgentSessionChatPlacesState } from '#shared/agent-session/conversation-naming/agent-session-chat-places'
 import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentStatusStructuredSessionSubject } from '#shared/agent-status/contracts/agent-status-subject'
+import type { StructuredAgentSessionStatusSink } from '../../observations/structured-agent-session-status-ownership'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../../../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
 import type { RpcContext } from '../../../../runtime/rpc/core'
 import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
-import type { StructuredAgentSessionStatusSink } from '../../observations/structured-agent-session-status-ownership'
 import { syncStructuredSessionLocationFromStore } from '../structured-agent-session-host-tabs'
+import { createTestParams } from './structured-agent-session-create.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -62,60 +63,49 @@ function createSinkRecorder() {
 
 let rig: QueuedMessageTestRig | undefined
 
+/** `agentSession.subscribeStatus` as a desktop or phone reader receives it. */
+async function openStatusStream(connectionId: string, clientKind: 'mobile' | 'runtime') {
+  const events: AgentSessionStatusEvent[] = []
+  const ctx = {
+    runtime: {
+      registerSubscriptionCleanup: () => undefined,
+      cleanupSubscription: () => undefined,
+      parts: { chats: { restoreStructuredAgentSessionTabs: () => undefined } }
+    },
+    connectionId,
+    clientKind,
+    clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
+  }
+  await STRUCTURED_AGENT_SESSION_STATUS_METHODS[0]!.handler(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: subscribeStatus takes null params.
+    null as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields this stream reads.
+    ctx as unknown as RpcContext,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this stream emits only status events.
+    (event) => events.push(event as AgentSessionStatusEvent)
+  )
+  return events
+}
+
+/** Each chat's workspace, or null, as the naming frames last gave it. */
+function sentPlaces(events: readonly AgentSessionStatusEvent[]): Record<string, string | null> {
+  const places: Record<string, string | null> = {}
+  for (const event of events) {
+    if (event.type === 'snapshot' && event.chatPlaces) {
+      const { workspaces, positions } = event.chatPlaces
+      event.conversationNames?.forEach(({ sessionId }, i) => {
+        places[sessionId] = workspaces[positions[i * 2]!] ?? null
+      })
+    }
+  }
+  return places
+}
+
 afterEach(async () => {
   setStructuredAgentSessionHost(null)
   await rig?.dispose()
   rig = undefined
 })
-
-let nextConnection = 0
-
-async function openStatusStream(options: {
-  clientKind?: 'mobile' | 'runtime'
-  callerScope?: RpcContext['callerScope']
-  signal?: AbortSignal
-}) {
-  const events: AgentSessionStatusEvent[] = []
-  const cleanups = new Map<string, () => void>()
-  const method = STRUCTURED_AGENT_SESSION_STATUS_METHODS[0]!
-  const ctx = {
-    runtime: {
-      registerSubscriptionCleanup: (id: string, cleanup: () => void) => cleanups.set(id, cleanup),
-      cleanupSubscription: (id: string) => {
-        const fn = cleanups.get(id)
-        cleanups.delete(id)
-        fn?.()
-      },
-      bots: undefined,
-      parts: { chats: { restoreStructuredAgentSessionTabs: () => undefined } }
-    },
-    connectionId: `conn-${++nextConnection}`,
-    clientKind: options.clientKind,
-    clientCapabilities:
-      options.clientKind !== undefined ? [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY] : undefined,
-    callerScope: options.callerScope,
-    signal: options.signal
-  }
-  await method.handler(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: subscribeStatus declares params: null and ignores params.
-    null as never,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal RPC context for agentSession.subscribeStatus stream verification.
-    ctx as unknown as RpcContext,
-    (event) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agentSession.subscribeStatus only emits AgentSessionStatusEvent frames.
-      events.push(event as AgentSessionStatusEvent)
-    }
-  )
-  return {
-    events,
-    close: () => {
-      for (const fn of Array.from(cleanups.values())) {
-        fn()
-      }
-      cleanups.clear()
-    }
-  }
-}
 
 describe('StructuredAgentSessionHost workspace rekey', () => {
   it('relocates live sessions, seeded at-rest status, and adopted handles without detaching', async () => {
@@ -208,56 +198,29 @@ describe('StructuredAgentSessionHost workspace rekey', () => {
     expect(stale.journal.identity.workspaceId).toBe(secondTarget)
   })
 
-  it('publishes moved closed chat places, close-vs-delete replay, and mobile parity on subscribeStatus', async () => {
+  it('tells an open reader the same chat places as a new one when a chat starts, moves closed and is deleted', async () => {
+    const STARTED = 'session-started-later'
     rig = await createQueuedMessageTestRig({
       restartable: true,
+      linksOnOpen: true,
       location: FOLDER_LOCATION
     })
     setStructuredAgentSessionHost(rig.host)
-    await rig.host.tabs.setSessionTabVisibility(SESSION, true)
-    await rig.settleAccepted(await rig.workingSend(), 'done')
+    const desktop = await openStatusStream('desktop', 'runtime')
+    const phone = await openStatusStream('phone', 'mobile')
 
-    // Close the chat so it has neither live handle nor visible tab, then subscribe desktop + mobile.
+    await rig.host.create(QUEUED_RIG_CALLER, createTestParams(undefined, {}, STARTED))
+    expect(sentPlaces(await openStatusStream('before-start', 'runtime'))[STARTED]).toBeNull()
+    expect(sentPlaces(desktop)[STARTED] ?? null).toBeNull()
+    await rig.workingSend({ sessionId: STARTED })
+    const { workspaceId } = rig.store.getConversation(STARTED)!.location
+    expect(sentPlaces(await openStatusStream('after-start', 'runtime'))[STARTED]).toBe(workspaceId)
+    expect(sentPlaces(desktop)[STARTED]).toBe(workspaceId)
+
     await rig.host.tabs.setSessionTabVisibility(SESSION, false)
     await rig.host.close(SESSION, 'user-close')
-    expect(rig.host.hasSession(SESSION)).toBe(false)
-    expect(rig.host.tabs.isSessionTabVisible(SESSION)).toBe(false)
-
-    const desktop = await openStatusStream({ clientKind: 'runtime' })
-    const mobile = await openStatusStream({ clientKind: 'mobile' })
-    const desktopInitial = desktop.events.find(
-      (event): event is Extract<AgentSessionStatusEvent, { type: 'snapshot' }> =>
-        event.type === 'snapshot' && event.namingActiveSessionIds !== undefined
-    )
-    const mobileInitial = mobile.events.find(
-      (event): event is Extract<AgentSessionStatusEvent, { type: 'snapshot' }> =>
-        event.type === 'snapshot' && event.namingActiveSessionIds !== undefined
-    )
-    expect(desktopInitial?.chatPlaces).toEqual({
-      workspaces: [FOLDER_LOCATION.workspaceId],
-      positions: [[0, expect.any(Number)]],
-      replace: true
-    })
-    expect(mobileInitial?.chatPlaces).toBeUndefined()
-
-    const places = new AgentSessionChatPlacesState()
-    const changedIds: string[] = []
-    for (const event of desktop.events) {
-      places.applyEvent(event, {
-        firstNamingForSubscription: event === desktopInitial,
-        allowPlaces: true,
-        onChangedId: (id) => changedIds.push(id)
-      })
-    }
-    expect(places.getSnapshot().supported).toBe(true)
-    expect(places.getSnapshot().workspaces).toEqual([FOLDER_LOCATION.workspaceId])
-    expect(places.getSnapshot().places.get(SESSION)?.workspaceIndex).toBe(0)
-
-    // Rekey the closed chat: desktop receives a single place patch without recreating a tab or status row.
-    desktop.events.length = 0
-    mobile.events.length = 0
-    changedIds.length = 0
-    const updated = await rig.store.rekeyWorkspaceLocations([
+    desktop.length = 0
+    const moved = await rig.store.rekeyWorkspaceLocations([
       {
         fromWorkspaceId: FOLDER_LOCATION.workspaceId,
         toWorkspaceId: MIGRATED_LOCATION.workspaceId,
@@ -266,70 +229,24 @@ describe('StructuredAgentSessionHost workspace rekey', () => {
         toWslDistro: null
       }
     ])
-    expect(updated).toEqual([SESSION])
-    rig.host.tabs.rekeyWorkspaceLocations(updated)
+    rig.host.tabs.rekeyWorkspaceLocations(moved)
+    expect(sentPlaces(desktop)).toEqual({ [SESSION]: MIGRATED_LOCATION.workspaceId })
+    expect(desktop.map(({ type }) => type)).toEqual(['snapshot'])
 
-    expect(rig.host.hasSession(SESSION)).toBe(false)
-    expect(rig.host.tabs.isSessionTabVisible(SESSION)).toBe(false)
-    expect(desktop.events.some((event) => event.type === 'status')).toBe(false)
-    const desktopMove = desktop.events.find(
-      (event): event is Extract<AgentSessionStatusEvent, { type: 'snapshot' }> =>
-        event.type === 'snapshot' && event.namingActiveSessionIds !== undefined
-    )
-    expect(desktopMove?.chatPlaces).toEqual({
-      workspaces: [MIGRATED_LOCATION.workspaceId],
-      positions: [[0, expect.any(Number)]]
+    // The replayed removal says whether the chat was closed or deleted.
+    expect(await openStatusStream('after-close', 'runtime')).toContainEqual({
+      type: 'removed',
+      sessionIds: [SESSION]
     })
-    expect(mobile.events.every((event) => !('chatPlaces' in event))).toBe(true)
-
-    places.applyEvent(desktopMove!, {
-      firstNamingForSubscription: false,
-      allowPlaces: true,
-      onChangedId: (id) => changedIds.push(id)
-    })
-    expect(changedIds).toEqual([SESSION])
-    const movedPlace = places.getSnapshot().places.get(SESSION)
-    expect(movedPlace && places.getSnapshot().workspaces[movedPlace.workspaceIndex]).toBe(
-      MIGRATED_LOCATION.workspaceId
-    )
-
-    // Reconnect replays recent close notice without deleting the closed chat's place.
-    desktop.close()
-    mobile.close()
-    const afterCloseReconnect = await openStatusStream({ clientKind: 'runtime' })
-    const replayedClosed = afterCloseReconnect.events.find(
-      (event): event is Extract<AgentSessionStatusEvent, { type: 'removed' }> =>
-        event.type === 'removed'
-    )
-    expect(replayedClosed?.sessionIds).toContain(SESSION)
-    expect(replayedClosed?.deletedSessionIds).toBeUndefined()
-    afterCloseReconnect.close()
-
-    // Real deletion forgets the record first, then removes status: replay carries deletedSessionIds and empty initial replacement.
     await rig.store.forgetChat({ chatId: SESSION, sessionIds: [SESSION], conversations: () => [] })
     rig.host.mutations.removeStatus([{ sessionId: SESSION, agent: 'codex' }])
-    const afterDeleteReconnect = await openStatusStream({ clientKind: 'runtime' })
-    const emptyInitial = afterDeleteReconnect.events.find(
-      (event): event is Extract<AgentSessionStatusEvent, { type: 'snapshot' }> =>
-        event.type === 'snapshot' && event.namingActiveSessionIds !== undefined
-    )
-    expect(emptyInitial?.chatPlaces).toEqual({
-      workspaces: [],
-      positions: [],
-      replace: true
+    const afterDelete = await openStatusStream('after-delete', 'runtime')
+    expect(afterDelete).toContainEqual({
+      type: 'removed',
+      sessionIds: [SESSION],
+      deletedSessionIds: [SESSION]
     })
-    const replayedDelete = afterDeleteReconnect.events.find(
-      (event): event is Extract<AgentSessionStatusEvent, { type: 'removed' }> =>
-        event.type === 'removed'
-    )
-    expect(replayedDelete?.deletedSessionIds).toEqual([SESSION])
-    const mobileAfterDelete = await openStatusStream({ clientKind: 'mobile' })
-    const mobileRemoved = mobileAfterDelete.events.find(
-      (event): event is Extract<AgentSessionStatusEvent, { type: 'removed' }> =>
-        event.type === 'removed'
-    )
-    expect(mobileRemoved?.deletedSessionIds).toBeUndefined()
-    afterDeleteReconnect.close()
-    mobileAfterDelete.close()
+    expect(sentPlaces(afterDelete)).not.toHaveProperty(SESSION)
+    expect(JSON.stringify(phone)).not.toMatch(/chatPlaces|deletedSessionIds/)
   })
 })

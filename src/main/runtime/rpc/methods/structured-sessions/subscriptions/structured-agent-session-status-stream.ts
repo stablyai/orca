@@ -4,129 +4,20 @@ import { SHARE_SCOPED } from '../../../../../../shared/bots/sharing/bot-share-rp
 // Session lists read turn state from here instead of replaying transcripts: one stream per client
 // covers every session, and unlike a transcript subscription it retains none of them.
 
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { prepareStructuredTabsIfSupported } from '../../session-tabs/structured-session-tab-restore'
 import { defineStreamingMethod, type RpcContext } from '../../../core'
-import { denyRpcMethodForCaller } from '../../../callers/rpc-caller-scope'
 import { requireStructuredHost as requireHost } from '../creation/structured-agent-session-gate'
 import { structuredAgentSessionStatusSubscriptionId } from './structured-agent-session-subscription-id'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
 import type {
   AgentSessionChatPlaces,
-  AgentSessionConversationName,
-  AgentSessionStatusEvent,
   AgentSessionStatusSummary
-} from '#shared/agent-session/agent-session-wire'
+} from '../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { structuredSummaryConversationNaming } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { runsForBot } from '../../../../../bots/chats/bot-session-tabs'
-
-function isEligibleChatPlaceRecord(
-  record: AgentSessionConversationView | null | undefined
-): record is AgentSessionConversationView {
-  return (
-    record != null &&
-    record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
-    !record.neverStarted &&
-    record.location.workspaceId.length > 0 &&
-    Number.isFinite(record.updatedAt)
-  )
-}
-
-function projectNamingNotesAndPlaces(options: {
-  notes: readonly AgentSessionConversationName[] | undefined
-  includePlaces: boolean
-  replace: boolean
-  excludedPlaceIds: Set<string> | null
-  getConversation: (sessionId: string) => AgentSessionConversationView | null
-  visible: (sessionId: string, record: AgentSessionConversationView) => boolean
-}): {
-  conversationNames?: AgentSessionConversationName[]
-  chatPlaces?: AgentSessionChatPlaces
-} {
-  const { notes, includePlaces, replace, excludedPlaceIds, getConversation, visible } = options
-  if (replace) {
-    excludedPlaceIds?.clear()
-  }
-  if (!notes) {
-    return includePlaces
-      ? { chatPlaces: { workspaces: [], positions: [], ...(replace ? { replace: true } : {}) } }
-      : {}
-  }
-  const conversationNames: AgentSessionConversationName[] = []
-  const workspaceIndex = includePlaces ? new Map<string, number>() : null
-  const workspaces: string[] = []
-  const positions: ([number, number] | null)[] = []
-  for (const note of notes) {
-    const record = getConversation(note.sessionId)
-    if (!record || !visible(note.sessionId, record)) {
-      continue
-    }
-    conversationNames.push(note)
-    if (!workspaceIndex) {
-      continue
-    }
-    if (!isEligibleChatPlaceRecord(record)) {
-      positions.push(null)
-      excludedPlaceIds?.add(note.sessionId)
-      continue
-    }
-    excludedPlaceIds?.delete(note.sessionId)
-    const { workspaceId } = record.location
-    let index = workspaceIndex.get(workspaceId)
-    if (index === undefined) {
-      index = workspaces.length
-      workspaceIndex.set(workspaceId, index)
-      workspaces.push(workspaceId)
-    }
-    positions.push([index, record.updatedAt])
-  }
-  return {
-    conversationNames,
-    ...(includePlaces
-      ? { chatPlaces: { workspaces, positions, ...(replace ? { replace: true } : {}) } }
-      : {})
-  }
-}
-
-function admitExcludedPlaceholderEvent(
-  host: ReturnType<typeof requireHost>,
-  sessionId: string,
-  excludedPlaceIds: Set<string>,
-  activeSessionIds: () => string[]
-): AgentSessionStatusEvent | null {
-  const record = host.deps.store.getConversation(sessionId)
-  if (!record) {
-    excludedPlaceIds.delete(sessionId)
-    return null
-  }
-  if (!isEligibleChatPlaceRecord(record)) {
-    return null
-  }
-  excludedPlaceIds.delete(sessionId)
-  return {
-    type: 'snapshot',
-    sessions: [],
-    namingActiveSessionIds: activeSessionIds(),
-    conversationNames: [
-      {
-        sessionId: record.sessionId,
-        conversationName: record.conversationName ?? null,
-        agent: record.provider,
-        ...structuredSummaryConversationNaming(
-          record,
-          host.deps.conversationNaming?.failure(record.sessionId)
-        )
-      }
-    ],
-    chatPlaces: {
-      workspaces: [record.location.workspaceId],
-      positions: [[0, record.updatedAt]]
-    }
-  }
-}
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
  *  transport abort — so either one runs `onClose` exactly once. */
@@ -194,6 +85,31 @@ function scopedRemovals(
   }
 }
 
+/** Adds each chat's place in note order: -1 when it is not on this computer or never started. */
+function chatPlacesPacker(replace: boolean) {
+  const chatPlaces: AgentSessionChatPlaces = {
+    workspaces: [],
+    positions: [],
+    ...(replace ? { replace: true } : {})
+  }
+  const indexes = new Map<string, number>()
+  return {
+    chatPlaces,
+    add: ({ location, neverStarted, updatedAt }: AgentSessionConversationView): void => {
+      if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID || neverStarted) {
+        chatPlaces.positions.push(-1, 0)
+        return
+      }
+      let index = indexes.get(location.workspaceId)
+      if (index === undefined) {
+        index = chatPlaces.workspaces.push(location.workspaceId) - 1
+        indexes.set(location.workspaceId, index)
+      }
+      chatPlaces.positions.push(index, updatedAt)
+    }
+  }
+}
+
 export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
   defineStreamingMethod({
     name: 'agentSession.subscribeStatus',
@@ -223,16 +139,17 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
         ? scopedRemovals(scoped, (sessionId) => Boolean(host.deps.store.getConversation(sessionId)))
         : null
       const mobile = ctx.clientKind === 'mobile'
-      const includeChatPlaces =
-        !mobile &&
-        !scoped &&
-        (ctx.callerScope === undefined ||
-          denyRpcMethodForCaller(
-            ctx.callerScope,
-            'aiVault.listSessions',
-            'workspace',
-            'not-shared'
-          ) === null)
+      // Only clients that may list this computer's saved chats are told where those are.
+      const sendsPlaces = !mobile && !scoped && ctx.callerScope?.kind !== 'bot-share'
+      let placesSent = false
+      const readable = (sessionId: string): AgentSessionConversationView | null => {
+        const record = host.deps.store.getConversation(sessionId)
+        return record &&
+          clientReadsStructuredSessionAgent(ctx, record.provider) &&
+          listed(sessionId)
+          ? record
+          : null
+      }
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
         const base = mobile ? projectMobileStatusSummary(session) : session
         return ctx.runtime.bots !== undefined &&
@@ -240,20 +157,6 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
           ? { ...base, keepRunningOnClose: true }
           : base
       }
-      const recordVisible = (sessionId: string, record: AgentSessionConversationView): boolean =>
-        clientReadsStructuredSessionAgent(ctx, record.provider) && listed(sessionId)
-      const filterVisibleSessionIds = (sessionIds: readonly string[]): string[] =>
-        sessionIds.filter((sessionId) => {
-          const record = host.deps.store.getConversation(sessionId)
-          return record != null && recordVisible(sessionId, record)
-        })
-      let initialNamingSent = false
-      let lastNamingActiveSessionIds: string[] = []
-      const excludedPlaceIds = includeChatPlaces ? new Set<string>() : null
-      const currentNamingActive = (): string[] =>
-        host.deps.conversationNaming
-          ? filterVisibleSessionIds(host.deps.conversationNaming.activeSessionIds())
-          : lastNamingActiveSessionIds
       const stopStatus = host.subscribeStatus({
         id: subscriptionId,
         readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
@@ -264,49 +167,41 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
                 clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
             )
             removals?.sent(visible)
-            const isNamingSnapshot = event.namingActiveSessionIds !== undefined
-            const includePlaces = includeChatPlaces && isNamingSnapshot
-            const replace = includePlaces && !initialNamingSent
-            if (isNamingSnapshot) {
-              initialNamingSent = true
-            }
-            const namingActiveSessionIds = event.namingActiveSessionIds
-              ? filterVisibleSessionIds(event.namingActiveSessionIds)
-              : undefined
-            if (includePlaces && namingActiveSessionIds) {
-              lastNamingActiveSessionIds = namingActiveSessionIds
-            }
-            const projectedNaming = projectNamingNotesAndPlaces({
-              notes: event.conversationNames,
-              includePlaces,
-              replace,
-              excludedPlaceIds,
-              getConversation: (sessionId) => host.deps.store.getConversation(sessionId),
-              visible: recordVisible
-            })
+            const places =
+              sendsPlaces && event.namingActiveSessionIds ? chatPlacesPacker(!placesSent) : null
+            placesSent ||= places !== null
             emit({
               ...event,
-              ...projectedNaming,
-              ...(namingActiveSessionIds ? { namingActiveSessionIds } : {}),
+              ...(event.conversationNames
+                ? {
+                    conversationNames: event.conversationNames.filter((note) => {
+                      const record = readable(note.sessionId)
+                      if (record) {
+                        places?.add(record)
+                      }
+                      return record
+                    })
+                  }
+                : {}),
+              ...(event.namingActiveSessionIds
+                ? {
+                    namingActiveSessionIds: event.namingActiveSessionIds.filter(readable)
+                  }
+                : {}),
+              ...(places ? { chatPlaces: places.chatPlaces } : {}),
               sessions: visible.map(project)
             })
-          } else if (event.type === 'removed') {
-            if (removals) {
-              const sessionIds = removals.removed(event.sessionIds)
-              if (sessionIds.length > 0) {
-                emit({ ...event, sessionIds })
-              }
-            } else if (includeChatPlaces) {
-              const deletedSessionIds = event.sessionIds.filter(
-                (sessionId) => !host.deps.store.getConversation(sessionId)
-              )
-              for (const sessionId of deletedSessionIds) {
-                excludedPlaceIds?.delete(sessionId)
-              }
-              emit(deletedSessionIds.length > 0 ? { ...event, deletedSessionIds } : event)
-            } else {
-              emit(event)
+          } else if (event.type === 'removed' && removals) {
+            const sessionIds = removals.removed(event.sessionIds)
+            if (sessionIds.length > 0) {
+              emit({ ...event, sessionIds })
             }
+          } else if (event.type === 'removed' && sendsPlaces) {
+            // A closed chat keeps its record and its place; a deleted one has neither.
+            const deletedSessionIds = event.sessionIds.filter(
+              (sessionId) => !host.deps.store.getConversation(sessionId)
+            )
+            emit(deletedSessionIds.length > 0 ? { ...event, deletedSessionIds } : event)
           } else if (event.type !== 'status') {
             emit(event)
           } else if (
@@ -314,17 +209,6 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
             listed(event.session.sessionId)
           ) {
             removals?.sent([event.session])
-            if (excludedPlaceIds?.has(event.session.sessionId)) {
-              const admitted = admitExcludedPlaceholderEvent(
-                host,
-                event.session.sessionId,
-                excludedPlaceIds,
-                currentNamingActive
-              )
-              if (admitted) {
-                emit(admitted)
-              }
-            }
             emit({ ...event, session: project(event.session) })
           }
         }

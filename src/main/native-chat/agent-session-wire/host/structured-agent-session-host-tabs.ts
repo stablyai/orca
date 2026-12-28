@@ -158,7 +158,6 @@ export function createStructuredAgentSessionTabSurface(
     },
     rekeyWorkspaceLocations: (sessionIds: readonly string[]): void => {
       const atRest: { conversation: AgentSessionConversationView; markerAt?: number }[] = []
-      const unseeded: string[] = []
       for (const sessionId of sessionIds) {
         const session = sessions.get(sessionId)
         if (session) {
@@ -183,7 +182,8 @@ export function createStructuredAgentSessionTabSurface(
             continue
           }
         }
-        unseeded.push(sessionId)
+        // No status row says where it went, so its name note does.
+        delivery.publishConversationName(sessionId)
       }
       if (atRest.length > 0) {
         delivery.publishSavedStatusGroup((publish) => {
@@ -191,9 +191,6 @@ export function createStructuredAgentSessionTabSurface(
             publish(entry.conversation, entry.markerAt)
           }
         })
-      }
-      for (const sessionId of unseeded) {
-        delivery.publishConversationName(sessionId)
       }
     },
     listSessionTabs: (): StructuredAgentSessionTab[] =>
