@@ -29,8 +29,8 @@ import {
 
 /** Quit waits at most this for detaches before disconnecting; a closing stream detaches anyway. */
 const QUIT_DETACH_WAIT_MS = 5_000
-/** How long a live hand-back waits for its paused reader, apart from quit's shared deadline. */
-const HAND_BACK_READER_WAIT_MS = 2_000
+/** How long one hand-back waits for its paused reader, apart from quit's shared deadline. */
+export const HAND_BACK_READER_WAIT_MS = 2_000
 
 /** Every relay this app is attached to, by chat; quit detaches these instead of closing them. */
 export const attached = new Map<string, RelayedProviderChild>()
