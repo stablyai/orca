@@ -47,7 +47,7 @@ export type HostScreenProps = {
   onHideSidebar?: () => void
   /** The list is drawn elsewhere: nothing only a list needs is read, and this hears a delete take a row or
    *  give it back. Never changes. */
-  onRowTaken?: (row: Worktree, taken: boolean) => void
+  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
 }
 
 export function useHostScreenController({
@@ -137,6 +137,7 @@ export function useHostScreenController({
   }
   const catalog = useHostWorktreeCatalog({
     ...list,
+    lastConnectedAt,
     connState,
     embedded: embedded || listElsewhere,
     hidden: listHidden,
@@ -193,7 +194,8 @@ export function useHostScreenController({
     connState,
     list.state,
     hostPlatform,
-    t
+    t,
+    catalog
   )
   const hostBots = useHostBots({
     client,

@@ -83,7 +83,6 @@ function createRemovalContext(repo: Repo): WorktreeIpcContext {
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: noop,
       parts: {
         browser: { releaseRemovedWorktreeHostSessions: noop },
         commands: {
@@ -91,6 +90,7 @@ function createRemovalContext(repo: Repo): WorktreeIpcContext {
           closeFileWatchersForRemoval: () => resolved
         },
         stops: { stopTerminalsForWorktree: () => Promise.resolve({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: noop },
         workspaceRemoval: { publishWorktreeRemovalChange: noop }
       }
     },
