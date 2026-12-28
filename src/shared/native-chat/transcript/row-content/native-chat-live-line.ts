@@ -1,10 +1,7 @@
 // Desktop/mobile share live-line visibility and disclosed reasoning so its block row hides exactly while the line presents it.
 
 import type { AgentSessionTurnRetryActivity } from '../../../agent-session/agent-session-wire'
-import {
-  selectNativeChatLiveReasoning,
-  type NativeChatLiveReasoning
-} from './native-chat-reasoning-row'
+import type { NativeChatLiveReasoning } from './native-chat-reasoning-row'
 import type { NativeChatMessage } from '../../native-chat-types'
 
 export type NativeChatLiveLine = {
@@ -21,6 +18,8 @@ export type NativeChatLiveLine = {
   delivering?: boolean
   /** The open block the line discloses; its row draws nothing meanwhile. */
   reasoning: NativeChatLiveReasoning | null
+  /** When its step began, where the line shows a clock. */
+  startedAt?: number | null
 }
 
 export function nativeChatLiveLine(input: {
@@ -32,8 +31,9 @@ export function nativeChatLiveLine(input: {
   retry?: AgentSessionTurnRetryActivity | null
   waitingFor?: string | null
   delivering?: boolean
-  messages: readonly NativeChatMessage[]
-  inLiveWorkingTurn: (index: number) => boolean
+  startedAt?: number | null
+  /** The thoughts the line stands for; read only where it discloses them. */
+  reasoning: () => NativeChatLiveReasoning | null
 }): NativeChatLiveLine | null {
   if (!input.draws) {
     return null
@@ -47,10 +47,11 @@ export function nativeChatLiveLine(input: {
     retry,
     waitingFor: input.waitingFor ?? null,
     ...(input.delivering ? { delivering: true } : {}),
-    // Rows never say "Thinking", so the line discloses only while it is the one that does.
+    ...(input.startedAt === undefined ? {} : { startedAt: input.startedAt }),
+    // What stops or holds up the turn stands alone, except as the headline of a thought still open.
     reasoning:
-      input.thinking && !stopping && retry === null
-        ? selectNativeChatLiveReasoning(input.messages, input.inLiveWorkingTurn)
+      !stopping && retry === null && (input.thinking || !input.activityText)
+        ? input.reasoning()
         : null
   }
 }
