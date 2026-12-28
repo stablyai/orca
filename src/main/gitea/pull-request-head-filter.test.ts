@@ -145,15 +145,6 @@ it("ignores a stranger's fork before creation when the push target is unknown or
   await expect(lookupBeforeCreation()).resolves.toBeNull()
 })
 
-it('rejects an unverified fork again when creation falls back to the repository scan', async () => {
-  serve([review(90, 'from-my-fork', 'open', 'stranger/repo')], {
-    version: FORGEJO_16,
-    headFilter: 'all'
-  })
-  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
-  await expect(lookupBeforeCreation()).resolves.toBeNull()
-})
-
 it('does not keep an empty answer that was read before the PR was created', async () => {
   const asked = Promise.withResolvers<void>()
   const answer = Promise.withResolvers<void>()

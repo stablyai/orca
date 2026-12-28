@@ -1,9 +1,6 @@
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { requestJsonPageAtBase } from './api-request'
-import {
-  findOwnedBranchPullRequests,
-  type BranchHeadOwnershipArgs
-} from './pull-request-head-ownership'
+import { findOwnedBranchPullRequests } from './pull-request-head-ownership'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import {
   getHostedReviewLocalGitOptions,
@@ -77,13 +74,15 @@ async function readPullRequestCommits(
   throw new Error('Incomplete Gitea pull request commit list')
 }
 
-/** Undefined allows a broader lookup. Null hides a match from the current listing. */
+/** Null means a PR was found but is history or a rejected unverified fork's; undefined means none was found. */
 export async function findVisibleBranchPullRequest(
   pulls: readonly RawGiteaPullRequest[],
-  args: BranchHeadOwnershipArgs & {
+  args: {
     apiBase: string
     pullsPath: string
     repoPath: string
+    branchName: string
+    linkedPRNumber?: number | null
     connectionId?: string | null
     options: BranchLookupOptions
     /** Rejects a fork's PR while the push repository is unreadable, and reports it. */
@@ -92,9 +91,15 @@ export async function findVisibleBranchPullRequest(
 ): Promise<RawGiteaPullRequest | null | undefined> {
   const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
   const localGitOptions = getHostedReviewLocalGitOptions(options)
-  const owned = await findOwnedBranchPullRequests(pulls, args)
+  const owned = await findOwnedBranchPullRequests(pulls, {
+    repoPath,
+    branchName,
+    linkedPRNumber,
+    connectionId,
+    localGitOptions
+  })
   const { current: raw, newerClosed } = owned
-  if (!raw || (options.creationBaseBranch && owned.isUnverifiedFork)) {
+  if (!raw) {
     return undefined
   }
   const acceptVisible = (): RawGiteaPullRequest | null => {

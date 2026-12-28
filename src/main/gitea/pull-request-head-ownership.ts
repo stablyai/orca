@@ -6,10 +6,8 @@ import {
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { parseGiteaRepoRef } from './repository-ref'
 
-export type BranchHeadOwnershipArgs = {
-  branchName: string
+type BranchHeadOwnershipArgs = ReviewPushRepoArgs & {
   linkedPRNumber?: number | null
-  getPushRepoNames: () => Promise<readonly string[] | null>
 }
 
 function isOpenOrDraft(raw: RawGiteaPullRequest): boolean {
@@ -74,7 +72,7 @@ export async function findOwnedBranchPullRequests(
   if (matching.every((raw) => !isFromFork(raw))) {
     return selectCurrent(matching)
   }
-  const pushesTo = await args.getPushRepoNames()
+  const pushesTo = await readGiteaPushRepoNames(args)
   if (pushesTo !== null) {
     const owned = matching.filter((raw) => {
       if (!isFromFork(raw)) {
@@ -90,11 +88,10 @@ export async function findOwnedBranchPullRequests(
   return { current, isUnverifiedFork: isFromFork(current) }
 }
 
-export function createGiteaPushRepoLookup(
+export function readGiteaPushRepoNames(
   args: ReviewPushRepoArgs
-): BranchHeadOwnershipArgs['getPushRepoNames'] {
-  let lookup: Promise<readonly string[] | null> | undefined
-  return () => (lookup ??= readReviewPushRepoNames(args, giteaFullName))
+): Promise<readonly string[] | null> {
+  return readReviewPushRepoNames(args, giteaFullName)
 }
 
 function giteaFullName(url: string): string | null {

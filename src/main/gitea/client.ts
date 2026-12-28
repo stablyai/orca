@@ -6,7 +6,7 @@ import {
   type RawGiteaPullRequest
 } from './pull-request-mappers'
 import { findPullRequestByHeadFilter } from './pull-request-head-filter'
-import { createGiteaPushRepoLookup, matchesBranch } from './pull-request-head-ownership'
+import { matchesBranch, readGiteaPushRepoNames } from './pull-request-head-ownership'
 import {
   findVisibleBranchPullRequest,
   type BranchLookupOptions
@@ -200,8 +200,11 @@ export async function getGiteaPullRequestForBranch(
     return null
   }
 
-  const localGitOptions = getHostedReviewLocalGitOptions(options)
-  const repo = await getGiteaRepoRef(repoPath, connectionId, localGitOptions)
+  const repo = await getGiteaRepoRef(
+    repoPath,
+    connectionId,
+    getHostedReviewLocalGitOptions(options)
+  )
   if (!repo) {
     if (creationBase) {
       throw new Error('Gitea repository could not be resolved')
@@ -212,12 +215,6 @@ export async function getGiteaPullRequestForBranch(
   // Snapshot the base once so a Settings change cannot mix lookups across servers.
   const apiBase = await giteaApiBaseUrlForRepo(repo)
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
-  const getPushRepoNames = createGiteaPushRepoLookup({
-    repoPath,
-    branchName,
-    connectionId,
-    localGitOptions
-  })
   const findVisible = (pulls: readonly RawGiteaPullRequest[], onUnverifiedFork?: () => void) =>
     findVisibleBranchPullRequest(pulls, {
       apiBase,
@@ -225,7 +222,6 @@ export async function getGiteaPullRequestForBranch(
       repoPath,
       branchName,
       linkedPRNumber,
-      getPushRepoNames,
       connectionId,
       options,
       onUnverifiedFork
@@ -248,14 +244,25 @@ export async function getGiteaPullRequestForBranch(
   let direct: RawGiteaPullRequest | null | undefined
   if (branchName && creationBase) {
     const byHead = await findPullRequestByHead(apiBase, pullsPath, branchName)
+    // A stranger's fork PR can hide this branch's own one behind the one-item limit,
+    // so the shared scan decides while the fork is unverified.
+    let isUnverified = false
+    const visible = byHead
+      ? await findVisible([byHead], () => {
+          isUnverified = true
+        })
+      : byHead
+    direct = isUnverified ? undefined : visible
     if (byHead === null) {
-      // Gitea's head filter can omit fork PRs. Scan only for a known fork push.
-      const pushesTo = await getPushRepoNames()
+      // Gitea's head filter omits fork PRs, so a branch pushed to a fork needs the scan.
+      const pushesTo = await readGiteaPushRepoNames({
+        repoPath,
+        branchName,
+        connectionId,
+        localGitOptions: getHostedReviewLocalGitOptions(options)
+      })
       const base = `${repo.owner}/${repo.repo}`.toLowerCase()
       direct = pushesTo?.some((name) => name !== base) ? undefined : null
-    } else if (byHead) {
-      // A stranger's fork PR can hide this branch's own PR behind the one-item limit.
-      direct = await findVisible([byHead])
     }
   } else if (branchName && isInspected) {
     // Background cards share the one bounded scan instead of sending a request per branch.
@@ -328,7 +335,11 @@ export async function getGiteaPullRequestForBranch(
       creationBase ||
       (canProveAbsence
         ? scan.pullRequests[0]?.base?.repo?.default_branch?.trim() ||
-          (await getRepoDefaultBranchName(repoPath, connectionId, localGitOptions))
+          (await getRepoDefaultBranchName(
+            repoPath,
+            connectionId,
+            getHostedReviewLocalGitOptions(options)
+          ))
         : null)
     // Qualify the source to use the exact route even for branches named `files` or `reviews`.
     const head = encodeURIComponent(`${repo.owner}:${branchName}`)
