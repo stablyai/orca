@@ -131,8 +131,9 @@ export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
       }
     )
     printResult(result, json, formatTerminalWait)
-    if (result.result.wait.satisfied === false) {
-      // Chained commands such as wait && send need a failing exit for an unsatisfied condition.
+    const { condition, exitCode, satisfied } = result.result.wait
+    if (satisfied === false || (condition === 'setup' && exitCode !== 0)) {
+      // Chained commands such as wait && send need a failing exit for an unsatisfied condition or failed setup.
       process.exitCode = 1
     }
   },

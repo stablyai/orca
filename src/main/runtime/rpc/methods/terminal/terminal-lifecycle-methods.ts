@@ -10,7 +10,7 @@ import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-
 import { colorDeviceOf } from '../../../terminal/view/terminal-view-attribute-store'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
-import { notShared, defineMethod } from '../../core'
+import { InvalidArgumentError, notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   navigationTargetsHost,
@@ -33,13 +33,28 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalWait,
-    handler: async (params, { runtime, signal }) => ({
-      wait: await runtime.parts.input.waitForTerminal(params.terminal, {
-        condition: params.for,
-        timeoutMs: params.timeoutMs,
+    handler: async (params, { runtime, signal }) => {
+      const { terminal, timeoutMs } = params
+      if (params.for !== 'setup') {
+        return {
+          wait: await runtime.parts.input.waitForTerminal(terminal, {
+            condition: params.for,
+            timeoutMs,
+            signal
+          })
+        }
+      }
+      const wait = await runtime.parts.workers.setupTerminals.waitForResult(terminal, {
+        timeoutMs,
         signal
       })
-    })
+      if (!wait) {
+        throw new InvalidArgumentError(
+          'Orca is not tracking a setup run in this terminal. It tracks setup started by `orca worktree create` or an agent launch, until Orca restarts.'
+        )
+      }
+      return { wait }
+    }
   }),
   defineLayoutWriteMethod({
     name: 'terminal.create',

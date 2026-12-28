@@ -91,10 +91,12 @@ export class AgentWorkersPart implements AgentWorkers {
 
   expectSetupCompletion(ptyId: string, token: string): void {
     this.setupCompletionTokenByPtyId.set(ptyId, token)
+    this.setupTerminals.watch(ptyId, token)
   }
 
   forgetSetupCompletion(ptyId: string): void {
     this.setupCompletionTokenByPtyId.delete(ptyId)
+    this.setupTerminals.stopWatching(ptyId)
   }
 
   isSetupTerminalRunning(handle: string): boolean {

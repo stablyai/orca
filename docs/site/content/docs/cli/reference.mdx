@@ -251,6 +251,8 @@ orca terminal close --terminal <handle> --json
 orca terminal close --worktree active --all --json
 ```
 
+`orca terminal wait --for setup` waits until a new worktree's setup script ends and reports its exit code. The command fails if setup did, so you can chain it. In the reply to `orca worktree create --setup run --json`, check that `result.setupReceipt.state` is `running`, then use its `terminalHandle`; with `--activate` or `--run-hooks` there is no receipt, so find the Setup terminal with `orca terminal list`. Orca tracks setup started by `orca worktree create` or an agent launch, until Orca restarts.
+
 Omit `--terminal` to target the active terminal in the current worktree. Read before sending when you are not sure what the terminal is waiting for.
 
 Close stops the process as part of removing the terminal. Use `--terminal <handle>` for one

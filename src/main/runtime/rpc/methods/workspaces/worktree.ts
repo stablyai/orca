@@ -14,6 +14,7 @@ import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
   WorktreeCreate,
@@ -150,9 +151,8 @@ export const WORKTREE_METHODS = [
             })
           // Reserve provenance before create for recovery, but release failed reservations so retry is safe.
           try {
-            const result = await createWorktreeWithStartupAgent(
-              runtime,
-              buildManagedWorktreeCreateArgs(
+            const result = await createWorktreeWithStartupAgent(runtime, {
+              ...buildManagedWorktreeCreateArgs(
                 params,
                 {
                   automationProvenance,
@@ -163,8 +163,17 @@ export const WORKTREE_METHODS = [
                   creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
                 },
                 context
-              )
-            )
+              ),
+              ...(isAgentRpcCaller(context.caller)
+                ? {
+                    // `terminal wait --for setup` needs the token, and the receipt names the terminal.
+                    observeSetupCompletion: true,
+                    ...(params.activate === true || params.runHooks === true
+                      ? {}
+                      : { awaitTerminalProvisioning: true })
+                  }
+                : {})
+            })
             finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
             // Create notification already bumped generation; stamp the catalog containing the new worktree.
             const stamped = { ...result, catalogVersion: getLocalWorktreeCatalogVersion(repo.id) }

@@ -356,7 +356,7 @@ export type RuntimeTerminalWaitBlockedReason =
 
 export type RuntimeTerminalWait = {
   handle: string
-  condition: RuntimeTerminalWaitCondition
+  condition: RuntimeTerminalWaitCondition | 'setup'
   satisfied: boolean
   status: RuntimeTerminalState
   exitCode: number | null

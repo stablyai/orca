@@ -237,9 +237,10 @@ export const TerminalViewport = lazyZodSchema(() =>
 
 export const TerminalWait = lazyZodSchema(() =>
   TerminalHandle.extend({
-    for: z.custom<'exit' | 'tui-idle'>((value) => value === 'exit' || value === 'tui-idle', {
-      message: 'Invalid --for value. Supported: exit, tui-idle'
-    }),
+    for: z.custom<'exit' | 'tui-idle' | 'setup'>(
+      (value) => value === 'exit' || value === 'tui-idle' || value === 'setup',
+      { message: 'Invalid --for value. Supported: exit, tui-idle, setup' }
+    ),
     timeoutMs: OptionalFiniteNumber
   })
 )

@@ -192,17 +192,22 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['terminal', 'wait'],
     summary: 'Wait for a terminal condition',
-    rootHelp: { section: 'Terminals', summary: 'Wait for a terminal condition (exit, tui-idle)' },
+    rootHelp: {
+      section: 'Terminals',
+      summary: 'Wait for a terminal condition (exit, tui-idle, setup)'
+    },
     usage:
-      'orca terminal wait [--terminal <handle>] --for exit|tui-idle [--timeout-ms <ms>] [--json]',
+      'orca terminal wait [--terminal <handle>] --for exit|tui-idle|setup [--timeout-ms <ms>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms'],
     notes: [
       'exit waits until the process of the terminal itself ends. A command typed into a shell can finish while the shell stays open, so read the terminal to see that. tui-idle waits until an agent CLI such as Claude Code or Codex stops working and shows its prompt.',
+      'setup waits until the setup script in a Setup terminal ends and reports its exit code; the command fails if setup did. When result.setupReceipt.state from `orca worktree create --json` is running, the terminal is its terminalHandle (with --activate or --run-hooks, find it with `orca terminal list`). Orca tracks setup started by `orca worktree create` or an agent launch, until Orca restarts.',
       'Always pass --timeout-ms. A timeout means the condition has not been met yet, not that the terminal failed.'
     ],
     examples: [
       'orca terminal wait --terminal term_abc123 --for exit --timeout-ms 60000 --json',
-      'orca terminal wait --terminal term_abc123 --for tui-idle --timeout-ms 300000 --json'
+      'orca terminal wait --terminal term_abc123 --for tui-idle --timeout-ms 300000 --json',
+      'orca terminal wait --terminal term_abc123 --for setup --timeout-ms 600000 --json'
     ]
   },
   {

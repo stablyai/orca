@@ -17,14 +17,78 @@ export type SetupTerminalCompletionHost = {
 
 /** Whether the setup command Orca typed into a terminal is still running, and when it ends. */
 export class SetupTerminalCompletion {
+  /** Kept until the terminal's record goes, so a late or repeated wait still gets the answer. */
+  private readonly exitCodes = new Map<string, number>()
+  private readonly watches = new Map<string, () => void>()
+
   constructor(private readonly host: SetupTerminalCompletionHost) {}
+
+  /** Records the exit code when setup prints it, before later output pushes it out of the replay. */
+  watch(ptyId: string, completionToken: string): void {
+    this.stopWatching(ptyId)
+    this.forgetResult(ptyId)
+    const scanner = createSetupCompletionScanner(completionToken, (exitCode) => {
+      this.stopWatching(ptyId)
+      this.exitCodes.set(ptyId, exitCode)
+    })
+    this.watches.set(ptyId, this.host.subscribeToTerminalData(ptyId, scanner.scan))
+    scanner.scan(this.host.readRecentOutput(ptyId) ?? '')
+  }
+
+  /** The process ended; a result it already printed stays readable while its pane is open. */
+  stopWatching(ptyId: string): void {
+    this.watches.get(ptyId)?.()
+    this.watches.delete(ptyId)
+  }
+
+  forgetResult(ptyId: string): void {
+    this.exitCodes.delete(ptyId)
+  }
+
+  /** Null when Orca is not tracking a setup run in this terminal. */
+  async waitForResult(
+    handle: string,
+    options: { timeoutMs?: number; signal?: AbortSignal }
+  ): Promise<RuntimeTerminalWait | null> {
+    const ptyId = this.host.getPtyIdForHandle(handle)
+    if (!ptyId) {
+      throw new Error('terminal_handle_stale')
+    }
+    if (!this.exitCodes.has(ptyId)) {
+      if (!this.watches.has(ptyId)) {
+        return null
+      }
+      const stop = new AbortController()
+      const onAbort = (): void => stop.abort(options.signal?.reason)
+      options.signal?.addEventListener('abort', onAbort, { once: true })
+      if (options.signal?.aborted) {
+        onAbort()
+      }
+      const timer = options.timeoutMs
+        ? setTimeout(() => stop.abort(new Error('timeout')), options.timeoutMs)
+        : undefined
+      try {
+        await this.waitForCompletion(handle, stop.signal)
+      } finally {
+        clearTimeout(timer)
+        options.signal?.removeEventListener('abort', onAbort)
+      }
+    }
+    const exitCode = this.exitCodes.get(ptyId)
+    // The terminal ended first: its own exit code says nothing about setup.
+    if (exitCode === undefined) {
+      return { handle, condition: 'setup', satisfied: false, status: 'exited', exitCode: null }
+    }
+    const status = this.host.readRecordedExitCode(ptyId) === null ? 'running' : 'exited'
+    return { handle, condition: 'setup', satisfied: true, status, exitCode }
+  }
 
   /** Whether the setup Orca typed into this terminal is still running: its completion token is known
    *  (none after a restart) and has not printed. Read-only, so a later completion wait still sees it. */
   isRunning(handle: string): boolean {
     const ptyId = this.host.getPtyIdForHandle(handle)
     const completionToken = ptyId ? this.host.completionTokens.get(ptyId) : undefined
-    if (!ptyId || !completionToken) {
+    if (!ptyId || !completionToken || this.exitCodes.has(ptyId)) {
       return false
     }
     let completed = false
@@ -42,6 +106,10 @@ export class SetupTerminalCompletion {
     const ptyId = this.host.getPtyIdForHandle(handle)
     if (!ptyId) {
       throw new Error('terminal_handle_stale')
+    }
+    const recorded = this.exitCodes.get(ptyId)
+    if (recorded !== undefined) {
+      return { exitCode: recorded }
     }
     const completionToken = this.host.completionTokens.get(ptyId)
     const exitAbort = new AbortController()
