@@ -215,4 +215,7 @@ it('skips only the header separator and keeps dash-only table body rows', async 
   )
 
   expect(text).toBe('| A | B | C |\n| - | - | - |\n| 1 | 2 | 3 |\n| --- | --- | --- |')
+
+  const headerless = await markdownToDocText('| | |\n|---|---|\n| a | b |')
+  expect(headerless.text).toBe('| a | b |')
 })

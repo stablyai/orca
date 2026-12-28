@@ -277,7 +277,13 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     ) {
       pending.style = { heading: underline[1] ? 1 : 2 }
       open = false
-    } else if (!trimmed || divider || tableDelimiter) {
+    } else if (
+      !trimmed ||
+      divider ||
+      tableDelimiter ||
+      // A blank table row, like the empty header of a headerless table.
+      (TABLE_DELIMITER.test(trimmed) && !trimmed.includes('-'))
+    ) {
       open = false
     } else if (heading) {
       // The optional closing run of #s is syntax; `C#` and `\#` stay text.
