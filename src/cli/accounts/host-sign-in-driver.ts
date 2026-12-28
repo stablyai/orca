@@ -1,7 +1,6 @@
 // Drives a sign-in the host runs (`orca auth login`, `orca google connect`): waits for its prompt, shows
 // it, waits for the end, and on Ctrl+C stops it on the host and says whether it had already finished.
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { AuthInterruptSource } from './auth-interrupts'
@@ -23,7 +22,7 @@ export async function assertHostCapability(
   capability: string,
   message: string
 ): Promise<void> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(capability)) {
     throw new RuntimeClientError('incompatible_runtime', message)
   }

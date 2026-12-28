@@ -238,8 +238,7 @@ function NativeChatImageTileContent({
       : runtimeContext
   const read = useTranscriptImageSrc(block, effectiveContext, active)
   const { source, cacheKey } = read
-  const failed =
-    !useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion) && read.failed
+  const swapping = useOtherImageVersion(block, effectiveContext, active, read.failed, swapVersion)
   const thumbnailGeometry = resolveNativeChatTileGeometry(
     className,
     imageClassName,
@@ -253,6 +252,8 @@ function NativeChatImageTileContent({
   )
   // A retained thumbnail validates only its own original, never the replacement still being checked.
   const displaySrc = thumbnail.previousSrc ?? read.displaySrc
+  const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
+  const failed = rejected || (read.failed && !swapping)
   const originalSrc = thumbnail.previousSrc ? undefined : read.originalSrc
   const renderedSrc =
     thumbnail.src && fallbackToOriginalSrc === displaySrc ? displaySrc : thumbnail.src
@@ -305,9 +306,8 @@ function NativeChatImageTileContent({
   const showPreview = source && active && renderedSrc && displaySrc !== thumbnailErrorSrc
   const { register, key } = preview ?? {}
   // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
-  const rejected = thumbnail.blocked || displaySrc === thumbnailErrorSrc
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
-  const failedForGood = useStickyFailure(failed || rejected, Boolean(showPreview))
+  const failedForGood = useStickyFailure(failed, Boolean(showPreview))
   // Not sticky: a place found later loads again.
   const gone =
     failedForGood || (!source && (unreachable === true || !(block.url?.trim() || block.path)))

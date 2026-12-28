@@ -54,6 +54,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'meaningful_activity_day',
   'native_chat_prompt_submitted',
   'native_chat_switch_outcome',
+  'claude_added_model_refused',
   'plugin_installed',
   'ssh_remote_runtime_resolved',
   'ssh_host_server_decided',

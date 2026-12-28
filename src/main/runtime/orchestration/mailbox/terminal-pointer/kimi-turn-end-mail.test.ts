@@ -117,7 +117,7 @@ async function kimiWorker(statusReport = '\x1b]7501;state=working:app=kimi\x1b\\
     foreground,
     send: () => {
       const { id } = insertDirectRunMessage(db, run.id, 'Reply to your ask')
-      runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
       return id
     },
     type: () =>

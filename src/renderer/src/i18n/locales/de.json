@@ -436,7 +436,19 @@
       "startFailed": "Löschen konnte nicht gestartet werden",
       "startFailedDetail": "Es wurde nichts gelöscht. Erneut versuchen."
     },
-    "workspaceChangeNotSaved": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen."
+    "workspaceChangeNotSaved": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen.",
+    "unified": {
+      "show": "Anzeigen",
+      "agentStatus": "Agentenstatus",
+      "openWorker": "Worker öffnen · {{name}}",
+      "showThreads": "Threads",
+      "showWorkspaces": "Arbeitsbereiche",
+      "view": "Ansicht",
+      "filter": "Filter",
+      "doneThreads": "Als erledigt markierte Threads",
+      "plainTerminals": "Einfache Terminals",
+      "closedThreads": "Geschlossene Threads"
+    }
   },
   "app": {
     "saving": {
@@ -1192,6 +1204,7 @@
       "intro": {
         "title": "Gestalte deine Seitenleiste",
         "body": "Zeige nur die Bereiche, die du nutzt: Projekte, Bots oder die neue Threads-Ansicht.",
+        "bodyWithoutThreads": "Zeige nur die Bereiche, die du nutzt: Projekte oder Bots.",
         "notNow": "Nicht jetzt",
         "preview": "Ausprobieren",
         "previewTitle": "Wähle deine Bereiche",
@@ -3566,6 +3579,17 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "unifiedSidebar": {
+        "title": "Einheitliche Seitenleiste",
+        "description": "Threads und Arbeitsbereiche teilen sich eine Liste in der Seitenleiste, und „Neu“ öffnet eine Startseite statt des Erstellen-Dialogs. Ersetzt den Bereich „Threads“. Der Thread-Verlauf bleibt auf diesem Computer.",
+        "kw": {
+          "sidebar": "Seitenleiste",
+          "threads": "Threads",
+          "workspaces": "Arbeitsbereiche",
+          "projects": "Projekte",
+          "archive": "archivieren"
+        }
       }
     },
     "recoverServer": {
@@ -3599,6 +3623,11 @@
     "openIn": {
       "labelRequired": "Gib eine Menübeschriftung ein, um diese App zu speichern.",
       "commandRequired": "Gib einen Terminalbefehl ein, um diese App zu speichern."
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "Neue Chats starten in",
+      "newChatsStartInDescription": "„Letzter Arbeitsbereich“ öffnet dort, wo du zuletzt warst. „Neuer Arbeitsbereich“ startet immer mit einer eigenen Kopie.",
+      "lastWorkspace": "Letzter Arbeitsbereich"
     }
   },
   "menu": {
@@ -23940,6 +23969,7 @@
         "queueAfterStop": "Nachricht zur Bearbeitung nach dem Stopp in die Warteschlange stellen",
         "sendAfterStop": "Nachricht zur Bearbeitung nach dem Stopp senden",
         "thinking": "Denkt nach",
+        "thinkingFor": "Denkt seit {{duration}} nach",
         "workingFor": "Arbeitet seit {{value0}}",
         "workedFor": "{{value0}} lang gearbeitet",
         "interruptedAfter": "Nach {{value0}} unterbrochen",
@@ -26074,6 +26104,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "Terminal-Teilungen animieren",
+        "animateSplitsDescription": "Größe von Bereichen beim Teilen oder Schließen eines Terminals flüssig ändern.",
+        "equalizeSplits": "Terminal-Teilungen gleichmäßig verteilen",
+        "equalizeSplitsDescription": "Platz in einer Zeile oder Spalte beim Teilen oder Schließen eines Bereichs gleichmäßig verteilen.",
+        "balance": "ausgleichen",
+        "equalizeSplitsFailed": "Die gleichmäßige Verteilung der Terminal-Teilungen konnte nicht deaktiviert werden.",
+        "equalizeSplitsNotice": "Der Platz wird jetzt gleichmäßig auf geteilte Terminals verteilt.",
+        "turnOff": "Deaktivieren",
         "copyTrimsGutterDescription": "Nur führende Leerzeichen entfernen, die alle ausgewählten Zeilen gemeinsam haben.",
         "copyOnSelectDescription": "Ausgewählten Text in Terminals und Chats automatisch kopieren.",
         "scrollOnUserInputDescription": "Beim Tippen oder Einfügen zur neuesten Ausgabe springen.",
@@ -28235,7 +28273,8 @@
     "close": "Schließen",
     "save": "Speichern",
     "undo": "Rückgängig",
-    "deleteNamed": "„{{name}}“ löschen?"
+    "deleteNamed": "„{{name}}“ löschen?",
+    "back": "Zurück"
   },
   "terminal": {
     "codexRestart": {
@@ -29224,7 +29263,8 @@
   },
   "workspace": {
     "sourceSearch": {
-      "failed": "In {{value0}} konnte nicht gesucht werden."
+      "failed": "In {{value0}} konnte nicht gesucht werden.",
+      "branches": "Branches"
     },
     "branchChoice": {
       "title": "Branch für diesen Worktree",
@@ -35786,7 +35826,18 @@
     "fewerModels": "Weniger Modelle",
     "openIn": "Öffnen in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "inTerminal": "im Terminal",
+    "opensInTerminal": "Wird im Terminal geöffnet",
+    "nothingMatches": "Keine Treffer für „{{query}}“",
+    "contactGroup": "Bot-Gruppe",
+    "contactBot": "Bot",
+    "reasoning": "Denkprozess",
+    "openInTerminal": "Im Terminal öffnen",
+    "bots": "Bots",
+    "models": "Modelle",
+    "searchBotsAndModels": "Bots und Modelle suchen",
+    "countMore": "{{count}} weitere"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",
@@ -36822,6 +36873,7 @@
     "findAll": "Alle Sitzungen durchsuchen",
     "missing": "Dieses Gespräch ist im Sitzungsverlauf nicht verfügbar.",
     "unavailable": "Dieser Arbeitsbereich ist nicht verfügbar. Wähle einen anderen aus.",
+    "openElsewhere": "Dieser Arbeitsbereich ist in einem anderen Fenster geöffnet. Starte den Thread dort.",
     "loading": "Warte, bis die Einstellungen geladen sind, und versuche es erneut.",
     "host": "Threads ohne Projekt sind auf diesem Host nicht verfügbar. Starte den Thread in einem geöffneten Arbeitsbereich.",
     "homeError": "Ein Thread ohne Projekt konnte nicht gestartet werden.",
@@ -36833,7 +36885,27 @@
     "projectName": "Projektname",
     "agentIcon": "Agentensymbol",
     "timestamp": "Letzte Aktivität",
-    "status": "Statusanzeige"
+    "status": "Statusanzeige",
+    "limited": "Begrenzt",
+    "unconfirmed": "Unbestätigt",
+    "newChat": "Neuer Chat",
+    "options": "Thread-Optionen",
+    "optionsActiveFilters_one": "Thread-Optionen ({{count}} Filter aktiv)",
+    "optionsActiveFilters_other": "Thread-Optionen ({{count}} Filter aktiv)",
+    "markDone": "Als erledigt markieren",
+    "markedDoneToast": "Als erledigt markiert",
+    "terminal": "Terminal",
+    "earlier": "{{count}} ältere",
+    "none": "Noch keine Threads. Starte einen Agenten in einem Arbeitsbereich, um ihn hier zu sehen.",
+    "markNotDone": "Als nicht erledigt markieren",
+    "markRead": "Als gelesen markieren",
+    "markUnread": "Als ungelesen markieren",
+    "reopenInNewTab": "In neuem Tab öffnen",
+    "archiveRunning": "Dieser Thread läuft noch. Stoppe oder beantworte ihn zuerst.",
+    "running": "Läuft",
+    "fewer": "Weniger anzeigen",
+    "showMore": "Mehr anzeigen",
+    "moreInHistory": "{{count}} weitere im Sitzungsverlauf"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution „{{distro}}“ läuft nicht.",
@@ -37006,5 +37078,85 @@
       "recordsUnreadable": "Orca konnte die Worktree-Einträge dieses Repositorys unter {{path}} nicht lesen. Stelle sicher, dass der Ordner erreichbar ist, und prüfe dann erneut.",
       "failed": "Orca konnte nicht prüfen, ob dieses Projekt Arbeitsbereiche in WSL hat."
     }
+  },
+  "startPage": {
+    "searchingFor": "Suche nach „{{query}}“…",
+    "chatWith": "Mit {{name}} chatten",
+    "messageContact": "Nachricht an {{name}}",
+    "contactAway": "{{name}} kann gerade nicht chatten.",
+    "notSaid": "{{name}} konnte nicht erreicht werden. Versuche es erneut.",
+    "keptAsDraft": "Das hat nicht geklappt. Orca hat es als Entwurf behalten.",
+    "openTerminal": "Terminal öffnen",
+    "openAgent": "{{agent}} öffnen",
+    "createWorkspace": "Arbeitsbereich erstellen",
+    "title": "Woran sollen wir arbeiten?",
+    "send": "Senden",
+    "newWorkspace": "Neuer Arbeitsbereich",
+    "where": "Wo: {{place}}",
+    "whereWithOptions": "Wo: {{place}}, Optionen gesetzt",
+    "fromSource": "Aus einem Issue, PR oder Branch",
+    "nameHintLink": "Name oder Link (optional)",
+    "nameHintBranch": "Name, #1234, Branch oder Link (optional)",
+    "nameHint": "Name, #1234 oder Link (optional)",
+    "searchIssues": "Issues suchen oder Link einfügen",
+    "searchSources": "Issues, PRs und Branches suchen oder Link einfügen",
+    "useItsBranchHint": "Neue Commits landen auf {{branch}}",
+    "useItsBranch": "Dessen Branch verwenden",
+    "branchName": "Branch-Name",
+    "unsavedPreset": "Ungespeicherte Checkout-Voreinstellung. Speichere oder verwirf sie in den Optionen für neue Arbeitsbereiche, um fortzufahren.",
+    "nameLabel": "Name oder Quelle des Arbeitsbereichs",
+    "noProject": "Kein Projekt",
+    "command": "Auszuführender Befehl",
+    "commandPlaceholder": "Auszuführender Befehl (optional)",
+    "disconnected": "{{name}} ist getrennt.",
+    "branchInUse": "Ein Arbeitsbereich verwendet {{branch}} bereits.",
+    "taskPlaceholder": "Aufgabe beschreiben, / für Skills, @ für Dateien",
+    "taskPlaceholderFiles": "Aufgabe beschreiben, @ für Dateien",
+    "baseBranchLookupFailedHelp": "Versuche es erneut oder wähle in den Optionen einen anderen Basis-Branch.",
+    "missingBaseBranchHelp": "Erstelle einen ersten Commit (z. B. auf main) oder wähle in den Optionen einen anderen Basis-Branch und versuche es erneut.",
+    "projectOrFolder": "Projekt oder Ordner",
+    "clearProject": "Ohne Projekt arbeiten",
+    "startFrom": "Starten von",
+    "whereSearch": "Arbeitsbereiche suchen",
+    "namedPlace": "{{place}} „{{name}}“",
+    "findSource": "Issues, PRs und Branches suchen",
+    "findGroupSource": "Issues und PRs suchen",
+    "taskPlaceholderSources": "Aufgabe beschreiben, / für Skills, @ für Dateien, # für Issues",
+    "findIssue": "Issues suchen",
+    "branchChoice": "Branch für diesen Arbeitsbereich",
+    "mainCheckout": "Haupt-Checkout",
+    "projectFolder": "Projektordner",
+    "newWorkspaceOptions": "Optionen für neue Arbeitsbereiche",
+    "githubIssues": "GitHub-Issues",
+    "pullRequests": "Pull Requests",
+    "gitlab": "GitLab-Issues und -MRs",
+    "linearIssues": "Linear-Issues",
+    "jiraIssues": "Jira-Issues",
+    "branches": "Branches",
+    "add": "Dateien, Issues und mehr hinzufügen",
+    "addHeading": "Hinzufügen",
+    "attachFiles": "Dateien anhängen",
+    "linkHeading": "Verknüpfen",
+    "searchGithubIssues": "GitHub-Issues suchen",
+    "searchPullRequests": "Pull Requests suchen",
+    "sourceHint": "Zum Suchen tippen oder Link einfügen.",
+    "emptyPasteLink": "Füge einen Link ein, um ein Element aus einem anderen Projekt zu verwenden.",
+    "noOpenIssues": "Keine offenen Issues",
+    "noIssues": "Noch keine Issues",
+    "noOpenPullRequests": "Keine offenen Pull Requests",
+    "noPullRequests": "Noch keine Pull Requests",
+    "noGitlab": "Keine Issues oder Merge Requests",
+    "noGitlabHelp": "Versuche einen anderen Filter oder füge einen Link ein.",
+    "noLinearIssues": "Keine Linear-Issues",
+    "noLinearIssuesHelp": "Versuche einen anderen Arbeitsbereich oder füge einen Link ein.",
+    "findJiraIssue": "Jira-Issue suchen",
+    "noBranches": "Keine weiteren Branches",
+    "noBranchesHelp": "Branches, die bereits einen Arbeitsbereich haben, werden nicht aufgelistet.",
+    "noSourcesYet": "Noch nichts anzuzeigen",
+    "noMatchesFor": "Keine Treffer für „{{query}}“",
+    "noMatchesHelp": "Versuche es mit weniger Wörtern oder füge einen Link ein.",
+    "showClosedIssues": "Geschlossene Issues anzeigen",
+    "showClosedPullRequests": "Zusammengeführte und geschlossene anzeigen",
+    "noTypedSources": "Noch keine Issues oder Pull Requests"
   }
 }
