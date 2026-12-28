@@ -110,7 +110,7 @@ export type ClaudeManagedHookPlan = {
   retire: readonly ManagedHookEvent[]
   /** Retire removes only Orca's entry; leave preserves the entire slot. */
   statusLine: 'install' | 'retire' | 'leave'
-  /** Where Orca's PermissionRequest hook lives; absent when the plan can't tell, which changes nothing. */
+  /** Whether settings hold Orca's PermissionRequest hook beside its plugin; absent when the plan can't tell, which changes nothing. */
   permissionRequest?: 'settings' | 'plugin'
   /** Events whose `async` the plan owns (true: Claude runs it without waiting; it only notifies Orca). */
   asyncByEvent?: Readonly<Record<string, boolean>>

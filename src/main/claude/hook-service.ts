@@ -60,6 +60,7 @@ import {
   CLAUDE_HOOK_SETTINGS,
   getManagedScriptFileName,
   getConfigPath,
+  readClaudeHookSettings,
   getManagedScriptPath,
   getPosixManagedScriptFileName,
   getRemoteConfigPath,
@@ -226,8 +227,15 @@ export class ClaudeHookService {
     const configPath = getConfigPath(this.options.settings, options.configDir)
     const scriptPath = getManagedScriptPath(this.options.settings)
     const posixOnly = await isPosixOnlyHook(this.options.agent, configPath, scriptPath)
-    const { placed, pluginRows } = await this.placePermissionHook(options, posixOnly)
-    // A disable that removed the hooks during the await must not be undone by this write.
+    // A disable that removed the hooks during an await must not be undone by a write here.
+    if (options.shouldContinue?.() === false) {
+      return this.getStatus(options)
+    }
+    const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
+    const form = { execForm: claudeAcceptsExecFormHooks(options.claudeVersion), posixOnly }
+    const hookFor = (eventName: string): HookCommandConfig =>
+      getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, form)
+    const { placed, pluginRows } = await this.placePermissionHook(options, hookFor)
     if (options.shouldContinue?.() === false) {
       return this.getStatus(options)
     }
@@ -238,10 +246,9 @@ export class ClaudeHookService {
       }
 
       const plan = this.managedHookPlan(placed)
-      const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
       let nextConfig = applyManagedHooks(
         withPluginPermissionHook(config, pluginRows, plan),
-        this.hookFor(options, scriptPath, exePath, posixOnly),
+        hookFor,
         getManagedScriptFileName(this.options.settings),
         plan,
         process.platform !== 'win32'
@@ -272,21 +279,10 @@ export class ClaudeHookService {
     return this.settingsKeptChanging(configPath)
   }
 
-  private hookFor(
-    options: ClaudeHookInstallOptions,
-    scriptPath: string,
-    exePath: string | null,
-    posixOnly: boolean
-  ): (eventName: string) => HookCommandConfig {
-    const form = { execForm: claudeAcceptsExecFormHooks(options.claudeVersion), posixOnly }
-    return (eventName) =>
-      getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, form)
-  }
-
   /** Publishes the approval hook's plugin before settings may drop theirs; if that fails, they keep it. */
   private async placePermissionHook(
     options: ClaudeHookTargetOptions,
-    posixOnly: boolean
+    hookFor: (eventName: string) => HookCommandConfig
   ): Promise<{ placed: ClaudeHookTargetOptions; pluginRows: HookDefinition[] }> {
     const plan = this.managedHookPlan(options)
     if (
@@ -297,18 +293,13 @@ export class ClaudeHookService {
       return { placed: options, pluginRows: [] }
     }
     const pluginRows = await readClaudePermissionHookPlugin(getAppEnvironment().getPath('userData'))
-    const { config } = readHooksJsonWithRaw(getConfigPath(this.options.settings))
-    if (!config || options.shouldContinue?.() === false) {
-      return { placed: options, pluginRows }
-    }
-    const scriptPath = getManagedScriptPath(this.options.settings)
-    const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
-    const published = await publishClaudePermissionHookPlugin(
-      claudePermissionHookRow(
-        withPluginPermissionHook(config, pluginRows, plan),
-        this.hookFor(options, scriptPath, exePath, posixOnly)
-      )
-    )
+    const config = await readClaudeHookSettings()
+    const published =
+      config !== null &&
+      options.shouldContinue?.() !== false &&
+      (await publishClaudePermissionHookPlugin(
+        claudePermissionHookRow(withPluginPermissionHook(config, pluginRows, plan), hookFor)
+      ))
     return {
       placed: published ? options : { ...options, skipsPermissionGuard: false },
       pluginRows

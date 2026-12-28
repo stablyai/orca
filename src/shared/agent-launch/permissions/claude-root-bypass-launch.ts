@@ -112,7 +112,7 @@ export function withoutClaudeRootBypass(
   const words = parsed.tokens.slice(start)
   const { roles } = analyzeAgentChoiceWords('claude', words)
   const terminator = words.indexOf('--')
-  if (asksBypassOtherwise(terminator < 0 ? words : words.slice(0, terminator))) {
+  if (asksBypassOtherwise(terminator === -1 ? words : words.slice(0, terminator))) {
     return null
   }
   const { switches } = permissionOptionInventory('claude')

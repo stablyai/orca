@@ -98,3 +98,83 @@ it('leaves a question to its PreToolUse hook until it is answered', async () => 
   vi.advanceTimersByTime(5_000)
   expect(row().state).toBe('working')
 })
+
+const QUESTION = { tool_name: 'AskUserQuestion', tool_use_id: 'toolu_ask' }
+const ASK = { ...QUESTION, tool_input: { questions: [{ question: 'Which?' }] } }
+const ANSWER = { ...QUESTION, tool_response: { answers: { 'Which?': 'A' } } }
+
+it('never replays an old dialog on the next prompt, but shows the next one like it', async () => {
+  osc(`blocked:${APPROVE_RM}`)
+  vi.advanceTimersByTime(300)
+  await hook('Stop', { last_assistant_message: 'Done.', background_tasks: [] })
+  await hook('UserPromptSubmit', { prompt: 'next' })
+  // Claude may repeat what it shows; only a report after another state is a new dialog.
+  osc(`blocked:${APPROVE_RM}`)
+  vi.advanceTimersByTime(5_000)
+  expect(row()).toMatchObject({ state: 'working', prompt: 'next' })
+
+  osc('working')
+  await hook('PreToolUse', tool('toolu_again', 'rm -rf build'))
+  osc(`blocked:${APPROVE_RM}`)
+  vi.advanceTimersByTime(1_600)
+  expect(row()).toMatchObject({ state: 'waiting', toolInput: 'approve Bash: rm -rf build' })
+})
+
+it('does not reopen a question whose answer landed before the terminal report', async () => {
+  osc('blocked:kind=question')
+  await hook('PreToolUse', ASK)
+  expect(row().state).toBe('waiting')
+  vi.advanceTimersByTime(400)
+  await hook('PostToolUse', ANSWER)
+  expect(row().state).toBe('working')
+  vi.advanceTimersByTime(5_000)
+  await hook('PostToolUse', tool('toolu_read', 'cat a.txt'))
+  expect(row().state).toBe('working')
+})
+
+it.each(['PostToolUse', 'PostToolUseFailure'])(
+  "clears the wait on the approved tool's own %s, not on another tool's",
+  async (event) => {
+    osc(`blocked:${APPROVE_RM}`)
+    vi.advanceTimersByTime(2_000)
+    await hook(event, tool('toolu_read', 'cat a.txt'))
+    expect(row().state).toBe('waiting')
+    await hook('PreToolUse', tool('toolu_ls', 'ls'))
+    await hook(event, tool('toolu_rm', 'rm -rf build'))
+    expect(row().state).toBe('working')
+    expect(row().toolInput ?? '').not.toContain('approve')
+    vi.advanceTimersByTime(5_000)
+    expect(row().state).toBe('working')
+  }
+)
+
+it("clears a WebFetch wait, which Claude's dialog calls Fetch", async () => {
+  const fetch = {
+    tool_name: 'WebFetch',
+    tool_input: { url: 'https://example.com/' },
+    tool_use_id: 'toolu_fetch'
+  }
+  await hook('PreToolUse', fetch)
+  osc(`blocked:kind=permission:msg=${btoa('approve Fetch: https://example.com/')}`)
+  vi.advanceTimersByTime(2_000)
+  await hook('PostToolUse', tool('toolu_read', 'cat a.txt'))
+  expect(row().state).toBe('waiting')
+  await hook('PostToolUse', fetch)
+  expect(row().state).toBe('working')
+})
+
+it('moves on to an approval that opened behind an answered question', async () => {
+  await hook('PreToolUse', ASK)
+  osc('blocked:kind=question')
+  vi.advanceTimersByTime(2_000)
+  osc('working')
+  osc(`blocked:${APPROVE_RM}`)
+  await hook('PostToolUse', ANSWER)
+  expect(row()).toMatchObject({ state: 'waiting', toolInput: 'approve Bash: rm -rf build' })
+  await hook('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'rm -rf build' } })
+  expect(row().interactivePrompt).toContain('approval')
+  osc('working')
+  await hook('PostToolUse', tool('toolu_rm', 'rm -rf build'))
+  vi.advanceTimersByTime(5_000)
+  expect(row().state).toBe('working')
+})

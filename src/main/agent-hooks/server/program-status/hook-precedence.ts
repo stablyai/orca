@@ -7,8 +7,9 @@ import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agen
 import { isAgentStatusHeldOpenByChildWork } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { ProgramStatusFacet } from '#shared/program-status/facet'
 import { isOpenCodeAgent } from '#shared/program-status/opencode-program-status'
-import { isTurnScopedProgramStatusKind } from '#shared/program-status/protocol'
 import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
+import { claudeWaitKeptByHook } from './claude-dialog-wait'
+import type { ProgramDialog } from './facet-store'
 
 // Long tool calls can be hook-silent; allow sustained disagreement before yielding to OSC 7501.
 export const HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS = 2 * 60 * 1000
@@ -149,44 +150,6 @@ export function isClaudeWaitOverWorkingHook(
   )
 }
 
-export function isTurnScopedBlock(facet: ProgramStatusFacet | undefined): boolean {
-  return facet?.state === 'blocked' && isTurnScopedProgramStatusKind(facet.kind)
-}
-
-/** A sibling tool's hook says nothing about the dialog Claude still reports open, which only a new turn, a
- *  turn end or Claude's next report closes. */
-function claudeWaitKeptByHook(
-  previous: EnrichedAgentHookEventPayload,
-  { payload, opensTurn, hookEventName }: AgentHookEventPayload,
-  facet: ProgramStatusFacet | undefined
-): ParsedAgentStatusPayload | undefined {
-  const row = previous.payload
-  if (
-    previous.observation?.origin !== 'osc' ||
-    row.agentType !== 'claude' ||
-    row.state !== 'waiting' ||
-    payload.agentType !== 'claude' ||
-    !isTurnScopedBlock(facet)
-  ) {
-    return undefined
-  }
-  if (payload === row) {
-    return row
-  }
-  if (payload.state !== 'working' || opensTurn === true || hookEventName === 'UserPromptSubmit') {
-    return undefined
-  }
-  const { workingMode: _mode, permissionSettled: _settled, ...progress } = payload
-  return {
-    ...progress,
-    state: 'waiting',
-    toolName: row.toolName,
-    toolInput: row.toolInput,
-    // A finished lead is not the one asking; its helper is.
-    mainAgent: payload.mainAgent?.state === 'done' ? payload.mainAgent : row.mainAgent
-  }
-}
-
 /** A Copilot subagent's Stop is not the pane's while the program reports its own turn still open. */
 function isCopilotSubagentStopDuringTurn(
   previous: EnrichedAgentHookEventPayload,
@@ -210,7 +173,8 @@ function isCopilotSubagentStopDuringTurn(
 export function programBlockKeptByHook(
   previous: EnrichedAgentHookEventPayload,
   event: AgentHookEventPayload,
-  facet: ProgramStatusFacet | undefined
+  facet: ProgramStatusFacet | undefined,
+  claudeDialog: ProgramDialog | undefined
 ): ParsedAgentStatusPayload | undefined {
   const { payload, hookEventName } = event
   if (isCopilotSubagentStopDuringTurn(previous, event, facet)) {
@@ -222,7 +186,7 @@ export function programBlockKeptByHook(
   ) {
     return withoutFinishedTool(previous.payload, payload.toolInput)
   }
-  const claudeWait = claudeWaitKeptByHook(previous, event, facet)
+  const claudeWait = claudeWaitKeptByHook(previous, event, claudeDialog)
   if (claudeWait) {
     return claudeWait
   }
@@ -255,8 +219,8 @@ export function programStatusHookYieldEndsAt(
   programWorkingSince?: number,
   antigravityHelpersIdleAt?: number,
   lapsesProgramStatusChildHold?: true,
-  /** When the program's current report was read. */
-  reportedAt?: number
+  /** The dialog the program has open, unless a hook showed it is over. */
+  openDialog?: ProgramDialog
 ): number | undefined {
   if (previous?.observation?.origin !== 'hook' || previous.providerSessionOnly === true) {
     return undefined
@@ -347,7 +311,7 @@ export function programStatusHookYieldEndsAt(
     return undefined
   }
   if (isClaudeWaitOverWorkingHook(previous, payload)) {
-    return (reportedAt ?? previous.receivedAt) + CLAUDE_WAIT_HOOK_GRACE_MS
+    return openDialog ? openDialog.report.observedAt + CLAUDE_WAIT_HOOK_GRACE_MS : Infinity
   }
   return previous.receivedAt + HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS
 }
@@ -357,11 +321,12 @@ export function keepProgramBlock(
   previous: EnrichedAgentHookEventPayload | undefined,
   event: AgentHookEventPayload,
   origin: AgentStatusObservationOrigin,
-  facet: ProgramStatusFacet | undefined
+  facet: ProgramStatusFacet | undefined,
+  claudeDialog?: ProgramDialog
 ): { effectivePayload: AgentHookEventPayload; rowOrigin: AgentStatusObservationOrigin } {
   const payload =
     origin === 'hook' && previous && sameAgentStatusTerminalOwner(previous, event)
-      ? programBlockKeptByHook(previous, event, facet)
+      ? programBlockKeptByHook(previous, event, facet, claudeDialog)
       : undefined
   if (!payload) {
     return { effectivePayload: event, rowOrigin: origin }

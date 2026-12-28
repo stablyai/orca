@@ -210,7 +210,16 @@ describe('local plugin selection', () => {
     vi.stubEnv('CLAUDE_CODE_BUBBLEWRAP', undefined)
     const uid = process.getuid && vi.spyOn(process, 'getuid').mockReturnValue(501)
     const hook = join(userData, 'claude-hook-plugin', 'orca-permission-hooks')
-    writeFixture(join(hook, 'hooks', 'hooks.json'), '{}')
+    const orca = [{ hooks: [{ type: 'command', command: '/h/.orca/agent-hooks/claude-hook.sh' }] }]
+    writeFixture(
+      join(hook, 'hooks', 'hooks.json'),
+      JSON.stringify({ hooks: { PermissionRequest: orca } })
+    )
+    const claudeSettings = (hooks: object, defaultMode = 'default') =>
+      writeFixture(
+        join(root, 'claude-config', 'settings.json'),
+        JSON.stringify({ permissions: { defaultMode }, hooks })
+      )
     const claude = async (launchCommand: string, value?: string) => {
       const env = {
         CLAUDE_CODE_PLUGIN_DIRS: '/user/plugin',
@@ -219,29 +228,66 @@ describe('local plugin selection', () => {
       const start = { launchAgent: 'claude', launchCommand } as const
       const claudePermissionHook = await readClaudePermissionHookLaunch(start, env)
       const built = launch(selected('claude'), { ...start, claudePermissionHook }, env)
-      return { value: built[name], plugins: built.CLAUDE_CODE_PLUGIN_DIRS?.split(delimiter) }
+      return {
+        value: built[name],
+        plugins: built.CLAUDE_CODE_PLUGIN_DIRS?.split(delimiter),
+        marked: built.ORCA_CLAUDE_KEEP_PERMISSION_HOOK
+      }
     }
-    const kept = ['/user/plugin', hook]
+    const keeps = (value?: string) => ({
+      value,
+      plugins: ['/user/plugin', hook],
+      marked: undefined
+    })
+    const drops = (value: string) => ({ value, plugins: ['/user/plugin'], marked: undefined })
+    const refused = { value: '', plugins: ['/user/plugin', hook], marked: '1' }
     const bypass = 'claude --dangerously-skip-permissions'
 
-    expect(await claude(bypass)).toEqual({ value: undefined, plugins: kept })
-    expect(await claude(bypass, 'false')).toEqual({ value: 'false', plugins: kept })
+    claudeSettings({ Stop: orca })
+    expect(await claude(bypass)).toEqual(keeps())
     for (const value of ['1', 'true', 'YES', ' on ']) {
-      expect(await claude(bypass, value)).toEqual({ value, plugins: ['/user/plugin'] })
-      expect(await claude('claude', value)).toEqual({ value: '', plugins: kept })
+      expect(await claude(bypass, value)).toEqual(drops(value))
+      expect(await claude('claude', value)).toEqual(keeps(value))
+    }
+    for (const command of [
+      'claude --permission-mode bypassPermissions',
+      'claude --permission-mode=bypassPermissions fix',
+      'claude --permission-mode plan --dangerously-skip-permissions',
+      'orca claude-teams --dangerously-skip-permissions'
+    ]) {
+      expect(await claude(command, '1'), command).toEqual(drops('1'))
+    }
+    for (const command of [
+      `claude "why does --dangerously-skip-permissions skip bypassPermissions?"`,
+      'claude -- --dangerously-skip-permissions',
+      'claude --append-system-prompt --dangerously-skip-permissions',
+      'claude --settings ./bypassPermissions.json',
+      'claude --allow-dangerously-skip-permissions',
+      'claude --permission-mode bypassPermissions --permission-mode plan'
+    ]) {
+      expect(await claude(command, '1'), command).toEqual(keeps('1'))
     }
 
-    const settings = writeFixture(
-      join(root, 'claude-config', 'settings.json'),
-      '{"permissions":{"defaultMode":"bypassPermissions"}}'
-    )
-    expect(await claude('claude', '1')).toEqual({ value: '1', plugins: ['/user/plugin'] })
-    expect(await claude('claude --permission-mode plan', '1')).toEqual({ value: '', plugins: kept })
-    rmSync(settings)
+    // The user's shell files export it for every pane; Orca's own setting for Claude wins.
+    vi.stubEnv(name, '1')
+    expect((await claude(bypass)).plugins).toEqual(['/user/plugin'])
+    for (const value of ['0', 'false', '']) {
+      expect(await claude(bypass, value)).toEqual(refused)
+    }
+    vi.stubEnv(name, undefined)
+
+    claudeSettings({ Stop: orca }, 'bypassPermissions')
+    expect(await claude('claude', '1')).toEqual(drops('1'))
+    expect(await claude('claude --permission-mode plan', '1')).toEqual(keeps('1'))
+
+    // Settings that hold the hook turn the variable off; an open session needs the plugin if they drop it.
+    claudeSettings({ Stop: orca, PermissionRequest: orca }, 'bypassPermissions')
+    expect(await claude(bypass, '1')).toEqual(keeps('1'))
+    claudeSettings({ Stop: orca })
 
     if (uid) {
       uid.mockReturnValue(0)
-      expect(await claude(bypass, '1')).toEqual({ value: '', plugins: kept })
+      expect(await claude(bypass, '1')).toEqual(refused)
     }
   })
 

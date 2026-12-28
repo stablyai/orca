@@ -12,10 +12,10 @@ import type { RetainedLaunches } from '../panes/retained-launches'
 import {
   antigravityRefusedDoneRetryMs,
   isClaudeWaitOverWorkingHook,
-  isTurnScopedBlock,
   programStatusHookYieldEndsAt,
   programStatusLeaseRenewsHookRow
 } from '../program-status/hook-precedence'
+import { bindClaudeDialog } from '../program-status/claude-dialog-wait'
 import type { PaneProgramStatus } from '../program-status/pane-program-status'
 import type { HookRowWorkspaceFiling } from '../rows/hook-row-workspace-filing'
 import type { HookStatusRows } from '../rows/hook-status-rows'
@@ -268,18 +268,22 @@ export class TerminalStatusIngest {
   /** Whether the pane's hook row still outranks this OSC 7501 report, which is then offered again
    *  once that ends. */
   private yieldsToHook(
-    { event, paneKey, payload, previous }: TerminalReport,
+    { event, paneKey, connectionId, payload, previous }: TerminalReport,
     workingSince: number | undefined,
     now: number
   ): boolean {
     const { facets } = this.parts.programStatus
+    const dialog = facets.openDialog(paneKey)
+    if (dialog && !connectionId) {
+      bindClaudeDialog(dialog, this.parts.rows.state.claudeOpenToolUsesByPaneKey.get(paneKey) ?? [])
+    }
     const yieldEndsAt = programStatusHookYieldEndsAt(
       previous,
       payload,
       workingSince,
       this.parts.rows.state.antigravityChildWorkByPaneKey.get(paneKey)?.helpersIdleAt,
       event.lapsesProgramStatusChildHold,
-      facets.get(paneKey)?.observedAt
+      dialog
     )
     const yields = yieldEndsAt !== undefined && now < yieldEndsAt
     this.parts.programStatus.deferRecheck({
@@ -289,9 +293,9 @@ export class TerminalStatusIngest {
         yields && Number.isFinite(yieldEndsAt)
           ? yieldEndsAt - now
           : antigravityRefusedDoneRetryMs(previous, payload, yieldEndsAt, event),
-      // A sibling tool's hook moves the row's clock, not Claude's dialog.
+      // A sibling tool's hook moves the row's clock, not Claude's dialog; a later dialog brings its own report.
       ...(isClaudeWaitOverWorkingHook(previous, payload)
-        ? { stillStands: (current: string) => isTurnScopedBlock(facets.get(current)) }
+        ? { stillStands: (current: string) => facets.openDialog(current) === dialog }
         : {}),
       event,
       reoffer: this.ingest

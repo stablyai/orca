@@ -44,7 +44,7 @@ function claudeOptionWords(tokens: readonly string[]): string[] {
   const isOwn = (index: number): boolean =>
     !roles[index]?.startsWith('value:') || roles[index] === 'value:--permission-mode'
   const end = words.findIndex((word, index) => word === '--' && isOwn(index))
-  return words.filter((_word, index) => isOwn(index) && (end < 0 || index < end))
+  return words.filter((_word, index) => isOwn(index) && (end === -1 || index < end))
 }
 
 /** Whether a Claude command starts in bypass mode: `config` when Claude's settings decide, `unknown` when
@@ -63,7 +63,7 @@ export function claudeCommandBypass(
   }
   // Claude takes the last mode it is given.
   const at = words.findLastIndex((word) => /^--permission-mode(?:=|$)/.test(word))
-  if (at < 0) {
+  if (at === -1) {
     return 'config'
   }
   const mode = words[at].split('=')[1] ?? words[at + 1]

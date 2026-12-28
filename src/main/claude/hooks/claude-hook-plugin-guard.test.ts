@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -108,18 +108,44 @@ describe("the plugin's copy of Orca's Claude hook", () => {
     }
   }, 60_000)
 
-  // A second copy would hold a second approval that nobody answers.
-  it.skipIf(windows)(
-    'asks for approval once when settings regain the hook under a running Claude',
-    async () => {
-      const file = join(home, '.claude', 'settings.json')
-      const plugin = { CLAUDE_PLUGIN_ROOT: '/data/claude-hook-plugin/orca-permission-hooks' }
-      const orca = getRemoteManagedEventCommand('Stop', '/home/u/.orca/agent-hooks/claude-hook.sh')
-      writeFileSync(file, settings(orca))
-      expect(await postsFor(plugin)).toBe(1)
-      writeFileSync(file, settings(orca, 'PermissionRequest'))
-      expect(await postsFor(plugin)).toBe(0)
+  // Most launches load both copies; a second one would hold a second approval that nobody answers.
+  it('asks for approval once, through settings while they hold the hook', async () => {
+    const file = join(home, '.claude', 'settings.json')
+    const folder = join(root, 'orca-permission-hooks')
+    const hooks = join(folder, 'hooks', 'hooks.json')
+    const plugin = { CLAUDE_PLUGIN_ROOT: folder }
+    mkdirSync(join(folder, 'hooks'), { recursive: true })
+    writeFileSync(hooks, '{}')
+    const command = windows
+      ? 'C:\\Users\\u\\.orca\\agent-hooks\\claude-hook.cmd'
+      : getRemoteManagedEventCommand('Stop', '/home/u/.orca/agent-hooks/claude-hook.sh')
+    const orca = { matcher: '*', hooks: [{ type: 'command', command, timeout: 10 }] }
+    const mine = {
+      hooks: [{ args: ['a]', '}'], headers: { a: '"PermissionRequest": [' }, command: 'echo ]}' }],
+      matcher: '*'
+    }
+    const write = (...PermissionRequest: object[]) =>
+      writeFileSync(
+        file,
+        JSON.stringify({ hooks: { Stop: [orca], PermissionRequest, PostToolUse: [orca] } }, null, 2)
+      )
+
+    write(mine)
+    expect(await postsFor(plugin)).toBe(1)
+    for (const rows of [
+      [orca],
+      [mine, orca],
+      [mine, { ...mine, hooks: [...mine.hooks, ...orca.hooks] }]
+    ]) {
+      write(...rows)
+      expect(await postsFor(plugin), JSON.stringify(rows)).toBe(0)
       expect(await postsFor({})).toBe(1)
     }
-  )
+
+    // A session keeps the plugin's hook after Orca's hooks are turned off.
+    writeFileSync(file, '{}')
+    expect(await postsFor(plugin)).toBe(1)
+    rmSync(hooks)
+    expect(await postsFor(plugin)).toBe(0)
+  }, 60_000)
 })

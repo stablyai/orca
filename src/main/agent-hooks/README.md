@@ -22,16 +22,29 @@ status store.
   While it reports `blocked`, a finished tool's hook doesn't clear the row's wait, and while it reports
   its turn open, a subagent's `Stop` doesn't end the row,
 - Claude's open approval or question, which takes a working row after 1.5 seconds without its
-  `PermissionRequest` hook. While Claude reports it open, another tool's hook doesn't clear the wait.
+  `PermissionRequest` hook. It belongs to that one dialog: another tool's hook doesn't clear it, and the
+  asked tool's own result, a turn end or the next prompt ends it, even before Claude reports so. After
+  that only Claude's next report of a dialog brings a wait back.
 
 The next hook event takes the pane back. The rule lives in
 `server/program-status/hook-precedence.ts`; the parser and the mapping live in
 `src/shared/program-status/`.
 
 Claude ignores `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` while any `PermissionRequest` hook is
-configured. On a host that turns the variable on (Orca's Claude environment or the login shell), Orca
-moves its own entry from Claude's settings to a plugin, `orca-permission-hooks`, which every launch
-loads except those with the variable on. The user's own entries stay, and still disable the variable.
+configured, and outside bypass mode. Orca's copy of that hook lives in two places:
+
+- **A plugin, `orca-permission-hooks`,** always published with Claude's hooks. Every Claude launch loads it
+  except a bypass launch with the variable on. Its copy answers only while Claude's settings lack the hook.
+- **Claude's settings,** except on a host that turns the variable on (Orca's Claude environment or the login
+  shell). They give the hook up only once the plugin is on disk, and account profiles follow them.
+
+So a session that is open while the hook moves keeps one copy. Sessions started before Orca published the
+plugin have none after the first move, and rely on Claude's own report (above). The user's own
+`PermissionRequest` entries stay, and still disable the variable.
+
+The variable lifts more than the prompt before removals such as `rm`: with Claude in Chrome it also skips the
+safety check, the permission prompt and the extension's site permissions, in every browser connected to the
+account.
 
 **Hybrid:** beside whichever producer owns the row's state, the program's OSC 7501 report rides
 along as a facet (`programStatus`: progress, its own one-line message, and blocks such as sign-in).

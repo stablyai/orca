@@ -1,16 +1,14 @@
-import { readFile } from 'node:fs/promises'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   claudeLaunchSettingsSkipPermissionGuard,
   skipsClaudePermissionGuard
 } from '#shared/agent-launch/permissions/claude-permission-guard-skip'
-import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { captureLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { isClaudeSideloadingRefused } from '../configuration/claude-sideload-policy'
 import { readClaudePermissionHookPlugin } from './claude-hook-plugin'
 import { claudeHooksHeldBy } from './claude-permission-hook-rows'
-import { getConfigPath } from './hook-settings'
+import { readClaudeHookSettings } from './hook-settings'
 
 /** Whether Claude sessions on this host may use CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS, so Orca's
  *  PermissionRequest hook moves to the plugin every other launch loads. False when managed settings refuse plugins. */
@@ -28,7 +26,7 @@ export async function profileDropsClaudePermissionHook(configDir: string): Promi
 async function isClaudePermissionHookMoved(): Promise<boolean> {
   const [plugin, settings] = await Promise.all([
     readClaudePermissionHookPlugin(getAppEnvironment().getPath('userData')),
-    readFile(getConfigPath(), 'utf8').then(parseHooksJsonText, () => null)
+    readClaudeHookSettings()
   ])
   return plugin.length > 0 && settings !== null && claudeHooksHeldBy(settings) === 'moved'
 }

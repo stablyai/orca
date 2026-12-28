@@ -18,6 +18,7 @@ import {
 } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { profileDropsClaudePermissionHook } from '../../claude/hooks/claude-permission-hook-placement'
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import * as codexConfigMirror from '../../codex/configuration/settings/codex-config-mirror'
@@ -246,9 +247,8 @@ describe('managed hook selection', () => {
           const approval = read(join(plugins, 'orca-permission-hooks', 'hooks', 'hooks.json'))
           expect(Boolean(status.Stop)).toBe(true)
           expect(Boolean(status.PermissionRequest)).toBe(inSettings)
-          expect(JSON.stringify(approval?.PermissionRequest ?? '').includes('claude-hook')).toBe(
-            !inSettings
-          )
+          // Always there, so a session that is open while the hook moves keeps one copy.
+          expect(JSON.stringify(approval.PermissionRequest)).toContain('claude-hook')
         })
 
       cli('2.1.358')
@@ -256,12 +256,42 @@ describe('managed hook selection', () => {
       expect(withOrca).toEqual([...mine, expect.anything()])
       await published(true)
 
+      // Settings drop their copy only once the plugin's is on disk.
+      const blocked = join(plugins, 'orca-permission-hooks', 'hooks')
+      rmSync(blocked, { recursive: true })
+      writeFileSync(blocked, 'not a folder')
+      expect(await install('1')).toEqual(withOrca)
+      expect(await profileDropsClaudePermissionHook(join(testHome, 'profile'))).toBe(false)
+      rmSync(blocked)
+
       expect(await install('1')).toEqual(mine)
       expect(JSON.stringify(read(path).Stop)).toContain('claude-hook')
       await published(false)
+      expect(await profileDropsClaudePermissionHook(join(testHome, 'profile'))).toBe(true)
+
+      // Settings that can't take their copy back leave the plugin's.
+      chmodSync(join(testHome, '.claude'), 0o500)
+      const stuck = await installManagedAgentHooks(
+        { ...allSelected, agentCmdOverrides: overrides },
+        { agents: ['claude'] }
+      )
+      expect(stuck[0].state).toBe('error')
+      expect(read(path).PermissionRequest).toEqual(mine)
+      const kept = read(join(plugins, 'orca-permission-hooks', 'hooks', 'hooks.json'))
+      expect(JSON.stringify(kept.PermissionRequest)).toContain('claude-hook')
+      chmodSync(join(testHome, '.claude'), 0o700)
 
       expect(await install('0')).toEqual(withOrca)
       await published(true)
+
+      // The user's own choice of an async hook survives both moves.
+      const settings = JSON.parse(readFileSync(path, 'utf8'))
+      settings.hooks.PermissionRequest.at(-1).hooks[0].async = true
+      writeFileSync(path, JSON.stringify(settings))
+      expect(await install('1')).toEqual(mine)
+      expect((await install('0')).at(-1).hooks[0].async).toBe(true)
+      settings.hooks.PermissionRequest = withOrca
+      writeFileSync(path, JSON.stringify(settings))
 
       // Older versions ignore the variable, so the hook would be lost for nothing.
       cli('2.1.310')
