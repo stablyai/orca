@@ -37018,6 +37018,9 @@
   },
   "pullRequestSidebar": {
     "loadingDescription": "Loading description",
-    "couldNotLoadDescription": "Couldn't load description"
+    "couldNotLoadDescription": "Couldn't load description",
+    "couldNotLoadLabels": "Couldn't load labels",
+    "couldNotUpdateLabels": "Couldn't update labels",
+    "searchLabels": "Search labels"
   }
 }
