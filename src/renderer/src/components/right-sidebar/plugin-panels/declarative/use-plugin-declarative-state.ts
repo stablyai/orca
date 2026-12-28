@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../../shared/plugins/declarative/plugin-declarative-message-names'
 import {
   pluginDeclarativePersistPayloadSchema,
@@ -8,6 +8,7 @@ import {
 } from '../../../../../../shared/plugins/declarative/plugin-declarative-messages'
 import type { PluginPanelStateSnapshot } from '../../../../../../shared/plugins/declarative/plugin-declarative-panel-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { createPanelStateWrites } from './plugin-panel-state-writes'
 import { createPluginDeclarativeRetainedMemory } from './plugin-declarative-retained-memory'
 
 type SendToGuest = (event: string, payload: unknown) => void
@@ -40,10 +41,25 @@ export function usePluginDeclarativeState(options: {
   visible: boolean
   sendToGuest: SendToGuest
   hotReload?: boolean
-}): { onGuestEvent: (event: string, payload: unknown) => void } {
+}): {
+  saveFailed: boolean
+  retrying: boolean
+  retrySave: () => Promise<void>
+  onGuestEvent: (event: string, payload: unknown) => void
+} {
   const { panelId, sessionToken, visible, sendToGuest } = options
   const hotReload = options.hotReload === true
   const workspace = useAppStoreKey('activeWorktreeId')
+  const [, refresh] = useReducer((n: number) => n + 1, 0)
+  const writes = useMemo(
+    () =>
+      createPanelStateWrites(
+        sessionToken,
+        async (request) => window.api?.plugins?.panelState?.(request),
+        refresh
+      ),
+    [sessionToken]
+  )
   const [retained] = useState(createPluginDeclarativeRetainedMemory)
   // The document already seeded: a workspace re-hydrate must not roll its memory atoms back.
   const seededRef = useRef<string | null>(null)
@@ -99,6 +115,9 @@ export function usePluginDeclarativeState(options: {
   }, [readyDocument, visible])
 
   return {
+    saveFailed: writes.failed,
+    retrying: writes.retrying,
+    retrySave: writes.retry,
     onGuestEvent: (event, payload) => {
       if (event === PLUGIN_DECLARATIVE_MESSAGES.ready) {
         const ready = pluginDeclarativeReadyPayloadSchema.safeParse(payload)
@@ -115,9 +134,7 @@ export function usePluginDeclarativeState(options: {
       }
       if (event === PLUGIN_DECLARATIVE_MESSAGES.persist) {
         const persist = pluginDeclarativePersistPayloadSchema.safeParse(payload)
-        const panelState = window.api?.plugins?.panelState
-        const token = latest.current.sessionToken
-        if (persist.success && panelState && token) {
+        if (persist.success && window.api?.plugins?.panelState && sessionToken) {
           const { hydration } = persist.data
           // Why: after a switch, a write made before it still belongs to the old workspace.
           const target =
@@ -127,12 +144,7 @@ export function usePluginDeclarativeState(options: {
           if (target === undefined) {
             return
           }
-          void panelState({
-            op: 'write',
-            sessionToken: token,
-            workspace: target,
-            entries: persist.data.entries
-          }).catch(() => undefined)
+          void writes.save(target, persist.data.entries)
         }
       }
     }
