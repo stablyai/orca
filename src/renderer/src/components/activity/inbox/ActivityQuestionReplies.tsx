@@ -1,9 +1,10 @@
 // The owner's answer to an agent's question, in its Activity row: the agent's quick replies, the
 // recommended one first and starred, an Other… field, and Send. The answer reaches only the agent that asked.
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { BotItemQuickReply } from '#shared/bots/items/bot-item-ask'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
@@ -14,6 +15,7 @@ import {
   forgetQuestionDraft,
   keepQuestionDraft,
   questionDraft,
+  questionDraftKey,
   rebaseQuestionDraft
 } from './owner-question-drafts'
 
@@ -24,10 +26,13 @@ function changedText(t: Translate): string {
   )
 }
 
+function failureCode(failure: unknown): unknown {
+  return typeof failure === 'object' && failure !== null && 'code' in failure ? failure.code : null
+}
+
 /** The host's own refusals in the owner's words; any other failure shows as it came. */
 function refusalText(failure: unknown, t: Translate): string {
-  const code =
-    typeof failure === 'object' && failure !== null && 'code' in failure ? failure.code : null
+  const code = failureCode(failure)
   if (code === 'question_changed') {
     return changedText(t)
   }
@@ -51,7 +56,13 @@ export function ActivityQuestionReplies({
   hostId: ExecutionHostId
 }): React.JSX.Element {
   const t = useTranslate()
-  const [text, setText] = useState(() => questionDraft(question.id)?.text ?? '')
+  const draftKey = questionDraftKey(hostId, question.id)
+  const [text, setText] = useState(() => questionDraft(draftKey)?.text ?? '')
+  // The wording the owner has read; null once told it changed, so the next press answers what shows then.
+  const [reviewed, setReviewed] = useState<number | null>(
+    () => questionDraft(draftKey)?.revision ?? question.revision
+  )
+  const rows = useRef<HTMLDivElement | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const replies = useMemo<BotItemQuickReply[]>(
@@ -66,27 +77,31 @@ export function ActivityQuestionReplies({
   const changeText = (next: string): void => {
     setError(null)
     setText(next)
-    keepQuestionDraft(question.id, next, question.revision)
+    keepQuestionDraft(draftKey, next, reviewed ?? question.revision)
   }
 
-  const send = (words: string, typed: boolean): void => {
+  const send = (words: string): void => {
     const answer = words.trim()
     if (!answer || sending) {
       return
     }
-    // Words typed for an older wording are held back once, so the owner reads the new one first.
-    const draft = typed ? questionDraft(question.id) : undefined
-    if (draft && draft.revision !== question.revision) {
-      rebaseQuestionDraft(question.id, question.revision)
+    // An answer to an older wording is held back once, so the owner reads the new one first.
+    const unread = reviewed !== null && reviewed !== question.revision
+    rebaseQuestionDraft(draftKey, question.revision)
+    setReviewed(question.revision)
+    if (unread) {
       setError(changedText(t))
       return
     }
     setSending(true)
     setError(null)
     answerOwnerQuestion(hostId, question, answer).then(
-      () => forgetQuestionDraft(question.id),
+      () => forgetQuestionDraft(draftKey),
       (failure: unknown) => {
         setSending(false)
+        if (failureCode(failure) === 'question_changed') {
+          setReviewed(null)
+        }
         setError(refusalText(failure, t))
       }
     )
@@ -103,18 +118,26 @@ export function ActivityQuestionReplies({
           question={question.title}
           quickReplies={replies}
           sendDisabled={sending}
-          onPick={(reply) => send(reply.label, false)}
+          rowsRef={rows}
+          onPick={(reply, edit) => {
+            if (!edit) {
+              send(reply.label)
+              return
+            }
+            changeText([text.trim(), reply.label].filter(Boolean).join(' '))
+            // After the words are in the field, so the caret lands behind them.
+            requestAnimationFrame(() => focusAtEnd(rows.current?.querySelector('textarea') ?? null))
+          }}
           other={text}
           onOtherChange={changeText}
           onOther={(words) => {
-            send(words, true)
+            send(words)
             // The words stay until the answer is taken, so a refused send costs no retyping.
             return false
           }}
-          onAnswerInBox={(words) => send(words, true)}
         />
       ) : (
-        <AnswerField value={text} onChange={changeText} onSend={() => send(text, true)} />
+        <AnswerField value={text} onChange={changeText} onSend={() => send(text)} />
       )}
       {error ? (
         <p role="alert" className="text-xs text-destructive">

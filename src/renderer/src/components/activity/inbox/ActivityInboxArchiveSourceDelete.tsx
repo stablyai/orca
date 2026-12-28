@@ -10,28 +10,30 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { ownBotHost } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { OwnerMessageArchiveSource } from '#shared/owner-messages/owner-message'
+import type { OwnerMessageHost } from './owner-message-hosts'
 import { useOwnerMessageSourceLabel } from './owner-message-source-label'
 
 const sourceKey = (source: OwnerMessageArchiveSource): string => source.worktreeId ?? ''
 
 function SourceRow({
   source,
+  host,
   confirming,
   onAsk,
   onDelete,
   onCancel
 }: {
   source: OwnerMessageArchiveSource
+  host: OwnerMessageHost
   confirming: boolean
   onAsk: () => void
   onDelete: () => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { name, detail, path } = useOwnerMessageSourceLabel(source.worktreeId)
+  const { name, detail, path } = useOwnerMessageSourceLabel(source.worktreeId, host.hostId)
   if (confirming) {
     return (
       <div className="flex items-center gap-1.5 rounded-md bg-destructive/15 py-1 pr-1 pl-2 text-[13px] text-destructive">
@@ -72,9 +74,12 @@ function SourceRow({
 }
 
 export function ActivityInboxArchiveSourceDelete({
+  host,
   disabled,
   onDelete
 }: {
+  /** The computer whose archive this deletes from. */
+  host: OwnerMessageHost
   disabled: boolean
   onDelete: (source: OwnerMessageArchiveSource) => void
 }): React.JSX.Element {
@@ -92,7 +97,7 @@ export function ActivityInboxArchiveSourceDelete({
       return
     }
     void callRuntimeRpc<{ sources: OwnerMessageArchiveSource[] }>(
-      ownBotHost().target,
+      host.target,
       'ownerMessages.owner.archiveSources',
       undefined,
       { background: true }
@@ -127,6 +132,7 @@ export function ActivityInboxArchiveSourceDelete({
         {sources?.map((source) => (
           <SourceRow
             key={sourceKey(source)}
+            host={host}
             source={confirm && sourceKey(confirm) === sourceKey(source) ? confirm : source}
             confirming={confirm !== null && sourceKey(confirm) === sourceKey(source)}
             onAsk={() => setConfirm(source)}

@@ -16,12 +16,17 @@ export function ActivityInboxMessageBody({
   text,
   worktreeId,
   hostId,
-  markdownClassName
+  markdownClassName,
+  cut,
+  onToggle
 }: {
   text: string
   worktreeId: string | null
   hostId: ExecutionHostId | null
   markdownClassName?: string
+  /** The text is only the start of a longer one. */
+  cut?: boolean
+  onToggle?: () => void
 }): React.JSX.Element {
   const pane = useRef<HTMLDivElement | null>(null)
   const fileLinkContext = useOwnerMessageFileLinkContext(worktreeId, hostId)
@@ -38,6 +43,8 @@ export function ActivityInboxMessageBody({
               clampClassName="max-h-60"
               clampLines={12}
               markdownClassName={markdownClassName}
+              cut={cut}
+              onToggle={onToggle}
             />
           </NativeChatLinkActionRequestContext>
         </NativeChatLinkClickContext>

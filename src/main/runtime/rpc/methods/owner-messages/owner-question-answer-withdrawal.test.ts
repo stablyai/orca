@@ -57,10 +57,7 @@ describe('an owner answer its asking agent never read', () => {
     await h.answer(removed.id, 'No', owner)
     // The agent removes a question without having read its mail.
     await h.call('ownerMessages.remove', { kind: 'question', id: removed.id }, h.asAgentIn(PANE_A))
-    db.inbox.markAsRead([h.mailIdOf(read.id)!], {
-      kind: 'terminal',
-      handle: 'term_live_a'
-    })
+    db.ownerQuestionAnswers.noteRead([read.id])
 
     // The launch that asked ends: another agent now runs in the same pane and handle.
     expect(db.ownerQuestionAnswers.withdrawLaunch({ launchTokenHash: 'launch_a1' })).toBe(1)
@@ -80,6 +77,27 @@ describe('an owner answer its asking agent never read', () => {
       owner
     ).toMatchObject({ code: 'asker_unavailable' })
     expect(h.answerMails()).toEqual([])
+  })
+
+  it('reopens a question whose answer mail someone else took, but not one its asker was shown', async () => {
+    const taken = await h.ask(PANE_A, 'Merge now?')
+    const listed = await h.ask(PANE_B, 'Delete branch?')
+    const owner = h.context('owner')
+    await h.answer(taken.id, 'Wait', owner)
+    await h.answer(listed.id, 'Yes', owner)
+    // A plain shell's check in the pane takes the mail and sees only its notice.
+    db.inbox.markAsRead([h.mailIdOf(taken.id)!], { kind: 'terminal', handle: 'term_live_a' })
+    await h.call('ownerMessages.list', { kind: 'question', all: true }, h.asAgentIn(PANE_B))
+
+    expect(db.ownerMessages.deleteArchived({ ids: [taken.id] })).toEqual({
+      deleted: 0,
+      kept: [taken.id]
+    })
+    db.ownerQuestionAnswers.withdrawLaunch({ launchTokenHash: 'launch_a1' })
+    db.ownerQuestionAnswers.withdrawLaunch({ launchTokenHash: 'launch_b1' })
+
+    expect(h.stored(taken.id)).toMatchObject({ state: 'open', answerText: null })
+    expect(h.stored(listed.id)).toMatchObject({ state: 'answered', answerText: 'Yes' })
   })
 
   it('takes back an unread answer by the terminal process when Orca no longer holds the launch token', async () => {
@@ -136,10 +154,7 @@ describe('an owner answer its asking agent never read', () => {
     const read = await h.ask(PANE_A, 'Delete branch?')
     await h.answer(unread.id, 'Wait', h.context('owner'))
     await h.answer(read.id, 'Yes', h.context('owner'))
-    db.inbox.markAsRead([h.mailIdOf(read.id)!], {
-      kind: 'terminal',
-      handle: 'term_live_a'
-    })
+    db.ownerQuestionAnswers.noteRead([read.id])
     // The same coordinator binding again keeps its answers.
     db.runBindings.bindRun({
       runId: run.id,
@@ -183,7 +198,7 @@ describe('an owner answer its asking agent never read', () => {
     const read = await h.ask(PANE_A, 'Delete branch?')
     await h.answer(unread.id, 'Wait', h.context('owner'))
     await h.answer(read.id, 'Yes', h.context('owner'))
-    db.inbox.markAsRead([h.mailIdOf(read.id)!], { kind: 'terminal', handle: 'term_live_a' })
+    db.ownerQuestionAnswers.noteRead([read.id])
 
     db.resets.resetMessages()
 

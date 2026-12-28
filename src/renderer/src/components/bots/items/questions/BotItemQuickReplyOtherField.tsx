@@ -36,7 +36,8 @@ export function BotItemQuickReplyOtherField({
   showSend: boolean
   sendDisabled: boolean
   onSend: () => void
-  onSendToBox: () => void
+  /** Absent where there is no comment box to answer in. */
+  onSendToBox?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -66,10 +67,14 @@ export function BotItemQuickReplyOtherField({
         dir="auto"
         value={value}
         aria-label={t('bots.items.ask.otherLabel', 'Other answer')}
-        title={t(
-          'bots.items.ask.otherToBox',
-          'Shift+Enter answers in the comment box, to attach files'
-        )}
+        title={
+          onSendToBox
+            ? t(
+                'bots.items.ask.otherToBox',
+                'Shift+Enter answers in the comment box, to attach files'
+              )
+            : undefined
+        }
         placeholder={t('bots.items.ask.other', 'Other…')}
         className="scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground"
         onSelect={(event) => recordSelection(event.currentTarget)}
@@ -98,7 +103,7 @@ export function BotItemQuickReplyOtherField({
           event.preventDefault()
           if (event.shiftKey || event.altKey) {
             // The words go after the box's own draft, which stays.
-            onSendToBox()
+            onSendToBox?.()
           } else if (!event.repeat) {
             onSend()
           }

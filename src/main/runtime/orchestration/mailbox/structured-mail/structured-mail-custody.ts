@@ -5,6 +5,7 @@ import type { StructuredMailSendRow } from '../../db/messages/structured-mail-se
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
+import { answerMailForChat, noteChatReadAnswer } from '../../db/owner-messages/owner-answer-reveal'
 import { structuredTaskOwed } from './structured-task-owed'
 import { structuredMailWasDeliveredWhole } from './structured-mail-whole'
 import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
@@ -268,9 +269,14 @@ export function settleStructuredMailAttempt(
       if (
         corrected &&
         !corrected.read &&
-        structuredMailWasDeliveredWhole(row, corrected, observation)
+        structuredMailWasDeliveredWhole(
+          row,
+          answerMailForChat(db, corrected, row.session_id),
+          observation
+        )
       ) {
         retire(true)
+        noteChatReadAnswer(db, row.message_id, row.session_id)
         break
       }
       retireUnconsumed()

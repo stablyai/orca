@@ -18,7 +18,7 @@ export function ownAnswerOf(
   db: OrchestrationDb,
   mailId: string,
   reader: OwnerMessageAuthor
-): { notice: string; body: string } | null {
+): { questionId: string; notice: string; body: string } | null {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * of the owner_messages table.
   const row = db.db.prepare('SELECT * FROM owner_messages WHERE answer_mail_id = ?').get(mailId) as
     | OwnerMessageRow
@@ -26,8 +26,21 @@ export function ownAnswerOf(
   if (!row || row.answer_text === null || !isSameAgent(row, reader)) {
     return null
   }
-  return { notice: questionAnswerNotice(row.id), body: answerBody(row.id, row.answer_text) }
+  return {
+    questionId: row.id,
+    notice: questionAnswerNotice(row.id),
+    body: answerBody(row.id, row.answer_text)
+  }
 }
+
+const chatReader = (sessionId: string): OwnerMessageAuthor => ({
+  worktreeId: null,
+  paneKey: null,
+  orcaSessionId: sessionId,
+  processIncarnation: null,
+  launchTokenHash: null,
+  askerHost: null
+})
 
 /** The mail as the chat `sessionId` that Orca pushes it to reads it: with the answer for the chat that
  *  asked, as it was. */
@@ -39,13 +52,16 @@ export function answerMailForChat(
   if (!sessionId || !message.id.startsWith('msg_question_answer_')) {
     return message
   }
-  const own = ownAnswerOf(db, message.id, {
-    worktreeId: null,
-    paneKey: null,
-    orcaSessionId: sessionId,
-    processIncarnation: null,
-    launchTokenHash: null,
-    askerHost: null
-  })
+  const own = ownAnswerOf(db, message.id, chatReader(sessionId))
   return own ? { ...message, body: own.body } : message
+}
+
+/** A card carried the whole mail into the chat `sessionId`: an answer it asked for was read there. */
+export function noteChatReadAnswer(db: OrchestrationDb, mailId: string, sessionId: string): void {
+  const own = mailId.startsWith('msg_question_answer_')
+    ? ownAnswerOf(db, mailId, chatReader(sessionId))
+    : null
+  if (own) {
+    db.ownerQuestionAnswers.noteRead([own.questionId])
+  }
 }

@@ -21,6 +21,7 @@ export type EndedLaunch = { launchTokenHash: string } | { processIncarnation: st
 export type AnsweredAsker = {
   id: string
   state: string
+  /** Whether that agent was shown the answer; its mail may have been taken by someone it says nothing to. */
   read: number
   mail_id: string
   pane_key: string | null
@@ -30,16 +31,24 @@ export type AnsweredAsker = {
   asker_host: string | null
 }
 
-const ASKER_SQL = `SELECT q.id AS id, q.state AS state, m.read AS read, m.id AS mail_id,
+const ASKER_SQL = `SELECT q.id AS id, q.state AS state, q.answer_read_at IS NOT NULL AS read,
+    q.answer_mail_id AS mail_id,
     q.pane_key AS pane_key, q.orca_session_id AS orca_session_id,
     q.asker_incarnation AS asker_incarnation, q.asker_launch_hash AS asker_launch_hash,
     q.asker_host AS asker_host
-  FROM owner_messages q JOIN messages m ON m.id = q.answer_mail_id`
+  FROM owner_messages q LEFT JOIN messages m ON m.id = q.answer_mail_id`
 
 function askersWhere(db: OrchestrationDb, where: string, ...args: string[]): AnsweredAsker[] {
-  const rows = db.db.prepare(`${ASKER_SQL} WHERE q.kind = 'question' AND ${where}`).all(...args)
+  const rows = db.db
+    .prepare(`${ASKER_SQL} WHERE q.kind = 'question' AND q.answer_mail_id IS NOT NULL AND ${where}`)
+    .all(...args)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ASKER_SQL names every field of AnsweredAsker.
   return rows as AnsweredAsker[]
+}
+
+/** The askers of every answer still waiting to be read. */
+export function readUnreadAnswerAskers(db: OrchestrationDb): AnsweredAsker[] {
+  return askersWhere(db, "q.state = 'answered' AND q.answer_read_at IS NULL")
 }
 
 /** Takes each answer's mail out of every mailbox, kept as read so a Delivery that claimed it stays
@@ -107,12 +116,11 @@ export function withdrawAnswersOfGoneAskers(
   db: OrchestrationDb,
   gone: (asker: AnsweredAsker) => boolean
 ): number {
-  const unread = "q.state = 'answered' AND m.read = 0"
-  if (!askersWhere(db, unread).some(gone)) {
+  if (!readUnreadAnswerAskers(db).some(gone)) {
     return 0
   }
   const reopened = runLifecycleWriteTransaction(db.db, 'withdraw_question_answers', () =>
-    retireAnswerMail(db, askersWhere(db, unread).filter(gone))
+    retireAnswerMail(db, readUnreadAnswerAskers(db).filter(gone))
   )
   announceReopened(db, reopened)
   return reopened

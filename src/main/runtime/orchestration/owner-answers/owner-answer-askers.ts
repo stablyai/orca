@@ -31,6 +31,10 @@ export type AskerReaders = {
  *  a new launch in a pane is. Undefined while the chats cannot be read yet. */
 export function askingChatEnded(sessionId: string): boolean | undefined {
   const host = getStructuredAgentSessionHost()
+  // A deleted chat has no record to walk, so its deletion is what proves it ended.
+  if (host?.deps.store.deletedChats.hasSession(sessionId)) {
+    return true
+  }
   const running = resolveLineageRunningSession(readAgentSessionRecordStore(), sessionId)
   if (!host || running.kind === 'unverifiable') {
     return undefined

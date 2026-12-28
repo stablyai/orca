@@ -36421,7 +36421,8 @@
     "yesterday": "Yesterday",
     "archiveDeleteFailed": "Could not delete from the archive.",
     "archiveAnswerKept": "An answer its agent has not read yet stays until it does.",
-    "archiveRemovedWorkspace": "Removed workspace"
+    "archiveRemovedWorkspace": "Removed workspace",
+    "archiveComputer": "Computer"
   },
   "orchestration": {
     "progressNote": {

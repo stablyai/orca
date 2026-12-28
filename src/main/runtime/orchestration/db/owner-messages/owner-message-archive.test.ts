@@ -119,7 +119,7 @@ it('keeps an answered question in the archive until its agent reads the answer',
     deleted: 0,
     kept: [id]
   })
-  db.db.prepare('UPDATE messages SET read = 1 WHERE id = ?').run(mailId)
+  db.ownerQuestionAnswers.noteRead([id])
   expect(db.ownerMessages.deleteArchived({ ids: [id] })).toEqual({ deleted: 1, kept: [] })
   db.close()
 })

@@ -38,6 +38,7 @@ import {
   takeBackAnswersAfterInventory,
   type AskerReaders
 } from './owner-answers/owner-answer-askers'
+import { takeBackAnswersOfEndedProcessAskersLazy } from './owner-answers/ended-process-askers-lazy'
 import { StartupWorkerAuthorityRestore } from './terminal-authority/startup-worker-authority-restore'
 import { readTerminalDispatchAuthority } from './terminal-authority/terminal-dispatch-authority'
 import { retireTerminalLaunchAuthority } from './terminal-authority/terminal-launch-authority-retirement'
@@ -235,6 +236,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
 
   retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
     retireTerminalLaunchAuthority(this.deps, this, ptyId, confirmedExit)
+    takeBackAnswersOfEndedProcessAskersLazy(this.deps.host.service, this.openedDb)
   }
 
   retireHookAuthority(
@@ -259,6 +261,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
       inventory
     )
     takeBackAnswersAfterInventory(this.openedDb, this.askerReaders, retired, inventory)
+    takeBackAnswersOfEndedProcessAskersLazy(this.deps.host.service, this.openedDb)
   }
 
   getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget {

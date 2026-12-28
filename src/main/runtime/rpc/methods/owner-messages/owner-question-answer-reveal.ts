@@ -33,6 +33,7 @@ export async function revealOwnAnswers<T>(
   }
   let formatted =
     'formatted' in result && typeof result.formatted === 'string' ? result.formatted : undefined
+  const read: string[] = []
   const shown = messages.map((message: ReceiptLike) => {
     const own =
       fromOrca(message) && typeof message.id === 'string'
@@ -41,8 +42,13 @@ export async function revealOwnAnswers<T>(
     if (!own) {
       return message
     }
-    formatted = formatted?.replace(own.notice, own.body)
+    read.push(own.questionId)
+    // A callback, so `$&` and the like in the answer stay as typed.
+    formatted = formatted?.replace(own.notice, () => own.body)
     return { ...message, body: own.body }
   })
+  if (read.length > 0) {
+    db.ownerQuestionAnswers.noteRead(read)
+  }
   return { ...result, messages: shown, ...(formatted === undefined ? {} : { formatted }) }
 }

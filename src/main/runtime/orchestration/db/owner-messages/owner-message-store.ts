@@ -62,7 +62,7 @@ export type OwnerMessageArchiveDeletion =
   | { worktreeId: string | null; closedAtMost: number }
   | { closedBefore: number }
 
-const ANSWER_UNREAD_SQL = `EXISTS (SELECT 1 FROM messages m WHERE m.id = answer_mail_id AND m.read = 0)`
+const ANSWER_UNREAD_SQL = `(answer_mail_id IS NOT NULL AND answer_read_at IS NULL)`
 
 function deletionFilter(which: OwnerMessageArchiveDeletion): [string, (string | number | null)[]] {
   if ('ids' in which) {

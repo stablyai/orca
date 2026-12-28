@@ -109,11 +109,13 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesList,
     handler: async ({ kind, all, callerProcessId }, context) => {
       const author = await authorOf(context, callerProcessId)
-      return {
-        messages: context.runtime
-          .getOrchestrationDb()
-          .ownerMessages.listOf(author, kind, all === true)
+      const db = context.runtime.getOrchestrationDb()
+      const messages = db.ownerMessages.listOf(author, kind, all === true)
+      const answered = messages.filter((message) => message.answerText !== null)
+      if (answered.length > 0) {
+        db.ownerQuestionAnswers.noteRead(answered.map((message) => message.id))
       }
+      return { messages }
     }
   }),
   defineMethod({

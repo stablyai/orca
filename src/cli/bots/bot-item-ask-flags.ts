@@ -4,7 +4,11 @@
 import { CLI_BOOLEAN_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { botItemAskText, type BotItemAsk } from '../../shared/bots/items/bot-item-ask'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getOptionalStringFlag, getRepeatedStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
+  getRepeatedStringFlag
+} from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 
 type AskQuestion = {
@@ -68,7 +72,7 @@ function recommendedIndex(value: string, optionCount: number): number {
 export function askRepliesFromFlags(
   flags: HandlerContext['flags']
 ): Omit<AskQuestion, 'prompt' | 'multi'> | undefined {
-  const options = getRepeatedStringFlag(flags, 'option').map(option)
+  const options = getPresentNonBlankRepeatedStringFlag(flags, 'option').map(option)
   if (options.length === 0) {
     return flags.has('recommended')
       ? fail('--recommended goes with the --option it picks.')

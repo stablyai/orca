@@ -32,8 +32,8 @@ export class OwnerQuestionAnswerStore extends OrchestrationStore {
     const claimed = this.db
       .prepare(
         `UPDATE owner_messages
-         SET state = 'answered', answer_text = ?, answer_mail_id = ?, updated_at = ?, closed_at = ?,
-             closed_by = 'owner'
+         SET state = 'answered', answer_text = ?, answer_mail_id = ?, answer_read_at = NULL,
+             updated_at = ?, closed_at = ?, closed_by = 'owner'
          WHERE id = ? AND kind = 'question' AND state = 'open' AND revision = ?`
       )
       .run(text, mailId, now, now, id, revision)
@@ -59,6 +59,17 @@ export class OwnerQuestionAnswerStore extends OrchestrationStore {
       `Question ${id} is already ${question.state}${question.answerText ? ` with answer: ${question.answerText}` : ''}.`,
       { questionId: id, state: question.state, answer: question.answerText }
     )
+  }
+
+  /** The agent that asked was shown these questions' answers, so they no longer reopen when it ends. */
+  noteRead(ids: readonly string[]): void {
+    this.db
+      .prepare(
+        `UPDATE owner_messages SET answer_read_at = ?
+         WHERE id IN (SELECT value FROM json_each(?)) AND state <> 'open'
+           AND answer_mail_id IS NOT NULL AND answer_read_at IS NULL`
+      )
+      .run(Date.now(), JSON.stringify(ids))
   }
 
   /** Takes back every answer the ended launch was mailed; returns how many questions reopened. */

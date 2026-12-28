@@ -14,7 +14,7 @@ const REOPEN_UNREAD_ANSWERS_SQL = `
     UPDATE owner_messages
       SET state = 'open', answer_text = NULL, closed_at = NULL, closed_by = NULL,
           updated_at = CAST((julianday('now') - 2440587.5) * 86400000 AS INTEGER)
-      WHERE state = 'answered' AND answer_mail_id IN (SELECT id FROM messages WHERE read = 0);
+      WHERE state = 'answered' AND answer_mail_id IS NOT NULL AND answer_read_at IS NULL;
     UPDATE owner_messages SET answer_mail_id = NULL WHERE answer_mail_id IS NOT NULL;`
 
 export class OrchestrationResetStore extends OrchestrationStore {
@@ -89,6 +89,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
         { removesDispatches: true }
       )
       this.orchestration.hasAnyDispatchContextsCache = undefined
+      this.orchestration.ownerQuestionsReopenedListener?.()
     })
   }
 
@@ -142,6 +143,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
     DELETE FROM structured_pointer_operations;
     DELETE FROM worker_dock_delegations;
   `)
+      this.orchestration.ownerQuestionsReopenedListener?.()
     })
   }
 }

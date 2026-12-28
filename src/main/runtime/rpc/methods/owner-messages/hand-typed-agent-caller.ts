@@ -68,27 +68,32 @@ export function paneAgentAboveCaller(
     if (!parent) {
       return null
     }
-    if (parent.pid === rootPid) {
-      return mark
-    }
     const agent = parent.pgid === foregroundGroup ? agentOf(parent) : null
     if (agent && mark === null) {
       mark = agentMarkOf(parent, agent)
+    }
+    // The root itself can be the agent: a shell that ran `exec claude`.
+    if (parent.pid === rootPid) {
+      return mark
     }
     current = parent
   }
   return null
 }
 
-/** Whether the agent process `agentMark` names still runs under the terminal's root process. */
-function agentRunsUnder(rows: readonly ProcessTableRow[], rootPid: number, agentMark: string) {
+/** Whether the agent process `agentMark` names still runs as, or under, the terminal's root process;
+ *  undefined when a process there cannot be read, which could be that agent. */
+function agentRunsUnder(
+  rows: readonly ProcessTableRow[],
+  rootPid: number,
+  agentMark: string
+): boolean | undefined {
   const byPid = new Map(rows.map((row) => [row.pid, row]))
-  return rows.some((row) => {
-    const agent = agentOf(row)
-    if (!agent || agentMarkOf(row, agent) !== agentMark) {
-      return false
-    }
-    let current = byPid.get(row.ppid)
+  if (!byPid.has(rootPid)) {
+    return undefined
+  }
+  const isUnderRoot = (row: ProcessTableRow): boolean => {
+    let current: ProcessTableRow | undefined = row
     for (let depth = 0; current && depth < MAX_ANCESTRY_DEPTH; depth += 1) {
       if (current.pid === rootPid) {
         return true
@@ -96,7 +101,17 @@ function agentRunsUnder(rows: readonly ProcessTableRow[], rootPid: number, agent
       current = byPid.get(current.ppid)
     }
     return false
-  })
+  }
+  let unreadable = false
+  for (const row of rows) {
+    const agent = agentOf(row)
+    if (agent && agentMarkOf(row, agent) === agentMark && isUnderRoot(row)) {
+      return true
+    }
+    unreadable ||=
+      unreadableArgvName(row.command) !== null && !row.stat?.includes('Z') && isUnderRoot(row)
+  }
+  return unreadable ? undefined : false
 }
 
 /** The local terminal a handle names; null for any other. */
@@ -159,23 +174,27 @@ export async function handTypedAgentPane(
     : null
 }
 
-/** Whether the agent process that asked from `paneKey` still runs in that same terminal process. */
+/** Whether the agent process that asked from `paneKey` still runs in that same terminal process;
+ *  undefined when Orca cannot tell now. */
 export async function handTypedAgentStillRuns(
   runtime: OrcaRuntimeService,
   asker: { paneKey: string; processIncarnation: string; agentMark: string },
   readProcessTable: ReadProcessTable = getFreshShellForegroundSnapshot
-): Promise<boolean> {
+): Promise<boolean | undefined> {
   const handle = runtime.getTerminalHandleForPaneKey(asker.paneKey)
   const terminal = handle ? localTerminal(runtime, handle) : null
-  if (!terminal || terminal.processIncarnation !== asker.processIncarnation) {
+  if (!terminal) {
+    return undefined
+  }
+  if (terminal.processIncarnation !== asker.processIncarnation) {
     return false
   }
   try {
     const rootPid = await readLocalPtyRootPid(runtime.parts.ptyHost.ptyController, terminal.ptyId)
-    return (
-      rootPid !== undefined && agentRunsUnder(await readProcessTable(), rootPid, asker.agentMark)
-    )
+    return rootPid === undefined
+      ? undefined
+      : agentRunsUnder(await readProcessTable(), rootPid, asker.agentMark)
   } catch {
-    return false
+    return undefined
   }
 }

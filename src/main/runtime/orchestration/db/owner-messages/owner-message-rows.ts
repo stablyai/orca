@@ -33,6 +33,8 @@ export type OwnerMessageRow = {
   asker_host: string | null
   /** The mail that carried the current answer; each answer gets its own. */
   answer_mail_id: string | null
+  /** When the agent that asked was shown the current answer; its mail can be taken without that. */
+  answer_read_at: number | null
   agent: string | null
   model: string | null
 }
@@ -66,7 +68,7 @@ function parseReplies(json: string | null): OwnerQuestionReplies | null {
 /** The columns a message shows; the asker's proof stays out of what the owner reads. */
 export type OwnerMessageShownRow = Omit<
   OwnerMessageRow,
-  'asker_incarnation' | 'asker_launch_hash' | 'asker_host' | 'answer_mail_id'
+  'asker_incarnation' | 'asker_launch_hash' | 'asker_host' | 'answer_mail_id' | 'answer_read_at'
 >
 
 export function toOwnerMessage(row: OwnerMessageShownRow): OwnerMessage {

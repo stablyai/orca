@@ -4,10 +4,15 @@ import { CircleHelp, StickyNote, Trash2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { ArchivedOwnerMessage } from '#shared/owner-messages/owner-message'
 import { ActivityInboxRow } from './ActivityInboxRow'
-import { ownBotHost } from '@/lib/bot-hosts'
+import { ActivityInboxMessageBody } from './ActivityInboxMessageBody'
+import { MESSAGE_SOURCE_KEYS, selectProvenMessageHostId } from './activity-inbox-message-source'
 import { openOwnerMessageAgent } from './open-owner-message-agent'
 import { useOwnerMessageSourceLabel } from './owner-message-source-label'
 
@@ -27,6 +32,7 @@ function useArchivedOutcome({ kind, closedBy, answerText }: ArchivedOwnerMessage
 
 export function ActivityInboxArchiveRow({
   message,
+  hostId,
   isFirst,
   deleting,
   onDelete,
@@ -34,15 +40,23 @@ export function ActivityInboxArchiveRow({
   onReadBody
 }: {
   message: ArchivedOwnerMessage
+  /** The computer that holds the message. */
+  hostId: ExecutionHostId
   isFirst: boolean
   deleting: boolean
   onDelete: () => void
   /** Read on Show more when the listed body is only a preview. */
   wholeBody: string | undefined
-  onReadBody: (id: string) => void
+  onReadBody: (message: ArchivedOwnerMessage) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const source = useOwnerMessageSourceLabel(message.worktreeId)
+  const source = useOwnerMessageSourceLabel(message.worktreeId, hostId)
+  // A file opens only on a computer proven to hold it.
+  const fileHostId = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
+    message.worktreeId && hostId === LOCAL_EXECUTION_HOST_ID
+      ? selectProvenMessageHostId(s, message.worktreeId, null)
+      : hostId
+  )
   const outcome = useArchivedOutcome(message)
   const question = message.kind === 'question'
   const Icon = question ? CircleHelp : StickyNote
@@ -63,14 +77,14 @@ export function ActivityInboxArchiveRow({
       context={`${kind} · ${outcome}`}
       detail={
         message.body ? (
-          <BotItemClampedText
+          <ActivityInboxMessageBody
             text={wholeBody ?? message.body}
+            worktreeId={message.worktreeId}
+            hostId={fileHostId}
             cut={message.bodyCut && wholeBody === undefined}
             onToggle={
-              message.bodyCut && wholeBody === undefined ? () => onReadBody(message.id) : undefined
+              message.bodyCut && wholeBody === undefined ? () => onReadBody(message) : undefined
             }
-            clampClassName="max-h-60"
-            clampLines={12}
           />
         ) : undefined
       }
@@ -95,7 +109,7 @@ export function ActivityInboxArchiveRow({
         </Tooltip>
       }
       selected={false}
-      onOpen={() => openOwnerMessageAgent(message, ownBotHost().hostId)}
+      onOpen={() => openOwnerMessageAgent(message, hostId)}
     />
   )
 }

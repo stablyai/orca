@@ -13,7 +13,8 @@ const COLUMNS: readonly [name: string, definition: string][] = [
   ['asker_incarnation', 'TEXT'],
   ['asker_launch_hash', 'TEXT'],
   ['asker_host', 'TEXT'],
-  ['answer_mail_id', 'TEXT']
+  ['answer_mail_id', 'TEXT'],
+  ['answer_read_at', 'INTEGER']
 ]
 
 // A launch's end and an answer's mail find their questions without scanning every message.
@@ -44,6 +45,11 @@ export function ensureOwnerQuestionColumns(db: Database.Database): void {
         WHEN closed_at IS NULL THEN 'open'
         WHEN kind = 'note' AND closed_by = 'owner' THEN 'read'
         ELSE 'removed' END, updated_at = COALESCE(closed_at, created_at)`)
+    }
+    if (missing.some(([name]) => name === 'answer_read_at')) {
+      // Before this column, an answer counted as read with its mail.
+      db.exec(`UPDATE owner_messages SET answer_read_at = updated_at
+        WHERE answer_mail_id IN (SELECT id FROM messages WHERE read = 1)`)
     }
     db.exec(INDEXES_SQL)
     db.exec('COMMIT')
