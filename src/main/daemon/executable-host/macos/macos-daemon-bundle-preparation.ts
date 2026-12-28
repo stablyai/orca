@@ -1,5 +1,7 @@
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import * as macBundle from './macos-daemon-bundle'
 import { retireUnusedMacDaemonCopy } from './macos-daemon-bundle-retirement'
+import { macDaemonJitCopiesToKeep, recordMacDaemonNodeStandby } from './macos-daemon-jit-copy'
 
 /** Past a usual Bun start, which then needs no Node copy. */
 const NODE_STANDBY_DELAY_MS = 2_500
@@ -37,8 +39,22 @@ export function startNodeDaemonStandby(
       const bundle = await copying
       if (bundle) {
         macBundle.releaseMacDaemonCopy(bundle.directory)
+        const keep = await macDaemonJitCopiesToKeep(root, getAppEnvironment().getVersion())
+        if (keep.has(bundle.directory)) {
+          return
+        }
         await retireUnusedMacDaemonCopy(bundle.directory)
       }
     }
   }
+}
+
+/** Codesign can take half a minute on Intel, so a Bun daemon that fails must find Node's copy checked. */
+export async function prepareNodeStandbyCopy(
+  root: string,
+  version: string,
+  signal: AbortSignal
+): Promise<void> {
+  const { directory } = await macBundle.materializeMacDaemonBundle(root, signal)
+  await recordMacDaemonNodeStandby(directory, version)
 }
