@@ -189,7 +189,7 @@ export type OwnershipMoveFailedNotice = {
   readonly reason: string
 }
 
-export const OWNERSHIP_CREATED_ELSEWHERE_CHANNEL = 'ownership:createdElsewhere'
+export { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from './window-ownership-channels'
 
 export type OwnershipCreatedElsewhereNotice = {
   readonly workspace: WorkspaceIdentity
