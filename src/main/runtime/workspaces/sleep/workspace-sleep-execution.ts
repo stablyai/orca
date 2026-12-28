@@ -87,7 +87,7 @@ function hasCode(error: unknown): boolean {
 
 function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
   return host.kind === 'self'
-    ? LOCAL_EXECUTION_HOST_ID
+    ? (host.hostId ?? LOCAL_EXECUTION_HOST_ID)
     : toRuntimeExecutionHostId(host.environmentId)
 }
 
