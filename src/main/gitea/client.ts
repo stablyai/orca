@@ -13,6 +13,7 @@ import {
 } from './branch-pull-request-visibility'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 import { invalidateGiteaPullRequestScan, scanGiteaPullRequests } from './pull-request-scan-cache'
+import { getRepoDefaultBranchName } from '../source-control/repo-default-branch'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
@@ -186,6 +187,156 @@ export async function getGiteaPullRequest(
   return raw ? normalizePullRequest(repo, raw) : null
 }
 
+function scanRepoPullRequests(
+  apiBase: string,
+  pullsPath: string,
+  scanKey: string,
+  state: 'all' | 'open',
+  throwOnFailure: boolean
+) {
+  const suffix =
+    state === 'open'
+      ? throwOnFailure
+        ? '::open::strict'
+        : '::open'
+      : throwOnFailure
+        ? '::strict'
+        : ''
+  // Strict scans must not inherit an empty result produced by a failed lenient scan.
+  return scanGiteaPullRequests(
+    `${scanKey}${suffix}`,
+    (page) =>
+      requestJsonPageAtBase<RawGiteaPullRequest>(
+        apiBase,
+        pullsPath,
+        {
+          searchParams: {
+            state,
+            sort: 'recentupdate',
+            page,
+            limit: PULL_REQUEST_PAGE_LIMIT
+          },
+          timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS
+        },
+        throwOnFailure
+      ),
+    PULL_REQUEST_PAGE_LIMIT,
+    MAX_PULL_REQUEST_PAGES
+  )
+}
+
+async function resolveNormalizedPullRequest(
+  repo: GiteaRepoRef,
+  raw: RawGiteaPullRequest,
+  creationBase: string | undefined
+): Promise<GiteaPullRequestInfo | null> {
+  const review = await normalizePullRequest(repo, raw)
+  if (!review && creationBase) {
+    throw new Error('Gitea returned an invalid pull request')
+  }
+  return review
+}
+
+async function findPullRequestByExactRoute(args: {
+  repo: GiteaRepoRef
+  apiBase: string
+  pullsPath: string
+  branchName: string
+  exactBase: string
+  creationBase: string | undefined
+  throwOnFailure: boolean
+  findVisible: (
+    pulls: readonly RawGiteaPullRequest[]
+  ) => Promise<RawGiteaPullRequest | null | undefined>
+}): Promise<GiteaPullRequestInfo | null> {
+  const { repo, apiBase, pullsPath, branchName, exactBase, creationBase, findVisible } = args
+  // Qualify the source to use the exact route even for branches named `files` or `reviews`.
+  const head = encodeURIComponent(`${repo.owner}:${branchName}`)
+  const exact = await requestJsonAtBase<RawGiteaPullRequest>(
+    apiBase,
+    `${pullsPath}/${encodeURIComponent(exactBase)}/${head}`,
+    { allowNotFound: 'api' },
+    creationBase ? true : args.throwOnFailure
+  )
+  if (exact === null) {
+    if (creationBase) {
+      // The server can mask a permissions failure as a 404. Recheck access to the same pulls API.
+      await readPullRequests(apiBase, pullsPath, { limit: 1 })
+    }
+    return null
+  }
+  const review = await normalizePullRequest(repo, exact)
+  if (!review || !matchesBranch(exact, branchName)) {
+    if (creationBase || args.throwOnFailure) {
+      throw new Error('Gitea returned an invalid pull request')
+    }
+    return null
+  }
+  return (await findVisible([exact])) ? review : null
+}
+
+async function findCappedScanPullRequest(args: {
+  repo: GiteaRepoRef
+  apiBase: string
+  pullsPath: string
+  scanKey: string
+  repoPath: string
+  branchName: string
+  connectionId: string | null | undefined
+  options: BranchLookupOptions
+  creationBase: string | undefined
+  throwOnFailure: boolean
+  findVisible: (
+    pulls: readonly RawGiteaPullRequest[]
+  ) => Promise<RawGiteaPullRequest | null | undefined>
+}): Promise<GiteaPullRequestInfo | null> {
+  const {
+    repo,
+    apiBase,
+    pullsPath,
+    scanKey,
+    repoPath,
+    branchName,
+    connectionId,
+    options,
+    creationBase,
+    throwOnFailure,
+    findVisible
+  } = args
+  // Recent closed PRs can push an older open PR past the capped `state=all` window; Gitea 1.25 ignores `head`.
+  const openScan = await scanRepoPullRequests(apiBase, pullsPath, scanKey, 'open', throwOnFailure)
+  if (throwOnFailure && openScan.status === 'failed') {
+    throw new Error('Gitea pull request scan is incomplete')
+  }
+  const openRaw = await findVisible(openScan.pullRequests)
+  if (openRaw !== undefined) {
+    return openRaw ? resolveNormalizedPullRequest(repo, openRaw, creationBase) : null
+  }
+  const exactBase =
+    creationBase ??
+    (await getRepoDefaultBranchName(
+      repoPath,
+      connectionId,
+      getHostedReviewLocalGitOptions(options)
+    ))
+  if (exactBase) {
+    return findPullRequestByExactRoute({
+      repo,
+      apiBase,
+      pullsPath,
+      branchName,
+      exactBase,
+      creationBase,
+      throwOnFailure,
+      findVisible
+    })
+  }
+  if (throwOnFailure && creationBase) {
+    throw new Error('Gitea pull request scan is incomplete')
+  }
+  return null
+}
+
 export async function getGiteaPullRequestForBranch(
   repoPath: string,
   branch: string,
@@ -243,35 +394,11 @@ export async function getGiteaPullRequestForBranch(
   }
   const scan =
     branchName && direct === undefined
-      ? await scanGiteaPullRequests(
-          // Strict scans must not inherit an empty result produced by a failed lenient scan.
-          throwOnFailure ? `${scanKey}::strict` : scanKey,
-          (page) =>
-            requestJsonPageAtBase<RawGiteaPullRequest>(
-              apiBase,
-              pullsPath,
-              {
-                searchParams: {
-                  state: 'all',
-                  sort: 'recentupdate',
-                  page,
-                  limit: PULL_REQUEST_PAGE_LIMIT
-                },
-                timeoutMs: PULL_REQUEST_LIST_TIMEOUT_MS
-              },
-              throwOnFailure
-            ),
-          PULL_REQUEST_PAGE_LIMIT,
-          MAX_PULL_REQUEST_PAGES
-        )
+      ? await scanRepoPullRequests(apiBase, pullsPath, scanKey, 'all', throwOnFailure)
       : null
   const raw = direct === undefined ? await findVisible(scan?.pullRequests ?? []) : direct
   if (raw) {
-    const review = await normalizePullRequest(repo, raw)
-    if (!review && creationBase) {
-      throw new Error('Gitea returned an invalid pull request')
-    }
-    return review
+    return resolveNormalizedPullRequest(repo, raw, creationBase)
   }
 
   if (typeof linkedPRNumber === 'number') {
@@ -285,33 +412,28 @@ export async function getGiteaPullRequestForBranch(
       return normalizePullRequest(repo, linked)
     }
   }
-  if (scan?.status === 'capped' && creationBase && !raw) {
-    // Qualify the source to use the exact route even for branches named `files` or `reviews`.
-    const head = encodeURIComponent(`${repo.owner}:${branchName}`)
-    const exact = await requestJsonAtBase<RawGiteaPullRequest>(
-      apiBase,
-      `${pullsPath}/${encodeURIComponent(creationBase)}/${head}`,
-      { allowNotFound: 'api' },
-      true
-    )
-    if (exact === null) {
-      // The server can mask a permissions failure as a 404. Recheck access to the same pulls API.
-      await readPullRequests(apiBase, pullsPath, { limit: 1 })
-      return null
-    }
-    const review = await normalizePullRequest(repo, exact)
-    if (!review || !matchesBranch(exact, branchName)) {
-      throw new Error('Gitea returned an invalid pull request')
-    }
-    return (await findVisible([exact])) ? review : null
-  }
   if (scan?.status === 'capped' && raw === undefined) {
     const beyondScan = await findByHeadFilter()
     if (beyondScan !== undefined) {
-      return beyondScan && normalizePullRequest(repo, beyondScan)
+      return beyondScan ? resolveNormalizedPullRequest(repo, beyondScan, creationBase) : null
+    }
+    if (branchName) {
+      return findCappedScanPullRequest({
+        repo,
+        apiBase,
+        pullsPath,
+        scanKey,
+        repoPath,
+        branchName,
+        connectionId,
+        options,
+        creationBase,
+        throwOnFailure,
+        findVisible
+      })
     }
   }
-  if (throwOnFailure && raw === undefined && scan && scan.status !== 'complete') {
+  if (throwOnFailure && raw === undefined && scan && scan.status === 'failed') {
     throw new Error('Gitea pull request scan is incomplete')
   }
   return null
