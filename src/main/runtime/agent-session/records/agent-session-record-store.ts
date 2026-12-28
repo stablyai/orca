@@ -298,6 +298,8 @@ export class AgentSessionRecordStore {
   setSessionTabVisibility: Tabs['setSessionTabVisibility'] = (...args) =>
     this.tabs.setSessionTabVisibility(...args)
   showSessionTabs: Tabs['showSessionTabs'] = (...args) => this.tabs.showSessionTabs(...args)
+  clearUserClosedMarks: Tabs['clearUserClosedMarks'] = (...args) =>
+    this.tabs.clearUserClosedMarks(...args)
   hideSessionTabs: Tabs['hideSessionTabs'] = (...args) => this.tabs.hideSessionTabs(...args)
 
   // Deleting chats

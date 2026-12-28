@@ -26544,6 +26544,21 @@
         "filesStayLine": "Sus archivos se quedan en {{host}}.",
         "removing": "Quitando…",
         "wslOfflineLine": "{{name}} tiene archivos en {{distro}}, que Orca ya no abre desde Windows. Orca detiene sus terminales y lo olvida, dejando cada archivo donde está."
+      },
+      "closedChats": {
+        "count_one": "{{count}} cerrado",
+        "count_other": "{{count}} cerrados",
+        "count_many": "{{count}} cerrados",
+        "showFewer": "Mostrar menos",
+        "showMore_one": "Mostrar {{count}} chat cerrado más",
+        "showMore_other": "Mostrar {{count}} chats cerrados más",
+        "showMore_many": "Mostrar {{count}} chats cerrados más",
+        "delete": "Eliminar chat",
+        "open": "Abrir",
+        "remove": "Quitar de la lista",
+        "removeFailed": "No se pudo quitar el chat de la lista",
+        "rowLabel": "Chat cerrado: {{title}}, {{agent}}, {{time}}",
+        "closed": "Cerrado"
       }
     },
     "terminal": {

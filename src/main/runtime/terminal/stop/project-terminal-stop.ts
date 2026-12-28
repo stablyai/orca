@@ -253,7 +253,8 @@ export class ProjectTerminalStop {
         ...members.filter((session) => !liveIds.has(session.sessionId)),
         ...unclosedStructuredSessions(progress)
       ],
-      this.host.chatTabs
+      this.host.chatTabs,
+      members
     )
   }
 

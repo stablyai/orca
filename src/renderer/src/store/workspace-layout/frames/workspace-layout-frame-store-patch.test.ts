@@ -79,6 +79,21 @@ function frame(tabsByWorktree: Record<string, TerminalTab[]>): LayoutFrameSlices
 }
 
 describe('buildLayoutFrameStorePatch', () => {
+  // Main holds no sole empty group, so a later frame for the workspace must not remove the landing.
+  it('keeps a waiting landing when a frame lists no group for its workspace', () => {
+    const landing: TabGroup = { id: 'G', worktreeId: 'a', activeTabId: null, tabOrder: [] }
+    const state = {
+      ...storeState({}),
+      groupsByWorktree: { a: [landing] },
+      layoutByWorktree: { a: { type: 'leaf' as const, groupId: 'G' } },
+      activeGroupIdByWorktree: { a: 'G' },
+      splitLandingGroupIds: { G: 'a' }
+    }
+    const patch = buildLayoutFrameStorePatch(state, frame({}), ['a'])
+
+    expect({ ...state, ...patch }.groupsByWorktree.a).toEqual([landing])
+  })
+
   // Readers update only what a write names; a full resync would rescan every workspace per frame.
   it('names only the framed workspace and its changed rows in every slice it writes', () => {
     const others = Object.fromEntries(

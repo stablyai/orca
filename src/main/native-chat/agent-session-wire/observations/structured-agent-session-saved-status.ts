@@ -66,6 +66,7 @@ export function savedStructuredAgentSessionStatus(
     ...structuredSummaryHostProgram(record),
     ...structuredSummaryConversationNaming(record, undefined),
     ...(typeof record.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
+    createdAt: record.createdAt,
     updatedAt: at ?? record.createdAt
   }
 }

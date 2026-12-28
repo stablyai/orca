@@ -191,6 +191,7 @@ export function dispatcher(
     parts: {
       browser: noClientBrowserPages,
       chats: {
+        restoreStructuredAgentSessionTabs: vi.fn(async () => undefined),
         prepareStructuredAgentSessionRevealWorkspace: vi.fn(availableRevealWorkspace),
         currentLocalStructuredSessionPresentation: vi.fn(() => null),
         captureStructuredAgentSessionPresentation: vi.fn(() => ({ raw: null, saved: [] })),

@@ -93,7 +93,8 @@ export class AgentSessionRecordTabs {
           legacyTabIds: this.transactions.legacySessionTabIds,
           ...(options.writerFence ? { writerFence: options.writerFence } : {}),
           ...(options.background ? { background: true } : {}),
-          ...(visible ? { now: options.now ?? Date.now() } : {})
+          ...(options.userClose ? { userClose: true } : {}),
+          ...(visible || options.userClose ? { now: options.now ?? Date.now() } : {})
         },
         options.check
       )
@@ -121,6 +122,15 @@ export class AgentSessionRecordTabs {
       return sessionIds.length
         ? { kind: 'tabs-hide', sessionIds, legacyTabIds: this.transactions.legacySessionTabIds }
         : null
+    })
+  }
+
+  async clearUserClosedMarks(sessionIds: readonly string[]): Promise<void> {
+    await this.transactions.commandIfNeeded(() => {
+      const marked = sessionIds.filter(
+        (id) => this.transactions.state.records.get(id)?.userClosedAt !== undefined
+      )
+      return marked.length ? { kind: 'clear-user-closed', sessionIds: marked } : null
     })
   }
 

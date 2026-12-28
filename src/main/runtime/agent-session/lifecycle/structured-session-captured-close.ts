@@ -23,13 +23,10 @@ export async function closeCapturedStructuredSession(
   // A bot's thread or run keeps working when its tab closes; it waits in the bot's Activity.
   const keepRunning =
     cause === 'user-close' && runtime.bots !== undefined && runsForBot(runtime.bots, sessionId)
-  const result = await retireCapturedStructuredSessionSurface(
-    host,
-    sessionId,
-    surface,
-    runtime,
-    keepRunning
-  )
+  const result = await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime, {
+    background: keepRunning,
+    userClose: cause === 'user-close'
+  })
   if (
     surface &&
     !structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime, result.committed)
