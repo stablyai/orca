@@ -49,6 +49,6 @@ export async function settleChatMoveHere(
 async function reopenChatTab(runtime: OrcaRuntimeService, sessionId: string): Promise<void> {
   const host = getStructuredAgentSessionHost()
   if (host) {
-    await publishChatTabInBackground(runtime, host, sessionId)
+    await publishChatTabInBackground(runtime.parts.chats, host, sessionId)
   }
 }

@@ -109,7 +109,7 @@ async function describeNativeChat(
       // The chat continues elsewhere: its tab here goes, on every client, so no one types into it.
       await runtime.parts.tabClose
         .closeMobileSessionTab(`id:${worktreeId}`, mobileChatTabId(sessionId), {
-          person: runtime.chatTabPerson(sessionId),
+          person: runtime.parts.chats.chatTabPerson(sessionId),
           reason: 'user'
         })
         .then((closed) => closed.refused && closed.refusalReason)
