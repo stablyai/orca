@@ -36,3 +36,16 @@ One attempt. No limit, round count or row changes after the first measured job. 
 ## Note after a failed job, before anything was judged
 
 Part B, Linux x64 job 3 ended without numbers: a bench program did not connect within 120 seconds of starting. The log does not say which one, so calling it "lost to the runner itself" is a borderline reading. Decided with the coordinator: the job is repeated once, on the same commit and rule, and this is disclosed. If the repeat fails too, Linux x64 in part B is **no answer**. Separately, `starts.py` starts every bench program 4000 times or more per build; a hang seen only with `fix` blocks the merge until it is explained.
+
+## Part C: memory of the whole server, measured again
+
+Part A stands as **not passed**. Its memory row was set up wrongly: `base` and `same` ran from the same files, so Linux split the memory of those files between them, and `fix` was charged for all of its own. Three servers of the same unchanged build showed it: 248 MB each for two that share files, 396 MB for one with its own copy. The coordinator approved exactly one new measurement of memory. Written before it, and after a pilot of unchanged main against itself in three separate copies (4 machines, 12 rounds, no build of `fix` present): totals of identical builds were within 0.6% of each other by the median of a machine's rounds in most pairs and within 1% in all.
+
+8 jobs on x64 and 8 on arm64, 30 rounds each. In every round six servers run side by side, Node and Bun as `base`, `same` and `fix`, **each slot copied to its own files**, with 32 terminals, 30 of them with full scrollback. Read 12 seconds after the last one is filled; the readings at 4 and 20 seconds are kept but not judged. Number: difference from `base` in the same round, median per job, in % of `base`; then the mean over the jobs with Student's t.
+
+- **Total** (daemon plus server, shared pages split): passes when the one-sided 95% upper bound is under +3%.
+- **Private memory** (private dirty, daemon and server each on its own): misses when that bound is not under +3%, and also on a **clear rise**: mean at least +0.7% with the two-sided 95% interval wholly above 0.
+- No answer when the control's bounds leave 3% on either side, or a job, round or number is missing, or a server runs another program than named.
+- Private clean, anonymous and shared pages are reported per process, not judged.
+
+Every row must pass on both processors and both runtimes. By `memory-judge.py --size`, drawn from the pilot, identical builds miss at least one of the 12 rows in at most about 5% of runs. A real rise of 1% in private memory (about 0.7 MB in the daemon) is caught in 57 to 97% of runs depending on the row, 2% nearly always. One run, no further tries.
