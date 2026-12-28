@@ -145,6 +145,8 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
       return (
         b.kind === 'message' &&
         a.message.id === b.message.id &&
+        // /clear moves a chat's message to the session running it now.
+        a.message.paneKey === b.message.paneKey &&
         a.host === b.host &&
         a.thread === b.thread
       )

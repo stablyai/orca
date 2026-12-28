@@ -403,7 +403,7 @@ export default function ActivityInbox({
         onShowGuide={guide.show}
       />
       {messagesUnknown ? <ActivityInboxMessagesReadFailed hosts={messageReadFailures} /> : null}
-      {hasRows || statusApplied ? (
+      {hasRows || filtersApplied ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}

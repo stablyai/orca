@@ -104,6 +104,23 @@ describe.skipIf(process.platform === 'win32')(
       })
     })
 
+    it("is accepted under native Claude's versioned binary that owns the pane's input", async () => {
+      const table = TABLE.map((r) =>
+        r.pid === 200
+          ? {
+              ...r,
+              tpgid: 200,
+              command: '/home/me/.local/share/claude/versions/2.1.354 --model opus'
+            }
+          : r.pid === 110
+            ? { ...r, tpgid: 200 }
+            : r
+      )
+      await expect(call({ pid: 220, table: async () => table })).resolves.toMatchObject({
+        paneKey: PANE_A
+      })
+    })
+
     it.each([
       ['a process started from the pane before the agent', { pid: 300 }],
       ['the shell itself, after the agent exited', { pid: 400 }],

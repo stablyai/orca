@@ -1,5 +1,8 @@
 // The agent and model behind a message's writer, as they were when it wrote. Display only.
-import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  lineageLiveSession,
+  readAgentSessionRecordStore
+} from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
 import type { RpcContext } from '../../core'
@@ -13,9 +16,12 @@ const freshness = (row: StatusRow): number => row.evidenceObservedAt ?? row.rece
 
 const NONE: AuthorAgent = { agent: null, model: null }
 
-/** A chat session's provider and the model its record carries. */
+/** A chat's provider and model from the session running it now, which /clear replaces. */
 function chatAuthorAgentOf(orcaSessionId: string): AuthorAgent {
-  const record = readAgentSessionRecordStore()?.getRecord(orcaSessionId)
+  const store = readAgentSessionRecordStore()
+  const record = store
+    ? (lineageLiveSession(store, orcaSessionId) ?? store.getRecord(orcaSessionId))
+    : null
   return record ? { agent: record.provider, model: record.options?.model ?? null } : NONE
 }
 

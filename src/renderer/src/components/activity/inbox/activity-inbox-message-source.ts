@@ -47,7 +47,10 @@ export function selectProvenMessageHostId(
   if (connectionId === undefined) {
     return null
   }
-  return connectionId === null ? LOCAL_EXECUTION_HOST_ID : toSshExecutionHostId(connectionId)
+  const hostId =
+    connectionId === null ? LOCAL_EXECUTION_HOST_ID : toSshExecutionHostId(connectionId)
+  // A server's workspace also resolves to null or its nested SSH target: only a copy on that host proves it.
+  return getConnectionIdForWorktreeCopy(state, worktreeId, hostId) === undefined ? null : hostId
 }
 
 /** The same to name the place by; of several copies this computer's, which proves nothing about its files. */

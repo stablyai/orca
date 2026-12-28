@@ -15,6 +15,7 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import { catalogServerCapabilities } from '@/lib/catalog-server-capability'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
@@ -177,8 +178,18 @@ export function readUnreadableOwnerMessageHosts(): readonly OwnerMessageHost[] {
   return unreadable
 }
 
-/** Asks main again which hosts are shared agents', after its answer failed. */
-export const retryOwnerMessageHostListing = relistSharedBotHosts
+/** Asks main again which hosts are shared agents', and checks each unreadable server again. */
+export function retryOwnerMessageHostListing(): void {
+  relistSharedBotHosts()
+  const { refreshRuntimeEnvironmentStatus } = useAppStore.getState()
+  for (const host of unreadable) {
+    const parsed = parseExecutionHostId(host.hostId)
+    // A verified status lists the server again, and its messages are read from there.
+    if (parsed?.kind === 'runtime') {
+      void refreshRuntimeEnvironmentStatus(parsed.environmentId, undefined, { force: true })
+    }
+  }
+}
 
 export function subscribeOwnerMessageHosts(listener: () => void): () => void {
   listeners.add(listener)

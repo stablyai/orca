@@ -12,7 +12,8 @@ const STRUCTURE = [
   /\*\*\S(?:.{0,4000}?\S)?\*\*|__\S(?:.{0,4000}?\S)?__/, // bold
   /`[^`\n]+`|^\s{0,3}(?:```|~~~)/m, // code
   /\[[^[\]\n]+\]\([^)\s]{1,2000}\)|<https?:\/\/[^<>\s]+>/, // link
-  /\r?\n[ \t]*\r?\n/ // paragraphs
+  /\r?\n[ \t]*\r?\n/, // paragraphs
+  /^(?: {4}| {0,3}\t)[ \t]*\S/ // indented code; later ones follow a blank line, which paragraphs catch
 ]
 
 function hasMarkdownStructure(text: string): boolean {

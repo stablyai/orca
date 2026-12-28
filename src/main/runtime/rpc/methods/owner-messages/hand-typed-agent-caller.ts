@@ -1,9 +1,7 @@
 // An agent the owner typed into an Orca terminal has no launch token. It may still write to its owner when
 // the calling `orca` process runs under that agent, and the agent is in front of the pane the call names.
-import {
-  GENERIC_PROCESS_NAME_AGENTS,
-  recognizeAgentProcessFromCommandLine
-} from '#shared/agent-status/process/agent-process-recognition'
+import { GENERIC_PROCESS_NAME_AGENTS } from '#shared/agent-status/process/agent-process-recognition'
+import { recognizeForegroundCandidates } from '#shared/agent-status/process/foreground-process-selection'
 import { getFreshShellForegroundSnapshot } from '#shared/process-observation/tables/process-table-snapshot-reader'
 import {
   unreadableArgvName,
@@ -17,14 +15,23 @@ export type ReadProcessTable = () => Promise<readonly ProcessTableRow[]>
 
 const MAX_ANCESTRY_DEPTH = 64
 
-function isReadableAgent(row: ProcessTableRow): boolean {
-  // Hidden argv or a zombie proves nothing about who runs there; nor does a name ordinary tools share, such
-  // as the `orca` launcher itself.
-  if (unreadableArgvName(row.command) !== null || row.stat?.includes('Z')) {
-    return false
-  }
-  const recognized = recognizeAgentProcessFromCommandLine(row.command)
-  return recognized !== null && !GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)
+// Hidden argv or a zombie proves nothing about who runs there; nor does a name ordinary tools share, such
+// as the `orca` launcher itself. The foreground recognizer also proves a native Claude's versioned binary.
+function foregroundAgentPids(
+  rows: readonly ProcessTableRow[],
+  foregroundGroup: number
+): ReadonlySet<number> {
+  const group = rows.filter((row) => row.pgid === foregroundGroup)
+  return new Set(
+    recognizeForegroundCandidates(group, rows)
+      .filter(
+        ({ candidate, recognized }) =>
+          unreadableArgvName(candidate.command) === null &&
+          !candidate.stat.includes('Z') &&
+          !GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)
+      )
+      .map(({ candidate }) => candidate.pid)
+  )
 }
 
 /**
@@ -42,6 +49,7 @@ export function callerRunsUnderPaneAgent(
   if (foregroundGroup === undefined || foregroundGroup <= 0 || callerPid === rootPid) {
     return false
   }
+  let agentPids: ReadonlySet<number> | undefined
   let agentAbove = false
   let current = byPid.get(callerPid)
   const seen = new Set<number>()
@@ -54,7 +62,10 @@ export function callerRunsUnderPaneAgent(
     if (!parent) {
       return false
     }
-    if (parent.pgid === foregroundGroup && isReadableAgent(parent)) {
+    if (
+      parent.pgid === foregroundGroup &&
+      (agentPids ??= foregroundAgentPids(rows, foregroundGroup)).has(parent.pid)
+    ) {
       agentAbove = true
     }
     // The root itself can be the agent: a shell that ran `exec claude`.
