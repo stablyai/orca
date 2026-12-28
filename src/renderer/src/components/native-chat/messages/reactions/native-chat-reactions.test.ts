@@ -153,7 +153,11 @@ describe('native chat reactions store', () => {
     // Another window saves a reaction in a different conversation.
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ version: 2, reactions: { 'session-b': { 'msg-9': ['🔥'] } }, order: ['session-b\u0000msg-9'] })
+      JSON.stringify({
+        version: 2,
+        reactions: { 'session-b': { 'msg-9': ['🔥'] } },
+        order: ['session-b\u0000msg-9']
+      })
     )
     expect(getNativeChatMessageReactions('session-a', 'msg-1')).toEqual(['👍'])
     expect(getNativeChatMessageReactions('session-b', 'msg-9')).toEqual(['🔥'])
@@ -202,6 +206,62 @@ describe('native chat reactions store', () => {
     toggleNativeChatMessageReaction('room-a', 'm501', '👍')
     expect(getNativeChatMessageReactions('room-a', 'm1')).toEqual([])
     expect(getNativeChatMessageReactions('room-a', 'm2')).toEqual(['👍'])
+  })
+
+  it('replays unsaved additions in the order this window made them', () => {
+    for (let i = 1; i <= 500; i++) {
+      toggleNativeChatMessageReaction('room-a', `m${i}`, '\ud83d\udc4d')
+    }
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    toggleNativeChatMessageReaction('room-a', 'm2', '\ud83d\udd25')
+    toggleNativeChatMessageReaction('room-a', 'm1', '\ud83d\udd25')
+    setItem.mockRestore()
+
+    // Another window updates the newest message, m500.
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as {
+      reactions: Record<string, Record<string, string[]>>
+      order: string[]
+    }
+    saved.reactions['room-a']['m500'] = ['\ud83d\udc4d', '\ud83d\udc40']
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, ...saved }))
+    expect(getNativeChatMessageReactions('room-a', 'm1')).toEqual(['\ud83d\udc4d', '\ud83d\udd25'])
+
+    // m1 and m2 move to the newest end, and m2, added to first, stays older than m1.
+    toggleNativeChatMessageReaction('room-a', 'm501', '\ud83d\udc4d')
+    const after = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as { order: string[] }
+    expect(after.order.indexOf('room-a\u0000m2')).toBeLessThan(
+      after.order.indexOf('room-a\u0000m1')
+    )
+    expect(after.order.indexOf('room-a\u0000m3')).toBeLessThan(
+      after.order.indexOf('room-a\u0000m2')
+    )
+  })
+
+  it('does not drop an unsaved addition that another window saved and then removed', () => {
+    const setItem = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('QuotaExceededError')
+    })
+    toggleNativeChatMessageReaction('room-a', 'm1', '\ud83d\udd25')
+    setItem.mockRestore()
+
+    // Another window saves the same reaction, so this window's addition is carried out.
+    const record = (emojis: string[] | null): string =>
+      JSON.stringify({
+        version: 2,
+        reactions: emojis ? { 'room-a': { m1: emojis } } : {},
+        order: emojis ? ['room-a\u0000m1'] : []
+      })
+    localStorage.setItem(STORAGE_KEY, record(['\ud83d\udd25']))
+    expect(getNativeChatMessageReactions('room-a', 'm1')).toEqual(['\ud83d\udd25'])
+
+    // That window then removes it.
+    localStorage.setItem(STORAGE_KEY, record(null))
+    expect(getNativeChatMessageReactions('room-a', 'm1')).toEqual([])
+
+    toggleNativeChatMessageReaction('room-a', 'm2', '\ud83d\udc4d')
+    expect(getNativeChatMessageReactions('room-a', 'm1')).toEqual([])
   })
 
   it('returns the same snapshot for a message whose reactions did not change', () => {

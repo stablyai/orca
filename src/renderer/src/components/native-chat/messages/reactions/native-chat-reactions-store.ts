@@ -21,6 +21,10 @@ let lastObservedStorageRaw: string | null | undefined
 let cachedStore: StoredReactionMap = new Map()
 /** Set when a write fails: the reactions and order this window shows but storage does not hold yet. */
 let unsavedStore: StoredReactionMap | null = null
+/** Messages this window added a reaction to while its writes fail, in the order of those additions. */
+let unsavedAdditionOrder: string[] = []
+/** Emoji edits of this window that a later save from another window already carried out. */
+const supersededEdits = new Set<string>()
 const snapshotCache = new Map<string, readonly string[]>()
 /** Reacted messages across every scope, oldest reaction first, so the size cap evicts by age. */
 let messageOrder: string[] = []
@@ -139,7 +143,10 @@ function readRawStorage(): string | null {
   }
 }
 
-function sameReactions(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+function sameReactions(
+  a: readonly string[] | undefined,
+  b: readonly string[] | undefined
+): boolean {
   if (!a || !b) {
     return !a?.length && !b?.length
   }
@@ -161,6 +168,7 @@ function replayUnsavedEdits(stored: StoredReactionMap, storedOrder: string[]): v
       }
     }
   }
+  const replayedAdditions = new Set<string>()
   for (const key of keys) {
     const split = key.indexOf('\0')
     const scopeKey = key.slice(0, split)
@@ -177,20 +185,45 @@ function replayUnsavedEdits(stored: StoredReactionMap, storedOrder: string[]): v
     const removed = new Set([...beforeKeys].filter((emoji) => !wantedKeys.has(emoji)))
     const added = wanted.filter((emoji) => !beforeKeys.has(reactionEmojiKey(emoji)))
     const current = stored.get(scopeKey)?.get(messageId) ?? []
+    const currentKeys = new Set(current.map(reactionEmojiKey))
+    // An edit that storage already reflects was carried out by a later save from
+    // another window, so it stops being pending and is not replayed again later.
+    for (const emoji of Array.from(removed)) {
+      const edit = `${key}\0remove\0${emoji}`
+      if (supersededEdits.has(edit) || !currentKeys.has(emoji)) {
+        supersededEdits.add(edit)
+        removed.delete(emoji)
+      }
+    }
+    const pendingAdded = added.filter((emoji) => {
+      const emojiKey = reactionEmojiKey(emoji)
+      const edit = `${key}\0add\0${emojiKey}`
+      if (supersededEdits.has(edit) || currentKeys.has(emojiKey)) {
+        supersededEdits.add(edit)
+        return false
+      }
+      return true
+    })
     const merged = current.filter((emoji) => !removed.has(reactionEmojiKey(emoji)))
     const mergedKeys = new Set(merged.map(reactionEmojiKey))
-    for (const emoji of added) {
+    let inserted = false
+    for (const emoji of pendingAdded) {
       if (!mergedKeys.has(reactionEmojiKey(emoji)) && merged.length < MAX_REACTIONS_PER_MESSAGE) {
         merged.push(emoji)
         mergedKeys.add(reactionEmojiKey(emoji))
+        inserted = true
       }
+    }
+    if (inserted) {
+      replayedAdditions.add(key)
     }
     const scope = stored.get(scopeKey) ?? new Map<string, string[]>()
     if (merged.length > 0) {
       scope.set(messageId, merged)
       stored.set(scopeKey, scope)
-      // Adding a reaction makes the message the newest; removing one keeps its age.
-      if (added.length > 0 || !storedOrder.includes(key)) {
+      // Only a reaction this replay actually inserted makes the message the newest;
+      // removing one keeps its age. Inserted additions are ordered below.
+      if (!replayedAdditions.has(key) && !storedOrder.includes(key)) {
         storedOrder = [...storedOrder.filter((entry) => entry !== key), key]
       }
     } else {
@@ -203,10 +236,28 @@ function replayUnsavedEdits(stored: StoredReactionMap, storedOrder: string[]): v
       storedOrder = storedOrder.filter((entry) => entry !== key)
     }
   }
+  // Replay additions in the order this window made them, not in Map order.
+  const additionOrder = [
+    ...unsavedAdditionOrder.filter((key) => replayedAdditions.has(key)),
+    ...[...replayedAdditions].filter((key) => !unsavedAdditionOrder.includes(key))
+  ]
+  for (const key of additionOrder) {
+    storedOrder = [...storedOrder.filter((entry) => entry !== key), key]
+  }
   messageOrder = storedOrder
 }
 
 let unsavedBaseRaw: string | null = null
+
+/** Drops cached snapshots of messages that no longer hold reactions, so the cache stays bounded. */
+function pruneSnapshotCache(store: StoredReactionMap): void {
+  for (const cacheKey of snapshotCache.keys()) {
+    const split = cacheKey.indexOf('\0')
+    if (!store.get(cacheKey.slice(0, split))?.get(cacheKey.slice(split + 1))?.length) {
+      snapshotCache.delete(cacheKey)
+    }
+  }
+}
 
 function readStore(): StoredReactionMap {
   const raw = readRawStorage()
@@ -220,6 +271,7 @@ function readStore(): StoredReactionMap {
   if (unsavedStore) {
     replayUnsavedEdits(cachedStore, [...messageOrder])
   }
+  pruneSnapshotCache(cachedStore)
   return cachedStore
 }
 
@@ -266,6 +318,8 @@ function writeStore(next: StoredReactionMap): void {
     }
     localStorage.removeItem(ORDER_STORAGE_KEY)
     unsavedStore = null
+    unsavedAdditionOrder = []
+    supersededEdits.clear()
   } catch {
     // Storage full or blocked: reactions still hold in memory for this session.
     unsavedStore = cloneStore(next)
@@ -273,6 +327,7 @@ function writeStore(next: StoredReactionMap): void {
   }
   // Track what storage actually holds so a failed write does not roll back in-memory state.
   lastObservedStorageRaw = readRawStorage()
+  pruneSnapshotCache(next)
   for (const listener of listeners) {
     listener()
   }
@@ -297,15 +352,19 @@ export function getNativeChatMessageReactions(
   const store = readStore()
   const cacheKey = `${scopeKey}\0${messageId}`
   const reactions = store.get(scopeKey)?.get(messageId)
-  const snapshot = reactions && reactions.length > 0 ? reactions : EMPTY
+  if (!reactions || reactions.length === 0) {
+    // Unreacted messages share one empty array, so reading them does not grow the cache.
+    snapshotCache.delete(cacheKey)
+    return EMPTY
+  }
   // Keep the previous array when this message's reactions did not change, so its
   // controls do not render again after a toggle on another message.
   const cached = snapshotCache.get(cacheKey)
-  if (cached && sameReactions(cached, snapshot)) {
+  if (cached && sameReactions(cached, reactions)) {
     return cached
   }
-  snapshotCache.set(cacheKey, snapshot)
-  return snapshot
+  snapshotCache.set(cacheKey, reactions)
+  return reactions
 }
 
 export function toggleNativeChatMessageReaction(
@@ -322,6 +381,7 @@ export function toggleNativeChatMessageReaction(
   const scope = next.get(scopeKey) ?? new Map<string, string[]>()
   const current = scope.get(messageId) ?? []
   const existingIndex = current.findIndex((entry) => reactionEmojiKey(entry) === targetKey)
+  let addedOrderKey: string | null = null
 
   if (existingIndex !== -1) {
     const updated = current.filter((_, index) => index !== existingIndex)
@@ -344,9 +404,20 @@ export function toggleNativeChatMessageReaction(
     next.set(scopeKey, scope)
     const orderKey = messageOrderKey(scopeKey, messageId)
     messageOrder = [...messageOrder.filter((key) => key !== orderKey), orderKey]
+    addedOrderKey = orderKey
   }
 
+  const wasUnsaved = unsavedStore !== null
   writeStore(next)
+  if (addedOrderKey && unsavedStore) {
+    if (!wasUnsaved) {
+      unsavedAdditionOrder = []
+    }
+    unsavedAdditionOrder = [
+      ...unsavedAdditionOrder.filter((key) => key !== addedOrderKey),
+      addedOrderKey
+    ]
+  }
 }
 
 /** One shared storage listener refreshes the store once per cross-window update. */
