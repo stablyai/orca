@@ -7,7 +7,6 @@ import {
   normalizePosixUnderRoot
 } from './import-candidate-paths'
 import { clearComposerPsr4Cache as clearPhpComposerCache } from './php-composer-resolver'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
 export { findPhpLocalSymbolImport, parseComposerPsr4Json } from './php-composer-resolver'
 
@@ -107,6 +106,14 @@ function resolveRustLocalSegments(
   }
 }
 
+// Strings and char literals are matched so that a comment marker inside them is left alone.
+const RUST_NON_CODE =
+  /\b[bc]?r(#*)"[\s\S]*?(?:"\1|$)|"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[^\r\n]{1,12}?|[^'\\\r\n])'|\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
+
+function stripRustComments(source: string): string {
+  return source.replace(RUST_NON_CODE, (match) => (match.startsWith('/') ? ' ' : match))
+}
+
 /**
  * Resolves Rust `use crate::...` / `use super::...` / `use self::...` / `mod foo;` imports for `symbolName`.
  * `importText` is the file's real `use` / `mod` / macro statements from the syntax tree, or the raw source without a parse.
@@ -117,10 +124,7 @@ export function findRustLocalSymbolImport(
   symbolName: string
 ): LanguageImportMatch | null {
   // Strip comments up front so `;` inside comments or inline comments around `::`/`;` never break `use` or `mod` matching.
-  const code =
-    importText.includes('//') || importText.includes('/*')
-      ? stripScriptComments(importText, false)
-      : importText
+  const code = stripRustComments(importText)
   // Modules and functions live in separate Rust namespaces, so a `{self}` module import yields to any
   // same-named item imported elsewhere in the file.
   let selfModuleMatch: LanguageImportMatch | null = null
@@ -175,9 +179,11 @@ export function findRustLocalSymbolImport(
             childModuleOnly: isModuleTarget
           })
           if (candidates.length > 0) {
-            return isModuleTarget
-              ? { candidates, importedName, isModuleTarget: true }
-              : { candidates, importedName }
+            if (isModuleTarget) {
+              selfModuleMatch ??= { candidates, importedName, isModuleTarget: true }
+            } else {
+              return { candidates, importedName }
+            }
           }
         }
       }
@@ -200,7 +206,11 @@ export function findRustLocalSymbolImport(
         childModuleOnly: isModuleTarget
       })
       if (candidates.length > 0) {
-        return { candidates, importedName: tail, isModuleTarget }
+        if (isModuleTarget) {
+          selfModuleMatch ??= { candidates, importedName: tail, isModuleTarget: true }
+        } else {
+          return { candidates, importedName: tail, isModuleTarget }
+        }
       }
     }
   }

@@ -201,5 +201,13 @@ use {
     expect(resolve('use crate::billing::refund /* primary */;', 'refund')?.candidates).toContain(
       'src/billing.rs'
     )
+    const commentMarkerInRawString = 'note!(r#"quote " /* refund"#);\nuse crate::billing::refund;'
+    expect(resolve(commentMarkerInRawString, 'refund')?.candidates).toContain('src/billing.rs')
+
+    const moduleAndItemAlias = 'mod net;\nuse {net as entry, crate::billing::refund as entry};'
+    expect(resolve(moduleAndItemAlias, 'entry')).toMatchObject({
+      importedName: 'refund',
+      candidates: expect.arrayContaining(['src/billing.rs'])
+    })
   })
 })
