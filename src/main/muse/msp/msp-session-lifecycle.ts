@@ -1,18 +1,12 @@
-// Helper routines for MuseMspSession: input encoding, open/resume negotiation, subagent hydration, and gap backfill.
+// Helper routines for MuseMspSession: open/resume negotiation, subagent hydration, and gap backfill.
 
-import { readFile } from 'node:fs/promises'
-import {
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
-  AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
-} from '#shared/agent-session/agent-session-attachments'
-import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentSessionProviderHandle,
   AgentSessionProviderHandleLink
 } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { providerTimelineSink } from '../../native-chat/agent-session-timeline/provider-timeline-plan'
 import type {
@@ -23,7 +17,12 @@ import type {
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import type { MspConnection } from './msp-connection'
-import { buildMuseSessionConfig, type MuseMspResolvedLaunch } from './msp-launch'
+import {
+  MUSE_LOSS_WARNING_KINDS,
+  buildMuseSessionConfig,
+  isMuseLossWarningReason,
+  type MuseMspResolvedLaunch
+} from './msp-launch'
 import { buildMuseReportedOptions, parseMuseModelCatalog } from './msp-options'
 import type { MuseMspPrompts } from './msp-prompts'
 import {
@@ -33,57 +32,11 @@ import {
   mspSessionResumeResultSchema,
   mspSessionStartResultSchema,
   type MspSessionConfig,
-  type MspSessionSnapshot,
-  type MspTurnInputPart
+  type MspSessionSnapshot
 } from './msp-protocol'
 import type { MuseMspSubagents } from './msp-subagents'
 
 const OPEN_TIMEOUT_MS = 30_000
-
-export async function buildMspTurnInputParts(
-  body: AgentJournalMessageItem
-): Promise<MspTurnInputPart[]> {
-  const parts: MspTurnInputPart[] = []
-  let imageCount = 0
-  let totalImageBytes = 0
-  for (const block of body.blocks) {
-    if (block.type === 'text') {
-      if (block.text.length > 0) {
-        parts.push({ type: 'text', text: block.text })
-      }
-      continue
-    }
-    if (block.type === 'image-ref' && block.path) {
-      imageCount += 1
-      if (imageCount > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
-        throw new Error(
-          `Muse accepts at most ${AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT} images per turn`
-        )
-      }
-      const mediaType = agentInlineImageMimeType(block.path)
-      if (!mediaType) {
-        throw new Error(`Unsupported image type for Muse: ${block.path}`)
-      }
-      const bytes = await readFile(block.path)
-      if (bytes.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
-        throw new Error('Image attachment exceeds maximum size for Muse')
-      }
-      totalImageBytes += bytes.byteLength
-      if (totalImageBytes > AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES) {
-        throw new Error('Image attachments exceed maximum total size for Muse')
-      }
-      parts.push({
-        type: 'image',
-        mediaType,
-        base64Data: bytes.toString('base64')
-      })
-    }
-  }
-  if (parts.length === 0) {
-    parts.push({ type: 'text', text: '' })
-  }
-  return parts
-}
 
 export async function openOrResumeMuseSession(input: {
   connection: MspConnection
@@ -94,6 +47,7 @@ export async function openOrResumeMuseSession(input: {
   session: MspSessionSnapshot
   viewCursor: string
   newConversation: boolean
+  resumeNotFound?: boolean
 }> {
   const { connection, launch, sessionConfig, signal } = input
   const startNew = async () => {
@@ -155,7 +109,8 @@ export async function openOrResumeMuseSession(input: {
       )
       return parseResumed(result)
     }
-    return startNew()
+    const started = await startNew()
+    return error.code === MSP_ERROR_CODES.notFound ? { ...started, resumeNotFound: true } : started
   }
 }
 
@@ -407,11 +362,39 @@ export function routeMuseServerRequest(input: {
   throw new MspRpcError(-32601, `Unsupported MSP server request: ${input.method}`)
 }
 
+export function buildMuseStartWarningRows(input: {
+  providerSessionId: string
+  priorLosses?: readonly NonNullable<AgentSessionProviderHandleLink['replaces']>[]
+  replaced?: AgentSessionProviderHandleLink['replaces']
+}): ProviderTimelineEvent[] {
+  const entries = [...(input.priorLosses ?? []), ...(input.replaced ? [input.replaced] : [])]
+  const rows: ProviderTimelineEvent[] = []
+  for (const { key, reason } of entries) {
+    if (!isMuseLossWarningReason(reason)) {
+      continue
+    }
+    const row = agentSessionFailureWords(agentSessionFailureFact(MUSE_LOSS_WARNING_KINDS[reason]), {
+      surface: 'row',
+      agentName: 'Muse'
+    })
+    rows.push({
+      type: 'item.update',
+      // Keep ACP's item key so legacy acp/muse chats dedupe existing loss warnings after migration.
+      item: `session-not-restored:${key}`,
+      lossWarning: true,
+      body: { kind: 'status', tone: 'warning', ...row },
+      join: { thread: input.providerSessionId }
+    })
+  }
+  return rows
+}
+
 export function buildMuseSessionOpenResult(input: {
   sessionId: string
   viewCursor: string
   newConversation: boolean
   previous: AgentSessionProviderHandleLink | null
+  unsaved?: boolean
   resumeSessionId: string | null
   fence: number
   model: string | undefined
@@ -443,7 +426,9 @@ export function buildMuseSessionOpenResult(input: {
     mintedAtFence: input.fence,
     observedAt: now,
     ...(input.newConversation && previousKey
-      ? { replaces: { key: previousKey, reason: 'restore-failed' as const, replacedAt: now } }
+      ? input.unsaved
+        ? { supersedesKey: previousKey }
+        : { replaces: { key: previousKey, reason: 'restore-failed' as const, replacedAt: now } }
       : {})
   }
   return {
