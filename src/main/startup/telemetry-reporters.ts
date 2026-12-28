@@ -15,10 +15,10 @@ import {
   setRustPtyHostLaunchObserver,
   type RustPtyHostLaunchStatus
 } from '../pty/rust-pty-host/rust-pty-launch-status'
-import { isTelemetryEnabled, track } from './client'
-import { initCohortClassifier } from './cohort-classifier'
-import { initOnboardingCohortClassifier } from './onboarding-cohort-classifier'
-import { trackRustNativeDaemonLaunch } from './rust-native-daemon-telemetry'
+import { isTelemetryEnabled, track } from '../telemetry/client'
+import { initCohortClassifier } from '../telemetry/cohort-classifier'
+import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
+import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
 
 export type ProfileStateAuthorityTelemetry = Omit<
   EventProps<'profile_state_authority_selected'>,

@@ -24,10 +24,7 @@ import {
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { initTelemetry } from '../telemetry/client'
-import {
-  installTelemetryReporters,
-  registerCodexServerTelemetry
-} from '../telemetry/telemetry-reporters'
+import { installTelemetryReporters, registerCodexServerTelemetry } from './telemetry-reporters'
 import { getDesktopCoreOwnerStatus } from './desktop-core-owner-store'
 import { initializeMainObservabilityAndHangReporting } from './main-observability-hang-reporting'
 import { mainProcessState as state } from './main-process-state'
