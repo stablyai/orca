@@ -8,6 +8,7 @@ import type {
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   ACTIVE_OWNER_FIELDS,
@@ -73,7 +74,7 @@ async function startAndRememberReviewers(
     onStarted(started)
     // Read settings again after the await so edits made meanwhile are kept.
     const latest = useAppStore.getState().settings?.aiReview
-    void useAppStore.getState().updateSettings({
+    void appStoreActions.updateSettings({
       aiReview: { ...latest, defaultReviewers: reviewerIds }
     })
     return null
