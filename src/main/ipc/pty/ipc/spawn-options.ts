@@ -66,8 +66,12 @@ export async function buildPtyIpcSpawnOptions(
   }
   ctx.launchCommand = launch.launchCommand
   if (launch.resumeArgvDropped) {
-    // Commit then treats the fresh Claude like a dropped Codex resume: nothing restored, nothing held.
-    ctx.codexResumeLaunch = { ...ctx.codexResumeLaunch, droppedResumeArgv: true }
+    // A fresh Claude must not count as a restored conversation in the window.
+    ctx.codexResumeLaunch = {
+      ...ctx.codexResumeLaunch,
+      droppedResumeArgv: true,
+      notifyResumeUnavailable: true
+    }
   }
   ctx.terminalMcp = launch.terminalMcp
   ctx.antigravityAccountNotice = ctx.preAdoptedStablePane

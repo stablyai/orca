@@ -54,7 +54,13 @@ export class ClaudeObservedConfigDirs {
         throw error
       }
     }
-    return this.withSettings([...new Set([...(this.observed ?? []), ...dirs])])
+    // A later restore must still check these homes if the registry disappears.
+    const known = [...new Set([...(this.observed ?? []), ...dirs])]
+    if (known.length > MAX_OBSERVED_CONFIG_DIRS) {
+      throw new Error('Cannot verify all observed Claude config folders')
+    }
+    this.observed = known
+    return this.withSettings(known)
   }
 
   /** Claude writes `<config>/projects/<encoded-cwd>/<id>.jsonl`; other shapes are ignored. */

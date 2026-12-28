@@ -105,7 +105,8 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
     if (!(await isMissing(transcriptPath))) {
       return false
     }
-    const observed = (await getClaudeObservedConfigDirs()?.listForRestore()) ?? []
+    const registry = getClaudeObservedConfigDirs()
+    const observed = (await registry?.listForRestore()) ?? []
     if (!(await canCheckProjects(configDir, sessionId, transcriptPath, observed))) {
       return false
     }
@@ -119,7 +120,13 @@ async function transcriptProvenAbsent(sessionId: string, transcriptPath: string)
         return false
       }
     }
-    return true
+    // A hook can reveal another home while the login shell or directory scan is pending.
+    const current = (await registry?.listForRestore()) ?? []
+    return (
+      registry === getClaudeObservedConfigDirs() &&
+      current.length === observed.length &&
+      current.every((dir, index) => dir === observed[index])
+    )
   } catch {
     return false
   }
@@ -142,7 +149,7 @@ async function canCheckProjects(
   }
 
   // Claude creates session-env/<id> on startup, before the first prompt creates projects.
-  // A previously observed projects folder may only be offline.
+  // A previously observed folder may only be offline. A manual move to an unknown home is undetectable.
   if (
     configDir !== join(homedir(), '.claude') ||
     transcriptPath !== join(projects, basename(dirname(transcriptPath)), `${sessionId}.jsonl`) ||
