@@ -174,7 +174,11 @@ async function readLocalChatConnectors(
         tool: 'orca bot reply',
         detail: 'replies in waking chats'
       })
-      workspaces.push({ source: 'plugin', ref: `plugin:${id}:workspace`, label: name ?? appName })
+      workspaces.push({
+        source: 'plugin',
+        ref: `plugin:${id}:workspace`,
+        label: name ? `${appName} · ${name}` : appName
+      })
     }
   }
   if (!covered.has('imessage') && runtime.imessageHost) {
