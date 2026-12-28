@@ -73,7 +73,7 @@ export function RemoteBrowserPageToolbar({
   remotePageId: string | null
   addressBarValue: string
   onAddressBarChange: (value: string) => void
-  onSubmitAddressBar: () => void
+  onSubmitAddressBar: () => boolean
   onNavigateToUrl: (url: string) => void
   /** A previewed-document suggestion opens on a fresh grant instead of navigating the remote guest. */
   onOpenWorkspaceDoc: (docLocation: BrowserPageDocLocation) => void
@@ -141,7 +141,11 @@ export function RemoteBrowserPageToolbar({
           value={addressBarValue}
           onChange={onAddressBarChange}
           onSubmit={onSubmitAddressBar}
-          onNavigate={onNavigateToUrl}
+          onNavigate={(url) => {
+            onAddressBarChange(toDisplayUrl(url))
+            onNavigateToUrl(url)
+            return true
+          }}
           onOpenWorkspaceDoc={onOpenWorkspaceDoc}
           inputRef={addressBarInputRef}
           editSession={addressBarEditSession}
@@ -162,6 +166,7 @@ export function RemoteBrowserPageToolbar({
             />
           }
           loading={busy || loading}
+          navigationPending={loading}
           loadFailed={loadErrorCode !== null}
         />
       }

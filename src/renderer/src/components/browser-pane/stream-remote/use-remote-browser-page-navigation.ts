@@ -18,7 +18,7 @@ import type {
   BrowserPageUrlSetter,
   BrowserPageStateWriter
 } from '../describe-page/browser-page-types'
-import { getBrowserDisplayTitle, toDisplayUrl } from '../describe-page/browser-page-url-display'
+import { getBrowserDisplayTitle } from '../describe-page/browser-page-url-display'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
@@ -29,7 +29,6 @@ export function useRemoteBrowserPageNavigation({
   browserTab,
   stagedPage,
   addressBarValue,
-  setAddressBarValueFromPage,
   lifecycle,
   runtimeWorktree,
   runtimeTarget,
@@ -45,7 +44,6 @@ export function useRemoteBrowserPageNavigation({
   /** The host has not minted this page yet, so nothing here may be sent to the runtime. */
   stagedPage: boolean
   addressBarValue: string
-  setAddressBarValueFromPage: (value: string) => void
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
@@ -68,7 +66,7 @@ export function useRemoteBrowserPageNavigation({
     ignoreCache?: boolean
   ) => Promise<void>
   navigateToUrl: (url: string) => void
-  submitAddressBar: () => void
+  submitAddressBar: () => boolean
 } {
   const addBrowserHistoryEntry = appStoreActions.addBrowserHistoryEntry
   const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
@@ -142,16 +140,8 @@ export function useRemoteBrowserPageNavigation({
       if (urlChanged || filed.title !== title) {
         fileRemoteHistory(safeUrl, title, page, { bump: urlChanged })
       }
-      setAddressBarValueFromPage(toDisplayUrl(safeUrl))
     },
-    [
-      browserTab.id,
-      browserTab.workspaceId,
-      fileRemoteHistory,
-      onSetUrl,
-      onUpdatePageState,
-      setAddressBarValueFromPage
-    ]
+    [browserTab.id, browserTab.workspaceId, fileRemoteHistory, onSetUrl, onUpdatePageState]
   )
 
   const applyRemoteTabInfo = useCallback(
@@ -284,7 +274,7 @@ export function useRemoteBrowserPageNavigation({
     [runRemoteNavigation]
   )
 
-  const submitAddressBar = (): void => {
+  const submitAddressBar = (): boolean => {
     // Typed workspace paths convert the local preview rather than navigating the runtime guest.
     const consumedAsWorkspaceDoc = routeWorkspaceDocAddressSubmission({
       worktreeId: browserTab.worktreeId,
@@ -296,16 +286,17 @@ export function useRemoteBrowserPageNavigation({
       }
     })
     if (consumedAsWorkspaceDoc) {
-      return
+      return false
     }
     const submission = resolveBrowserAddressBarSubmission(addressBarValue, { allowFileUrls: false })
     if (submission.status === 'invalid') {
       // Direct validation is the only visible response to an empty submission, so it must outrank stream failures.
       setPaneNotice({ kind: 'direct', text: submission.loadError.description })
       onUpdatePageState(browserTab.id, { loadError: submission.loadError })
-      return
+      return false
     }
     navigateToUrl(submission.url)
+    return true
   }
 
   return {
