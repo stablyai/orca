@@ -1,4 +1,5 @@
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
@@ -135,10 +136,10 @@ async function runCodexAppServerSessionOnce<T>(
   })
   // Spawn failures emit error without exit; reject requests that would otherwise hang.
   let spawnError: Error | null = null
-  child.on('error', (error) => {
-    spawnError = error
+  child.on('error', (error: Error) => {
+    spawnError = withProviderSpawnAbsence(error, managed.spawnAbsence)
     exited = true
-    failPending(error)
+    failPending(spawnError)
   })
   // close guarantees complete stderr for classifying missing-subcommand versus transient failure.
   child.on('close', () => {

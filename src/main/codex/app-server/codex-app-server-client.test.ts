@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi, type TestContext } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { providerSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { copyCodexLoginLink } from '../../codex-accounts/login/codex-copy-login'
 import { signInReason } from '../../telemetry/sign-in-failure'
 import { runCodexAppServerSession } from './codex-app-server-session'
@@ -154,13 +155,35 @@ function managedHook(key: string, trustStatus = 'untrusted'): StubHook {
   return { key, command: MANAGED_COMMAND, currentHash: `sha256:hash-of-${key}`, trustStatus }
 }
 
-it.skipIf(process.platform === 'win32')(
-  'reports a missing login program even when its input pipe closes first',
-  async () => {
+it('recognizes a Windows bare command without blaming a missing working folder or another program', () => {
+  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  const error = { code: 'ENOENT', path: 'C:\\WINDOWS\\System32\\CoDeX.EXE' }
+  const root = mkdtempSync(join(tmpdir(), 'codex-cwd-'))
+  tempRoots.push(root)
+  const missing = join(root, 'missing')
+  expect(providerSpawnAbsence(error, 'codex')).toBe('executable')
+  expect(providerSpawnAbsence(error, 'codex', missing)).toBe('launchFolder')
+  const folderError = Object.assign(new Error('spawn codex ENOENT'), error, {
+    providerLaunchFolderMissing: true
+  })
+  expect(providerSpawnAbsence(folderError, 'codex')).toBe('launchFolder')
+  expect(providerSpawnAbsence(error, 'node')).toBeNull()
+  expect(providerSpawnAbsence(error, 'D:\\bin\\codex.exe')).toBeNull()
+  expect(providerSpawnAbsence({ ...error, path: 'C:\\bin\\codex.txt' }, 'codex')).toBeNull()
+  platform.mockReturnValue('linux')
+  expect(providerSpawnAbsence(error, 'codex')).toBeNull()
+})
+
+it.each(['absolute path', 'Windows bare name'])(
+  'reports a missing login program even if the pipe closes first (%s)',
+  async (target) => {
     const home = mkdtempSync(join(tmpdir(), 'codex-missing-'))
     tempRoots.push(home)
+    if (target === 'Windows bare name') {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    }
     const failure = await copyCodexLoginLink({
-      command: join(home, 'missing'),
+      command: target === 'Windows bare name' ? basename(home) : join(home, 'missing'),
       home,
       wsl: null,
       timeoutMs: 5000,
