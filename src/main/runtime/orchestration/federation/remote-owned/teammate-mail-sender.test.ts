@@ -51,7 +51,9 @@ function attestedWorkers(orca: OrcaState, runId: string, handles: string[]) {
     orca.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     return dispatch.id
   })
-  vi.spyOn(orca.runtime, 'getTerminalPaneKey').mockImplementation((h) => panes[h] ?? null)
+  vi.spyOn(orca.runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
+    (h) => panes[h] ?? null
+  )
   vi.spyOn(
     orca.runtime.parts.orchestration,
     'verifyOrchestrationCompatibilityCaller'

@@ -129,7 +129,7 @@ function excerpt(lines: readonly string[]): string {
 /** Only narrows the shell check and repaint wait; a pane whose PTY can't be named is still read. */
 function ptyIdOrNull(runtime: LaunchTuiIdleRuntime, handle: string) {
   try {
-    return runtime.getTerminalPtyIdForHandle?.(handle) ?? null
+    return runtime.parts.records.getTerminalPtyIdForHandle(handle) ?? null
   } catch {
     return null
   }

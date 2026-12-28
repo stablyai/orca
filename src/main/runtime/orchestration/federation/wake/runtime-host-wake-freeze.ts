@@ -25,7 +25,7 @@ export function runtimeHostWakeFreeze(runtime: WakeFreezeRuntime): HostWakeFreez
           return null
         }
       },
-      resolvePty: (handle) => runtime.resolveLeafForHandle(handle)?.ptyId ?? null,
+      resolvePty: (handle) => runtime.parts.records.resolveLeafForHandle(handle)?.ptyId ?? null,
       signalPty: async (ptyId, signal) => {
         await getProviderForPty(ptyId).sendSignal(ptyId, signal)
       },
@@ -108,7 +108,7 @@ export function runtimeHostGatewayPause(
         const response = await fetch(healthUrl, { signal: AbortSignal.timeout(3_000) })
         return response.ok
       },
-      resolvePty: (handle) => runtime.resolveLeafForHandle(handle)?.ptyId ?? null,
+      resolvePty: (handle) => runtime.parts.records.resolveLeafForHandle(handle)?.ptyId ?? null,
       signalPty: (ptyId, signal) => getProviderForPty(ptyId).sendSignal(ptyId, signal)
     })
     gatewayPauses.set(runtime, pause)

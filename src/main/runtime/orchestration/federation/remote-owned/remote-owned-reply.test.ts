@@ -22,9 +22,9 @@ afterEach(() => db.close())
 it("sends a reply to a paired server's worker's mail to its Dispatch there", async () => {
   const runtime = new OrcaRuntimeService(null)
   const pane = (handle: string): string | null => (handle === 'term_lead' ? PANE : null)
-  vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-  vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation(pane)
-  vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation(pane)
+  vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+  vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation(pane)
+  vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation(pane)
   vi.spyOn(runtime.parts.orchestration, 'resolveOrchestrationWorkerServer').mockResolvedValue(
     SERVER
   )
