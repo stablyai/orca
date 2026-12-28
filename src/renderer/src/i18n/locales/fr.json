@@ -4658,7 +4658,7 @@
         "openManageSessions": "Ouvrir Gérer les sessions",
         "dismiss": "Ignorer",
         "folderAccessTitle": "Les terminaux ne peuvent pas lire votre {{folder}}",
-        "folderAccessDescription": "macOS bloque le service de terminal d'Orca à partir de ce dossier, donc les commandes qui y sont exécutées peuvent échouer jusqu'à ce que le problème soit corrigé.",
+        "folderAccessDescription": "macOS empêche le service de terminal d'Orca d’accéder à ce dossier, donc les commandes qui y sont exécutées peuvent échouer jusqu'à ce que le problème soit corrigé.",
         "folderAccessFix": "Réparer"
       },
       "ipcEvents": {
@@ -5401,7 +5401,7 @@
         "reviewFailed": "Échec de l'envoi de la review",
         "approveCommentPlaceholder": "Laisser un commentaire (facultatif)",
         "approveSubmit": "Approuver la pull request",
-        "approvedState": "Approuvé",
+        "approvedState": "Approuvée",
         "approvedByYou": "Vous avez approuvé cette pull request",
         "approveOwnUnavailable": "GitHub ne vous permet pas d'approuver votre propre pull request",
         "reviewOwnVerdictUnavailable": "Indisponible sur votre propre pull request.",
@@ -5420,7 +5420,7 @@
         "readyForReview": "Prête pour la revue"
       },
       "QuickOpen": {
-        "1dbd3f59ff": "Déplacer",
+        "1dbd3f59ff": "Naviguer",
         "73b2c581f1": "Fermer",
         "95fccbae88": "Échap",
         "61b1c871a6": "Ouvrir",
@@ -5728,7 +5728,7 @@
         "linearHasWorktreeSearchPlaceholder": "Filtrer les issues liées à un espace de travail Orca...",
         "linearModeHasWorktree": "Avec espace de travail",
         "linearModeHasWorktreeTooltip": "Tickets Linear liés à un espace de travail Orca",
-        "linearEmptyHasWorktree": "Aucun ticket Linear n'est encore lié à un espace de travail Orca. Démarrez le travail depuis une issue Linear pour le voir ici.",
+        "linearEmptyHasWorktree": "Aucun ticket Linear n'est encore lié à un espace de travail Orca. Démarrez le travail depuis une issue Linear pour la voir ici.",
         "linearDueDate": "Échéance le {{date}}",
         "linearOverdue": "En retard · {{date}}",
         "linearOpenAttachedWorkspace": "Ouvrir l'espace de travail attaché à {{value0}}",
@@ -5804,7 +5804,7 @@
         "61ed600d29": "« {{value0}} » contient des modifications non enregistrées. Voulez-vous enregistrer avant de fermer ?",
         "5b2c1a9e44": "Aucun CLI d'agent détecté — installez-en un ou choisissez un agent par défaut dans les paramètres.",
         "b7c1f0a934": "Un hôte distant n'a pas pu être atteint, Orca ne peut donc pas savoir si le travail est toujours en cours là-bas. Fermer la fenêtre quand même ?",
-        "quitSnapshotSaveFailed": "Quitter annulé : l'instantané de session n'a pas pu être enregistré ({{value0}}).",
+        "quitSnapshotSaveFailed": "Fermeture annulée : l'instantané de session n'a pas pu être enregistré ({{value0}}).",
         "reloadSnapshotSaveFailed": "Rechargement annulé : l'instantané de la session n'a pas pu être enregistré ({{value0}}).",
         "heldInputRefusedDuringMove": "Certaines saisies du terminal n’ont pas pu être transmises pendant le changement de fenêtre."
       },
@@ -5824,7 +5824,7 @@
         "8acbdd3961": "Réduire dans la barre d'état",
         "17412483da": "Prêt à installer",
         "47126bcf57": "Télécharger manuellement",
-        "3553a8672f": "Dernière erreur",
+        "3553a8672f": "Détails",
         "90559b14e3": "Active un commutateur réseau Electron à l'échelle du processus après redémarrage. Utilisez-le pour les VPN d'entreprise ou les proxys qui rejettent les téléchargements de mises à jour en HTTP/2.",
         "558842597d": "Téléchargement de la mise à jour",
         "f58b5c57a6": "Nouveau :",
@@ -5880,7 +5880,7 @@
         "2d6c3703a9": "Vos sessions de terminal et la plupart des chats ne seront pas interrompus pendant la mise à jour."
       },
       "WorktreeJumpPalette": {
-        "ac037cfac2": "Déplacer",
+        "ac037cfac2": "Naviguer",
         "75499e01d9": "Fermer",
         "66b5a67bee": "Échap",
         "45def60329": "Ouvrir",
@@ -5899,7 +5899,7 @@
         "d7d496a451": "La page du navigateur n'existe plus",
         "50a1d11d5b": "Onglets ouverts",
         "088d66d980": "Actions et paramètres",
-        "34c8fbb46e": "Remote SSH",
+        "34c8fbb46e": "Hôte SSH",
         "63c2be1914": "SSH déconnecté",
         "95be6587d3": "Créer le worktree « {{value0}} »",
         "worktreesHeader": "Espaces de travail",
@@ -5991,8 +5991,8 @@
             "8ae56a88a6": "Étiquettes",
             "f7cdb78efb": "Assignés",
             "ebde486e3c": "Effacer",
-            "191905e20e": "Actuels et à venir",
-            "e17bb96881": "Terminé",
+            "191905e20e": "Actuelles et à venir",
+            "e17bb96881": "Terminées",
             "943b3dadc9": "Ce dépôt n'a aucun type d'issue.",
             "c7b059cf07": "Type de ticket",
             "c5f949e489": "Issue",
@@ -6533,7 +6533,7 @@
             "9d2f6a3e58": "Votre session téléphonique est terminée. Restaurer pour s'adapter à cette fenêtre.",
             "1e5c8b7d43": "Restaurer",
             "6a3d9f2c71": "Tout restaurer",
-            "8c1a5e9f36": "La saisie sur le bureau est suspendue. La sortie continue à diffuser.",
+            "8c1a5e9f36": "La saisie sur l’ordinateur est suspendue. La sortie continue de s’afficher.",
             "2f7b4d1e95": "Reprenez tout",
             "3a9c5f7e12": "Minimiser"
           },
@@ -6624,7 +6624,7 @@
             "openFolder": "Ouvrir le dossier",
             "openWithDefaultApp": "Ouvrir avec l'application par défaut",
             "switchTerminal": "Changer de terminal",
-            "openTaskTerminal": "Ouvrir le terminal de tâches",
+            "openTaskTerminal": "Ouvrir le terminal de la tâche",
             "systemBrowser": "Navigateur système",
             "orcaBrowser": "Navigateur Orca",
             "terminalLinkSettings": "Paramètres des liens du terminal",
@@ -8021,7 +8021,7 @@
           "85457c02fe": "Claude",
           "b2cf4310ce": "Vue d'ensemble",
           "grokUsageTab": "Grok",
-          "trackingSince": "Suivi depuis {{value0}}"
+          "trackingSince": "Suivi depuis le {{value0}}"
         },
         "UsageOverviewPane": {
           "33f7b043d2": "Fournisseurs",
@@ -10346,10 +10346,10 @@
           "stepRestart": "Redémarrez le service du terminal d’Orca",
           "restartConsequence": "Les terminaux ouverts et les agents redémarreront.",
           "restarting": "Redémarrage…",
-          "restart": "Redémarrage",
+          "restart": "Redémarrer",
           "restartFailed": "Le redémarrage a échoué. Réessayez depuis Paramètres → Terminal → Gérer les sessions.",
           "title": "Réparer l'accès à votre {{folder}}",
-          "lead": "macOS bloque le service de terminal d'Orca à partir de ce dossier.",
+          "lead": "macOS empêche le service de terminal d'Orca d’accéder à ce dossier.",
           "done": "Fait",
           "cancel": "Annuler",
           "stepAllowUnknown": "Impossible de vérifier. Ignorer si déjà autorisé.",
@@ -11306,7 +11306,7 @@
           "pairingCodeReady": "Code d'appairage prêt",
           "copyPairingCode": "Copier le code d'appairage",
           "diagnosticsCopyFailed": "Échec de la copie des diagnostics",
-          "5e2c7a1f84": "Gardez la taille du téléphone pour éviter la redistribution du contenu ou restaurez la taille du bureau. Utilisez Restaurer ou Tout restaurer sur la bannière pour redimensionner plus tard.",
+          "5e2c7a1f84": "Gardez la taille du téléphone pour éviter la redistribution du contenu ou restaurez la taille du terminal sur l’ordinateur. Utilisez Restaurer ou Tout restaurer sur la bannière pour redimensionner plus tard.",
           "codeRefreshesAutomatically": "Le code se renouvelle automatiquement. Un code copié fonctionne jusqu’à 10 minutes.",
           "legacyEncryption": "Utilise un ancien chiffrement. Mettez à jour l’app Orca sur cet appareil.",
           "olderPairingMethod": "Utilise une ancienne méthode d’association. Mettez à jour l’app Orca sur ce téléphone.",
@@ -13557,7 +13557,7 @@
               "6cd2bfdb0e": "restaurer",
               "b34ad5b3a7": "terminal",
               "6db86f445f": "mobile",
-              "707fc78052": "Gardez les dimensions du téléphone ou restaurez la taille du bureau lorsque vous quittez l’application.",
+              "707fc78052": "Gardez les dimensions du téléphone ou restaurez la taille du terminal sur l’ordinateur lorsque vous quittez l’application.",
               "1e711aca11": "Taille du terminal après utilisation sur mobile",
               "126afc5dbd": "distant",
               "70f505f3c3": "lan",
@@ -18944,7 +18944,7 @@
           "title": "Adresse réseau personnalisée",
           "description": "Annoncez une adresse que votre téléphone peut joindre — par exemple un nom d'hôte Tailscale, une adresse IP ou une URL de reverse proxy.",
           "label": "Adresse",
-          "placeholder": "home.example.com:8443 or https://example.com/orca",
+          "placeholder": "home.example.com:8443 ou https://example.com/orca",
           "hint": "Saisissez une adresse IPv4/IPv6, un nom d'hôte ou une URL HTTP(S)/WebSocket complète. Les ports sont facultatifs.",
           "cancel": "Annuler",
           "use": "Utiliser l'adresse",
@@ -19328,17 +19328,17 @@
                     "copy": {
                       "62bac8f43c": "Travaillez dans 2 arbres de travail différents à la fois. Chacun est isolé (même dans le même projet). Parfait pour travailler sur 2 fonctionnalités à la fois.",
                       "908898c3ee": "Utiliser le navigateur d'Orca",
-                      "43781563c3": "Parcourez votre application Web sans quitter Orca. Saisissez n'importe quel élément et envoyez sa source exacte et ses styles à un agent en un seul clic.",
+                      "43781563c3": "Parcourez votre application Web sans quitter Orca. Capturez n'importe quel élément et envoyez sa source exacte et ses styles à un agent en un seul clic.",
                       "29aa2c2077": "Activer les notifications",
                       "71bd9a8c95": "Sachez à quel moment un agent termine son travail, a besoin d'attention ou est bloqué.",
                       "46db810da8": "Choisissez votre agent par défaut",
                       "b8e5bae17f": "Démarrez un nouveau travail plus rapidement avec votre agent préféré déjà sélectionné.",
                       "ad342dd4c6": "Connecter les intégrations",
-                      "06fe30fdb0": "Démarrez un agent à partir d'une tâche en un clic et gardez l'état des relations publiques en vue.",
+                      "06fe30fdb0": "Démarrez un agent à partir d'une tâche en un clic et gardez l'état des PR en vue.",
                       "eddc532e58": "Automatisez la configuration de l'espace de travail",
                       "56049b74c2": "Exécutez automatiquement les commandes d'installation et de configuration afin que chaque nouvelle arborescence de travail soit prête pour les agents.",
                       "2cf795433b": "Commencez à travailler dans plusieurs dépôts",
-                      "42525ba8a4": "Importez vos dépôts de clés dans Orca afin de pouvoir démarrer le travail d'agent sans rechercher de dossiers.",
+                      "42525ba8a4": "Importez vos dépôts clés dans Orca afin de pouvoir démarrer le travail d'agent sans rechercher de dossiers.",
                       "workOnTwoTasks": "Travaillez sur deux tâches à la fois",
                       "agentSkillsName": "Donnez aux agents les skills Orca",
                       "agentSkillsDescription": "Installez les skills que les agents utilisent pour piloter le navigateur d'Orca, contrôler votre ordinateur et coordonner des tâches en plusieurs étapes."
@@ -20699,7 +20699,7 @@
             "4a9568f773": "Retour",
             "4f86e2a10b": "Passer la visite guidée",
             "d974f32a83": "Fermer la visite guidée",
-            "complete": "Terminé"
+            "complete": "Terminer"
           },
           "ContextualTourProgressDots": {
             "dcd6e6b03e": "Étape {{value0}} sur {{value1}}",
@@ -21962,7 +21962,7 @@
             "checksPassing": "Vérifications réussies",
             "merged": "Fusionnée",
             "closedWithoutMerge": "Fermée sans merge",
-            "draftReview": "Revue de brouillon",
+            "draftReview": "Revue en brouillon",
             "noCheckSignal": "Aucun signal de vérification",
             "reviewUnavailable": "Statut de revue indisponible",
             "noPrLinked": "Aucune PR liée",
@@ -22337,7 +22337,7 @@
           "publishingOffDescription": "Découvrez les liens publics et activez le partage dans les paramètres.",
           "openSettings": "Ouvrir les paramètres Artefacts",
           "sharing": "Partage…",
-          "sharePublicLink": "Partager le lien public",
+          "sharePublicLink": "Générer un lien",
           "shareAnyway": "Partager quand même",
           "publishedDescription": "Toute personne disposant de ce lien peut consulter le fichier partagé.",
           "checkingLink": "Recherche d'un lien existant…",
@@ -22373,7 +22373,7 @@
         },
         "ArtifactListTableHeader": {
           "name": "Nom",
-          "type": "Tapez",
+          "type": "Type",
           "size": "Taille",
           "updated": "Mis à jour",
           "expires": "Expiration",
@@ -29835,7 +29835,7 @@
       "tooLargeCount_many": "Cette vue contient {{count}} éléments — elle est trop volumineuse pour être affichée dans Orca. Restreignez le filtre de la vue sur GitHub."
     },
     "columns": {
-      "type": "Tapez"
+      "type": "Type"
     }
   },
   "projectField": {
