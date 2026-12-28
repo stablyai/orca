@@ -19,7 +19,10 @@ async function callerContext(
 ): Promise<RuntimeAgentSessionRpcCaller> {
   const { pairedDeviceId, clientId, clientKind, signal } = context
   const viewerSupported = terminalImageViewerSupported(context)
-  const holder = await context.runtime.callerTabLists.holderOf(worktree, context.callerScope)
+  const holder = await context.runtime.parts.tabs.callerTabLists.holderOf(
+    worktree,
+    context.callerScope
+  )
   return {
     ...(holder ? { holder } : {}),
     ...((pairedDeviceId ?? clientId) !== undefined ? { clientId: pairedDeviceId ?? clientId } : {}),

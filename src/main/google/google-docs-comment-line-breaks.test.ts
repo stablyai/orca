@@ -118,6 +118,99 @@ describe('commentOnDoc multi-line and overlapping quotes', () => {
     })
   })
 
+  const table = {
+    table: {
+      tableRows: [
+        row(
+          [
+            { content: 'Line 1\n', startIndex: 20 },
+            { content: 'Line 2\n', startIndex: 27 }
+          ],
+          [{ content: 'Line 3\n', startIndex: 35 }]
+        )
+      ]
+    }
+  }
+
+  it('anchors space-joined paragraphs within one cell but never across cells', async () => {
+    const doc = { documentId: DOC_ID, body: { content: [table] } }
+    expect(renderDocument(DocumentSchema.parse(doc)).text).toContain('| Line 1 Line 2 | Line 3 |')
+
+    const { api, writes } = mockDocsApi(doc)
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: 'Line 2 Line 3', text: 'No' })
+    ).rejects.toThrow("isn't in the doc")
+    await commentOnDoc(api, { ref: DOC_ID, on: 'Line 1 Line 2', text: 'Combine these' })
+    expect(writes[0]?.json).toMatchObject({
+      requests: [{ insertComment: { range: { startIndex: 20, endIndex: 33 } } }]
+    })
+  })
+
+  it('anchors an escaped pipe across cell paragraphs at the original UTF-16 offsets', async () => {
+    const cell = row([
+      { content: '🚀 Build | Deploy\n', startIndex: 20 },
+      { content: 'now\n', startIndex: 38 }
+    ])
+    const doc = { documentId: DOC_ID, body: { content: [{ table: { tableRows: [cell] } }] } }
+    expect(renderDocument(DocumentSchema.parse(doc)).text).toContain('| 🚀 Build \\| Deploy now |')
+
+    const { api, writes } = mockDocsApi(doc)
+    await commentOnDoc(api, { ref: DOC_ID, on: 'Build \\| Deploy now', text: 'Check order' })
+    expect(writes[0]?.json).toMatchObject({
+      requests: [{ insertComment: { range: { startIndex: 23, endIndex: 41 } } }]
+    })
+  })
+
+  it('anchors a leading literal backslash-pipe without counting its pipe twice', async () => {
+    const cell = row([{ content: '\\| Deploy\n', startIndex: 20 }])
+    const { api, writes } = mockDocsApi({
+      documentId: DOC_ID,
+      body: { content: [{ table: { tableRows: [cell] } }] }
+    })
+    await commentOnDoc(api, { ref: DOC_ID, on: '\\| Deploy', text: 'Check order' })
+    expect(writes[0]?.json).toMatchObject({
+      requests: [{ insertComment: { range: { startIndex: 20, endIndex: 29 } } }]
+    })
+  })
+
+  it('counts a literal backslash-pipe and an independent pipe in the same cell', async () => {
+    const cell = row([{ content: '\\| Deploy\u000bnow and | Deploy\u000bnow\n', startIndex: 20 }])
+    const { api, writes } = mockDocsApi({
+      documentId: DOC_ID,
+      body: { content: [{ table: { tableRows: [cell] } }] }
+    })
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: '\\| Deploy<br>now', text: 'Which one?' })
+    ).rejects.toThrow('is in the doc 2 times')
+    expect(writes).toHaveLength(0)
+  })
+
+  it('refuses a quote matching both a literal backslash-pipe and a rendered pipe', async () => {
+    const cells = row(
+      [{ content: 'Build \\| Deploy\n', startIndex: 20 }],
+      [{ content: 'Build | Deploy\n', startIndex: 40 }]
+    )
+    const { api, writes } = mockDocsApi({
+      documentId: DOC_ID,
+      body: { content: [{ table: { tableRows: [cells] } }] }
+    })
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: 'Build \\| Deploy', text: 'Which one?' })
+    ).rejects.toThrow('is in the doc 2 times')
+    expect(writes).toHaveLength(0)
+  })
+
+  it('refuses a quote found in both body prose and consecutive cell paragraphs', async () => {
+    const { api, writes } = mockDocsApi({
+      documentId: DOC_ID,
+      body: { content: [paragraph('Line 1 Line 2\n', 1), table] }
+    })
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: 'Line 1 Line 2', text: 'Which one?' })
+    ).rejects.toThrow('is in the doc 2 times')
+    expect(writes).toHaveLength(0)
+  })
+
   it('refuses a multi-line quote that matches both a soft line break and consecutive paragraphs', async () => {
     const doc = {
       documentId: DOC_ID,

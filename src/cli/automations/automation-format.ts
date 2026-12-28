@@ -14,6 +14,7 @@ import {
 } from './automation-event-trigger-spec'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
@@ -22,19 +23,9 @@ import { formatAutomationResultsTo } from './automation-results-to'
 import { formatAutomationRunWaitingDetail } from './automation-run-waiting-format'
 import { columnField, formatAutomationRunPrecheck } from './automation-runs-format'
 
-export type AutomationListPayload = RuleWarnings & {
-  automations: Automation[]
-  /** Present only when the authority qualifies its rows; an older host sends none. */
-  items?: AutomationListItem[]
-  /** Waits whose one run has started; an older host sends none. */
-  firedWaits?: string[]
-}
+export type AutomationListPayload = RuleWarnings & RpcResultByMethod['automation.list']
 
-export type AutomationShowPayload = RuleWarnings & {
-  automation: Automation
-  /** Present only when the authority can project an owner; an older host sends none. */
-  owner?: AutomationOwnerPrecondition
-}
+export type AutomationShowPayload = RuleWarnings & RpcResultByMethod['automation.show']
 
 /** An event-only automation stores a placeholder schedule so older Orcas never run it; JSON shows none. */
 export function automationJson(automation: Automation) {

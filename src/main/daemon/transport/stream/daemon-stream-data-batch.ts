@@ -28,6 +28,8 @@ export type PendingStreamDataBatch = {
   droppableQueuedSessionIds: Set<string>
   // Growth tightens the shared budget, requiring re-trimming even sessions that stopped producing.
   lastEvaluatedDroppableSessionCount?: number
+  // A high-water mark remains safe after trims and partial drains, which only shrink a session.
+  largestQueuedSessionChars: number
 }
 
 export function createPendingStreamDataBatch(): PendingStreamDataBatch {
@@ -35,6 +37,7 @@ export function createPendingStreamDataBatch(): PendingStreamDataBatch {
     timer: null,
     queue: [],
     queuedChars: 0,
+    largestQueuedSessionChars: 0,
     queuedCharsBySession: new Map(),
     queuedMetadataBytesBySession: new Map(),
     droppableQueuedSessionIds: new Set()

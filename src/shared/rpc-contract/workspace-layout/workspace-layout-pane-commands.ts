@@ -21,7 +21,11 @@ export function buildWorkspaceLayoutPaneCommands() {
   })
 
   /** Main marks a close as the user's; the window cannot send that mark. */
-  const ClosePaneCommand = z.object({ type: z.literal('closePane'), ...onPane })
+  const ClosePaneCommand = z.object({
+    type: z.literal('closePane'),
+    ...onPane,
+    equalize: z.boolean().optional()
+  })
 
   /** A title is trimmed and non-empty; null clears it. */
   const RenamePaneCommand = z.object({
