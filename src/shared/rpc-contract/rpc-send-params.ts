@@ -33,7 +33,7 @@ export type RpcSendInput<Schema> =
         : Schema extends z.ZodNullable<infer Inner>
           ? RpcSendInput<Inner> | null
           : Schema extends z.ZodArray<infer Element>
-            ? RpcSendInput<Element>[]
+            ? readonly RpcSendInput<Element>[]
             : // Match shape to include strict/extend/superRefine object variants.
               Schema extends { shape: infer Fields }
               ? keyof Fields extends never

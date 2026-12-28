@@ -41,12 +41,16 @@ const CLI_DOMAINS = new Set([
   'projectHostSetup',
   'repo',
   'runtime',
+  'session',
   'settings',
   'speech',
   'ssh',
   'status',
   'terminal',
+  'terminalDaemon',
+  'window',
   'workspaceCleanup',
+  'workspacePorts',
   'worktree'
 ])
 const CLI_UNMAPPED_METHODS = new Set([
@@ -66,6 +70,8 @@ const RENDERER_CALLS = new Set([
   'callRuntimeRpcResponse',
   'callStructuredAgentSession'
 ])
+/** Methods, not functions, that take the RPC method first; one name per line, sorted. */
+const MEMBER_CALLS = new Set(['call', 'callForCreate', 'callForRecovery', 'callOptional'])
 const CLI_MUTATION_CALL = 'callOrchestrationMutation'
 
 /** Domains (`git`, `jira`…) with at least one reply in RpcResultByMethod. */
@@ -85,7 +91,8 @@ function calledMethod(node) {
     }
     return node.expression.text === CLI_MUTATION_CALL ? node.arguments[2] : undefined
   }
-  return ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'call'
+  return ts.isPropertyAccessExpression(node.expression) &&
+    MEMBER_CALLS.has(node.expression.name.text)
     ? node.arguments[0]
     : undefined
 }
@@ -174,7 +181,7 @@ function collect(root) {
       ...readTrackedSourcesMatching(
         root,
         [RENDERER_ROOT],
-        [...RENDERER_CALLS],
+        [...RENDERER_CALLS, ...MEMBER_CALLS].filter((name) => name !== 'call'),
         isProductTypeScriptPath
       ),
       ...readTrackedSourcesMatching(
