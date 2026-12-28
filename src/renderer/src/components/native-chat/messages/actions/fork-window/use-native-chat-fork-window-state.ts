@@ -87,11 +87,11 @@ export function useNativeChatForkWindowState(
     detecting
   })
   const hostChoices = nativeChatForkHostChoices({ sourceHostId, hosts })
+  // A picked host that went offline stays picked and Fork waits for it; only one that left the list hands its place over.
   const host =
-    hostChoices.find((choice) => choice.id === hostPick && !choice.disabled) ??
+    hostChoices.find((choice) => choice.id === hostPick) ??
     hostChoices.find((choice) => !choice.disabled) ??
     hostChoices[0]
-  // A picked host that went offline (or can't take this fork) hands its place to the fallback.
   useEffect(() => {
     if (host.id !== hostPick) {
       setHostPick(host.id)

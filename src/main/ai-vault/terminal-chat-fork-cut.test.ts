@@ -55,6 +55,44 @@ it('copies a terminal chat up to one reply into the other worktree’s Claude pr
   expect(copied.some((line) => line.includes(String(reply.uuid)))).toBe(true)
 })
 
+it('leaves the source chat its carried schedules, so the fork never re-arms them', async () => {
+  const reply = rows.findLast((row) => row.type === 'assistant')!
+  const carrier = rows.findIndex((row) => row.type === 'user')
+  const carry = {
+    ...rows[carrier],
+    type: 'attachment',
+    uuid: '00000000-0000-4000-8000-0000000000cc',
+    parentUuid: rows[carrier]!.uuid,
+    attachment: {
+      type: 'session_cron_carry',
+      tasks: [{ id: 'nightly', cron: '0 3 * * *', prompt: 'run the report', recurring: true }]
+    }
+  }
+  delete (carry as { message?: unknown }).message
+  rows[carrier + 1] = { ...rows[carrier + 1], parentUuid: carry.uuid }
+  rows.splice(carrier + 1, 0, carry)
+  await writeFile(sourcePath, `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`)
+
+  const result = await copyTerminalChatForkCut({
+    agent: 'claude',
+    sessionId: SOURCE,
+    filePath: sourcePath,
+    codexHome: null,
+    executionHostId: 'local',
+    fork: true,
+    forkThroughEntryId: String(reply.uuid),
+    destinationCwd: '/repo/feature-fork'
+  })
+
+  const copied = (await readFile(result!.forkedSession!.filePath!, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  const carried = copied.filter((row) => row.attachment?.type === 'session_cron_carry')
+  expect(carried).toHaveLength(1)
+  expect(carried[0].attachment.tasks).toEqual([])
+})
+
 it('leaves a fork without a cut to the ordinary path', async () => {
   await expect(
     copyTerminalChatForkCut({

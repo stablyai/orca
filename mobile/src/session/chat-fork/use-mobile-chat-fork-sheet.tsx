@@ -20,6 +20,9 @@ import {
 import { useChatForkShellHandoff } from './use-chat-fork-shell-handoff'
 import { MobileChatForkSheet } from './MobileChatForkSheet'
 
+/** A sheet that never reports its close (unmounted meanwhile) holds the fork no longer than this. */
+const SHEET_CLOSE_FALLBACK_MS = 1_000
+
 type SheetRequest = { message: NativeChatMessage; preset: ChatForkPreset; visible: boolean }
 
 /** The open chat's Fork sheet: which response it forks from, and the run its Fork button starts. */
@@ -40,6 +43,7 @@ export function useMobileChatForkSheet(input: {
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const busyRef = useRef(false)
+  const sheetClosed = useRef<(() => void) | null>(null)
   const ctx = useRpcClientContext()
   const openMobileSession = useOpenMobileSession()
   const close = useCallback(
@@ -77,10 +81,16 @@ export function useMobileChatForkSheet(input: {
         target.workspace.kind === 'existing' || (target.workspace.kind === 'this' && !ownPath)
       busyRef.current = true
       setBusy(keepOpen)
-      if (!keepOpen) {
-        close()
-      }
       try {
+        if (!keepOpen) {
+          // iOS drops an Alert (a new worktree's branch prompt) raised while the sheet's Modal is still closing.
+          const closed = new Promise<void>((resolve) => {
+            sheetClosed.current = resolve
+            setTimeout(resolve, SHEET_CLOSE_FALLBACK_MS)
+          })
+          close()
+          await closed
+        }
         await runChatFork(
           {
             client: current.connection.client,
@@ -171,7 +181,11 @@ export function useMobileChatForkSheet(input: {
         progress={progress}
         onConfirm={confirm}
         onClose={close}
-        onAfterClose={() => setRequest((current) => (current?.visible ? current : null))}
+        onAfterClose={() => {
+          sheetClosed.current?.()
+          sheetClosed.current = null
+          setRequest((current) => (current?.visible ? current : null))
+        }}
       />
     )
   }

@@ -28,6 +28,8 @@ export type ClaudeConversationForkWork = {
   sourceSessionId: string
   throughEntryId?: string
   checkpoint?: ClaudeForkCheckpoint
+  /** The same chat cut back, not a new one: it keeps its schedules. */
+  rewind?: true
   destinationDirectory: string
   temporaryPath: string
   title?: string
@@ -65,8 +67,8 @@ async function fork(input: ClaudeConversationForkWork) {
     sessionStore: {
       load: async () => entries,
       append: async (key, copied) => {
-        // A rewind has no checkpoint: it stays the same chat, so it keeps its schedules.
-        const schedules = input.checkpoint ? leaveSchedulesWithSource(entries, copied) : null
+        // Every fork, cut by checkpoint or by entry, leaves the source's schedules with the source.
+        const schedules = input.rewind ? null : leaveSchedulesWithSource(entries, copied)
         const kept = schedules?.entries ?? copied
         sourceKeepsSchedules = schedules?.sourceKeepsSchedules ?? false
         // Forked compaction boundaries get new uuids too; covered, catch-up does not redraw them.
