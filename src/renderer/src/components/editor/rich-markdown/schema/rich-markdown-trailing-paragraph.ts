@@ -2,7 +2,7 @@ import type { Editor } from '@tiptap/core'
 import { TrailingNode } from '@tiptap/extensions'
 import { isHistoryTransaction, undoDepth } from '@tiptap/pm/history'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Transaction, type EditorState } from '@tiptap/pm/state'
 
 type TrailingParagraph = {
   node: ProseMirrorNode | null
@@ -25,6 +25,12 @@ function readTrailingScaffold(state: EditorState): ProseMirrorNode | null {
     ? trailing.scaffoldAt[undoDepth(state)] && last.type.name === 'paragraph' && !last.childCount
     : trailing.node === last
   return isScaffold ? last : null
+}
+
+function isOutsideChange(transaction: Transaction): boolean {
+  const cause: unknown = transaction.getMeta('appendedTransaction')
+  const root = cause instanceof Transaction ? cause : transaction
+  return root.getMeta('addToHistory') === false
 }
 
 // The click target below a final quote/list is UI scaffolding until the user edits it.
@@ -71,6 +77,10 @@ export const RichMarkdownTrailingParagraph = TrailingNode.extend({
             const next = { isRestored, scaffoldAt, depth }
             const inserted: unknown = transaction.getMeta(trailingParagraph)
             const last = transaction.doc.lastChild
+            if (!isRestored && !previous && inserted === last && isOutsideChange(transaction)) {
+              // The note got another end from outside, and undo keeps that end.
+              scaffoldAt.fill(true)
+            }
             if (isRestored || (last && inserted === last)) {
               return { ...next, node: last }
             }
@@ -87,7 +97,11 @@ export const RichMarkdownTrailingParagraph = TrailingNode.extend({
               })
               start = map.map(start, 1)
             }
-            return { ...next, node: !touched && last === previous ? previous : null }
+            const node = !touched && last === previous ? previous : null
+            if (!node && isOutsideChange(transaction)) {
+              scaffoldAt.fill(false)
+            }
+            return { ...next, node }
           }
         }
       })
