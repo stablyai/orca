@@ -26,7 +26,18 @@ export type ComposerAgentPick = {
   launch?: ReturnType<typeof quickWorkspacePickerInputs>
 }
 
+/** A failed create's form, for Reopen. Read once, when a form mounts: the toast can be clicked over another open form. */
+export type RestoredForm = Pick<
+  ComposerModalData,
+  'recovery' | 'initialGitHubWorkItem' | 'initialBaseBranch' | 'initialBaseBranchStartPoint'
+> & {
+  choices?: ComposerChoices
+  /** `getRepoRowIdentity` of the project copy it was filled in for. */
+  repoRow?: string
+}
+
 export type ComposerModalData = {
+  restored?: RestoredForm
   recovery?: {
     note: string
     agent: TuiAgent | null
