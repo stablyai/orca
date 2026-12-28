@@ -59,6 +59,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
         claim: () => this.output.recordTaking.claim(),
         taken: () => this.output.recordTaking.taken(),
         uncounted: () => this.output.recordTaking.uncounted(),
+        stopped: () => this.output.recordTaking.stopped?.(),
         seq: () => this.output.recordTaking.seq?.() ?? null
       }
     }

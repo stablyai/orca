@@ -51,6 +51,7 @@ export class JsonlRpcPeer {
   private inputEndError?: Error
   private readonly outputEnd: ProviderOutputEnd
   private readingPaused = false
+  private readonly stoppedTaking: () => void
 
   constructor(
     private readonly input: Readable,
@@ -90,6 +91,7 @@ export class JsonlRpcPeer {
         }
       }
     )
+    this.stoppedTaking = counted.stopped
     this.framer = createIncrementalNdjsonFramer(counted.onRecord, counted.onRejected, {
       maxLineBytes: this.limits.maxLineBytes,
       shouldPause: () => this.readingPaused || this.closed
@@ -218,6 +220,8 @@ export class JsonlRpcPeer {
     detachProviderStreamErrorHandler(this.input, this.onError)
     this.outputEnd.detach()
     this.framer.reset()
+    // A closing agent often prints a last line, and its exit is reported only once that is taken.
+    this.stoppedTaking()
     this.writer.close(error)
     for (const id of this.pending.keys()) {
       this.rejectPending(id, error)
