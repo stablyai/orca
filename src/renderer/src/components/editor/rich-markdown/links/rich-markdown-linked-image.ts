@@ -48,7 +48,7 @@ export const RichMarkdownImage = Image.extend({
               .join('')
           }
           // Pasted URLs are linked automatically; only a link with its own label must survive.
-          if (linksOnlyUrls(state.doc, start, end, state.schema.marks.link)) {
+          if (linksOnlyUrls(state.doc, start, range.to, state.schema.marks.link)) {
             state.tr.setMeta('mayReplaceLink', true)
           }
           return rule.handler(props)

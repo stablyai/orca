@@ -21,7 +21,10 @@ export function preserveLiteralProseEntities(editor: Editor): void {
     }
     const prose = encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
     // Marked unescapes brackets before parsing a link label, turning literal ]( into a nested link.
-    return prose.includes('\\](') && hasMark(node.marks ?? [], 'link')
+    // A details summary decodes references before it saves, which would leave a bare ]( there.
+    return prose.includes('\\](') &&
+      hasMark(node.marks ?? [], 'link') &&
+      parentNode?.type !== 'details'
       ? prose.replaceAll('\\](', '&#93;(')
       : prose
   }

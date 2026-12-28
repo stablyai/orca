@@ -145,6 +145,14 @@ it('does not fold a link into the alt text of a later image', () => {
   expect(markdown).toBe(line)
 })
 
+it('does not fold a link into the address of an earlier pasted image', () => {
+  const markdown = savedAfter((view) => {
+    view.pasteText('![shot](a.png)')
+    typeText(view, '[docs](https://e.com/g)![npm](n.svg) z')
+  })
+  expect(markdown).toContain('[docs](https://e.com/g)')
+})
+
 it('keeps a declined link in unfinished image syntax as text', () => {
   const line = '![unfinished [docs](https://a<b)'
   const markdown = savedAfter((view) => {
@@ -194,6 +202,16 @@ it('keeps syntax typed inside a link literal when its label is parsed again', ()
       { text: 'la[a](u)bel', marks: [{ type: 'link', attrs: { href: 'original' } }] }
     ])
   }, markdown)
+})
+
+it('keeps `](` typed inside a linked toggle title when it is reopened', () => {
+  const toggle = '<details open>\n<summary>[label](original)</summary>\n\nbody\n\n</details>'
+  const markdown = savedAfter((view) => {
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 4)))
+    typeText(view, 'x](y')
+  }, toggle)
+  expect(markdown).toBe(toggle.replace('label', 'lax\\](ybel'))
+  expect(savedAfter(() => {}, markdown)).toBe(markdown)
 })
 
 it('still turns a line that starts with a link into a heading, list or quote', () => {
