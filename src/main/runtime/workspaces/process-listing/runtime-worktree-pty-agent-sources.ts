@@ -82,13 +82,17 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
     const ptyId = terminalHandle
       ? args.connectedPtyEvidence.ptyIdByTerminalHandle.get(terminalHandle)
       : undefined
+    const shellHoldEvidenceAt =
+      ptyId === undefined
+        ? null
+        : restoredShellHoldEvidenceAt(entry, () => args.readBackgroundShells(ptyId))
     if (
       entry.restoredUnconfirmed === true &&
       (ptyId === undefined ||
         !(
           isHeldRestoredPermission(entry, {
             screenMayHoldDialog: () => args.screenMayHoldDialog(ptyId)
-          }) || restoredShellHoldEvidenceAt(entry, () => args.readBackgroundShells(ptyId)) !== null
+          }) || shellHoldEvidenceAt !== null
         ))
     ) {
       continue
@@ -135,7 +139,10 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         ? { isSleeping: true as const }
         : {}),
       // A replay advances delivery order, not the age of the evidence shown by worktree.ps.
-      updatedAt: entry.evidenceObservedAt ?? entry.receivedAt,
+      updatedAt: shellHoldEvidenceAt ?? entry.evidenceObservedAt ?? entry.receivedAt,
+      ...(shellHoldEvidenceAt !== null
+        ? { hookObservedAt: entry.evidenceObservedAt ?? entry.receivedAt }
+        : {}),
       ...(children !== undefined ? { children } : {}),
       ...(published?.botLatestRequest !== undefined
         ? { botLatestRequest: published.botLatestRequest }
