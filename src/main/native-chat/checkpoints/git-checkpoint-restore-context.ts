@@ -26,7 +26,7 @@ import {
   resolveCheckpointGitCommonDir,
   resolveLocalGitCommonDir
 } from './git-checkpoint-repo-probe'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type SeededRestoreContext = {
   commitOid: string

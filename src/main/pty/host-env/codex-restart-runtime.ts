@@ -93,7 +93,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
     return null
   }
   if (
-    !providerSession.transcriptPath ||
+    (process.platform === 'win32' && !providerSession.transcriptPath) ||
     !THREAD_LOCK_NAME.test(`${providerSession.id}.lock`) ||
     !args.command ||
     dropAgentResumeArgvFromCommand({ command: args.command, agent: 'codex', providerSession })
@@ -115,6 +115,10 @@ export async function prepareWindowsCodexAccountRestart(args: {
     })
   if (args.pinDestination) {
     args.beforeStop?.()
+    if (process.platform !== 'win32' && !providerSession.transcriptPath) {
+      await runStop()
+      return null
+    }
   }
   const prepared = prepareHome(true, {
     ptyId: args.replacesPtyId,
@@ -173,6 +177,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   providerSession: AgentProviderSessionMetadata | null
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
+  onHold?: (reason: 'superseded') => void
   worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
   manual?: { stopBegan: boolean }
   pinDestination?: boolean
@@ -211,6 +216,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       leafId
     })
     if (args.worker?.acquire() === false) {
+      args.onHold?.('superseded')
       preStopRefusal = 'busy'
       return false
     }

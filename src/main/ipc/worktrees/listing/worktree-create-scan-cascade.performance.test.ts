@@ -11,10 +11,10 @@ import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import type * as WorktreeListReader from '../../../git/worktrees/catalog/worktree-list-reader'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 
 const { worktreeListRuns } = vi.hoisted(() => ({ worktreeListRuns: { count: 0 } }))
 
@@ -313,8 +313,8 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     },
     runtime: {
       clearOptimisticReconcileToken: () => {},
-      releaseRemovedWorktreeHostSessions: () => {},
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
           acquireFileWatcherRemoval: async () => ({
             finish: async () => {

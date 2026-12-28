@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
 import { keepAbsentPaneBindingForSwap } from './absent-pane-owner'
 import { FakeWindow, fakeInvokeEvent } from '../delivery/pty-window-holder-test-harness'
@@ -60,7 +60,14 @@ it('returns a proven absent PTY to its saved tab owner while the durable swap is
       })
     },
     runtime: {
-      parts: { exits: { onPtyExit: () => {} } },
+      parts: {
+        exits: { onPtyExit: () => {} },
+        queries: {
+          resolveTerminalPane: () => {
+            throw new Error('terminal_not_found')
+          }
+        }
+      },
       windowOwnership: {
         hasPtyBinding: ownership.hasPtyBinding,
         unbindPty: ownership.unbindPty,

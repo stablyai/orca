@@ -5,8 +5,8 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   AGENT_PROMPT_BRACKETED_PASTE_END,
   AGENT_PROMPT_SUBMIT
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { isClaudePastedTextChipDraft } from '../../../../shared/agent-launch/startup/claude-pasted-text-chip'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
+import { isClaudePastedTextChipDraft } from '#shared/agent-launch/startup/claude-pasted-text-chip'
 
 const FIXTURES_DIR = join(__dirname, '../../__fixtures__')
 const readFixture = (name: string): string => readFileSync(join(FIXTURES_DIR, name), 'utf8')
@@ -62,7 +62,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
     feed,
     settleScreen: () => screens.headlessTerminals.get('pty-claude')!.writeChain,
     send: (prompt: string, observationSignal?: AbortSignal) =>
-      runtime.sendTerminalAgentPrompt(handle, prompt, {
+      runtime.parts.input.sendTerminalAgentPrompt(handle, prompt, {
         inputKind: 'driving',
         acceptQueued: true,
         observationTimeoutMs: 0,

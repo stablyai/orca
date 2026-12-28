@@ -2,10 +2,10 @@
 import { randomBytes } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import { basename } from 'node:path'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { orcadNodeRuntimeExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import { orcadNodeRuntimeExecutable } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { isLocalOrcadHostTarget, type OrcadHostTransport } from './orcad-host-transport'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination
@@ -99,6 +99,7 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
   slotDir: string
   target: NodeRuntimeTarget
   archivePath: () => Promise<string>
+  onHostNodeDownloadEnd?: () => void
   /** Name the offline archive location when every download fails. */
   offlineArchivePath?: string
   /** Per-source connect budget for the host's own download fallback. */

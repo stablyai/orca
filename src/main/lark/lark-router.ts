@@ -77,14 +77,11 @@ export class LarkRouter {
     if (!app || !bot) {
       return
     }
-    if (author.fromBot) {
-      // Another bot is only heard when it tags this one.
-      if (event.chatType !== 'group' || !mentionsApp(app, event)) {
-        return
-      }
-    } else if (this.admission.isIgnoredSender(author, app.botOpenId)) {
+    const namedInGroup = event.chatType === 'group' && mentionsApp(app, event)
+    if (this.admission.isIgnoredSender(author, { botSenderId: app.botOpenId, namedInGroup })) {
       return
-    } else {
+    }
+    if (!author.fromBot) {
       this.deps.stateStore.recordSeenPerson(
         app.appId,
         event.senderOpenId,

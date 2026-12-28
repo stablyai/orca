@@ -21,7 +21,7 @@ import { shardAt, shardCount, shardForHost, shardForSlot } from './shard-directo
 
 export { ProviderRelay } from './provider-request'
 export { ProviderTokens } from './provider-tokens'
-export { PushShard } from './push-shard'
+export { AlertShard } from './push-shard'
 
 const MAX_INTERNAL_BODY_BYTES = 512 * 1024
 const EdgeDevicePutSchema = z
