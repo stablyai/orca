@@ -8,8 +8,9 @@ export type HostStatusReply = RuntimeStatus & {
   agentCliReceiptToken?: string
 }
 
-/** A paired socket stamps `deviceScope` on a probe's answer too. */
-type HostLiveness = Pick<RuntimeStatus, 'runtimeId' | 'graphStatus' | 'deviceScope'>
+/** A paired socket stamps `deviceScope`; hosts from v1.4.246 to v1.4.280 leave out `graphStatus`. */
+type HostLiveness = Pick<RuntimeStatus, 'runtimeId' | 'deviceScope'> &
+  Partial<Pick<RuntimeStatus, 'graphStatus'>>
 
 /** Answers only `probe: true`; a host that predates probes sends its whole status. */
 export type HostLivenessReply = HostLiveness &
