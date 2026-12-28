@@ -63,6 +63,8 @@ export function PullRequestBaseBranchPicker({
     .filter(([label]) => label.toLowerCase().includes(query.toLowerCase()))
     .map(([, ref]) => ref)
   const branches = [...listBranches([...knownBranches, ...baseResults])]
+  const canUseQuery = !baseSearchPending && !branches.some(([label]) => label === query)
+  const options = listBranches([...branches.map(([, ref]) => ref), canUseQuery ? query : null])
   let status = baseSearchError
   if (!status && query && branches.length === 0) {
     status = baseSearchPending
@@ -142,7 +144,7 @@ export function PullRequestBaseBranchPicker({
           ) : null}
           <CommandList className="max-h-40">
             <CommandGroup>
-              {branches.map(([label, ref]) => (
+              {[...options].map(([label, ref]) => (
                 <CommandItem
                   key={ref}
                   value={ref}
