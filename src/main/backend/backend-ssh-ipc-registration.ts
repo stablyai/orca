@@ -1,3 +1,4 @@
+import { backendWindowKeys } from './backend-window-host'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
@@ -74,7 +75,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     store,
     options.userDataPath,
     options.registerCleanup,
-    runtime.windowOwnership.listRegisteredWindowKeys,
+    () => backendWindowKeys(runtime),
     (environmentId, frozen) => {
       void hostSend(null, 'session:pure-client-frozen-changed', [{ environmentId, frozen }])
     }

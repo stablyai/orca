@@ -163,11 +163,17 @@ export function createPureClientDesktopOverlaySync(
     if (Object.keys(patch).length === 0) {
       return
     }
+    // The backend queue retains failed edits. Forgetting one here would hide a later removal.
+    const retryHere = typeof window === 'undefined' || !window.api?.ssh?.onBackendConnectionChanged
+    const sentKeys = retryHere ? Object.keys(patch.draftsSet ?? {}) : undefined
     const earlier = arrivals
     arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
       () => earlier,
       () => {
-        for (const tabKey of Object.keys(patch.draftsSet ?? {})) {
+        if (!sentKeys) {
+          return false
+        }
+        for (const tabKey of sentKeys) {
           sentDrafts.delete(tabKey)
         }
         flushedOpenFiles = null

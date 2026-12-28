@@ -178,6 +178,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     const readStatuses = async (recover = false): Promise<void> => {
       const owner = generation
       if (recover) {
+        statusApi.restoreTeammateView?.(useAppStore.getState().activeWorktreeId)
         await refreshRuntimeEnvironmentCatalog()
         if (owner !== generation) {
           return

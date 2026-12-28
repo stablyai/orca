@@ -549,38 +549,80 @@ it('stops leaving a reopened text out once its window closed: one opened later t
   expect(keptText()).toBe('abc')
 })
 
-it('replays only unanswered edits and removals, keeping the other window’s text on disk', async () => {
+it.each(['before', 'after'])(
+  'keeps the other window’s text if the core exits %s writing a removal',
+  async (when) => {
+    partitions.overlay.setDesktopRun('run')
+    showFileIn('g-1', 'g-2')
+    type(POP_OUT, 'typed there')
+    partitions.onWindowClosed(POP_OUT, () => undefined)
+    await partitions.overlay.afterPatch()
+    const disk = () =>
+      readFileSync(join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
+    let resume!: () => void
+    let crash = true
+    const save = queueOverlayChanges(
+      async (_id, patch) => {
+        if (crash) {
+          crash = false
+          if (when === 'after' && patch.draftsRemove) {
+            send(MAIN_WINDOW_KEY, patch)
+            await partitions.overlay.afterPatch()
+          }
+          partitions.dispose()
+          await startOrca(() => [MAIN_WINDOW_KEY], 'run')
+          resume()
+          throw new Error('core exited before reply')
+        }
+        send(MAIN_WINDOW_KEY, patch)
+        await partitions.overlay.afterPatch()
+      },
+      (ready) => {
+        resume = ready
+      }
+    )
+
+    await save(ENV, {
+      draftsSet: { [KEY]: { ...file, dirtyDraftContent: 'typed here', startedHere: true } }
+    })
+    expect(disk()).toContain('typed here')
+    crash = true
+    await save(ENV, { draftsRemove: [KEY], draftsEnded: [KEY] })
+    expect(disk()).not.toContain('typed here')
+    expect(disk()).toContain('typed there')
+  }
+)
+
+it('keeps the last unsent text on both sides of a handoff after a write fails', async () => {
+  showFileIn('g-2')
   partitions.overlay.setDesktopRun('run')
-  showFileIn('g-1', 'g-2')
-  type(POP_OUT, 'typed there')
-  partitions.onWindowClosed(POP_OUT, () => undefined)
-  await partitions.overlay.afterPatch()
-  const disk = () => readFileSync(join(profileDir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
-  let resume!: () => void
-  let crash = true
+  let refuse = true
   const save = queueOverlayChanges(
-    async (_id, patch) => {
-      if (crash) {
-        crash = false
-        partitions.dispose()
-        await startOrca(() => [MAIN_WINDOW_KEY], 'run')
-        resume()
-        throw new Error('core exited before write')
+    async (_, patch) => {
+      if (refuse) {
+        refuse = false
+        throw new Error('disk full')
       }
       send(MAIN_WINDOW_KEY, patch)
       await partitions.overlay.afterPatch()
     },
-    (ready) => {
-      resume = ready
-    }
+    () => {}
   )
-
-  await save(ENV, {
-    draftsSet: { [KEY]: { ...file, dirtyDraftContent: 'typed here', startedHere: true } }
+  const edit = (text: string) =>
+    save(ENV, {
+      draftsSet: { [KEY]: { ...file, dirtyDraftContent: text, startedHere: true } }
+    })
+  await expect(edit('first')).rejects.toThrow('disk full')
+  await Promise.all([
+    edit('more'),
+    edit('moved'),
+    save(ENV, { draftsRemove: [KEY] }),
+    edit('new'),
+    edit('newer')
+  ])
+  await restartOrca()
+  expect(keptFile()).toMatchObject({
+    dirtyDraftContent: 'newer',
+    strandedDrafts: [{ dirtyDraftContent: 'moved' }]
   })
-  expect(disk()).toContain('typed here')
-  crash = true
-  await save(ENV, { draftsRemove: [KEY], draftsEnded: [KEY] })
-  expect(disk()).not.toContain('typed here')
-  expect(disk()).toContain('typed there')
 })
