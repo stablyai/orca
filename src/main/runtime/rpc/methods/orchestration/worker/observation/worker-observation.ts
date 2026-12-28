@@ -57,7 +57,7 @@ export async function inspectWorkerTerminal(
     // Remint by exact incarnation after durable-handle loss so show/release reach the live process; workerList never performs this inspection.
     const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
     const reminted = resource?.process_incarnation
-      ? runtime.resolveTerminalHandleByProcessIncarnation(
+      ? runtime.parts.records.resolveTerminalHandleByProcessIncarnation(
           resource.process_incarnation,
           resource.host_scope
         )
@@ -74,8 +74,8 @@ export async function inspectWorkerTerminal(
     // The re-mint above failed, so no live handle resolved; report the durable handle unresolved.
     return { terminal: null, exact: false, status: 'missing', terminalHandle: null }
   }
-  const paneKey = runtime.getTerminalPaneKey(effectiveHandle)
-  const processIncarnation = runtime.getTerminalProcessIncarnation(effectiveHandle)
+  const paneKey = runtime.parts.records.getTerminalPaneKey(effectiveHandle)
+  const processIncarnation = runtime.parts.records.getTerminalProcessIncarnation(effectiveHandle)
   const exact = db.workerAuthority.isObservedWorkerProcessCurrent({
     dispatchId,
     paneKey,

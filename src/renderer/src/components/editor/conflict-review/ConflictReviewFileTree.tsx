@@ -1,7 +1,6 @@
 import React from 'react'
 import { ChevronDown, PanelLeftClose } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { HorizontalCollapse } from '@/components/ui/collapse'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
 import {
@@ -37,16 +36,29 @@ function buildConflictReviewRows(
   return flattenSourceControlTree(roots, collapsedDirectoryKeys)
 }
 
-export function ConflictReviewFileTree(props: {
+export function ConflictReviewFileTree({
+  entries,
+  collapsed,
+  onCollapsedChange,
+  selectedPath,
+  onOpenEntry
+}: {
   entries: readonly ConflictReviewTreeEntry[]
   collapsed: boolean
   onCollapsedChange: (collapsed: boolean) => void
   selectedPath: string | null
   onOpenEntry: (entry: GitStatusEntry) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const t = useTranslate()
   const [collapsedDirectoryKeys, setCollapsedDirectoryKeys] = React.useState<Set<string>>(
     () => new Set()
   )
+  const rows = React.useMemo(
+    () => buildConflictReviewRows(entries, collapsedDirectoryKeys),
+    [collapsedDirectoryKeys, entries]
+  )
+  // Use state: a ref is unattached when the virtualizer first observes.
+  const [listScrollElement, setListScrollElement] = React.useState<HTMLDivElement | null>(null)
   const toggleDirectory = React.useCallback((key: string) => {
     setCollapsedDirectoryKeys((prev) => {
       const next = new Set(prev)
@@ -59,42 +71,9 @@ export function ConflictReviewFileTree(props: {
     })
   }, [])
 
-  return (
-    <HorizontalCollapse open={!props.collapsed} className="min-h-0" innerClassName="flex min-h-0">
-      <ConflictReviewFileTreePanel
-        entries={props.entries}
-        onCollapsedChange={props.onCollapsedChange}
-        selectedPath={props.selectedPath}
-        onOpenEntry={props.onOpenEntry}
-        collapsedDirectoryKeys={collapsedDirectoryKeys}
-        onToggleDirectory={toggleDirectory}
-      />
-    </HorizontalCollapse>
-  )
-}
-
-function ConflictReviewFileTreePanel({
-  entries,
-  onCollapsedChange,
-  selectedPath,
-  onOpenEntry,
-  collapsedDirectoryKeys,
-  onToggleDirectory
-}: {
-  entries: readonly ConflictReviewTreeEntry[]
-  onCollapsedChange: (collapsed: boolean) => void
-  selectedPath: string | null
-  onOpenEntry: (entry: GitStatusEntry) => void
-  collapsedDirectoryKeys: ReadonlySet<string>
-  onToggleDirectory: (key: string) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const rows = React.useMemo(
-    () => buildConflictReviewRows(entries, collapsedDirectoryKeys),
-    [collapsedDirectoryKeys, entries]
-  )
-  // Use state: a ref is unattached when the virtualizer first observes.
-  const [listScrollElement, setListScrollElement] = React.useState<HTMLDivElement | null>(null)
+  if (collapsed) {
+    return null
+  }
 
   return (
     <aside className="flex w-72 shrink-0 flex-col border-r border-border bg-background">
@@ -138,7 +117,7 @@ function ConflictReviewFileTreePanel({
                 node={node}
                 isCollapsed={collapsedDirectoryKeys.has(node.key)}
                 isSelected={node.type === 'file' && node.entry.path === selectedPath}
-                onToggleDirectory={onToggleDirectory}
+                onToggleDirectory={toggleDirectory}
                 onOpenEntry={onOpenEntry}
               />
             )}

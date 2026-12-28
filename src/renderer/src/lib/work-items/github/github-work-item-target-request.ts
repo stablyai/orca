@@ -1,4 +1,5 @@
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
 import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -20,22 +21,22 @@ import {
 } from '../../../../../shared/work-items/task-source-runtime-capabilities'
 
 // Capture before the probe and carry the same authority through the actual queued dispatch.
-export async function callGitHubTargetOperation<TResult>(args: {
+export async function callGitHubTargetOperation<Method extends TypedReplyMethod>(args: {
   target: RuntimeClientTarget
   ownerRepo?: GitHubOwnerRepo | null
   expectedGhAccount?: GhAccountBinding | null
-  method: RpcMethodName
+  method: Method
   params: Record<string, unknown>
   local: (exact: {
     ownerRepo?: GitHubOwnerRepo
     canonical?: boolean
     expectedGhAccount?: GhAccountBinding | null
-  }) => Promise<TResult>
+  }) => Promise<RpcResultByMethod[Method]>
   read?: boolean
   canonical?: boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
   timeoutMs?: number
-}): Promise<TResult> {
+}): Promise<RpcResultByMethod[Method]> {
   let target = args.target
   if (target.kind === 'local' && isWebClientLocation()) {
     const { requireActiveEnvironment } = await import('@/web/runtime/client/web-runtime-session')
@@ -87,7 +88,7 @@ export async function callGitHubTargetOperation<TResult>(args: {
   if (args.ownerRepo && !supported && !args.read) {
     throw new Error(GITHUB_EXACT_OPERATION_UNSUPPORTED)
   }
-  const result = await callRuntimeRpc<TResult>(
+  const result = await callRuntimeRpc<RpcResultByMethod[Method]>(
     target,
     args.method,
     {
