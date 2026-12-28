@@ -168,6 +168,7 @@ export function accountSignedOut(
     return account.needsSignIn === true
   }
   const limits = snapshot.rateLimits.codex
+  const failureKind = limits?.usageMetadata?.failureKind
   return (
     getCodexAccountAuthWarning({
       limits: limits
@@ -177,7 +178,7 @@ export function accountSignedOut(
             usageMetadata: {
               attemptedAccount: limits.usageMetadata?.attemptedAccount,
               authFailureAccount: limits.usageMetadata?.authFailureAccount,
-              failureKind: limits.usageMetadata?.failureKind,
+              failureKind: typeof failureKind === 'string' ? failureKind : undefined,
               unverifiableOwner: limits.usageMetadata?.unverifiableOwner
             }
           }
