@@ -32,7 +32,10 @@ import {
 import { trackClaudeTaskNotificationDelivery } from './background-tasks/claude-task-notification-delivery'
 import { recordClaudeTeammateSpawn } from './lifecycle/claude-teammate-spawn'
 import { settleLateClaudePromptSubmit } from './lifecycle/claude-late-prompt-submit'
-import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from './lifecycle/claude-prompt-turn-order'
+import {
+  CLAUDE_LATE_PERSON_PROMPT_EVENT,
+  CLAUDE_LATE_PROMPT_SUBMIT_EVENT
+} from './lifecycle/claude-prompt-turn-order'
 import { claudeHeldTurnEnd } from './lifecycle/claude-held-turn-end'
 import { normalizeClaudeSessionStart } from './lifecycle/claude-session-start-event'
 import {
@@ -112,7 +115,10 @@ export function normalizeClaudeEvent(
   }
   voidClaimsOfReplacedClaudeSession(state, eventName, eventAgentId, paneKey, hookPayload)
   const leadModel = eventAgentId === undefined ? readClaudeLeadModel(hookPayload) : undefined
-  if (eventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT) {
+  if (
+    eventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT ||
+    eventName === CLAUDE_LATE_PERSON_PROMPT_EVENT
+  ) {
     return settleLateClaudePromptSubmit(state, promptText, paneKey, hookPayload)
   }
   if (eventName === 'SessionStart') {

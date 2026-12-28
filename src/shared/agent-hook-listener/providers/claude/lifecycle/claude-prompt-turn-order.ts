@@ -1,6 +1,7 @@
 import type { HookListenerState } from '../../../listener-state'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { AgentHookSource } from '../../../transport/agent-hook-relay'
+import { isKnownHarnessInjectedUserTurnText } from '../../../../agent-session/journal/harness-injected-user-turns'
 import { normalizeClaudePromptId } from '../../../listener-limits'
 import { readString } from '../../../tool-input-preview'
 import { readFirstString } from '../../../interactive-tool'
@@ -11,6 +12,8 @@ import { isClaudePluginToolCall } from './claude-tool-events'
 
 /** A UserPromptSubmit whose turn already began: it landed late, or was typed into the running turn. */
 export const CLAUDE_LATE_PROMPT_SUBMIT_EVENT = 'UserPromptSubmit:late'
+/** The same, in a person's own words rather than a task wakeup's. */
+export const CLAUDE_LATE_PERSON_PROMPT_EVENT = 'UserPromptSubmit:late:person'
 
 // Why 16: a late prompt trails its own turn by milliseconds; this only has to outlast a burst of short wakeup turns.
 const TURN_IDS_PER_SESSION = 16
@@ -128,7 +131,7 @@ function orderClaudeTurn(
       return null
     }
     return {
-      eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName,
+      eventName: isPrompt ? latePromptEvent(hookPayload) : eventName,
       opensTurn: false,
       turnKey: current
     }
@@ -137,13 +140,20 @@ function orderClaudeTurn(
     // A replay after live events is older than them; it is recognized but never becomes the current turn.
     turns.replayedTurnIds = [...turns.replayedTurnIds, promptId].slice(-TURN_IDS_PER_SESSION)
     // Its prompt event is an older turn's: settle it as late so it never shows the pane working.
-    return { eventName: isPrompt ? CLAUDE_LATE_PROMPT_SUBMIT_EVENT : eventName, opensTurn: false }
+    return { eventName: isPrompt ? latePromptEvent(hookPayload) : eventName, opensTurn: false }
   }
   turns.turnIds = [...turns.turnIds, promptId].slice(-TURN_IDS_PER_SESSION)
   turns.promptArrived = isPrompt
   // Spool replay before live events restates recorded turns in order; the pane's first observed event (Orca started
   // mid-turn) cannot tell a new turn from a running one. Neither opens a turn.
   return { eventName, opensTurn: known !== undefined && !isReplay, turnKey: promptId }
+}
+
+function latePromptEvent(hookPayload: Record<string, unknown>): string {
+  const prompt = readString(hookPayload, 'prompt')
+  return prompt && !isKnownHarnessInjectedUserTurnText(prompt)
+    ? CLAUDE_LATE_PERSON_PROMPT_EVENT
+    : CLAUDE_LATE_PROMPT_SUBMIT_EVENT
 }
 
 type ClaudeHookOrder = ClaudeTurnOrder & {

@@ -1,6 +1,9 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import { isNewTurnEvent } from '#shared/agent-hook-listener/provider-event-routing'
-import { CLAUDE_LATE_PROMPT_SUBMIT_EVENT } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
+import {
+  CLAUDE_LATE_PERSON_PROMPT_EVENT,
+  CLAUDE_LATE_PROMPT_SUBMIT_EVENT
+} from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-prompt-turn-order'
 import { retainHookRootContext } from '#shared/agent-hook-listener/pane-provider-session'
 import {
   needsHookRootEvidence,
@@ -326,9 +329,9 @@ export class AgentStatusApplier {
     }
     onAccepted?.()
     if (!identity.inheritedFromActivePane) {
-      this.parts.promptSent.trackAccepted(effectivePayload, previous)
+      const isOtherPrompt = this.parts.promptSent.trackAccepted(effectivePayload, previous)
       const hearsPrompts = this.parts.promptSent.hearsPrompts(effectivePayload.paneKey)
-      if (submitsNextPrompt(effectivePayload, previous, origin, hearsPrompts)) {
+      if (submitsNextPrompt(effectivePayload, previous, origin, { hearsPrompts, isOtherPrompt })) {
         this.parts.facets.setUserAttention(effectivePayload.paneKey, null)
       }
     }
@@ -368,7 +371,7 @@ function submitsNextPrompt(
   event: AgentHookEventPayload,
   previous: Row | undefined,
   origin: AgentStatusObservationOrigin,
-  hearsPrompts: boolean
+  { hearsPrompts, isOtherPrompt }: { hearsPrompts: boolean; isOtherPrompt: boolean }
 ): boolean {
   if (event.isReplay === true || event.toolAgentId !== undefined) {
     return false
@@ -381,16 +384,19 @@ function submitsNextPrompt(
     // An agent whose hooks report prompts may also start work by waking up.
     return startsFromRest && !hearsPrompts
   }
+  if (event.hookEventName === CLAUDE_LATE_PERSON_PROMPT_EVENT) {
+    return true
+  }
   const hasNewText = event.payload.prompt !== previous?.payload.prompt
   if (event.hookEventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT) {
-    // A wake-up's late prompt restates the last person's text.
+    // A wake-up restates the last person's text; an older relay also sends a person's prompt under this name.
     return hasNewText
   }
   return (
     event.hasExplicitPrompt === true &&
     (startsFromRest ||
-      // OpenCode and Command Code have no prompt event; new text is how one sent while working shows.
-      (hasNewText && event.payload.state === 'working') ||
+      // OpenCode and Command Code have no prompt event; a new id or text is how one sent while working shows.
+      ((isOtherPrompt || hasNewText) && event.payload.state === 'working') ||
       (event.source !== undefined &&
         isNewTurnEvent(event.source, event.hookEventName) &&
         // Antigravity repeats its turn event within one turn.

@@ -4,6 +4,7 @@ import {
 } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { isAgentNeedsInputAlert } from '#shared/notifications/mobile-push-alert'
 import type { NotificationEventSource } from '#shared/notifications/notification-settings-types'
+import { resolveProgramStatusPresentation } from '#shared/program-status/presentation'
 import type { AppState } from '@/store/types'
 import { isTurnKeptUnread } from './agent-attention-acknowledgement'
 import type { AgentAttentionUnreadWrite } from './agent-attention-policy'
@@ -23,8 +24,12 @@ function endsQuietly(
   if (state.settings?.notifications?.unreadOnlyWhenAgentNeedsInput !== true) {
     return false
   }
-  const ended = reported ?? (paneKey !== null && state.agentStatusByPaneKey.get(paneKey))
-  return !ended || agentVerdictDisplayMark(ended) !== 'failed'
+  const row = paneKey === null ? undefined : state.agentStatusByPaneKey.get(paneKey)
+  const ended = reported ?? row
+  // A program can still wait for a sign-in after its turn.
+  const programAsks =
+    row && resolveProgramStatusPresentation({ ...row, state: 'done' }).attention !== undefined
+  return !programAsks && (!ended || agentVerdictDisplayMark(ended) !== 'failed')
 }
 
 /** A quiet turn is born read, unless a hook asked for the person on it or they marked it unread. */
