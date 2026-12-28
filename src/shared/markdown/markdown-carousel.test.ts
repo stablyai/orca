@@ -12,14 +12,16 @@ describe('markdown-carousel', () => {
     const source = [
       String.raw`![Banner](C:\repo\.github\banner.png)`,
       String.raw`![Shared](\\server\share\(auth)\logo.png)`,
-      String.raw`![Escaped](C:\\repo\\a\(1\).png)`,
+      String.raw`![Native](C:\repo\a\(1\).png)`,
+      String.raw`![Escaped](\\\\server\\share\\a\_b.png)`,
       String.raw`![Remote](https://example.org/a\_b.png?x=1&amp;y=2)`
     ].join('\n<!-- slide -->\n')
 
     expect(parseMarkdownImageCarousel(source)).toEqual([
       { alt: 'Banner', src: String.raw`C:\repo\.github\banner.png` },
       { alt: 'Shared', src: String.raw`\\server\share\(auth)\logo.png` },
-      { alt: 'Escaped', src: String.raw`C:\repo\a(1).png` },
+      { alt: 'Native', src: String.raw`C:\repo\a(1).png` },
+      { alt: 'Escaped', src: String.raw`\\server\share\a_b.png` },
       { alt: 'Remote', src: 'https://example.org/a_b.png?x=1&y=2' }
     ])
   })
