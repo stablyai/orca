@@ -10,6 +10,7 @@ import { isLiveChildWork } from '../../../shared/agent-status/child-work/agent-s
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Bot } from '../../../shared/bot-types'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
@@ -50,22 +51,28 @@ export function automationRunBlockedNoticeId(runId: string, blockedReason: strin
   return `automation-run:${runId}:blocked:${blockedReason}`
 }
 
+type NoticeRecipientBot = Pick<Bot, 'id' | 'chatSessionId'> &
+  Partial<Pick<Bot, 'shares' | 'shareViewer'>>
+
 /** Derived recipient: the chat that manually started the run; else a bot automation's Home Chat
  *  when the run is in a different conversation; else nobody. Never mails the run's own chat. */
 export function resolveAutomationRunNoticeRecipient(
   run: Pick<AutomationRun, 'startedBy' | 'chatSessionId'>,
   automation: Pick<Automation, 'bot'> | undefined,
-  bots: readonly Pick<Bot, 'id' | 'chatSessionId'>[]
+  bots: readonly NoticeRecipientBot[]
 ): OrcaSessionId | null {
   const starterId = run.startedBy?.sessionId
   if (starterId && starterId !== run.chatSessionId && isOrcaSessionId(starterId)) {
     return starterId
   }
   const botId = automation?.bot?.botId
-  if (!botId) {
+  const bot = botId ? bots.find((entry) => entry.id === botId) : undefined
+  if (!bot) {
     return null
   }
-  const homeChatId = bots.find((entry) => entry.id === botId)?.chatSessionId
+  const home = automation?.bot?.home
+  // A teammate's automation mails that teammate's Home, falling back to the owner's when unopened or gone.
+  const homeChatId = (home ? botHome(bot, { accountId: home }) : null) ?? bot.chatSessionId
   if (homeChatId && homeChatId !== run.chatSessionId && isOrcaSessionId(homeChatId)) {
     return homeChatId
   }
