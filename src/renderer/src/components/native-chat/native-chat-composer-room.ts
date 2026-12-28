@@ -1,3 +1,9 @@
+import { matchMentionTrigger } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import type { RefObject } from 'react'
+import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
+import { useConversationMentions } from './composer/pickers/use-conversation-mentions'
+import { pickConversationMention } from './conversation-reference-insertion'
+import { aiVaultConversationReference } from '@/lib/ai-vault-conversation-reference'
 import {
   useCallback,
   useContext,
@@ -74,11 +80,15 @@ export function useNativeChatComposerMentions(
     completeMention: (path: string, token?: NativeChatMentionToken, from?: number) => void
   },
   {
+    input,
+    environmentId,
     caret: caretAt,
     notices = NO_NOTICES,
     setActiveSuggestion,
     ...files
   }: {
+    input?: RefObject<NativeChatComposerInput | null>
+    environmentId?: string
     terminalTabId: string
     structuredWorktreeId: string | undefined
     caret?: number
@@ -111,7 +121,16 @@ export function useNativeChatComposerMentions(
     complete
   })
   // Back from a bot's chats, the bots show for the `@query` they were found by.
-  const query = drill.parent?.query ?? typedQuery
+  const spaced =
+    input && !ownRoom && picker.autocomplete.mode === 'none'
+      ? matchMentionTrigger(draft.slice(0, caret), (value) => value.includes(' '))
+      : null
+  const matches = useConversationMentions(
+    !input || ownRoom || drill.open || drill.parent ? null : (typedQuery ?? spaced?.query ?? null),
+    environmentId
+  )
+  const titleMatch = spaced !== null && matches.rows.size > 0
+  const query = drill.parent?.query ?? typedQuery ?? (titleMatch ? spaced.query : null)
   const opened = query !== null && !ownRoom ? botChatRoom?.opened : undefined
   useEffect(() => {
     opened?.()
@@ -131,7 +150,7 @@ export function useNativeChatComposerMentions(
     () => ranked?.matches.filter((match) => !match.unavailable).map((match) => match.value) ?? [],
     [ranked]
   )
-  const mentionFiles = useMemo<NativeChatMentionFiles>(() => {
+  const existing = useMemo<NativeChatMentionFiles>(() => {
     if (!room) {
       return workspaceFiles
     }
@@ -142,9 +161,24 @@ export function useNativeChatComposerMentions(
     }
     return query === null ? NO_MATCHES : { files: pickable, loading: false, failed: false }
   }, [room, query, fileQuery, pickable, workspaceFiles])
+  const mentionFiles = useMemo<NativeChatMentionFiles>(
+    () => ({
+      ...existing,
+      files: [...existing.files, ...matches.rows.keys()],
+      conversations: matches.rows,
+      loading: existing.loading || (query !== null && matches.loading),
+      historyFailed: matches.failed
+    }),
+    [existing, matches, query]
+  )
   const botIdOf = useCallback((value: string) => memberOf(room, value)?.id ?? null, [room])
   const chooseMention = useCallback(
     (value: string) => {
+      const session = matches.rows.get(value)
+      if (input && session && query !== null) {
+        pickConversationMention(input, aiVaultConversationReference(session), query)
+        return
+      }
       const id = botIdOf(value)
       // The chat's own bot alone is this chat's bot: its row opens its other chats instead.
       if (id !== null && drillPicker && id === drillPicker.selfId) {
@@ -167,7 +201,18 @@ export function useNativeChatComposerMentions(
         completeMention(value, picked)
       }
     },
-    [botIdOf, drillPicker, drill, completeMention, room, ownRoom, botChatRoom]
+    [
+      botIdOf,
+      drillPicker,
+      drill,
+      completeMention,
+      room,
+      ownRoom,
+      botChatRoom,
+      matches,
+      input,
+      query
+    ]
   )
 
   const chosen = useBotChatPillChecks(draft, chatPicker)
@@ -256,10 +301,10 @@ export function useNativeChatComposerMentions(
   // after the `@` has spaces its trigger can't hold.
   const autocomplete = useMemo<ComposerAutocomplete>(
     () =>
-      (drilled || parentFrom !== null) && picker.autocomplete.mode !== 'mention'
+      (titleMatch || drilled || parentFrom !== null) && picker.autocomplete.mode !== 'mention'
         ? { mode: 'mention', query: query ?? '', triggerKey: `@:${parentFrom ?? 'chats'}` }
         : picker.autocomplete,
-    [drilled, parentFrom, picker.autocomplete, query]
+    [titleMatch, drilled, parentFrom, picker.autocomplete, query]
   )
   // Not `listed`: a bot's chats keep their own highlight, and going back returns to the bot's row.
   const navigateSuggestion = useNativeChatPreferredSuggestion(

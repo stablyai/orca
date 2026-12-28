@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { appendFile, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -81,6 +81,43 @@ describe('cross-agent source conversation reads', () => {
       cursor = page.nextCursor ?? undefined
     } while (cursor)
     expect(output.join('')).toBe(text)
+  })
+
+  it('keeps both ends of a fixed provider excerpt through appends and rejects edited prefixes', async () => {
+    const input = await transcript('cursor', ['outside', 'see repeat then repeat', 'after'])
+    const current = await readConversationTranscript(input)
+    const scoped = await readConversationTranscript({
+      ...input,
+      scope: {
+        change: {
+          version: current.version,
+          follow: 'snapshot',
+          selection: { kind: 'excerpt', message: 1, start: 16, end: 22 }
+        }
+      }
+    })
+    expect(scoped.messages).toMatchObject([{ messageIndex: 1, textOffset: 16, text: 'repeat' }])
+    const pinned = { ...input, scope: { guard: scoped.guard } }
+    await appendFile(
+      input.source.filePath,
+      `${JSON.stringify({ role: 'assistant', content: 'another repeat' })}\n`
+    )
+    const found = await readConversationTranscript({
+      ...pinned,
+      request: { ...input.request, query: 'repeat', fromMessage: 0 }
+    })
+    expect(found.messages.map((m) => m.text)).toEqual(['repeat'])
+    expect(found.version).toBe(scoped.version)
+    expect(
+      (
+        await readConversationTranscript({
+          ...pinned,
+          request: { ...input.request, query: 'then' }
+        })
+      ).messages
+    ).toEqual([])
+    await writeFile(input.source.filePath, '{"role":"user","content":"replaced"}\n')
+    await expect(readConversationTranscript(pinned)).rejects.toThrow('changed')
   })
 
   it('refuses a source whose identity no longer matches', async () => {

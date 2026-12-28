@@ -9,14 +9,18 @@ import {
   type DragEvent,
   type RefObject
 } from 'react'
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
 import { readConversationReferenceDrag } from '@/lib/conversation-reference-drag'
 import { CONVERSATION_REFERENCE_DRAG_TYPE } from '../../../../shared/conversation-reference'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
 import {
-  addConversationReferenceToComposer,
   isConversationReferencePending,
+  subscribeToConversationReferencePending
+} from '@/store/native-chat/drafts/native-chat-pending-conversation-references'
+import {
+  addConversationReferenceToComposer,
   registerConversationReferenceComposer,
-  subscribeToConversationReferencePending,
   type ConversationReferenceComposer
 } from './conversation-reference-insertion'
 
@@ -46,6 +50,7 @@ export function useConversationReferenceDrop({
   composing,
   targetEnvironmentId
 }: ConversationReferenceDropArgs) {
+  const t = useTranslate()
   const [hover, setHover] = useState(false)
   const element = useRef<HTMLElement | null>(null)
   const live = useRef({ scope, disabled, composing, targetEnvironmentId })
@@ -82,7 +87,8 @@ export function useConversationReferenceDrop({
       }
       event.preventDefault()
       event.stopPropagation()
-      event.dataTransfer.dropEffect = disabled || composing() ? 'none' : 'copy'
+      // A refused drag must still deliver a drop event so we can explain why.
+      event.dataTransfer.dropEffect = 'copy'
       setHover(!disabled && !composing())
     },
     onDragLeave: (event: DragEvent<HTMLDivElement>) => {
@@ -100,12 +106,16 @@ export function useConversationReferenceDrop({
       event.preventDefault()
       event.stopPropagation()
       setHover(false)
-      if (disabled || composing()) {
-        return
-      }
       const source = readConversationReferenceDrag(event.dataTransfer)
       if (source) {
         void addConversationReferenceToComposer(composer, source)
+      } else {
+        toast.error(
+          t(
+            'components.native-chat.conversationReference.unavailable',
+            'This conversation cannot be referenced.'
+          )
+        )
       }
     }
   }

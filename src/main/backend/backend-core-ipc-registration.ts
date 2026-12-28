@@ -217,13 +217,18 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   })
   configureRemoteAiVaultSessionDelete({ removePath })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('aiVault:'), async (ipc) => {
-    const [vault, search, del, scanner, searchCall] = await Promise.all([
+    const [vault, search, del, scanner, searchCall, references, groups] = await Promise.all([
       import('../ipc/ai-vault/ai-vault'),
       import('../ipc/ai-vault/ai-vault-search'),
       import('../ipc/ai-vault/ai-vault-delete'),
       import('../ai-vault/runtime-hosts/runtime-session-scanner'),
-      import('../ai-vault/runtime-hosts/runtime-session-search-call')
+      import('../ai-vault/runtime-hosts/runtime-session-search-call'),
+      import('../ipc/ai-vault/conversation-reference'),
+      import('../bots/groups/bot-group-session-access')
     ])
+    references.registerConversationReferenceHandlers(ipc, ensureStructuredSessionOwnership, (id) =>
+      groups.assertBotGroupSessionAccess(runtime, id)
+    )
     search.registerAiVaultSearchHandlers(
       {
         callRuntimeSearch: (envId, method, params) =>

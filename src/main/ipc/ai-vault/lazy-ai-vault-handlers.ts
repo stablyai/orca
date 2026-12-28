@@ -33,6 +33,7 @@ export const AI_VAULT_IPC_CHANNELS = [
 
 export type LazyAiVaultHandlerOptions = {
   ensureStructuredSessionOwnership: () => Promise<void>
+  assertStructuredSessionAccess: (sessionId: string) => Promise<void>
   getAdditionalCodexHomePaths?: () => readonly string[]
   getFolderWorkspacePathsById?: () => Readonly<Record<string, string>>
   getTaskFolderRootsByWorkspaceId?: () => Readonly<Record<string, string>>
@@ -60,7 +61,11 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
   // Conversation references are dropped into composers before any history list opens.
   registerLazyIpcHandleGroup(CONVERSATION_REFERENCE_IPC_CHANNELS, async (ipc) => {
     const { registerConversationReferenceHandlers } = await import('./conversation-reference')
-    registerConversationReferenceHandlers(ipc, options.ensureStructuredSessionOwnership)
+    registerConversationReferenceHandlers(
+      ipc,
+      options.ensureStructuredSessionOwnership,
+      options.assertStructuredSessionAccess
+    )
   })
 
   registerLazyIpcHandleGroup(AI_VAULT_IPC_CHANNELS, async (ipc) => {

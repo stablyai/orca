@@ -29,8 +29,11 @@ export async function readConversationReferenceJournal(
       throw new Error('The referenced chat changed while it was read; try again.')
     }
     pages.push(page)
-    if (!page.hasOlder || !page.window.oldest) {
+    if (!page.hasOlder) {
       break
+    }
+    if (!page.window.oldest || read === MAX_REFERENCE_HISTORY_PAGES - 1) {
+      throw new Error('The entire source history could not be verified.')
     }
     request = {
       sessionId,
@@ -42,6 +45,16 @@ export async function readConversationReferenceJournal(
   const newest = pages[0]
   if (!newest) {
     throw new Error('The referenced chat could not be read.')
+  }
+  if (pages.length > 1) {
+    const check = await host.history({ sessionId, direction: 'tail', limit: 1 })
+    if (
+      !check.ok ||
+      check.page.epoch !== newest.epoch ||
+      check.page.liveCursor?.sequence !== newest.liveCursor?.sequence
+    ) {
+      throw new Error('The referenced chat changed while it was read; try again.')
+    }
   }
   const items = pages.toReversed().flatMap((page) => page.items)
   const submissions = new Map(

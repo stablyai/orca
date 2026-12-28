@@ -26,6 +26,7 @@ export type AttachmentInsertion = {
   reserve: () => AttachmentInsertion
   /** `staged`: the files upload on send, so their references stay exact with text against them. */
   insert: (paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => boolean
+  text?: (value: string) => boolean
   image: (id: string) => boolean
 }
 

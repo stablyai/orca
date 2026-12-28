@@ -1,3 +1,4 @@
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -15,6 +16,8 @@ const MENTION_FILE_LIMIT = 20
 const NO_FILES: readonly string[] = []
 
 export type NativeChatMentionFiles = {
+  conversations?: ReadonlyMap<string, AiVaultSession>
+  historyFailed?: boolean
   /** Workspace-relative paths, best match first; a folder's ends in `/`. */
   files: readonly string[]
   loading: boolean

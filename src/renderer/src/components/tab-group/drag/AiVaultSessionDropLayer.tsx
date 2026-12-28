@@ -5,11 +5,12 @@ import {
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { canResumeAiVaultSessionOnTarget } from '../../../../../shared/ai-vault/resume/ai-vault-resume-target'
 import {
   conversationReferenceDropTarget,
   forwardConversationReferenceDrop
 } from '@/lib/conversation-reference-drop-target'
-import { canResumeAiVaultSessionOnTarget } from '../../../../../shared/ai-vault/resume/ai-vault-resume-target'
+import { hasConversationReferenceDragData } from '@/lib/conversation-reference-drag'
 import {
   getAiVaultResumeWorkspaceExecutionHostId,
   getAiVaultResumeWorkspaceTargetStatus
@@ -27,13 +28,38 @@ import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history
 import { prepareAiVaultTerminalResumeRequest } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
 import { useAppStore } from '@/store/index'
-import { translate } from '@/i18n/i18n'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import {
   containsPoint,
   resolvePaneDropTarget,
   type PaneDropTarget
 } from './ai-vault-pane-drop-target'
+import { translate } from '@/i18n/i18n'
+import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+
+function handleReferenceDrop(
+  event: DragEvent,
+  transfer: DataTransfer,
+  clearDragState: () => void
+): boolean {
+  if (forwardConversationReferenceDrop(event)) {
+    clearDragState()
+    return true
+  }
+  if (hasAiVaultSessionDragData(transfer)) {
+    return false
+  }
+  if (hasConversationReferenceDragData(transfer) && !event.defaultPrevented) {
+    event.preventDefault()
+    event.stopPropagation()
+    toast.error(
+      translate(
+        'components.native-chat.conversationReference.drag',
+        'Drag into a message to reference this conversation'
+      )
+    )
+  }
+  return true
+}
 
 export default function AiVaultSessionDropLayer({
   worktreeId,
@@ -43,7 +69,6 @@ export default function AiVaultSessionDropLayer({
   enabled: boolean
 }): React.JSX.Element {
   const [isDragActive, setIsDragActive] = useState(false)
-  // Over a chat composer the layer steps aside: the drop there becomes a conversation reference.
   const [overComposer, setOverComposer] = useState(false)
   const [target, setTarget] = useState<PaneDropTarget | null>(null)
   const layerRef = useRef<HTMLDivElement>(null)
@@ -73,8 +98,9 @@ export default function AiVaultSessionDropLayer({
         return null
       }
       const layerRect = layerElement.getBoundingClientRect()
+      const hasReference = hasConversationReferenceDragData(dataTransfer)
       const composer = conversationReferenceDropTarget(point)
-      setOverComposer(composer !== null)
+      setOverComposer(hasReference && composer !== null)
       if (composer) {
         setTarget(null)
         return null
@@ -112,17 +138,19 @@ export default function AiVaultSessionDropLayer({
       if (!hasAiVaultSessionDragData(dataTransfer)) {
         return false
       }
-      if (conversationReferenceDropTarget(point)) {
+
+      const overComposerTarget = conversationReferenceDropTarget(point) !== null
+      if (hasConversationReferenceDragData(dataTransfer) && overComposerTarget) {
         return false
       }
 
       const layerRect = layerRef.current?.getBoundingClientRect()
       const wasInsideLayer = layerRect ? containsPoint(layerRect, point.x, point.y) : false
-      const dropTarget = updateTarget(dataTransfer, point) ?? target
+      const dropTarget = overComposerTarget ? null : (updateTarget(dataTransfer, point) ?? target)
       const payload = readAiVaultSessionDragData(dataTransfer)
       clearDragState()
       if (!dropTarget) {
-        if (wasInsideLayer) {
+        if (wasInsideLayer || overComposerTarget) {
           toast.error(
             translate(
               'auto.components.tab.group.AiVaultSessionDropLayer.dropOntoTerminalPane',
@@ -130,7 +158,7 @@ export default function AiVaultSessionDropLayer({
             )
           )
         }
-        return wasInsideLayer
+        return wasInsideLayer || overComposerTarget
       }
       if (!payload) {
         toast.error(
@@ -299,15 +327,14 @@ export default function AiVaultSessionDropLayer({
       if (event.dataTransfer && hasAiVaultSessionDragData(event.dataTransfer)) {
         markDragActive()
         updateTarget(event.dataTransfer, { x: event.clientX, y: event.clientY })
+      } else if (event.dataTransfer && hasConversationReferenceDragData(event.dataTransfer)) {
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
       }
     }
 
     const handleWindowDrop = (event: DragEvent): void => {
-      if (!event.dataTransfer || !hasAiVaultSessionDragData(event.dataTransfer)) {
-        return
-      }
-      if (forwardConversationReferenceDrop(event)) {
-        clearDragState()
+      if (!event.dataTransfer || handleReferenceDrop(event, event.dataTransfer, clearDragState)) {
         return
       }
       // Electron sometimes accepts dragover on the overlay but skips React's
@@ -348,7 +375,7 @@ export default function AiVaultSessionDropLayer({
         x: event.clientX,
         y: event.clientY
       })
-      // Why: the layer stands over a composer until it re-renders; a drop there is forwarded to it.
+      // Why: the layer stands over a composer until it re-renders; a drop there is forwarded or explained.
       event.dataTransfer.dropEffect =
         nextTarget || conversationReferenceDropTarget({ x: event.clientX, y: event.clientY })
           ? 'copy'

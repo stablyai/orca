@@ -6,7 +6,8 @@ import { agentMessageDisplayText } from './messages/agent-message-display-text'
 import {
   ORCA_SENDS,
   orcaSendText,
-  queuedMessageEditableText
+  queuedMessageEditableText,
+  queuedMessageText
 } from '../../native-chat/input/queued-messages/queued-message-edit'
 import {
   readWholeAgentSessionFailureFact,
@@ -91,7 +92,7 @@ export function queuedMessageCardContent(
 ): Pick<QueuedMessageCard, 'text' | 'images' | 'interruptsTurn'> {
   const images = body.blocks.flatMap((block) => (block.type === 'image-ref' ? [block] : []))
   return {
-    text: body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n'),
+    text: queuedMessageText(body),
     ...(images.length > 0 ? { images } : {}),
     ...(chatAgent === 'hermes' && !acpSteerCommandText(body) ? { interruptsTurn: true } : {})
   }

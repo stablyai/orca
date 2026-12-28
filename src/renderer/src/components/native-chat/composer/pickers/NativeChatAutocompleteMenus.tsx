@@ -1,6 +1,8 @@
+import { aiVaultAgentLabel } from '#shared/ai-vault/contracts/ai-vault-types'
+import { MessageCircle } from 'lucide-react'
 import { memo, useContext, useEffect, useRef, useState } from 'react'
 import { ChevronRight, Package, RotateCcw } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { NativeChatStartHostToLoad } from '../../host-access/NativeChatStartHostToLoad'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
@@ -246,6 +248,7 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
   const t = useTranslate()
   useUiLanguageRevision()
   const activeItemRef = useRef<HTMLButtonElement | null>(null)
+  const locale = useIntlLocale()
   const { files } = mention
   const room = useContext(NativeChatRoomContext)
   const selectedIndex = Math.min(activeIndex, files.length - 1)
@@ -317,13 +320,29 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
     room?.agents
   )
   const recent = Math.min(room?.recentCount ?? 0, bots)
-  const fileCount = files.length - listed
+  const fileEnd = files.length - (mention.conversations?.size ?? 0)
+  const fileCount = fileEnd - listed
   const grouped = room?.withFiles === true && bots + room.unavailable.length > 0
   const botsHeaded = grouped || agentCount > 0 || recent > 0
   // Paused bots are listed in the Bots group too, so they keep its heading when no other bot matches.
   const pausedListed = grouped && (room?.unavailable.length ?? 0) > 0
   const headed = grouped || agentCount > 0
   const option = (path: string, index: number) => {
+    const session = mention.conversations?.get(path)
+    const details = session
+      ? [
+          session.structuredSession?.agent ?? aiVaultAgentLabel(session.agent),
+          (session.cwd ?? session.structuredSession?.workspaceId)
+            ?.split(/[\\/]/)
+            .findLast(Boolean) ??
+            t('components.native-chat.conversationReference.noProject', 'Unknown project'),
+          new Date(session.updatedAt ?? session.modifiedAt).toLocaleString(locale),
+          session.executionHostId,
+          session.sessionId.slice(0, 8)
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : ''
     const member = room ? memberOf(path) : undefined
     const selected = index === selectedIndex
     const opens = member?.id && chats?.picker.offers(member.id) ? member.id : null
@@ -336,15 +355,31 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         onChoose={() => onChoose(path)}
         onHover={room && onHover ? () => onHover(index) : undefined}
         onPointerEnter={member?.id ? () => setHovered(member.id ?? null) : undefined}
-        title={room ? nativeChatMentionTitle(path, room.mentions) : undefined}
+        title={
+          session
+            ? `${session.title} · ${details}`
+            : room
+              ? nativeChatMentionTitle(path, room.mentions)
+              : undefined
+        }
         // Room for the Chats action; important, as the row's own px-2 comes later in the CSS.
         className={cn(member && 'items-center', opens && '!pr-20')}
       >
-        <NativeChatMentionOption
-          value={path}
-          member={member}
-          match={room ? matchOf(path) : undefined}
-        />
+        {session ? (
+          <>
+            <MessageCircle className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="flex min-w-0 flex-1 flex-col text-left">
+              <span className="truncate text-sm">{session.title}</span>
+              <span className="truncate text-xs text-muted-foreground">{details}</span>
+            </span>
+          </>
+        ) : (
+          <NativeChatMentionOption
+            value={path}
+            member={member}
+            match={room ? matchOf(path) : undefined}
+          />
+        )}
         {opens ? (
           <span className="sr-only">
             {t('components.native-chat.composer.chatsHint', 'Right arrow for chats')}
@@ -390,10 +425,28 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
       <div className="flex flex-col gap-0.5">
         {files.slice(bots, listed).map((path, index) => option(path, index + bots))}
       </div>
-      {headed && files.length > listed ? <PickerGroupHeading kind="files" /> : null}
+      {headed && fileCount > 0 ? <PickerGroupHeading kind="files" /> : null}
       <div className="flex flex-col gap-0.5">
-        {files.slice(listed).map((path, index) => option(path, index + listed))}
+        {files.slice(listed, fileEnd).map((path, index) => option(path, index + listed))}
       </div>
+      {fileEnd < files.length && (
+        <>
+          <div className="px-2 py-1 text-2xs font-semibold tracking-wider text-muted-foreground uppercase">
+            {t('components.native-chat.conversationReference.history', 'Conversations')}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {files.slice(fileEnd).map((value, i) => option(value, fileEnd + i))}
+          </div>
+        </>
+      )}
+      {mention.historyFailed && (
+        <div className="px-2 py-1 text-xs text-muted-foreground">
+          {t(
+            'components.native-chat.conversationReference.historyFailed',
+            'Conversation history unavailable'
+          )}
+        </div>
+      )}
       {mention.hostHold ? <NativeChatStartHostToLoad hold={mention.hostHold} /> : null}
       {statusText ? (
         <PickerStatus>

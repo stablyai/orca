@@ -41,6 +41,28 @@ describe('remote conversation references', () => {
     ).resolves.toMatchObject({ reference: { uri: reference }, messages: [] })
   })
 
+  it('rejects a well-formed page belonging to a different source with the same title', async () => {
+    remote.call.mockResolvedValue({
+      ok: true,
+      result: {
+        reference: {
+          uri: conversationReferenceUri(
+            '22345678-1234-4234-8234-123456789abc',
+            'runtime:source-host'
+          ),
+          title: 'Source',
+          agent: 'codex'
+        },
+        messages: [],
+        nextCursor: null,
+        warnings: []
+      }
+    })
+    await expect(forwardConversationReference('conversation.read', { reference })).rejects.toThrow(
+      'source conversation changed'
+    )
+  })
+
   it('does not treat another host local path as a local source', async () => {
     await expect(
       forwardConversationReference('conversation.read', {

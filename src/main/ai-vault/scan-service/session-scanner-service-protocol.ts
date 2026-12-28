@@ -1,4 +1,4 @@
-import type { ConversationReferencePage } from '../../../shared/conversation-reference'
+import type { SourcePage } from '../conversation-reference-scope'
 import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
 import type {
   AiVaultListResult,
@@ -140,7 +140,7 @@ export type AiVaultServiceResultValue =
   | { operation: 'titles'; value: AiVaultSessionTitlesResult }
   | { operation: 'subagents'; value: AiVaultSubagentListResult }
   | { operation: 'firstPrompt'; value: { prompt: string | null } }
-  | { operation: 'conversationRead'; value: Omit<ConversationReferencePage, 'reference'> }
+  | { operation: 'conversationRead'; value: SourcePage }
   | { operation: 'searchSessions'; value: AiVaultSearchResponse }
   | { operation: 'searchStatus'; value: AiVaultSearchStatus }
   | { operation: 'searchReconcile'; value: null }

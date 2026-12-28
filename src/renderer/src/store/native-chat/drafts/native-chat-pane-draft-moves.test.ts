@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { addConversationReferenceToComposer } from '@/components/native-chat/conversation-reference-insertion'
+import { isConversationReferencePending } from './native-chat-pending-conversation-references'
+import type { ConversationReference } from '#shared/conversation-reference'
 import { recoverFramePaneDrafts } from '@/runtime/workspace-layout/frames/frame-moved-terminal-panes'
 import {
   makeLayout,
@@ -39,8 +42,44 @@ const move = { ...source, targetTabId: 'new' }
 const live = { workspaceId: WT, executionHostId: 'local', panePtyId: 'live' } as const
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   clearNativeChatComposerDraftsForTests()
   localStorage.clear()
+})
+
+it('keeps a late conversation reference only on the moved pane across a restart', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(storage)
+  await hydrateNativeChatComposerDrafts()
+  const reply = Promise.withResolvers<ConversationReference>()
+  vi.stubGlobal('api', { aiVault: { createConversationReference: () => reply.promise } })
+  updateNativeChatComposerDraft(from, { text: 'Original  ' }, 'immediate')
+  const result = addConversationReferenceToComposer(
+    {
+      scope: () => from,
+      input: { current: null },
+      element: () => null,
+      disabled: () => false,
+      composing: () => false,
+      environmentId: () => undefined
+    },
+    { title: 'Review', source: { kind: 'transcript', agent: 'claude', sessionId: 'source' } }
+  )
+  setNativeChatComposerDraftOwnerResolver((key) => (key === to ? live : undefined))
+  moveNativeChatPaneDraft(move)
+  const held = [isConversationReferencePending(from), isConversationReferencePending(to)]
+  updateNativeChatComposerDraft(from, { text: 'Another chat' }, 'immediate')
+  const uri = 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local'
+  reply.resolve({ uri, title: 'Review', agent: 'claude' })
+  await result
+  await nativeChatComposerDraftWritesSettled()
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(storage)
+  await hydrateNativeChatComposerDrafts()
+  expect(readNativeChatComposerDraft(from).text).toBe('Another chat')
+  expect(readNativeChatComposerDraft(to).text).toBe(`Original  [Review](${uri}) `)
+  expect(held).toEqual([false, true])
+  expect(isConversationReferencePending(to)).toBe(false)
 })
 
 it('keeps an unread draft and a pending paste when its former tab closes', async () => {

@@ -1,14 +1,21 @@
+import { mentionLead } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { RefObject } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   conversationReferenceToken,
   type ConversationReferenceCreate
-} from '../../../../shared/conversation-reference'
+} from '#shared/conversation-reference'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
-import { appendNativeChatDraftCache } from './drafts/native-chat-draft-views'
-import { nativeChatComposerDraftWriteSettled } from './drafts/native-chat-composer-draft-persistence'
+import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
+import {
+  beginConversationReference,
+  isConversationReferencePending
+} from '@/store/native-chat/drafts/native-chat-pending-conversation-references'
+import { resolveNativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { focusedNativeChatRoot } from './composer/focus/use-native-chat-root-input-routing'
 
 /** A composer a conversation reference can land in, read live so a late answer sees what changed. */
@@ -24,10 +31,6 @@ export type ConversationReferenceComposer = {
 }
 
 const composers = new Set<ConversationReferenceComposer>()
-// Keyed by draft, so a reference still being created follows its draft across remounts.
-const pendingByScope = new Map<string, number>()
-const pendingListeners = new Set<() => void>()
-
 export function registerConversationReferenceComposer(
   composer: ConversationReferenceComposer
 ): () => void {
@@ -35,27 +38,6 @@ export function registerConversationReferenceComposer(
   return () => {
     composers.delete(composer)
   }
-}
-
-export function subscribeToConversationReferencePending(listener: () => void): () => void {
-  pendingListeners.add(listener)
-  return () => {
-    pendingListeners.delete(listener)
-  }
-}
-
-export function isConversationReferencePending(scope: string): boolean {
-  return (pendingByScope.get(scope) ?? 0) > 0
-}
-
-function trackPending(scope: string, delta: 1 | -1): void {
-  const count = (pendingByScope.get(scope) ?? 0) + delta
-  if (count > 0) {
-    pendingByScope.set(scope, count)
-  } else {
-    pendingByScope.delete(scope)
-  }
-  pendingListeners.forEach((listener) => listener())
 }
 
 function shownOnScreen(composer: ConversationReferenceComposer): boolean {
@@ -111,7 +93,7 @@ function reportDifferentHost(): void {
 }
 
 function reportError(error: unknown): void {
-  toast.error(error instanceof Error ? error.message : String(error))
+  toast.error(errorMessage(error))
 }
 
 /**
@@ -121,22 +103,51 @@ function reportError(error: unknown): void {
  */
 export function addConversationReferenceToComposer(
   composer: ConversationReferenceComposer,
-  source: ConversationReferenceCreate
+  source: ConversationReferenceCreate,
+  query?: string
 ): Promise<void> {
+  if (composer.disabled() || composer.composing()) {
+    toast.error(
+      translate(
+        'components.native-chat.conversationReference.composerUnavailable',
+        'The open chat cannot take a message right now.'
+      )
+    )
+    return Promise.resolve()
+  }
   const environmentId = composer.environmentId()
   if (refusesSourceHost(source, environmentId)) {
     reportDifferentHost()
     return Promise.resolve()
   }
   const scope = composer.scope()
+  const owner = resolveNativeChatComposerDraftOwner(scope)
   const input = composer.input.current
-  trackPending(scope, 1)
+  const before = query === undefined ? undefined : input?.value
+  const insertion = input?.captureInsertion?.()
+  const initialSelection = input ? { start: input.selectionStart, end: input.selectionEnd } : null
+  const target = beginConversationReference(scope)
   return window.api.aiVault
     .createConversationReference(source)
     .then(async (reference) => {
       const token = `${conversationReferenceToken(reference)} `
+      if (!target.active) {
+        return
+      }
+      const current = resolveNativeChatComposerDraftOwner(target.scope)
+      if (
+        owner &&
+        current &&
+        (owner.workspaceId !== current.workspaceId ||
+          owner.executionHostId !== current.executionHostId ||
+          (owner.panePtyId && current.panePtyId && owner.panePtyId !== current.panePtyId))
+      ) {
+        reportDifferentHost()
+        return
+      }
       const editor = composer.input.current
-      const sameEditor = editor !== null && editor === input && composer.scope() === scope
+      const sameEditor =
+        target.scope === scope && editor !== null && editor === input && composer.scope() === scope
       if (sameEditor && composer.environmentId() !== environmentId) {
         reportDifferentHost()
         return
@@ -148,17 +159,61 @@ export function addConversationReferenceToComposer(
       const onScreen = sameEditor && shownOnScreen(composer)
       if (
         onScreen &&
-        stillFocused &&
-        editor.insertText &&
+        (stillFocused || insertion?.text) &&
         !composer.disabled() &&
         !composer.composing()
       ) {
-        editor.focus()
-        editor.insertText(token)
-        return
+        const end = initialSelection?.end
+        if (
+          query !== undefined &&
+          end != null &&
+          initialSelection?.start === end &&
+          editor.value === before &&
+          editor.selectionStart === end &&
+          editor.selectionEnd === end &&
+          editor.insertMention &&
+          before.slice(0, end).endsWith(`@${query}`)
+        ) {
+          const from = end - query.length - 1
+          editor.insertMention(
+            from,
+            before.startsWith(' ', end) ? end + 1 : end,
+            token.trimEnd(),
+            undefined,
+            mentionLead(before, from)
+          )
+          await nativeChatComposerDraftWriteSettled(target.scope)
+          return
+        }
+        if (insertion?.text && insertion.active() && insertion.text(token)) {
+          await nativeChatComposerDraftWriteSettled(target.scope)
+          return
+        }
+        if (!insertion?.text && editor.insertText) {
+          const start = editor.selectionStart
+          const end = editor.selectionEnd
+          if (start !== null && end !== null && start !== end) {
+            const original = initialSelection?.start
+            const at =
+              original != null && original === initialSelection?.end && original <= start
+                ? original
+                : editor.value.length
+            editor.setSelectionRange(at, at)
+            editor.insertText(token)
+            const shift = at <= start ? token.length : 0
+            editor.setSelectionRange(start + shift, end + shift)
+          } else {
+            editor.insertText(token)
+          }
+          await nativeChatComposerDraftWriteSettled(target.scope)
+          return
+        }
       }
-      const saved = appendNativeChatDraftCache(scope, token)
-      const durable = saved && (await nativeChatComposerDraftWriteSettled(scope))
+      insertNativeChatComposerDraftText(target.scope, token, {
+        draftOnly: true,
+        owner: current ?? owner
+      })
+      const durable = await nativeChatComposerDraftWriteSettled(target.scope)
       if (!durable) {
         toast.error(
           translate(
@@ -176,7 +231,10 @@ export function addConversationReferenceToComposer(
       }
     })
     .catch(reportError)
-    .finally(() => trackPending(scope, -1))
+    .finally(() => {
+      insertion?.dispose()
+      target.finish()
+    })
 }
 
 /** A menu's Reference conversation: goes to the chat visible in the focused group, or nowhere. */
@@ -213,15 +271,6 @@ export function referenceConversationInFocusedChat(
     return Promise.resolve()
   }
   const { composer } = focused
-  if (composer.disabled() || composer.composing()) {
-    toast.error(
-      translate(
-        'components.native-chat.conversationReference.composerUnavailable',
-        'The open chat cannot take a message right now.'
-      )
-    )
-    return Promise.resolve()
-  }
   return addConversationReferenceToComposer(composer, source)
 }
 
@@ -232,4 +281,21 @@ export function copyConversationReference(source: ConversationReferenceCreate): 
       window.api.ui.writeTerminalClipboardText(conversationReferenceToken(reference))
     )
     .catch(reportError)
+}
+
+export function pickConversationMention(
+  input: RefObject<NativeChatComposerInput | null>,
+  source: ConversationReferenceCreate,
+  query: string
+): void {
+  const target = [...composers].find((c) => c.input === input)
+  if (
+    !target ||
+    target.composing() ||
+    target.disabled() ||
+    isConversationReferencePending(target.scope())
+  ) {
+    return
+  }
+  void addConversationReferenceToComposer(target, source, query)
 }

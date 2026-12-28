@@ -1,6 +1,6 @@
 import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
-import type { ConversationReferencePage } from '../../../shared/conversation-reference'
+import type { SourcePage } from '../conversation-reference-scope'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
@@ -9,7 +9,6 @@ import {
   resolveReadyDesktopBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
-import { isScannerHeldOnNode } from '../../bun-runtime/bun-aot-scanner-slow-start'
 import { registerBunAotHelperProbe } from '../../bun-runtime/bun-aot-helper-session-health'
 import {
   recordBunAotStartupFailure,
@@ -89,10 +88,7 @@ export function aiVaultServiceExecArgv(options: {
 }
 
 function resolveAiVaultServiceBunRuntimePath(): string | null {
-  if (isBunAotExecutable()) {
-    return process.execPath
-  }
-  return isScannerHeldOnNode() ? null : resolveReadyDesktopBunAotRuntimePath()
+  return isBunAotExecutable() ? process.execPath : resolveReadyDesktopBunAotRuntimePath()
 }
 
 /** Windows shows its app-starting cursor whenever fork() launches the GUI Electron executable. */
@@ -251,7 +247,7 @@ export function readAiVaultFirstUserPromptInService(
 export function readConversationTranscriptInService(
   request: ConversationTranscriptRead,
   signal?: AbortSignal
-): Promise<Omit<ConversationReferencePage, 'reference'>> {
+): Promise<SourcePage> {
   return getSharedClient().request(
     { type: 'request', operation: 'conversationRead', request },
     signal

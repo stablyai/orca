@@ -1,5 +1,6 @@
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ConversationReferenceCreate } from '../../../shared/conversation-reference'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { ConversationReferenceCreate } from '#shared/conversation-reference'
 
 export function aiVaultConversationReference(
   session: AiVaultSession,
@@ -7,7 +8,11 @@ export function aiVaultConversationReference(
 ): ConversationReferenceCreate {
   return {
     source: session.structuredSession
-      ? { kind: 'structured', ...session.structuredSession }
+      ? {
+          kind: 'structured',
+          sessionId: session.structuredSession.sessionId,
+          workspaceId: session.structuredSession.workspaceId
+        }
       : {
           kind: 'transcript',
           agent: session.agent,
@@ -15,7 +20,7 @@ export function aiVaultConversationReference(
           filePath: session.filePath,
           codexHome: session.codexHome
         },
-    title: title.slice(0, 1024),
+    title: sliceAtCodeUnitLimit(title, 1024),
     executionHostId: session.executionHostId
   }
 }

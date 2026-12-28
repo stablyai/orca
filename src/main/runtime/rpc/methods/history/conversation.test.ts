@@ -59,7 +59,12 @@ describe('conversation reference RPC', () => {
           'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=runtime%3Asource'
       }
     }
-    const forward = vi.fn(async () => ({ messages: [], nextCursor: null, warnings: [] }))
+    const forward = vi.fn(async () => ({
+      reference: { uri: request.params.reference, title: 'Source', agent: 'codex' },
+      messages: [],
+      nextCursor: null,
+      warnings: []
+    }))
     try {
       setRuntimeDesktopSurface(null)
       expect(await dispatcher.dispatch(request)).toMatchObject({ ok: false })
