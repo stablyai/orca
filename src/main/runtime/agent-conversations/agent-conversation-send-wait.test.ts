@@ -127,12 +127,17 @@ function receiptOf(response: RpcResponse): AgentSendReceipt {
   return result.receipt
 }
 
-/** The chat saves a handoff before the provider can acknowledge it. */
+/** The journal records a handoff before the provider actually receives it. */
 async function handoffOf(current: QueuedMessageTestRig, draftId: string): Promise<string> {
   let id = ''
   await eventually(async () => {
     const handoff = await current.handoff(draftId)
-    if (handoff?.handedOverAt === undefined) {
+    if (
+      handoff?.handedOverAt === undefined ||
+      !current.dispatch.mock.calls.some(
+        ([send]) => send.clientMessageId === handoff.clientMessageId
+      )
+    ) {
       throw new Error(`Waiting for the provider to receive draft ${draftId}`)
     }
     id = handoff.clientMessageId
