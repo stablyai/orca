@@ -117,6 +117,12 @@ it('keeps text pasted right after a typed link out of the link', () => {
   expect(markdown).toBe('[`_app`](src/_app.tsx) and [\\_b\\_ c')
 })
 
+it('keeps brackets typed inside math in the formula', () => {
+  expect(savedAfterTyping('The $$\\mathcal{F}[f_n](x)$$ and [docs](u) z')).toBe(
+    'The $\\mathcal{F}[f_n](x)$ and [docs](u) z'
+  )
+})
+
 it('does not fold a link into the alt text of a later image', () => {
   const line = '![alt](my file.png) see [docs](https://e.com/x) ![b](b.png) z'
   const markdown = savedAfter((view) => {
