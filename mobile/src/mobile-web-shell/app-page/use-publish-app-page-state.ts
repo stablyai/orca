@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { BridgeHost } from '../host-bridge/bridge-host-contract'
 import { usePageAppPresence } from '../page-document/use-page-app-presence'
 import type { usePageFoldDivision } from '../page-geometry/page-fold-division'
@@ -15,6 +15,7 @@ export function usePublishAppPageState(
     uiLocale: Parameters<BridgeHost['publishUiLocale']>[0]
     keyboardInset: number
     fold: Pick<ReturnType<typeof usePageFoldDivision>, 'division' | 'geometry' | 'safeAreaInsets'>
+    route: { pathname: string; params: Record<string, string> }
   }
 ): void {
   const { colorScheme, uiLocale, keyboardInset, fold } = page
@@ -32,5 +33,14 @@ export function usePublishAppPageState(
   )
   useEffect(() => hostRef.current?.publishPageGeometry(fold.geometry), [fold.geometry, hostRef])
   useEffect(() => hostRef.current?.publishFoldDivision(fold.division), [fold.division, hostRef])
+  // The answer the page started with carries the first one.
+  const routeKey = JSON.stringify(page.route)
+  const told = useRef(routeKey)
+  useEffect(() => {
+    if (told.current !== routeKey) {
+      told.current = routeKey
+      hostRef.current?.publishRoute(JSON.parse(routeKey))
+    }
+  }, [hostRef, routeKey])
   usePageAppPresence('', (frame) => hostRef.current?.sendAppFrame(frame))
 }
