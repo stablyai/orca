@@ -21,6 +21,7 @@ import { useBotItemAttachSession } from '@/components/bots/items/comments/use-bo
 import { useBotItemPendingComments } from '@/components/bots/items/comments/use-bot-item-pending-comments'
 import { useBotItemQuestionSteps } from '@/components/bots/items/questions/use-bot-item-question-steps'
 import { useBotItemView } from '@/components/bots/items/use-bot-item-view'
+import { useReadBackToBotItemQuestion } from '@/components/bots/items/use-read-back-to-bot-item-question'
 import type { Bot } from '#shared/bot-types'
 import type { BotItem } from '#shared/bots/items/bot-items'
 import { botItemHeldAnswer, type BotItemHeldAnswer } from '#shared/bots/items/bot-item-held-answers'
@@ -49,10 +50,11 @@ export function NativeChatPinnedBotQuestion({
   const offline = useBotItemOffline()
   const view = useBotItemView(bot, listed.uid, listed)
   const item = view.item ?? listed
+  useReadBackToBotItemQuestion(view, item.waitingAsk ?? item.question?.eventId)
   const attachSession = useBotItemAttachSession(bot, item)
   const pending = useBotItemPendingComments(bot, item.uid, view.events, attachSession)
   const card = useRef<HTMLDivElement>(null)
-  // A send removes its button, and the item's card, open beside the chat, takes focus left on <body>.
+  // A send or Discard removes its button, and the item's card, open beside the chat, takes focus left on <body>.
   const keepFocus = (): void => {
     if (card.current?.contains(document.activeElement)) {
       card.current.focus({ preventScroll: true })
@@ -160,7 +162,10 @@ export function NativeChatPinnedBotQuestion({
               keepFocus()
               pending.retry(unconfirmed.event.id)
             }}
-            onDiscard={() => pending.discard(unconfirmed.event.id)}
+            onDiscard={() => {
+              keepFocus()
+              pending.discard(unconfirmed.event.id)
+            }}
             offline={offline}
           />
         ) : null}

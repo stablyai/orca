@@ -6,6 +6,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { nativeChatDockFade } from '../../../native-chat/appearance/native-chat-dock-fade'
 import type { NativeChatTranscriptScroll } from '../../../native-chat/viewport/scroll/native-chat-transcript-scroll-types'
 import type { BotItemViewRead } from '../use-bot-item-view'
+import { useReadBackToBotItemQuestion } from '../use-read-back-to-bot-item-question'
 import { useScrollPaddingBelow } from '../use-bot-item-scroll-padding'
 import {
   BOT_ITEM_ACTIVITY_DRAW_EVENT,
@@ -163,17 +164,10 @@ export function useScrollToInitialBotItemQuestion(
   activityMounted: boolean,
   scrollMessageToTop: NativeChatTranscriptScroll['scrollMessageToTop']
 ): RefObject<HTMLDivElement | null> {
-  const { events, eventsRead, refreshed, hasEarlier, loadEarlier } = view
+  const { events, eventsRead, refreshed, hasEarlier } = view
   // Declared first: layout effects run in order, and the scroll below reads this padding.
   const headerRef = useScrollPaddingBelow(scrollRef, view.item)
-  const earliest = events[0]?.id
-  const questionUnread =
-    eventsRead && questionId !== undefined && !events.some((event) => event.id === questionId)
-  useEffect(() => {
-    if (questionUnread && hasEarlier) {
-      loadEarlier()
-    }
-  }, [questionUnread, hasEarlier, earliest, loadEarlier])
+  useReadBackToBotItemQuestion(view, questionId)
 
   // The question scrolled to; `final` once the fresh read has confirmed it (or that there is none).
   const settled = useRef<{ questionId: string | undefined; final: boolean } | null>(null)
