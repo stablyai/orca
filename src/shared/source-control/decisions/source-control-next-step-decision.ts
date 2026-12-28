@@ -9,6 +9,11 @@ import {
   type GitLabMRMergeStateInput,
   type GitLabMRMergeStateKind
 } from '../../gitlab/gitlab-mr-merge-state'
+import {
+  resolveGiteaPRMergeState,
+  type GiteaPRMergeStateInput,
+  type GiteaPRMergeStateKind
+} from '../gitea/gitea-pr-merge-state'
 import { resolveGitHubPRStackMergeDecision } from '../../github/pull-requests/merge/pull-request-stack-merge'
 import type { SourceControlCommitAreaPrimaryActionDecision } from './source-control-primary-action-decision-types'
 
@@ -20,6 +25,7 @@ export type SourceControlNextStepReview =
   | { kind: 'none' }
   | { kind: 'github'; pr: PRInfo; failedChecks: number; pendingChecks: number }
   | { kind: 'gitlab'; review: GitLabMRMergeStateInput; failedChecks: number; pendingChecks: number }
+  | { kind: 'gitea'; review: GiteaPRMergeStateInput; failedChecks: number; pendingChecks: number }
 
 export type SourceControlNextStepInputs = {
   // Desktop's commit-area decision: commit, stage, push, pull, sync or publish.
@@ -42,7 +48,10 @@ export type SourceControlNextStep =
   | { kind: 'merge_when_ready'; mergeState: GitHubPRMergeStateKind; pendingChecks: number }
   | { kind: 'auto_merge_on' }
   | { kind: 'merge' }
-  | { kind: 'merge_blocked'; mergeState: GitHubPRMergeStateKind | GitLabMRMergeStateKind }
+  | {
+      kind: 'merge_blocked'
+      mergeState: GitHubPRMergeStateKind | GitLabMRMergeStateKind | GiteaPRMergeStateKind
+    }
   | { kind: 'merged' }
   | { kind: 'none' }
 
@@ -82,7 +91,33 @@ export function resolveSourceControlNextStep(
   if (review.kind === 'gitlab') {
     return resolveGitLabReviewStep(review, inputs.reviewCreation)
   }
+  if (review.kind === 'gitea') {
+    return resolveGiteaReviewStep(review, inputs.reviewCreation)
+  }
   return resolveReviewStep(review, inputs.reviewCreation)
+}
+
+function resolveGiteaReviewStep(
+  review: Extract<SourceControlNextStepReview, { kind: 'gitea' }>,
+  reviewCreation: SourceControlNextStepReviewCreation
+): SourceControlNextStep {
+  const mergeState = resolveGiteaPRMergeState(review.review)
+  if (mergeState.kind === 'merged') {
+    return { kind: 'merged' }
+  }
+  if (mergeState.kind === 'closed') {
+    return resolveCreateReviewStep(reviewCreation)
+  }
+  if (mergeState.kind === 'conflicts') {
+    return { kind: 'resolve_conflicts', scope: 'review' }
+  }
+  if (review.failedChecks > 0) {
+    return { kind: 'fix_checks', failedChecks: review.failedChecks }
+  }
+  if (mergeState.directMergeAvailable) {
+    return { kind: 'merge' }
+  }
+  return { kind: 'merge_blocked', mergeState: mergeState.kind }
 }
 
 function resolveGitLabReviewStep(
