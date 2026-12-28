@@ -106,7 +106,7 @@ export function TaskPageLinearIssueBoard({
             {t('auto.components.TaskPage.linearLoginUnreadableTitle', 'Reconnect Linear')}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            {integrationCredentialSealedElsewhereMessage(activeLinearIssueError) ??
+            {integrationCredentialSealedElsewhereMessage(linearError) ??
               t(
                 'auto.components.TaskPage.linearLoginUnreadableBody',
                 'Unable to read saved Linear login. Reconnect it in Settings.'
