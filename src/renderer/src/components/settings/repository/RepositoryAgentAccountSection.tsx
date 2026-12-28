@@ -109,9 +109,12 @@ export function RepositoryAgentAccountSection({
   const host = { hostId: getRepoExecutionHostId(repo), path: repo.path }
   const claude = useHostAgentAccounts('claude', host)
   const codex = useHostAgentAccounts('codex', host)
+  // Loading and failed reads are null; only answered reads can say there is no account.
   const none =
-    !claude?.choices.length &&
-    !codex?.choices.length &&
+    claude !== null &&
+    codex !== null &&
+    !claude.choices.length &&
+    !codex.choices.length &&
     !repo.claudeAccountId &&
     !repo.codexAccountId
   return (

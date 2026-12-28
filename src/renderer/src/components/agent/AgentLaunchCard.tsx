@@ -212,7 +212,7 @@ export function AgentLaunchCard({
           />
         </Suspense>
       </div>
-      <ProjectAccountRow {...{ entry, disabled }} />
+      <ProjectAccountRow entry={entry} disabled={locked} />
       <div className="flex flex-wrap items-center gap-1 px-2 pb-2">
         <AgentLaunchModelButton
           {...{ entry, draft, getDraft, onDraftChange }}
