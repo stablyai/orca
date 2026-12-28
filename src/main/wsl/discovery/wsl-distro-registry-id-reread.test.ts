@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import * as wsl from '../execution/wsl-exe-process'
+import { forgetUnregisteredWslDistro, getWslHomeAsync } from './distro-catalog'
 import {
   parseWslDistroRegistrations,
   readWslDistroRegistryId,
@@ -42,4 +44,27 @@ it('tells WSL 1 from WSL 2 by the VM flag, not by the disk format', () => {
       ['Unsaid', null]
     ]
   )
+})
+
+it('drops both cached and late HOME answers when a distro name is reused', async () => {
+  const old = Promise.withResolvers<string>()
+  const probe = vi
+    .spyOn(wsl, 'runWslExe')
+    .mockResolvedValueOnce('/home/alice')
+    .mockReturnValueOnce(old.promise)
+    .mockResolvedValue('/home/bob')
+  try {
+    expect(await getWslHomeAsync(' Ubuntu ')).toBe(String.raw`\\wsl.localhost\Ubuntu\home\alice`)
+    forgetUnregisteredWslDistro(' ubuntu ')
+    const pending = getWslHomeAsync('Ubuntu')
+    forgetUnregisteredWslDistro('UBUNTU')
+    const fresh = getWslHomeAsync('Ubuntu')
+    old.resolve('/home/carol')
+    expect(await pending).toBeNull()
+    expect(await fresh).toBe(String.raw`\\wsl.localhost\Ubuntu\home\bob`)
+    expect(await getWslHomeAsync('ubuntu')).toBe(String.raw`\\wsl.localhost\Ubuntu\home\bob`)
+  } finally {
+    probe.mockRestore()
+    forgetUnregisteredWslDistro('Ubuntu')
+  }
 })
