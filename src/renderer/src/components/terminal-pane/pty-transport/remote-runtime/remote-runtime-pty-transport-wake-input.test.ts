@@ -10,6 +10,8 @@ import {
   installFakeServerPaneHost
 } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
+import { captureTerminalDropTarget } from '../../input/file-drop/terminal-drop-target'
+import { writeTerminalDropPathsToCapturedTarget } from '../../input/file-drop/terminal-drop-path-writer'
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: vi.fn(), setState: vi.fn() } }))
 
@@ -292,6 +294,31 @@ describe('a server pane against a host that sleeps it', () => {
     await advanceUntil(() => fake.received('terminal-2').length >= 21, 5_000)
     expect(fake.received('terminal-2')).toBe('echo A\recho B\recho C\r')
     expect(fake.received('terminal-1')).toBe('')
+  })
+
+  it('withdraws a dropped path when the terminal wakes as another one, but keeps the typing', async () => {
+    const transport = await mountedPaneWhoseTerminalSlept()
+    const release = fake.gateUserActivations()
+    // All before the drop: typing after it would withdraw it without the wake.
+    type(transport, 'echo A B\r')
+    const pane = { id: 1, leafId: 'pane:1' }
+    const written = writeTerminalDropPathsToCapturedTarget({
+      dropTarget: captureTerminalDropTarget(pane, transport),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the writer only lists the manager's panes.
+      manager: { getPanes: () => [pane] } as never,
+      paneTransports: new Map([[pane.id, transport]]),
+      paths: ['/drops/a.txt'],
+      targetShell: 'posix',
+      waitsForReconnect: true
+    })
+    release()
+    expect(await advanceUntil(() => showsTerminal(transport, 'terminal-2'))).toBe(true)
+    await expect(written).resolves.toMatchObject({
+      writtenIndices: [],
+      failureReason: 'target-stale'
+    })
+    await advanceUntil(() => fake.received('terminal-2').length >= 9, 5_000)
+    expect(fake.received('terminal-2')).toBe('echo A B\r')
   })
 })
 

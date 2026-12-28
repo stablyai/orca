@@ -7,6 +7,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeRequestOrGroup } from '../../../../../../shared/folder-workspaces/thread-home'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getEligibleFolderParents, storeAcceptsFolderParentIn } from './worktree-parent-candidates'
 
@@ -36,7 +37,11 @@ export function getDropFolderParentsInState(
   statuses: RuntimeStatuses,
   child: Worktree
 ): Worktree[] {
-  return eligibleFolderParents(child, selectFolderWorkspaces(state), undefined, statuses)
+  // "No project" cards nest nothing, so a drop there would save a parent the list never shows.
+  const folders = selectFolderWorkspaces(state)?.filter(
+    ({ projectGroupId }) => !isThreadHomeRequestOrGroup(projectGroupId)
+  )
+  return eligibleFolderParents(child, folders, undefined, statuses)
 }
 
 /** Folder workspaces Set Parent offers `child`; the menu gate, the picker and a sidebar drop read

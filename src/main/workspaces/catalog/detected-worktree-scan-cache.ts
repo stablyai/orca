@@ -1,12 +1,12 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
 import { listRepoWorktreesForDetectedScan } from './repo-worktrees'
 import {
@@ -21,6 +21,7 @@ import {
 } from './local-worktree-scan-generation'
 import { pruneLineageForMissingRepoWorktrees } from './worktree-lineage-pruning'
 import { requireLocalWorktreeMetadataPrune } from './local-worktree-metadata-prune-gate'
+import { keptUnlistedLineageIds } from '../removal/kept-unlisted-worktrees'
 import { pruneMetadataMissingFromAuthoritativeLocalScan } from './authoritative-local-worktree-metadata-pruning'
 import { assertWslUncPathRunning, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
@@ -259,12 +260,13 @@ export async function applyFreshDetectedWorktreeScanSideEffects(
   }
   // Lineage depends on metadata retention decisions; both pruning passes must share the hygiene cadence.
   if (hygieneDue) {
-    pruneLineageForMissingRepoWorktrees(
-      store,
-      repo,
-      gitWorktrees,
-      preservedMetadataCandidateIds ? { preservedMetadataCandidateIds } : undefined
-    )
+    const keptIds = await keptUnlistedLineageIds(store, repo, gitWorktrees)
+    if (!generationCurrent() || !isCurrent()) {
+      return false
+    }
+    pruneLineageForMissingRepoWorktrees(store, repo, gitWorktrees, {
+      preservedMetadataCandidateIds: new Set([...(preservedMetadataCandidateIds ?? []), ...keptIds])
+    })
   }
   return true
 }

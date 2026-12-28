@@ -184,6 +184,8 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
     // Unlinked anchors still advance the cursor, so a later label cannot match inside them.
     const linked =
       url &&
+      // Copied code must stay as written.
+      !anchor.closest('pre') &&
       label !== href &&
       label !== url.href &&
       `mailto:${label}` !== href &&

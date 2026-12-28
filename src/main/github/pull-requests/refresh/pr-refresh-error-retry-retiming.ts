@@ -1,4 +1,4 @@
-import type { GitHubPRRefreshCandidate } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PRRefreshQueue } from './pr-refresh-queue'
 import type { PRRefreshRetryState } from './pr-refresh-retry-state'
 

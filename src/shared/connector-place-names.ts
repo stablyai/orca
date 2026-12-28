@@ -1,9 +1,9 @@
 // Places as rules and results named them before refs: ids and keys the cloud matches by name. Where
 // the host's Orca Cloud takes refs, the host turns these and any link or #name into refs instead.
-import type { AutomationConnectorEventTrigger } from './automation-event-triggers'
+import type { CloudEventSource } from './automation-event-triggers'
 import { LINEAR_ISSUE_KEY_PATTERN } from './connector-bot-linear-contract'
 
-type PlaceSource = AutomationConnectorEventTrigger['source']
+type PlaceSource = CloudEventSource
 
 export const LEGACY_PLACE_WORDS: Record<PlaceSource, string> = {
   slack: 'Slack channel ids (C0123ABCD) or pasted channel links',

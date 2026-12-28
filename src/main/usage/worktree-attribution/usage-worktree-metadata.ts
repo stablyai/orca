@@ -1,18 +1,18 @@
 import { basename } from 'node:path'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getRepoMainWorktreeId,
   splitWorktreeId,
   splitWorktreeIdForFilesystem
-} from '../../../shared/worktree/id'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+} from '#shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   getRepoRoutingConnectionId,
   isRepoOnCatalogHost
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { UsageWorktreeCatalog } from '../usage-store-host'
 

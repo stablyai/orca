@@ -1,5 +1,6 @@
 // A request bound for a chat whose last turn stopped at a usage limit queues there, and the sender is
 // told why it waits. After any other failure the request runs as the chat's next turn.
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { chatHoldsAgentMail } from './bot-chat-mail-hold'
 import { botRequestSentNext, type BotRequestRecord } from '../requests/bot-request-view'
@@ -27,6 +28,13 @@ export function heldChatSentNext(
     return botRequestSentNext(record, questionLinked)
   }
   const bot = record.toBotName
+  const inGroup = record.group !== undefined || isBotGroupMemberSession(held.chat)
+  if (inGroup) {
+    const waits = `${bot} reached its usage limit in the group, so this is queued and has not started. Orca tries it by itself later, so don't send it again; that try fails if ${bot} is still out of quota.`
+    return record.purpose === 'status'
+      ? `${waits} Nothing comes back.`
+      : `${waits} Tell the asker in one line that it is waiting on that.`
+  }
   const chat = held.home ? 'Home chat' : `chat ${held.chat}`
   const waits = `${bot}'s ${chat} stopped at its usage limit, so this is queued there and has not started. If it still waits once the workspace is awake and quota is available, ${bot}'s owner may need to continue the chat.`
   return record.purpose === 'status'

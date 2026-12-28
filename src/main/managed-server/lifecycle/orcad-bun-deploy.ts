@@ -54,7 +54,7 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
   const node = (): Promise<RuntimeDeploy> => deploy(input.localOrcadDir)
   const offer =
     input.host.os === 'linux' ? await readOrcadBunOffer(input.target, input.signal) : null
-  if (!offer || (offer.packed && !(await isBunSlotInstalled(input, offer.version)))) {
+  if (!offer || (offer.packed && !(await isBunSlotInstalled(input, input.target, offer.version)))) {
     return node()
   }
   const { version: bun, bunVersion } = offer
@@ -62,6 +62,8 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
   if (!state || !mayMoveOrcadToBun(state, { bun, bunRuntime: bunVersion })) {
     return node()
   }
+  // Pairing below uploads and takes the fence, so later deploys check the host again.
+  input = { ...input, preRead: undefined }
   const nodeVersion = await slotVersion(input.localOrcadDir)
   const { active } = await readOrcadActivationRecord(input)
   if (active !== bun || !orcadRuntimePairOf(state, bun)) {

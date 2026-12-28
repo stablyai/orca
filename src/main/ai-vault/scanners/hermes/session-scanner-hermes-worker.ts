@@ -1,6 +1,6 @@
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileCandidate } from '../../session-scanner-types'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   listForHost,
   parseForHost,

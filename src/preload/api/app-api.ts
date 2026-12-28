@@ -70,6 +70,8 @@ export type AppApi = {
   }) => void
   /** Waits for durable persistence; rejection lets reload/restart abort without losing state. */
   awaitBeforeUnloadCheckpoint: () => Promise<void>
+  /** Awaited before an automatic reload or update install; resolving false stops it. */
+  onAutomaticUnload: (save: () => Promise<boolean>) => () => void
   /** Waits for daemon PTY and hook startup to succeed or fail open. */
   awaitFirstWindowStartupServices: () => Promise<void>
   /** Waits for shell PATH and managed WSL CLI registration, independently of PTY startup. */

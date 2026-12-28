@@ -157,6 +157,7 @@ export const PAIRING_METHODS = [
     name: DECLARE_ORCA_ACCOUNT_METHOD,
     permission: 'device-self',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: DeclareOrcaAccountParamsSchema,
     handler: (params, ctx) => {
       ctx.deviceSelf?.declareOrcaAccount(params.account, params.clientInstanceId)
@@ -194,6 +195,7 @@ export const PAIRING_METHODS = [
     // Paired desktops lack pairing-admin; they learn only other desktops' names, never credentials.
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadPeerDesktopsParamsSchema,
     handler: (params, ctx) => {
       if (!ctx.peerDesktops) {
@@ -206,6 +208,7 @@ export const PAIRING_METHODS = [
     name: ORCAD_DECLARE_CLIENT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadDeclareClientParamsSchema,
     handler: (params, ctx) => {
       if (!ctx.peerDesktops) {

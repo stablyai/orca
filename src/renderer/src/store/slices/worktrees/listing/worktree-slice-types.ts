@@ -34,6 +34,8 @@ export type DetectedWorktreeRefreshOptions = BackgroundRuntimeRefreshOptions & {
   // Why a callback: staleness is judged against the client's live applied version, which a
   // create or remove reply can advance while the listing is in flight.
   isStaleCatalogPublication?: (result: DetectedWorktreeListResult) => boolean
+  // A reconnect retry has its own generation, even if the provider rejects without a result.
+  onRuntimeAttempt?: (authority: NonNullable<WorktreeCatalogAuthority['runtimeAuthority']>) => void
   // Start a new listing instead of joining one in flight (it may predate a published metadata write).
   forceFresh?: boolean
 }
@@ -43,6 +45,7 @@ export type AdmittedDetectedWorktreeRefresh = {
   result: DetectedWorktreeListResult
   repoKind?: RepoKind
   providerResult?: HostQualifiedDetectedWorktreeResult
+  providerSequence?: number
   executionHostId: ExecutionHostId
   directSshAuthority?: DirectSshAuthority
   runtimeAuthority?: {
@@ -61,6 +64,7 @@ export type DetectedWorktreeRefreshOutcome =
   | AdmittedDetectedWorktreeRefresh
   | {
       status: 'not-admitted'
+      error?: unknown
       providerResult: HostQualifiedDetectedWorktreeResult
       executionHostId: ExecutionHostId
       directSshAuthority?: DirectSshAuthority
@@ -85,8 +89,9 @@ export type WorktreeLineageUpdateResult = {
   updatedRemoteWorktree?: WorktreeWithLineage
 }
 
-export type RuntimeWorktreeMetaUpdates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
+export type RuntimeWorktreeMetaUpdates = Omit<Partial<WorktreeMeta>, 'pushTarget' | 'baseRef'> & {
   pushTarget?: GitPushTarget | null
+  baseRef?: string | null
 }
 
 export type FencedWorktreeMergeArgs = {

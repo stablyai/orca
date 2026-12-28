@@ -1,4 +1,4 @@
-import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
+import { LSOF_NONBLOCKING_ARGS } from '#shared/process-observation/lsof-nonblocking-args'
 import { parseLsofListeningOutput } from './local-workspace-platform-port-scanner'
 import { runPortScanCommand } from './port-scan-command-client'
 

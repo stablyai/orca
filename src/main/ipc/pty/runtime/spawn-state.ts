@@ -18,7 +18,7 @@ import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accou
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
-import type { AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneResult } from '../spawn/spawn-types'
 import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { ResumeSpawnAdmission } from '../../../pty/host-env/saved-resume-admission'
@@ -178,6 +178,8 @@ export type RuntimePtySpawnArgs = {
   launcherColorQueryReplies?: { foreground?: string; background?: string }
   /** That launcher's palette and cursor, so its PTY's OSC 4/12 agree with its OSC 10/11. */
   launcherViewAttributes?: TerminalViewAttributes
+  /** The launcher's paired device id, whose current theme the PTY's owner answers with. */
+  launcherColorKey?: string
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
     surface: AgentSessionSurfaceBinding

@@ -203,10 +203,10 @@ export async function openAuthorityRuntime(
   })
   // Exercise the production admission route before the real host installer reuses its slot.
   if (installFirst) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   const store = await runtime.openAgentSessionRecordStore()
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host) {
     throw new Error('the production host must be installed')
@@ -235,7 +235,7 @@ export async function physicalReload(rig: AuthorityRig, options: { restore?: fal
   const profile = createStore()
   const fresh = await openAuthorityRuntime({ ...rig, profile }, new AuthorityRuntime(profile))
   if (options.restore !== false) {
-    await fresh.runtime.restoreStructuredAgentSessionTabs()
+    await fresh.runtime.parts.chats.restoreStructuredAgentSessionTabs()
   }
   await chatTabCommandsSettled()
   return fresh

@@ -5,9 +5,9 @@ import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/r
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
-} from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
-import { relayedWslHostCall } from '../runtime-environments/relayed-wsl/relayed-wsl-host-calls'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+} from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+import { relayedWslHostCall } from '../../runtime/environments/relayed-wsl/relayed-wsl-host-calls'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 export const ATTACHMENT_CALL_TIMEOUT_MS = 30_000
 

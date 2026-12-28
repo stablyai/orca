@@ -1,4 +1,4 @@
-import type { GitHubRateLimitBucket } from '../../../shared/github/api/rate-limit-types'
+import type { GitHubRateLimitBucket } from '#shared/github/api/rate-limit-types'
 import type { RateLimitBucketKind } from './rate-limit-windows'
 
 export type GitHubRestResponse = {

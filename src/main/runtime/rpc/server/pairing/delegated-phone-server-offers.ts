@@ -11,7 +11,7 @@ import type {
   PairedDesktopRevokeMobileResult
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { classifyRemotePairingHostname } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import { isPairingWildcardHostname } from '../../../../../shared/network/pairing-url'
+import { isPairingWildcardHostname } from '#shared/remote-runtime/pairing/pairing-url'
 import type { MobilePairingOffer, PairingOfferUnavailable } from '../runtime-rpc-pairing-types'
 import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
 import { resolveAdvertisedPairingHostname } from './network/pairing-endpoint'

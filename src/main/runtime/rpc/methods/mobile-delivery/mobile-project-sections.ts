@@ -22,13 +22,13 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         return {
           catalog: readSidebarProjectCatalog(
             runtime.requireStore(),
-            requireSwitchedOn(runtime.pairedServerRows).catalogs()
+            requireSwitchedOn(runtime.parts.sidebar.pairedServerRows).catalogs()
           )
         }
       }
       const isLiveSnapshot = (snapshot: ReturnType<typeof readMobileProjectSectionsWithWindow>) =>
         snapshot.catalog !== null &&
-        runtime.isAuthoritativeWindowLive?.(snapshot.windowId) !== false
+        runtime.parts.window.isAuthoritativeWindowLive(snapshot.windowId) !== false
       const snapshot = readMobileProjectSectionsWithWindow()
       // Prefer the authoritative desktop renderer snapshot while its publishing window is still live.
       if (isLiveSnapshot(snapshot)) {
@@ -43,7 +43,7 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
       const servers = await (mobileRelayHosts
         ?.projectCatalogs(() => {
           if (!isLiveSnapshot(readMobileProjectSectionsWithWindow())) {
-            runtime.notifyReposChangedForRemoteClients?.()
+            runtime.parts.events.notifyReposChangedForRemoteClients()
           }
         })
         .catch(() => []) ?? Promise.resolve([]))

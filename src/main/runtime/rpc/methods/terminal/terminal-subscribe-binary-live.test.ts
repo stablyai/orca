@@ -30,24 +30,30 @@ async function phoneRowsAfterRotate(
   let finishSerializing!: () => void
   const serializing = new Promise<void>((resolve) => (finishSerializing = resolve))
   const runtime = {
-    subscribeToTerminalResize: (_ptyId: string, listener: typeof onResize) => {
-      onResize = listener
-      return () => {}
-    },
-    isTerminalAlternateScreen: () => false,
-    getPtyOutputSequence: () => outputSeq,
-    // A provider or renderer capture answers after an IPC round trip.
-    serializeTerminalBuffer: async () => {
-      await serializing
-      const snapshot = model.getSnapshot({ scrollbackRows: 1000 })
-      return {
-        data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
-        scrollbackAnsi: snapshot.scrollbackAnsi,
-        pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
-        cols: snapshot.cols,
-        rows: snapshot.rows,
-        seq: outputSeq,
-        source: 'headless'
+    parts: {
+      views: {
+        subscribeToTerminalResize: (_ptyId: string, listener: typeof onResize) => {
+          onResize = listener
+          return () => {}
+        }
+      },
+      output: { getPtyOutputSequence: () => outputSeq },
+      screens: {
+        isTerminalAlternateScreen: () => false,
+        // A provider or renderer capture answers after an IPC round trip.
+        serializeTerminalBuffer: async () => {
+          await serializing
+          const snapshot = model.getSnapshot({ scrollbackRows: 1000 })
+          return {
+            data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
+            scrollbackAnsi: snapshot.scrollbackAnsi,
+            pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
+            cols: snapshot.cols,
+            rows: snapshot.rows,
+            seq: outputSeq,
+            source: 'headless'
+          }
+        }
       }
     }
   }

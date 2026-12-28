@@ -2,14 +2,14 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
-import { acpLaunchSpecFor } from '../../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../../agent-acp/acp-launch-registry'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   claudeConfigDirEnvPatch,
   withoutInheritedClaudeConfigDir
 } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { resolveClaudeStructuredLaunchHome } from '../../../claude/structured/launch/claude-structured-launch-home'
-import type { CommitMessageGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
+import type { LocalGenerationTarget } from '../../../text-generation/source-control-text-generation-types'
 
 /** Default naming follows the native account binding; explicit recipes retain CLI routing. */
 export async function chatNamingAgentTarget(
@@ -17,7 +17,7 @@ export async function chatNamingAgentTarget(
   cwd: string,
   resolveEnvironment: (agent: string) => Promise<Record<string, string>>,
   settings: Parameters<typeof resolveTuiAgentLaunchEnv>[1]
-): Promise<CommitMessageGenerationTarget> {
+): Promise<LocalGenerationTarget> {
   let env = await resolveEnvironment(record.provider)
   const spec = acpLaunchSpecFor(record.provider)
   if (spec) {

@@ -6,34 +6,24 @@ import { itemWaitEnded, linkedWaitFacts } from '../../shared/automations/item-wa
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { formatLocalTime } from '../output/local-time'
+import { quotedBotItemQuestion } from '#shared/bots/items/bot-item-question-view'
+import type { BotItemAnswer } from '#shared/rpc-contract/bots-rpc-results'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { botItemEventAssignee } from '../../shared/bots/items/bot-item-schema'
 import {
   botItemCommentImages,
   BOT_ITEM_STATUSES,
   isBotItemSnoozed,
-  type BotItem,
   type BotItemEvent,
   type BotItemLinkView,
   type BotItemStatus
 } from '../../shared/bots/items/bot-items'
 
-export type BotItemWriteView = {
-  item: BotItem
-  eventId: string | null
-  created?: boolean
-  unchanged?: boolean
-  advice?: { codes: string[]; tip: string }
-}
+type BotItemWriteView = RpcResultByMethod['bots.items.set']
 
-export type BotItemListView = {
-  botId: string
-  botName: string
-  items: BotItem[]
-  counts: Partial<Record<BotItemStatus, number>>
-  nextCursor?: string
-}
+type BotItemListView = RpcResultByMethod['bots.items.list']
 
-export type BotItemShowView = { item: BotItem; events: BotItemEvent[]; nextCursor?: string }
+type BotItemShowView = RpcResultByMethod['bots.items.show']
 
 const STATUS_WORDS: Record<BotItemStatus, string> = {
   planned: 'Planned',
@@ -51,11 +41,11 @@ function statusWord(value: unknown): string {
 }
 
 /** A title on the header's one line, however it was written. */
-function titleLine(item: BotItem): string {
+function titleLine(item: BotItemAnswer): string {
   return item.title.replace(/\s+/g, ' ').trim()
 }
 
-function chatWords(item: BotItem): string {
+function chatWords(item: BotItemAnswer): string {
   return item.chat.title ?? (item.chat.kind === 'home' ? 'Home Chat' : `chat:${item.chat.id}`)
 }
 
@@ -125,13 +115,13 @@ function snoozedWords(until: string): string {
 }
 
 /** When the owner's snooze ends, while it lasts. */
-function snoozedUntil(item: BotItem, now: number): string | null {
+function snoozedUntil(item: BotItemAnswer, now: number): string | null {
   return isBotItemSnoozed(item, now) && item.snoozedUntil !== null
     ? formatLocalTime(item.snoozedUntil)
     : null
 }
 
-export function formatBotItemRow(item: BotItem, now: number): string {
+export function formatBotItemRow(item: BotItemAnswer, now: number): string {
   const what = [
     titleLine(item),
     ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
@@ -246,6 +236,10 @@ export function formatBotItemShow(view: BotItemShowView, now = Date.now()): stri
     ...(until ? [`Snoozed ${snoozedWords(until)}.`] : []),
     ...(item.description ? [item.description] : []),
     ...(item.doneMeans ? [`Done means: ${item.doneMeans}`] : []),
+    ...(view.openAsk?.questions ?? []).map(
+      (question) =>
+        `Asks your owner (still open from ${view.openAsk?.eventId}): ${quotedBotItemQuestion(question) || 'see there'}`
+    ),
     ...(item.question ? [`Asks your owner: ${item.question.text}`] : []),
     ...(item.wait ? [`Waits on: ${item.wait.text}`] : []),
     ...(item.closeNote ? [`Closed: ${item.closeNote}`] : []),

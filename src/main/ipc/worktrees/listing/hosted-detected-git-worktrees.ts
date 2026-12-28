@@ -30,14 +30,7 @@ const META_DOMAINS: readonly string[] = WORKTREE_METADATA_DOMAINS
 
 function createOwnedMetaReader(store: Store, repo: Repo, ownerCount: number) {
   let allMeta: Record<string, WorktreeMeta> | undefined
-  let loaded = false
-  const ensureAllMeta = () => {
-    if (!loaded) {
-      allMeta = store.getAllWorktreeMeta?.()
-      loaded = true
-    }
-    return allMeta
-  }
+  const ensureAllMeta = () => (allMeta ??= store.getAllWorktreeMeta())
   return {
     ensureAllMeta,
     read: (id: string): WorktreeMeta | undefined => {
@@ -45,10 +38,7 @@ function createOwnedMetaReader(store: Store, repo: Repo, ownerCount: number) {
       if (direct !== undefined) {
         return direct
       }
-      const snap = ensureAllMeta()
-      const legacy = snap === undefined ? store.getWorktreeMeta?.(id) : undefined
-      const map = snap ?? (legacy ? { [id]: legacy } : {})
-      return getRepoOwnedWorktreeMeta(repo, id, map, ownerCount)
+      return getRepoOwnedWorktreeMeta(repo, id, ensureAllMeta(), ownerCount)
     }
   }
 }

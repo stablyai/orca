@@ -2,18 +2,19 @@
  * The move orchestrator's telemetry: one enum-only row each time a distro's state changes,
  * so the rollout can see how many moves wait on busy terminals, back off or park, and why.
  */
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import { WSL_MOVE_REFUSAL_VALUES } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
-import type { WslMovePreview, WslMoveResult } from '../../shared/wsl-move/wsl-move-driver-types'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import { WSL_MOVE_REFUSAL_VALUES } from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorParkReason,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { track } from './client'
 import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 import {
+  wslMoveHostFailureProps,
   wslMoveLeftOutReasonProps,
   wslMovePauseReasonProps,
   wslMoveRefusalReason
@@ -82,6 +83,7 @@ const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transiti
   'notice-shown': 'notice_shown',
   'notice-seen': 'notice_seen',
   'host-unverified': 'host_unverified',
+  'host-failed': 'host_failed',
   'backoff-over-a-day': 'backoff_over_24h'
 }
 
@@ -119,7 +121,10 @@ export function wslMoveOrchestratorEventProps(
     ...(event?.kind === 'away-wait' ? { presence: PRESENCE[event.presence] } : {}),
     refusal,
     reset_reason: resetReason,
-    ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),
+    ...(cause?.outcome === 'refused'
+      ? { ...wslMovePauseReasonProps(cause), ...wslMoveHostFailureProps(cause) }
+      : {}),
+    ...(event?.kind === 'host-failed' ? { host_failure: event.reason } : {}),
     ...(cause && 'refused' in cause ? wslMoveLeftOutReasonProps(cause.refused) : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
     attempt_bucket: attemptBucket(record.attempts)

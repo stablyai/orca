@@ -5,25 +5,37 @@ import {
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
 import { defineMethod, notShared } from '../../core'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 // OpenCode and Devin saved profiles.
 export const DATA_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.listData',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_, { runtime }) => runtime.getDataAccountsSnapshot()
+    handler: async (_, { runtime }): Promise<RpcResultByMethod['accounts.listData']> =>
+      runtime.getDataAccountsSnapshot()
   }),
   defineMethod({
     name: 'accounts.addDataFromHome',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AddDataAccountParams,
-    handler: async (params, { runtime, clientKind }) => {
+    handler: async (
+      params,
+      { runtime, clientKind }
+    ): Promise<RpcResultByMethod['accounts.addDataFromHome']> => {
       if (clientKind !== undefined) {
         throw new Error('Adding accounts is only available on the Orca host runtime.')
       }
-      const { provider, sourceDataHome, label } = params
-      const state = await runtime.addDataAccountFromHome(provider, sourceDataHome, label)
+      const { provider, sourceDataHome, sourceConfigHome, label } = params
+      const state = await runtime.addDataAccountFromHome(
+        provider,
+        sourceDataHome,
+        label,
+        sourceConfigHome
+      )
       const settings = runtime.peekStore()?.getSettings()
       if (settings && provider === 'opencode') {
         // A native chat can use the account before a terminal launch puts its server plugin in place.
@@ -37,8 +49,10 @@ export const DATA_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.selectData',
     ...notShared('accounts-admin'),
+    // OpenCode and Devin profiles, listed in the same accounts.list snapshot.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectDataAccountParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.selectData']> => {
       const state = await runtime.selectDataAccount(params.provider, params.accountId)
       // A person picked this profile: limits that ended before now no longer switch it.
       const store = runtime.requireStore?.()
@@ -52,8 +66,9 @@ export const DATA_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.removeData',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RemoveDataAccountParams,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime }): Promise<RpcResultByMethod['accounts.removeData']> =>
       runtime.removeDataAccount(params.provider, params.accountId)
   })
 ]

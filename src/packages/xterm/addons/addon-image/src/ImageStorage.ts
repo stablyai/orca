@@ -631,9 +631,10 @@ export class ImageStorage implements IDisposable {
         if ((e.tileId % tilesPerRow) + 1 >= tilesPerRow) {
           continue;
         }
-        // expand only if right side is empty (nothing got wrapped from below)
+        // Orca: reflow may have moved text from the next line into the new tiles.
+        const end = Math.min(metrics.cols, tilesPerRow - (e.tileId % tilesPerRow) + oldCol);
         let hasData = false;
-        for (let rightCol = oldCol + 1; rightCol > metrics.cols; ++rightCol) {
+        for (let rightCol = oldCol + 1; rightCol < end; ++rightCol) {
           if (line.hasContent(rightCol)) {
             hasData = true;
             break;
@@ -643,7 +644,6 @@ export class ImageStorage implements IDisposable {
           continue;
         }
         // do right expansion on terminal buffer
-        const end = Math.min(metrics.cols, tilesPerRow - (e.tileId % tilesPerRow) + oldCol);
         let lastTile = e.tileId;
         for (let expandCol = oldCol + 1; expandCol < end; ++expandCol) {
           this._writeToCell(line, expandCol, imageId, ++lastTile);

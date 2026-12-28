@@ -13,6 +13,10 @@ export function buildWorktreeCreationStartupOpt(
   request: WorktreeCreationRequest,
   backendSpawned: boolean
 ): WorktreeStartupPayload | undefined {
+  if (!request.agent && request.startup && !backendSpawned) {
+    // A plain terminal's first command, when the host started none.
+    return { command: request.startup.command }
+  }
   const plan = request.startupPlan
   if ((!plan && !request.creationStartup) || !request.agent || backendSpawned) {
     return undefined

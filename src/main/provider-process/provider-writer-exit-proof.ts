@@ -1,5 +1,5 @@
 import { probeAgentSessionProcessIdentity } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { ProviderChild } from './provider-child'
 import { providerProcessStartTimeMs } from './provider-process-row-read'
 

@@ -16,7 +16,7 @@ import {
   type PortScanCommandRequest,
   type PortScanCommandResponse
 } from './port-scan-command-protocol'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // libuv spawns block their calling thread; keep probes off Electron main via the shared lazy FIFO worker (#11161).
 

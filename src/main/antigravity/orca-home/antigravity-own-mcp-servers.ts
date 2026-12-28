@@ -6,10 +6,10 @@ import { acpMcpServer } from '../../acp/launch/acp-mcp-server'
 import { readAgentConfigText } from '../../mcp-servers/agent-configs/agent-config-file-write'
 import { agentMcpConfigLocations } from '../../mcp-servers/agent-configs/agent-mcp-config-locations'
 import { parseAgentMcpConfigText } from '../../mcp-servers/agent-configs/agent-mcp-config-read'
-import { hasMcpEntryToolRestriction } from '../../../shared/mcp/agent-mcp-bridge-entry'
-import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
+import { hasMcpEntryToolRestriction } from '#shared/mcp/agent-mcp-bridge-entry'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function parseStringHeaders(value: unknown): Record<string, string> | undefined | null {
   if (value === undefined || value === null) {

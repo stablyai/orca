@@ -430,3 +430,73 @@ describe('Antigravity subagent system error notices', () => {
     observer.dispose()
   })
 })
+
+describe('Antigravity subagent that replies while its own work runs', () => {
+  const task = 'child/task-3'
+  const started = `Tool is running as a background task with task id: ${task}`
+  const nested = 'Created the following subagent:\n{"conversationId":"nested"}'
+  const command = { name: 'run_command', args: {} }
+
+  async function reply(call: Record<string, unknown>, result: Record<string, unknown>) {
+    const brain = makeTempBrain()
+    let open = true
+    const { observer, parentTranscript, translator } = setupObserver(brain, 'parent', () => open)
+    await observer.readyForTest
+    const childTranscript = ensureChildTranscript(brain, 'child', [
+      { type: 'PLANNER_RESPONSE', step_index: 2, status: 'DONE', tool_calls: [call] },
+      { type: 'GENERIC', step_index: 3, ...result },
+      { type: 'PLANNER_RESPONSE', step_index: 4, status: 'DONE', content: 'Waiting.' }
+    ])
+    appendJsonLines(parentTranscript, [
+      { type: 'GENERIC', content: 'Created the following subagent:\n{"conversationId":"child"}' },
+      { type: 'SYSTEM_MESSAGE', content: systemMessage('child', 'Interim report') }
+    ])
+    await observer.flushForTest!()
+    return {
+      childTranscript,
+      flush: () => observer.flushForTest!(),
+      endParentTurn: () => {
+        open = false
+      },
+      isWorking: () => translator.subagents.openIds.includes('child')
+    }
+  }
+
+  it.each([
+    ['command', command, { status: 'RUNNING', content: started }, task],
+    ['nested subagent', { name: 'invoke_subagent' }, { status: 'DONE', content: nested }, 'nested']
+  ])('stays working until its %s reports back', async (_, call, result, sender) => {
+    const child = await reply(call, result)
+    expect(child.isWorking()).toBe(true)
+    appendJsonLines(child.childTranscript, [
+      { type: 'SYSTEM_MESSAGE', content: systemMessage(sender, 'finished with result: ok') },
+      { type: 'PLANNER_RESPONSE', step_index: 6, status: 'DONE', content: 'Done.' }
+    ])
+    await child.flush()
+    expect(child.isWorking()).toBe(false)
+  })
+
+  it('is released with the parent turn when its command never reports back', async () => {
+    const child = await reply(command, { status: 'RUNNING', content: started })
+    appendJsonLines(child.childTranscript, [
+      {
+        type: 'SYSTEM_MESSAGE',
+        content: systemMessage(task, 'Background command is still running after 90s: tail -f log')
+      },
+      { type: 'PLANNER_RESPONSE', step_index: 6, status: 'DONE', content: 'Still waiting.' }
+    ])
+    await child.flush()
+    expect(child.isWorking()).toBe(true)
+    child.endParentTurn()
+    await child.flush()
+    expect(child.isWorking()).toBe(false)
+  })
+
+  it.each([
+    ['daemon', { name: 'run_command', args: { IsDaemon: 'true' } }],
+    ['repeating schedule', { name: 'schedule', args: { CronExpression: '"*/5 * * * *"' } }]
+  ])('does not wait for a %s', async (_, call) => {
+    const child = await reply(call, { status: 'RUNNING', content: started })
+    expect(child.isWorking()).toBe(false)
+  })
+})

@@ -10,7 +10,11 @@ import type {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
-import type { TabPerson, TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import type {
+  TabListRef,
+  TabPerson,
+  TeammateTabListKey
+} from '../../../bots/team-share/teammate-rules'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RuntimeBrowser } from '../../browser/runtime-browser-contract'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
@@ -38,7 +42,8 @@ import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../../terminal/lifecycle/pty-registry-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
-import type { mainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
+import type { MainTerminalSurfacesHost } from '../../terminal/surface/main-terminal-surfaces-host'
 import type { MobileTerminalSurfaces } from '../../terminal/view/mobile-terminal-surfaces'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
@@ -136,7 +141,8 @@ export type SessionTabLists = {
   /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */
   refreshMainOwnedRows(only?: Iterable<string>): void
   mainRowsEpoch(previous: string | undefined): string
-  mainSurfaces(): ReturnType<typeof mainTerminalSurfaces>
+  /** What main's panes and rows are built from; read once, as their publisher is made. */
+  mainSurfacesHost(): MainTerminalSurfacesHost
   hydrateHeadlessMobileSessionTabsFromWorkspaceSession: HeadlessTabHydration['hydrate']
   touchMobileSessionSnapshotsForPty(
     ptyId: string,
@@ -159,6 +165,7 @@ export type SessionTabLists = {
     }
   ): Promise<RuntimeMobileSessionTabsResult>
   republishMobileSessionTabsSnapshot(worktreeId: string): void
+  touchSessionTabList(list: TabListRef): void
   publishSessionTabs(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
   migrateClientSessionTabSelections(worktreeIds: readonly (readonly [string, string])[]): void
   getPtyIdsForExplicitTabClose(worktreeId: string, tabId: string): string[]
@@ -213,6 +220,7 @@ export type SessionTabLists = {
 }
 
 export type SessionTabListsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   records: TerminalRecords
@@ -230,35 +238,3 @@ export type SessionTabListsDeps = {
   registry: Late<PtyRegistry, 'recordPtyWorktree' | 'refreshRecordsWithInventory'>
   graph: Late<WindowGraph, 'installWindowGraph'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const SESSION_TAB_LISTS_API = [
-  'callerTabLists',
-  'clientTabLists',
-  'findWorkspaceForBrowserPage',
-  'findWorkspaceForPty',
-  'findWorkspaceForTab',
-  'followSystemAppearance',
-  'forgetClientHostedPageObservation',
-  'forgetClientNavigationState',
-  'getMobileSessionTabsContentRevision',
-  'getStatusTabList',
-  'hostedPageLists',
-  'hydrateHeadlessMobileSessionTabsFromWorkspaceSession',
-  'knowsNonLocalTerminalHost',
-  'listMobileSessionTabs',
-  'migrateClientSessionTabSelections',
-  'mobileSessionTabsByWorktree',
-  'notifyMobileSessionTabsChanged',
-  'observeClientHostedPageSnapshots',
-  'onMobileSessionTabsChanged',
-  'refreshAgentSenderAssociations',
-  'rendererStatusBatches',
-  'scheduleSessionTabListAgentStatusHeartbeat',
-  'sessionTabsInventory',
-  'setAgentSenderPeerKey',
-  'storeMobileSessionSnapshot',
-  'teammateWorkspaceFrames',
-  'terminalSplitSources',
-  'touchSessionTabList'
-] as const

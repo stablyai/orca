@@ -66,11 +66,12 @@ export async function seedReposFromHostCatalogSnapshots(
     for (const [environmentId, snapshot] of Object.entries(snapshots)) {
       const hostId = toRuntimeExecutionHostId(environmentId)
       if (!isRemovedRuntimeHostId(hostId, s.removedRuntimeEnvironmentIds)) {
-        noteSavedRepoCatalogSeeded(
-          get,
-          hostId,
-          snapshot.repos.map((repo) => repo.id)
+        const target = { kind: 'environment' as const, environmentId }
+        // No folder path until the host answers: the sidebar stats it there, which can wake a stopped one.
+        const projectGroups = (snapshot.projectGroups ?? []).map((group) =>
+          adoptFromEndpoint(target, { kind: 'projectGroup', row: { ...group, parentPath: null } })
         )
+        noteSavedRepoCatalogSeeded(get, hostId, snapshot.repos, projectGroups)
       }
     }
     const repos = withHostCatalogSnapshotRepos(

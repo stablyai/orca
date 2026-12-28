@@ -3,13 +3,13 @@ import { createReadStream } from 'node:fs'
 import { copyFile, mkdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   resolveDaemonJitRuntimePath,
   resolveDesktopBunAotRuntimePath,
   resolveStagedHelperBunAotRuntimePath
-} from '../../../shared/runtime/desktop-bun-aot-runtime'
-import { resolveOrcaInternalChildName } from '../../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { resolveOrcaInternalChildName } from '#shared/runtime/orcad-internal-child'
 import { getDaemonHostRootDir } from '../executable-host/windows/daemon-host-relocation'
 
 let cachedBundledHash: { path: string; size: number; mtimeMs: number; sha256: string } | null = null

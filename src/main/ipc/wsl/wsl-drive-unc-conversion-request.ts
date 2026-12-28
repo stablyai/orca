@@ -1,5 +1,5 @@
 /** The renderer's convert request, checked before anything is read. */
-import type { WslDriveUncConversionRequest } from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
+import type { WslDriveUncConversionRequest } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 
 export function parseWslDriveUncConversionRequest(value: unknown): WslDriveUncConversionRequest {
   const record = typeof value === 'object' && value !== null ? value : {}

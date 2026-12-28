@@ -173,7 +173,7 @@ export function registerMobileAndTerminalCloseIpcBridge(
   unsubs.push(
     window.api.ui.onCloseTerminal((target) => {
       if (target.kind === 'pane') {
-        applyClosedTerminalLeafNotice(target.tabId, target.leafId, 'requested')
+        applyClosedTerminalLeafNotice(target.tabId, target.leafId, 'requested', target.equalize)
       } else {
         // Why: the CLI/RPC caller is answered immediately, so it cannot wait on a modal.
         closeTerminalTab(target.tabId, { reason: 'requested', skipRunningProcessConfirm: true })

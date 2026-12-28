@@ -9,7 +9,8 @@ import {
   pagedTextFileResult,
   pinRemoteFileAddress,
   readRemoteBinaryFile,
-  readRemoteFileInChunks
+  readRemoteFileInChunks,
+  remoteFileTooLargeError
 } from './runtime-paged-file-read'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
@@ -58,11 +59,9 @@ export async function readRemoteFileContent(
     if (paged.kind === 'ok') {
       return pagedTextFileResult(paged.bytes)
     }
-    throw new Error(
-      paged.kind === 'unsupported'
-        ? REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE
-        : `Remote file is too large to open in the editor (${paged.size} bytes)`
-    )
+    throw paged.kind === 'unsupported'
+      ? new Error(REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE)
+      : remoteFileTooLargeError(paged.size)
   }
   return { content: result.content, isBinary: false }
 }

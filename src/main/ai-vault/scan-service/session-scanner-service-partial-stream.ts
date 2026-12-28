@@ -1,5 +1,5 @@
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
 import { aiVaultScanWork, trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
 import { scanAiVaultSessionsPaged, type AiVaultPagedScan } from '../session-scanner'
 import type { AiVaultServiceScanOptions } from './session-scanner-service-protocol'

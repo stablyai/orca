@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, posix } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import {
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
-} from '../../../shared/file-write/windows-transient-lock-removal'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+} from '#shared/file-write/windows-transient-lock-removal'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import {
@@ -17,7 +17,7 @@ import {
   snapshotClaudeKeychainCredentials,
   writeActiveClaudeKeychainCredentials
 } from '../runtime-auth/keychain'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const CREDENTIALS_FILE = '.credentials.json'
 const MISSING_CREDENTIALS_ERROR =

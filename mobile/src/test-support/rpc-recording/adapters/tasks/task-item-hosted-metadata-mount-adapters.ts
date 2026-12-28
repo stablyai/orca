@@ -297,7 +297,7 @@ export function taskItemHostedMetadataMountAdapters(
         'sub-issue-open': () =>
           actions().openLinearSubIssue(
             mountFixture({ id: 'issue-2', identifier: 'ENG-2' }),
-            'linear-workspace'
+            mountFixture(LINEAR_ITEM)
           ),
         'sub-issue-create': () => actions().createLinearSubIssue(mountFixture(LINEAR_ITEM))
       }),

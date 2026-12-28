@@ -94,8 +94,9 @@ export type StructuredAgentSessionAdapterStop = {
   }): Promise<void>
   /** The live child's prompt cache, for idle compaction; absent when the agent cannot say. */
   promptCacheClock?(sessionId: string): AgentSessionPromptCacheClock | null
-  /** The live child soon starts a turn on a schedule that ends with it; must lapse by itself. */
-  awaitsSchedule?(sessionId: string, now: number): boolean
+  /** The live child soon starts a turn on a schedule that ends with it; must lapse by itself.
+   *  `anyTime` also counts later and recurring ones, which may not lapse. */
+  awaitsSchedule?(sessionId: string, now: number, anyTime?: boolean): boolean
   /** Open work, keyed as the provider's relay work markers key it, for a detached idle stop. */
   relayOpenWork?(sessionId: string, rootTurnRunning: boolean): Record<string, string[][]> | null
   /** A kept agent the chat reattached: true when it lacks the tools its launch has and ending it

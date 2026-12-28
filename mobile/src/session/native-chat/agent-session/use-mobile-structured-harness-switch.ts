@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
+import { chosenModelOptionPicks } from '../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { AgentSessionTargetSelectionResult } from '../../../../../src/shared/agent-session/agent-session-wire'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -15,6 +16,7 @@ import {
   useMobileNativeChatDraftInputs
 } from '../composer/drafts/mobile-native-chat-draft-inputs'
 import type { MobileNativeChatSavedTargetSelection as SavedTarget } from '../composer/drafts/mobile-native-chat-saved-drafts'
+import { persistMobileStructuredOptionPicks } from '../input/session-options/mobile-native-chat-session-option-persistence'
 import { mobileHarnessSwitchUnavailableReason } from './mobile-structured-agent-session-host-support'
 import type {
   MobileStructuredAgentSessionArgs,
@@ -55,6 +57,7 @@ const sameModel = (a?: TargetSelection, b?: TargetSelection) =>
 export function useMobileStructuredHarnessSwitch(
   args: Pick<
     MobileStructuredAgentSessionArgs,
+    | 'client'
     | 'sessionId'
     | 'composerScopeKey'
     | 'enabled'
@@ -164,8 +167,23 @@ export function useMobileStructuredHarnessSwitch(
         ...(permissionMode && { permissionMode })
       }
       const next = toDraft(req, from, modelLabel)
+      const remember = () => {
+        if (next) {
+          const picks = [...chosenModelOptionPicks(options)]
+          void persistMobileStructuredOptionPicks({
+            client: cur.args.client,
+            agent,
+            picks,
+            sessionId: sid
+          })
+        }
+      }
       if (!cur.stagedSupported) {
-        return cur.draftKey ? setDraftTarget(cur.draftKey, next) : false
+        const saved = cur.draftKey ? setDraftTarget(cur.draftKey, next) : false
+        if (saved) {
+          remember()
+        }
+        return saved
       }
       const seq = ++seqRef.current
       setOptimistic({ scopeKey: scope, fromAgent: from, target: next ?? null, pending: true })
@@ -183,6 +201,7 @@ export function useMobileStructuredHarnessSwitch(
         setOptimistic(null)
         return false
       }
+      remember()
       const acc = res.value?.stagedTargetSelection ?? null
       const accDraft = acc
         ? (toDraft(acc, from, sameModel(acc, req) ? modelLabel : undefined) ?? null)
