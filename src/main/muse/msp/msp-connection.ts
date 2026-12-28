@@ -271,8 +271,7 @@ export class StdioMspConnection implements MspConnection {
         entry.cleanupAbort = () => options.signal?.removeEventListener('abort', onAbort)
       }
       this.pending.set(id, entry)
-      options.onWrite?.()
-      void this.writer.write(line).catch((error) => {
+      void this.writer.write(line, undefined, options.onWrite).catch((error) => {
         if (!this.pending.delete(id)) {
           return
         }

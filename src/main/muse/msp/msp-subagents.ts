@@ -112,18 +112,36 @@ export class MuseMspSubagents {
     return tracked
   }
 
+  private mergeRosterIdentity(tracked: TrackedSubagent, item: MspItem): void {
+    if (item.parentSubagentId && !tracked.parentSubagentId) {
+      tracked.parentSubagentId = item.parentSubagentId
+    }
+    if (item.childSessionId && !tracked.childSessionId) {
+      tracked.childSessionId = item.childSessionId
+      this.childSessionToSubagent.set(item.childSessionId, tracked.subagentId)
+    }
+    if (tracked.childSessionId && !tracked.subscribed) {
+      this.subscribeChildSession(tracked)
+    }
+  }
+
   /** Fold a root-session `subagent` item and subscribe to its `childSessionId` once attested. */
   handleSubagentItem(item: MspItem, at: number): ProviderTimelineEvent[] {
     const subagentId = item.subagentId ?? item.itemId
     const existing = this.subagents.get(subagentId)
     const outcome = mapSubagentOutcome(item)
+    const isRoster = item.itemId === `roster:${subagentId}`
     // Async subagent/list hydration snapshots and late non-terminal updates must never revive ended work.
     if (
       existing &&
-      (item.itemId === `roster:${subagentId}` ||
-        isStaleRevision(existing.lastRevision, item.revision) ||
-        (!outcome && existing.ended))
+      ((!outcome && existing.ended) ||
+        (isRoster && existing.ended) ||
+        (!isRoster && isStaleRevision(existing.lastRevision, item.revision)))
     ) {
+      return []
+    }
+    if (existing && isRoster && !outcome) {
+      this.mergeRosterIdentity(existing, item)
       return []
     }
     const tracked = this.getOrCreateSubagent(subagentId, item)
