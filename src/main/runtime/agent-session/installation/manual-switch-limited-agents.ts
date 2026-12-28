@@ -30,7 +30,7 @@ async function stoppedTerminals(
     runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
-  const transitions = runtime.agentTransitions
+  const transitions = runtime.parts.agents.agentTransitions
   const idle = movePane.isAgentPaneIdlePhase
   const readHookRow = (key: string) => transitions.latestRow(key)
   const phaseOf = (key: string) => transitions.phaseOf(key)
