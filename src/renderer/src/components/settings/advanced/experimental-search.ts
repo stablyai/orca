@@ -122,7 +122,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
         ])
       },
       animationOffload: {
-        title: translate('settings.experimental.animationOffload.title', 'Low-power animations'),
+        title: translate('settings.experimental.animationOffload.title', 'Native animations'),
         description: translate(
           'settings.experimental.animationOffload.description',
           'Uses less CPU and battery for spinners and other loading animations.'

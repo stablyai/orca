@@ -8,7 +8,7 @@ const { setTimeout } = require('node:timers/promises')
 const release = require('./stably-electron-release.json')
 const { devDependencies } = require('../package.json')
 
-// Packaged apps use Stably's Electron: upstream plus the Chromium patches behind low-power animations.
+// Packaged apps use Stably's Electron: upstream plus the Chromium patches behind native animations.
 // https://github.com/stablyai/electron. Development and tests keep the npm package's stock binary.
 
 const RETRY_DELAYS_MS = [5_000, 30_000]

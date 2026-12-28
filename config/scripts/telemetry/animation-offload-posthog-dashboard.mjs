@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// Creates or updates the "Low-power animations rollout" PostHog dashboard through the `hog` CLI.
+// Creates or updates the "Native animations rollout" PostHog dashboard through the `hog` CLI.
 // Usage: node config/scripts/telemetry/animation-offload-posthog-dashboard.mjs [--check]
 // How to read it: docs/telemetry/animation-offload-rollout.md
 import { execFileSync } from 'node:child_process'
 import process from 'node:process'
 
-const DASHBOARD_NAME = 'Low-power animations rollout'
+const DASHBOARD_NAME = 'Native animations rollout'
 const TAG = 'animation-offload'
 
 const TOTAL_CPU =
@@ -154,7 +154,7 @@ if (!findDashboard()) {
   call('dashboard-create', {
     name: DASHBOARD_NAME,
     description:
-      "Whether Orca's experimental low-power animations save CPU without causing GPU crashes.",
+      "Whether Orca's experimental native animations save CPU without causing GPU crashes.",
     tags: [TAG]
   })
 }

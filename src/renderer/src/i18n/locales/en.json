@@ -3579,7 +3579,7 @@
         "active": "Active in this session.",
         "restartBanner": "Restart Orca to apply the change.",
         "restartNow": "Restart now",
-        "title": "Low-power animations",
+        "title": "Native animations",
         "description": "Uses less CPU and battery for spinners and other loading animations.",
         "kw": {
           "spinner": "spinner",
@@ -30541,8 +30541,8 @@
     },
     "restartWithoutAnimationOffload": {
       "restartButton": "Restart",
-      "title": "Restart Orca Without Low-Power Animations?",
-      "detail": "Low-power animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings."
+      "title": "Restart Orca Without Native Animations?",
+      "detail": "Native animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings."
     }
   },
   "localBuild": {

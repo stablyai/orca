@@ -1,12 +1,12 @@
-# Low-power animations: rollout
+# Native animations: rollout
 
-`experimentalAnimationOffload` (Settings → Experimental → Low-power animations) lets endless CSS animations run without the renderer. Others that only change in steps, such as the blinking cursor of terminals drawn without WebGL, wake it for each step instead of each frame. It needs [Stably's Electron build](https://github.com/stablyai/electron), which has the Chromium feature `CompositorAnimationOffload`. On stock Electron the setting stays hidden.
+`experimentalAnimationOffload` (Settings → Experimental → Native animations) lets endless CSS animations run without the renderer. Others that only change in steps, such as the blinking cursor of terminals drawn without WebGL, wake it for each step instead of each frame. It needs [Stably's Electron build](https://github.com/stablyai/electron), which has the Chromium feature `CompositorAnimationOffload`. On stock Electron the setting stays hidden.
 
 It takes effect at the next start, because Chromium features are fixed at launch.
 
 ## Dashboard
 
-[Low-power animations rollout](https://us.posthog.com/project/406068/dashboard/2557808). To change it, edit and run the script, which needs `hog auth login`:
+[Native animations rollout](https://us.posthog.com/project/406068/dashboard/2557808). To change it, edit and run the script, which needs `hog auth login`:
 
 ```sh
 node config/scripts/telemetry/animation-offload-posthog-dashboard.mjs --check # only tries the queries

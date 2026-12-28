@@ -34,11 +34,11 @@ export function restartWithoutAnimationOffloadOptions(): MessageBoxOptions {
     ],
     title: translateMain(
       'gpuFallback.restartWithoutAnimationOffload.title',
-      'Restart Orca Without Low-Power Animations?'
+      'Restart Orca Without Native Animations?'
     ),
     detail: translateMain(
       'gpuFallback.restartWithoutAnimationOffload.detail',
-      'Low-power animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings.'
+      'Native animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings.'
     )
   }
 }
