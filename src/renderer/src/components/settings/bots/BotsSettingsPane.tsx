@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { botQueueFollowUps } from '../../../../../shared/bots/settings/bot-follow-up-behavior'
@@ -21,13 +23,13 @@ import { BotWorkChoiceDefaultRows } from './BotWorkChoiceRows'
 export function BotsSettingsPane({
   settings,
   updateSettings,
-  updateCleanupSettings,
+  updateSettingsOrThrow,
   cleanupHostScope,
   cleanupHostPicker
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  updateCleanupSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
+  updateSettingsOrThrow: (updates: Partial<GlobalSettings>) => Promise<void> | void
   cleanupHostScope: SettingsHostScope
   cleanupHostPicker?: ReactNode
 }): React.JSX.Element {
@@ -88,7 +90,19 @@ export function BotsSettingsPane({
           />
         ) : null}
         {enabled ? (
-          <BotWorkChoiceDefaultRows settings={settings} onChange={updateSettings} />
+          <BotWorkChoiceDefaultRows
+            settings={settings}
+            onChange={async (updates) => {
+              try {
+                await updateSettingsOrThrow(updates)
+              } catch (error) {
+                toast.error(
+                  t('settings.bots.defaultSaveFailed', 'Couldn’t save this setting for your bots.'),
+                  { description: errorMessage(error) }
+                )
+              }
+            }}
+          />
         ) : null}
         {enabled && sharingOffered ? (
           <SettingsSwitchRow
@@ -115,7 +129,7 @@ export function BotsSettingsPane({
             key={runtimeTargetEnvironmentId(cleanupHostScope.target) ?? 'local'}
             hostScope={cleanupHostScope}
             settings={settings}
-            updateSettings={updateCleanupSettings}
+            updateSettings={updateSettingsOrThrow}
             botRuleOnly
           />
         </div>

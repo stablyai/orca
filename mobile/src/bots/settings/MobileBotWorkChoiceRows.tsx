@@ -1,5 +1,5 @@
 // How the bot works, in the desktop's words: it follows its computer's default until switched here.
-import { Text } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import type { BotWorkChoicesEdit } from '../../../../src/shared/bots/settings/bot-work-choices'
 import {
   BOT_WORK_SWITCHES,
@@ -7,6 +7,7 @@ import {
 } from '../../../../src/shared/bots/settings/bot-work-switches'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { ListRow } from '../../components/list/ListGroup'
+import { type } from '../../theme/mobile-theme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { SheetBot } from '../core/bot-sheet-operations'
@@ -36,20 +37,31 @@ export function useBotWorkChoiceRows(
         key={key}
         title={titles[key]}
         value={own ? undefined : t('bots.settings.default', 'Default')}
-        subtitle={own ? `${onlyFor} · ${reset}` : undefined}
-        subtitleContent={
+        wrapTitle
+        detail={
+          // Its own control on a line that wraps, so a long name or large text never hides it.
           own ? (
-            <>
-              {`${onlyFor} · `}
-              <Text
-                accessibilityRole="button"
-                disabled={locked}
-                onPress={() => save(edit(null))}
-                style={{ color: colors.textPrimary, textDecorationLine: 'underline' }}
-              >
-                {reset}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+              <Text style={[type.rowSubtitle, { color: colors.textSecondary }]}>
+                {`${onlyFor} · `}
               </Text>
-            </>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${titles[key]}: ${reset}`}
+                disabled={locked}
+                hitSlop={8}
+                onPress={() => save(edit(null))}
+              >
+                <Text
+                  style={[
+                    type.rowSubtitle,
+                    { color: colors.textPrimary, textDecorationLine: 'underline' }
+                  ]}
+                >
+                  {reset}
+                </Text>
+              </Pressable>
+            </View>
           ) : undefined
         }
         accessory={

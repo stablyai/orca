@@ -112,6 +112,7 @@ export function BotWorkChoiceRows({
                   <button
                     type="button"
                     disabled={controlsOff}
+                    aria-label={`${title}: ${t('settings.bots.permissionReset', 'Reset to default')}`}
                     onClick={(event) => {
                       // The button goes away with the answer it resets.
                       event.currentTarget
