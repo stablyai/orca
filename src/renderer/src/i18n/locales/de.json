@@ -35344,6 +35344,7 @@
       "removeNote": "Die Anmeldung wird gelöscht, und dort kann niemand mehr {{name}} fragen. Das Plugin bleibt installiert.",
       "removeConfirm": "Entfernen",
       "removeFailed": "{{app}} konnte nicht entfernt werden.",
+      "unreachable": "{{app}} ist gerade nicht erreichbar. Orca versucht es weiter.",
       "through": "Über das Plugin {{plugin}}",
       "removeAction": "{{app}} entfernen…",
       "notRunning": "Das Plugin {{plugin}} läuft nicht.",

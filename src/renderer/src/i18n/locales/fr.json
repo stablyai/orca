@@ -36106,6 +36106,7 @@
       "removeNote": "La connexion est supprimée et plus personne ne peut y interroger {{name}}. Le plugin reste installé.",
       "removeConfirm": "Retirer",
       "removeFailed": "Impossible de retirer {{app}}.",
+      "unreachable": "Connexion à {{app}} impossible pour le moment. Orca continue d’essayer.",
       "through": "Via le plugin {{plugin}}",
       "removeAction": "Retirer {{app}}…",
       "notRunning": "Le plugin {{plugin}} n’est pas en cours d’exécution.",

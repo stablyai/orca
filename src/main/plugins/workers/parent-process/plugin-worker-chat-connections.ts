@@ -23,6 +23,7 @@ import {
   type ChatLogin,
   type ChatOutgoing,
   type ChatRefusal,
+  type ChatSeen,
   type ChatSendResult,
   type ChatStatus
 } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -56,6 +57,7 @@ export type PluginChatConnectInput = {
   app: string
   account: string
   login: ChatLogin
+  seen?: ChatSeen
   /** Keys of `login` whose values are kept out of every text and the log. */
   secretKeys: readonly string[]
   /** Gives up connecting; an open connection is ended by `close`. */
@@ -172,7 +174,8 @@ export function createPluginWorkerChatConnections(
     if (live.full) {
       return CLOSED
     }
-    const characters = message.text.length + (message.replyTo?.text?.length ?? 0)
+    const { text, replyTo, threadStart } = message
+    const characters = [text, replyTo?.text, threadStart?.text].join('').length
     if (
       waiting.messages >= MAX_WAITING_MESSAGES ||
       waiting.characters + characters > MAX_WAITING_CHARACTERS
@@ -226,7 +229,7 @@ export function createPluginWorkerChatConnections(
   return {
     /** Rejects when the plugin did not connect; by then nothing of the try is left. */
     async connect(input: PluginChatConnectInput): Promise<PluginChatConnection> {
-      const { app, account, login, secretKeys, signal } = input
+      const { app, account, login, seen, secretKeys, signal } = input
       if (signal?.aborted) {
         // Before anything is sent: there is nothing to close, and nobody else to disturb.
         throw requestError('cancelled', 'connect was cancelled')
@@ -248,7 +251,7 @@ export function createPluginWorkerChatConnections(
       try {
         const answer = await request(
           'connect',
-          { connection: live.id, app, account, login },
+          { connection: live.id, app, account, login, seen },
           CHAT_CONNECT_TIMEOUT_MS,
           signal
         )

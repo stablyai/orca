@@ -100,6 +100,7 @@ class World {
       listAccounts: async () => undefined,
       inbox: {
         connected: () => undefined,
+        seen: async () => undefined,
         received: async (_account, { id }: ChatIncoming) => {
           await this.onMessage()
           this.messages.push(id)

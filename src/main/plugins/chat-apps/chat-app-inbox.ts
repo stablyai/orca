@@ -5,7 +5,7 @@ import type {
   ConnectorContextItem
 } from '#shared/connectors/connector-cloud-contract'
 import { pluginConversationId, pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { deliveryNote, WORDLESS_MENTION_NOTE } from '../../connector-cloud/connector-delivery-notes'
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
@@ -65,6 +65,8 @@ type Asked = {
   account: ChatAppInboxAccount
   bot: Bot
   message: ChatIncoming
+  /** What the message is about: the one it answers, or the start of its thread. */
+  quoted: ChatIncoming['replyTo']
   text: string
   isGroup: boolean
   earlier: Heard[]
@@ -88,8 +90,20 @@ export class ChatAppInbox {
     message: ChatIncoming,
     claim: () => Promise<boolean>
   ): Promise<void> {
+    const { state } = this.deps
+    await this.decide(account, message, claim)
+    state.passed(account.id, message)
+    // Also again: the write that made it safe may have failed the first time.
+    await state.saved()
+  }
+
+  private async decide(
+    account: ChatAppInboxAccount,
+    message: ChatIncoming,
+    claim: () => Promise<boolean>
+  ): Promise<void> {
     const { state, now = Date.now } = this.deps
-    const { chat, sender, thread, addressed, replyTo } = message
+    const { chat, sender, thread, addressed, replyTo, threadStart } = message
     const bot = this.deps.bot(account.botId)
     const seam = this.deps.seam()
     if (!bot || !seam) {
@@ -99,8 +113,7 @@ export class ChatAppInbox {
     await state.ready()
     const isGroup = state.isGroup(account.id, chat)
     if (state.wasTaken(account.id, chat.id, message.id)) {
-      // The write that made it safe may have failed the first time.
-      return state.saved()
+      return
     }
     const text = message.text.trim()
     const mentioned = isGroup && addressed === 'me'
@@ -113,7 +126,7 @@ export class ChatAppInbox {
       (message.sentAt !== undefined && isTooOldToAnswer(message.sentAt, isGroup, now()))
     ) {
       state.take(account.id, chat.id, message.id, null, now())
-      return state.saved()
+      return
     }
     if (account.owner === null) {
       if (!isGroup && (await claim())) {
@@ -122,13 +135,16 @@ export class ChatAppInbox {
         void this.deps.outbox.say(account.id, externalId, greeting)
       }
       state.take(account.id, chat.id, message.id, null, now())
-      return state.saved()
+      return
     }
     state.met(account.id, sender)
     const inChain = isGroup && thread === undefined
     const { externalId, known } = this.conversationOf(account.id, message, isGroup)
     const key = { source: 'plugin' as const, externalId }
-    const ongoing = isGroup && seam.linkedChat(key, bot.id) !== null
+    const isLinked = seam.linkedChat(key, bot.id) !== null
+    const ongoing = isGroup && isLinked
+    // The chat has read the start of its thread already.
+    const quoted = replyTo ?? (isLinked ? undefined : threadStart)
     const decision = await this.admission.evaluateThread(bot, account.owner, {
       accountId: account.id,
       place: {
@@ -139,7 +155,7 @@ export class ChatAppInbox {
       },
       author,
       text,
-      hasContent: Boolean(text || mentioned || replyTo?.text?.trim()),
+      hasContent: Boolean(text || mentioned || quoted?.text?.trim()),
       mentioned,
       addressedToOther: addressed === 'others',
       botSenderId: account.me,
@@ -158,12 +174,12 @@ export class ChatAppInbox {
         this.hear(account.id, place, message)
       }
       state.take(account.id, chat.id, message.id, known ? externalId : null, now())
-      return state.saved()
+      return
     }
     // A chain that goes on has said it all before; whatever else is in the group is not about it.
     const earlier = isGroup && !(ongoing && inChain) ? this.heard(account.id, place) : []
     const input = this.startInput(
-      { account, bot, message, text, isGroup, earlier, role: decision.role },
+      { account, bot, message, quoted, text, isGroup, earlier, role: decision.role },
       key
     )
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
@@ -180,7 +196,6 @@ export class ChatAppInbox {
       this.recent.get(account.id)?.places.delete(place)
     }
     state.take(account.id, chat.id, message.id, inChain || known ? externalId : null, now())
-    await state.saved()
   }
 
   /** `known`: it goes on in a chain, or in a thread that the app opened for one. */
@@ -209,8 +224,15 @@ export class ChatAppInbox {
     return this.deps.state.people(account)
   }
 
+  /** What the plugin needs to know to pass on what came meanwhile. */
+  async seen(account: string): Promise<ChatSeen | undefined> {
+    await this.deps.state.ready()
+    return this.deps.state.seen(account)
+  }
+
   /** From now on a chat of before may ask something, without a new message. */
-  connected(): void {
+  connected(account: string): void {
+    this.deps.state.connected(account, (this.deps.now ?? Date.now)())
     try {
       this.deps.questions.watch(true)
     } catch (error) {
@@ -292,8 +314,8 @@ export class ChatAppInbox {
     asked: Asked,
     key: { source: 'plugin'; externalId: string }
   ): ConnectorStartInput {
-    const { account, bot, message, text, isGroup, earlier, role } = asked
-    const { chat, sender, replyTo } = message
+    const { account, bot, message, quoted, text, isGroup, earlier, role } = asked
+    const { chat, sender } = message
     const access = (author: ChatIncoming['sender'] | undefined) =>
       author?.id === account.me
         ? {}
@@ -301,9 +323,9 @@ export class ChatAppInbox {
             id: author?.id,
             fromBot: author?.bot ?? false
           })
-    const quote = replyTo?.text?.trim()
+    const quote = quoted?.text?.trim()
     const context: ConnectorContextItem[] = earlier
-      .filter(({ id }) => !quote || id !== replyTo?.id)
+      .filter(({ id }) => !quote || id !== quoted?.id)
       .map((heard) =>
         localConnectorContextItem(
           { userId: heard.sender.id, name: heard.sender.name, text: heard.text },
@@ -311,11 +333,11 @@ export class ChatAppInbox {
         )
       )
     if (quote) {
-      const { name } = replyTo?.sender ?? {}
+      const { name } = quoted?.sender ?? {}
       context.push({
         kind: 'quoted',
         ...(name ? { name } : {}),
-        ...access(replyTo?.sender),
+        ...access(quoted?.sender),
         text: sliceAtCodeUnitLimit(quote, QUOTE_MAX_CHARS)
       })
     }

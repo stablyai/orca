@@ -126,6 +126,7 @@ function answerAll() {
 /** `claimedBy`: who sends the pair code after the first connect. */
 async function startOrca(claimedBy: typeof OWNER | null = OWNER) {
   await world.setTestSecrets()
+  const tries = world.plugin.tries.length
   const { bindChatAppPlugins } = await import('./chat-app-plugin-slot')
   const { installChatAppHost } = await import('./chat-app-host-install')
   const { chatAppStatePath } = await import('./chat-app-state-store')
@@ -225,12 +226,12 @@ async function startOrca(claimedBy: typeof OWNER | null = OWNER) {
     const claim = await started.host.connectListed(input)
     if (claim.status === 'pending' && claimedBy) {
       await dm({ id: 'claim', sender: claimedBy, text: claim.code })
+      await expect.poll(() => world.plugin.posts.length).toBe(1)
       world.plugin.posts = []
     }
   }
-  const tries = saved ? world.plugin.tries.length : 0
   await world.passed(0)
-  await expect.poll(() => world.plugin.tries.length).toBeGreaterThanOrEqual(tries)
+  await expect.poll(() => world.plugin.tries.length).toBeGreaterThan(tries)
   world.quitOrca = async () => {
     host.stop()
     seam.dispose('connectors_disabled')
@@ -274,7 +275,9 @@ it('answers nobody until the pair code comes in a direct message, and then its s
   await dm({ text: code, sender: OWNER })
   expect(claim()).toEqual({ status: 'claimed', accountId: ACCOUNT, owner: OWNER })
   expect(taken).toEqual([])
-  expect(world.plugin.posts).toMatchObject([{ text: expect.stringContaining('Hi Noor!') }])
+  await expect
+    .poll(() => world.plugin.posts)
+    .toMatchObject([{ text: expect.stringContaining('Hi Noor!') }])
   bot = { ...bot, members: [] }
   await dm({ text: 'hello', sender: BEN })
   await dm({ text: 'hello', sender: OWNER })
@@ -515,17 +518,11 @@ it('tells somebody once that they may not ask', async () => {
 
 const ASKED_AT = 1_800_000_000_000
 const IN_DIRECT = { chat: { id: 'dm', kind: 'direct' as const } }
+const WHICH = { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
 
-it.each([
-  ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
-  ['other words in the group', {}, false],
-  ['a reply to something else', { replyTo: { id: 'post-0' } }, false],
-  ['later words in a direct chat', { ...IN_DIRECT, sentAt: ASKED_AT + 1 }, true],
-  ['words written with the question', { ...IN_DIRECT, sentAt: ASKED_AT }, false],
-  ['words that nobody knows the time of', IN_DIRECT, false]
-])('takes %s as the answer: %s', async (_what, message, answers) => {
+/** Shows `prompt` in the chat, and gives `message` to it as what somebody writes then. */
+async function answerIn(place: string, prompt: object, message: Partial<ChatIncoming>) {
   const { ChatAppQuestions } = await import('./chat-app-questions')
-  const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
   const key = { source: 'plugin' as const, externalId: `${ACCOUNT}:${place}` }
   const answer = vi.fn(async () => ({ outcome: 'accepted' }))
   const seam = {
@@ -534,7 +531,7 @@ it.each([
       listener({
         kind: 'prompt',
         conversation: key,
-        prompt: { kind: 'unsupported', promptId: 'p1', text: 'Which one?', byReply: true }
+        prompt
       } as never)
       return () => undefined
     },
@@ -559,9 +556,81 @@ it.each([
   const room = { id: 'room:1', kind: 'group' as const }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real seam and asker are not reached.
   const unread = [seam, key, 'room/q2', {}] as unknown as [never, typeof key, string, never]
-  const taken = await questions.answered(...unread, { chat: room, ...written, ...message }, true)
-  expect(taken).toBe(answers)
-  expect(answer).toHaveBeenCalledTimes(answers ? 1 : 0)
+  const isDone = await questions.answered(...unread, { chat: room, ...written, ...message }, true)
+  return { isDone, answers: answer.mock.calls, said: say.mock.calls.map((call) => call.at(2)) }
+}
+
+it.each([
+  ['a reply to the question', { replyTo: { id: 'post-1' } }, true],
+  ['other words in the group', {}, false],
+  ['a reply to something else', { replyTo: { id: 'post-0' } }, false],
+  ['later words in a direct chat', { ...IN_DIRECT, sentAt: ASKED_AT + 1 }, true],
+  ['words written with the question', { ...IN_DIRECT, sentAt: ASKED_AT }, false],
+  ['words that nobody knows the time of', IN_DIRECT, false]
+])('takes %s as the answer: %s', async (_what, message, answers) => {
+  const place = 'chat' in message ? 'dm:direct' : 'room%3A1:reply/q1'
+  const { isDone, answers: given } = await answerIn(place, WHICH, message)
+  expect(isDone).toBe(answers)
+  expect(given).toHaveLength(answers ? 1 : 0)
+})
+
+const options = [
+  { id: 'a', label: 'Tea' },
+  { id: 'b', label: 'Coffee' }
+]
+const DRINK = { kind: 'question', promptId: 'p1', question: 'Tea or coffee?', options }
+const APPROVAL = { kind: 'approval', promptId: 'p1', tool: 'Bash', options }
+
+// An approval by a stray "1" would let the assistant do something nobody allowed.
+it.each([
+  ['the number of a choice', DRINK, '2', 'b'],
+  ['the words of a choice', DRINK, ' coffee! ', 'b'],
+  [
+    'a number that two choices claim',
+    { ...DRINK, options: [{ id: 'a', label: '2' }, options[1]] },
+    '2',
+    null
+  ],
+  ['words that fit no choice', DRINK, 'milk', null],
+  ['a number for an approval', APPROVAL, '1', undefined],
+  ['a number for what Orca itself asks', { ...DRINK, raisedBy: 'orca' }, '1', undefined],
+  ['other words while the assistant works on', { ...DRINK, outlivesTurn: true }, 'milk', undefined]
+])('reads %s in a thread or a direct chat', async (_what, prompt, text, choice) => {
+  // In a group nobody sees what Orca itself asks.
+  const isDirect = 'raisedBy' in prompt
+  const place = isDirect ? 'dm:direct' : 'room%3A1:thread/t1'
+  const message = { ...(isDirect ? IN_DIRECT : { thread: 't1' }), text, sentAt: ASKED_AT + 1 }
+  const { isDone, answers, said } = await answerIn(place, prompt, message)
+  expect(isDone).toBe(choice !== undefined)
+  expect(answers.map((call: unknown[]) => call[3])).toEqual(choice ? [{ optionId: choice }] : [])
+  expect(said.slice(2)).toEqual(
+    choice === null ? [expect.stringContaining('none of the choices')] : []
+  )
+})
+
+it('tells the plugin after a restart which message of each chat it took last', async () => {
+  await startOrca()
+  expect(world.plugin.last.input.seen).toBeUndefined()
+  const sentAt = Date.now()
+  await write({ id: 'q2', sentAt })
+  // The app repeats an older one, which must not bring back everything after it.
+  await write({ id: 'q1', sentAt: sentAt - 1 })
+  await dm({ id: 'hello', sender: BEN })
+  await world.quitOrca()
+  await startOrca()
+  expect(world.plugin.last.input.seen).toEqual({
+    since: expect.any(Number),
+    chats: { dm: expect.anything(), 'room:1': { message: 'q2', sentAt } }
+  })
+  expect(world.plugin.last.input.seen!.chats.dm!.message).toBe('hello')
+})
+
+it('gives the assistant the start of a thread only once', async () => {
+  await startOrca()
+  const threadStart = { id: 't1', sender: BEN, text: 'The printer is broken' }
+  await write({ thread: 't1', threadStart, text: 'who fixes it?' })
+  await write({ thread: 't1', threadStart, text: 'and when?' })
+  expect(taken.map(({ text }) => text.includes('The printer is broken'))).toEqual([true, false])
 })
 
 it('goes on treating a group as one when it is called a direct chat later', async () => {

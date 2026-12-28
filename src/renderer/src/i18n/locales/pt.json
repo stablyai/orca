@@ -36007,6 +36007,7 @@
       "removeNote": "O login é excluído e ninguém mais poderá pedir algo a {{name}} por lá. O plugin continua instalado.",
       "removeConfirm": "Remover",
       "removeFailed": "Não foi possível remover {{app}}.",
+      "unreachable": "Não é possível conectar ao {{app}} no momento. O Orca continua tentando.",
       "through": "Pelo plugin {{plugin}}",
       "removeAction": "Remover {{app}}…",
       "notRunning": "O plugin {{plugin}} não está em execução.",

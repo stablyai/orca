@@ -4,10 +4,9 @@
   "execution": "trusted-worker",
   "id": "mattermost",
   "name": "Mattermost",
-  "version": "0.3.0",
+  "version": "0.1.0",
   "engines": { "orca": ">=1.4.325" },
   "main": "main.ts",
-  "capabilities": [{ "kind": "storage:own" }],
   "contributes": {
     "chatApps": [
       {

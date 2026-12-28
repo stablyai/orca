@@ -35372,6 +35372,7 @@
       "removeNote": "其登录信息将被删除，之后任何人都无法在那里向 {{name}} 提问。插件仍保持安装。",
       "removeConfirm": "移除",
       "removeFailed": "无法移除 {{app}}。",
+      "unreachable": "目前无法连接 {{app}}。Orca 会继续尝试。",
       "through": "通过插件 {{plugin}}",
       "removeAction": "移除 {{app}}…",
       "notRunning": "插件 {{plugin}} 未在运行。",

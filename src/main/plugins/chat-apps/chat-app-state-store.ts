@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { z } from 'zod'
 import { pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
 import { ConnectorStateFile } from '../../local-connectors/connector-state-file'
@@ -12,6 +12,7 @@ const MAX_SEEN = 10_000
 const MAX_CHAINED = 10_000
 const MAX_PEOPLE = 5_000
 const MAX_GROUPS = 5_000
+const MAX_LAST = 5_000
 /** One of a chat that was deleted meanwhile stays behind. */
 const MAX_PLANS = 1_000
 /** What must be safe is flushed; the rest may wait, as each write is the whole file. */
@@ -40,7 +41,13 @@ const accountSchema = lazyZodSchema(() =>
     people: z.array(personSchema),
     groups: z.array(z.string()),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
-    plans: z.array(z.tuple([z.string(), planSchema])).default([])
+    plans: z.array(z.tuple([z.string(), planSchema])).default([]),
+    since: z.number().optional(),
+    last: z
+      .array(
+        z.tuple([z.string(), z.object({ message: z.string(), sentAt: z.number().optional() })])
+      )
+      .default([])
   })
 )
 const stateSchema = lazyZodSchema(() =>
@@ -59,6 +66,10 @@ class AccountState {
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
   readonly threads: Map<string, string>
   readonly plans: Map<string, ChatAppPlan>
+  /** When it was connected for the first time. */
+  since: number | undefined
+  /** The newest message that Orca took in each chat. */
+  readonly last: Map<string, ChatSeen['chats'][string]>
 
   constructor(saved?: z.infer<typeof accountSchema>) {
     this.seen = new Map(saved?.seen)
@@ -67,6 +78,8 @@ class AccountState {
     this.groups = new Set(saved?.groups)
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
+    this.since = saved?.since
+    this.last = new Map(saved?.last)
   }
 
   toJSON(): z.infer<typeof accountSchema> {
@@ -76,7 +89,9 @@ class AccountState {
       people: [...this.people.values()],
       groups: [...this.groups],
       threads: [...this.threads],
-      plans: [...this.plans]
+      plans: [...this.plans],
+      since: this.since,
+      last: [...this.last]
     }
   }
 }
@@ -176,6 +191,29 @@ export class ChatAppStateStore {
       seen.delete(old)
     }
     this.file.changed()
+  }
+
+  connected(account: string, now: number): void {
+    const state = this.of(account)
+    if (state.since === undefined) {
+      state.since = now
+      this.file.changed()
+    }
+  }
+
+  /** Undefined until it was connected once: what was written before is nobody's question. */
+  seen(account: string): ChatSeen | undefined {
+    const { since, last } = this.accounts.get(account) ?? {}
+    return since === undefined ? undefined : { since, chats: Object.fromEntries(last ?? []) }
+  }
+
+  /** Never goes back when the app repeats an older one. */
+  passed(account: string, { id: message, chat, sentAt }: ChatIncoming): void {
+    const { last } = this.of(account)
+    if ((sentAt ?? Infinity) >= (last.get(chat.id)?.sentAt ?? 0)) {
+      keep(last, chat.id, { message, sentAt }, MAX_LAST)
+      this.file.changed()
+    }
   }
 
   threadOpened(account: string, chat: string, thread: string, conversation: string): void {

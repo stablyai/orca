@@ -1,4 +1,4 @@
-import type { Chat, Outgoing, Person, Result, Sent } from 'orca/chat'
+import type { Chat, Incoming, Outgoing, Person, Result, Seen, Sent } from 'orca/chat'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { ApiError, MattermostApi, neverSent } from './mattermost-api'
 import type { Channel, Post, User } from './mattermost-api'
@@ -8,7 +8,7 @@ const MOST_CHARACTERS = 16_383
 
 export default function activate(orca: OrcaWorkerApi) {
   orca.chat.register('mattermost', {
-    async connect({ account, login, chat, signal }) {
+    async connect({ login, seen, chat, signal }) {
       const api = new MattermostApi(login.server!, login.token!)
       const me = await api.call<User>('/users/me', { signal }).catch(async (error: unknown) => {
         if (error instanceof ApiError && error.status === 401) {
@@ -17,16 +17,13 @@ export default function activate(orca: OrcaWorkerApi) {
         throw readable(error)
       })
       const config = await api.call<Record<string, string>>('/config/client?format=old', { signal })
-      const reader = new Reader(api, me, chat, orca.storage, `${account}/seen`)
+      const reader = new Reader(api, me, chat)
       // Listening first, so that nothing falls between the missed posts and the new ones.
       const socket = await api.listen(signal, {
         posted: (post) => reader.posted(post),
         lost: () => void chat.status({ state: 'disconnected' })
       })
-      void reader.start().catch((error: unknown) => {
-        console.error('could not read the missed posts', error)
-        void chat.status({ state: 'disconnected', text: 'Could not read the missed messages.' })
-      })
+      reader.start(await reader.missed(seen))
       return {
         me: { id: me.id, name: nameOf(me) },
         server: config.SiteURL || api.origin,
@@ -40,7 +37,6 @@ export default function activate(orca: OrcaWorkerApi) {
           return result
         },
         async close() {
-          reader.close()
           socket.close()
         }
       }
@@ -64,14 +60,6 @@ function readable(error: unknown): unknown {
     : new Error('the server did not answer.')
 }
 
-/** "@maya" or "@all" in an answer must reach nobody's phone; in code it does not anyway. */
-function withoutPings(text: string): string {
-  return text
-    .split(/(```[^]*?```|`[^`\n]*`)/)
-    .map((part, index) => (index % 2 ? part : part.replace(/(?<!\w)@(?=\w)/g, '@\u200b')))
-    .join('')
-}
-
 async function send(
   api: MattermostApi,
   me: User,
@@ -84,7 +72,7 @@ async function send(
       body: {
         channel_id: post.chat,
         root_id: post.thread ?? post.replyTo ?? '',
-        message: withoutPings(post.text),
+        message: post.text,
         // For a short while Mattermost gives back the first post instead of making a second one.
         pending_post_id: `${me.id}:${post.id}`
       }
@@ -112,102 +100,78 @@ async function send(
 class Reader {
   private readonly users = new Map<string, Promise<User>>()
   private readonly channels = new Map<string, Promise<Channel>>()
-  private readonly waiting: Post[] = []
-  private seen: { since: number; channels: Record<string, number> } = { since: 0, channels: {} }
-  /** One after the other, as looking up a name takes a while. */
-  private line: Promise<void> | null = null
-  private saving: Promise<void> = Promise.resolve()
-  private isClosed = false
+  /** Until the missed posts are read. */
+  private waiting: Post[] | null = []
 
   constructor(
     private readonly api: MattermostApi,
     private readonly me: User,
-    private readonly chat: Chat,
-    private readonly storage: OrcaWorkerApi['storage'],
-    private readonly key: string
+    private readonly chat: Chat
   ) {}
 
-  close(): void {
-    this.isClosed = true
-  }
-
   posted(post: Post): void {
-    if (this.line) {
-      this.line = this.line.then(() => this.pass(post)).catch((error: unknown) => this.fail(error))
-    } else {
+    if (this.waiting) {
       this.waiting.push(post)
+    } else if (this.isFromPerson(post)) {
+      void this.chat.received(this.read(post)).catch(() => {})
     }
   }
 
-  async start(): Promise<void> {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `save` writes this key.
-    const saved = (await this.storage.get(this.key)) as typeof this.seen | null
-    if (saved) {
-      this.seen = saved
-      for (const post of await this.missed()) {
-        await this.pass(post)
-      }
-    } else {
-      this.seen.since = Date.now()
-      await this.save()
-    }
-    this.line = Promise.resolve()
-    this.waiting.splice(0).forEach((post) => this.posted(post))
+  start(missed: Post[]): void {
+    const posts = [...missed, ...(this.waiting ?? [])]
+    this.waiting = null
+    posts.forEach((post) => this.posted(post))
   }
 
-  private async missed(): Promise<Post[]> {
+  async missed(seen: Seen | undefined): Promise<Post[]> {
+    if (!seen) {
+      return []
+    }
     const channels = await this.api.call<Channel[]>(`/users/${this.me.id}/channels`)
     const found: Post[] = []
-    for (const channel of channels) {
-      const last = this.seen.channels[channel.id] ?? this.seen.since
-      if (channel.last_post_at > last) {
-        // `since` also brings old posts that were edited, and at most 1,000 of all.
-        const { posts } = await this.api.call<{ posts: Record<string, Post> }>(
-          `/channels/${channel.id}/posts?since=${last}`
-        )
+    for (const { id, last_post_at } of channels) {
+      const last = seen.chats[id]?.sentAt ?? seen.since
+      if (last_post_at > last) {
+        // `since` also brings old posts that were edited.
+        const path = `/channels/${id}/posts?since=${last}`
+        const { posts } = await this.api.call<{ posts: Record<string, Post> }>(path)
         found.push(...Object.values(posts).filter((post) => post.create_at > last))
       }
     }
     return found.sort((a, b) => a.create_at - b.create_at)
   }
 
-  private async pass(post: Post): Promise<void> {
-    const { props } = post
+  private isFromPerson({ user_id, type, delete_at, props }: Post): boolean {
     // Somebody else's program writes under the name of a person: never take that for the person.
     const isProgram = ['from_webhook', 'from_plugin', 'from_oauth_app'].some((key) => props?.[key])
-    if (this.isClosed || post.user_id === this.me.id || post.type || post.delete_at || isProgram) {
-      return
-    }
-    const [channel, author] = await Promise.all([
+    return user_id !== this.me.id && !type && !delete_at && !isProgram
+  }
+
+  private async read(post: Post): Promise<Incoming> {
+    const [channel, author, threadStart] = await Promise.all([
       this.channel(post.channel_id),
-      this.user(post.user_id)
+      this.user(post.user_id),
+      post.root_id ? this.root(post.root_id) : undefined
     ])
     const names = [...post.message.matchAll(/(?<![\w@])@([a-z0-9][a-z0-9._-]*)/gi)]
       .map(([, name]) => name!.toLowerCase().replace(/[._-]+$/, ''))
       .filter((name) => !['all', 'channel', 'here'].includes(name))
     const isForMe = names.includes(this.me.username)
-    const root = post.root_id ? await this.root(post.root_id) : undefined
     const isDirect = channel.type === 'D'
-    this.chat
-      .received({
-        id: post.id,
-        chat: {
-          id: channel.id,
-          kind: isDirect ? 'direct' : 'group',
-          name: isDirect ? undefined : channel.display_name
-        },
-        thread: post.root_id || undefined,
-        sender: this.person(author),
-        sentAt: post.create_at,
-        text: this.withoutMention(post.message),
-        addressed: isForMe ? 'me' : names.length > 0 ? 'others' : 'nobody',
-        replyTo: root
-      })
-      .then(() => {
-        this.seen.channels[channel.id] = post.create_at
-        return this.save()
-      })
-      .catch(() => {})
+    return {
+      id: post.id,
+      chat: {
+        id: channel.id,
+        kind: isDirect ? 'direct' : 'group',
+        name: isDirect ? undefined : channel.display_name
+      },
+      thread: post.root_id || undefined,
+      threadStart,
+      sender: this.person(author),
+      sentAt: post.create_at,
+      text: this.withoutMention(post.message),
+      addressed: isForMe ? 'me' : names.length > 0 ? 'others' : 'nobody'
+    }
   }
 
   /** What the thread is about. */
@@ -237,18 +201,6 @@ class Reader {
 
   private channel(id: string): Promise<Channel> {
     return cached(this.channels, id, () => this.api.call<Channel>(`/channels/${id}`))
-  }
-
-  private save(): Promise<void> {
-    this.saving = this.saving.catch(() => {}).then(() => this.storage.set(this.key, this.seen))
-    return this.saving
-  }
-
-  private fail(error: unknown): void {
-    if (!this.isClosed) {
-      console.error('could not read a post', error)
-      void this.chat.status({ state: 'disconnected' })
-    }
   }
 }
 

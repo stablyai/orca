@@ -35515,6 +35515,7 @@
       "removeNote": "ログイン情報が削除され、そこからは誰も {{name}} に依頼できなくなります。プラグインはインストールされたままです。",
       "removeConfirm": "削除",
       "removeFailed": "{{app}} を削除できませんでした。",
+      "unreachable": "現在 {{app}} に接続できません。Orca は再試行を続けます。",
       "through": "プラグイン {{plugin}} 経由",
       "removeAction": "{{app}} を削除…",
       "notRunning": "プラグイン {{plugin}} は実行されていません。",
