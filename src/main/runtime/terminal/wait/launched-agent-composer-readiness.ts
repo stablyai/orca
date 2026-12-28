@@ -18,11 +18,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { AgentResumePart } from '../../agent-session/lifecycle/agent-resume-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { StartupPromptsPart } from '../../workspaces/startup/startup-prompts-part'
-import {
-  failOnLaunchedAgentExit,
-  launchedAgentExitMessage,
-  type LaunchedAgentExitRuntime
-} from './launched-agent-exit-watch'
+import { failOnLaunchedAgentExit, launchedAgentExitMessage } from './launched-agent-exit-watch'
 import { showsHoldAnchor } from '../../agent-state-rules/agent-state-text-anchors'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { detectAntigravityAnnouncementBlockedReason } from './antigravity-readiness-screen'
@@ -41,7 +37,7 @@ export type LaunchedAgentReadinessRuntime = LaunchTuiIdleRuntime & {
     startupPrompts: Pick<StartupPromptsPart, 'waitForFreshWorkerComposer'>
     resume: Pick<AgentResumePart, 'wakeSleptAgentHandle'>
   }
-} & Partial<Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readLaunchedAgentForeground'>>
+} & Partial<Pick<OrcaRuntimeService, 'getPtyLivenessVerdict'>>
 
 export type TerminalReadinessCreation = Pick<
   RuntimeTerminalCreate,
@@ -97,12 +93,6 @@ function readinessFailure(
   })
 }
 
-function observesLaunchedAgentExit(
-  runtime: LaunchedAgentReadinessRuntime
-): runtime is LaunchedAgentReadinessRuntime & LaunchedAgentExitRuntime {
-  return runtime.readLaunchedAgentForeground !== undefined
-}
-
 export function waitWatchingForAgentExit<T>(
   runtime: LaunchedAgentReadinessRuntime,
   handle: string,
@@ -112,9 +102,7 @@ export function waitWatchingForAgentExit<T>(
   wait: (signal?: AbortSignal) => Promise<T>
 ): Promise<T> {
   const ptyId = freshLaunchPtyId(handle, creation)
-  return ptyId && observesLaunchedAgentExit(runtime)
-    ? failOnLaunchedAgentExit(runtime, ptyId, agent, signal, wait)
-    : wait(signal)
+  return ptyId ? failOnLaunchedAgentExit(runtime, ptyId, agent, signal, wait) : wait(signal)
 }
 
 /** Startup dialogs and hold anchors veto signals; Codex's provisional loading header discards input. */
