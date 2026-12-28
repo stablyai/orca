@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { getRelayOpenCodePluginPath, type PluginOverlayManager } from '../overlays/plugin-overlay'
+import { stampWslOmpSource } from '../overlays/wsl-installed-plugin'
 import { resolveOpenCodeSourceConfigDir } from '../overlays/plugin-overlay-env'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { assertPluginSourceUnderByteCap } from './plugin-source-limit'
@@ -132,7 +133,7 @@ export function createInstallPluginsHandler(
       opencodePluginSource: typeof opencode === 'string' ? opencode : undefined,
       opencode2PluginSource: typeof opencode2 === 'string' ? opencode2 : undefined,
       piExtensionSource: typeof pi === 'string' ? pi : undefined,
-      ompExtensionSource: typeof omp === 'string' ? omp : undefined,
+      ompExtensionSource: typeof omp === 'string' ? stampWslOmpSource(omp) : undefined,
       primeAgentExtensionSource: typeof primeAgent === 'string' ? primeAgent : undefined
     })
     let opencodeDir: string | undefined
@@ -197,7 +198,7 @@ export function createInstallPluginsHandler(
     // ~/.pi/agent or ~/.omp/agent (#10196).
     if (launchKind === 'pi' || launchKind === 'omp') {
       const source = launchKind === 'pi' ? pi : omp
-      if (typeof source === 'string') {
+      if (typeof source === 'string' && source) {
         const result = pluginOverlay.materializePi(`wsl-${launchKind}`, undefined, launchKind, {
           materializeDefaultHome: true
         })

@@ -1,3 +1,10 @@
+import { createHash } from 'node:crypto'
+import { posix } from 'node:path'
+import {
+  WSL_REFRESH_INSTALLED_PLUGIN_METHOD,
+  type WslReusablePlugin
+} from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import type { AgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
@@ -83,5 +90,74 @@ export async function requestGuestOpenCodeOverlayDir(
     }
     deps.warn(`[agent-hooks] WSL installPlugins for '${distro}' failed: ${errorMessage(err)}`)
     return { kind: 'unavailable' }
+  }
+}
+
+// Only the guest can confirm that its previously reported files are still present and unmodified.
+export async function restoreInstalledGuestPlugin({
+  mux,
+  deps,
+  state,
+  instanceKey,
+  home,
+  agent,
+  report,
+  allowed
+}: {
+  mux: SshChannelMultiplexer
+  deps: GuestPluginInstallDeps
+  state: WslRelayDistroState
+  instanceKey: string
+  home: string
+  agent: WslReusablePlugin
+  report: unknown
+  allowed: () => boolean
+}): Promise<void> {
+  if (
+    !isPlainRecord(report) ||
+    typeof report.hash !== 'string' ||
+    typeof report.needsMirror !== 'boolean' ||
+    !/^[a-f0-9]{64}$/.test(report.hash) ||
+    !allowed()
+  ) {
+    return
+  }
+  const sources = deps.pluginSources(agent)
+  const source =
+    agent === 'omp'
+      ? sources.ompExtensionSource
+      : agent === 'opencode'
+        ? sources.opencodePluginSource
+        : sources.opencode2PluginSource
+  if (!source || !allowed()) {
+    return
+  }
+  const digest = (value: string) => createHash('sha256').update(value).digest('hex')
+  if (report.needsMirror === true || report.hash !== digest(source)) {
+    const refreshed = await mux
+      .request(
+        WSL_REFRESH_INSTALLED_PLUGIN_METHOD,
+        { agent, previous: report.hash, source },
+        { timeoutMs: 250 }
+      )
+      .catch(() => false)
+    if (refreshed !== true || !allowed()) {
+      return
+    }
+  }
+  if (agent === 'omp') {
+    state.ompStatusExtension = posix.join(home, '.omp/agent/extensions/orca-agent-status.ts')
+  } else {
+    const dir = posix.join(
+      home,
+      '.orca-relay',
+      `${agent}-overlays`,
+      digest(instanceKey).slice(0, 32)
+    )
+    if (agent === 'opencode') {
+      state.opencodeOverlayDir = dir
+    } else {
+      state.opencode2OverlayDir = dir
+    }
   }
 }

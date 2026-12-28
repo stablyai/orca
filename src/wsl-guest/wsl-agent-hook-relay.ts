@@ -22,6 +22,7 @@ import { createLocalHookRootEvidenceReader } from '../shared/agent-hook-listener
 import { createRelayPaneRootResolver } from './agent-hooks/presence/relay-pane-root'
 import {
   sanitizeWslHookInstanceKey,
+  WSL_REFRESH_INSTALLED_PLUGIN_METHOD,
   WSL_HOOK_RELAY_INSTANCE_ENV,
   wslHookRelayEndpointDir
 } from '../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
@@ -89,6 +90,9 @@ async function main(): Promise<void> {
   const overlay = new PluginOverlayManager()
   const installPlugins = createInstallPluginsHandler(overlay, process.env)
   dispatcher.onRequest(AGENT_HOOK_INSTALL_PLUGINS_METHOD, async (params) => installPlugins(params))
+  dispatcher.onRequest(WSL_REFRESH_INSTALLED_PLUGIN_METHOD, async (params) =>
+    overlay.refreshInstalledWslPlugin(instanceKey, params)
+  )
 
   registerWslHookFsHandlers(dispatcher, homedir(), () => ({
     installedPlugins: overlay.installedWslPlugins(instanceKey),

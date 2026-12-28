@@ -15,6 +15,12 @@ export const WSL_HOOK_RELAY_INSTANCE_ENV = 'ORCA_WSL_HOOK_INSTANCE'
 export const WSL_HOOK_RELAY_STALE_EXIT_CODE = 42
 export const WSL_HOOK_RELAY_NO_NODE_EXIT_CODE = 43
 
+export const WSL_REUSABLE_PLUGINS = ['omp', 'opencode', 'opencode2'] as const
+export type WslReusablePlugin = (typeof WSL_REUSABLE_PLUGINS)[number]
+
+/** The guest accepts a replacement only for the installed file reported during this handshake. */
+export const WSL_REFRESH_INSTALLED_PLUGIN_METHOD = 'agent_hook.refreshInstalledPlugin'
+
 /** Reuse SSH hook installers through an SFTP-shaped adapter on the existing stdio channel; avoid per-file wsl.exe spawns. */
 export const WSL_HOOK_FS_METHODS = {
   home: 'wslfs.home',

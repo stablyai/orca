@@ -1,6 +1,11 @@
+import {
+  WSL_REUSABLE_PLUGINS,
+  type WslReusablePlugin
+} from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { readInstalledOmp, readInstalledOpenCode } from './wsl-installed-plugin'
 import type { PluginSources, MaterializePiResult } from '../installation/plugin-sources'
 import { RelayClaudeAgentViewPlugin } from './claude-agent-view-plugin'
-import { matchesOpenCodeMirror, mirrorOpenCodeConfig } from '../opencode/opencode-overlay-mirror'
+import { checkOpenCodeMirror, mirrorOpenCodeConfig } from '../opencode/opencode-overlay-mirror'
 import { resolveOpenCodeSourceConfigDir } from './plugin-overlay-env'
 import {
   writeOpenCodeStartupPromptPlugin,
@@ -11,8 +16,8 @@ import { materializeOmpFreshConfig } from '../../../shared/agent-launch/startup/
 // Install remotely because host paths and Electron services are unavailable to the relay.
 // Receive plugin source at session-ready: relay and desktop update independently, so bundled copies could stay stale.
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { PLUGIN_SOURCE_MAX_BYTES } from '../installation/plugin-source-limit'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { assertPluginSourceUnderByteCap } from '../installation/plugin-source-limit'
 import { writeOverlayOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -148,43 +153,47 @@ export class PluginOverlayManager {
     writeOverlayOpenCodePluginAtomically(pluginPath, source)
   }
 
-  /** The relay can restart before the next typed launch. Report only existing files, without installing. */
-  installedWslPlugins(instanceKey: string) {
-    const installed: Record<string, string> = {}
-    const inspect = (agent: string, file: string, overlay?: string) => {
-      try {
-        const info = lstatSync(file)
-        if (info.isFile() && info.size <= PLUGIN_SOURCE_MAX_BYTES) {
-          if (overlay) {
-            const env = process.env
-            const source =
-              resolveOpenCodeSourceConfigDir(env as Record<string, string>, env.SHELL) ??
-              resolveOpenCodeConfigDirectory(env, this.homeDir)
-            if (!matchesOpenCodeMirror(source, overlay, ORCA_OPENCODE_PLUGIN_ENTRIES)) {
-              return
-            }
-          }
-          const contents = readFileSync(file, 'utf8')
-          const marker = `// ${ORCA_MANAGED_EXTENSION_MARKER}\n`
-          if (agent === 'omp' && !contents.startsWith(marker)) {
-            return
-          }
-          installed[agent] = createHash('sha256')
-            .update(agent === 'omp' ? contents.slice(marker.length) : contents)
-            .digest('hex')
-        }
-      } catch {
-        // Missing and unreadable plugins wait for an explicit launch.
+  private installedWslPlugin(instanceKey: string, agent: WslReusablePlugin) {
+    try {
+      if (agent === 'omp') {
+        const file = join(this.getDefaultPiAgentDir('omp'), 'extensions', PI_EXTENSION_FILE)
+        return readInstalledOmp(this.homeDir, file, `// ${ORCA_MANAGED_EXTENSION_MARKER}\n`)
       }
-    }
-    const omp = join(this.getDefaultPiAgentDir('omp'), 'extensions', PI_EXTENSION_FILE)
-    inspect('omp', omp)
-    for (const agent of ['opencode', 'opencode2'] as const) {
       const root = agent === 'opencode' ? this.opencodeRoot : this.opencode2Root
       const dir = join(root, safeDirName(instanceKey))
-      inspect(agent, getRelayOpenCodePluginPath(dir, agent), dir)
+      const file = getRelayOpenCodePluginPath(dir, agent)
+      return readInstalledOpenCode(this.homeDir, file, agent, (update) => {
+        const env = process.env
+        const source =
+          resolveOpenCodeSourceConfigDir(env, env.SHELL) ??
+          resolveOpenCodeConfigDirectory(env, this.homeDir)
+        return checkOpenCodeMirror(source, dir, ORCA_OPENCODE_PLUGIN_ENTRIES, update)
+      })
+    } catch {
+      return undefined
     }
-    return installed
+  }
+
+  installedWslPlugins(instanceKey: string) {
+    const plugins: Partial<Record<WslReusablePlugin, { hash: string; needsMirror: boolean }>> = {}
+    for (const agent of WSL_REUSABLE_PLUGINS) {
+      const plugin = this.installedWslPlugin(instanceKey, agent)
+      if (plugin) {
+        plugins[agent] = { hash: plugin.hash, needsMirror: plugin.needsMirror }
+      }
+    }
+    return plugins
+  }
+
+  refreshInstalledWslPlugin(instanceKey: string, params: Record<string, unknown>): boolean {
+    const agent = WSL_REUSABLE_PLUGINS.find((name) => name === params.agent)
+    const source = params.source
+    if (!agent || typeof source !== 'string' || !source) {
+      return false
+    }
+    assertPluginSourceUnderByteCap('source', source)
+    const plugin = this.installedWslPlugin(instanceKey, agent)
+    return !!plugin && plugin.hash === params.previous && plugin.refresh(source)
   }
 
   // Materialize the pane’s overlay; missing source/write failure returns null so the CLI can run without status reporting.

@@ -6,16 +6,17 @@ function firstNonEmpty(...values: (string | undefined)[]): string | undefined {
 
 function readStartupEnv(
   name: string,
-  env: Record<string, string>,
+  env: NodeJS.ProcessEnv,
   shell: string | undefined
 ): string | undefined {
   // Why the session env first: it is closer to the user's shell than the relay
   // process env, and fish config lives under its XDG_CONFIG_HOME.
-  return readSessionShellStartupEnvVar(name, env, shell)
+  const { HOME, SHELL, XDG_CONFIG_HOME } = env
+  return readSessionShellStartupEnvVar(name, { HOME, SHELL, XDG_CONFIG_HOME }, shell)
 }
 
 export function resolveOpenCodeSourceConfigDir(
-  env: Record<string, string>,
+  env: NodeJS.ProcessEnv,
   shell: string | undefined
 ): string | undefined {
   return firstNonEmpty(

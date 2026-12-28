@@ -1,5 +1,6 @@
 // POSIX guest paths cannot resolve Windows temp roots; run this Linux-only bridge suite off Windows.
 import {
+  existsSync,
   lstatSync,
   mkdtempSync,
   readFileSync,
@@ -15,6 +16,8 @@ import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { registerWslHookFsHandlers } from './wsl-hook-fs-bridge'
+import { PluginOverlayManager } from '../plugins/overlays/plugin-overlay'
+import { getPiAgentStatusExtensionSource } from '../../main/pi/managed-extensions/agent-status/agent-status-extension-source'
 import { createWslHookSftpAdapter } from '../../main/agent-hooks/wsl-relay/wsl-hook-fs-adapter'
 import { mkdirpRemote } from '../../main/agent-hooks/installation/remote/hook-sftp-operations'
 import { writeTextFileRemoteAtomic } from '../../main/agent-hooks/installation/remote/hook-text-files-remote'
@@ -63,6 +66,31 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
 
   afterEach(() => {
     rmSync(home, { recursive: true, force: true })
+  })
+
+  it('refreshes a WSL extension on reconnect without reviving a deletion or clobbering another writer', () => {
+    const overlay = new PluginOverlayManager({ homeDir: home })
+    const source = getPiAgentStatusExtensionSource('omp')
+    overlay.setSources({ ompExtensionSource: source.replace('\n', '\n// old copy\n') })
+    overlay.materializePi('fixture', undefined, 'omp')
+    const path = posix.join(home, '.omp/agent/extensions/orca-agent-status.ts')
+    const previous = overlay.installedWslPlugins('fixture').omp?.hash
+    const refresh = () =>
+      overlay.refreshInstalledWslPlugin('fixture', { agent: 'omp', previous, source })
+    const installed = readFileSync(path, 'utf8')
+    writeFileSync(path, installed.replace('old copy', 'other writer'))
+    expect(refresh()).toBe(false)
+    expect(readFileSync(path, 'utf8')).toContain('other writer')
+    rmSync(path)
+    expect(refresh()).toBe(false)
+    expect(existsSync(path)).toBe(false)
+    writeFileSync(path, installed)
+    expect(refresh()).toBe(true)
+    const current = readFileSync(path, 'utf8')
+    expect(current).not.toContain('old copy')
+    expect(overlay.installedWslPlugins('fixture')).toHaveProperty('omp')
+    writeFileSync(path, current.replace('\nfunction ', '\n// my change\nfunction '))
+    expect(overlay.installedWslPlugins('fixture')).toEqual({})
   })
 
   it('refuses a `..` traversal that escapes home', async () => {

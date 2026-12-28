@@ -1,44 +1,78 @@
 import {
-  existsSync,
   lstatSync,
   mkdirSync,
   readdirSync,
   readlinkSync,
   realpathSync,
-  statSync
+  statSync,
+  symlinkSync,
+  unlinkSync
 } from 'node:fs'
 import { join } from 'node:path'
 import { mirrorEntry } from '../../../main/pty/scrollback/overlay-mirror'
 
 /** A surviving WSL overlay may point at a different config after a shell profile edit. */
-export function matchesOpenCodeMirror(
+export function checkOpenCodeMirror(
   sourceDir: string,
   overlayDir: string,
-  excludedPluginEntries: ReadonlySet<string>
+  excludedPluginEntries: ReadonlySet<string>,
+  updateLinks: boolean
 ): boolean {
-  const matches = (source: string, mirror: string, excluded: ReadonlySet<string>) => {
+  const updates: (() => void)[] = []
+  const inspect = (source: string, mirror: string, excluded: ReadonlySet<string>) => {
     if (!lstatSync(mirror).isDirectory()) {
       return false
     }
-    const names = new Set(existsSync(source) ? readdirSync(source) : [])
-    for (const name of names) {
-      if (!excluded.has(name) && readlinkSync(join(mirror, name)) !== join(source, name)) {
+    const added = new Set(statSync(source, { throwIfNoEntry: false }) ? readdirSync(source) : [])
+    for (const entry of readdirSync(mirror, { withFileTypes: true })) {
+      const name = entry.name
+      if (excluded.has(name)) {
+        continue
+      }
+      if (!entry.isSymbolicLink()) {
+        if (added.has(name)) {
+          return false
+        }
+        continue
+      }
+      const link = join(mirror, name)
+      const target = join(source, name)
+      if (readlinkSync(link) !== target) {
         return false
       }
+      if (!added.delete(name)) {
+        updates.push(() => {
+          if (readlinkSync(link) === target && !lstatSync(target, { throwIfNoEntry: false })) {
+            unlinkSync(link)
+          }
+        })
+      }
     }
-    return readdirSync(mirror, { withFileTypes: true }).every(
-      (entry) => !entry.isSymbolicLink() || names.has(entry.name)
-    )
+    for (const name of added) {
+      if (!excluded.has(name)) {
+        updates.push(() => symlinkSync(join(source, name), join(mirror, name)))
+      }
+    }
+    return true
   }
   const plugins = join(sourceDir, 'plugins')
-  return (
-    matches(sourceDir, overlayDir, new Set(['plugins'])) &&
-    matches(
-      existsSync(plugins) ? realpathSync(plugins) : plugins,
+  if (
+    !inspect(sourceDir, overlayDir, new Set(['plugins'])) ||
+    !inspect(
+      lstatSync(plugins, { throwIfNoEntry: false })?.isSymbolicLink()
+        ? realpathSync(plugins)
+        : plugins,
       join(overlayDir, 'plugins'),
       excludedPluginEntries
-    )
-  )
+    ) ||
+    (!updateLinks && updates.length)
+  ) {
+    return false
+  }
+  for (const update of updates) {
+    update()
+  }
+  return true
 }
 
 export function mirrorOpenCodeConfig(

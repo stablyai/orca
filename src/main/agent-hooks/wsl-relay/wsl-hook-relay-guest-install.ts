@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto'
-import { posix } from 'node:path'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import {
   WSL_HOOK_FS_METHODS,
+  WSL_REUSABLE_PLUGINS,
   wslHookRelayEndpointFilePath
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import {
@@ -14,7 +13,11 @@ import {
 } from './wsl-hook-relay-state'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
-import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
+import { captureAgentHookLaunch } from '../installation/agent-hook-launch-state'
+import {
+  requestGuestOpenCodeOverlayDir,
+  restoreInstalledGuestPlugin
+} from './wsl-guest-plugin-install'
 import { installWslGuestHooks } from './wsl-hook-fs-adapter'
 import { getClaudeWslProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolvePinnedWslCodexHome } from '../../codex/configuration/homes/managed-wsl-codex-home-registry'
@@ -217,6 +220,9 @@ export async function installWslRelayGuestFromHome(
   mux: SshChannelMultiplexer,
   instanceKey: string
 ): Promise<void> {
+  const candidates = WSL_REUSABLE_PLUGINS.filter((agent) =>
+    isAgentStatusHooksEnabledForAgent(deps.managedHookSettings(), agent)
+  ).map((agent) => ({ agent, current: captureAgentHookLaunch(agent, true) }))
   const homeResult = await mux.request(WSL_HOOK_FS_METHODS.home)
   if (!isPlainRecord(homeResult) || homeResult.ok !== true || typeof homeResult.home !== 'string') {
     throw new Error(`relay for '${state.distro}' returned no home dir`)
@@ -229,49 +235,29 @@ export async function installWslRelayGuestFromHome(
   }
   state.guestHome = homeResult.home
   state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
-  // A restarted guest reports fingerprints only. Reuse the known locations without sending an install request.
   state.ompStatusExtension = undefined
   state.opencodeOverlayDir = undefined
   state.opencode2OverlayDir = undefined
   const installed = homeResult.installedPlugins
-  if (isPlainRecord(installed)) {
-    const digest = (source: string) => createHash('sha256').update(source).digest('hex')
-    for (const agent of ['omp', 'opencode', 'opencode2'] as const) {
-      if (
-        !installed[agent] ||
-        !isAgentStatusHooksEnabledForAgent(deps.managedHookSettings(), agent)
-      ) {
-        continue
-      }
-      const sources = deps.pluginSources(agent)
-      const source =
-        agent === 'omp'
-          ? sources.ompExtensionSource
-          : agent === 'opencode'
-            ? sources.opencodePluginSource
-            : sources.opencode2PluginSource
-      if (!source || installed[agent] !== digest(source)) {
-        continue
-      }
-      if (agent === 'omp') {
-        state.ompStatusExtension = posix.join(
-          homeResult.home,
-          '.omp/agent/extensions/orca-agent-status.ts'
-        )
-      } else {
-        const dir = posix.join(
-          homeResult.home,
-          '.orca-relay',
-          `${agent}-overlays`,
-          digest(instanceKey).slice(0, 32)
-        )
-        if (agent === 'opencode') {
-          state.opencodeOverlayDir = dir
-        } else {
-          state.opencode2OverlayDir = dir
-        }
-      }
-    }
+  if (!isPlainRecord(installed)) {
+    return
+  }
+  for (const { agent, current } of candidates) {
+    const allowed = () =>
+      current() &&
+      state.mux === mux &&
+      !mux.isDisposed() &&
+      isAgentStatusHooksEnabledForAgent(deps.managedHookSettings(), agent)
+    await restoreInstalledGuestPlugin({
+      mux,
+      deps,
+      state,
+      instanceKey,
+      home: homeResult.home,
+      agent,
+      report: installed[agent],
+      allowed
+    })
   }
 }
 
