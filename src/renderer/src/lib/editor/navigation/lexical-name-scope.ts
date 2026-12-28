@@ -2,7 +2,7 @@ import type { Node, Tree } from '@vscode/tree-sitter-wasm'
 
 /** Nodes between a bound name and the statement or parameter list that binds it. */
 const PATTERN_TYPE =
-  /^(?:\w+_pattern|pattern_list|as_pattern_target|tuple|dotted_name|(?:required|optional|default|typed|typed_default)_parameter)$/
+  /^(?:\w+_pattern|pattern_list|tuple|dotted_name|(?:required|optional|default|typed|typed_default)_parameter)$/
 const PATTERN_DEFAULT_FIELDS: Readonly<Record<string, string>> = {
   assignment_pattern: 'right',
   object_assignment_pattern: 'right',
@@ -10,7 +10,7 @@ const PATTERN_DEFAULT_FIELDS: Readonly<Record<string, string>> = {
   typed_default_parameter: 'value'
 }
 const BINDING_PARENT_TYPE =
-  /^(?:formal_parameters|parameters|lambda_parameters|case_clause|with_item)$/
+  /^(?:formal_parameters|parameters|lambda_parameters|case_clause|as_pattern_target)$/
 const BINDING_FIELDS: Readonly<Record<string, string>> = {
   variable_declarator: 'name',
   function_declaration: 'name',
@@ -82,7 +82,9 @@ export function hasPythonExportConflict(
     let target = node
     while (
       target.parent &&
-      /^(?:expression_list|tuple|list|parenthesized_expression)$/.test(target.parent.type)
+      /^(?:expression_list|tuple|tuple_pattern|list|parenthesized_expression)$/.test(
+        target.parent.type
+      )
     ) {
       target = target.parent
     }
@@ -100,17 +102,26 @@ export function hasPythonExportConflict(
 
 /** Nearest scope that holds the names a node declares. */
 export function findScope(declaration: Node): Node | null {
-  let scope = declaration.parent
-  while (scope && !SCOPE_TYPE.test(scope.type)) {
-    scope = scope.parent
-  }
-  // Python assignment expressions bind outside every enclosing comprehension (PEP 572).
-  if (declaration.type === 'named_expression') {
-    while (scope && /^(?:\w+_comprehension|generator_expression)$/.test(scope.type)) {
-      scope = findScope(scope)
+  let node = declaration
+  for (let scope = node.parent; scope; scope = scope.parent) {
+    if (
+      SCOPE_TYPE.test(scope.type) &&
+      (declaration.type !== 'named_expression' || holdsPythonAssignment(scope, node))
+    ) {
+      return scope
     }
+    node = scope
   }
-  return scope
+  return null
+}
+
+// Assignment expressions skip comprehensions (PEP 572). Defaults and class bases run in
+// the enclosing scope, while the corresponding bodies hold their own bindings.
+function holdsPythonAssignment(scope: Node, child: Node): boolean {
+  if (/^(?:function_definition|class_definition|lambda)$/.test(scope.type)) {
+    return scope.childForFieldName('body')?.id === child.id
+  }
+  return !/^(?:\w+_comprehension|generator_expression)$/.test(scope.type)
 }
 
 /** Whether `user` can name what `scope` holds. A Python class body hides its names from the functions and classes inside it. */
@@ -139,6 +150,10 @@ function findBinder(name: Node): Node | null {
   let node = name
   let { parent } = node
   while (parent && PATTERN_TYPE.test(parent.type)) {
+    // A qualified value pattern reads an existing name. Only a bare name captures.
+    if (parent.type === 'dotted_name' && parent.namedChildCount > 1) {
+      return null
+    }
     const defaultField = PATTERN_DEFAULT_FIELDS[parent.type]
     if (defaultField && parent.childForFieldName(defaultField)?.id === node.id) {
       return null
@@ -148,10 +163,6 @@ function findBinder(name: Node): Node | null {
   }
   if (!parent) {
     return null
-  }
-  if (parent.type === 'except_clause') {
-    // In `except Error as exc` only exc is a binding.
-    return name.parent?.type === 'as_pattern_target' ? node : null
   }
   if (BINDING_PARENT_TYPE.test(parent.type)) {
     return node

@@ -344,7 +344,7 @@ async function resolvePythonPackageAlias(
   if (!PYTHON_PACKAGE_INIT_PATH.test(path) || !content.includes(name) || !/\bas\b/.test(content)) {
     return null
   }
-  const alias = await findPythonReexportAlias(content, name)
+  const alias = await findPythonReexportAlias(content, name, path)
   if (signal?.aborted) {
     return []
   }

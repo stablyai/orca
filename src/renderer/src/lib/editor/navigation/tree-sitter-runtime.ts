@@ -283,7 +283,11 @@ export function collectSymbolCaptures(
 
 /** Only follow a single unconditional rename. A competing import (including a star)
  * or a platform-dependent branch needs the workspace search to keep all candidates. */
-export async function findPythonReexportAlias(sourceText: string, symbolName: string) {
+export async function findPythonReexportAlias(
+  sourceText: string,
+  symbolName: string,
+  initPath: string
+) {
   return withParsedTree(
     'python',
     sourceText,
@@ -320,12 +324,45 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
       ) {
         return null
       }
-      return hasPythonExportConflict(sourceText, symbolName, statement)
+      // A function declared before the alias can still load the submodule later.
+      const loadsSubmodule = captures.importNodes.some(
+        (node) =>
+          (node.startIndex > statement.startIndex || !isVisibleImport(node)) &&
+          loadsPythonSubmodule(node, initPath, symbolName)
+      )
+      return loadsSubmodule || hasPythonExportConflict(sourceText, symbolName, statement)
         ? null
         : { specifier, importedName }
     },
     null
   )
+}
+
+// Loading pkg.name also installs name on pkg, even if the import binds a different local.
+function loadsPythonSubmodule(statement: Node, initPath: string, name: string): boolean {
+  const modules =
+    statement.type === 'import_from_statement'
+      ? [statement.childForFieldName('module_name')]
+      : statement
+          .childrenForFieldName('name')
+          .map((node) => node?.childForFieldName('name') ?? node)
+  const pkg = initPath.split('/').slice(0, -1)
+  return modules.some((node) => {
+    const path = node?.text.replace(/\s+/g, '') ?? ''
+    const dots = /^\.+/.exec(path)?.[0].length ?? 0
+    const parts = path.slice(dots).split('.')
+    if (dots) {
+      // Relative imports must descend back into this package before reaching name.
+      return (
+        parts[dots - 1] === name &&
+        parts.slice(0, dots - 1).every((part, i) => part === pkg.at(i + 1 - dots))
+      )
+    }
+    // The workspace path may include a source root that isn't part of the module name.
+    return parts.some(
+      (part, i) => i > 0 && part === name && pkg.slice(-i).join('.') === parts.slice(0, i).join('.')
+    )
+  })
 }
 
 /** `import a.b` binds `a`, `import X as Y` binds `Y`, and `import *` may bind any name. */

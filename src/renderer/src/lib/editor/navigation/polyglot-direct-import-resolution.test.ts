@@ -179,15 +179,21 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     const implementation = 'def _build(): return 1\n\nclass Other:\n    def _build(self): pass'
     const files: Record<string, string> = {
       '/repo/pkg/__init__.py':
-        'from .impl import (_other as other, _build as build)\n\ndef local():\n    build = 42\n    def build(): pass',
+        'from .impl import (_other as other, _build as build)\nwith build as resource: pass\nmatch value:\n    case build.VALUE: pass\n\ndef local():\n    build = 42\n    def build(): pass',
       '/repo/pkg/impl.py': implementation,
       '/repo/conditional/__init__.py':
         'from .impl import _build as build\nif outer:\n    if inner:\n        build = 42',
       '/repo/conditional/impl.py': implementation,
       '/repo/deleted/__init__.py': 'from .impl import _build as build\ndel build',
       '/repo/deleted/impl.py': implementation,
-      '/repo/updated/__init__.py': 'from .impl import _build as build\nbuild += 1',
-      '/repo/updated/impl.py': '_build = 1'
+      '/repo/updated/__init__.py': 'from .impl import _build as build\n(build) += 1',
+      '/repo/updated/impl.py': '_build = 1',
+      '/repo/defaults/__init__.py':
+        'from .impl import _build as build\ndef f(x=(build := 42)): pass',
+      '/repo/defaults/impl.py': implementation,
+      '/repo/swapped/__init__.py': 'from .impl import _build as build\nimport swapped.build',
+      '/repo/swapped/impl.py': implementation,
+      '/repo/swapped/build.py': 'value = 1'
     }
     const resolveIn = (pkg: string) =>
       resolveSymbolDefinitions(
@@ -212,6 +218,8 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     expect(await resolveIn('conditional')).toEqual([])
     expect(await resolveIn('deleted')).toEqual([])
     expect(await resolveIn('updated')).toEqual([])
+    expect(await resolveIn('defaults')).toEqual([])
+    expect(await resolveIn('swapped')).toEqual([])
     expect(await resolveIn('pkg')).toMatchObject([
       { relativePath: 'pkg/impl.py', line: 1, column: 5 }
     ])
