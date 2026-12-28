@@ -1,5 +1,6 @@
 import { writeSync } from 'node:fs'
 import { constants } from 'node:os'
+import { RESET_KITTY_KEYBOARD_PROTOCOL } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 
 const ENTER = '\u001b[?1049h\u001b[H\u001b[2J'
 // Undo every mode the attached program may have turned on in this terminal.
@@ -8,14 +9,15 @@ export const ATTACHED_MODES_RESET = [
   '\u001b[?2004l',
   '\u001b[?1004l',
   '\u001b[?1l\u001b>',
-  '\u001b[=0;1u',
+  RESET_KITTY_KEYBOARD_PROTOCOL,
   '\u001b[>4;0m',
   '\u001b[r',
   '\u001b[0m',
   '\u001b[?7h',
   '\u001b[?25h'
 ].join('')
-const RESTORE = `${ATTACHED_MODES_RESET}\u001b[?1049l`
+// Some hosts (xterm.js) swap Kitty flags on every ?1049 switch, so a program's nested ?1049h banks its flags as the caller's.
+const RESTORE = `${ATTACHED_MODES_RESET}\u001b[?1049l${RESET_KITTY_KEYBOARD_PROTOCOL}`
 
 const EXIT_SIGNALS: readonly NodeJS.Signals[] =
   process.platform === 'win32' ? ['SIGINT', 'SIGBREAK', 'SIGHUP'] : ['SIGINT', 'SIGTERM', 'SIGHUP']
