@@ -281,9 +281,12 @@ export function useCombinedDiffSectionSave({
       return
     }
     const saveSections = async (paths: ReadonlySet<string>): Promise<void> => {
-      const unsaved = sectionsRef.current.filter((s) => s.dirty && paths.has(s.path))
+      // A save still under way can write text that was undone since, so its section counts as unsaved.
+      const isUnsaved = (s: DiffSection): boolean =>
+        s.dirty || sectionSaveChainsRef.current.has(s.key)
+      const unsaved = sectionsRef.current.filter((s) => paths.has(s.path) && isUnsaved(s))
       for (const { key } of unsaved) {
-        const index = sectionsRef.current.findIndex((s) => s.key === key && s.dirty)
+        const index = sectionsRef.current.findIndex((s) => s.key === key && isUnsaved(s))
         const result = index === -1 ? 'written' : await saveSection(index, undefined, false)
         if (result !== 'written') {
           throw new Error(editorSaveRefusalMessage(result))

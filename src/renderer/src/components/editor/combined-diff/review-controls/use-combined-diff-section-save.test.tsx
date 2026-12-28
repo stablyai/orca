@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
+import type { editor } from 'monaco-editor'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -83,6 +84,7 @@ function renderSectionSave(
       sectionsRef.current = sections
       return {
         sections,
+        setSections,
         ...useCombinedDiffSectionSave({ file, isVisible: true, sectionsRef, setSections })
       }
     },
@@ -161,6 +163,33 @@ it.each([
   expect(result.current.sections).toMatchObject([
     { modifiedContent: 'typed, not saved\n', dirty: row.staged === null }
   ])
+})
+
+// Data loss: the commit got text that was undone while Cmd+S was still writing it.
+it('lets Stage read the undone text when an earlier save is still writing', async () => {
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  showEditedFileAsUnstaged()
+  const { result } = renderSectionSave(() => {})
+  const save = result.current.handleSectionSaveRef.current(0)
+  await vi.waitFor(() => expect(disk.writeFile).toHaveBeenCalled())
+  const undone = { getValue: () => 'on disk\n', getModel: () => null }
+  result.current.modifiedEditorsRef.current.set(
+    0,
+    undone as unknown as editor.IStandaloneCodeEditor
+  )
+  act(() =>
+    result.current.setSections((prev) =>
+      prev.map((s) => ({ ...s, modifiedContent: 'on disk\n', dirty: false }))
+    )
+  )
+
+  const stage = stageEditedFile({ kind: 'local' })
+  finishWrite()
+  await Promise.all([save, stage])
+
+  expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
 })
 
 // Data loss: converting a file to UTF-8 can't be undone, so Stage must not offer or do it.
