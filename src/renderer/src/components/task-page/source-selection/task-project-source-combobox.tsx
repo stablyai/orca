@@ -91,6 +91,13 @@ function getSourceDetail(repo: Repo, status?: TaskProjectSourceStatus | null): s
   return status?.label ? `${repo.path} · ${status.label}` : repo.path
 }
 
+// cmdk's root turns Enter into a select of the highlighted row.
+function keepEnterFromList(event: React.KeyboardEvent): void {
+  if (event.key === 'Enter') {
+    event.stopPropagation()
+  }
+}
+
 export default function TaskProjectSourceCombobox({
   groups,
   selected,
@@ -249,15 +256,7 @@ export default function TaskProjectSourceCombobox({
             onValueChange={setQuery}
             className="text-xs"
           />
-          <div
-            className="border-b border-border"
-            onKeyDown={(event) => {
-              // cmdk's root turns Enter into a select of the highlighted row.
-              if (event.key === 'Enter') {
-                event.stopPropagation()
-              }
-            }}
-          >
+          <div className="border-b border-border" onKeyDown={keepEnterFromList}>
             <button
               type="button"
               onClick={handleSelectAll}
@@ -302,7 +301,7 @@ export default function TaskProjectSourceCombobox({
                     enteredProjectKeyRef.current = group.projectKey
                   }}
                   onMouseMove={() => {
-                    setCommandValue(group.repo.id)
+                    setCommandValue(group.projectKey)
                     if (hasSourceMenu && enteredProjectKeyRef.current === group.projectKey) {
                       setSourceMenuHover(group.projectKey, 'row', true)
                     }
@@ -315,11 +314,11 @@ export default function TaskProjectSourceCombobox({
                   }}
                   className={cn(
                     'group/source-row flex items-stretch transition-colors',
-                    commandValue === group.repo.id && 'bg-accent text-accent-foreground'
+                    commandValue === group.projectKey && 'bg-accent text-accent-foreground'
                   )}
                 >
                   <CommandItem
-                    value={group.repo.id}
+                    value={group.projectKey}
                     density="flush"
                     className="min-w-0 flex-1"
                     onSelect={() => toggleProject(group)}
@@ -348,15 +347,7 @@ export default function TaskProjectSourceCombobox({
                     </div>
                   </CommandItem>
                   {hasSourceMenu ? (
-                    <div
-                      className="flex shrink-0"
-                      onKeyDown={(event) => {
-                        // cmdk's root turns Enter into a select of the highlighted row.
-                        if (event.key === 'Enter') {
-                          event.stopPropagation()
-                        }
-                      }}
-                    >
+                    <div className="flex shrink-0" onKeyDown={keepEnterFromList}>
                       <Popover
                         open={sourceMenuProjectKey === group.projectKey}
                         onOpenChange={(nextOpen) =>
@@ -371,7 +362,10 @@ export default function TaskProjectSourceCombobox({
                               'Choose task source'
                             )}
                             onClick={(event) => {
-                              event.preventDefault()
+                              // Pointing opens the menu, so a click must not close it. Keys may toggle it.
+                              if (event.detail !== 0) {
+                                event.preventDefault()
+                              }
                               event.stopPropagation()
                             }}
                             onMouseDown={(event) => event.preventDefault()}
