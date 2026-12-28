@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearComposerPsr4Cache } from './language-import-resolvers'
 import { findLocalSymbolImport } from './import-path-resolver'
+import { pythonPackageImportsName } from './language-import-match'
 import { clearJavaSiblingDirCache } from './package-sibling-resolver'
 import {
   findCppLocalSymbolCandidates,
@@ -89,5 +90,9 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
 
     const insideString = 'example = "#\\\nfrom .other import \\\nrefund#"\n'
     expect(findLocalSymbolImport(insideString, 'refund', 'python')).toBeNull()
+
+    const quotesInComment =
+      '# comment mentioning """\n"""package docstring"""\nfrom ..billing import refund'
+    expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
   })
 })
