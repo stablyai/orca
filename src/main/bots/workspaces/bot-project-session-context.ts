@@ -239,6 +239,11 @@ async function readBoundedProjectInstructions(
     return fh
   }
   try {
+    // A path swapped since the checks opens another file: only the one that passed them is read.
+    const opened = await fh.stat()
+    if (opened.dev !== stat.dev || opened.ino !== stat.ino) {
+      return UNREAD
+    }
     const buffer = Buffer.allocUnsafe(MAX_PROJECT_INSTRUCTIONS_BYTES)
     const { bytesRead } = await fh.read(buffer, 0, MAX_PROJECT_INSTRUCTIONS_BYTES, 0)
     const text = buffer.subarray(0, bytesRead).toString('utf8').trim()
