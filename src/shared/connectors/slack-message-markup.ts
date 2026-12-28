@@ -253,20 +253,36 @@ const BOLD_OR_KEPT = new RegExp(
     // Ends with its paragraph, list item or heading.
     /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n(?:[ \t]*\n| {0,3}(?:[-*+]|#{1,6}|\d{1,9}[.)])[ \t]|(?<=(?:^|\n) {0,3}#{1,6}[ \t].*\n)))[^])*?(?<!`)\k<ticks>(?!`)/,
     /<[^<>]*>/,
-    // Four or more spaces after a list marker's own are code, and so are deep lines below a bare marker.
-    /(?<=^|\n)[ \t]*(?:[-*+]|\d{1,9}[.)])(?:(?: {5}| {0,3}\t).*|[ \t]*(?:\n(?: {4}| {0,3}\t).*)+)/,
-    /\]\((?!<)\S*(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?/,
+    // Deep lines below a bare marker are code.
+    /(?<=^|\n)[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]*(?:\n(?: {4}| {0,3}\t).*)+/,
+    /(?<=^|\n)(?<markers>[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+)(?=\S)/,
+    /\]\((?!<)(?:(?:[^\s()]|\([^\s()]*\))*(?=[) \t])|\S*)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?/,
     /(?<=^|\n) {0,3}\[[^\]\n]+\]:[ \t]*\S+/,
     /(?<![\p{L}\p{N}])(?:https?:\/\/|www\.)[^\s<]+/u,
     /\$\$[^$]+\$\$|\\\((?:(?!\\[()]).)*\\\)|\\\[(?:(?!\\[[\]])[^])*\\\]/,
     // `$5 *each* or $6` is no formula.
     /(?<![\\$])\$(?![\s$])[^$`]*(?<![\s$])\$(?!\d)/,
-    /(?<![\p{Lu}\p{Ll}\p{N}\\^*])\*(?![\s*])(?<bold>(?:`[^`\n]+`|<[^<>]*>|(?!\]\((?!<)(?:[^\s()*]|\([^\s()*]*\))*\(?[^\s()]*\*)[^`<*|\n])+)(?<![\s\\^])\*(?![\p{Lu}\p{Ll}\p{N}*])/u
+    /(?<![\p{Lu}\p{Ll}\p{N}\\^*])\*(?![\s*])(?<bold>(?:`[^`\n]+`|<[^<>]*>|(?!\]\((?!<)(?:[^\s()*]|\([^\s()*]*\))*(?:\([^\s()*]*)?\*)[^`<*|\n])+)(?<![\s\\^])\*(?![\p{Lu}\p{Ll}\p{N}*])/u
   ]
     .map((part) => part.source)
     .join('|'),
   'gu'
 )
+/** Whether the text after these list markers is code: five or more columns after one, tabs at every fourth. */
+function listTextIsCode(markers: string): boolean {
+  let column = 0
+  let gap = 0
+  for (const char of markers) {
+    const width = char === '\t' ? 4 - (column % 4) : 1
+    column += width
+    gap = char === ' ' || char === '\t' ? gap + width : 0
+    if (gap > 4 && column > gap) {
+      return true
+    }
+  }
+  return false
+}
+
 // Longer messages keep their marks: drawing them must not hold up the chat.
 const MAX_STYLED_LENGTH = 20_000
 // Four spaces before a list marker: an item of a nested list, or more of the paragraph and its code.
@@ -300,10 +316,19 @@ function slackBoldAsMarkdown(markdown: string): string {
     return markdown
   }
   let unsure = false
-  const styled = markdown.replace(BOLD_OR_KEPT, (kept: string, ticks?: string, bold?: string) => {
-    unsure ||= Boolean(ticks) && LIST_OR_SAME_CODE.test(kept)
-    return bold ? `**${bold}**` : kept
-  })
+  let codeEnd = 0
+  const styled = markdown.replace(
+    BOLD_OR_KEPT,
+    (kept: string, ticks?: string, markers?: string, bold?: string, start = 0) => {
+      if (markers && listTextIsCode(markers)) {
+        const lineEnd = markdown.indexOf('\n', start)
+        codeEnd = lineEnd === -1 ? markdown.length : lineEnd
+      }
+      unsure ||=
+        (Boolean(ticks) && LIST_OR_SAME_CODE.test(kept)) || (start < codeEnd && kept.includes('\n'))
+      return bold && start >= codeEnd ? `**${bold}**` : kept
+    }
+  )
   return unsure ? markdown : styled
 }
 
