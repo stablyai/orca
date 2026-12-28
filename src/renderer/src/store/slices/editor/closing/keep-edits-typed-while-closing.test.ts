@@ -14,6 +14,7 @@ import {
   stubEditorWindowWithDisk,
   withLoadedBaselines
 } from '@/components/editor/autosave/editor-autosave-controller-test-fixture'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { registerPendingEditorFlush } from '../buffers/editor-pending-flush'
@@ -42,11 +43,11 @@ const tabIds = () => (state().unifiedTabsByWorktree['wt-1'] ?? []).map((tab) => 
 let main: TabsDrawnFromMain
 let unregister = (): void => {}
 
-beforeEach(async () => {
+async function openFilesOn(hostId: ExecutionHostId): Promise<void> {
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState({
     worktreesByRepo: {
-      'repo-1': [makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/repo', hostId: 'local' })]
+      'repo-1': [makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/repo', hostId })]
     },
     activeWorktreeId: 'wt-1'
   })
@@ -66,7 +67,9 @@ beforeEach(async () => {
     )
   }
   await main.settle()
-})
+}
+
+beforeEach(() => openFilesOn('local'))
 
 afterEach(() => {
   unregister()
@@ -331,40 +334,53 @@ it('a rename does not go on when another window refuses or cannot be looked up',
 
 // Data loss: main's saved tab kept the old path, or a second rename dropped the text the open window held.
 it.each([
-  ['main renames the tab of a closed window', false, 1],
-  ['main leaves the tab to the open window that renames it', true, 0]
-])('%s when only a record of the file is left here', async (_name, isWindowOpen, sent) => {
-  const [noteTabId] = tabIds()
-  setWindowOwnershipSnapshot(
-    {
-      claims: [],
-      ownerByWorkspace: {},
-      splitByWorkspace: { 'local|wt-1': [{ windowKey: 'tab-1', tabIds: [noteTabId] }] }
-    },
-    { hydrated: true }
-  )
-  useAppStore.setState({
-    unifiedTabsByWorktree: {
-      'wt-1': state().unifiedTabsByWorktree['wt-1'].filter((tab) => tab.id !== noteTabId)
+  ['main renames the tab of a closed window', 'local', false, 1],
+  ['main leaves the tab to the open window that renames it', 'local', true, 0],
+  ['main leaves an SSH tab to the open window that renames it', 'ssh:box', true, 0]
+] as const)(
+  '%s when only a record of the file is left here',
+  async (_name, hostId, isWindowOpen, sent) => {
+    main.close()
+    await openFilesOn(hostId)
+    const move = {
+      ...MOVE,
+      owner: { ...MOVE.owner, sshHostId: hostId === 'local' ? null : hostId }
     }
-  })
-  const listOtherWindowTabs = async () => [{ windowKey: 'tab-1', isWindowOpen, filePath: NOTE }]
-  vi.stubGlobal('window', { api: { ownership: { listOtherWindowTabs } } })
-  const otherWindow = new BroadcastChannel('orca:editor-path-moves')
-  otherWindow.onmessage = ({ data }) => {
-    if (isWindowOpen) {
-      otherWindow.postMessage({
-        phase: 'held',
-        operationId: data.move.operationId,
-        windowKey: 'tab-1',
-        renames: [{ worktreeId: 'wt-1', fileId: NOTE }]
-      })
+    const [noteTabId] = tabIds()
+    setWindowOwnershipSnapshot(
+      {
+        claims: [],
+        ownerByWorkspace: {},
+        splitByWorkspace: { [`${hostId}|wt-1`]: [{ windowKey: 'tab-1', tabIds: [noteTabId] }] }
+      },
+      { hydrated: true }
+    )
+    useAppStore.setState({
+      unifiedTabsByWorktree: {
+        'wt-1': state().unifiedTabsByWorktree['wt-1'].filter((tab) => tab.id !== noteTabId)
+      }
+    })
+    const listOtherWindowTabs = async () => [{ windowKey: 'tab-1', isWindowOpen, filePath: NOTE }]
+    vi.stubGlobal('window', { api: { ownership: { listOtherWindowTabs } } })
+    const otherWindow = new BroadcastChannel('orca:editor-path-moves')
+    otherWindow.onmessage = ({ data }) => {
+      if (isWindowOpen) {
+        otherWindow.postMessage({
+          phase: 'held',
+          operationId: data.move.operationId,
+          windowKey: 'tab-1',
+          renames: [{ worktreeId: 'wt-1', fileId: NOTE }]
+        })
+      }
     }
-  }
-  const renamedInOtherWindows = (await holdMoveInOtherWindows(MOVE)) ?? undefined
-  otherWindow.close()
+    const renamedInOtherWindows = (await holdMoveInOtherWindows(move)) ?? undefined
+    otherWindow.close()
 
-  expect(remapOpenEditorTabsForPathChange({ ...MOVE, renamedInOtherWindows })).toEqual({ ok: true })
-  await main.settle()
-  expect(layoutApplyTestTransport.sentOfType('renameEditorFiles')).toHaveLength(sent)
-})
+    expect(remapOpenEditorTabsForPathChange({ ...move, renamedInOtherWindows })).toEqual({
+      ok: true
+    })
+    await main.settle()
+    expect(state().openFiles.map((file) => file.filePath)).toContain('/repo/plan.md')
+    expect(layoutApplyTestTransport.sentOfType('renameEditorFiles')).toHaveLength(sent)
+  }
+)

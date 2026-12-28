@@ -4,13 +4,17 @@ import {
   isTwinWorkspace,
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
   isWorkspaceOwnedByThisWindow,
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
 import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -173,13 +177,19 @@ export function renameEditorFilesThroughLayoutOwner(
   return { ok: true }
 }
 
+/** The host the ownership snapshot names the workspace under; a direct SSH one has no environment. */
+function windowHostId(state: AppState, worktreeId: string): ExecutionHostId | null {
+  const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+  return (
+    getResolvedExecutionHostIdForWorktree(state, worktreeId) ??
+    (environmentId ? toRuntimeExecutionHostId(environmentId) : null)
+  )
+}
+
 /** Only the window that draws a file's tab may rename it: no other one holds its unsaved text. */
 function isTabInAnotherWindow(state: AppState, worktreeId: string, fileId: string): boolean {
   return (
-    isShownInAnotherWindow(
-      worktreeId,
-      runtimeEnvironmentIdUnlessTwin(state, worktreeId) ?? undefined
-    ) &&
+    isShownInAnotherWindow(worktreeId, windowHostId(state, worktreeId)) &&
     !state.unifiedTabsByWorktree[worktreeId]?.some(
       (tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType)
     )
@@ -188,8 +198,7 @@ function isTabInAnotherWindow(state: AppState, worktreeId: string, fileId: strin
 
 /** Main refuses a rename from a window that draws no part of the workspace. */
 function hasShareOfWorkspace(state: AppState, worktreeId: string): boolean {
-  const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
-  const hostId = environmentId ? toRuntimeExecutionHostId(environmentId) : null
+  const hostId = windowHostId(state, worktreeId)
   const split =
     getWindowOwnershipSnapshot().splitByWorkspace?.[
       workspaceIdentityForRenderer(worktreeId, hostId)
