@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -98,7 +99,11 @@ describe('closeFinishedBotChat', () => {
     }
     const runtime = asRuntime({
       ensureStructuredAgentSessionHost: async () => {},
-      bots: { list: () => bg.bots, assertEnabled: () => {} },
+      bots: {
+        list: () => bg.bots,
+        assertEnabled: () => {},
+        workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+      },
       requireStore: () =>
         withCatalogReads({
           getFolderWorkspaces: () => bg.folders,
