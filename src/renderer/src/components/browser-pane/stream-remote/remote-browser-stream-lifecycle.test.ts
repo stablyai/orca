@@ -65,6 +65,24 @@ describe('RemoteBrowserStreamLifecycle', () => {
     }
   })
 
+  it('does not ask again after the host refuses a dialog answer for good', async () => {
+    const harness = createHarness()
+    const close = await openStreamAndConfirmReady(harness)
+    try {
+      const reply = harness.holdNextDialogAnswer()
+      harness.streams[0].emitDialog('confirm', 'Continue?')
+      harness.dialogAsks[0].answer({ accept: true, promptText: '' })
+      await settle()
+
+      reply.fail(rpcError('forbidden', 'Not allowed'))
+      await settle()
+
+      expect(harness.dialogAsks).toHaveLength(1)
+    } finally {
+      close()
+    }
+  })
+
   // Parked unmount has no effect cleanup left; parking must already have unsubscribed.
   it('leaves nothing subscribed when the pane unmounts while its stream is parked', async () => {
     const harness = createHarness()

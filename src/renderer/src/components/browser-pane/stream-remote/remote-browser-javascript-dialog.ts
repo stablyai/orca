@@ -6,13 +6,15 @@ import type {
 } from '../../../../../shared/browser/prompts/browser-javascript-dialog'
 import type { BrowserScreencastDialogResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import {
+  isPermanentRemoteBrowserStreamFailure,
+  isRemoteBrowserPageMissingError
+} from './remote-browser-stream-errors'
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
 
 export type RemoteBrowserJavaScriptDialogAsk = (
   dialog: BrowserJavaScriptDialogPrompt,
-  signal: AbortSignal,
-  retrying?: boolean
+  signal: AbortSignal
 ) => Promise<BrowserJavaScriptDialogAnswer | null>
 
 export type RemoteBrowserDialogPage = {
@@ -70,9 +72,8 @@ export class RemoteBrowserJavaScriptDialog {
     page: RemoteBrowserDialogPage,
     signal: AbortSignal
   ): Promise<void> {
-    let retrying = false
     while (!signal.aborted) {
-      const answer = await this.deps.askJavaScriptDialog(dialog, signal, retrying)
+      const answer = await this.deps.askJavaScriptDialog(dialog, signal)
       if (signal.aborted) {
         return
       }
@@ -85,13 +86,13 @@ export class RemoteBrowserJavaScriptDialog {
         }
         if (
           isRemoteBrowserPageMissingError(error) ||
+          isPermanentRemoteBrowserStreamFailure(error) ||
           (error instanceof RuntimeRpcCallError && error.code === 'browser_no_dialog')
         ) {
           this.close()
           return
         }
-        // Give the person another choice after an unconfirmed answer.
-        retrying = true
+        // Ask again instead of resending: the host may already have applied this answer.
         if (dialog.type === 'prompt' && answer?.accept) {
           dialog = { ...dialog, defaultPromptText: answer.promptText }
         }

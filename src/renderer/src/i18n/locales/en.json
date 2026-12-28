@@ -22636,8 +22636,7 @@
           "anonymousTitle": "This page says",
           "confirm": "OK",
           "cancel": "Cancel",
-          "answer": "Answer",
-          "answerUnconfirmed": "Orca couldn’t confirm the answer. Try again."
+          "answer": "Answer"
         },
         "sitePermission": {
           "label": {
