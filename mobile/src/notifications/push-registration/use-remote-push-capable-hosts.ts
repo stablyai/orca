@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadHostCatalog } from '../../host-catalog/host-store'
+import { shownNow } from '../../account/computers/use-account-computers'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
 import { useAllHostClients } from '../../transport/connection/use-all-host-clients'
@@ -27,7 +28,7 @@ export function useRemotePushCapableHosts(): RemotePushHostSupport {
     void loadHostCatalog()
       .then((hosts) => {
         if (!cancelled) {
-          setHostIds(hosts.map((host) => host.id))
+          setHostIds(shownNow(hosts).map((host) => host.id))
           setHostsLoaded(true)
         }
       })
