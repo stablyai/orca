@@ -36,8 +36,8 @@ export async function listLabels(
       localGitOptions
     )
     return labels.flatMap((label) => (label?.name ? [label.name] : []))
-  } catch {
-    return []
+  } catch (error) {
+    throw new Error('Failed to load labels', { cause: error })
   } finally {
     release()
   }
@@ -71,8 +71,8 @@ export async function listAssignableUsers(
       localGitOptions
     )
     return members.map(mapGitLabUser).filter((user): user is GitLabAssignableUser => user !== null)
-  } catch {
-    return []
+  } catch (error) {
+    throw new Error('Failed to load reviewers', { cause: error })
   } finally {
     release()
   }

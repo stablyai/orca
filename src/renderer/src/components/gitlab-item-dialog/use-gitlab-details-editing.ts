@@ -66,9 +66,9 @@ export function useGitLabDetailsEditing(
       if (ownsResult()) {
         setLabelOptions(normalizeGitLabLabels(labels))
       }
-    } catch {
+    } catch (error) {
       if (ownsResult()) {
-        setLabelOptions([])
+        showGitLabMutationError(error)
       }
     } finally {
       if (mountedRef.current) {
