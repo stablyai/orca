@@ -216,14 +216,23 @@ export function withSkippedIdentityFileDetail(
   return error
 }
 
-export function isUnencryptedPrivateKey(contents: Buffer): boolean {
+function isEncryptedKeyParseError(error: Error): boolean {
+  return /passphrase|encrypted key|bad decrypt/i.test(error.message)
+}
+
+/** Whether ssh2 can unlock `contents` as a usable private key with `passphrase`. */
+export function canUnlockPrivateKey(contents: Buffer, passphrase?: string): boolean {
   const { utils } = loadSsh2()
-  const parsed = utils.parseKey(contents) as ParsedKey | ParsedKey[] | Error
+  const parsed = utils.parseKey(contents, passphrase) as ParsedKey | ParsedKey[] | Error
   if (parsed instanceof Error) {
     return false
   }
   const keys = Array.isArray(parsed) ? parsed : [parsed]
   return keys.some((key) => key && typeof key.isPrivateKey === 'function' && key.isPrivateKey())
+}
+
+export function isUnencryptedPrivateKey(contents: Buffer): boolean {
+  return canUnlockPrivateKey(contents)
 }
 
 export function resolveUnencryptedExplicitPrivateKeys(
@@ -236,15 +245,27 @@ export function resolveUnencryptedExplicitPrivateKeys(
   )
 }
 
-export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {
+/** First encrypted key in `keys` that cannot be unlocked with `passphrase`. */
+export function findLockedPrivateKeyPath(
+  keys: PrivateKeyFile[],
+  passphrase?: string
+): string | undefined {
   const { utils } = loadSsh2()
   for (const key of keys) {
     const parsed = utils.parseKey(key.contents) as ParsedKey | ParsedKey[] | Error
-    if (parsed instanceof Error && /passphrase|encrypted key|bad decrypt/i.test(parsed.message)) {
+    if (
+      parsed instanceof Error &&
+      isEncryptedKeyParseError(parsed) &&
+      (!passphrase || !canUnlockPrivateKey(key.contents, passphrase))
+    ) {
       return key.path
     }
   }
   return undefined
+}
+
+export function findEncryptedPrivateKeyPath(keys: PrivateKeyFile[]): string | undefined {
+  return findLockedPrivateKeyPath(keys)
 }
 
 // ssh -G reports an explicit `no` when unset, so a manual target's own setting must still apply.

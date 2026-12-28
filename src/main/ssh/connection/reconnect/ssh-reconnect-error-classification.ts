@@ -13,6 +13,16 @@ export function isPassphraseError(err: Error): boolean {
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
 }
 
+export function isUnsupportedPrivateKeyError(err: Error): boolean {
+  if (isPassphraseError(err)) {
+    return false
+  }
+  const msg = err.message.toLowerCase()
+  return (
+    msg.includes('cannot parse privatekey') || msg.includes('privatekey value does not contain')
+  )
+}
+
 // Matches the whole message: a forwarding denial can end the same way but prints other lines first.
 // OpenSSH before 9.5 adds the kex line.
 const CLOSED_PROXY_PROBE =

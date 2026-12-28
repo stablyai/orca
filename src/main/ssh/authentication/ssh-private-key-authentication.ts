@@ -1,10 +1,18 @@
 import type { AnyAuthMethod, AuthenticationType, ConnectConfig, NextAuthHandler } from 'ssh2'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
-import type { PrivateKeyFile } from './ssh-auth-resolution'
+import {
+  canUnlockPrivateKey,
+  findLockedPrivateKeyPath,
+  type PrivateKeyFile
+} from './ssh-auth-resolution'
 import { observeAgentSigning, type AgentSignObserver } from './ssh-agent-sign-observer'
 
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
+const keysByConfig = new WeakMap<ConnectConfig, PrivateKeyFile[]>()
 const triedKeyPathsByConfig = new WeakMap<ConnectConfig, ReadonlySet<string>>()
+const rejectedKeyPathsByConfig = new WeakMap<ConnectConfig, Set<string>>()
+const pendingKeyPathByConfig = new WeakMap<ConnectConfig, string>()
+const partialSuccessByConfig = new WeakSet<ConnectConfig>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
@@ -17,6 +25,11 @@ const lastMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
 // "partial success" cannot keep the client prompting forever.
 const MAX_PARTIAL_SUCCESS_STAGES = 4
 
+type QueuedAttempt = {
+  method: AuthenticationType | AnyAuthMethod
+  keyFile?: PrivateKeyFile
+}
+
 function authMethodName(attempt: AuthenticationType | AnyAuthMethod): AuthenticationType {
   const type = typeof attempt === 'string' ? attempt : attempt.type
   // Agent identities are signed as publickey; a server's method list never names 'agent'.
@@ -27,29 +40,34 @@ function buildAuthQueue(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
   onAgentSign: AgentSignObserver
-): (AuthenticationType | AnyAuthMethod)[] {
+): QueuedAttempt[] {
   const username = config.username ?? ''
-  const queue: (AuthenticationType | AnyAuthMethod)[] = [{ type: 'none', username }]
+  const queue: QueuedAttempt[] = [{ method: { type: 'none', username } }]
   if (config.password != null) {
-    queue.push({ type: 'password', username, password: config.password })
+    queue.push({ method: { type: 'password', username, password: config.password } })
   }
   for (const key of keys) {
     queue.push({
-      type: 'publickey',
-      username,
-      key: key.contents,
-      passphrase: config.passphrase
+      method: {
+        type: 'publickey',
+        username,
+        key: key.contents,
+        passphrase: config.passphrase
+      },
+      keyFile: key
     })
   }
   if (config.agent) {
     queue.push({
-      type: 'agent',
-      username,
-      agent: observeAgentSigning(config.agent, onAgentSign)
+      method: {
+        type: 'agent',
+        username,
+        agent: observeAgentSigning(config.agent, onAgentSign)
+      }
     })
   }
   if (config.tryKeyboard) {
-    queue.push('keyboard-interactive')
+    queue.push({ method: 'keyboard-interactive' })
   }
   return queue
 }
@@ -63,6 +81,7 @@ export function configurePrivateKeyAuthentication(
   const firstKey = keys[0]
   if (firstKey) {
     config.privateKey = firstKey.contents
+    keysByConfig.set(config, keys)
     triedKeyPathsByConfig.set(
       config,
       new Set(keys.map((key) => resolveSshConfigHomePath(key.path)))
@@ -77,10 +96,12 @@ export function configurePrivateKeyAuthentication(
   // An MFA host running `AuthenticationMethods keyboard-interactive,keyboard-interactive` (or any
   // ladder whose last stage is a second challenge) partial-succeeds the first stage and then finds
   // the list exhausted — reported to the user as "All configured authentication methods failed".
-  let queue: (AuthenticationType | AnyAuthMethod)[] = []
+  let queue: QueuedAttempt[] = []
   let partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
   let agentSigned = false
   let passwordSent = false
+  const rejectedKeyPaths = new Set<string>()
+  rejectedKeyPathsByConfig.set(config, rejectedKeyPaths)
   const onAgentSign: AgentSignObserver = (withdraw) => {
     agentSigned = true
     return agentSignObservers.get(config)?.(withdraw) ?? (() => {})
@@ -99,20 +120,30 @@ export function configurePrivateKeyAuthentication(
     if (passwordSent && authsLeft != null && !partialSuccess) {
       passwordRefusedByHost.add(config)
     }
+    const pendingKeyPath = pendingKeyPathByConfig.get(config)
     if (authsLeft == null) {
+      pendingKeyPathByConfig.delete(config)
       agentSigned = false
       queue = buildAuthQueue(config, keys, onAgentSign)
       partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
-    } else if (partialSuccess && partialSuccessStagesLeft > 0) {
-      // A stage was accepted and the host now demands another method. Restart from a fresh queue
-      // narrowed to what it still offers: re-offering keys it has stopped accepting is what
-      // exhausts MaxAuthTries before the challenge is ever shown.
-      partialSuccessStagesLeft -= 1
-      const offered = Array.isArray(authsLeft) ? authsLeft : []
-      queue = buildAuthQueue(config, keys, onAgentSign).filter((attempt) => {
-        const method = authMethodName(attempt)
-        return method !== 'none' && offered.includes(method)
-      })
+    } else if (partialSuccess) {
+      partialSuccessByConfig.add(config)
+      // This key satisfied a factor; never mark it rejected.
+      pendingKeyPathByConfig.delete(config)
+      if (partialSuccessStagesLeft > 0) {
+        // A stage was accepted and the host now demands another method. Restart from a fresh queue
+        // narrowed to what it still offers: re-offering keys it has stopped accepting is what
+        // exhausts MaxAuthTries before the challenge is ever shown.
+        partialSuccessStagesLeft -= 1
+        const offered = Array.isArray(authsLeft) ? authsLeft : []
+        queue = buildAuthQueue(config, keys, onAgentSign).filter((attempt) => {
+          const method = authMethodName(attempt.method)
+          return method !== 'none' && offered.includes(method)
+        })
+      }
+    } else if (pendingKeyPath) {
+      rejectedKeyPaths.add(pendingKeyPath)
+      pendingKeyPathByConfig.delete(config)
     }
     let attempt = queue.shift()
     // Like OpenSSH, skip methods the host does not list, so no password is disclosed and no missing agent dialled.
@@ -120,8 +151,8 @@ export function configurePrivateKeyAuthentication(
     while (
       attempt &&
       Array.isArray(authsLeft) &&
-      !authsLeft.includes(authMethodName(attempt)) &&
-      !(agentSigned && attempt === 'keyboard-interactive')
+      !authsLeft.includes(authMethodName(attempt.method)) &&
+      !(agentSigned && attempt.method === 'keyboard-interactive')
     ) {
       attempt = queue.shift()
     }
@@ -130,7 +161,7 @@ export function configurePrivateKeyAuthentication(
     // publickey is listed too (otherwise the deferred key cannot help). After an agent sign the host
     // accepted an agent key, so the challenge is its second factor; ssh2 hides that partial success.
     if (
-      attempt === 'keyboard-interactive' &&
+      attempt?.method === 'keyboard-interactive' &&
       !agentSigned &&
       partialSuccessStagesLeft === MAX_PARTIAL_SUCCESS_STAGES &&
       Array.isArray(authsLeft) &&
@@ -141,11 +172,17 @@ export function configurePrivateKeyAuthentication(
       deferredKeyboardInteractive.add(config)
       attempt = queue.shift()
     }
-    if (attempt === 'keyboard-interactive') {
+    if (attempt?.method === 'keyboard-interactive') {
       offeredKeyboardInteractive.add(config)
     }
-    passwordSent = attempt !== undefined && authMethodName(attempt) === 'password'
-    next((attempt ?? false) as Parameters<NextAuthHandler>[0])
+    // Only record keys ssh2 can actually parse/send; locked encrypted keys are skipped locally by ssh2.
+    if (attempt?.keyFile && canUnlockPrivateKey(attempt.keyFile.contents, config.passphrase)) {
+      pendingKeyPathByConfig.set(config, resolveSshConfigHomePath(attempt.keyFile.path))
+    } else {
+      pendingKeyPathByConfig.delete(config)
+    }
+    passwordSent = attempt !== undefined && authMethodName(attempt.method) === 'password'
+    next((attempt?.method ?? false) as Parameters<NextAuthHandler>[0])
   }
 }
 
@@ -199,15 +236,46 @@ export function didHostListOnlyGssapi(config: ConnectConfig): boolean {
   return methods.length > 0 && methods.every((method) => method.startsWith('gssapi-'))
 }
 
+/** True when the host offered publickey at first reply (including MFA hosts whose second stage drops it), or never sent a list. */
+export function didHostListPublicKey(config: ConnectConfig): boolean {
+  const methods = firstMethodsListedByHost.get(config)
+  return !methods || methods.includes('publickey')
+}
+
 /** True when the host's last method list still accepts publickey, or it never sent one. */
 export function doesHostStillListPublicKey(config: ConnectConfig): boolean {
   const methods = lastMethodsListedByHost.get(config)
   return !methods || methods.includes('publickey')
 }
 
-/** Expanded paths of private keys already attached to `config`, so fallbacks only try remaining keys. */
+/** True once a first authentication factor succeeded on this config. */
+export function didHostPartiallySucceed(config: ConnectConfig): boolean {
+  return partialSuccessByConfig.has(config)
+}
+
+/** Expanded paths of private keys actually sent and rejected on `config` (excludes accepted factor-1 keys and locked keys skipped locally). */
+export function getRejectedPrivateKeyPaths(config: ConnectConfig): ReadonlySet<string> | undefined {
+  const rejected = rejectedKeyPathsByConfig.get(config)
+  const pending = pendingKeyPathByConfig.get(config)
+  if (!rejected?.size && !pending) {
+    return undefined
+  }
+  const result = new Set(rejected)
+  if (pending && !partialSuccessByConfig.has(config)) {
+    result.add(pending)
+  }
+  return result.size > 0 ? result : undefined
+}
+
+/** Expanded paths of private keys attached to `config`, used only when `authHandler` never observed a method list. */
 export function getTriedPrivateKeyPaths(config: ConnectConfig): ReadonlySet<string> | undefined {
   return triedKeyPathsByConfig.get(config)
+}
+
+/** First encrypted key on `config` that `config.passphrase` cannot unlock. */
+export function getLockedPrivateKeyPath(config: ConnectConfig): string | undefined {
+  const keys = keysByConfig.get(config)
+  return keys ? findLockedPrivateKeyPath(keys, config.passphrase) : passphraseKeyPaths.get(config)
 }
 
 export function getPassphrasePrivateKeyPath(config: ConnectConfig): string | undefined {
