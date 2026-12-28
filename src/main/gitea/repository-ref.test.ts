@@ -141,6 +141,7 @@ it('rejects mirror-proxy remotes but keeps a Gitea served under a subpath', () =
   for (const path of [
     'https://github.com',
     'https%3A%2F%2Fgithub.com',
+    'ssh+git://github.com',
     'github.com',
     'https://internal.example'
   ]) {
