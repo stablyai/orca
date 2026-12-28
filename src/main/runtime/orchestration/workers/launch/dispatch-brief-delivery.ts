@@ -1,4 +1,4 @@
-import { workerStartOptions } from './worker-launch-observation'
+import { workerPreambleMode, workerStartOptions } from './worker-launch-observation'
 import { workerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import type { AgentLaunchProfileSettings } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
@@ -106,6 +106,7 @@ export function buildStoredDispatchBriefPreamble(args: {
       ? { ...resolvedCliTarget, runsInAntigravity: briefContext.runsInAntigravity }
       : resolvedCliTarget
   const preamble = buildDispatchPreamble({
+    preamble: workerPreambleMode(options),
     configured: workerSettings(options)?.configured,
     canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
     taskId: task.id,

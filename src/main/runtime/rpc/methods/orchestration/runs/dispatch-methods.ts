@@ -3,6 +3,10 @@ import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { currentRemoteAttempt } from '../../../../orchestration/db/remote-owned/remote-placements'
 import { remoteWorkerShow } from '../../../../orchestration/federation/remote-owned/remote-owned-reads'
+import {
+  workerPreambleMode,
+  workerStartOptions
+} from '../../../../orchestration/workers/launch/worker-launch-observation'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import {
   buildWindowsDispatchBriefPointerForTarget,
@@ -292,7 +296,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         const coordinatorHandle = ctx?.creator_orca_session_id
           ? formatOrcaSessionAddress(ctx.creator_orca_session_id)
           : orcaSessionIdOrHandle((ctx ? ctx.creator_handle : params.from) ?? 'coordinator', db)
+        const raw = ctx && db.workerDispatches.getWorkerDispatch(ctx.id)?.start_options
         const preamble = buildDispatchPreamble({
+          preamble: raw ? workerPreambleMode(workerStartOptions(raw)) : undefined,
           taskId: task.id,
           // Use the real Dispatch id for matching previews; use a placeholder before dispatch.
           dispatchId: ctx?.id ?? 'ctx_preview',

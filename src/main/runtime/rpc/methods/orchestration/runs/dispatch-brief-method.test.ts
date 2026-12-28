@@ -58,7 +58,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     }
   })
 
-  function setupFixture() {
+  function setupFixture(preamble?: 'minimal' | 'none') {
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
     const runtime = new OrcaRuntimeService(null)
@@ -74,6 +74,7 @@ describe('orchestration.brief RPC and CLI command', () => {
       taskSpec: 'Ship the Windows worker delivery fix with tests.',
       taskRunId: run.id,
       startOptions: {
+        preamble,
         agent: 'codex',
         launch: { effective: { model: 'gpt-5.2-codex', effort: 'high' } }
       },
@@ -109,6 +110,16 @@ describe('orchestration.brief RPC and CLI command', () => {
     })
     return { db, runtime, run, task, dispatch }
   }
+
+  it('keeps dispatch identity but omits command recipes when a Windows worker fetches a none brief', async () => {
+    const { runtime, task, dispatch } = setupFixture('none')
+    const { preamble } = await callBrief({ dispatch: dispatch.id }, { runtime })
+    expect(preamble).not.toContain('orchestration ask --from')
+    expect(preamble).toContain('--from term_worker')
+    expect(preamble).toContain(`--dispatch-id ${dispatch.id}`)
+    expect(preamble).toContain(`Your task ID is: ${task.id}`)
+    expect(preamble).toContain(`=== TASK ===\n${task.spec}`)
+  })
 
   it('gives a clear error for a foreign worker, foreign session, foreign coordinator, or foreign peer', async () => {
     const { db, runtime, dispatch } = setupFixture()

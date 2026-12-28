@@ -53,6 +53,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   taskId: string
   taskSpec: string
   coordinatorHandle: string
+  preamble?: PreambleParams['preamble']
   devMode: boolean | undefined
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
@@ -94,6 +95,7 @@ export async function deliverWorkerDispatchPreamble(args: {
         : chat
           ? formatOrcaSessionAddress(chat)
           : terminalHandle,
+    preamble: args.preamble,
     devMode: args.devMode,
     ...cliTarget,
     unreadMail:
