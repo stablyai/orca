@@ -1,3 +1,4 @@
+import { isValidNavigationHostname } from '../../../../src/shared/browser/navigation/scheme-less-host-port'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostEndpointCopy } from './host-endpoint-copy'
 
@@ -7,7 +8,7 @@ export function validateHostname(host: string, t: Translate): string | null {
   if (!host) {
     return hostEndpointCopy.hostnameRequired(t)
   }
-  if (/[\s/?#@[\]]/.test(host)) {
+  if (/[^a-zA-Z0-9._:-]/.test(host)) {
     return hostEndpointCopy.invalidHostname(t)
   }
   const numericIpv4Error = validateNumericIpv4Candidate(host, t)
@@ -15,10 +16,10 @@ export function validateHostname(host: string, t: Translate): string | null {
     return numericIpv4Error
   }
   const isIpv6 = host.includes(':')
-  const pattern = isIpv6
-    ? /^[0-9a-fA-F:]+$/
-    : /^[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,61}[a-zA-Z0-9])?)*$/
-  if (!pattern.test(host)) {
+  const valid = isIpv6
+    ? /^[0-9a-fA-F:]+$/.test(host)
+    : isValidNavigationHostname(host.toLowerCase())
+  if (!valid) {
     return hostEndpointCopy.invalidHostname(t)
   }
   // The WebSocket URL parser also rejects malformed IPv6 and names ending in a numeric label.
