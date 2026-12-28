@@ -113,12 +113,15 @@ export class StructuredAgentSessionClientDelivery {
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
       commandsPending: (id) => this.deps().adapter.commandsPending?.(id) ?? false,
       readCommands: this.commandReads.read,
-      readQueuePublication: (sessionId, work, inLane) =>
-        tryReadQueuePublication(
+      readQueuePublication: (sessionId, work, inLane) => {
+        const { store, hasOpenDispatch, isProviderSwitchReleased } = this.deps()
+        const host = { store, sessions, hasOpenDispatch, isProviderSwitchReleased }
+        return tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
-          structuredQueueSendGate({ store: this.deps().store, sessions }, sessionId, now, work),
+          structuredQueueSendGate(host, sessionId, now, work),
           inLane
-        ),
+        )
+      },
       readBackgroundTasks,
       onJournalPublished: (sessionId, journal, activity = true) =>
         this.publishJournal(sessionId, journal, activity),

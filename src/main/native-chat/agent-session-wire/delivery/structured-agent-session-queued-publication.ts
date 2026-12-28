@@ -23,12 +23,14 @@ import {
   pauseOverUsageLimit,
   queuePauseUsageLimitCut
 } from './structured-agent-session-queued-gate'
+import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { structuredAgentSessionSendSwitchesAgent } from '#shared/agent-session/requests/structured-agent-session-send-delivery'
 import { queueBatchCompatibility } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
@@ -51,10 +53,26 @@ type QueueSendGate = (journal: AgentSessionJournal) => Promise<
   | null
 >
 
+type QueueSendGateHost = StructuredAgentSessionCurrentWorkHost & {
+  store: Pick<AgentSessionRecordStore, 'getRecord'>
+} & Pick<StructuredAgentSessionHostDeps, 'hasOpenDispatch' | 'isProviderSwitchReleased'>
+
+/** The drain leaves a card picked for another agent waiting while the chat's worker task is open. */
+function openTaskHoldsSwitch(
+  host: QueueSendGateHost,
+  record: AgentSessionRecord | null,
+  card: QueuedMessageRow
+): boolean {
+  return (
+    record !== null &&
+    structuredAgentSessionSendSwitchesAgent(card.targetSelection?.agent, record.provider) &&
+    (host.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()) &&
+    host.hasOpenDispatch?.(record) === true
+  )
+}
+
 export function structuredQueueSendGate(
-  host: StructuredAgentSessionCurrentWorkHost & {
-    store: Pick<AgentSessionRecordStore, 'getRecord'>
-  },
+  host: QueueSendGateHost,
   sessionId: string,
   now: () => number,
   resolved?: StructuredAgentSessionObservedWork
@@ -79,12 +97,14 @@ export function structuredQueueSendGate(
     if ('failure' in answer.queue) {
       throw restoreJournalSqlFailure(answer.queue.failure)
     }
+    const record = host.store.getRecord(sessionId)
+    const { card } = answer.queue
     return {
-      record: host.store.getRecord(sessionId),
+      record,
       authority: captureHostStructuredAgentSessionWork(host, sessionId, journal),
       work,
       state: work.queueState(),
-      selected: answer.queue.card
+      selected: card && openTaskHoldsSwitch(host, record, card) ? null : card
     }
   }
 }

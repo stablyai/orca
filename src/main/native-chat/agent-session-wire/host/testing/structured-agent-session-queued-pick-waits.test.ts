@@ -49,3 +49,49 @@ it('keeps a claimed pick on the card a restart returns its send to', async () =>
     })
   })
 })
+
+it('names no next card while an open worker task holds a switch, then sends the queue in order', async () => {
+  let taskOpen = true
+  const hasOpenDispatch = vi.fn(() => taskOpen)
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: {
+      hasOpenDispatch,
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async () => codexHome
+    }
+  })
+  const current = rig
+  const queue = async (text: string, agent?: 'codex') => {
+    const { result } = current.send(
+      text,
+      'queue-if-active',
+      agent ? { targetSelection: { agent } } : {}
+    )
+    expect(await result).toMatchObject({ ok: true, value: { queued: {} } })
+  }
+  const published = async () => {
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    return page.ok
+      ? [page.page.nextQueuedMessageId, page.page.queuedMessages?.map((card) => card.messageId)]
+      : null
+  }
+  const running = await current.workingSend()
+  await current.settleAccepted(running, 'running')
+  await queue('first', 'codex')
+  await queue('second')
+  await current.host.queued.refresh.andDeliver(SESSION)
+  expect(await published()).toEqual([null, [expect.any(String), expect.any(String)]])
+  expect(current.dispatch).toHaveBeenCalledTimes(1)
+
+  taskOpen = false
+  current.host.queued.onWorkerTaskChanged(SESSION)
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+  await current.settleAccepted(current.dispatch.mock.calls[1]![0].clientMessageId, 'first')
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(3))
+  const sent = current.dispatch.mock.calls.slice(1).map(([call]) => JSON.stringify(call))
+  expect(sent[0]).toContain('first')
+  expect(sent[1]).toContain('second')
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+})
