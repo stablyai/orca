@@ -9,6 +9,7 @@ import type { AgentSessionModelCatalogResult } from '../../../shared/agent-sessi
 import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
 import { agentModelCatalogDefaultFollowsAccount } from './agent-model-catalog-workspace'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AgentModelCatalogResolvedProbe } from './agent-model-catalog-discovery'
 import type {
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
@@ -31,6 +32,7 @@ export type AgentModelCatalogBinding = {
   workspacePath?: string | null
   keepDefault: boolean
   projecting?: Promise<void>
+  withPublished?: AgentModelCatalogResolvedProbe['withPublished']
 }
 
 /** Canonical authority survives folder churn and preliminary same-account refreshes until replacement. */
@@ -223,7 +225,8 @@ export function projectAgentModelCatalogSnapshot(
           ? false
           : verified || bound.keepDefault,
         deps.listingNamesConfiguredModel?.has(params.agent) === true,
-        !independent || verified
+        !independent || verified,
+        bound.withPublished
       )
     : null
   const heldUnavailable = deps.store.failure(bound.fingerprint)?.unavailable
