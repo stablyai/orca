@@ -2,7 +2,10 @@ import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/row
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
 import type { WorktreeMetaIdentitySource } from '../../persistence/worktree-meta-host-identity'
 import { pluginAgentWorkspaceListId } from './plugin-event-workspace-id'
-import { pluginAgentSessionId } from '../workers/host-api/plugin-workspace-projection'
+import {
+  pluginAgentSessionId,
+  projectPluginMainAgent
+} from '../workers/host-api/plugin-workspace-projection'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 
 /** Exclude restored rows from live automation triggers; optional mainAgent preserves old-host compatibility.
@@ -36,15 +39,7 @@ export function projectPluginAgentStatusChangedPayload(
     paneKey: enriched.paneKey,
     state: enriched.payload.state,
     receivedAt: enriched.receivedAt,
-    ...(mainAgent
-      ? {
-          mainAgent: {
-            state: mainAgent.state,
-            ...(mainAgent.outcome ? { outcome: mainAgent.outcome } : {}),
-            stateStartedAt: mainAgent.stateStartedAt
-          }
-        }
-      : {}),
+    ...(mainAgent ? { mainAgent: projectPluginMainAgent(mainAgent) } : {}),
     ...(sessionId ? { sessionId } : {})
   }
 }

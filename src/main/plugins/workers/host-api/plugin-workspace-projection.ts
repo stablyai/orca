@@ -1,3 +1,4 @@
+import type { AgentMainAgentStatus } from '#shared/agent-status/lifecycle/main-agent-status'
 import type { z } from 'zod'
 import {
   shortPluginBranchName,
@@ -59,6 +60,7 @@ export type PluginAgentStatusRow = {
   worktreeId?: string
   terminalHandle?: string
   state: AgentStatusState
+  mainAgent?: AgentMainAgentStatus
   agentType?: string
   stateStartedAt: number
   providerSessionOnly?: boolean
@@ -168,6 +170,23 @@ function soleRecordedClaimant(
   return claimants.length === 1 ? claimants[0] : undefined
 }
 
+// Both plugin surfaces see the same main turn, even while a child keeps the pane working.
+// Never forward the provider's error code, message or individual account limits.
+export function projectPluginMainAgent(main: AgentMainAgentStatus) {
+  const failure = main.state === 'done' && main.outcome === 'failure' ? main.failure : undefined
+  const limit = failure?.usageLimit
+  const limited = limit !== undefined || failure?.error === 'usage_limit_exceeded'
+  // A partial reset is misleading if even one of several blockers has no reset time.
+  const reset = limit?.blockers ? limit.resetsAt : (limit?.resetsAt ?? failure?.resetsAt)
+  const resetsAt = reset !== undefined && Number.isFinite(reset) && reset > 0 ? reset : undefined
+  return {
+    state: main.state,
+    ...(main.outcome ? { outcome: main.outcome } : {}),
+    stateStartedAt: main.stateStartedAt,
+    ...(limited ? { usageLimit: resetsAt === undefined ? {} : { resetsAt } } : {})
+  }
+}
+
 /** `agents.list`: the focused workspace's agents, newest state first. */
 export function projectPluginWorkspaceAgents(
   worktreeId: string,
@@ -189,6 +208,7 @@ export function projectPluginWorkspaceAgents(
       agent: row.agentType?.slice(0, 128) ?? null,
       state: row.state,
       stateStartedAt: row.stateStartedAt,
+      ...(row.mainAgent ? { mainAgent: projectPluginMainAgent(row.mainAgent) } : {}),
       sessionId: pluginAgentSessionId(row.providerSession) ?? null,
       // Only that it is a dispatched task, and its title: never the dispatch's own records.
       task:

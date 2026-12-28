@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
 import { ALL_SURFACES, FRAMES_ONLY, spec } from './plugin-host-method-spec'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
+import { AGENT_TURN_OUTCOMES } from '../../agent-status/lifecycle/agent-turn-outcome'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
 import { hasUnsafeProviderSessionIdChars } from '../../agent-session/lifecycle/agent-session-resume'
 import {
@@ -20,6 +21,19 @@ export const pluginAgentSessionIdSchema = lazyZodSchema(() =>
       (id) => id === id.trim() && !id.startsWith('-') && !hasUnsafeProviderSessionIdChars(id),
       'invalid session id'
     )
+)
+
+export const pluginMainAgentSchema = lazyZodSchema(() =>
+  z.object({
+    state: z.enum(AGENT_STATUS_STATES),
+    /** Verdict on the main agent's last finished turn, present only while done. */
+    outcome: z.enum(AGENT_TURN_OUTCOMES).optional(),
+    // Match the row normalizer. A stricter bound would reject an entire event or agent list.
+    /** Stamped by the host the agent runs on, in epoch milliseconds. */
+    stateStartedAt: z.number().finite(),
+    /** A recorded usage-limit stop. An empty object means the reset time is unknown. */
+    usageLimit: z.object({ resetsAt: z.number().finite().positive().optional() }).optional()
+  })
 )
 
 const pluginRequestParams = lazyZodSchema(() =>
@@ -57,6 +71,7 @@ const agentsListResult = lazyZodSchema(() =>
           state: z.enum(AGENT_STATUS_STATES),
           /** When it entered `state`, in ms since the epoch. */
           stateStartedAt: z.number().finite(),
+          mainAgent: pluginMainAgentSchema.optional(),
           /** The agent's own session id, which `agent.resume` takes; null when Orca has none.
            *  Absent before host API 1.8. */
           sessionId: pluginAgentSessionIdSchema.nullable().optional(),
@@ -93,7 +108,7 @@ export const PLUGIN_PANEL_BRIDGE_API = {
   }),
   'agents.list': spec({
     summary:
-      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
+      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. When available, `mainAgent` reports the main turn separately from child activity. Its `usageLimit` marks a usage-limit stop and includes `resetsAt` in epoch milliseconds only when known. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
     since: 2,
     paramsSince: { workspaceId: 10 },
     scope: 'any-workspace',
