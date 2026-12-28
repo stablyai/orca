@@ -197,7 +197,10 @@ export function resolveRunBackgroundWork(
     return { waitingSince, joinedLaunches }
   }
   const last = chain.at(-1)!
-  const failed = chain.length > 1 && last.turn.state !== 'running' ? failureOf(last) : null
+  // Unless a run id ties it to this run, a joined turn's failure gives way to an earlier answer.
+  const decides =
+    chain.length > 1 && last.turn.state !== 'running' && (!isJoined(last) || isMixed(last))
+  const failed = decides ? failureOf(last) : null
   if (failed) {
     return failed
   }

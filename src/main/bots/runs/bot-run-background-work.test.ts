@@ -486,12 +486,13 @@ describe('automation runs with late Claude background work', () => {
 
   // Claude's run ids turn a joined follow-up's origin into the list of turns it answered.
   it.each([
-    { earlier: 'posts a finished', runIds: false },
-    { earlier: 'posts a finished', runIds: true },
-    { earlier: 'never posts a failed', runIds: false }
+    { earlier: 'posts a finished', later: 'ends well', runIds: false },
+    { earlier: 'posts a finished', later: 'ends well', runIds: true },
+    { earlier: 'posts a finished', later: 'fails', runIds: false },
+    { earlier: 'never posts a failed', later: 'ends well', runIds: false }
   ])(
-    '$earlier earlier follow-up when a later one is joined (run ids: $runIds)',
-    async ({ earlier, runIds }) => {
+    '$earlier earlier follow-up when a later one is joined and $later (run ids: $runIds)',
+    async ({ earlier, later, runIds }) => {
       const failed = earlier === 'never posts a failed'
       vi.useFakeTimers()
       const h = createRunHarness()
@@ -522,6 +523,7 @@ describe('automation runs with late Claude background work', () => {
       h.frame(assistantText('reply', 'The disk one. Scan B is clean.'))
       h.frame({
         ...answered('b'),
+        ...(later === 'fails' ? failedResult('r-b') : {}),
         ...(runIds ? { num_turns: 2, user_message_uuids: ['u-joined-1'] } : {})
       })
       h.notifyTurnEnd()
