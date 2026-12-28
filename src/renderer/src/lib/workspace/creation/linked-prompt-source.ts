@@ -7,9 +7,10 @@ export type LinkedPromptSource = {
   kind: SmartWorkspaceNameSelection['kind']
 }
 
-// CJK text has no space before the #; after any other word it is part of it, as in `C#`.
-const TYPED_SOURCE =
-  /(?:^|[\s\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—])#([^\s#]{0,80})$/u
+const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—]`
+// CJK text has no space before the #, nor after its number: `修复#12的问题` is past it. After any
+// other word the # is part of it, as in `C#`.
+const TYPED_SOURCE = new RegExp(String.raw`(?:^|\s|${CJK}(?!#\d+${CJK}))#([^\s#]{0,80})$`, 'u')
 const SOURCE_TOKEN = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/
 
 type LinkedWorkItemIdentifiers = {
