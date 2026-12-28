@@ -38,19 +38,28 @@ const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   ...ORCA_ACCOUNT_SESSION_CHANNELS
 ] as const
 
+type ProfileActions = RegisterOrcaProfileHandlersOptions & { store: Store }
+type IsTrusted = (event: Parameters<IpcHandleListener>[0]) => boolean
+
+export function registerDesktopOrcaProfileHandlers(
+  ipc: IpcHandleRegistrar,
+  orcaAccount: OrcaAccountService,
+  isTrusted: IsTrusted,
+  profiles: ProfileActions
+): void {
+  ipc.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
+    ...getOrcaProfileListState(),
+    multiProfileUi: isMultiProfileUiEnabled()
+  }))
+  registerOrcaProfileHandlers(ipc, orcaAccount, isTrusted, profiles)
+}
+
 export function registerOrcaProfileHandlers(
   ipc: IpcHandleRegistrar,
   orcaAccount: OrcaAccountService,
-  isTrusted: (event: Parameters<IpcHandleListener>[0]) => boolean,
-  profiles?: RegisterOrcaProfileHandlersOptions & { store: Store }
+  isTrusted: IsTrusted,
+  profiles?: ProfileActions
 ): () => void {
-  if (profiles) {
-    ipc.handle('orcaProfiles:list', (): OrcaProfileListResult => ({
-      ...getOrcaProfileListState(),
-      multiProfileUi: isMultiProfileUiEnabled()
-    }))
-  }
-
   ipc.handle('orcaProfiles:authStatus', () => orcaAccount.readAuthStatus())
 
   ipc.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
