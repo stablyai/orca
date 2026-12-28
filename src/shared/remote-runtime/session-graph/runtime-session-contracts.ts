@@ -103,7 +103,7 @@ export type RuntimeStatus = {
   peerFingerprint?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
-  /** Absent from older hosts, liveness probes and shared-agent teammate views. */
+  /** Absent from older hosts, liveness probes, shared-agent teammate views and hosts awaiting managed sign-in. */
   hostCapacity?: RuntimeHostCapacity
   terminalWindowsShell?: string | null
   /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
@@ -145,7 +145,7 @@ export type CliStatusResult = {
   graph: {
     state: RuntimeGraphStatus | 'not_running' | 'starting'
   }
-  /** The target host's capacity; absent while it is down and from older hosts. */
+  /** The target host's capacity; absent while it is down or awaiting managed sign-in, and from older hosts. */
   hostCapacity?: RuntimeHostCapacity
   /** This process's Orca session ID when it runs as an Orca session; see `CliStatusCaller`. */
   caller?: CliStatusCaller

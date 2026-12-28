@@ -11,6 +11,7 @@ import {
 } from '../../../hosts/platform-probe/runtime-host-capacity'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
+import { isActiveManagedAuthBlocked } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
 import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace-tracker'
 import {
@@ -65,9 +66,14 @@ export const STATUS_METHODS = [
         ...receiptStatus(context),
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(hostMachine ? { hostMachine } : {}),
-        hostCapacity: readRuntimeHostCapacity(
-          countActiveHostAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
-        ),
+        // status.get answers before a managed sign-in; live load waits for it.
+        ...(isActiveManagedAuthBlocked()
+          ? {}
+          : {
+              hostCapacity: readRuntimeHostCapacity(
+                countActiveHostAgents(runtime.getAgentStatusSnapshotFn?.() ?? [])
+              )
+            }),
         ...(pairedDeviceId ? { pairedDeviceId } : {}),
         // A phone holding a desktop pairing link sees no chats; this tells it why.
         ...(sessionTabsHideAllAgentSessions(clientKind, clientCapabilities)
