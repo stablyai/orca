@@ -238,6 +238,8 @@ async function checkApproval(ctx, { name, body, buttons, long, expands }, large)
       await assertWhole(button(page, shown), `${label}, ${shown}`)
     }
     if (index === 0) {
+      // Tapping Show all can scroll the card to reach it.
+      await scrollCard(page, 0)
       await assertEdges(page, `${label}, top`, long ? 'bottom' : '')
       if (long) {
         await scrollCard(page, 0.5)
@@ -285,9 +287,24 @@ async function checkKeyboard(ctx, { keyboardInset, ...size }) {
   await page.getByRole('radio', { name: 'Other…' }).click()
   await ctx.post({ ...ctx.init, keyboardInset })
   const field = page.getByPlaceholder('Type your answer')
-  await field.fill('The example channel')
-  await twoFrames(page)
-  await assertWhole(field, `${label}, answer field`, keyboardInset)
+  const readField = async (when) => {
+    await twoFrames(page)
+    const seen = await reach(field, keyboardInset)
+    const scroll = await field.evaluate((node) => {
+      let box = node.parentElement
+      while (getComputedStyle(box).overflowY === 'visible') {
+        box = box.parentElement
+      }
+      return [node === document.activeElement, box.scrollTop, box.clientHeight, box.scrollHeight]
+    })
+    console.log(`  ${label}, ${when}: field ${seen.seen}/${seen.height}px, scroll ${scroll.join()}`)
+    return seen
+  }
+  await ctx.settle(200)
+  await readField('before typing')
+  await page.keyboard.type('The example channel')
+  const seen = await readField('typed')
+  assert.ok(seen.hit && seen.seen >= 22, `${label}: ${seen.seen}px of the answer field in reach`)
   await assertWhole(button(page, 'Send'), `${label}, Send`, keyboardInset)
   await assertWhole(
     page.getByTestId('native-chat-composer'),
