@@ -121,14 +121,10 @@ export class SshConnectionStore {
     const existing = this.store.getSshTarget(id)
     // Endpoint/runtime edits must restart selection, not replay an old ladder rung.
     const changed = (
-      key: 'remoteRuntime' | 'host' | 'port' | 'portPinned' | 'configHost' | 'identityFile'
+      key: 'remoteRuntime' | 'host' | 'port' | 'configHost' | 'identityFile'
     ): boolean => key in updates && existing?.[key] !== updates[key]
     const resetsRuntime =
-      changed('remoteRuntime') ||
-      changed('host') ||
-      changed('port') ||
-      changed('portPinned') ||
-      changed('configHost')
+      changed('remoteRuntime') || changed('host') || changed('port') || changed('configHost')
     const clearsIdentityFileNone =
       typeof updates.identityFile === 'string' && updates.identityFile.trim().length > 0
     const nextUpdates = {

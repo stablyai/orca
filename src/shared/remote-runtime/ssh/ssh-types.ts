@@ -112,6 +112,7 @@ export type SshTarget = {
 export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
+  | 'portPinned'
   | 'generation'
   | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'

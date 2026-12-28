@@ -11,8 +11,6 @@ export type EditingTarget = {
   configHostname?: string
   host: string
   port: string
-  /** Port given with the host; it wins over the SSH config, even 22, until Port is edited. */
-  pinnedPort?: string
   username: string
   identityFile: string
   gssapiAuthentication: boolean
@@ -119,14 +117,12 @@ export function applyParsedSshHostInput(draft: EditingTarget): EditingTarget {
     return draft
   }
 
-  const givenPort =
-    parsed.port !== undefined && isDefaultPortDraft(draft.port) ? String(parsed.port) : undefined
   return {
     ...draft,
     host: parsed.host,
     username: draft.username.trim() || parsed.username || '',
-    port: givenPort ?? draft.port,
-    pinnedPort: givenPort ?? draft.pinnedPort
+    port:
+      parsed.port !== undefined && isDefaultPortDraft(draft.port) ? String(parsed.port) : draft.port
   }
 }
 
@@ -135,7 +131,6 @@ type SshTargetDraftConnectionFields = {
   configHost: string
   username: string
   port: number
-  portPinned?: true
 }
 
 export function getSshTargetDraftConnectionFields(
@@ -146,17 +141,18 @@ export function getSshTargetDraftConnectionFields(
   const configHost = draft.configHost.trim() || host
   const username = draft.username.trim() || parsed?.username || ''
   const parsedPort = parsePort(draft.port.trim()) ?? Number.NaN
-  const givenPort =
-    parsed?.port !== undefined && isDefaultPortDraft(draft.port) ? parsed.port : undefined
-  const port = parsed?.invalidPort === true ? Number.NaN : (givenPort ?? parsedPort)
-  const portPinned = givenPort !== undefined || parsePort(draft.pinnedPort ?? '') === port
+  const port =
+    parsed?.invalidPort === true
+      ? Number.NaN
+      : parsed?.port !== undefined && isDefaultPortDraft(draft.port)
+        ? parsed.port
+        : parsedPort
 
   return {
     host,
     configHost,
     username,
-    port,
-    ...(portPinned ? { portPinned } : {})
+    port
   }
 }
 
@@ -201,7 +197,6 @@ export function isSshTargetConnectionDirty(
     current.configHost !== baseline.configHost ||
     current.host !== baseline.host ||
     current.port !== baseline.port ||
-    current.pinnedPort !== baseline.pinnedPort ||
     current.username !== baseline.username ||
     current.identityFile !== baseline.identityFile ||
     current.gssapiAuthentication !== baseline.gssapiAuthentication ||
@@ -300,7 +295,7 @@ function parseHostAndOptionalPort(input: string): {
   return { host: input }
 }
 
-function parsePort(value: string): number | undefined {
+export function parsePort(value: string): number | undefined {
   if (!/^\d+$/.test(value)) {
     return undefined
   }

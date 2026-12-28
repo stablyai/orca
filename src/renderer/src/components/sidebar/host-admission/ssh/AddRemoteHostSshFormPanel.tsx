@@ -4,7 +4,6 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/co
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
-import { applySshHostInput } from '../../../ssh-host-form/pasted-ssh-command'
 import { SshHostFields } from './AddRemoteHostFields'
 
 export function AddRemoteHostSshFormPanel({
@@ -35,11 +34,7 @@ export function AddRemoteHostSshFormPanel({
   const submit = (): void => {
     if (!disabled) {
       setError(null)
-      onSubmit((next) => {
-        // Show the values the error is about.
-        onFormChange(applySshHostInput)
-        setError(next)
-      })
+      onSubmit(setError)
     }
   }
   return (

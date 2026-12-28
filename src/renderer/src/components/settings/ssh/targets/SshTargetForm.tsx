@@ -19,7 +19,10 @@ import {
   isSshTargetFormDirty,
   type EditingTarget
 } from '../../../ssh-host-form/ssh-target-draft'
-import { applySshHostInput } from '../../../ssh-host-form/pasted-ssh-command'
+import {
+  applySshHostInput,
+  shouldRevealPastedJumpHost
+} from '../../../ssh-host-form/pasted-ssh-command'
 import { useTranslate } from '@/i18n/use-translate'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
@@ -115,8 +118,6 @@ export function SshTargetForm({
             }
             const next = buildSshTargetSavePayload(form, baselineRef.current)
             if (!next.ok) {
-              // Show the values the error is about.
-              onFormChange(applySshHostInput)
               setAttempted(true)
               return
             }
@@ -183,7 +184,12 @@ export function SshTargetForm({
                   value={form.host}
                   autoFocus
                   onChange={(e) => onFormChange((f) => ({ ...f, host: e.target.value }))}
-                  onBlur={() => onFormChange(applySshHostInput)}
+                  onBlur={(e) => {
+                    onFormChange(applySshHostInput)
+                    if (shouldRevealPastedJumpHost(form, e.relatedTarget)) {
+                      setAdvancedOpen(true)
+                    }
+                  }}
                   placeholder={t(
                     'auto.components.settings.SshTargetForm.2ee9bcd2e8',
                     'server, deploy@server:2222, ssh://server'
