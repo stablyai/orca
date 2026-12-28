@@ -9,26 +9,27 @@ const offersBots = new Set<string>()
 
 async function anyLacksBots(hostIds: readonly string[]): Promise<boolean> {
   const store = processGenerationStore()
+  let lacks = false
   for (const hostId of hostIds) {
     const saved = await store.readActiveGeneration(deriveHostCacheKey(hostId))
     if (saved === null) {
       continue
     }
     if ((saved.manifest.pageVersion ?? 0) < MOBILE_WEB_PAGE_VERSION_BOTS_IN_LAUNCHER) {
-      return true
+      lacks = true
+    } else {
+      offersBots.add(hostId)
     }
-    offersBots.add(hostId)
   }
-  return false
+  return lacks
 }
 
 /**
  * Whether some computer's saved page, which opens before an updated desktop's, predates bots in its form.
- * `hostIds` run latest first; they are read the other way, since each read marks its page as the latest used.
+ * `hostIds` run latest first; all are read the other way, since each read marks its page as the latest used.
  */
 export async function savedFormsLackBots(hostIds: readonly string[]): Promise<boolean> {
-  const unchecked = hostIds.filter((hostId) => !offersBots.has(hostId)).toReversed()
-  if (unchecked.length === 0) {
+  if (hostIds.every((hostId) => offersBots.has(hostId))) {
     return false
   }
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -36,7 +37,7 @@ export async function savedFormsLackBots(hostIds: readonly string[]): Promise<bo
     timer = setTimeout(() => resolve(true), READ_LIMIT_MS)
   })
   try {
-    return await Promise.race([anyLacksBots(unchecked), late])
+    return await Promise.race([anyLacksBots(hostIds.toReversed()), late])
   } catch {
     return false
   } finally {

@@ -24,7 +24,7 @@ export function useTakenWorkspaceNames(
   if (!firstPathsKey && pathsKey) {
     setFirstPathsKey(pathsKey)
   }
-  const refreshKey = pathsKey === firstPathsKey ? '' : pathsKey
+  const refreshKey = pathsKey === firstPathsKey ? '' : `paths:${pathsKey}`
   const retiredWorktreeNames = useRetiredWorktreeNames(client, repoId, refreshKey)
   return { existingWorktreePaths, retiredWorktreeNames }
 }
