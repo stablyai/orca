@@ -44,8 +44,13 @@ Orca's copy of that hook lives in two places:
   or that a pane's `claude` function runs loads it, except a bypass launch where the variable takes effect. Its
   copy answers only while Claude's settings lack the hook.
 - **Claude's settings,** except on a host that turns the variable on (Orca's Claude environment or the login
-  shell). They give the hook up only once the plugin is on disk, and account profiles follow them. An account's
-  own `async` choice waits in `permission-hook.json` beside its home.
+  shell). They give the hook up only once the plugin is on disk. An account's own `async` choice waits in
+  `permission-hook.json` beside its home. Windows keeps the hook here when Orca's `.exe` hook can't be placed: the
+  `.cmd` can't tell whether settings hold it.
+
+An account decides by its own settings, not the user's. While the host turns the variable on, account sync leaves out
+other apps' `PermissionRequest` hooks from the user's settings, since any one would turn it off; they come back with
+the variable off. The account's own stay.
 
 Where something else turns the variable off, Orca's hook stays: in Claude's settings when the cause is there, and
 as the plugin when it is in the project's `.claude/settings.json` or `settings.local.json`. Claude reads both from

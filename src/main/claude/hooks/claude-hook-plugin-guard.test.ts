@@ -130,8 +130,10 @@ describe("the plugin's copy of Orca's Claude hook", () => {
         JSON.stringify({ hooks: { Stop: [orca], PermissionRequest, PostToolUse: [orca] } }, null, 2)
       )
 
+    // Settings always keep the hook where only the .cmd runs, so there this copy never posts.
+    const alone = windows ? 0 : 1
     write(mine)
-    expect(await postsFor(plugin)).toBe(1)
+    expect(await postsFor(plugin)).toBe(alone)
     for (const rows of [
       [orca],
       [mine, orca],
@@ -144,7 +146,7 @@ describe("the plugin's copy of Orca's Claude hook", () => {
 
     // A session keeps the plugin's hook after Orca's hooks are turned off.
     writeFileSync(file, '{}')
-    expect(await postsFor(plugin)).toBe(1)
+    expect(await postsFor(plugin)).toBe(alone)
     rmSync(hooks)
     expect(await postsFor(plugin)).toBe(0)
   }, 60_000)

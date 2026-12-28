@@ -19,6 +19,7 @@ void provisionClaudeAccountProfile({
   dataRoot: job.dataRoot,
   skipManagedHooks: job.skipManagedHooks,
   resumeHooksOnly: job.resumeHooksOnly,
+  skipsPermissionGuard: job.skipsPermissionGuard,
   profile: job.profile,
   userHome: job.userHome,
   userConfigDir: job.userConfigDir,

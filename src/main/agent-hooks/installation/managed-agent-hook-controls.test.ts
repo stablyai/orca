@@ -355,6 +355,7 @@ describe('managed hook selection', () => {
           dataRoot: userData,
           profile,
           userHome: testHome,
+          skipsPermissionGuard,
           installHooks: (target) =>
             new ClaudeHookService().install({
               ...target,
@@ -398,6 +399,18 @@ describe('managed hook selection', () => {
       expect(beside).toEqual([own, expect.anything()])
       expect(beside[1].hooks[0].async).toBe(true)
       expect(await install('0')).toEqual(withOrca)
+      editAccount((hooks) => delete hooks.PermissionRequest)
+
+      // Another app's hook keeps Orca's in the user's settings, but an account goes without either.
+      await launchAccount()
+      edit((hooks) => (hooks.PermissionRequest = [...mine, ...withOrca]))
+      for (const value of ['0', '1', '0', '1']) {
+        expect(await install(value)).toEqual(besideMine)
+        const { PermissionRequest: rows, Stop } = await launchAccount()
+        expect(rows).toEqual(value === '1' ? undefined : [...mine, expect.anything()])
+        expect(Stop.at(-1)).toEqual(expect.objectContaining({ hooks: [expect.anything()] }))
+      }
+      edit((hooks) => (hooks.PermissionRequest = withOrca))
 
       // Older versions ignore the variable, so the hook would be lost for nothing.
       cli('2.1.310')

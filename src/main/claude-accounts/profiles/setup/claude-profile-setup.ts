@@ -32,6 +32,8 @@ export async function provisionClaudeAccountProfile(args: {
   /** Runs after settings are copied so hook entries survive; null disables installation. */
   installHooks: ((target: { configDir: string }) => Promise<AgentHookInstallStatus>) | null
   skipManagedHooks?: boolean
+  /** The account uses Claude's skip variable, which any approval hook of another app turns off. */
+  skipsPermissionGuard?: boolean
   resumeHooksOnly?: boolean
   platform?: NodeJS.Platform
 }): Promise<ClaudeProfileSetupReport> {
@@ -82,7 +84,8 @@ export async function provisionClaudeAccountProfile(args: {
           ...shared,
           platform,
           firstSetup,
-          skipManagedHooks: args.skipManagedHooks
+          skipManagedHooks: args.skipManagedHooks,
+          skipsPermissionGuard: args.skipsPermissionGuard
         })
     ]) {
       try {

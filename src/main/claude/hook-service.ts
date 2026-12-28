@@ -220,7 +220,8 @@ export class ClaudeHookService {
     )
   }
 
-  async install(options: ClaudeHookTargetOptions = {}): Promise<AgentHookInstallStatus> {
+  async install(requested: ClaudeHookTargetOptions = {}): Promise<AgentHookInstallStatus> {
+    let options = requested
     const refused = refuseProfileAtDefaultHome(this.options, options.configDir)
     if (refused) {
       return refused
@@ -233,6 +234,10 @@ export class ClaudeHookService {
       return this.getStatus(options)
     }
     const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
+    if (this.usesWindowsEntry && exePath === null) {
+      // Batch can't tell whether settings hold this hook, so the plugin's .cmd copy never answers.
+      options = { ...options, skipsPermissionGuard: false }
+    }
     const form = { execForm: claudeAcceptsExecFormHooks(options.claudeVersion), posixOnly }
     const hookFor = (eventName: string): HookCommandConfig =>
       getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, form)
@@ -313,6 +318,7 @@ export class ClaudeHookService {
       options.shouldContinue?.() !== false &&
       (await publishMovedClaudePermissionHook(
         claudePermissionHookRow(withMovedPermissionHook(config, movedRows, plan), hookFor),
+        plan.permissionRequest === 'plugin',
         configDir
       ))
     return {

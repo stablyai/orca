@@ -78,6 +78,19 @@ async function readPermissionRows(path: string): Promise<HookDefinition[]> {
   return orcaPermissionRows(parseHooksJsonText(raw)?.hooks?.PermissionRequest)
 }
 
+/** Says whether this host uses the skip variable, for accounts: the user's own settings may keep a hook for other reasons. */
+const PERMISSION_HOOK_MOVES_FILE = 'moves.json'
+
+/** Whether accounts may give up Orca's hook: this host uses the variable, and the plugin is on disk. */
+export async function claudePermissionHookMoves(userDataPath: string): Promise<boolean> {
+  const path = join(getClaudePermissionHookPluginDir(userDataPath), PERMISSION_HOOK_MOVES_FILE)
+  const [raw, rows] = await Promise.all([
+    readFile(path, 'utf8').catch(() => ''),
+    readClaudePermissionHookPlugin(userDataPath)
+  ])
+  return rows.length > 0 && parseHooksJsonText(raw)?.moves === true
+}
+
 /** The published plugin's PermissionRequest rows; empty when it isn't published. */
 export function readClaudePermissionHookPlugin(userDataPath: string): Promise<HookDefinition[]> {
   return readPermissionRows(permissionHooksPath(getClaudePermissionHookPluginDir(userDataPath)))
@@ -115,7 +128,7 @@ async function publishVerified(
   }
 }
 
-async function publishPermissionPlugin(rows: HookDefinition[]): Promise<void> {
+async function publishPermissionPlugin(rows: HookDefinition[], moves: boolean): Promise<void> {
   const root = getClaudePermissionHookPluginDir(getAppEnvironment().getPath('userData'))
   await inPermissionPluginOrder(async () => {
     await publishVerified(
@@ -127,19 +140,21 @@ async function publishPermissionPlugin(rows: HookDefinition[]): Promise<void> {
       getPowerShellClaudePermissionScript()
     )
     await publishVerified(join(root, '.claude-plugin', 'plugin.json'), PERMISSION_PLUGIN_MANIFEST)
-    // Last: a launch loads the plugin once this file is there.
+    // A launch loads the plugin once this file is there, so accounts may count on it only after.
     await publishVerified(permissionHooksPath(root), { hooks: { PermissionRequest: rows } })
+    await publishVerified(join(root, PERMISSION_HOOK_MOVES_FILE), { moves })
   })
 }
 
 /** Resolves true once these rows are on disk outside this home's settings; only then may those drop theirs. */
 export async function publishMovedClaudePermissionHook(
   rows: HookDefinition[],
+  moves: boolean,
   configDir?: string
 ): Promise<boolean> {
   try {
     await (configDir === undefined
-      ? publishPermissionPlugin(rows)
+      ? publishPermissionPlugin(rows, moves)
       : publishVerified(profilePermissionRowsPath(configDir), {
           hooks: { PermissionRequest: rows }
         }))
