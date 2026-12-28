@@ -6,6 +6,8 @@ const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
+const keyboardInteractiveListedByHost = new WeakSet<ConnectConfig>()
+const agentSignedByConfig = new WeakSet<ConnectConfig>()
 const agentSignObservers = new WeakMap<ConnectConfig, AgentSignObserver>()
 const firstMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
 
@@ -74,12 +76,16 @@ export function configurePrivateKeyAuthentication(
   let agentSigned = false
   const onAgentSign: AgentSignObserver = (withdraw) => {
     agentSigned = true
+    agentSignedByConfig.add(config)
     return agentSignObservers.get(config)?.(withdraw) ?? (() => {})
   }
   config.authHandler = (authsLeft, partialSuccess, next) => {
     const hostListsPassword = Array.isArray(authsLeft) && authsLeft.includes('password')
     if (hostListsPassword) {
       passwordListedByHost.add(config)
+    }
+    if (Array.isArray(authsLeft) && authsLeft.includes('keyboard-interactive')) {
+      keyboardInteractiveListedByHost.add(config)
     }
     if (Array.isArray(authsLeft) && !firstMethodsListedByHost.has(config)) {
       firstMethodsListedByHost.set(config, authsLeft)
@@ -100,8 +106,15 @@ export function configurePrivateKeyAuthentication(
       })
     }
     let attempt = queue.shift()
-    // Like OpenSSH, never disclose a password to a host that does not list the method.
-    if (attempt && authMethodName(attempt) === 'password' && !hostListsPassword) {
+    // Like OpenSSH, skip methods the host does not list: never disclose a password, touch a
+    // missing agent, or send a key/challenge the host rejected. After an agent sign, ssh2 hides
+    // the server's partial-success authsLeft update, so keep keyboard-interactive as a second factor.
+    while (
+      attempt &&
+      Array.isArray(authsLeft) &&
+      !authsLeft.includes(authMethodName(attempt)) &&
+      !(agentSigned && attempt === 'keyboard-interactive')
+    ) {
       attempt = queue.shift()
     }
     // Why: a deferring attempt must not show the host's password challenge before its deferred keys
@@ -148,6 +161,26 @@ export function didOfferKeyboardInteractive(config: ConnectConfig): boolean {
 /** True once the host dialled with this config listed password among the methods it accepts. */
 export function didHostListPassword(config: ConnectConfig): boolean {
   return passwordListedByHost.has(config)
+}
+
+/** True once the host dialled with this config listed keyboard-interactive among the methods it accepts. */
+export function didHostListKeyboardInteractive(config: ConnectConfig): boolean {
+  return keyboardInteractiveListedByHost.has(config)
+}
+
+/** True once the host dialled with this config answered `none` with a method list. */
+export function didHostListAuthMethods(config: ConnectConfig): boolean {
+  return firstMethodsListedByHost.has(config)
+}
+
+/** True when the host's method list leaves password or keyboard-interactive open, or no list was observed. */
+export function mayHostAcceptPasswordOrChallenge(config: ConnectConfig): boolean {
+  return (
+    !firstMethodsListedByHost.has(config) ||
+    agentSignedByConfig.has(config) ||
+    passwordListedByHost.has(config) ||
+    keyboardInteractiveListedByHost.has(config)
+  )
 }
 
 /** True once the host dialled with this config answered that it accepts nothing but Kerberos. */

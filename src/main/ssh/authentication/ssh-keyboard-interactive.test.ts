@@ -22,6 +22,8 @@ const { privateKey: hostKey } = generateKeyPairSync('rsa', {
 describe('keyboard-interactive password handling', () => {
   let home: string
   let server: Server
+  let serverPort: number
+  let listedMethods: ('publickey' | 'keyboard-interactive')[]
   let signIn: (ask: (prompt: string) => Promise<string>) => Promise<boolean>
   let userAnswers: string[]
   let prompts: string[]
@@ -33,15 +35,16 @@ describe('keyboard-interactive password handling', () => {
     vi.stubEnv('USERPROFILE', home)
     vi.stubEnv('SSH_AUTH_SOCK', '')
     prompts = []
+    listedMethods = ['keyboard-interactive']
     server = new Server({ hostKeys: [hostKey] }, (client) => {
       client.on('error', () => {})
       client.on('authentication', (context) => {
         if (context.method !== 'keyboard-interactive') {
-          context.reject(['keyboard-interactive'])
+          context.reject(listedMethods)
           return
         }
         void signIn((prompt) => askClient(context, prompt)).then((accepted) =>
-          accepted ? context.accept() : context.reject(['keyboard-interactive'])
+          accepted ? context.accept() : context.reject(listedMethods)
         )
       })
     })
@@ -51,8 +54,9 @@ describe('keyboard-interactive password handling', () => {
     if (!address || typeof address === 'string') {
       throw new Error('Expected a TCP address')
     }
+    serverPort = address.port
     connection = new SshConnection(
-      { id: 'target-1', label: 'host', host: '127.0.0.1', port: address.port, username: 'user' },
+      { id: 'target-1', label: 'host', host: '127.0.0.1', port: serverPort, username: 'user' },
       {
         onStateChange: () => {},
         onCredentialRequest: async (_targetId, kind, detail) => {
@@ -162,5 +166,61 @@ describe('keyboard-interactive password handling', () => {
     await connection.reconnect()
     expect(received).toEqual(['new'])
     expect(prompts).toEqual([prompt.trim()])
+  })
+
+  it('runs keyboard-interactive challenges when the configured SSH agent is unavailable', async () => {
+    listedMethods = ['publickey', 'keyboard-interactive']
+    const unavailableAgent =
+      process.platform === 'win32'
+        ? `\\\\.\\pipe\\orca-missing-agent-${process.pid}-${Date.now()}`
+        : join(home, 'missing-agent.sock')
+    await connection.disconnect()
+    connection = new SshConnection(
+      {
+        id: 'target-agent-missing',
+        label: 'host',
+        host: '127.0.0.1',
+        port: serverPort,
+        username: 'user',
+        identityAgent: unavailableAgent
+      },
+      {
+        onStateChange: () => {},
+        onCredentialRequest: async (_targetId, kind, detail) => {
+          prompts.push(kind === 'password' ? 'login password' : detail)
+          return userAnswers.shift() ?? null
+        }
+      }
+    )
+
+    let password = 'old'
+    let expired = true
+    signIn = async (ask) => {
+      if ((await ask('Password: ')) !== password) {
+        return false
+      }
+      if (expired) {
+        const next = await ask('New UNIX password: ')
+        if ((await ask('Retype new UNIX password: ')) !== next) {
+          return false
+        }
+        password = next
+        expired = false
+      }
+      return true
+    }
+
+    userAnswers = ['old', 'new', 'typo', 'old', 'new', 'new']
+    await connection.connect()
+    expect(prompts).toEqual([
+      'login password',
+      'New UNIX password:',
+      'Retype new UNIX password:',
+      'login password',
+      'New UNIX password:',
+      'Retype new UNIX password:'
+    ])
+    expect(connection.getState().status).toBe('connected')
+    expect(connection.getReusableCredentials()).toEqual({ password: 'new', passphrase: null })
   })
 })
