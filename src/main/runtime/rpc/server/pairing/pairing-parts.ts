@@ -71,6 +71,7 @@ export function createPairingParts(host: PairingPartsHost) {
     events: runtime.parts.events,
     sidebar: runtime.parts.sidebar,
     workers: runtime.parts.workers,
+    workspaces: runtime.parts.workspaces,
     runtime
   })
 

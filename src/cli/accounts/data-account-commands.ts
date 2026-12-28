@@ -17,6 +17,7 @@ import {
 } from './interactive-login-interruption'
 import { getWslAccountTarget } from './account-wsl-location'
 import { formatDataAccounts } from './account-list-format'
+import { writeSignInXdgOpen } from './sign-in-xdg-open'
 
 export async function assertDataAccountsSupported(
   ctx: HandlerContext,
@@ -52,7 +53,8 @@ export async function addDataAccount(
     args: string[],
     extraEnv: Record<string, string>,
     json: boolean,
-    session: InteractiveLoginSession
+    session: InteractiveLoginSession,
+    pathPrefix: string | null
   ) => Promise<void>
 ): Promise<void> {
   if (getWslAccountTarget(ctx.cwd)?.runtime === 'wsl') {
@@ -98,6 +100,12 @@ export async function addDataAccount(
     async () => {
       const dataHome = join(directory, 'data')
       const configHome = join(directory, 'config')
+      const stagedXdg = {
+        XDG_DATA_HOME: dataHome,
+        XDG_CONFIG_HOME: configHome,
+        XDG_CACHE_HOME: join(directory, 'cache'),
+        XDG_STATE_HOME: join(directory, 'state')
+      }
       await login(
         provider,
         provider === 'opencode'
@@ -112,10 +120,7 @@ export async function addDataAccount(
             ? ['login']
             : ['auth', 'login', '--force-manual-token-flow'],
         {
-          XDG_DATA_HOME: dataHome,
-          XDG_CONFIG_HOME: configHome,
-          XDG_CACHE_HOME: join(directory, 'cache'),
-          XDG_STATE_HOME: join(directory, 'state'),
+          ...stagedXdg,
           ...(provider === 'opencode'
             ? {
                 OPENCODE_CONFIG_DIR: join(configHome, 'opencode'),
@@ -132,7 +137,10 @@ export async function addDataAccount(
               : {})
         },
         ctx.json,
-        session
+        session,
+        process.platform === 'linux'
+          ? writeSignInXdgOpen(join(directory, 'bin'), Object.keys(stagedXdg))
+          : null
       )
       session.registering = true
       return ctx.client.call<ManagedDataAccountsState>('accounts.addDataFromHome', {

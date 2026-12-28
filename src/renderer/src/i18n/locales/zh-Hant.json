@@ -435,7 +435,19 @@
       "startFailed": "無法開始刪除",
       "startFailedDetail": "未刪除任何內容。請再試一次。"
     },
-    "workspaceChangeNotSaved": "無法儲存變更。請再試一次。"
+    "workspaceChangeNotSaved": "無法儲存變更。請再試一次。",
+    "unified": {
+      "show": "顯示",
+      "agentStatus": "代理程式狀態",
+      "openWorker": "開啟工作者 · {{name}}",
+      "showThreads": "討論串",
+      "showWorkspaces": "工作區",
+      "view": "檢視",
+      "filter": "篩選",
+      "doneThreads": "已標記完成的討論串",
+      "plainTerminals": "一般終端機",
+      "closedThreads": "已關閉的討論串"
+    }
   },
   "app": {
     "saving": {
@@ -1191,6 +1203,7 @@
       "intro": {
         "title": "打造你專屬的側邊欄",
         "body": "只顯示你會用到的區塊：專案、Bots，或全新的討論串檢視。",
+        "bodyWithoutThreads": "只顯示你會用到的區塊：專案或 Bots。",
         "notNow": "稍後再說",
         "preview": "試試看",
         "previewTitle": "選擇要顯示的區塊",
@@ -3565,6 +3578,17 @@
           "noRoute": "no route to host",
           "terminal": "終端機"
         }
+      },
+      "unifiedSidebar": {
+        "title": "統一側邊欄",
+        "description": "討論串和工作區共用同一個側邊欄清單，「新增」會開啟起始頁而非建立對話框。取代「討論串」區段。討論串歷史記錄會保留在這台電腦上。",
+        "kw": {
+          "sidebar": "側邊欄",
+          "threads": "討論串",
+          "workspaces": "工作區",
+          "projects": "專案",
+          "archive": "封存"
+        }
       }
     },
     "recoverServer": {
@@ -3598,6 +3622,11 @@
     "openIn": {
       "labelRequired": "請輸入選單標籤以儲存此應用程式。",
       "commandRequired": "請輸入終端機命令以儲存此應用程式。"
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "新聊天啟動位置",
+      "newChatsStartInDescription": "「上次的工作區」會開啟你上次所在的位置。「新工作區」一律使用自己的複本啟動。",
+      "lastWorkspace": "上次的工作區"
     }
   },
   "menu": {
@@ -3917,16 +3946,14 @@
           "staleBaseFetched": "已擷取 {{value0}}",
           "staleBaseNotMoved": "此工作區未變更。",
           "staleBaseRebase": "若要更新，請在「原始碼控制」中從 {{value0}} 重定基底。",
-          "localBaseRefShallowHistoryTitle": "本機 {{value0}} 未更新：淺層複製",
-          "localBaseRefShallowHistoryNamed": "「{{value0}}」已從 {{value1}} 建立，不受影響。Orca 無法同時更新本機 {{value2}} 分支，因為此複製僅包含近期的歷史記錄，Git 無法確認本機 {{value2}} 是否只是落後。若要避免之後建立工作區時再發生此問題，請執行一次：",
-          "localBaseRefShallowHistory": "工作區已從 {{value0}} 建立，不受影響。Orca 無法同時更新本機 {{value1}} 分支，因為此複製僅包含近期的歷史記錄，Git 無法確認本機 {{value1}} 是否只是落後。若要避免之後建立工作區時再發生此問題，請執行一次：",
-          "localBaseRefRefreshTurnOff": "停用檢查",
-          "localBaseRefRefreshTurnOffHelp": "「停用檢查」的作用",
           "localBaseRefRefreshDisable": "停用",
           "localBaseRefRefreshDisableTooltip": "停止檢查 {{value0}}",
           "localBaseRefClose": "關閉",
-          "localBaseRefRefreshTurnOffTooltip": "關閉 Orca 的 {{value0}} 設定。建立工作區時，Orca 將不再更新本機 {{value1}}，也不會再顯示此警告。新工作區不受影響。可隨時在「設定」›「Git」重新開啟。",
-          "localBaseRefUnshallow": "取得完整歷史記錄",
+          "localBaseRefShallowTitle": "無法更新本機 {{value0}}",
+          "localBaseRefShallowReason": "此存放庫的歷史記錄只下載了一部分。下載其餘部分後，Orca 就能讓 {{value0}} 保持最新。",
+          "localBaseRefShallowDetail": "新工作區不受影響。下載會在終端機中執行，大型存放庫可能需要一些時間。下次建立工作區時，Orca 會再次嘗試更新 {{value0}}。",
+          "localBaseRefUnshallow": "下載",
+          "localBaseRefUnshallowTooltip": "在終端機中執行 {{value0}}",
           "localBaseRefUnshallowFailed": "無法為此工作區開啟終端機",
           "localBaseRefUnshallowFailedDescription": "請改在此存放庫的終端機中執行 {{value0}}。",
           "localBaseRefRefreshTurnedOff": "Orca 將不再更新本機 {{value0}}",
@@ -14188,7 +14215,7 @@
               "newProjectsKeyword": "新專案",
               "activeServerKeyword": "使用中的伺服器",
               "addShareDefault": "新增遠端 Orca 伺服器、共用這臺電腦，或選擇新專案的開啟位置。",
-              "shareComputerKeyword": "共用這臺電腦",
+              "shareComputerKeyword": "共用此電腦",
               "accessLinkKeyword": "存取連結",
               "installKeyword": "安裝伺服器",
               "24cc0a2244": "遠端 Orca 伺服器"
@@ -17611,7 +17638,10 @@
             "clearNotesFromFile_one": "清除 {{path}} 中的 {{count}} 則筆記？",
             "generateCommitFailed": "無法產生提交訊息",
             "loadCommitsFailed": "無法載入提交記錄",
-            "pullAutostashConflict": "已拉取。你未提交的變更無法完整套用，已保留在貯存區中。"
+            "pullAutostashConflict": "已拉取。你未提交的變更無法完整套用，已保留在貯存區中。",
+            "compareUnavailableWith": "無法與 {{ref}} 比較",
+            "compareBaseNotFound": "找不到 {{ref}}",
+            "compareUnbornHead": "此分支上還沒有提交"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "無法啟動選定的代理程式。",
@@ -23684,8 +23714,8 @@
         "imagePasteFailed": "圖片貼上失敗。",
         "imageSaving": "正在儲存貼上的圖片…",
         "worktreeNotReady": "工作樹未就緒 — 請稍後重試。",
-        "sessionAttachmentsStarting": "{{agent}} 聊天仍在開啟中。請等候開啟完成後，再重新附加檔案。",
-        "sessionAttachmentsFailed": "{{agent}} 聊天無法開啟。請使用聊天中的「重試」，再重新附加檔案。",
+        "sessionAttachmentsStarting": "{{agent}} 聊天仍在開啟中。請等候開啟完成後再傳送。",
+        "sessionAttachmentsFailed": "{{agent}} 聊天無法開啟。請使用聊天中的「重試」，再重新傳送。",
         "pasteUnavailable": "無法貼上 — 此聊天目前不接受輸入。",
         "model": "模型",
         "effort": "推理強度",
@@ -23938,6 +23968,7 @@
         "queueAfterStop": "將訊息加入佇列，在停止後執行",
         "sendAfterStop": "傳送訊息，在停止後執行",
         "thinking": "思考",
+        "thinkingFor": "思考中 {{duration}}",
         "workingFor": "已執行 {{value0}}",
         "workedFor": "工作時間 {{value0}}",
         "interruptedAfter": "{{value0}} 後中斷",
@@ -24080,7 +24111,6 @@
         "stepOf": "第 {{value0}} 個，共 {{value1}} 個",
         "back": "返回",
         "skipAndSubmit": "略過並提交",
-        "needsAnswer": "需要你的回答",
         "questionStepLabel": "{{value0}}，第 {{value1}} 個，共 {{value2}} 個",
         "attach": "附加檔案",
         "tooManyAttachments": "每個回答最多可附加 {{count}} 個檔案。",
@@ -24106,7 +24136,6 @@
         "cancel": "取消",
         "reason": "原因",
         "reasonSentAsMessage": "原因，將以訊息傳送",
-        "needsApproval": "需要你的批准",
         "needsAccess": "需要存取",
         "needsNewerOrca": "此請求需要更新版本的 Orca。",
         "folderTrust": {
@@ -25676,7 +25705,8 @@
       },
       "needsYou": {
         "tag": "需要你",
-        "answered": "已回答"
+        "answered": "已回答",
+        "count": "需要你 · {{count}}"
       },
       "botFold": {
         "count": "{{count}} 則更新",
@@ -26073,6 +26103,14 @@
     },
     "settings": {
       "TerminalInteraction": {
+        "animateSplits": "終端機分割動畫",
+        "animateSplitsDescription": "分割或關閉終端機時，平順地調整窗格大小。",
+        "equalizeSplits": "平均分配終端機窗格大小",
+        "equalizeSplitsDescription": "分割或關閉窗格時，平均分配同一列或同一欄的空間。",
+        "balance": "平衡",
+        "equalizeSplitsFailed": "無法關閉「平均分配終端機窗格大小」。",
+        "equalizeSplitsNotice": "終端機窗格現在會平均分配空間。",
+        "turnOff": "關閉此功能",
         "copyTrimsGutterDescription": "僅移除所有選取行共同擁有的開頭空格。",
         "copyOnSelectDescription": "自動複製終端機與聊天中選取的文字。",
         "scrollOnUserInputDescription": "輸入或貼上時跳至最新輸出。",
@@ -28234,7 +28272,8 @@
     "close": "關閉",
     "save": "儲存",
     "undo": "復原",
-    "deleteNamed": "要刪除「{{name}}」嗎？"
+    "deleteNamed": "要刪除「{{name}}」嗎？",
+    "back": "返回"
   },
   "terminal": {
     "codexRestart": {
@@ -29223,7 +29262,8 @@
   },
   "workspace": {
     "sourceSearch": {
-      "failed": "無法搜尋 {{value0}}。"
+      "failed": "無法搜尋 {{value0}}。",
+      "branches": "分支"
     },
     "branchChoice": {
       "title": "此工作樹的分支",
@@ -35789,7 +35829,18 @@
     "fewerModels": "收合更多模型",
     "openIn": "開啟方式",
     "surfaceChat": "聊天",
-    "surfaceTerminal": "終端機"
+    "surfaceTerminal": "終端機",
+    "inTerminal": "在終端機中",
+    "opensInTerminal": "將在終端機中開啟",
+    "nothingMatches": "找不到符合「{{query}}」的項目",
+    "contactGroup": "bot 群組",
+    "contactBot": "bot",
+    "reasoning": "推理",
+    "openInTerminal": "在終端機中開啟",
+    "bots": "Bots",
+    "models": "模型",
+    "searchBotsAndModels": "搜尋 Bots 與模型",
+    "countMore": "還有 {{count}} 個"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} 正在控制一個瀏覽器分頁",
@@ -36813,7 +36864,7 @@
     "location": "選擇新討論串的位置…",
     "search": "搜尋工作區…",
     "noMatch": "找不到相符的工作區",
-    "home": "首頁",
+    "home": "無專案",
     "currentLabel": "目前",
     "noResume": "此終端機代理程式未提供可繼續的對話。",
     "findOlder": "搜尋所有工作階段記錄？",
@@ -36821,9 +36872,10 @@
     "findAll": "搜尋所有工作階段",
     "missing": "工作階段歷史中找不到此對話。",
     "unavailable": "此工作區無法使用。請選擇其他工作區。",
+    "openElsewhere": "此工作區已在其他視窗中開啟。請在該視窗中建立討論串。",
     "loading": "請等設定載入完成後再試一次。",
-    "host": "此主機無法使用首頁。請在已開啟的工作區中建立討論串。",
-    "homeError": "無法開啟首頁。",
+    "host": "此主機不支援沒有專案的討論串。請在已開啟的工作區中建立討論串。",
+    "homeError": "無法建立沒有專案的討論串。",
     "noAgent": "請在設定中選擇可用的預設代理程式，再建立討論串。",
     "moved": "工作區的主機已變更，請再試一次。",
     "display": "討論串顯示選項",
@@ -36832,7 +36884,27 @@
     "projectName": "專案名稱",
     "agentIcon": "代理程式圖示",
     "timestamp": "上次活動時間",
-    "status": "狀態指示器"
+    "status": "狀態指示器",
+    "limited": "受限",
+    "unconfirmed": "未確認",
+    "newChat": "新聊天",
+    "options": "討論串選項",
+    "optionsActiveFilters_one": "討論串選項（已啟用 {{count}} 個篩選條件）",
+    "optionsActiveFilters_other": "討論串選項（已啟用 {{count}} 個篩選條件）",
+    "markDone": "標記為完成",
+    "markedDoneToast": "已標記為完成",
+    "terminal": "終端機",
+    "earlier": "較早的 {{count}} 則",
+    "none": "尚無討論串。在工作區中啟動代理程式後會顯示在這裡。",
+    "markNotDone": "標記為未完成",
+    "markRead": "標為已讀",
+    "markUnread": "標為未讀",
+    "reopenInNewTab": "在新分頁中開啟",
+    "archiveRunning": "這個討論串正在執行中。請先停止或回覆。",
+    "running": "執行中",
+    "fewer": "顯示較少",
+    "showMore": "顯示更多",
+    "moreInHistory": "工作階段歷史記錄中還有 {{count}} 則"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 發行版「{{distro}}」未在執行。",
@@ -37000,5 +37072,85 @@
       "recordsUnreadable": "Orca 無法讀取此存放庫位於 {{path}} 的工作樹記錄。請確認可以存取該資料夾，然後重新檢查。",
       "failed": "Orca 無法檢查此專案是否有位於 WSL 內的工作區。"
     }
+  },
+  "startPage": {
+    "searchingFor": "正在搜尋「{{query}}」…",
+    "chatWith": "與 {{name}} 聊天",
+    "messageContact": "傳訊息給 {{name}}",
+    "contactAway": "{{name}} 目前無法聊天。",
+    "notSaid": "無法連線到 {{name}}，請再試一次。",
+    "keptAsDraft": "未能送出，Orca 已將它保留為草稿。",
+    "openTerminal": "開啟終端機",
+    "openAgent": "開啟 {{agent}}",
+    "createWorkspace": "建立工作區",
+    "title": "今天要做什麼？",
+    "send": "傳送",
+    "newWorkspace": "新工作區",
+    "where": "位置：{{place}}",
+    "whereWithOptions": "位置：{{place}}，已設定選項",
+    "fromSource": "從議題、PR 或分支",
+    "nameHintLink": "名稱或連結（選填）",
+    "nameHintBranch": "名稱、#1234、分支或連結（選填）",
+    "nameHint": "名稱、#1234 或連結（選填）",
+    "searchIssues": "搜尋議題或貼上連結",
+    "searchSources": "搜尋議題、PR 與分支，或貼上連結",
+    "useItsBranchHint": "新的提交會放到 {{branch}}",
+    "useItsBranch": "使用它的分支",
+    "branchName": "分支名稱",
+    "unsavedPreset": "有未儲存的簽出預設集。請在新工作區選項中儲存或取消後再建立。",
+    "nameLabel": "工作區名稱或來源",
+    "noProject": "沒有專案",
+    "command": "要執行的指令",
+    "commandPlaceholder": "要執行的指令（選填）",
+    "disconnected": "{{name}} 已中斷連線。",
+    "branchInUse": "已有工作區使用 {{branch}}。",
+    "taskPlaceholder": "描述任務，/ 選擇技能，@ 引用檔案",
+    "taskPlaceholderFiles": "描述任務，@ 引用檔案",
+    "baseBranchLookupFailedHelp": "請再試一次，或在選項中選擇其他起始分支。",
+    "missingBaseBranchHelp": "請先建立初始提交（例如在 main 上），或在選項中選擇其他起始分支後再試一次。",
+    "projectOrFolder": "專案或資料夾",
+    "clearProject": "不使用專案",
+    "startFrom": "起始於",
+    "whereSearch": "搜尋工作區",
+    "namedPlace": "{{place}}「{{name}}」",
+    "findSource": "搜尋議題、PR 與分支",
+    "findGroupSource": "搜尋議題與 PR",
+    "taskPlaceholderSources": "描述任務，/ 選擇技能，@ 引用檔案，# 引用議題",
+    "findIssue": "搜尋議題",
+    "branchChoice": "這個工作區的分支",
+    "mainCheckout": "主簽出",
+    "projectFolder": "專案資料夾",
+    "newWorkspaceOptions": "新工作區選項",
+    "githubIssues": "GitHub 議題",
+    "pullRequests": "PR",
+    "gitlab": "GitLab 議題與 MR",
+    "linearIssues": "Linear 議題",
+    "jiraIssues": "Jira 議題",
+    "branches": "分支",
+    "add": "新增檔案、議題等",
+    "addHeading": "新增",
+    "attachFiles": "附加檔案",
+    "linkHeading": "連結",
+    "searchGithubIssues": "搜尋 GitHub 議題",
+    "searchPullRequests": "搜尋 PR",
+    "sourceHint": "輸入以搜尋，或貼上連結。",
+    "emptyPasteLink": "貼上連結即可使用其他專案中的項目。",
+    "noOpenIssues": "沒有開啟中的議題",
+    "noIssues": "尚無議題",
+    "noOpenPullRequests": "沒有開啟中的 PR",
+    "noPullRequests": "尚無 PR",
+    "noGitlab": "沒有議題或合併請求",
+    "noGitlabHelp": "請嘗試其他篩選條件，或貼上連結。",
+    "noLinearIssues": "沒有 Linear 議題",
+    "noLinearIssuesHelp": "請嘗試其他工作區，或貼上連結。",
+    "findJiraIssue": "尋找 Jira 議題",
+    "noBranches": "沒有其他分支",
+    "noBranchesHelp": "已有工作區的分支不會列出。",
+    "noSourcesYet": "尚無內容可顯示",
+    "noMatchesFor": "找不到符合「{{query}}」的項目",
+    "noMatchesHelp": "請嘗試減少關鍵字，或貼上連結。",
+    "showClosedIssues": "顯示已關閉的議題",
+    "showClosedPullRequests": "顯示已合併與已關閉",
+    "noTypedSources": "尚無議題或 PR"
   }
 }

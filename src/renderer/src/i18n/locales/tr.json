@@ -436,7 +436,19 @@
       "startFailed": "Silme işlemi başlatılamadı",
       "startFailedDetail": "Hiçbir şey silinmedi. Yeniden deneyin."
     },
-    "workspaceChangeNotSaved": "Değişiklik kaydedilemedi. Yeniden deneyin."
+    "workspaceChangeNotSaved": "Değişiklik kaydedilemedi. Yeniden deneyin.",
+    "unified": {
+      "show": "Göster",
+      "agentStatus": "Ajan durumu",
+      "openWorker": "Alt ajanı aç · {{name}}",
+      "showThreads": "İleti dizileri",
+      "showWorkspaces": "Çalışma alanları",
+      "view": "Görünüm",
+      "filter": "Filtre",
+      "doneThreads": "Tamamlandı olarak işaretlenen ileti dizileri",
+      "plainTerminals": "Düz terminaller",
+      "closedThreads": "Kapatılan ileti dizileri"
+    }
   },
   "app": {
     "saving": {
@@ -1220,6 +1232,7 @@
       "intro": {
         "title": "Kenar çubuğunu kendinize göre düzenleyin",
         "body": "Yalnızca kullandığınız bölümleri gösterin: Projeler, Botlar veya yeni İleti dizileri görünümü.",
+        "bodyWithoutThreads": "Yalnızca kullandığınız bölümleri gösterin: Projeler veya Botlar.",
         "notNow": "Şimdi değil",
         "preview": "Deneyin",
         "previewTitle": "Bölümlerinizi seçin",
@@ -3566,6 +3579,17 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "unifiedSidebar": {
+        "title": "Birleşik kenar çubuğu",
+        "description": "İleti dizileri ve çalışma alanları kenar çubuğunda tek bir liste paylaşır ve Yeni düğmesi oluşturma iletişim kutusu yerine bir başlangıç sayfası açar. İleti dizileri bölümünün yerini alır. İleti dizisi geçmişi bu bilgisayarda kalır.",
+        "kw": {
+          "sidebar": "kenar çubuğu",
+          "threads": "ileti dizileri",
+          "workspaces": "çalışma alanları",
+          "projects": "projeler",
+          "archive": "arşiv"
+        }
       }
     },
     "recoverServer": {
@@ -3599,6 +3623,11 @@
     "openIn": {
       "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
       "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
+    },
+    "unifiedSidebar": {
+      "newChatsStartIn": "Yeni sohbetler şurada başlasın",
+      "newChatsStartInDescription": "Son çalışma alanı kaldığınız yerde açılır. Yeni çalışma alanı her zaman kendi kopyasıyla başlar.",
+      "lastWorkspace": "Son çalışma alanı"
     }
   },
   "menu": {
@@ -3918,16 +3947,14 @@
           "staleBaseFetched": "{{value0}} getirildi",
           "staleBaseNotMoved": "Bu çalışma alanı değiştirilmedi.",
           "staleBaseRebase": "Güncellemek için Kaynak Denetimi'nde {{value0}} üzerinden rebase yapın.",
-          "localBaseRefShallowHistoryTitle": "Yerel {{value0}} güncellenemedi: sığ klon",
-          "localBaseRefShallowHistoryNamed": "\"{{value0}}\", {{value1}} temel alınarak oluşturuldu ve bu durumdan etkilenmedi. Orca'da yerel {{value2}} branch'iniz de güncellenemedi çünkü bu klon yalnızca yakın geçmişi içeriyor ve Git, yerel {{value2}} branch'inin yalnızca geride kaldığını doğrulayamıyor. Bu sorunu tüm yeni çalışma alanları için gidermek üzere şu komutu bir kez çalıştırın:",
-          "localBaseRefShallowHistory": "Çalışma alanınız {{value0}} temel alınarak oluşturuldu ve bu durumdan etkilenmedi. Orca'da yerel {{value1}} branch'iniz de güncellenemedi çünkü bu klon yalnızca yakın geçmişi içeriyor ve Git, yerel {{value1}} branch'inin yalnızca geride kaldığını doğrulayamıyor. Bu sorunu tüm yeni çalışma alanları için gidermek üzere şu komutu bir kez çalıştırın:",
-          "localBaseRefRefreshTurnOff": "Kontrolü devre dışı bırak",
-          "localBaseRefRefreshTurnOffHelp": "Kontrolü devre dışı bırak seçeneğinin işlevi",
           "localBaseRefRefreshDisable": "Devre dışı bırak",
           "localBaseRefRefreshDisableTooltip": "{{value0}} kontrolünü durdur",
           "localBaseRefClose": "Kapat",
-          "localBaseRefRefreshTurnOffTooltip": "Orca'daki {{value0}} ayarını kapatır. Çalışma alanı oluşturduğunuzda Orca artık yerel {{value1}} branch'ini güncellemez ve bu uyarı görünmez. Yeni çalışma alanları bundan etkilenmez. Ayarlar › Git bölümünden istediğiniz zaman tekrar açabilirsiniz.",
-          "localBaseRefUnshallow": "Tüm geçmişi indir",
+          "localBaseRefShallowTitle": "Yerel {{value0}} güncellenemedi",
+          "localBaseRefShallowReason": "Bu deponun geçmişinin yalnızca bir kısmı indirildi. Orca'nın {{value0}} branch'ini güncel tutabilmesi için kalanını indirin.",
+          "localBaseRefShallowDetail": "Yeni çalışma alanınız etkilenmedi. İndirme bir terminalde çalışır ve büyük depolarda biraz zaman alabilir. Orca, bir sonraki çalışma alanını oluşturduğunuzda {{value0}} branch'ini güncellemeyi yeniden dener.",
+          "localBaseRefUnshallow": "İndir",
+          "localBaseRefUnshallowTooltip": "Terminalde {{value0}} komutunu çalıştırır",
           "localBaseRefUnshallowFailed": "Bu çalışma alanı için terminal açılamadı",
           "localBaseRefUnshallowFailedDescription": "Bunun yerine bu repository'deki bir terminalde {{value0}} komutunu çalıştırın.",
           "localBaseRefRefreshTurnedOff": "Orca artık yerel {{value0}} branch'ini güncellemeyecek",
@@ -17612,7 +17639,10 @@
             "generateCommitFailed": "Commit mesajı oluşturulamadı",
             "loadCommitsFailed": "Commit’ler yüklenemedi",
             "createPrIntentAutostashConflict": "Commit edilmemiş değişiklikleriniz güncellenen branch ile çakışıyor. Çakışmaları giderin, ardından PR Oluştur'u tekrar deneyin.",
-            "pullAutostashConflict": "Pull tamamlandı. Commit edilmemiş değişiklikleriniz temiz biçimde yeniden uygulanamadı; stash içinde saklandı."
+            "pullAutostashConflict": "Pull tamamlandı. Commit edilmemiş değişiklikleriniz temiz biçimde yeniden uygulanamadı; stash içinde saklandı.",
+            "compareUnavailableWith": "{{ref}} ile karşılaştırılamıyor",
+            "compareBaseNotFound": "{{ref}} bulunamadı",
+            "compareUnbornHead": "Bu branch'te henüz commit yok"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Seçilen ajan başlatılamadı.",
@@ -23681,8 +23711,8 @@
         "imagePasteFailed": "Görsel yapıştırma başarısız oldu.",
         "imageSaving": "Yapıştırılan görsel kaydediliyor…",
         "worktreeNotReady": "Worktree hazır değil, birazdan tekrar deneyin.",
-        "sessionAttachmentsStarting": "{{agent}} sohbeti hâlâ açılıyor. Açılmasını bekleyin, ardından dosyaları yeniden ekleyin.",
-        "sessionAttachmentsFailed": "{{agent}} sohbeti açılamadı. Sohbette Yeniden dene seçeneğini kullanın, ardından dosyaları yeniden ekleyin.",
+        "sessionAttachmentsStarting": "{{agent}} sohbeti hâlâ açılıyor. Açıldığında tekrar gönderin.",
+        "sessionAttachmentsFailed": "{{agent}} sohbeti açılamadı. Sohbette Yeniden dene seçeneğini kullanın, ardından tekrar gönderin.",
         "pasteUnavailable": "Yapıştırılamıyor — bu sohbet şu anda girdi kabul etmiyor.",
         "model": "Model",
         "effort": "Çaba",
@@ -24079,7 +24109,6 @@
         "stepOf": "{{value0}} / {{value1}}",
         "back": "Geri",
         "skipAndSubmit": "Atla ve gönder",
-        "needsAnswer": "Yanıtınız gerekiyor",
         "questionStepLabel": "{{value0}}, {{value1}} / {{value2}}",
         "attach": "Dosya ekle",
         "tooManyAttachments": "Bir yanıta en fazla {{count}} dosya eklenebilir.",
@@ -24105,7 +24134,6 @@
         "cancel": "İptal",
         "reason": "Neden",
         "reasonSentAsMessage": "Mesaj olarak gönderilen gerekçe",
-        "needsApproval": "Onayınız gerekiyor",
         "needsAccess": "Erişim gerekiyor:",
         "needsNewerOrca": "Bu istek için Orca'nın daha yeni bir sürümü gerekiyor.",
         "denyAndSend": "Reddet ve gönder",
@@ -25677,7 +25705,8 @@
       },
       "needsYou": {
         "tag": "Sizden işlem bekliyor",
-        "answered": "Yanıtlandı"
+        "answered": "Yanıtlandı",
+        "count": "Sizden işlem bekliyor · {{count}}"
       },
       "botFold": {
         "count": "{{count}} güncelleme",
@@ -28235,7 +28264,8 @@
     "close": "Kapat",
     "save": "Kaydet",
     "undo": "Geri al",
-    "deleteNamed": "“{{name}}” silinsin mi?"
+    "deleteNamed": "“{{name}}” silinsin mi?",
+    "back": "Geri"
   },
   "terminal": {
     "codexRestart": {
@@ -28969,6 +28999,7 @@
       "notPending": "Artık silinmeyi beklemiyor.",
       "checkedOut": "Başka bir worktree'de açık.",
       "moved": "Çalışma alanı silindikten sonra değişmiş.",
+      "unverified": "Varsayılan branch doğrulanamadı. Git'te inceleyin.",
       "hostAmbiguous": "Birden fazla ana makineyle eşleşiyor.",
       "projectUnavailable": "Proje bulunamadı.",
       "runtimeUnavailable": "Ana makine kullanılamıyor.",
@@ -28982,6 +29013,12 @@
       "retry": "Yeniden dene",
       "batchRow": "<branch/>: <reason/>"
     },
+    "reviewKeptBranches": "Korunan branch'leri incele",
+    "reviewKeptBranchesWarning": "Bir branch'i silmek merge edilmemiş commit'lerin kaybolmasına neden olabilir.",
+    "protectedBranchLabel": "Korumalı",
+    "unverifiedBranchLabel": "Varsayılan bilinmiyor",
+    "protectedBranchDescription": "Bu branch korumalı.",
+    "unverifiedBranchDescription": "Orca varsayılan branch'i doğrulayamadı.",
     "preservedBranchDescription": "Git bunu güvenli bir şekilde silemedi.",
     "detachedCommitsWorkspaceTitle": "Çalışma alanı silindi, commit'ler kaydedildi",
     "detachedCommitsWorktreeTitle": "Worktree silindi, commit'ler kaydedildi",
@@ -29217,7 +29254,8 @@
   },
   "workspace": {
     "sourceSearch": {
-      "failed": "{{value0}} aranamadı."
+      "failed": "{{value0}} aranamadı.",
+      "branches": "Branch'ler"
     },
     "branchChoice": {
       "title": "Bu çalışma ağacı için dal",
@@ -33708,6 +33746,10 @@
       "toolCodexNoSignInPage": "Codex, {{name}} için bir oturum açma sayfası vermedi.",
       "toolClaudeSignInFailed": "Claude, {{name}} için oturum açmayı başlatamadı.",
       "toolClaudeNoSignInPage": "Claude, {{name}} için bir oturum açma sayfası açmadı.",
+      "toolsChanged": "Bu düzenleyici açıldıktan sonra araçlar değişti. Kaydetmeden önce düzenleyiciyi kapatıp yeniden açın.",
+      "mcpServerGone": "Bu MCP sunucusu artık bu ana makinede yok.",
+      "mcpServerNameTaken": "Bu ana makinede zaten {{name}} adlı bir MCP sunucusu var.",
+      "mcpServerStale": "Düzenleyici açıldıktan sonra bu MCP sunucusu değişti. Kaydetmeden önce yeniden açın.",
       "groupMessageIdReused": "Mesaj kimliği zaten kullanıldı.",
       "groupChangedBeforeSend": "Grup değişti. Göndermeden önce mevcut üyeleri gözden geçirin.",
       "groupEmptyBeforeSend": "Tüm botlar bu gruptan ayrıldı. Göndermeden önce bir bot ekleyin.",
@@ -34002,7 +34044,8 @@
         "noKeyring": "Bu bilgisayarda sistem anahtar zinciri yok, bu nedenle Orca burada bir oturum açma bilgisini kaydedemez.",
         "denied": "Erişime izin verilmedi.",
         "expired": "Oturum açmanın süresi doldu. Yeniden deneyin.",
-        "couldNotSignIn": "Oturum açılamadı. Yeniden deneyin."
+        "couldNotSignIn": "Oturum açılamadı. Yeniden deneyin.",
+        "forServer": "{{server}}: {{message}}"
       },
       "lostLogin": "Kayıtlı oturum açma bilgisi veya anahtar eksik"
     },
@@ -35684,7 +35727,18 @@
     "fewerModels": "Daha az model",
     "openIn": "Şurada aç",
     "surfaceChat": "Sohbet",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "inTerminal": "terminalde",
+    "opensInTerminal": "Terminalde açılır",
+    "nothingMatches": "“{{query}}” ile eşleşen yok",
+    "contactGroup": "Bot grubu",
+    "contactBot": "Bot",
+    "reasoning": "Akıl yürütme",
+    "openInTerminal": "Terminalde aç",
+    "bots": "Botlar",
+    "models": "Modeller",
+    "searchBotsAndModels": "Bot ve model ara",
+    "countMore": "{{count}} tane daha"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",
@@ -36802,7 +36856,7 @@
     "location": "Yeni ileti dizisi konumu…",
     "search": "Çalışma alanı ara…",
     "noMatch": "Eşleşen çalışma alanı yok",
-    "home": "Ana sayfa",
+    "home": "Proje yok",
     "currentLabel": "Geçerli",
     "noResume": "Bu terminal ajanı sürdürülebilecek bir konuşma sağlamadı.",
     "findOlder": "Tüm oturum geçmişi aransın mı?",
@@ -36810,9 +36864,10 @@
     "findAll": "Tüm oturumlarda ara",
     "missing": "Bu konuşma oturum geçmişinde kullanılamıyor.",
     "unavailable": "Bu çalışma alanı kullanılamıyor. Başka bir çalışma alanı seçin.",
+    "openElsewhere": "Bu çalışma alanı başka bir pencerede açık. İleti dizisini orada başlatın.",
     "loading": "Ayarların yüklenmesini bekleyip tekrar deneyin.",
-    "host": "Bu sunucuda ana sayfa kullanılamıyor. İleti dizisini açık bir çalışma alanında başlatın.",
-    "homeError": "Ana sayfa açılamadı.",
+    "host": "Bu sunucuda projesiz ileti dizileri kullanılamıyor. İleti dizisini açık bir çalışma alanında başlatın.",
+    "homeError": "Projesiz ileti dizisi başlatılamadı.",
     "noAgent": "İleti dizisi başlatmak için Ayarlar’dan kullanılabilir bir varsayılan ajan seçin.",
     "moved": "Çalışma alanının sunucusu değişti. Tekrar deneyin.",
     "display": "İleti dizisi görünümü",
@@ -36821,7 +36876,27 @@
     "projectName": "Proje adı",
     "agentIcon": "Ajan simgesi",
     "timestamp": "Son etkinlik zamanı",
-    "status": "Durum göstergesi"
+    "status": "Durum göstergesi",
+    "limited": "Sınırlı",
+    "unconfirmed": "Doğrulanmadı",
+    "newChat": "Yeni sohbet",
+    "options": "İleti dizisi seçenekleri",
+    "optionsActiveFilters_one": "İleti dizisi seçenekleri ({{count}} filtre etkin)",
+    "optionsActiveFilters_other": "İleti dizisi seçenekleri ({{count}} filtre etkin)",
+    "markDone": "Tamamlandı olarak işaretle",
+    "markedDoneToast": "Tamamlandı olarak işaretlendi",
+    "terminal": "Terminal",
+    "earlier": "{{count}} önceki",
+    "none": "Henüz ileti dizisi yok. Burada görmek için bir çalışma alanında ajan başlatın.",
+    "markNotDone": "Tamamlanmadı olarak işaretle",
+    "markRead": "Okundu olarak işaretle",
+    "markUnread": "Okunmadı olarak işaretle",
+    "reopenInNewTab": "Yeni sekmede aç",
+    "archiveRunning": "Bu ileti dizisi çalışıyor. Önce durdurun veya yanıtlayın.",
+    "running": "Çalışıyor",
+    "fewer": "Daha az göster",
+    "showMore": "Daha fazla göster",
+    "moreInHistory": "Oturum Geçmişi'nde {{count}} tane daha"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL dağıtımı '{{distro}}' çalışmıyor.",
@@ -36994,5 +37069,85 @@
       "recordsUnreadable": "Orca bu repository'nin {{path}} konumundaki worktree kayıtlarını okuyamadı. Klasörün erişilebilir olduğundan emin olup yeniden kontrol edin.",
       "failed": "Orca bu projenin WSL içinde çalışma alanı olup olmadığını denetleyemedi."
     }
+  },
+  "startPage": {
+    "searchingFor": "“{{query}}” aranıyor…",
+    "chatWith": "{{name}} ile sohbet et",
+    "messageContact": "{{name}} adlı kişiye mesaj gönder",
+    "contactAway": "{{name}} şu anda sohbet edemiyor.",
+    "notSaid": "{{name}} ile bağlantı kurulamadı. Yeniden deneyin.",
+    "keptAsDraft": "Bu gönderilemedi. Orca bunu taslak olarak sakladı.",
+    "openTerminal": "Terminal aç",
+    "openAgent": "{{agent}} aç",
+    "createWorkspace": "Çalışma alanı oluştur",
+    "title": "Ne üzerinde çalışalım?",
+    "send": "Gönder",
+    "newWorkspace": "Yeni çalışma alanı",
+    "where": "Konum: {{place}}",
+    "whereWithOptions": "Konum: {{place}}, seçenekler ayarlı",
+    "fromSource": "Bir sorun, PR veya branch'ten",
+    "nameHintLink": "Ad veya bağlantı (isteğe bağlı)",
+    "nameHintBranch": "Ad, #1234, branch veya bağlantı (isteğe bağlı)",
+    "nameHint": "Ad, #1234 veya bağlantı (isteğe bağlı)",
+    "searchIssues": "Sorun ara veya bağlantı yapıştır",
+    "searchSources": "Sorun, PR ve branch ara veya bağlantı yapıştır",
+    "useItsBranchHint": "Yeni commit'ler {{branch}} üzerinde oluşur",
+    "useItsBranch": "Kendi branch'ini kullan",
+    "branchName": "Branch adı",
+    "unsavedPreset": "Kaydedilmemiş checkout ön ayarı. Oluşturmak için Yeni çalışma alanı seçeneklerinde kaydedin veya iptal edin.",
+    "nameLabel": "Çalışma alanı adı veya kaynağı",
+    "noProject": "Proje yok",
+    "command": "Çalıştırılacak komut",
+    "commandPlaceholder": "Çalıştırılacak komut (isteğe bağlı)",
+    "disconnected": "{{name}} bağlantısı kesildi.",
+    "branchInUse": "Bir çalışma alanında zaten {{branch}} var.",
+    "taskPlaceholder": "Bir görev açıklayın, beceriler için /, dosyalar için @",
+    "taskPlaceholderFiles": "Bir görev açıklayın, dosyalar için @",
+    "baseBranchLookupFailedHelp": "Yeniden deneyin veya Seçenekler bölümünde başlanacak başka bir branch seçin.",
+    "missingBaseBranchHelp": "İlk commit'i oluşturun (örneğin main üzerinde) veya Seçenekler bölümünde başlanacak başka bir branch seçip yeniden deneyin.",
+    "projectOrFolder": "Proje veya klasör",
+    "clearProject": "Proje olmadan çalış",
+    "startFrom": "Şuradan başla",
+    "whereSearch": "Çalışma alanlarında ara",
+    "namedPlace": "{{place}} “{{name}}”",
+    "findSource": "Sorun, PR ve branch ara",
+    "findGroupSource": "Sorun ve PR ara",
+    "taskPlaceholderSources": "Bir görev açıklayın, beceriler için /, dosyalar için @, sorunlar için #",
+    "findIssue": "Sorun ara",
+    "branchChoice": "Bu çalışma alanı için branch",
+    "mainCheckout": "Ana checkout",
+    "projectFolder": "Proje klasörü",
+    "newWorkspaceOptions": "Yeni Çalışma Alanı Seçenekleri",
+    "githubIssues": "GitHub issue'ları",
+    "pullRequests": "Pull request'ler",
+    "gitlab": "GitLab issue'ları ve MR'ları",
+    "linearIssues": "Linear sorunları",
+    "jiraIssues": "Jira sorunları",
+    "branches": "Branch'ler",
+    "add": "Dosya, sorun ve daha fazlasını ekle",
+    "addHeading": "Ekle",
+    "attachFiles": "Dosya ekle",
+    "linkHeading": "Bağla",
+    "searchGithubIssues": "GitHub issue'larını ara",
+    "searchPullRequests": "Pull request'leri ara",
+    "sourceHint": "Aramak için yazın veya bir bağlantı yapıştırın.",
+    "emptyPasteLink": "Başka bir projeden kullanmak için bir bağlantı yapıştırın.",
+    "noOpenIssues": "Açık sorun yok",
+    "noIssues": "Henüz sorun yok",
+    "noOpenPullRequests": "Açık pull request yok",
+    "noPullRequests": "Henüz pull request yok",
+    "noGitlab": "Sorun veya merge request yok",
+    "noGitlabHelp": "Başka bir filtre deneyin veya bir bağlantı yapıştırın.",
+    "noLinearIssues": "Linear sorunu yok",
+    "noLinearIssuesHelp": "Başka bir çalışma alanı deneyin veya bir bağlantı yapıştırın.",
+    "findJiraIssue": "Bir Jira sorunu bul",
+    "noBranches": "Başka branch yok",
+    "noBranchesHelp": "Zaten bir çalışma alanına sahip branch'ler listelenmez.",
+    "noSourcesYet": "Henüz gösterilecek bir şey yok",
+    "noMatchesFor": "“{{query}}” ile eşleşen yok",
+    "noMatchesHelp": "Daha az kelime deneyin veya bir bağlantı yapıştırın.",
+    "showClosedIssues": "Kapatılan sorunları göster",
+    "showClosedPullRequests": "Birleştirilenleri ve kapatılanları göster",
+    "noTypedSources": "Henüz sorun veya pull request yok"
   }
 }

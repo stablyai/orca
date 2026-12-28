@@ -12,6 +12,7 @@ import {
   resolvePositiveTerminalDimensions
 } from '../../snapshots/terminal-snapshot-replay-paint'
 
+import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { CURSOR_SHOW_SEQUENCE } from '../../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
@@ -41,6 +42,8 @@ export type ReplayDataDrainSession = PaneSessionBase &
   ReplayDataDrain &
   Pick<
     ConnectPanePtySession,
+    | 'hiddenRestore'
+    | 'hiddenRestoreQueue'
     | 'transportStreamGeneration'
     | 'reattachReplayPayloadSignalGeneration'
     | 'reattachReplayImageTitle'
@@ -203,6 +206,13 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       if (!isCurrentPayload()) {
         continue
       }
+      // Only now does the pane show it. An image that proves nothing, such as a blank one, also undoes an earlier proof.
+      const shownSeq = restoredSnapshotPaintsPrintableContent({ data })
+        ? payload.snapshotSeq
+        : undefined
+      session.hiddenRestore.notePaintedImage(shownSeq, payload.restoreRequest)
+      session.reattachDeferral.setCovered(shownSeq, payload.generation)
+      session.hiddenRestoreQueue.setCovered(shownSeq, payload.generation)
       appliedCurrentPayload = true
     }
     return appliedCurrentPayload
