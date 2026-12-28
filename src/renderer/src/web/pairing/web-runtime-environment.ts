@@ -34,13 +34,16 @@ export type StoredWebRuntimeEnvironment = Omit<PublicKnownRuntimeEnvironment, 'e
 
 const ENVIRONMENT_STORAGE_KEY = 'orca.web.runtimeEnvironment.v1'
 
-// Why memory: a session-only pairing's code must not outlive the page (#17399).
-let sessionEnvironment: StoredWebRuntimeEnvironment | null = null
+// Undefined reads storage, null keeps a cleared tab unpaired, and session-only codes stay in memory (#17399).
+let sessionEnvironment: StoredWebRuntimeEnvironment | null | undefined
 
 export function readStoredWebRuntimeEnvironment(): StoredWebRuntimeEnvironment | null {
-  if (sessionEnvironment) {
-    return sessionEnvironment
-  }
+  return sessionEnvironment === undefined
+    ? readPersistedWebRuntimeEnvironment()
+    : sessionEnvironment
+}
+
+function readPersistedWebRuntimeEnvironment(): StoredWebRuntimeEnvironment | null {
   const raw = window.localStorage.getItem(ENVIRONMENT_STORAGE_KEY)
   if (!raw) {
     return null
@@ -82,23 +85,34 @@ export function readStoredWebRuntimeEnvironment(): StoredWebRuntimeEnvironment |
   }
 }
 
-export function saveStoredWebRuntimeEnvironment(environment: StoredWebRuntimeEnvironment): void {
+export function saveStoredWebRuntimeEnvironment(
+  environment: StoredWebRuntimeEnvironment,
+  intent: 'pair' | 'update' = 'pair'
+): void {
   if (environment.sessionOnly) {
     sessionEnvironment = environment
     // Why: a new session pairing replaces whatever older pairing (and its code) was stored.
-    window.localStorage.removeItem(ENVIRONMENT_STORAGE_KEY)
+    if (intent === 'pair') {
+      window.localStorage.removeItem(ENVIRONMENT_STORAGE_KEY)
+    }
     return
   }
-  sessionEnvironment = null
-  const stored = readStoredWebRuntimeEnvironment()
-  // Why: a stale tab must not roll back another tab's re-pair of the same environment.
+  const stored = readPersistedWebRuntimeEnvironment()
+  // An old tab must not restore a server another tab removed or replaced.
+  if (intent === 'update' && stored?.id !== environment.id) {
+    return
+  }
   if (stored?.id === environment.id && pairingRevision(stored) > pairingRevision(environment)) {
+    if (intent === 'pair') {
+      sessionEnvironment = undefined
+    }
     return
   }
   window.localStorage.setItem(
     ENVIRONMENT_STORAGE_KEY,
     JSON.stringify(keepMigratedPlaceholders(environment, stored))
   )
+  sessionEnvironment = undefined
 }
 
 // Stale tabs must retain another tab’s migrated placeholder; only re-pair’s new revision may store a fresh code.
@@ -106,7 +120,7 @@ function keepMigratedPlaceholders(
   next: StoredWebRuntimeEnvironment,
   stored: StoredWebRuntimeEnvironment | null
 ): StoredWebRuntimeEnvironment {
-  if (!stored || stored.id !== next.id || pairingRevision(stored) !== pairingRevision(next)) {
+  if (!samePairing(stored, next)) {
     return next
   }
   return {
@@ -120,13 +134,27 @@ function keepMigratedPlaceholders(
   }
 }
 
+function samePairing(
+  stored: StoredWebRuntimeEnvironment | null,
+  expected: StoredWebRuntimeEnvironment
+): stored is StoredWebRuntimeEnvironment {
+  return stored?.id === expected.id && pairingRevision(stored) === pairingRevision(expected)
+}
+
 function pairingRevision(environment: StoredWebRuntimeEnvironment): number {
   return environment.pairingRevision ?? environment.createdAt
 }
 
-export function clearStoredWebRuntimeEnvironment(): void {
+export function clearStoredWebRuntimeEnvironment(
+  expected: StoredWebRuntimeEnvironment | null
+): void {
+  if (!expected?.sessionOnly) {
+    const stored = readPersistedWebRuntimeEnvironment()
+    if (expected ? samePairing(stored, expected) : !stored) {
+      window.localStorage.removeItem(ENVIRONMENT_STORAGE_KEY)
+    }
+  }
   sessionEnvironment = null
-  window.localStorage.removeItem(ENVIRONMENT_STORAGE_KEY)
 }
 
 export function createStoredWebRuntimeEnvironment(args: {
@@ -135,7 +163,9 @@ export function createStoredWebRuntimeEnvironment(args: {
   previousEnvironment?: StoredWebRuntimeEnvironment | null
   connectionDependency?: 'ssh-tunnel'
 }): StoredWebRuntimeEnvironment {
-  const previous = args.previousEnvironment
+  const previous =
+    args.previousEnvironment ??
+    (sessionEnvironment === null ? readPersistedWebRuntimeEnvironment() : null)
   const match = previous
     ? classifyRuntimeHostRePair(
         {
@@ -239,7 +269,7 @@ export function updateStoredEnvironmentRuntimeId(
     updatedAt: now,
     lastUsedAt: now
   }
-  saveStoredWebRuntimeEnvironment(next)
+  saveStoredWebRuntimeEnvironment(next, 'update')
   return next
 }
 
@@ -259,7 +289,7 @@ export function replaceStoredTokenWithDeviceKey(
       deviceToken: `${MIGRATED_DEVICE_TOKEN_PREFIX}${deviceId}`
     }))
   }
-  saveStoredWebRuntimeEnvironment(next)
+  saveStoredWebRuntimeEnvironment(next, 'update')
   return next
 }
 

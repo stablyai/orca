@@ -19,7 +19,7 @@ export function webRuntimeCredentialFor(
   environment: StoredWebRuntimeEnvironment,
   callbacks: {
     forgetStoredToken: (deviceId: string) => void
-    forgetPairing: () => void
+    onDeviceRevoked: () => void
   }
 ): WebRuntimeCredentialSource {
   const endpoint =

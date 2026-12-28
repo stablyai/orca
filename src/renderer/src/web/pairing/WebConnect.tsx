@@ -38,7 +38,8 @@ export default function WebConnect({
   )
   const [pairingCode, setPairingCode] = useState(initialPairingInput ?? '')
   const [error, setError] = useState<string | null>(null)
-  const [connecting, setConnecting] = useState(false)
+  const [connecting, setConnecting] = useState<AbortController | null>(null)
+  useEffect(() => () => connecting?.abort(), [connecting])
   const parsedOffer = useMemo(() => parseWebPairingInput(pairingCode), [pairingCode])
   const autoConnectAttempted = useRef(false)
   const sessionGuidance = webSessionPairingGuidance(readWebDeviceKeySupport(), t)
@@ -73,7 +74,8 @@ export default function WebConnect({
       )
       return
     }
-    setConnecting(true)
+    const probe = new AbortController()
+    setConnecting(probe)
     const environment = createStoredWebRuntimeEnvironment({
       name,
       offer: parsedOffer,
@@ -81,7 +83,13 @@ export default function WebConnect({
     })
     const client = new WebRuntimeClient(pairedRuntimeConnectionFromOffer(parsedOffer))
     try {
-      const response = await client.call('status.get', undefined, { timeoutMs: 15_000 })
+      const response = await client.call('status.get', undefined, {
+        timeoutMs: 15_000,
+        signal: probe.signal
+      })
+      if (probe.signal.aborted) {
+        return
+      }
       if (!response.ok) {
         throw new Error(response.error.message)
       }
@@ -103,10 +111,12 @@ export default function WebConnect({
       })
       onConnected()
     } catch (err) {
-      setError(errorMessage(err))
+      if (!probe.signal.aborted) {
+        setError(errorMessage(err))
+      }
     } finally {
       client.close()
-      setConnecting(false)
+      setConnecting(null)
     }
   }
 
@@ -126,8 +136,14 @@ export default function WebConnect({
     autoConnect()
   }, [confirmReplacingSavedServer, initialPairingInput, parsedOffer])
 
+  const keep = (): void => {
+    connecting?.abort()
+    onConnected()
+  }
+
   const clear = (): void => {
-    clearStoredWebRuntimeEnvironment()
+    connecting?.abort()
+    clearStoredWebRuntimeEnvironment(existingEnvironment)
     setPairingCode('')
     setError(null)
   }
@@ -215,7 +231,7 @@ export default function WebConnect({
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
           {replacedEnvironment ? (
-            <Button type="button" variant="outline" onClick={onConnected}>
+            <Button type="button" variant="outline" onClick={keep}>
               {t('auto.web.WebConnect.keepSavedServer', 'Keep saved server')}
             </Button>
           ) : (
@@ -227,7 +243,7 @@ export default function WebConnect({
           <Button
             type="button"
             onClick={() => void connect()}
-            disabled={connecting || !parsedOffer}
+            disabled={!!connecting || !parsedOffer}
             className="gap-2"
           >
             {connecting ? (
