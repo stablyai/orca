@@ -19,6 +19,8 @@ vi.mock('./windows-process-table', () => ({
       return table.rows?.some((row) => row.pid === pid && row.creationTimeMs === born) ?? false
     }
   }),
+  readWindowsProcessTableFresh: async () =>
+    table.rows?.map((row) => ({ command: 'node.exe', ...row })),
   readWindowsProcessIdentityTableFresh: async () => {
     if (!table.rows) {
       throw new Error('unreadable')
@@ -67,6 +69,36 @@ it.each([true, false])(
     expect(table.terminateCalls).toEqual(owned ? [[12, 1_002]] : [])
   }
 )
+
+it('leaves shared servers, their children and the updater alive alongside a terminal command', async () => {
+  const child = (pid: number, ppid: number, command: string) => ({
+    ...row(pid, ppid, 1_000 + pid),
+    command
+  })
+  table.rows = [
+    row(10, 1, 1_000),
+    child(11, 10, 'codex.exe agents'),
+    child(
+      12,
+      11,
+      '"C:\\Program Files\\Codex\\codex.exe" app-server --listen unix:// --managed-daemon'
+    ),
+    child(13, 12, 'node.exe shared.js'),
+    child(14, 11, 'codex.exe app-server daemon pid-update-loop'),
+    child(15, 14, 'node.exe update.js'),
+    child(16, 11, 'Orca.exe --orca-background-open'),
+    child(17, 16, 'node.exe daemon.js'),
+    child(18, 11, 'node.exe server.js')
+  ]
+  const proc = {
+    pid: ROOT.pid,
+    listOwnedProcessIds: () => [10, 11],
+    terminateOwnedTree: () => 'terminated'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the PTY's Windows job methods are used.
+  expect(await terminatePtyJob(proc as unknown as IPty, true)).toBe('terminated')
+  expect(table.terminateCalls).toEqual([[18, 1_018]])
+})
 
 describe('windowsProcessDescendants', () => {
   const rows = [

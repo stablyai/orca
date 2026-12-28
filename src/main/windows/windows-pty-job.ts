@@ -1,7 +1,15 @@
+import { win32 } from 'node:path'
+import { parseWindowsCommandLine } from '@orca/process-host/windows-command-line'
+import { argvRequestsBackgroundOpen } from '#shared/app-lifecycle/launch/background-open-argv'
+import { isCodexManagedDaemonCommand } from '../pty/process-retirement/pty-shell-job-preservation'
+import {
+  readWindowsProcessCreationTime,
+  readWindowsProcessTableFresh
+} from './windows-process-table'
 import type { IPty } from 'node-pty'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
-  snapshotWindowsProcessTree,
+  windowsProcessDescendants,
   terminateWindowsProcessTreeMembers
 } from './windows-process-tree-identity'
 import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
@@ -98,17 +106,44 @@ export function terminatePtyJob(
   return isAgent ? terminateAgentJob(proc) : terminateOwnedJob(proc)
 }
 
+function isSharedServer(command: string): boolean {
+  const [exe = '', ...args] = parseWindowsCommandLine(command)
+  const name = win32
+    .basename(exe)
+    .toLowerCase()
+    .replace(/\.exe$/, '')
+  return argvRequestsBackgroundOpen(args) || isCodexManagedDaemonCommand([name, ...args].join(' '))
+}
+
 // Git Bash and Store PowerShell can launch commands outside the terminal's job.
 async function escapedAgentCommands(proc: IPty) {
-  const tree = await snapshotWindowsProcessTree(proc.pid)
-  if (!tree?.members.length) {
+  const born = readWindowsProcessCreationTime(proc.pid)
+  if (born === null) {
     return null
   }
+  const root = { pid: proc.pid, born }
+  const rows = await readWindowsProcessTableFresh()
+  const tree = windowsProcessDescendants(rows, root, true)
   // Confirm the root still belongs to this PTY after the table read, before breaking ancestry.
-  const members = new Set(await listPtyJobProcessIdsAsync(proc))
-  return members.has(tree.root.pid)
-    ? { root: tree.root, members: tree.members.filter(({ pid }) => !members.has(pid)) }
-    : null
+  const job = new Set(await listPtyJobProcessIdsAsync(proc))
+  if (!tree || !job.has(root.pid)) {
+    return null
+  }
+  // The walk visits parents first. A shared server's children belong to all its clients.
+  const byPid = new Map(rows.map((row) => [row.pid, row]))
+  const spared = new Set<number>()
+  const members = tree.filter(({ pid }) => {
+    const row = byPid.get(pid)!
+    if (
+      spared.has(row.ppid) ||
+      (!job.has(pid) && (!row.command || row.commandLineUnavailable || isSharedServer(row.command)))
+    ) {
+      spared.add(pid)
+      return false
+    }
+    return !job.has(pid)
+  })
+  return { root, members }
 }
 
 async function terminateAgentJob(proc: IPty): Promise<JobTerminationOutcome> {
