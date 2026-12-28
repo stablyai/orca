@@ -60,27 +60,37 @@ export class GoneChats {
     if (delivered.outcome !== 'refused' || delivered.reason !== CHAT_GONE_REFUSAL) {
       return delivered
     }
-    if (expectedSessionId !== undefined) {
-      try {
-        const current = findLink(this.deps.store, key)?.link
-        if (!current || current.sessionId !== expectedSessionId) {
-          return refused('agent_not_reachable')
-        }
-      } catch (error) {
-        console.warn('[connectors] could not verify gone-chat binding before settle', {
-          key,
-          expectedSessionId,
-          error
-        })
-        return refused('agent_not_reachable')
-      }
-    }
-    if (!this.deps.freesGoneChats?.()) {
-      const linked = findLink(this.deps.store, key)?.link
-      this.deps.onUnlinked?.(unlinkedOf(key, linked?.bot))
+    let verified: LinkedConversation | null = null
+    try {
+      verified = findLink(this.deps.store, key)
+    } catch (error) {
+      console.warn('[connectors] could not verify gone-chat binding before settle', {
+        key,
+        expectedSessionId,
+        error
+      })
       return refused('agent_not_reachable')
     }
-    this.release(key)
+    if (
+      expectedSessionId !== undefined &&
+      (!verified || verified.link.sessionId !== expectedSessionId)
+    ) {
+      return refused('agent_not_reachable')
+    }
+    if (!this.deps.freesGoneChats?.()) {
+      this.deps.onUnlinked?.(unlinkedOf(key, verified?.link.bot))
+      return refused('agent_not_reachable')
+    }
+    try {
+      this.release(key)
+    } catch (error) {
+      console.warn('[connectors] could not release gone-chat link during settle', {
+        key,
+        expectedSessionId,
+        error
+      })
+      return refused('agent_not_reachable')
+    }
     return delivered
   }
 

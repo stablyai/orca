@@ -46,11 +46,45 @@ export type ConversationLinkWritePin = {
 }
 
 type LinkWritePinEntry = { refs: number; rev: number }
+type SwitchOwnerState = { seq: number; owners: Map<string, number> }
 
 const linkWritePins = new WeakMap<ExternalConversationLinkStore, Map<string, LinkWritePinEntry>>()
+const pendingSwitchOwners = new WeakMap<ExternalConversationLinkStore, SwitchOwnerState>()
 
 function linkWriteKey(key: { source: string; externalId: string }): string {
   return JSON.stringify([key.source, key.externalId])
+}
+
+/** Claims unique ownership for a pendingAgentSwitch mutation so only the latest writer may roll back. */
+export function claimPendingSwitchOwner(
+  store: ExternalConversationLinkStore,
+  key: { source: string; externalId: string }
+): number {
+  let state = pendingSwitchOwners.get(store)
+  if (!state) {
+    state = { seq: 0, owners: new Map() }
+    pendingSwitchOwners.set(store, state)
+  }
+  state.seq += 1
+  state.owners.set(linkWriteKey(key), state.seq)
+  return state.seq
+}
+
+/** True while `token` still owns the latest pendingAgentSwitch state for this conversation. */
+export function isPendingSwitchOwner(
+  store: ExternalConversationLinkStore,
+  key: { source: string; externalId: string },
+  token: number
+): boolean {
+  return pendingSwitchOwners.get(store)?.owners.get(linkWriteKey(key)) === token
+}
+
+/** Invalidates any prior pendingAgentSwitch rollback owner for this conversation without retaining idle entries. */
+export function invalidatePendingSwitchOwner(
+  store: ExternalConversationLinkStore,
+  key: { source: string; externalId: string }
+): void {
+  pendingSwitchOwners.get(store)?.owners.delete(linkWriteKey(key))
 }
 
 function bumpLinkWriteRevision(
@@ -100,7 +134,8 @@ export function pinConversationLinkWrite(
 export function writeLink(
   store: ExternalConversationLinkStore,
   workspace: AgentPaneWorkspace,
-  link: ExternalConversationLink
+  link: ExternalConversationLink,
+  options?: { keepPendingSwitchOwner?: number }
 ): void {
   const prior = readLinks(store, workspace)
   const others = prior.filter(
@@ -110,28 +145,44 @@ export function writeLink(
     (existing) => sameConversation(existing, link) || existing.paneKey === link.paneKey
   )
   const before = replaced[0]
-  if (
+  const identityChanged =
     replaced.length !== 1 ||
     !before ||
     before.sessionId !== link.sessionId ||
     before.bot?.botId !== link.bot?.botId ||
     !sameConversation(before, link)
-  ) {
+  if (identityChanged) {
     revokeAgentSessionPublicationFences(
       [link, ...replaced].map((key) => JSON.stringify(['conversation', key.source, key.externalId]))
     )
   }
   const validated = parseExternalConversationLink(link) ?? link
-  writeWorkspaceRecord(store, workspace, { externalConversations: [...others, validated] })
-  // The record writer refuses ambiguous hosts; verify that the link actually persisted.
-  if (!readLinks(store, workspace).some((current) => current.paneKey === link.paneKey)) {
-    throw new Error('external_conversation_link_unwritten')
+  const switchChanged =
+    identityChanged ||
+    before?.pendingAgentSwitch?.agent !== validated.pendingAgentSwitch?.agent ||
+    before?.pendingAgentSwitch?.baseFence !== validated.pendingAgentSwitch?.baseFence
+  if (
+    switchChanged &&
+    (options?.keepPendingSwitchOwner === undefined ||
+      !isPendingSwitchOwner(store, validated, options.keepPendingSwitchOwner))
+  ) {
+    invalidatePendingSwitchOwner(store, validated)
   }
+  for (const old of replaced) {
+    if (!sameConversation(old, validated)) {
+      invalidatePendingSwitchOwner(store, old)
+    }
+  }
+  writeWorkspaceRecord(store, workspace, { externalConversations: [...others, validated] })
   bumpLinkWriteRevision(store, validated)
   for (const old of replaced) {
     if (!sameConversation(old, validated)) {
       bumpLinkWriteRevision(store, old)
     }
+  }
+  // The record writer refuses ambiguous hosts; verify that the link actually persisted.
+  if (!readLinks(store, workspace).some((current) => current.paneKey === link.paneKey)) {
+    throw new Error('external_conversation_link_unwritten')
   }
 }
 
@@ -145,6 +196,7 @@ export function removeLink(
     revokeAgentSessionPublicationFences([
       JSON.stringify(['conversation', key.source, key.externalId])
     ])
+    invalidatePendingSwitchOwner(store, key)
     const kept = readLinks(store, linked.workspace).filter((link) => !sameConversation(link, key))
     writeWorkspaceRecord(store, linked.workspace, { externalConversations: kept })
     bumpLinkWriteRevision(store, key)

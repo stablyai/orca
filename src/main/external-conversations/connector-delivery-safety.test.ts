@@ -6,6 +6,7 @@ import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { chatPaneKey } from './external-conversation-chat'
 import type { UnlinkedConversation } from './external-conversation-host'
+import { writeLinkFact } from './external-conversation-link-writes'
 import {
   attachClaudeTab,
   BOT_ID,
@@ -310,5 +311,141 @@ describe('connector delivery receipt preservation, Home transitions, gone-chat s
       })
     ).toEqual({ outcome: 'refused', reason: 'disk_full' })
     expect(h.link()?.pendingAgentSwitch).toEqual({ agent: 'gemini', baseFence: 99 })
+  })
+
+  it('handles identical prior switch, restores different prior switch, and honors equal-value ownership (N2.1)', async () => {
+    const diskFull = () =>
+      ({
+        ok: false as const,
+        refusal: journalOpenRefusal(Object.assign(new Error('disk full'), { code: 'SQLITE_FULL' }))
+      }) as const
+    const h = await createHarness({ initialAgent: 'claude' })
+    await settleInitialTurn(h)
+    const baseFence = h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+    const codexMarker = {
+      agent: 'codex' as const,
+      ...(baseFence !== undefined ? { baseFence } : {})
+    }
+    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
+
+    // (a) Identical pre-existing pendingAgentSwitch: no-op write installs no undo, so refusal keeps the earlier marker.
+    writeLinkFact(h.linkStore, SLACK_THREAD, { pendingAgentSwitch: codexMarker })
+    vi.spyOn(h.rig.host, 'send').mockImplementationOnce(async (_caller, params) => {
+      params.beforeRun?.()
+      return diskFull()
+    })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-n21-noop-keep', { text: 'No-op switch refusal' })
+    ).toEqual({ outcome: 'refused', reason: 'disk_full' })
+    expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+
+    // (b) Different pre-existing pendingAgentSwitch: refusal restores the prior marker instead of clearing to undefined.
+    const priorGemini = {
+      agent: 'gemini' as const,
+      ...(baseFence !== undefined ? { baseFence } : {})
+    }
+    writeLinkFact(h.linkStore, SLACK_THREAD, { pendingAgentSwitch: priorGemini })
+    vi.spyOn(h.rig.host, 'send').mockImplementationOnce(async (_caller, params) => {
+      params.beforeRun?.()
+      expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+      return diskFull()
+    })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-n21-restore-prior', {
+        text: 'Restore prior marker on refusal'
+      })
+    ).toEqual({ outcome: 'refused', reason: 'disk_full' })
+    expect(h.link()?.pendingAgentSwitch).toEqual(priorGemini)
+
+    // (c) Newer concurrent equal-value write: earlier refusal rollback must not erase the newer write.
+    writeLinkFact(h.linkStore, SLACK_THREAD, { pendingAgentSwitch: undefined })
+    vi.spyOn(h.rig.host, 'send').mockImplementationOnce(async (_caller, params) => {
+      params.beforeRun?.()
+      expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+      writeLinkFact(h.linkStore, SLACK_THREAD, { pendingAgentSwitch: undefined })
+      writeLinkFact(h.linkStore, SLACK_THREAD, { pendingAgentSwitch: codexMarker })
+      return diskFull()
+    })
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-n21-equal-owner', {
+        text: 'Preserve newer equal-value marker'
+      })
+    ).toEqual({ outcome: 'refused', reason: 'disk_full' })
+    expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+  })
+
+  it('compensates partial pendingAgentSwitch write when verification read throws inside commitPending (N2.2)', async () => {
+    let throwOnceOnCodexMarker = false
+    let threwOnVerify = false
+    let readRawLink: (() => ReturnType<Awaited<ReturnType<typeof createHarness>>['link']>) | null =
+      null
+    const h = await createHarness({
+      initialAgent: 'claude',
+      onFolderRead: () => {
+        if (throwOnceOnCodexMarker && readRawLink?.()?.pendingAgentSwitch?.agent === 'codex') {
+          throwOnceOnCodexMarker = false
+          threwOnVerify = true
+          throw new Error('verify_read_failed_after_patch')
+        }
+      }
+    })
+    readRawLink = h.link
+    await settleInitialTurn(h)
+    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
+
+    throwOnceOnCodexMarker = true
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-n22-partial-write-throw', {
+        text: 'Throw on verification read after patch'
+      })
+    ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
+    expect(threwOnVerify).toBe(true)
+    expect(h.link()?.pendingAgentSwitch).toBeUndefined()
+  })
+
+  it('handles throwing follow-up reads inside GoneChats.settle without rejecting in both modes (R1b)', async () => {
+    for (const freesGoneChats of [true, false] as const) {
+      const missingSession = `deleted-transient-${String(freesGoneChats)}`
+      const unlinked: UnlinkedConversation[] = []
+      let readsAfterEnsure = 0
+      let armed = false
+      let threwOnFollowUp = false
+      const h = await createHarness({
+        initialAgent: 'claude',
+        linkOverrides: { sessionId: missingSession, paneKey: chatPaneKey(missingSession) },
+        freesGoneChats: () => freesGoneChats,
+        onUnlinked: (dropped) => unlinked.push(dropped),
+        beforeChatEnsure: async () => {
+          armed = true
+        },
+        onFolderRead: () => {
+          if (!armed) {
+            return
+          }
+          readsAfterEnsure += 1
+          if (readsAfterEnsure >= 2) {
+            threwOnFollowUp = true
+            throw new Error('transient_gone_settle_read_fail')
+          }
+        }
+      })
+      await settleInitialTurn(h)
+
+      expect(
+        await h.seam.send(h.host, SLACK_THREAD, `d-r1b-transient-${String(freesGoneChats)}`, {
+          text: 'Deleted session with transient follow-up read error'
+        })
+      ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
+      expect(readsAfterEnsure).toBeGreaterThanOrEqual(1)
+      if (freesGoneChats) {
+        expect(threwOnFollowUp).toBe(true)
+        expect(h.link()?.sessionId).toBe(missingSession)
+      } else {
+        expect(threwOnFollowUp).toBe(false)
+        expect(unlinked).toEqual([
+          { source: SLACK_THREAD.source, externalId: SLACK_THREAD.externalId, botId: BOT_ID }
+        ])
+      }
+    }
   })
 })

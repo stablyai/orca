@@ -65,9 +65,14 @@ export async function deliverToChat(
   }
   const admit = (undoSwitch?: () => void) => {
     if (!admitted) {
-      admitted = true
       taken.undoSwitch = undoSwitch
-      taken.back = delivery.admitted?.()
+      try {
+        taken.back = delivery.admitted?.()
+      } catch (error) {
+        rollbackPreAdmission()
+        throw error
+      }
+      admitted = true
     }
   }
   try {

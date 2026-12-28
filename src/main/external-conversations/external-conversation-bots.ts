@@ -11,7 +11,13 @@ import type {
 import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
-import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
+import {
+  claimPendingSwitchOwner,
+  findLink,
+  invalidatePendingSwitchOwner,
+  isPendingSwitchOwner,
+  type ExternalConversationLinkStore
+} from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -135,25 +141,13 @@ export async function botChatFor(
                   }
                   return {
                     selection: picked,
-                    commitPending: () => {
-                      writeLinkFact(store, key, { pendingAgentSwitch: marker }, linked.workspace)
-                      return () => {
-                        const current = findLink(store, key)
-                        if (
-                          current &&
-                          current.link.sessionId === linked.link.sessionId &&
-                          current.link.pendingAgentSwitch?.agent === marker.agent &&
-                          current.link.pendingAgentSwitch?.baseFence === marker.baseFence
-                        ) {
-                          writeLinkFact(
-                            store,
-                            key,
-                            { pendingAgentSwitch: undefined },
-                            current.workspace
-                          )
-                        }
-                      }
-                    }
+                    commitPending: createPendingSwitchCommit(
+                      store,
+                      key,
+                      linked.link.sessionId,
+                      bot.botId,
+                      marker
+                    )
                   }
                 }
                 if (
@@ -163,10 +157,13 @@ export async function botChatFor(
                 ) {
                   return {
                     selection: null,
-                    commitPending: () => {
-                      writeLinkFact(store, key, { pendingAgentSwitch: undefined }, linked.workspace)
-                      return undefined
-                    }
+                    commitPending: createPendingSwitchClear(
+                      store,
+                      key,
+                      linked.link.sessionId,
+                      bot.botId,
+                      { ...link.pendingAgentSwitch }
+                    )
                   }
                 }
                 return { selection: picked }
@@ -177,6 +174,104 @@ export async function botChatFor(
     }
   }
   return { ...(await bots.open(bot, { key, ...message })), bot }
+}
+
+type PendingAgentSwitch = NonNullable<ExternalConversationLink['pendingAgentSwitch']>
+
+function samePendingSwitch(
+  left: ExternalConversationLink['pendingAgentSwitch'],
+  right: ExternalConversationLink['pendingAgentSwitch']
+): boolean {
+  return left?.agent === right?.agent && left?.baseFence === right?.baseFence
+}
+
+function matchesBotThread(
+  link: ExternalConversationLink,
+  sessionId: string,
+  botId: string
+): boolean {
+  return link.sessionId === sessionId && link.bot?.kind === 'bot' && link.bot.botId === botId
+}
+
+/** Persists a pending switch marker at admission with token-owned rollback and partial-write compensation. */
+function createPendingSwitchCommit(
+  store: ExternalConversationLinkStore,
+  key: ConversationKey,
+  sessionId: string,
+  botId: string,
+  marker: PendingAgentSwitch
+): () => (() => void) | undefined {
+  return () => {
+    const current = findLink(store, key)
+    if (!current || !matchesBotThread(current.link, sessionId, botId)) {
+      return undefined
+    }
+    const priorSwitch = current.link.pendingAgentSwitch
+      ? { ...current.link.pendingAgentSwitch }
+      : undefined
+    if (samePendingSwitch(priorSwitch, marker)) {
+      invalidatePendingSwitchOwner(store, key)
+      return undefined
+    }
+    const token = claimPendingSwitchOwner(store, key)
+    const undo = () => {
+      if (!isPendingSwitchOwner(store, key, token)) {
+        return
+      }
+      const latest = findLink(store, key)
+      if (
+        latest &&
+        matchesBotThread(latest.link, sessionId, botId) &&
+        samePendingSwitch(latest.link.pendingAgentSwitch, marker)
+      ) {
+        writeLinkFact(store, key, { pendingAgentSwitch: priorSwitch }, latest.workspace)
+      } else {
+        invalidatePendingSwitchOwner(store, key)
+      }
+    }
+    let written = false
+    try {
+      written = writeLinkFact(store, key, { pendingAgentSwitch: marker }, current.workspace, {
+        keepPendingSwitchOwner: token
+      })
+    } catch (error) {
+      try {
+        undo()
+      } catch (undoError) {
+        console.warn('[connectors] compensating partial pending agent switch write failed', {
+          sessionId,
+          error: undoError
+        })
+      }
+      throw error
+    }
+    if (!written) {
+      invalidatePendingSwitchOwner(store, key)
+      return undefined
+    }
+    return undo
+  }
+}
+
+/** Clears a stale pending switch marker at admission only if the binding and marker still match. */
+function createPendingSwitchClear(
+  store: ExternalConversationLinkStore,
+  key: ConversationKey,
+  sessionId: string,
+  botId: string,
+  expectedPending: PendingAgentSwitch
+): () => undefined {
+  return () => {
+    const current = findLink(store, key)
+    if (
+      current &&
+      matchesBotThread(current.link, sessionId, botId) &&
+      samePendingSwitch(current.link.pendingAgentSwitch, expectedPending)
+    ) {
+      writeLinkFact(store, key, { pendingAgentSwitch: undefined }, current.workspace)
+    }
+    return undefined
+  }
 }
 
 /**

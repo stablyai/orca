@@ -51,7 +51,8 @@ export function writeLinkFact(
     | Pick<ExternalConversationLink, 'adoptedTurn'>
     | Pick<ExternalConversationLink, 'muted' | 'leaveLine'>
     | Pick<ExternalConversationLink, 'leaveLine'>,
-  workspace?: AgentPaneWorkspace
+  workspace?: AgentPaneWorkspace,
+  options?: { keepPendingSwitchOwner?: number }
 ): boolean {
   const kept = workspace && readLinks(store, workspace).find((link) => sameConversation(link, key))
   const linked = workspace ? (kept ? { workspace, link: kept } : null) : findLink(store, key)
@@ -100,7 +101,7 @@ export function writeLinkFact(
   if (next.leaveLine === undefined) {
     delete next.leaveLine
   }
-  writeLink(store, linked.workspace, next)
+  writeLink(store, linked.workspace, next, options)
   return true
 }
 

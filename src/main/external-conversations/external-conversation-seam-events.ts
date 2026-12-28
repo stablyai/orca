@@ -180,7 +180,9 @@ export function deliverSeamChatTurn(input: {
         { ...message, signal, bindingValid, ...(images.length > 0 ? { images } : {}) }
       )
       if (message.reply) {
-        deps.replyAdmitted?.(chat.sessionId)
+        runPostAcceptEffectSafely(chat.sessionId, 'reply-admitted notification', () => {
+          deps.replyAdmitted?.(chat.sessionId)
+        })
       }
       if (delivered.outcome !== 'refused') {
         runPostAcceptEffectSafely(chat.sessionId, 'last-turn update', () => {
