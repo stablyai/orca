@@ -18687,6 +18687,13 @@
             "createInProgress": "Create PR in progress...",
             "workspaceHostUnresolved": "The workspace host is unresolved. Refresh the workspace and retry.",
             "branchDiscoveryFailed": "Branch discovery failed."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Base branch, {{value0}}",
+            "pushAndCreateDraft": "Push & Create Draft {{value0}}",
+            "createDraft": "Create Draft {{value0}}",
+            "generate": "Generate title and description",
+            "stop": "Stop generating title and description"
           }
         }
       },

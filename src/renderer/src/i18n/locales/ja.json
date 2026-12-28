@@ -17513,6 +17513,13 @@
             "createInProgress": "PR を作成中…",
             "workspaceHostUnresolved": "ワークスペースのホストを特定できません。ワークスペースを更新して再試行してください。",
             "branchDiscoveryFailed": "ブランチの検出に失敗しました。"
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "ベースブランチ、{{value0}}",
+            "pushAndCreateDraft": "プッシュして下書きの {{value0}} を作成",
+            "createDraft": "下書きの {{value0}} を作成",
+            "generate": "タイトルと説明を生成",
+            "stop": "タイトルと説明の生成を停止"
           }
         }
       },

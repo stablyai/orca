@@ -18672,6 +18672,13 @@
             "createInProgress": "正在建立 PR...",
             "workspaceHostUnresolved": "無法解析工作區主機。請重新整理工作區後再試。",
             "branchDiscoveryFailed": "分支偵測失敗。"
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "基礎分支，{{value0}}",
+            "pushAndCreateDraft": "推送並建立草稿 {{value0}}",
+            "createDraft": "建立草稿 {{value0}}",
+            "generate": "產生標題和描述",
+            "stop": "停止產生標題和描述"
           }
         }
       },

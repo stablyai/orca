@@ -18673,6 +18673,13 @@
             "createInProgress": "PR oluşturuluyor...",
             "workspaceHostUnresolved": "Çalışma alanının sunucusu çözümlenemedi. Çalışma alanını yenileyip tekrar deneyin.",
             "branchDiscoveryFailed": "Branch'ler keşfedilemedi."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Temel branch, {{value0}}",
+            "pushAndCreateDraft": "Push Yap ve Taslak {{value0}} Oluştur",
+            "createDraft": "Taslak {{value0}} Oluştur",
+            "generate": "Başlık ve açıklama oluştur",
+            "stop": "Başlık ve açıklama oluşturmayı durdur"
           }
         }
       },

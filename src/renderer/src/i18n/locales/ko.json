@@ -17515,6 +17515,13 @@
             "createInProgress": "PR 생성 중...",
             "workspaceHostUnresolved": "워크스페이스 호스트를 확인할 수 없습니다. 워크스페이스를 새로고침한 후 다시 시도하세요.",
             "branchDiscoveryFailed": "브랜치를 감지하지 못했습니다."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "기준 브랜치, {{value0}}",
+            "pushAndCreateDraft": "푸시 및 초안 {{value0}} 만들기",
+            "createDraft": "초안 {{value0}} 만들기",
+            "generate": "제목 및 설명 생성",
+            "stop": "제목 및 설명 생성 중지"
           }
         }
       },

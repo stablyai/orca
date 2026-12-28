@@ -18673,6 +18673,13 @@
             "createInProgress": "Wird erstellt…",
             "workspaceHostUnresolved": "Der Host des Arbeitsbereichs konnte nicht ermittelt werden. Den Arbeitsbereich aktualisieren und erneut versuchen.",
             "branchDiscoveryFailed": "Branch-Erkennung fehlgeschlagen."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Basis-Branch, {{value0}}",
+            "pushAndCreateDraft": "Pushen und {{value0}} als Entwurf erstellen",
+            "createDraft": "{{value0}} als Entwurf erstellen",
+            "generate": "Titel und Beschreibung generieren",
+            "stop": "Generierung von Titel und Beschreibung stoppen"
           }
         }
       },

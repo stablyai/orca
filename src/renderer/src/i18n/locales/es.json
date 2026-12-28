@@ -17796,6 +17796,13 @@
             "createInProgress": "Creando PR...",
             "workspaceHostUnresolved": "No se ha podido resolver el host del espacio de trabajo. Actualiza el espacio de trabajo e inténtalo de nuevo.",
             "branchDiscoveryFailed": "No se pudieron detectar las ramas."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Rama base, {{value0}}",
+            "pushAndCreateDraft": "Hacer push y crear borrador de {{value0}}",
+            "createDraft": "Crear borrador de {{value0}}",
+            "generate": "Generar título y descripción",
+            "stop": "Dejar de generar título y descripción"
           }
         }
       },

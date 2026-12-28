@@ -17515,6 +17515,13 @@
             "createInProgress": "正在创建 PR...",
             "workspaceHostUnresolved": "无法解析工作区主机。请刷新工作区后重试",
             "branchDiscoveryFailed": "分支发现失败"
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "基础分支，{{value0}}",
+            "pushAndCreateDraft": "推送并创建草稿 {{value0}}",
+            "createDraft": "创建草稿 {{value0}}",
+            "generate": "生成标题和描述",
+            "stop": "停止生成标题和描述"
           }
         }
       },

@@ -18456,6 +18456,13 @@
             "createInProgress": "Création de la PR en cours...",
             "workspaceHostUnresolved": "L'hôte de l'espace de travail n'a pas pu être résolu. Actualisez l'espace de travail et réessayez.",
             "branchDiscoveryFailed": "Échec de la détection des branches."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Branche de base, {{value0}}",
+            "pushAndCreateDraft": "Pusher & créer un brouillon de {{value0}}",
+            "createDraft": "Créer un brouillon de {{value0}}",
+            "generate": "Générer le titre et la description",
+            "stop": "Arrêter la génération du titre et de la description"
           }
         }
       },

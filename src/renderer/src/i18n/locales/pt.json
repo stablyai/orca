@@ -15158,6 +15158,13 @@
             "createInProgress": "Criação do PR em andamento...",
             "workspaceHostUnresolved": "Não foi possível resolver o host do espaço de trabalho. Atualize o espaço de trabalho e tente novamente.",
             "branchDiscoveryFailed": "Falha na detecção de branches."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Branch base, {{value0}}",
+            "pushAndCreateDraft": "Fazer Push e Criar {{value0}} em rascunho",
+            "createDraft": "Criar {{value0}} em rascunho",
+            "generate": "Gerar título e descrição",
+            "stop": "Parar de gerar título e descrição"
           }
         }
       },
