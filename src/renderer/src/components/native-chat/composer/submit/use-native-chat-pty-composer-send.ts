@@ -133,12 +133,14 @@ export function useNativeChatPtyComposerSend(args: {
       }
       let pendingId: string | undefined
       let pendingHandle: NativeChatSendHandle | null = null
+      let writeRefused = false
       // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
       const sendOptions =
         args.agent === 'claude' || classification !== 'chat'
           ? {
               ...launchSendOptions,
               onWriteRejected: () => {
+                writeRefused = true
                 // A retry can still be uncertain if only Enter failed. Let its outcome settle it once.
                 if (pendingId && !(retry && pendingHandle?.outcome)) {
                   args.optimisticSendOutcome?.reject(pendingId)
@@ -209,16 +211,14 @@ export function useNativeChatPtyComposerSend(args: {
             ? captureNativeChatComposerSubmission(args.draftScopeKey)
             : null
         void pendingHandle?.outcome?.then((outcome) => {
-          // Canceled between its body and Enter, a send is uncertain, but the agent never got it.
+          // Canceled before Enter or refused by the host: uncertain, but the agent never ran it.
           const unsent =
             outcome === 'not-submitted' ||
             (submission !== null &&
               outcome === 'uncertain' &&
-              pendingHandle?.enterSent?.() === false)
+              (writeRefused || pendingHandle?.enterSent?.() === false))
           if (submission) {
-            const current = readNativeChatComposerDraft(args.draftScopeKey)
-            const isEmpty = current.text.trim() === '' && current.images.length === 0
-            finishNativeChatComposerSubmission(args.draftScopeKey, submission, unsent && isEmpty)
+            finishNativeChatComposerSubmission(args.draftScopeKey, submission, unsent)
           }
           if (unsent && unshownReply) {
             restoreNativeChatReplyTarget(args.draftScopeKey, unshownReply, takenAt)
