@@ -47,6 +47,7 @@ import {
   getDaemonSocketPath,
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
+import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { hasErrorCode } from '#shared/errors/errno-code'
 import { errorMessage } from '#shared/errors/error-message'
@@ -253,6 +254,18 @@ export async function findUnansweringDaemon(
   return record?.launchNonce && record.startedAtMs !== null
     ? { pid: record.pid, startedAtMs: record.startedAtMs, launchNonce: record.launchNonce }
     : null
+}
+
+/** Preparation replaces the confirmed daemon, unless that daemon recovered and was adopted. */
+export function confirmedDaemonLeftToReplace(
+  { confirmedDaemon }: RestartOptions,
+  started: boolean,
+  current: DaemonPtyAdapter
+): DaemonEndpointIdentity | undefined {
+  const running = started ? current.getLastAuthenticatedDaemonIdentity() : confirmedDaemon
+  return confirmedDaemon && running && sameEndpointIdentity(running, confirmedDaemon)
+    ? confirmedDaemon
+    : undefined
 }
 
 export async function prepareDaemonRestart(

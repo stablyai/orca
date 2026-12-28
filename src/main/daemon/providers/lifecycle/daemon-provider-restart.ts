@@ -73,13 +73,7 @@ async function runRestartDaemon(
       : new Error('restartDaemon called before initDaemonPtyProvider')
   }
   const currentOnly = routing.getCurrentDaemonAdapter(currentAdapter)
-  const startedOwner = started ? currentOnly.getLastAuthenticatedDaemonIdentity() : null
-  // Preparation replaces the confirmed daemon, unless that daemon recovered and was adopted.
-  const confirmedDaemon =
-    options.confirmedDaemon &&
-    (!started || (startedOwner && sameEndpointIdentity(startedOwner, options.confirmedDaemon)))
-      ? options.confirmedDaemon
-      : undefined
+  const confirmedDaemon = deferred.confirmedDaemonLeftToReplace(options, started, currentOnly)
   // Refresh a disconnected adapter for the next confirmation, never for an already approved stop.
   if (!targeted && !confirmedDaemon && !currentOnly.getDaemonIdentity()) {
     try {

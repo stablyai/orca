@@ -45,6 +45,34 @@ export type StaleDaemonKillOutcome = {
   observedLiveOwner?: incarnation.DaemonPidOwner
 }
 
+async function mayHostWork(runtimeDir: string, daemonPid: number): Promise<boolean> {
+  const hostsWork = await daemonHostsWork(runtimeDir, daemonPid)
+  if (hostsWork === false) {
+    return false
+  }
+  safeCallback(() =>
+    console.warn(
+      `[daemon] Preserving unresponsive daemon: reason=${hostsWork ? 'hosts_running_work' : 'hosted_work_unverifiable'}`
+    )
+  )
+  return true
+}
+
+async function probeEndpointAfterStop(
+  probeEndpoint: () => Promise<probe.SocketProbeOutcome>,
+  confirmedAbsent: boolean
+): Promise<probe.SocketProbeOutcome> {
+  let outcome = await probeEndpoint()
+  // A busy Windows still accepts connections to an exited daemon's pipe for a moment.
+  const pipeDeadline =
+    Date.now() + (process.platform === 'win32' && confirmedAbsent ? KILL_WAIT_MS : 0)
+  while (!probe.endpointIsProvenDead(outcome) && Date.now() < pipeDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, KILL_POLL_MS))
+    outcome = await probeEndpoint()
+  }
+  return outcome
+}
+
 export async function killStaleDaemon(
   runtimeDir: string,
   socketPath: string,
@@ -146,15 +174,12 @@ export async function killStaleDaemon(
       }
       if (parsedPid && identity === 'match') {
         // Behind a dead endpoint nobody can reach the work again, so keeping the daemon saves nothing.
-        const hostsWork =
-          options?.preserveHostedWork && (await unprovableOwnerBlocks())
-            ? await daemonHostsWork(runtimeDir, parsedPid.pid)
-            : false
-        if (hostsWork !== false) {
+        if (
+          options?.preserveHostedWork &&
+          (await unprovableOwnerBlocks()) &&
+          (await mayHostWork(runtimeDir, parsedPid.pid))
+        ) {
           absence.notifyIfExited(parsedPid.pid)
-          warn(
-            `[daemon] Preserving unresponsive daemon: reason=${hostsWork ? 'hosts_running_work' : 'hosted_work_unverifiable'}`
-          )
           return survived()
         }
         const stop = await stopIdentifiedDaemon(
@@ -183,14 +208,10 @@ export async function killStaleDaemon(
     await claimAndUnlinkDaemonPidFile(pidPath, matches)
   }
   // Only publishers replace dead endpoints; this probe is advisory and never removes another daemon's name.
-  let endpointOutcome = await probeEndpoint(socketPath)
-  // A busy Windows still accepts connections to an exited daemon's pipe for a moment.
-  const pipeDeadline =
-    Date.now() + (process.platform === 'win32' && confirmedAbsent ? KILL_WAIT_MS : 0)
-  while (!probe.endpointIsProvenDead(endpointOutcome) && Date.now() < pipeDeadline) {
-    await new Promise((resolve) => setTimeout(resolve, KILL_POLL_MS))
-    endpointOutcome = await probeEndpoint(socketPath)
-  }
+  const endpointOutcome = await probeEndpointAfterStop(
+    () => probeEndpoint(socketPath),
+    confirmedAbsent
+  )
   // Without a confirmed exit — or on any owned/targeted preflight — an inconclusive probe leaves a possible live owner.
   const strictProbe =
     !confirmedAbsent || options?.requiredLaunchNonce !== undefined || expected !== undefined
