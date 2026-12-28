@@ -79,7 +79,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           fileChannelProtocolVersion: params.fileChannelProtocolVersion,
           teammate: callerScope?.kind === 'bot-share'
         },
-        () => runtime.hostedPageLists.pagesReconciled(pairedDeviceId)
+        () => runtime.parts.tabs.hostedPageLists.pagesReconciled(pairedDeviceId)
       )
       let releaseCommandDelivery = (): void => {}
       let resolveDisconnected = (): void => {}
@@ -148,9 +148,9 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           lease: handle.lease,
           authority: registry,
           pages,
-          notifyPageList: (page) => runtime.notifyBrowserPageList(page),
+          notifyPageList: (page) => runtime.parts.browser.notifyBrowserPageList(page),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
+            runtime.parts.browser.browserRpcRouting.executionHostKeyOf(workspaceId),
           signal: initializationSignal
         })
         const modern = handle.lease.hostCapabilities?.includes(
@@ -167,16 +167,16 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           authority: registry,
           pages,
           pagePlacementsAtAttach,
-          notifyPageList: (page) => runtime.notifyBrowserPageList(page),
+          notifyPageList: (page) => runtime.parts.browser.notifyBrowserPageList(page),
           releaseUnrecoverablePage: (page) =>
             releaseRuntimeBrowserClientPageRecord(
               pages,
               page.browserPageId,
               page.placement,
-              (...row) => runtime.retireRuntimeOwnedBrowserSessionTab(...row)
+              (...row) => runtime.parts.browser.retireRuntimeOwnedBrowserSessionTab(...row)
             ),
           resolveExecutionHostKey: (workspaceId) =>
-            runtime.browserRpcRouting.executionHostKeyOf(workspaceId),
+            runtime.parts.browser.browserRpcRouting.executionHostKeyOf(workspaceId),
           adoptedPageIds: new Set(adoption.adoptedPageIds),
           claimedPageIds: new Set(adoption.claimedPageIds),
           signal: initializationSignal
@@ -292,7 +292,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       }
       const accepted = pages.updatePageMetadata(params.browserPageId, placement, params)
       if (accepted) {
-        runtime.notifyBrowserPageList(page, 'metadata')
+        runtime.parts.browser.notifyBrowserPageList(page, 'metadata')
       }
       return { accepted }
     }

@@ -108,7 +108,7 @@ export function losePageHost({ runtime }: Rig, page: RuntimeBrowserClientPage): 
     getRuntimeBrowserPageRegistry(runtime),
     page.browserPageId,
     page.placement,
-    (kept) => runtime.notifyBrowserPageList(kept)
+    (kept) => runtime.parts.browser.notifyBrowserPageList(kept)
   )
 }
 

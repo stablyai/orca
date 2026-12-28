@@ -95,6 +95,7 @@ export function MobileSessionHeader({
   // A bot's home trades ⋯ for its Items; the title still opens the menu, centred under it.
   const botItems = itemsOnPhone && routeBot ? routeBot : null
   const openMenu = () => {
+    controller.terminalWebview.stopTerminalScroll()
     const expectedTabId = activeSessionTab?.id ?? null
     const scopeKey = mobileSessionHeaderMenuScopeKey(hostId, worktreeId)
     openAfterKeyboardDismiss(() => {

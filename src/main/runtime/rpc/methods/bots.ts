@@ -153,7 +153,7 @@ export const BOT_METHODS = [
         ? runtime.bots.list().find((entry) => entry.id === params.botId)
         : undefined
       const [projects, own] = await Promise.all([
-        botSkillProjectViews(params.repoIds, runtime.listRepos()),
+        botSkillProjectViews(params.repoIds, runtime.parts.catalog.listRepos()),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
       ])
       return own ? { projects, own } : { projects }
@@ -284,7 +284,7 @@ export const BOT_METHODS = [
       if (empty === null) {
         return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
       }
-      await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
+      await showBotSessionTab(runtime.parts.chats, onAgent, empty).catch((error: unknown) =>
         console.error('[bots] reused chat tab was not opened:', error)
       )
       return { sessionId: empty }

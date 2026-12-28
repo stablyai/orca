@@ -279,13 +279,15 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       basename(filePath) === 'state.json' && basename(dirname(filePath)).startsWith('session_')
   },
   muse: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(resolveMuseSessionsDir(options.museSessionsDir), wslHomeDirs, [
+    rootDirs: (options, wslHomeDirs) => [
+      ...sessionRootDirs(resolveMuseSessionsDir(options.museSessionsDir), wslHomeDirs, [
         '.local',
         'share',
         'muse',
         'sessions'
       ]),
+      ...(options.museAccountSessionsDirs ?? [])
+    ],
     extensions: ['.jsonl'],
     // Exclude log, SQLite and materialized-projection sidecars.
     filePredicate: (filePath) => basename(filePath) === 'session.jsonl',

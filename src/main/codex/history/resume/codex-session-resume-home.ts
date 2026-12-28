@@ -56,22 +56,41 @@ async function resolveTrustedCodexSessionResume(args: {
     return null
   }
 
-  for (const { homePath, sessionsRoot, layout } of rolloutRoots(args.trustedCodexHomes)) {
+  const fileIsRegular = args.fileIsRegular ?? isRegularFile
+  const accept = async (homePath: string, rootPath: string, path: string, layout: RegExp) => {
+    if (args.fileIsRegular) {
+      return { homePath, transcriptPath: path }
+    }
+    const root = await realpath(rootPath).catch(() => null)
+    return root && (await resolvePhysicalRollout(path, root, layout))
+      ? { homePath, transcriptPath: path }
+      : null
+  }
+
+  const roots = rolloutRoots(args.trustedCodexHomes)
+  for (const { homePath, sessionsRoot, layout } of roots) {
     if (!rolloutTail(sessionsRoot, persistedPath, layout)) {
       continue
     }
-    const transcriptPath = await resolveExistingRolloutPath(
-      persistedPath,
-      args.fileIsRegular ?? isRegularFile
-    )
+    const transcriptPath = await resolveExistingRolloutPath(persistedPath, fileIsRegular)
     if (transcriptPath) {
-      if (args.fileIsRegular) {
-        return { homePath, transcriptPath }
-      }
-      const root = await realpath(sessionsRoot).catch(() => null)
-      return root && (await resolvePhysicalRollout(transcriptPath, root, layout))
-        ? { homePath, transcriptPath }
-        : null
+      return accept(homePath, sessionsRoot, transcriptPath, layout)
+    }
+    if (sessionsRoot !== join(homePath, 'sessions')) {
+      continue
+    }
+    const archive = roots.find(
+      (root) => root.homePath === homePath && root.sessionsRoot !== sessionsRoot
+    )
+    if (!archive) {
+      continue
+    }
+    const candidate = join(archive.sessionsRoot, getRuntimePathBasename(persistedPath))
+    const archived =
+      rolloutTail(archive.sessionsRoot, candidate, archive.layout) &&
+      (await resolveExistingRolloutPath(candidate, fileIsRegular))
+    if (archived) {
+      return accept(homePath, archive.sessionsRoot, archived, archive.layout)
     }
   }
   return args.fileIsRegular

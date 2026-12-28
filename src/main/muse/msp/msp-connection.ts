@@ -1,5 +1,9 @@
 // Direct NDJSON JSON-RPC 2.0 connection to `muse serve` over ManagedProviderProcess.
 
+import {
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
+} from '#shared/agent-session/agent-session-attachments'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   createIncrementalNdjsonFramer,
@@ -25,8 +29,15 @@ import {
   type MspInitializeResult
 } from './msp-protocol'
 
-const MAX_LINE_BYTES = 16 * 1024 * 1024
-const MAX_QUEUED_WRITE_BYTES = 8 * 1024 * 1024
+const BASE_MAX_LINE_BYTES = 16 * 1024 * 1024
+const BASE_MAX_QUEUED_WRITE_BYTES = 8 * 1024 * 1024
+// Match Pi RPC framing: a turn carrying up to 64 MiB of raw images expands 4/3 in base64 plus JSON envelope.
+export const MSP_MAX_LINE_BYTES =
+  BASE_MAX_LINE_BYTES +
+  Math.ceil(AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES / 3) * 4 +
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT * 128 +
+  1024
+export const MSP_MAX_QUEUED_WRITE_BYTES = BASE_MAX_QUEUED_WRITE_BYTES + MSP_MAX_LINE_BYTES
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
 const MAX_PENDING_REQUESTS = 256
 
@@ -55,6 +66,8 @@ export type MspHandshakeOptions = {
 export type MspRequestOptions = {
   timeoutMs?: number
   signal?: AbortSignal
+  /** Invoked synchronously once pre-write validation passes and the frame is handed to stdio. */
+  onWrite?: () => void
 }
 
 type PendingCall = {
@@ -114,7 +127,7 @@ export class StdioMspConnection implements MspConnection {
     const { stdout, stdin } = this.process.child
     this.writer = new ProviderStdioWriteQueue(
       stdin,
-      MAX_QUEUED_WRITE_BYTES,
+      MSP_MAX_QUEUED_WRITE_BYTES,
       (error) => this.fail(error),
       {
         capacity: () => new Error('Muse MSP write queue capacity exceeded'),
@@ -132,7 +145,7 @@ export class StdioMspConnection implements MspConnection {
           this.handlers.onDiagnostic?.(`Muse MSP non-JSON stdout: ${rejected.line.slice(0, 200)}`)
         }
       },
-      { maxLineBytes: MAX_LINE_BYTES }
+      { maxLineBytes: MSP_MAX_LINE_BYTES }
     )
     stdout.setEncoding('utf8')
     stdout.on('data', this.onData)
@@ -223,7 +236,7 @@ export class StdioMspConnection implements MspConnection {
       params === undefined ? { jsonrpc: '2.0', id, method } : { jsonrpc: '2.0', id, method, params }
     let line: string
     try {
-      line = encodeNdjson(payload, MAX_LINE_BYTES)
+      line = encodeNdjson(payload, MSP_MAX_LINE_BYTES)
     } catch (error) {
       return Promise.reject(error instanceof Error ? error : new Error(String(error)))
     }
@@ -235,12 +248,20 @@ export class StdioMspConnection implements MspConnection {
         resolve: (value) => resolve(value as T),
         reject
       }
+      let written = false
+      const writeAbort = new AbortController()
+      const cancelQueuedWrite = (): void => {
+        if (!written) {
+          writeAbort.abort(new Error(`Muse MSP request ${method} cancelled before write`))
+        }
+      }
       if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
         entry.timer = setTimeout(() => {
           if (!this.pending.delete(id)) {
             return
           }
           entry.cleanupAbort?.()
+          cancelQueuedWrite()
           reject(new MspTimeoutError(method, timeoutMs))
         }, timeoutMs)
         entry.timer.unref()
@@ -251,6 +272,7 @@ export class StdioMspConnection implements MspConnection {
             return
           }
           clearTimeout(entry.timer)
+          cancelQueuedWrite()
           const reason = options.signal?.reason
           reject(reason instanceof Error ? reason : new Error(`Muse MSP request ${method} aborted`))
         }
@@ -258,14 +280,19 @@ export class StdioMspConnection implements MspConnection {
         entry.cleanupAbort = () => options.signal?.removeEventListener('abort', onAbort)
       }
       this.pending.set(id, entry)
-      void this.writer.write(line).catch((error) => {
-        if (!this.pending.delete(id)) {
-          return
-        }
-        clearTimeout(entry.timer)
-        entry.cleanupAbort?.()
-        reject(error instanceof Error ? error : new Error(String(error)))
-      })
+      void this.writer
+        .write(line, writeAbort.signal, () => {
+          written = true
+          options.onWrite?.()
+        })
+        .catch((error) => {
+          if (!this.pending.delete(id)) {
+            return
+          }
+          clearTimeout(entry.timer)
+          entry.cleanupAbort?.()
+          reject(error instanceof Error ? error : new Error(String(error)))
+        })
     })
   }
 
@@ -285,7 +312,7 @@ export class StdioMspConnection implements MspConnection {
     }
     const payload =
       params === undefined ? { jsonrpc: '2.0', method } : { jsonrpc: '2.0', method, params }
-    const line = encodeNdjson(payload, MAX_LINE_BYTES)
+    const line = encodeNdjson(payload, MSP_MAX_LINE_BYTES)
     await this.writer.write(line)
   }
 
@@ -384,7 +411,7 @@ export class StdioMspConnection implements MspConnection {
         return
       }
       try {
-        const line = encodeNdjson({ jsonrpc: '2.0', id, ...reply }, MAX_LINE_BYTES)
+        const line = encodeNdjson({ jsonrpc: '2.0', id, ...reply }, MSP_MAX_LINE_BYTES)
         void this.writer.write(line).catch(() => undefined)
       } catch (error) {
         this.handlers.onDiagnostic?.(`Muse MSP reply encode failed (${method}): ${String(error)}`)

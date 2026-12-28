@@ -176,7 +176,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const resolving =
           launchDirectory || worktree === undefined
             ? undefined
-            : ctx.runtime.modelCatalogWorkspaceFolder.resolve(worktree)
+            : ctx.runtime.parts.chats.modelCatalogWorkspaceFolder.resolve(worktree)
         // Showing models must not boot a stopped distro; null reads as uninspectable.
         const readable = async (folder: string | null): Promise<string | null> =>
           folder && (await blockedWslDistroForPath(folder)) ? null : folder

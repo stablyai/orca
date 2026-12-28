@@ -16,6 +16,7 @@ import type {
 } from '#shared/skills/installation/skill-install-contract'
 import type { SkillCloudDownloadGrant } from '#shared/skills/sharing/skill-cloud-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { takingOverSkills } from '../host-takeover/known-skill-digests'
 import { installHandingOverSkillReceipts } from '../host-takeover/wsl-host-skill-takeover'
 import { skillInstallFailureFromError } from '../install/skill-install-operation-error'
 import { getSkillRuntimeCapabilities } from '../runtime-transfer/skill-runtime-capability'
@@ -115,23 +116,24 @@ export async function installSkillBundleCloudGrant(
       })
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
+    const skills = {
+      stateDirectory: join(userDataPath, 'skill-installs'),
+      environmentId,
+      scope: request.destination.scope,
+      names: manifest.skills
+        .filter((skill) => request.selectedSkillIds.includes(skill.id))
+        .map((skill) => skill.name)
+    }
+    const handedOver = await takingOverSkills(skills, request, capabilities)
     return {
       status: 'ok' as const,
       value: await installHandingOverSkillReceipts(
-        {
-          stateDirectory: join(userDataPath, 'skill-installs'),
-          environmentId,
-          operationId: request.operationId,
-          scope: request.destination.scope,
-          names: manifest.skills
-            .filter((skill) => request.selectedSkillIds.includes(skill.id))
-            .map((skill) => skill.name)
-        },
+        { ...skills, operationId: request.operationId },
         () =>
           installSkillBundleOnRemoteRuntime({
             userDataPath,
             environmentId,
-            request,
+            request: handedOver,
             capabilities,
             requireHttps: app.isPackaged,
             signal,
@@ -189,21 +191,22 @@ export async function installSkillCloudGrant(
       })
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
+    const skills = {
+      stateDirectory: join(userDataPath, 'skill-installs'),
+      environmentId,
+      scope: request.destination.scope,
+      names: [grant.version.name]
+    }
+    const handedOver = await takingOverSkills(skills, request, capabilities)
     return {
       status: 'ok' as const,
       value: await installHandingOverSkillReceipts(
-        {
-          stateDirectory: join(userDataPath, 'skill-installs'),
-          environmentId,
-          operationId: request.operationId,
-          scope: request.destination.scope,
-          names: [grant.version.name]
-        },
+        { ...skills, operationId: request.operationId },
         () =>
           installSkillOnRemoteRuntime({
             userDataPath,
             environmentId,
-            request,
+            request: handedOver,
             capabilities,
             requireHttps: app.isPackaged,
             signal
