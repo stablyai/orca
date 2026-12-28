@@ -57,14 +57,16 @@ const pickerModels = (entry: AgentPickerEntry): AgentPickerModel[] => {
 }
 
 // Why: projected models are kept per entry, so each model is normalized once rather than per keystroke.
-const normalizedModels = new WeakMap<AgentPickerModel, string[]>()
-const modelTokens = (model: AgentPickerModel): string[] => {
-  let words = normalizedModels.get(model)
-  if (!words) {
-    words = indexedModelTokens([model.id, model.label].join(' '))
-    normalizedModels.set(model, words)
+type ModelTokens = { words: string[]; versions: string[] }
+const normalizedModels = new WeakMap<AgentPickerModel, ModelTokens>()
+const modelTokens = (model: AgentPickerModel): ModelTokens => {
+  let normalized = normalizedModels.get(model)
+  if (!normalized) {
+    const words = tokens([model.id, model.label].join(' '))
+    normalized = { words, versions: versionTokens(words) }
+    normalizedModels.set(model, normalized)
   }
-  return words
+  return normalized
 }
 
 const EXTRA_HIGH_RE = /extra[\s-]*high/g
@@ -81,27 +83,31 @@ const tokens = (value: string): string[] =>
     .split(/[\s_\-/·]+/)
     .filter(Boolean)
 
-// Why: version prefixes like `k3.2`, `v3.2`, or `qwen3.5` have no separator before the digits.
-const indexedModelTokens = (value: string): string[] => {
-  const unique = new Set<string>()
-  for (const token of tokens(value)) {
-    unique.add(token)
-    for (let i = 1; i < token.length; i += 1) {
-      const prev = token.charCodeAt(i - 1)
-      const curr = token.charCodeAt(i)
+// Versions glued to a letter, such as the 3.2 in `k3.2`.
+const versionTokens = (words: readonly string[]): string[] => {
+  const versions = new Set<string>()
+  for (const word of words) {
+    for (let i = 1; i < word.length; i += 1) {
+      const prev = word.charCodeAt(i - 1)
+      const curr = word.charCodeAt(i)
       if (prev >= CHAR_A && prev <= CHAR_Z && curr >= CHAR_0 && curr <= CHAR_9) {
-        unique.add(token.slice(i))
+        versions.add(word.slice(i))
       }
     }
   }
-  return [...unique]
+  return [...versions]
 }
+
 const score = (word: string, values: readonly string[]): number =>
   values.includes(word)
     ? 2
     : word.length >= 2 && values.some((value) => value.startsWith(word))
       ? 1
       : 0
+
+// Below 1, the weakest score of a whole-token match.
+const modelScore = (word: string, { words, versions }: ModelTokens): number =>
+  score(word, words) || score(word, versions) / 4
 
 const patternWeight = (word: string): number =>
   word === 'xhigh' ? XHIGH_HIGHLIGHT_LENGTH : word.length
@@ -141,7 +147,7 @@ const entryIndex = (entry: AgentPickerEntry): EntryIndex => {
     const exact = new Map<string, number[]>()
     const effortWords = new Set<string>()
     pickerModels(entry).forEach((model, at) => {
-      for (const word of new Set(modelTokens(model))) {
+      for (const word of new Set(modelTokens(model).words)) {
         const models = exact.get(word)
         if (models) {
           models.push(at)
@@ -205,7 +211,7 @@ function rankEntryMatches(
   let effortScores: number[] | undefined
   for (const model of candidates) {
     const modelWords = modelTokens(model)
-    const shown = words.map((word, i) => Math.max(agentScores[i], score(word, modelWords)))
+    const shown = words.map((word, i) => Math.max(agentScores[i], modelScore(word, modelWords)))
     if (!shown.some((value, i) => value > agentScores[i])) {
       continue
     }
@@ -224,7 +230,9 @@ function rankEntryMatches(
       if (values.includes(0)) {
         continue
       }
-      const total = values.reduce((a, b) => a + b, 0)
+      // A glued version ranks its match below every match without one, whatever the other words score.
+      const penalty = values.some((value) => value < 1) ? 2 * words.length : 0
+      const total = values.reduce((a, b) => a + b, 0) - penalty
       // Full, a match no stronger than the last kept one can't displace it: one comparison, no record.
       if (!fullAt(best, limit, total)) {
         keepBest(best, { entry, model, effort, score: total }, limit)
@@ -356,9 +364,12 @@ export function searchAgentPickerModels(
       )
       .sort((a, b) => b.score - a.score)
   }
+  // Glued-version matches (negative) only fill rows left over by the named agents.
+  const direct = ({ score: total }: RankedSetup) => total > 0
   const reserve = Math.min(
     MATCH_ROWS,
-    unlisted(allocate(limit - Math.min(MATCH_ROWS, others.length))).length
+    unlisted(allocate(limit - Math.min(MATCH_ROWS, others.filter(direct).length))).filter(direct)
+      .length
   )
   const named = allocate(limit - reserve)
   const rest = unlisted(named).slice(0, limit - named.length)
