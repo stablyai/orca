@@ -434,18 +434,22 @@ it('detects macOS swap exhaustion and VM pressure without false-triggering on a 
 
 it('derives the default policy from constrained container memory instead of host RAM', async () => {
   const GIB = 1024 ** 3
-  expect(effectiveHostTotalMemoryBytes(64 * GIB, 2 * GIB)).toBe(2 * GIB)
-  expect(effectiveHostTotalMemoryBytes(64 * GIB, 0)).toBe(64 * GIB)
-  expect(effectiveHostTotalMemoryBytes(64 * GIB, undefined)).toBe(64 * GIB)
-  expect(effectiveHostTotalMemoryBytes(64 * GIB, 128 * GIB)).toBe(64 * GIB)
-
   const original = Object.getOwnPropertyDescriptor(process, 'constrainedMemory')
-  Object.defineProperty(process, 'constrainedMemory', {
-    configurable: true,
-    writable: true,
-    value: () => 2 * GIB
-  })
+  const setConstrainedMemory = (fn: () => number | undefined) => {
+    Object.defineProperty(process, 'constrainedMemory', {
+      configurable: true,
+      writable: true,
+      value: fn
+    })
+  }
   try {
+    setConstrainedMemory(() => undefined)
+    expect(effectiveHostTotalMemoryBytes(64 * GIB, 2 * GIB)).toBe(2 * GIB)
+    expect(effectiveHostTotalMemoryBytes(64 * GIB, 0)).toBe(64 * GIB)
+    expect(effectiveHostTotalMemoryBytes(64 * GIB, undefined)).toBe(64 * GIB)
+    expect(effectiveHostTotalMemoryBytes(64 * GIB, 128 * GIB)).toBe(64 * GIB)
+
+    setConstrainedMemory(() => 2 * GIB)
     expect(unknownHeavyCommandPressure().totalMemoryBytes).toBe(2 * GIB)
 
     const root = await mkdtemp(join(tmpdir(), 'orca-heavy-container-'))
