@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 
 // Endpoint security can hold a recently used release for seconds on Windows.
 const publishRename = (from: string, to: string, signal?: AbortSignal) =>

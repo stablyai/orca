@@ -1,0 +1,155 @@
+{
+  "bot_group_messages": [
+    {
+      "sequence": 1,
+      "id": "post",
+      "group_id": "room",
+      "record": "{\"id\":\"post\",\"groupId\":\"room\",\"author\":{\"kind\":\"owner\"},\"text\":\"post\",\"createdAt\":1,\"turns\":[{\"botId\":\"juno\",\"botName\":\"juno\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-juno\",\"operationId\":\"ask\",\"reply\":\"Started\"}]}"
+    },
+    {
+      "sequence": 2,
+      "id": "later-post",
+      "group_id": "room",
+      "record": "{\"id\":\"later-post\",\"groupId\":\"room\",\"author\":{\"kind\":\"owner\"},\"text\":\"later-post\",\"createdAt\":1,\"turns\":[]}"
+    },
+    {
+      "sequence": 4,
+      "id": "mail:bot-group-member-juno:msg_1",
+      "group_id": "room",
+      "record": "{\"id\":\"mail:bot-group-member-juno:msg_1\",\"groupId\":\"room\",\"author\":{\"kind\":\"bot\",\"id\":\"juno\",\"name\":\"juno\"},\"text\":\"juno followed up\",\"createdAt\":21,\"rootRequestId\":\"post\",\"rootSequence\":1,\"parentOperationIds\":[\"ask\"],\"mailFollowUp\":true,\"turns\":[{\"operationId\":\"report\",\"botId\":\"juno\",\"botName\":\"juno\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-juno\",\"mailbox\":true,\"reply\":\"@milo I asked you for the list\",\"outcome\":\"success\",\"endedAt\":22,\"mailed\":[\"milo\"],\"handedOff\":[]}]}"
+    },
+    {
+      "sequence": 5,
+      "id": "mail:bot-group-member-milo:msg_2",
+      "group_id": "room",
+      "record": "{\"id\":\"mail:bot-group-member-milo:msg_2\",\"groupId\":\"room\",\"author\":{\"kind\":\"bot\",\"id\":\"milo\",\"name\":\"milo\"},\"text\":\"juno asked milo\",\"createdAt\":21,\"rootRequestId\":\"post\",\"rootSequence\":1,\"parentOperationIds\":[\"report\"],\"requester\":{\"id\":\"juno\",\"name\":\"juno\"},\"turns\":[{\"operationId\":\"early\",\"botId\":\"milo\",\"botName\":\"milo\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-milo\",\"mailbox\":true,\"reply\":\"The notes are ready\",\"outcome\":\"success\",\"endedAt\":21,\"handedOff\":[]}]}"
+    },
+    {
+      "sequence": 6,
+      "id": "mail:bot-group-member-milo:msg_3",
+      "group_id": "room",
+      "record": "{\"id\":\"mail:bot-group-member-milo:msg_3\",\"groupId\":\"room\",\"author\":{\"kind\":\"bot\",\"id\":\"milo\",\"name\":\"milo\"},\"text\":\"juno asked milo\",\"createdAt\":22,\"rootRequestId\":\"post\",\"rootSequence\":1,\"parentOperationIds\":[\"report\"],\"requester\":{\"id\":\"juno\",\"name\":\"juno\"},\"turns\":[{\"operationId\":\"late\",\"botId\":\"milo\",\"botName\":\"milo\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-milo\",\"mailbox\":true}]}"
+    },
+    {
+      "sequence": 7,
+      "id": "newest-post",
+      "group_id": "room",
+      "record": "{\"id\":\"newest-post\",\"groupId\":\"room\",\"author\":{\"kind\":\"owner\"},\"text\":\"newest-post\",\"createdAt\":1,\"turns\":[]}"
+    },
+    {
+      "sequence": 8,
+      "id": "mail:bot-group-member-juno:msg_4",
+      "group_id": "room",
+      "record": "{\"id\":\"mail:bot-group-member-juno:msg_4\",\"groupId\":\"room\",\"author\":{\"kind\":\"bot\",\"id\":\"juno\",\"name\":\"juno\"},\"text\":\"juno followed up\",\"createdAt\":23,\"rootRequestId\":\"post\",\"rootSequence\":1,\"parentOperationIds\":[\"ask\"],\"mailFollowUp\":true,\"turns\":[{\"operationId\":\"shared\",\"botId\":\"juno\",\"botName\":\"juno\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-juno\",\"mailbox\":true,\"reply\":\"@milo print it\",\"outcome\":\"success\",\"endedAt\":23,\"handedOff\":[\"milo\"]}]}"
+    },
+    {
+      "sequence": 9,
+      "id": "handoff:shared:milo",
+      "group_id": "room",
+      "record": "{\"id\":\"handoff:shared:milo\",\"groupId\":\"room\",\"author\":{\"kind\":\"bot\",\"id\":\"juno\",\"name\":\"juno\"},\"text\":\"juno asked milo\",\"createdAt\":24,\"rootRequestId\":\"post\",\"rootSequence\":1,\"parentOperationIds\":[\"shared\"],\"requester\":{\"id\":\"juno\",\"name\":\"juno\"},\"mentioned\":true,\"turns\":[{\"operationId\":\"printed\",\"botId\":\"milo\",\"botName\":\"milo\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-milo\",\"reply\":\"Printed\",\"outcome\":\"success\",\"endedAt\":24,\"handedOff\":[]}]}"
+    },
+    {
+      "sequence": 10,
+      "id": "woken:bot-group-member-juno:turn-1",
+      "group_id": "room",
+      "record": "{\"id\":\"woken:bot-group-member-juno:turn-1\",\"groupId\":\"room\",\"author\":{\"kind\":\"bot\",\"id\":\"juno\",\"name\":\"juno\"},\"text\":\"juno followed up\",\"createdAt\":25,\"rootRequestId\":\"post\",\"rootSequence\":1,\"turns\":[{\"operationId\":\"woken:bot-group-member-juno:turn-1\",\"botId\":\"juno\",\"botName\":\"juno\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-juno\",\"mailbox\":true,\"reply\":\"The build is done\",\"outcome\":\"success\",\"handedOff\":[]}]}"
+    },
+    {
+      "sequence": 11,
+      "id": "mail:bot-group-member-juno:msg_5",
+      "group_id": "room",
+      "record": "{\"id\":\"mail:bot-group-member-juno:msg_5\",\"groupId\":\"room\",\"author\":{\"kind\":\"bot\",\"id\":\"juno\",\"name\":\"juno\"},\"text\":\"juno followed up\",\"createdAt\":25,\"mailFollowUp\":true,\"rootRequestId\":\"post\",\"rootSequence\":1,\"parentOperationIds\":[\"ask\"],\"turns\":[{\"operationId\":\"read\",\"botId\":\"juno\",\"botName\":\"juno\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-juno\",\"mailbox\":true}]}"
+    },
+    {
+      "sequence": 12,
+      "id": "last-post",
+      "group_id": "room",
+      "record": "{\"id\":\"last-post\",\"groupId\":\"room\",\"author\":{\"kind\":\"owner\"},\"text\":\"last-post\",\"createdAt\":1,\"turns\":[]}"
+    }
+  ],
+  "bot_group_operations": [
+    {
+      "operation_id": "ask",
+      "message_id": "post"
+    },
+    {
+      "operation_id": "report",
+      "message_id": "mail:bot-group-member-juno:msg_1"
+    },
+    {
+      "operation_id": "early",
+      "message_id": "mail:bot-group-member-milo:msg_2"
+    },
+    {
+      "operation_id": "late",
+      "message_id": "mail:bot-group-member-milo:msg_3"
+    },
+    {
+      "operation_id": "shared",
+      "message_id": "mail:bot-group-member-juno:msg_4"
+    },
+    {
+      "operation_id": "printed",
+      "message_id": "handoff:shared:milo"
+    },
+    {
+      "operation_id": "woken:bot-group-member-juno:turn-1",
+      "message_id": "woken:bot-group-member-juno:turn-1"
+    },
+    {
+      "operation_id": "read",
+      "message_id": "mail:bot-group-member-juno:msg_5"
+    }
+  ],
+  "bot_group_posted_replies": [
+    {
+      "id": 1,
+      "operation_id": "report",
+      "message_id": "mail:bot-group-member-juno:msg_1",
+      "group_id": "room",
+      "thread_id": "",
+      "after_sequence": 6,
+      "reply_order": 22,
+      "turn_excerpt": "{\"botId\":\"juno\",\"botName\":\"juno\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-juno\",\"mailbox\":true,\"reply\":\"@milo I asked you for the list\",\"outcome\":\"success\",\"endedAt\":22,\"operationId\":\"report\"}",
+      "reply_tie": 23
+    },
+    {
+      "id": 2,
+      "operation_id": "shared",
+      "message_id": "mail:bot-group-member-juno:msg_4",
+      "group_id": "room",
+      "thread_id": "",
+      "after_sequence": 8,
+      "reply_order": 23,
+      "turn_excerpt": "{\"botId\":\"juno\",\"botName\":\"juno\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-juno\",\"mailbox\":true,\"reply\":\"@milo print it\",\"outcome\":\"success\",\"endedAt\":23,\"operationId\":\"shared\"}",
+      "reply_tie": 24
+    },
+    {
+      "id": 3,
+      "operation_id": "woken:bot-group-member-juno:turn-1",
+      "message_id": "woken:bot-group-member-juno:turn-1",
+      "group_id": "room",
+      "thread_id": "",
+      "after_sequence": 10,
+      "reply_order": 26,
+      "turn_excerpt": "{\"botId\":\"juno\",\"botName\":\"juno\",\"avatar\":null,\"agent\":\"claude\",\"sessionId\":\"bot-group-member-juno\",\"mailbox\":true,\"reply\":\"The build is done\",\"outcome\":\"success\",\"operationId\":\"woken:bot-group-member-juno:turn-1\"}",
+      "reply_tie": null
+    }
+  ],
+  "shown": [
+    "post",
+    "mail:bot-group-member-juno:msg_1",
+    "mail:bot-group-member-milo:msg_2",
+    "mail:bot-group-member-juno:msg_4",
+    "woken:bot-group-member-juno:turn-1",
+    "mail:bot-group-member-juno:msg_5",
+    "later-post",
+    "reply:report",
+    "mail:bot-group-member-milo:msg_3",
+    "newest-post",
+    "reply:shared",
+    "handoff:shared:milo",
+    "reply:woken:bot-group-member-juno:turn-1",
+    "last-post"
+  ]
+}

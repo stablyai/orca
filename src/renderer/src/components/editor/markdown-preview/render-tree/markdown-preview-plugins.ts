@@ -7,7 +7,7 @@ import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
-import type { Root } from 'hast'
+import type { Element, ElementContent, Root } from 'hast'
 import { visitParents } from 'unist-util-visit-parents'
 import { remarkMarkdownDocLinks } from '../../markdown/documents/markdown-doc-links'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
@@ -174,9 +174,92 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   [rehypeSanitize, markdownPreviewSanitizeSchema],
   rehypeSlug
 ]
+function isHighlightedCodeElement(element: Element): boolean {
+  if (element.tagName !== 'code' || element.children.length === 0) {
+    return false
+  }
+  // rehypePierreHighlight replaces code children exclusively with plain text and span.orca-hl tokens.
+  let hasHighlightSpan = false
+  for (const child of element.children) {
+    if (child.type === 'text') {
+      continue
+    }
+    if (child.type !== 'element' || child.tagName !== 'span') {
+      return false
+    }
+    const className: unknown = child.properties?.className
+    const isOrcaHl = Array.isArray(className)
+      ? className.includes('orca-hl')
+      : typeof className === 'string' && className.split(/\s+/).includes('orca-hl')
+    if (!isOrcaHl) {
+      return false
+    }
+    hasHighlightSpan = true
+  }
+  return hasHighlightSpan
+}
+
+function hasMathClass(element: Element): boolean {
+  const className: unknown = element.properties?.className
+  const classes = Array.isArray(className)
+    ? className.map(String)
+    : typeof className === 'string'
+      ? className.split(/\s+/)
+      : []
+  return classes.some(
+    (token) => token === 'language-math' || token === 'math-display' || token === 'math-inline'
+  )
+}
+
+type DetachedPreCode = { code: Element; children: ElementContent[] }
+
+function detachHighlightedCodeChildren(node: Root | Element, saved: DetachedPreCode[]): void {
+  for (const child of node.children) {
+    if (child.type !== 'element') {
+      continue
+    }
+    // Never detach inside an enclosing math scope; KaTeX replaces the scope using its descendant text.
+    if (hasMathClass(child)) {
+      continue
+    }
+    if (child.tagName === 'pre') {
+      const preHasMathCode = child.children.some(
+        (entry) => entry.type === 'element' && entry.tagName === 'code' && hasMathClass(entry)
+      )
+      if (preHasMathCode) {
+        continue
+      }
+      for (const entry of child.children) {
+        if (entry.type === 'element' && isHighlightedCodeElement(entry)) {
+          saved.push({ code: entry, children: entry.children })
+          entry.children = []
+        }
+      }
+      continue
+    }
+    detachHighlightedCodeChildren(child, saved)
+  }
+}
+
+// Keep rehypePierreHighlight before KaTeX for exact semantics, while skipping already-highlighted token spans during KaTeX's tree walk.
+function rehypeKatexSkipHighlightedCode() {
+  const runKatex = rehypeKatex(MARKDOWN_MATH_KATEX_SETTINGS)
+  return (tree: Root, file: Parameters<typeof runKatex>[1]): void => {
+    const saved: DetachedPreCode[] = []
+    detachHighlightedCodeChildren(tree, saved)
+    try {
+      runKatex(tree, file)
+    } finally {
+      for (const entry of saved) {
+        entry.code.children = entry.children
+      }
+    }
+  }
+}
+
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
   rehypePierreHighlight,
-  [rehypeKatex, MARKDOWN_MATH_KATEX_SETTINGS]
+  rehypeKatexSkipHighlightedCode
 ]
 
 // Sanitize raw HTML before math and syntax expansion.

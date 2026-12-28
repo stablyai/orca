@@ -105,15 +105,16 @@ export function firstWorkRenameDeps(
     }>,
   runtime: Pick<
     OrcaRuntimeService,
-    | 'getCommitMessageAgentEnvironmentResolvers'
-    | 'workspaceChatRecords'
-    | 'openAgentSessionRecordStore'
-    | 'parts'
+    'getCommitMessageAgentEnvironmentResolvers' | 'openAgentSessionRecordStore' | 'parts'
   >
 ): FirstWorkBranchRenameDeps {
   const localMeta = localRenameMetadata(store)
   const folder = folderRenameHooks(store, runtime, localMeta)
   const { getFolderProject } = folder
+  const folderProjectPath = (id: string) => {
+    const project = getFolderProject(id)
+    return project ? (localMeta(id)?.taskFolderRoot ?? project.path) : undefined
+  }
   const titleMeta = (id: string) =>
     isFolderWorkspaceInstanceId(id) ? localMeta(id) : store.getWorktreeMeta(id)
   const titleTarget = (id: string) =>
@@ -164,11 +165,9 @@ export function firstWorkRenameDeps(
     },
     getFolderWorkspacePath: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
-      if (scope?.type === 'folder') {
-        return store.getFolderWorkspace!(scope.folderWorkspaceId)?.folderPath
-      }
-      const project = getFolderProject(worktreeId)
-      return project ? (localMeta(worktreeId)?.taskFolderRoot ?? project.path) : undefined
+      return scope?.type === 'folder'
+        ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.folderPath
+        : folderProjectPath(worktreeId)
     },
     isFolderWorkspaceWslMoveBlocked: (worktreeId) => {
       const scope = parseWorkspaceKey(worktreeId)
@@ -358,9 +357,9 @@ export function firstWorkRetryDeps(
         ? store.getFolderWorkspace!(scope.folderWorkspaceId)?.createdWithAgent
         : localMeta(worktreeId)?.createdWithAgent
     },
-    nativeReads: (worktreeId) => ({
+    nativeReads: (id) => ({
       listSessions: () =>
-        runtime.workspaceChatRecords.ofWorkspace(worktreeId, localFolderProject(store, worktreeId)),
+        runtime.parts.chats.workspaceChatRecords.ofWorkspace(id, localFolderProject(store, id)),
       readFirst: async (sessionId, sinceMs) =>
         (await runtime.openAgentSessionRecordStore()).firstSubmittedUserPrompt(sessionId, sinceMs)
     })

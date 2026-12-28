@@ -76,7 +76,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       let seq = 1
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
@@ -142,7 +142,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       let seq = 1
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
@@ -195,7 +195,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       let seq = 1
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
@@ -239,7 +239,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       let seq = 1
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer(), seq)
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)

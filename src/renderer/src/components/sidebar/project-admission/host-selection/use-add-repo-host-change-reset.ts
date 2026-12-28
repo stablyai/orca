@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react'
 
 /** `settled` when only the selection settled (e.g. a pending host came up), not a new host choice. */
-export type HostScopedReset = { settled: boolean }
+export type HostScopedReset = {
+  settled: boolean
+  /** The chosen host dropped out, or is back: a path typed for it still belongs to it. */
+  keepsHost: boolean
+}
 
 export function useAddRepoHostChangeReset({
   isOpen,
@@ -18,6 +22,7 @@ export function useAddRepoHostChangeReset({
 }) {
   const wasOpenRef = useRef(isOpen)
   const previousSelectedHostIdRef = useRef(selectedHostId)
+  const lastHostIdRef = useRef(selectedHostId)
   const previousRequestedHostIdRef = useRef(requestedHostId)
 
   useEffect(() => {
@@ -38,13 +43,21 @@ export function useAddRepoHostChangeReset({
     if (!wasOpenRef.current) {
       wasOpenRef.current = true
       previousSelectedHostIdRef.current = selectedHostId
+      lastHostIdRef.current = selectedHostId
       return
     }
-    if (previousSelectedHostIdRef.current === selectedHostId) {
+    // Another choice while the chosen host is out also drops the path kept for it.
+    const leavesKeptHost = requestedChanged && lastHostIdRef.current !== selectedHostId
+    if (previousSelectedHostIdRef.current === selectedHostId && !leavesKeptHost) {
       return
+    }
+    const keepsHost =
+      !requestedChanged && (selectedHostId === null || selectedHostId === lastHostIdRef.current)
+    if (!keepsHost) {
+      lastHostIdRef.current = selectedHostId
     }
     // Clear host-scoped paths and pending defaults before switching targets can submit them.
     previousSelectedHostIdRef.current = selectedHostId
-    onResetHostScopedState({ settled: !requestedChanged })
+    onResetHostScopedState({ settled: !requestedChanged, keepsHost })
   }, [isOpen, onResetHostScopedState, requestedHostId, selectedHostId])
 }

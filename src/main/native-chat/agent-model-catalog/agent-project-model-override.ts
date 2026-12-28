@@ -15,6 +15,7 @@ import {
   openCodeConfigMayPickModel,
   piSettingsMayPickModel
 } from './agent-project-model-config-keys'
+import { resolveHiddenProbeCwdAsync, withHiddenProbeCwdRecovery } from '../../lib/hidden-probe-cwd'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 // Project model/effort settings invalidate the account default without resolving a replacement.
@@ -213,6 +214,28 @@ export function agentReadsProjectModelConfig(agent: string): boolean {
   )
 }
 
+function dshMayLoadEnv(dir: string): Promise<boolean> {
+  return stat(join(resolve(dir), '.env')).then(
+    () => true,
+    (error: unknown) => !isDefinitiveAbsence(error)
+  )
+}
+
+// Empty workspaces can share one probe, but launching it in home could pick up an unrelated .env.
+export async function dshCatalogFolder(workspacePath?: string): Promise<string> {
+  const source = workspacePath || homedir()
+  if (await dshMayLoadEnv(source)) {
+    return source
+  }
+  const shared = await resolveHiddenProbeCwdAsync().catch(() => null)
+  if (!shared) {
+    return source
+  }
+  return withHiddenProbeCwdRecovery(shared, async (dir = shared) =>
+    (await stat(dir)).isDirectory() && !(await dshMayLoadEnv(dir)) ? dir : source
+  ).catch(() => source)
+}
+
 export async function workspaceMayOverrideDefaultModel(input: {
   agent: string
   workspacePath: string
@@ -223,13 +246,7 @@ export async function workspaceMayOverrideDefaultModel(input: {
     return false
   }
   if (input.agent === 'dsh') {
-    // DSH layers the launch directory's .env over DSH_HOME. The probe launches in the user home.
-    const mayLoadEnv = (dir: string) =>
-      stat(join(resolve(dir), '.env')).then(
-        () => true,
-        (error: unknown) => !isDefinitiveAbsence(error)
-      )
-    return (await mayLoadEnv(input.workspacePath)) || mayLoadEnv(homedir())
+    return dshMayLoadEnv(input.workspacePath)
   }
   // Unknown project layers may override defaults anywhere.
   const layers = PROJECT_MODEL_LAYERS[input.agent]

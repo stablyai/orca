@@ -1,13 +1,13 @@
 // How each terminal agent's CLI takes servers for one run without Orca editing its own config: a
 // config file passed by path, `-c` overrides, an inline config variable, or a Pi extension.
 // Nothing here puts a saved value or the relay token on the command line.
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   findAgentExecutableIndex,
   isAgentExecutableToken,
   unwrapAgentCommandSlice
-} from '../../../shared/agent-launch/startup/agent-executable-args'
-import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/agent-executable-args'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { codexTerminalMcpArgs } from './codex-terminal-mcp-args'
 import {
   cliRefusal,

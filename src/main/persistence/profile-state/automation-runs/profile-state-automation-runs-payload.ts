@@ -7,7 +7,7 @@ import {
   type AutomationRunPayload,
   type ParsedAutomationRunsReplacement
 } from './profile-state-automation-runs-model'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function parseAutomationRunsReplacement(
   payload: string | null
