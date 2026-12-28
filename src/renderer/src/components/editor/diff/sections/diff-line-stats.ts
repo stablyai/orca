@@ -73,10 +73,10 @@ function splitDiffLines(content: string): string[] {
   forEachLine(content, (lineStart, lineEnd) => {
     lines.push(content.slice(lineStart, lineEnd))
   })
-  // Git sees a last line without a newline as different from the same line with one.
-  const last = lines.pop()
-  if (last) {
-    lines.push(`${last}\0`)
+  lines.pop()
+  if (!content.endsWith('\n')) {
+    // Git sees a last line without a newline as different; no other line can contain this mark.
+    lines.push(`${content.slice(content.lastIndexOf('\n') + 1)}\n`)
   }
   return lines
 }
