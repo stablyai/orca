@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Image } from 'react-native'
 import { File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
+import type { BotAvatarPose } from '../../../../src/shared/bot-avatar'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -9,13 +10,15 @@ import type { MobileSessionTabRow } from './mobile-session-tab-rows'
 /** The bot's avatar for its Home chat, else the tab's agent icon, else the page's favicon, else the tab kind's icon. */
 export function MobileSessionTabMark({
   row,
-  size
+  size,
+  botPose
 }: {
   row: Pick<MobileSessionTabRow, 'tab' | 'agentId' | 'botAvatar'>
   size: number
+  botPose?: BotAvatarPose | null
 }) {
   if (row.botAvatar) {
-    return <MobileBotAvatar avatar={row.botAvatar} size={size} />
+    return <MobileBotAvatar avatar={row.botAvatar} size={size} pose={botPose} />
   }
   if (row.agentId) {
     return <MobileAgentIcon agentId={row.agentId} size={size} />
