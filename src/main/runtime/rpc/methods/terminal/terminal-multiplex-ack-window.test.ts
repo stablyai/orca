@@ -56,7 +56,6 @@ function slowConnection() {
     ackTotalWindowBytes: 8388608,
     ackTotalHoldbackBytes: 0,
     linkEstimate,
-    runtime: { isTerminalAlternateScreen: () => false },
     tick: () => (now += 200),
     advance: () => (now += 10001)
   }
@@ -195,10 +194,14 @@ it('publishes one recovery image per fence when overflowed panes serialize concu
     cursor: 1,
     ackFlushCursorStreamId: null,
     runtime: {
-      ...measured.runtime,
-      getMobileDisplayMode: () => 'desktop',
-      serializeAuthoritativeTerminalBuffer: () =>
-        new Promise((resolve) => serializations.push(resolve))
+      parts: {
+        views: { getMobileDisplayMode: () => 'desktop' },
+        output: { isMode2031Subscribed: () => false },
+        screens: {
+          serializeAuthoritativeTerminalBuffer: () =>
+            new Promise((resolve) => serializations.push(resolve))
+        }
+      }
     },
     sendBinary: (bytes: Uint8Array) => {
       const frame = decodeTerminalStreamFrame(bytes)!
