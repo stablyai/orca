@@ -59,7 +59,10 @@ import {
   resolveBotSessionEnv,
   type BotProjectRuntimeEnvStore
 } from '../workspaces/bot-project-runtime-env'
-import { getBotMcpWorkspaceKey } from '../workspaces/bot-project-session-context'
+import {
+  currentBotBoundProjectInstructions,
+  getBotMcpWorkspaceKey
+} from '../workspaces/bot-project-session-context'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
@@ -228,7 +231,13 @@ export function botStructuredSessionWiring(
     deps.unansweredQuestionNote,
     rulesOwner,
     undefined,
-    botTurnChatApps(botById, deps.imessageBotId)
+    botTurnChatApps(botById, deps.imessageBotId),
+    async (botId) => {
+      const bot = botById(botId)
+      const store = deps.store()
+      // A store that cannot list projects says nothing of the bot's binding.
+      return bot && store.getProjects ? currentBotBoundProjectInstructions(bot, store) : undefined
+    }
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {

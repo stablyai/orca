@@ -2,6 +2,7 @@
 import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionUnrunContext } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotTurnNote } from '../items/bot-idle-items-note'
+import { UNKNOWN_BOUND_PROJECT } from './bot-turn-bound-project'
 import type { BotTurnGiven } from './bot-turn-given'
 import { botListKey, unrunBotLists } from './bot-turn-lists'
 
@@ -12,6 +13,7 @@ export type BotTurnCarried = {
   /** The memory/ files it told of, by name. */
   topics?: readonly string[]
   skills?: boolean
+  project?: boolean
   firstRunRules?: boolean
   orcaRules?: boolean
   idleItems?: boolean
@@ -28,11 +30,13 @@ export function carriedBotTurn(
   home: { carried: Pick<BotTurnCarried, 'soul' | 'memory' | 'topics'> },
   skills: object | null,
   firstRunRules: string | null,
-  note: BotTurnNote | null
+  note: BotTurnNote | null,
+  project: object | null = null
 ): Omit<BotTurnCarried, 'id'> {
   return {
     ...home.carried,
     skills: skills !== null,
+    project: project !== null,
     firstRunRules: firstRunRules !== null,
     idleItems: note?.idleKey !== undefined,
     unsayNote: note?.unsay
@@ -60,14 +64,16 @@ export function unrunBotTurn(
     return null
   }
   // Whole replacements: a later one stands on its own. A memory change builds on those before it.
-  const newest = (part: 'soul' | 'skills' | 'orcaRules'): boolean =>
+  const newest = (part: 'soul' | 'skills' | 'project' | 'orcaRules'): boolean =>
     entry.carried.findLast((turn) => turn[part])?.id === id
   const soul = newest('soul')
+  const project = newest('project')
   const orcaRules = newest('orcaRules')
   const carried = entry.carried.filter((turn) => turn.id !== id)
   const keys: AgentSessionBotContextKeys = {
     ...(lists ? { recentChats: botListKey(lists) } : {}),
     ...(soul ? { soul: UNKNOWN_KEY } : {}),
+    ...(project ? { project: UNKNOWN_BOUND_PROJECT } : {}),
     ...(sent?.memory ? { memory: UNKNOWN_KEY } : {}),
     ...(sent?.idleItems ? { idleItems: '[]' } : {})
   }
@@ -90,6 +96,7 @@ export function unrunBotTurn(
           }
         : {}),
       ...(newest('skills') ? { skills: null } : {}),
+      ...(project ? { project: UNKNOWN_BOUND_PROJECT } : {}),
       ...(sent?.firstRunRules
         ? { firstRunRulesGiven: carried.some((turn) => turn.firstRunRules) }
         : {}),

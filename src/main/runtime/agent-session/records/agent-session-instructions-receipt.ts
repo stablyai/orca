@@ -16,9 +16,13 @@ export type AgentSessionLaunchedInstructions = {
   botContextKeys?: AgentSessionBotContextKeys
 }
 
+/** A Bound Project section the context may hold but no receipt vouches for: matches no section. */
+export const UNCERTAIN_BOT_PROJECT_KEY = '?'
+
 const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys): boolean =>
   a?.soul === b?.soul &&
   a?.memory === b?.memory &&
+  a?.project === b?.project &&
   a?.recentChats === b?.recentChats &&
   a?.idleItems === b?.idleItems &&
   a?.personTurns === b?.personTurns &&
@@ -125,14 +129,23 @@ export function withCompactedAgentSessionContext(
 ): AgentSessionRecord {
   const { instructionsKey, openedInstructionsKey, botContextKeys } = record
   const heldKey = instructionsKey === openedInstructionsKey ? instructionsKey : undefined
+  const cleared =
+    !botContextKeys ||
+    (Object.keys(botContextKeys).length === 1 &&
+      botContextKeys.project === UNCERTAIN_BOT_PROJECT_KEY)
   if (
-    (!botContextKeys && instructionsKey === heldKey) ||
+    (cleared && instructionsKey === heldKey) ||
     (fence !== undefined && record.lease.runtimeFence !== fence)
   ) {
     return record
   }
   const { instructionsKey: _instructions, botContextKeys: _context, ...rest } = record
-  return heldKey ? { ...rest, instructionsKey: heldKey } : rest
+  return {
+    ...rest,
+    ...(heldKey ? { instructionsKey: heldKey } : {}),
+    // Kept, so a bot unbound after a restart is still told its earlier section no longer applies.
+    ...(botContextKeys?.project ? { botContextKeys: { project: UNCERTAIN_BOT_PROJECT_KEY } } : {})
+  }
 }
 
 /** Merge what the agent is now known to hold into receipts it already has. */

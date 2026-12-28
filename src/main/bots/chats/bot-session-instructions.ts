@@ -76,7 +76,10 @@ export function isWorkerSession(
 /** A session's instructions by role: a worker in a bot's home gets only its linked skills and Bound
  *  Project; a bot chat gets the preamble too, bound to its turn context and live iMessage pairing. */
 export function createBotSessionInstructionsResolver(
-  context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
+  context: Pick<
+    BotTurnContext,
+    'launched' | 'workerLaunched' | 'linkedSkillsLaunched' | 'boundProjectLaunched'
+  >,
   deps: {
     store: () => BotProjectRuntimeEnvStore
     imessageBotId?: () => string | null
@@ -116,7 +119,16 @@ export function createBotSessionInstructionsResolver(
       launchDirectory,
       linkedSkills
     )
-    return appendBotBoundProjectInstructions(instructions, bot, deps.store())
+    if (!instructions || !bot) {
+      return instructions
+    }
+    const project = bot.projectId ? await buildBotBoundProjectInstructions(bot, deps.store()) : null
+    context.boundProjectLaunched(
+      record.sessionId,
+      project,
+      startsFresh({ ...record, instructionsEachStart })
+    )
+    return project ? `${instructions}\n\n${project}` : instructions
   }
 }
 
