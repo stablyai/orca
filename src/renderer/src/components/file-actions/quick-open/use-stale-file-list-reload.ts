@@ -30,13 +30,19 @@ export function useStaleFileListReload({
     }
     const names = new Set(files)
     const onChange = (event: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]): void => {
-      const changed = event.detail.payload.events.some(({ kind, absolutePath }) => {
+      for (const { kind, absolutePath } of event.detail.payload.events) {
         const path = relativePathInsideRoot(rootPath, absolutePath)
         // An atomic save creates a listed path, and a new file can arrive as an update.
         const mayChangeNames = path !== null && (kind === 'delete' || !names.has(path))
-        return mayChangeNames && shouldIncludeQuickOpenPath(path)
-      })
-      staleRef.current = staleRef.current || changed
+        if (!mayChangeNames || !shouldIncludeQuickOpenPath(path)) {
+          continue
+        }
+        staleRef.current = true
+        if (kind === 'delete') {
+          // Why: a deleted file can come back before the next listing lands.
+          names.clear()
+        }
+      }
     }
     window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, onChange)
     return () => window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, onChange)

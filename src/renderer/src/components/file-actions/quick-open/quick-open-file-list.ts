@@ -186,7 +186,7 @@ export function useRuntimeFileListForWorktree({
   const loading = loadingRequest.requestKey === requestKey ? loadingRequest.loading : startsRequest
 
   const { reloads, staleRef } = useStaleFileListReload({
-    enabled: reloadWhenStale && enabled && !usesRuntimePathSearch && !hostNameFilter,
+    enabled: reloadWhenStale && enabled && !usesRuntimePathSearch && !capped,
     rootPath: worktreePath,
     files: currentListing.files,
     listed: currentListing !== NO_LISTING && !loading,
