@@ -10,6 +10,10 @@ import {
   getMarkdownReviewHighlightedText,
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
+import {
+  discardUnsentReviewText,
+  isSendingReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { DiffCommentCard } from '../../../diff-comments/DiffCommentCard'
 import {
   MarkdownPreviewAnnotationComposer,
@@ -46,9 +50,12 @@ export function useMarkdownPreviewAnnotationRenderers({
     sourceWorktree,
     sourceRelativePath,
     activeAnnotationBlockKey,
-    setActiveAnnotationBlockKey,
-    annotationSelection,
-    setAnnotationSelection,
+    activeAnnotationId,
+    activeAnnotationText,
+    annotationTakesFocusRef,
+    annotationTextKey,
+    openAnnotation,
+    closeAnnotation,
     activeReviewCommentId,
     attentionReviewCommentId,
     addDiffComment,
@@ -79,7 +86,7 @@ export function useMarkdownPreviewAnnotationRenderers({
       const commentsForBlock = getMarkdownCommentsForRange(range)
       const startLine = range.startLine === range.endLine ? undefined : range.startLine
       const activeSelectedText =
-        annotationSelection?.blockKey === blockKey ? annotationSelection.selectedText : undefined
+        activeAnnotationBlockKey === blockKey ? activeAnnotationText : undefined
 
       const getBlockText = (): string =>
         getMarkdownReviewHighlightedText(content, { startLine, lineNumber: range.endLine })
@@ -101,7 +108,7 @@ export function useMarkdownPreviewAnnotationRenderers({
           side: 'modified'
         })
         if (result) {
-          setActiveAnnotationBlockKey((current) => (current === blockKey ? null : current))
+          closeAnnotation(activeAnnotationId)
           return true
         }
         // The composer keeps the draft for retry.
@@ -124,19 +131,28 @@ export function useMarkdownPreviewAnnotationRenderers({
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
+              if (isSendingReviewText(annotationTextKey)) {
+                return
+              }
               const block = event.currentTarget.closest('[data-annotation-block-key]')
               const selectedText = block
                 ? getMarkdownAnnotationSelectedText(block, window.getSelection())
                 : undefined
-              setAnnotationSelection(selectedText ? { blockKey, selectedText } : null)
-              setActiveAnnotationBlockKey((current) => (current === blockKey ? null : blockKey))
+              if (activeAnnotationBlockKey === blockKey) {
+                discardUnsentReviewText(annotationTextKey)
+                closeAnnotation(activeAnnotationId)
+              } else {
+                openAnnotation(blockKey, selectedText)
+              }
             }}
           >
             <Plus className="size-3" />
           </button>
           {activeAnnotationBlockKey === blockKey ? (
             <MarkdownPreviewAnnotationComposer
-              key={diffCommentOwnerKey(commentOwner)}
+              key={annotationTextKey}
+              textKey={annotationTextKey}
+              takesFocusRef={annotationTakesFocusRef}
               lineNumber={range.endLine}
               startLine={startLine}
               quote={
@@ -144,7 +160,7 @@ export function useMarkdownPreviewAnnotationRenderers({
                 annotationQuote?.cardText ??
                 getMarkdownReviewCardQuote(content, { startLine, lineNumber: range.endLine })
               }
-              onCancel={() => setActiveAnnotationBlockKey(null)}
+              onCancel={() => closeAnnotation(activeAnnotationId)}
               onSubmit={handleSubmit}
             />
           ) : null}
@@ -239,11 +255,15 @@ export function useMarkdownPreviewAnnotationRenderers({
     },
     [
       activeAnnotationBlockKey,
+      activeAnnotationId,
+      activeAnnotationText,
       activeReviewCommentId,
       attentionReviewCommentId,
       addDiffComment,
-      annotationSelection,
-      setAnnotationSelection,
+      annotationTakesFocusRef,
+      annotationTextKey,
+      closeAnnotation,
+      openAnnotation,
       clearDeliveredDiffComments,
       copiedReviewNoteId,
       deleteDiffComment,
@@ -253,7 +273,6 @@ export function useMarkdownPreviewAnnotationRenderers({
       markdownAnnotationsEnabled,
       content,
       renderedContent,
-      setActiveAnnotationBlockKey,
       sourceRelativePath,
       commentOwner,
       sourceWorktree,

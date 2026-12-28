@@ -47,6 +47,7 @@ export default function MarkdownPreview({
   const foundation = useMarkdownPreviewFoundation({
     content,
     filePath,
+    viewKey: scrollCacheKey,
     sourceFileId,
     sourceWorktreeId,
     sourceRuntimeEnvironmentId,

@@ -34,6 +34,18 @@ function addUnconfirmedBody(key: string, body: string): void {
   }
 }
 
+export function hasUnsentReviewText(key: string): boolean {
+  return unsentTexts.has(key)
+}
+
+export function isSendingReviewText(key: string): boolean {
+  return read(key).sending
+}
+
+export function discardUnsentReviewText(key: string): void {
+  unsentTexts.delete(key)
+}
+
 /** Why: a verdict left without words must not wait, already picked, for the next visit. */
 function discardBlankReviewText(key: string): void {
   const { body, sending, uploading, unconfirmedBodies } = read(key)
