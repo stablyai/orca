@@ -47,7 +47,10 @@ function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice
   if (!input.support || !state.epoch || state.fence === null || state.status !== 'ready') {
     return 'unavailable'
   }
-  return input.blocked ? 'busy' : null
+  if (input.blocked) {
+    return 'busy'
+  }
+  return input.hasQueuedMessages ? 'queued-messages' : null
 }
 
 /** Whether the message went back; read from the state the user confirmed against. */

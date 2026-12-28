@@ -14,6 +14,8 @@ const copy = {
       "This older Codex chat can't go back to an earlier message. Start a new chat to use Rewind to here."
     ),
   busy: (t) => t('chat.rewind.busy', 'Available when chat is idle'),
+  'queued-messages': (t) =>
+    t('chat.rewind.queuedMessages', 'Send or delete your queued messages first'),
   'stale-epoch': (t) =>
     t(
       'chat.rewind.staleEpoch',

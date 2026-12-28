@@ -102,14 +102,14 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   const filesForwarded = useRouteRelaysCapability(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY)
   const offered = args.hostSupport?.phoneRewind === true && forwarded
   const supportsFileRewind = offered && args.hostSupport?.rewindFiles === true && filesForwarded
-  // Desktop's busy facts: the host refuses a rewind behind any of them, queued cards included.
+  // Desktop's busy facts: the host refuses a rewind behind any of them.
   const blocked =
     args.turnId !== null ||
     args.backgroundTasks.view.isMonitoring ||
     actionableStructuredPrompts(state).length > 0 ||
     args.sendsOut.sending() ||
-    args.commandPendingRef.current ||
-    (args.queuedMessages?.length ?? 0) > 0
+    args.commandPendingRef.current
+  const hasQueuedMessages = (args.queuedMessages?.length ?? 0) > 0
   const checkCheckpoint = useCallback(
     async (
       itemId: string,
@@ -190,6 +190,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       support: offered && enabled ? rewindSupport?.support : undefined,
       hostBlockedReason: rewindBlockedReason,
       blocked,
+      hasQueuedMessages,
       ...(supportsFileRewind ? { checkCheckpoint } : {}),
       send: rewindSend,
       notify: { error: notify, message: notify }
@@ -200,6 +201,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       connected,
       composerScopeKey,
       enabled,
+      hasQueuedMessages,
       notify,
       offered,
       rewindBlockedReason,

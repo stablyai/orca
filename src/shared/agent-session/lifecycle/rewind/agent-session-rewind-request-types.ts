@@ -18,6 +18,7 @@ export type AgentSessionRewindNotice =
   | 'returned-unknown'
   | 'timeout'
   | 'pending'
+  | 'queued-messages'
   | 'files-restore-failed-after-rewind'
   | 'files-restore-partial-after-rewind'
 
@@ -73,6 +74,8 @@ export type AgentSessionRewindInput = {
   /** The host's in-doubt latch: disables the action, never sending. */
   hostBlockedReason?: AgentSessionRewindReason
   blocked: boolean
+  /** Waiting cards hold the action too, paused ones included, but the chat itself may be idle. */
+  hasQueuedMessages: boolean
   send: (fields: {
     itemId: string
     expectedEpoch: string

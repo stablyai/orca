@@ -172,7 +172,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     support: transportEnabled ? options.rewind : undefined,
     contextFloor,
     // The host also refuses a rewind behind its queued cards, paused ones included.
-    blocked: conversationBusy || commandPending.current || queuedMessageIds.length > 0,
+    blocked: conversationBusy || commandPending.current,
+    hasQueuedMessages: queuedMessageIds.length > 0,
     write,
     capturePresentation
   })

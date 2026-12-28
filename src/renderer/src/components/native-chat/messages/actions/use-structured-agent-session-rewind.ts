@@ -24,6 +24,7 @@ export function useStructuredAgentSessionRewind(
     capturePresentation,
     composerScopeKey,
     contextFloor,
+    hasQueuedMessages,
     hostBlockedReason,
     isVisible,
     onMessageReturned,
@@ -61,6 +62,7 @@ export function useStructuredAgentSessionRewind(
       state,
       support,
       blocked,
+      hasQueuedMessages,
       ...(supportsFileRewind ? { checkCheckpoint } : {}),
       send: ({ itemId, expectedEpoch, restoreFiles }) =>
         write<AgentSessionRewindResult>('agentSession.rewind', 'agentSession.rewind', {
@@ -75,6 +77,7 @@ export function useStructuredAgentSessionRewind(
       checkCheckpoint,
       composerScopeKey,
       contextFloor,
+      hasQueuedMessages,
       hostBlockedReason,
       isVisible,
       onMessageReturned,
