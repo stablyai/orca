@@ -10,6 +10,7 @@ import {
 import {
   CHAT_CALL_TIMEOUT_MS,
   CHAT_DOWNLOAD_TIMEOUT_MS,
+  CHAT_UPLOAD_TIMEOUT_MS,
   CHAT_CLOSE_TIMEOUT_MS,
   CHAT_CONNECT_TIMEOUT_MS,
   CHAT_HOST_METHODS,
@@ -363,10 +364,11 @@ function createPostCalls(deps: {
     if (live.over || posts.held()) {
       return { kind: 'later', ...(live.over ? {} : { afterMs: 0 }) }
     }
+    const timeoutMs = post.files ? CHAT_UPLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
     try {
       const result = readChatSendResult(
         await posts.track(
-          request('send', { connection: live.id, post }, CHAT_CALL_TIMEOUT_MS, live.gone.signal)
+          request('send', { connection: live.id, post }, timeoutMs, live.gone.signal)
         )
       )
       return result.kind === 'never' && result.text !== undefined
@@ -374,8 +376,8 @@ function createPostCalls(deps: {
         : result
     } catch (error) {
       log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
-      // Without a "working" post nothing is lost, so it must not cut off an answer under way.
-      if (errorCode(error) === 'timeout' && !post.working) {
+      // A "working" post or a big file must not cut off an answer under way.
+      if (errorCode(error) === 'timeout' && !post.working && !post.files) {
         // Its process may be stuck, and then every other post would be lost the same way. Closing
         // shows it, and ends the process if need be.
         end(live, 'a post got no answer')

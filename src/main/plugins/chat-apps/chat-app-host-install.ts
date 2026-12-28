@@ -12,7 +12,7 @@ import {
 } from './chat-app-account-store'
 import { onChatAppPluginsChanged } from './chat-app-plugin-slot'
 import type { ChatAppInboxDeps } from './chat-app-inbox'
-import type { ChatAppOutboxDeps } from './chat-app-outbox'
+import type { ChatAppOutbox, ChatAppOutboxDeps } from './chat-app-outbox'
 import type {
   ChatAppConnectionKeeper,
   ChatAppConnectionKeeperDeps
@@ -28,6 +28,7 @@ export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnection
   ) => Promise<ConnectorPluginRefusal | null>
   /** Something waits in the shared outbox. */
   repliesFilled: () => void
+  filesTo: ChatAppOutbox['filesTo']
 }
 
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
@@ -43,6 +44,7 @@ export function installChatAppHost(options: {
   const { userDataPath, deps } = options
   const credentialFilePath = () => chatAppAccountsPath(userDataPath)
   let running: ChatAppConnectionKeeper | null = null
+  let posts: ChatAppOutbox | null = null
   const clearPluginData = async (pluginKey: string, account: string): Promise<void> => {
     const [{ PluginKvStore }, { getPluginsDataDir }] = await Promise.all([
       import('../storage/plugin-storage-store'),
@@ -79,6 +81,7 @@ export function installChatAppHost(options: {
         state,
         drained: (account) => working.clean(account)
       })
+      posts = outbox
       const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
       const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
       return new ChatAppConnectionKeeper({
@@ -119,6 +122,7 @@ export function installChatAppHost(options: {
     checkLogin: async (input, listedAs) =>
       (await import('./chat-app-login-check')).checkChatAppLogin(input, listedAs, clearPluginData),
     repliesFilled: () => running?.repliesFilled(),
+    filesTo: (externalId) => posts?.filesTo(externalId) ?? null,
     stop: () => {
       stopRemoving()
       stopWatching()

@@ -36,6 +36,7 @@ export const CHAT_HOST_METHODS = {
 export const CHAT_CONNECT_TIMEOUT_MS = 60_000
 export const CHAT_CALL_TIMEOUT_MS = 30_000
 export const CHAT_DOWNLOAD_TIMEOUT_MS = 60_000
+export const CHAT_UPLOAD_TIMEOUT_MS = 120_000
 export const CHAT_CLOSE_TIMEOUT_MS = 5_000
 
 const ID_MAX_LENGTH = 512
@@ -184,7 +185,8 @@ const chatConnectedSchema = lazyZodSchema(() =>
       text: z.object({
         max: z.number().int().positive(),
         countIn: word(['characters', 'bytes'], 'bytes').default('characters')
-      })
+      }),
+      files: z.object({ maxBytes: z.number().int().positive() }).optional()
     })
   })
 )
@@ -233,6 +235,7 @@ export type ChatOutgoing = {
   thread?: string
   replyTo?: string
   text: string
+  files?: { name: string; path: string }[]
   /** Changed and taken away later; posted without a sound. */
   working?: true
 }
