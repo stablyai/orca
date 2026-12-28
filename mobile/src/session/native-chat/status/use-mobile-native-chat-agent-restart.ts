@@ -63,12 +63,14 @@ export type MobileNativeChatAgentRestartHistory = {
 export function useMobileNativeChatAgentRestart(args: {
   client: RpcClient | null
   terminal: string | null
+  /** The chat's pane, which an in-place restart keeps while its terminal handle changes. */
+  pane: string | null
   agent: string | null
   /** The conversation the chat shows now. */
   shownSessionId: string | null
   tracked: MobileNativeChatAgentPresence
 }): MobileNativeChatAgentRestart {
-  const { client, terminal, agent, shownSessionId, tracked } = args
+  const { client, terminal, pane, agent, shownSessionId, tracked } = args
   const { presence, readNow, dismissRestart } = tracked
   const exited = presence.exit !== null
   // After Orca restarts the chat knows no session; the host's watchdog saved the one its agent ran.
@@ -86,18 +88,19 @@ export function useMobileNativeChatAgentRestart(args: {
   const [phase, setPhase] = useState<MobileNativeChatAgentRestartPhase>({ kind: 'idle' })
   // Only the newest request on this terminal may report back.
   const operationRef = useRef(0)
-  // A new exit drops the last failure; a restart in flight rides through its own stop; a new terminal starts clean.
-  const [seen, setSeen] = useState({ exited, terminal })
-  if (seen.exited !== exited || seen.terminal !== terminal) {
-    setSeen({ exited, terminal })
-    if (seen.terminal !== terminal || phase.kind === 'failed') {
+  // A new exit drops the last failure; a restart in flight rides through its own stop and new handle; another pane
+  // starts clean.
+  const [seen, setSeen] = useState({ exited, pane })
+  if (seen.exited !== exited || seen.pane !== pane) {
+    setSeen({ exited, pane })
+    if (seen.pane !== pane || phase.kind === 'failed') {
       setPhase({ kind: 'idle' })
     }
   }
-  // Why layout: an older terminal's reply must not land between this commit and a passive effect.
+  // Why layout: another pane's reply must not land between this commit and a passive effect.
   useLayoutEffect(() => {
     operationRef.current += 1
-  }, [terminal])
+  }, [pane])
   const settled =
     phase.kind === 'restarting' &&
     !exited &&
@@ -254,6 +257,7 @@ export function useMobileNativeChatTrackedAgent(
   const restart = useMobileNativeChatAgentRestart({
     client: args.client,
     terminal: args.terminal,
+    pane: args.pane,
     agent: args.agent,
     shownSessionId: args.sessionId,
     tracked

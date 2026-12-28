@@ -123,6 +123,10 @@ export function useMobileSessionNativeChatDictation(
     client,
     agent: baseNativeChatController.nativeChatAgent,
     terminal: activeSessionTab?.type === 'terminal' ? activeHandle : null,
+    pane:
+      activeSessionTab?.type === 'terminal'
+        ? `${activeSessionTab.parentTabId}:${activeSessionTab.leafId}`
+        : null,
     active: showNativeChat && connState === 'connected',
     statusKey: `${agentStatus?.state ?? ''}:${agentStatus?.providerSession?.id ?? ''}`,
     sessionId: resolveMobileNativeChatSessionId(activeSessionTab)

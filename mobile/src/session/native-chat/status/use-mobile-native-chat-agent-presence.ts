@@ -30,6 +30,8 @@ export function useMobileNativeChatAgentPresence(args: {
   client: RpcClient | null
   /** The chat's terminal; null for structured chats. */
   terminal: string | null
+  /** The chat's pane, which an in-place restart keeps while its terminal handle changes. */
+  pane: string | null
   /** Reads only while the chat is shown and its host is reachable. */
   active: boolean
   /** Changes when the pane's agent state or session does, prompting a fresh read. */
@@ -50,9 +52,10 @@ export function useMobileNativeChatAgentPresence(args: {
   }, [terminal])
   const readsRef = useRef({ terminal, seenRunning: false, goneReads: 0 })
   const readNowRef = useRef<() => void>(() => {})
-  const [trackedTerminal, setTrackedTerminal] = useState(terminal)
-  if (trackedTerminal !== terminal) {
-    setTrackedTerminal(terminal)
+  // An exit outlives its pane's restart, which replaces the handle, so a new session can still offer the old one.
+  const [trackedPane, setTrackedPane] = useState(args.pane)
+  if (trackedPane !== args.pane) {
+    setTrackedPane(args.pane)
     setPresence(NATIVE_CHAT_AGENT_PRESENT)
     setWatchdog(null)
   }
