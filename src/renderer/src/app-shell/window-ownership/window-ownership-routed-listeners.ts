@@ -13,10 +13,12 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   }
   const ownership = window.api?.ownership
   let lastInputAt = 0
+  let lastInputOrder = 0
   if (ownership?.onBotOpen || ownership?.consumePendingBotOpen) {
     // The new owner can receive input while a click is still loading in the previous window.
     const recordInput = (): void => {
       lastInputAt = Date.now()
+      lastInputOrder = takeLinkOpenOrder()
     }
     const controller = new AbortController()
     const options = { capture: true, signal: controller.signal }
@@ -33,7 +35,12 @@ export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
   // Main keeps no copy of what it sends here, so a load failure must say so, not reload it away.
   const applyBotOpen = (request: BotOpenRequest, openOrder: number): void =>
     handlers.runConsumed(
-      (module) => module.applyBotOpenRequest(request, openOrder, () => lastInputAt),
+      (module) =>
+        module.applyBotOpenRequest(request, openOrder, (forwardedClickAt) =>
+          forwardedClickAt === undefined
+            ? lastInputOrder > openOrder
+            : lastInputAt >= forwardedClickAt
+        ),
       showOpenRequestFailedToast
     )
   // Main pushes live opens only once it has answered the pull below, but a push can overtake that

@@ -57,7 +57,7 @@ import { showRoutedGroupRoom } from './routed-group-room-open'
 export async function applyBotOpenRequest(
   request: BotOpenRequest,
   order?: number,
-  lastInputAt?: () => number
+  hasNewerInput?: (forwardedClickAt?: number) => boolean
 ): Promise<void> {
   const { target } = request
   if (request.reviewId) {
@@ -147,8 +147,8 @@ export async function applyBotOpenRequest(
   }
   if (target.kind === 'item') {
     if (
-      target.forwardedClickAt !== undefined &&
-      (lastInputAt?.() ?? 0) >= target.forwardedClickAt
+      (target.followChat || target.forwardedClickAt !== undefined) &&
+      hasNewerInput?.(target.forwardedClickAt)
     ) {
       return
     }
