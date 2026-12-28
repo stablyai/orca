@@ -4,6 +4,7 @@ import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../startup/structur
 import { CHILD_EVICTION_TIMEOUT_MS } from '../termination/structured-agent-session-host-teardown'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { refuseThreadGoalUnsupported } from '../operations/structured-agent-session-thread-goal'
@@ -37,11 +38,24 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 export function usageLimitContinueHostCalls(
   host: GoalHost,
   context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'now'>
-): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'canSwitchTo' | 'distroAsleep'> {
+): Pick<
+  UsageLimitContinueDeps,
+  'send' | 'resumeStoppedGoal' | 'canSwitchTo' | 'distroAsleep' | 'moveRefused'
+> {
   return {
     distroAsleep: async (id) =>
       (await readBackgroundStartHold(context.deps, id, 'usage-limit-continue')) !== null,
     send: (params) => host.send(CALLER, params),
+    moveRefused: async (id, clientMessageId) => {
+      try {
+        const submission = await (
+          await host.conversation(id)
+        ).journal.reads.submission(clientMessageId)
+        return readAgentSessionFailureFact(submission?.rejection)?.kind === 'agentSwitchFailed'
+      } catch {
+        return false
+      }
+    },
     canSwitchTo: (record, agent) =>
       refuseUnsupportedTargetPick(context.deps, record, agent) === null,
     resumeStoppedGoal: (id, continueId, report) =>
