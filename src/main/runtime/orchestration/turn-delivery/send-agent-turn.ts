@@ -90,11 +90,12 @@ type TerminalTurnWriteOptions = Pick<
   | 'expectedBinding'
   | 'withholdSubmitOnDialog'
   | 'refuseComposerDraft'
+  | 'assertContinuation'
   | 'onHeldPromptRetry'
 >
 
-/** Method syntax on purpose: the runtime's own signature takes the wider write options. */
-type TerminalAgentTurnRuntime<TReceipt> = {
+/** Method syntax on purpose: the input part's own signature takes the wider write options. */
+type TerminalTurnInput<TReceipt> = {
   sendTerminalAgentPrompt(
     handle: string,
     prompt: string,
@@ -104,7 +105,7 @@ type TerminalAgentTurnRuntime<TReceipt> = {
 
 export type TerminalTurnSend<TReceipt> = {
   kind: 'terminal'
-  runtime: TerminalAgentTurnRuntime<TReceipt>
+  input: TerminalTurnInput<TReceipt>
   handle: string
   turn: TerminalTurn
   /** Runs before each PTY write; throwing refuses it (`createWorkerBriefWriteGuard`). */
@@ -130,8 +131,8 @@ export function sendAgentTurn<TReceipt>(
     case 'structured-session':
       return sendStructuredSessionTurn(send)
     case 'terminal':
-      // Not async: the caller awaits the runtime's own promise.
-      return send.runtime.sendTerminalAgentPrompt(send.handle, send.turn.body, {
+      // Not async: the caller awaits the input part's own promise.
+      return send.input.sendTerminalAgentPrompt(send.handle, send.turn.body, {
         ...terminalTurnOptions(send.turn),
         ...(send.beforeWrite ? { beforeWrite: send.beforeWrite } : {}),
         ...(send.signal ? { signal: send.signal } : {}),
@@ -139,6 +140,7 @@ export function sendAgentTurn<TReceipt>(
         ...(send.expectedBinding ? { expectedBinding: send.expectedBinding } : {}),
         ...(send.withholdSubmitOnDialog ? { withholdSubmitOnDialog: true } : {}),
         ...(send.refuseComposerDraft ? { refuseComposerDraft: true } : {}),
+        ...(send.assertContinuation ? { assertContinuation: send.assertContinuation } : {}),
         ...(send.onHeldPromptRetry ? { onHeldPromptRetry: send.onHeldPromptRetry } : {})
       })
   }
@@ -155,7 +157,8 @@ function terminalTurnOptions(turn: TerminalTurn): DispatchPreambleSendOptions {
         inputKind: 'orchestration',
         acceptQueued: true,
         observationTimeoutMs: 0,
-        requestId: turn.operationId
+        requestId: turn.operationId,
+        ...(turn.purpose === 'dispatch-brief-pointer' ? { workerBrief: true } : {})
       }
   }
 }

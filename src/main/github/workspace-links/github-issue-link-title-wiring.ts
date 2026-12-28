@@ -1,29 +1,26 @@
+import { parseGitHubIssueOrPRLink } from '../../../shared/github/repositories/links'
+import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import {
-  workspaceMetadataSetRow,
-  type WorkspaceMetadataSet
-} from '../../../shared/worktree/metadata/workspace-metadata-set'
+import { workspaceMetadataSetRow } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { getLocalProjectGhExecOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
 import { installGitHubIssueLinkTitleFill } from './github-issue-link-title-fill'
 
-const GITHUB_ISSUE_PATH = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)$/
-
 function sameIssueUrl(left: string, right: string): boolean {
-  try {
-    const a = new URL(left)
-    const b = new URL(right)
-    return (
-      a.hostname.toLowerCase() === b.hostname.toLowerCase() &&
-      a.pathname.replace(/\/+$/, '').toLowerCase() === b.pathname.replace(/\/+$/, '').toLowerCase()
-    )
-  } catch {
-    return false
-  }
+  const a = parseGitHubIssueOrPRLink(left)
+  const b = parseGitHubIssueOrPRLink(right)
+  return (
+    a !== null &&
+    b !== null &&
+    a.type === b.type &&
+    a.number === b.number &&
+    githubRepoIdentityKey(a.slug) === githubRepoIdentityKey(b.slug)
+  )
 }
 
 /** Reads a link's issue the way its display does: a URL names its repo; a bare number uses the card's lookup. */
@@ -36,16 +33,17 @@ async function readGitHubIssueLinkTitle(
   const options = getLocalProjectGhExecOptions(store, repo)
   const { getGitHubIssueLinkMetadata } = await import('./github-issue-link-metadata')
   if (link.url) {
-    const url = new URL(link.url)
-    const route = GITHUB_ISSUE_PATH.exec(url.pathname)
-    if (!route || Number(route[3]) !== link.number) {
+    const target = parseGitHubIssueOrPRLink(link.url)
+    if (target?.type !== 'issue' || target.number !== link.number) {
       return null
     }
-    const issue = await getGitHubIssueLinkMetadata(repo.path, link.number, connectionId, options, {
-      owner: route[1],
-      repo: route[2],
-      host: url.hostname
-    })
+    const issue = await getGitHubIssueLinkMetadata(
+      repo.path,
+      link.number,
+      connectionId,
+      options,
+      target.slug
+    )
     return issue && sameIssueUrl(issue.url, link.url) ? issue.title : null
   }
   const issue = await getGitHubIssueLinkMetadata(repo.path, link.number, connectionId, options)
@@ -56,7 +54,7 @@ export function wireGitHubIssueLinkTitleFill(
   store: Store,
   runtime: {
     invalidateResolvedWorktreeCache: () => void
-    publishWorkspaceMetadataSet: (set: WorkspaceMetadataSet) => void
+    parts: { events: Pick<RuntimeEventsPart, 'publishWorkspaceMetadataSet'> }
   }
 ): () => void {
   return installGitHubIssueLinkTitleFill({
@@ -77,8 +75,8 @@ export function wireGitHubIssueLinkTitleFill(
       // Resolved rows embed metadata; refresh them so the next listing read agrees.
       runtime.invalidateResolvedWorktreeCache()
       // Same turn as the title write, so a listing either read it or carries an older seq.
-      const { epoch, seq } = store.advanceWorkspaceMetadataCursor()
-      runtime.publishWorkspaceMetadataSet({
+      const { epoch, seq } = store.parts.scheduling.advanceWorkspaceMetadataCursor()
+      runtime.parts.events.publishWorkspaceMetadataSet({
         kind: 'set',
         domain: 'workspaceMetadata',
         hostId,

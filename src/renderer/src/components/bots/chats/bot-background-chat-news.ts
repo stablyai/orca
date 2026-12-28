@@ -3,7 +3,7 @@ import {
   type AgentSessionAttentionEdge
 } from '../../../../../shared/agent-session/view/agent-session-attention'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 /**

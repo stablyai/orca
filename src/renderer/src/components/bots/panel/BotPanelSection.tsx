@@ -3,7 +3,7 @@
 import { useId } from 'react'
 import { cn } from '@/lib/class-names'
 import { SidebarSectionFoldChevron } from '../../sidebar/sidebar-section-fold'
-import type { BotPanelFold } from './use-bot-panel-fold'
+import type { BotPanelFold } from '@/lib/bots/panel/use-bot-panel-fold'
 
 export function BotPanelSectionHeader({
   title,

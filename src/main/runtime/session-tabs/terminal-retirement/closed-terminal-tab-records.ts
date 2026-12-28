@@ -1,15 +1,15 @@
 import type {
   RuntimeMobileSessionClosedTerminalSurface,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { hasClosedTerminalTabRecord } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { hasClosedTerminalTabRecord } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import {
   appendClosedTerminalSurfaces,
   dropClosedSurfacesOfListedTabs
-} from '../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { workspaceSessionListsTerminalTab } from '#shared/workspace-session/workspace-session-terminal-tab-close'
 
 export type TerminalTabCloseEvidence = {
   session: () => WorkspaceSessionState | null
@@ -32,6 +32,51 @@ function droppedTerminalTabs(
     }
   }
   return dropped
+}
+
+/** A recreated worktree's rows say nothing about its predecessor's tabs. */
+function isRecreated(
+  snapshot: RuntimeMobileSessionTabsSnapshot,
+  existing: RuntimeMobileSessionTabsSnapshot | undefined
+): boolean {
+  return (
+    existing?.worktreeInstanceId !== undefined &&
+    existing.worktreeInstanceId !== snapshot.worktreeInstanceId
+  )
+}
+
+/** Names the tabs whose removal left the list with no terminal, for as long as it has none.
+ *  Close records cannot tell this alone: replayed ones miss the exits a restarted host forgot. */
+export function recordLastTerminalTabs(
+  snapshot: RuntimeMobileSessionTabsSnapshot,
+  existing: RuntimeMobileSessionTabsSnapshot | undefined
+): RuntimeMobileSessionTabsSnapshot {
+  let lastTerminalTabIds: string[] | undefined
+  if (
+    existing &&
+    !isRecreated(snapshot, existing) &&
+    !snapshot.tabs.some((tab) => tab.type === 'terminal')
+  ) {
+    const dropped = [...droppedTerminalTabs(existing, snapshot).keys()]
+    lastTerminalTabIds = dropped.length > 0 ? dropped : existing.lastTerminalTabIds
+  }
+  return lastTerminalTabIds === snapshot.lastTerminalTabIds
+    ? snapshot
+    : { ...snapshot, lastTerminalTabIds }
+}
+
+/** Whether the list is empty because the user closed its last terminals; false when the host cannot tell. */
+export function userEmptiedTabList(snapshot: RuntimeMobileSessionTabsSnapshot): boolean {
+  const { tabs, lastTerminalTabIds, closedTerminalSurfaces } = snapshot
+  return (
+    tabs.length === 0 &&
+    lastTerminalTabIds !== undefined &&
+    lastTerminalTabIds.every((tabId) =>
+      closedTerminalSurfaces?.some(
+        (closed) => closed.parentTabId === tabId && closed.reason === 'user'
+      )
+    )
+  )
 }
 
 function everyPaneExited(
@@ -106,11 +151,7 @@ export function recordClosedTerminalTabs(
   if (existing?.tabs === snapshot.tabs) {
     return snapshot
   }
-  // A recreated worktree's rows say nothing about its predecessor's tabs.
-  const isRecreated =
-    existing?.worktreeInstanceId !== undefined &&
-    existing.worktreeInstanceId !== snapshot.worktreeInstanceId
-  if (isRecreated) {
+  if (isRecreated(snapshot, existing)) {
     return snapshot
   }
   const dropped = existing ? droppedTerminalTabs(existing, snapshot) : null

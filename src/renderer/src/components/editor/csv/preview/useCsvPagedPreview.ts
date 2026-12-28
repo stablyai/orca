@@ -5,7 +5,7 @@ import {
   type CsvFilePreview
 } from './csv-file-content'
 import { CsvPagedPreview } from './csv-paged-preview'
-import type { CsvIndex } from '../document/csv-byte-index'
+import type { CsvIndex } from '@/lib/editor/csv/csv-byte-index'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 type PreviewState = {

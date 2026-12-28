@@ -1,30 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredChatShownName } from '@/runtime/native-chat/naming/structured-chat-shown-name'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
-import { workspaceMayHaveAgent } from '../../../../../shared/bots/work/workspace-agent-resolution'
-import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
-import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from '../../settings/chat/native-chat-resume-setting-target'
 import {
   useNativeChatRestartOffer,
   useNativeChatRestartRun
 } from '../offers/native-chat-resume-on-restart-store'
 import type { NativeChatRestartStore } from '../offers/native-chat-restart-runtime-store'
-import type { ResumeFailureAction } from '../failures/native-chat-resume-failure-guidance'
 import { resumeRunFailures } from '../runs/native-chat-resume-run-view'
-import {
-  resumeRowBot,
-  resumeToastShowsDetails,
-  resumeToastView
-} from './native-chat-resume-toast-view'
+import { resumeToastView } from './native-chat-resume-toast-view'
 import { NativeChatResumeToast } from './NativeChatResumeToast'
 import { useResumeToastAutoDismiss } from './use-resume-toast-auto-dismiss'
-import { appStoreActions } from '@/store/actions'
 
 /** Closing is a snooze: the host keeps the offer and the status bar keeps the way back to it. */
 function snoozeResumeToast(store: NativeChatRestartStore): void {
@@ -50,7 +38,7 @@ export function ConnectedNativeChatResumeToast({
   store: NativeChatRestartStore
   toastId: string
 }): React.JSX.Element {
-  const { candidates, failed, listedAt } = useNativeChatRestartOffer(true, store)
+  const { candidates, failed } = useNativeChatRestartOffer(true, store)
   const run = useNativeChatRestartRun(store)
   const failureBySession = useMemo(() => resumeRunFailures(run, failed), [run, failed])
   const remote = store.target.kind === 'environment'
@@ -58,8 +46,6 @@ export function ConnectedNativeChatResumeToast({
     () => resumeToastView(run, candidates, failureBySession, remote),
     [run, candidates, failureBySession, remote]
   )
-  const openSettingsPage = appStoreActions.openSettingsPage
-  const openSettingsTarget = appStoreActions.openSettingsTarget
   // Read here, so a server renamed while its report is open updates in place.
   const environmentId = store.target.kind === 'environment' ? store.target.environmentId : null
   const machineName = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
@@ -76,7 +62,7 @@ export function ConnectedNativeChatResumeToast({
     }
   }, [finishedRun, store])
 
-  // Details and row changes resize it; without a fresh measure it would grow off the screen.
+  // Opening the list and row changes resize it; without a fresh measure it would grow off the screen.
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const node = root.current
@@ -94,39 +80,12 @@ export function ConnectedNativeChatResumeToast({
     observer.observe(node)
     return () => observer.disconnect()
   }, [store, toastId])
-  const { onDetailsOpened } = useResumeToastAutoDismiss(
-    view.phase === 'finished' && view.counts.needsYou === 0,
-    close,
-    root,
-    resumeToastShowsDetails(view)
-  )
+  useResumeToastAutoDismiss(view.phase === 'finished' && view.counts.needsYou === 0, close, root)
 
   const feed = getStructuredAgentSessionStatusFeed(store.target)
   const nameFor = (sessionId: string, fallback: string) =>
     structuredChatShownName(feed, sessionId)?.trim() || fallback
-  // Read host bots only after Details opens and a chat row can belong to a bot.
-  const [detailsOpened, setDetailsOpened] = useState(false)
-  const botsEnabled = useBotsEnabled()
-  const hostId = getRuntimeTargetHostId(store.target)
-  const mayHaveBot =
-    detailsOpened &&
-    view.rows.some(
-      (row) =>
-        row.candidate.surface !== 'terminal' && workspaceMayHaveAgent(row.candidate.workspaceId)
-    )
-  const hostBots = useHostBots(hostId, botsEnabled && mayHaveBot)
-  const botFor = (candidate: ResumeCandidate): Bot | null =>
-    resumeRowBot(hostBots, candidate, hostId)
-
-  const onRowAction = (action: ResumeFailureAction, sessionId: string): void => {
-    if (action === 'dismiss') {
-      void store.dismissNativeChatRestartOffer([sessionId])
-      return
-    }
-    if (action === 'retry') {
-      void store.continueNativeChatRestartOffer([sessionId])
-      return
-    }
+  const onOpen = (sessionId: string): void => {
     const row = view.rows.find((entry) => entry.candidate.sessionId === sessionId)
     if (!row) {
       return
@@ -155,15 +114,9 @@ export function ConnectedNativeChatResumeToast({
         <NativeChatResumeToast
           view={view}
           machineName={remote ? machineName : undefined}
-          listedAt={listedAt}
           nameFor={nameFor}
-          botFor={botFor}
           onResume={(ids) => void store.continueNativeChatRestartOffer(ids)}
-          onRowAction={onRowAction}
-          onDetailsOpened={() => {
-            setDetailsOpened(true)
-            onDetailsOpened()
-          }}
+          onOpen={onOpen}
           onDismissAll={
             remote
               ? undefined
@@ -172,17 +125,6 @@ export function ConnectedNativeChatResumeToast({
                   void store.dismissNativeChatRestartOffer()
                 }
           }
-          onOpenSettings={() => {
-            close()
-            openSettingsPage()
-            openSettingsTarget({
-              pane: 'chat',
-              repoId: null,
-              // The machine that resumed these chats, whatever host the Settings picker last showed.
-              hostScope: store.target,
-              sectionId: NATIVE_CHAT_RESUME_SETTING_SECTION_ID
-            })
-          }}
           onClose={close}
         />
       )}

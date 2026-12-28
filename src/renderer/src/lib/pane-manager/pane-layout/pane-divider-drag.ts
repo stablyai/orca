@@ -1,4 +1,9 @@
 import { holdPtyResizesForPaneSubtrees } from './pane-pty-resize-hold'
+import {
+  equalizePaneSplitSizes,
+  findSameAxisRunRoot,
+  getSplitDirection
+} from './pane-tree-equalization'
 
 export type DividerCallbacks = {
   refitPanesUnder: (el: HTMLElement) => void
@@ -255,17 +260,13 @@ export function attachDividerDrag(
   }
 
   const onDoubleClick = (): void => {
-    const prev = divider.previousElementSibling as HTMLElement | null
-    const next = divider.nextElementSibling as HTMLElement | null
-    if (!prev || !next) {
+    const split = divider.parentElement
+    const runRoot = split && findSameAxisRunRoot(split)
+    if (!runRoot || !equalizePaneSplitSizes(runRoot, getSplitDirection(runRoot))) {
       return
     }
 
-    prev.style.flex = '1 1 0%'
-    next.style.flex = '1 1 0%'
-
-    callbacks.refitPanesUnder(prev)
-    callbacks.refitPanesUnder(next)
+    callbacks.refitPanesUnder(runRoot)
     callbacks.onLayoutChanged?.()
     callbacks.onDividerRatiosCommitted?.()
   }

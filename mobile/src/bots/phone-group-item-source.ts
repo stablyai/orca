@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
-import { botGroupSessionIds, type BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotChatTreeChat } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { botGroupSessionIds, type BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import {
   botGroupItemInGroup,
   botGroupItemSource,

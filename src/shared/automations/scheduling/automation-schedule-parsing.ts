@@ -17,7 +17,7 @@ import {
 } from './automation-cron-field-parsing'
 import { isWhitespaceCode } from '../../text/whitespace-code'
 
-export const AUTOMATION_CRON_EXPRESSION_MAX_BYTES = 2 * 1024
+const AUTOMATION_CRON_EXPRESSION_MAX_BYTES = 2 * 1024
 export type ParsedRrule = {
   kind: 'rrule'
   freq: 'HOURLY' | 'DAILY' | 'WEEKLY'
@@ -42,7 +42,6 @@ export type ParsedCron = {
 }
 
 export type ParsedSchedule = ParsedRrule | ParsedCron
-export type { CronParseOptions }
 
 const DAY_CODES: readonly string[] = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 const WEEKDAY_CODES = ['MO', 'TU', 'WE', 'TH', 'FR'] as const
@@ -273,7 +272,7 @@ export function isRunnableAutomationCronSchedule(schedule: string): boolean {
   return cronScheduleRuns(schedule, {})
 }
 
-export function parseAutomationRrule(rrule: string): {
+function parseAutomationRrule(rrule: string): {
   preset: AutomationSchedulePreset
   hour: number
   minute: number

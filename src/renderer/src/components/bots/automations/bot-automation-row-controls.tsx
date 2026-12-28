@@ -6,7 +6,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { BotRowIconButton, type BotRowMenuItem, type BotRowState } from '../panel/BotPanelRow'
 
 export const ICON = 'size-3.5 text-muted-foreground'

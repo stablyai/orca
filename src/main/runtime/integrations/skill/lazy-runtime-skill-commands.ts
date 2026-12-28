@@ -1,8 +1,8 @@
 import {
   assertAgentSkillSharingAllowed,
   isAgentSkillSharingEnabled
-} from '../../../../shared/skills/sharing/agent-skill-sharing-gate'
-import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
+} from '#shared/skills/sharing/agent-skill-sharing-gate'
+import { SharingUnavailableOnHostError } from '#shared/remote-runtime/host-status/sharing-unavailable-on-host'
 import type { SkillCloudService } from '../../../skills/cloud/skill-cloud-package-service'
 import type {
   RuntimeSkillCommandHost,

@@ -95,6 +95,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   updates,
   renderUpdate,
   foldKey,
+  arriving = false,
   revealedMember
 }: {
   /** Oldest first; two or more. */
@@ -102,6 +103,8 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   /** One update as its own row, under the open fold. */
   renderUpdate: (message: NativeChatMessage) => React.ReactNode
   foldKey?: string
+  /** Fading in over the row it replaces; its line waits, as that update still shows below. */
+  arriving?: boolean
   revealedMember?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -144,7 +147,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const countText = t('components.native-chat.botFold.count', '{{count}} updates', {
     count: head.count
   })
-  const lineText = sender ? `${sender}: ${line}` : line
+  const lineText = arriving ? '' : sender ? `${sender}: ${line}` : line
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
@@ -160,7 +163,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
       <div
         data-native-chat-find-skip=""
-        className={`${NATIVE_CHAT_TIMELINE_ROW_CLASS} ${NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS} group/agent-row h-7`}
+        className={`${NATIVE_CHAT_TIMELINE_ROW_CLASS} ${NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS} group/agent-row h-7 ${arriving ? 'duration-180 ease-in-out animate-in fade-in-0' : ''}`}
       >
         <button
           type="button"

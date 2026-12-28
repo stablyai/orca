@@ -23,8 +23,8 @@ afterEach(() => {
 })
 
 function startWorker(runId: string, federated: boolean): string {
-  const task = db.createTask({ runId, spec: 'work' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId, spec: 'work' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 50,
     taskId: task.id,
@@ -47,12 +47,14 @@ function statementsRun(read: () => unknown): string[] {
 }
 
 function newRun(): string {
-  return db.createRun({ objective: 'o', coordinatorHandle: null, coordinatorPaneKey: null }).id
+  return db.runs.createRun({ objective: 'o', coordinatorHandle: null, coordinatorPaneKey: null }).id
 }
 
 function listed(runId?: string): { ids: string[]; statements: string[]; drivenBy: string } {
   let rows: { dispatch_id: string }[] = []
-  const statements = statementsRun(() => (rows = db.listActiveFederatedDispatches(runId)))
+  const statements = statementsRun(
+    () => (rows = db.federatedDispatches.listActiveFederatedDispatches(runId))
+  )
   const listing = statements.at(-1) ?? ''
   const args = listing.includes('?') && runId != null ? [runId] : []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: EXPLAIN QUERY PLAN rows always carry a detail column.
@@ -67,7 +69,9 @@ describe('listActiveFederatedDispatches read bound', () => {
   it('drives a profile with long federated history and few live workers from the live workers', () => {
     const run = newRun()
     for (let i = 0; i < 20; i += 1) {
-      db.failDispatch(startWorker(run, true), 'done', { workerProcessExited: true })
+      db.dispatchCompletion.failDispatch(startWorker(run, true), 'done', {
+        workerProcessExited: true
+      })
     }
     const live = startWorker(run, true)
     const { ids, drivenBy } = listed(run)

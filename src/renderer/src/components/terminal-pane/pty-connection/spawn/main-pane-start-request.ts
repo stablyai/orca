@@ -22,6 +22,8 @@ import {
   takeRequestedPaneWake
 } from './deferred-spawn-release'
 import { mainStartsPane } from './main-starts-pane'
+import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
+import type { PaneOwnerRetryOutcome } from '../../pty-transport/pty-transport-types'
 import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type {
   MainPaneStartThenAttachSession,
@@ -36,7 +38,7 @@ type MainPaneStartHandlers = {
   /** Main handed a twin's start back: start it as today. */
   today?: () => void
   /** Main refused the start, or showed it failed. */
-  refused?: () => void
+  refused?: (reason?: string) => void
   /** Main started nothing: the pane's start ran its course and its terminal ended. */
   exited?: () => void
   /** The start waits for its sleeping recipe VM, or no longer does. */
@@ -66,12 +68,12 @@ export function startPaneThroughMain(
     return fallback()
   }
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> START THROUGH MAIN`)
-  const retry = (): void => {
+  const retry = (reason?: string): void => {
     if (held) {
       releaseDeferredCwdFence(session)
     }
     requested?.retry()
-    handlers.refused?.()
+    handlers.refused?.(reason)
   }
   const attach = (): void => {
     requested?.release()
@@ -81,7 +83,7 @@ export function startPaneThroughMain(
     // Replaces the message of a start that timed out before its refusal came.
     clearPaneStartFailure(session, 'terminal_not_started')
     showPaneStartFailure(session, code)
-    retry()
+    retry(code)
   }
   const sent = sendLayoutApply(
     useAppStore.getState(),
@@ -94,7 +96,11 @@ export function startPaneThroughMain(
           requested?.release()
           return
         }
-        if (waitsForMainPaneStart(session, attach, retry)) {
+        const failed = (reason?: string): void => {
+          armHeldPaneStartRetry(session, reason)
+          retry(reason)
+        }
+        if (waitsForMainPaneStart(session, attach, failed)) {
           return
         }
         if (result?.exited && handlers.exited) {
@@ -122,6 +128,47 @@ export function startPaneThroughMain(
     }
   )
   return sent || fallback()
+}
+
+/**
+ * Retry for a pane main refused to start because another terminal service may still run it. Main
+ * checks again and stays the only judge. `connect` is absent when a wait already attaches the pane.
+ */
+export function armHeldPaneStartRetry(
+  session: MainPaneStartSession,
+  reason: string | undefined,
+  connect?: () => Promise<boolean>
+): void {
+  if (!reason || !isPaneOwnerRefusal(reason)) {
+    return
+  }
+  let shownReason = reason
+  let attaching: Promise<boolean> | undefined
+  const attach = async (): Promise<boolean> => {
+    clearPaneStartFailure(session, shownReason)
+    return connect ? connect() : true
+  }
+  armPaneOwnerRetry(
+    session,
+    session.transportStreamGeneration,
+    () =>
+      new Promise<PaneOwnerRetryOutcome>((resolve) => {
+        const sent = startPaneThroughMain(session, {
+          // Every earlier Retry still waits on main's start; they share one attach.
+          attach: () => resolve((attaching ??= attach())),
+          refused: (next) => {
+            if (next && next !== shownReason) {
+              clearPaneStartFailure(session, shownReason)
+              shownReason = next
+            }
+            resolve(next !== undefined && isPaneOwnerRefusal(next) ? 'held' : false)
+          }
+        })
+        if (!sent) {
+          resolve(false)
+        }
+      })
+  )
 }
 
 /** Bounded wait for a paired server startPane to deliver a handle before surfacing failure. */
@@ -254,7 +301,8 @@ const sleepingStartPaneSettled = new WeakSet<object>()
 
 /** Replace window starts with main-owned starts; sleeping panes wait for first view, while held panes attach and honor refusal. */
 export function defersToMainPaneStart(session: MainPaneStartSession, connect: () => void): boolean {
-  if (waitsForMainPaneStart(session, connect)) {
+  const armRetry = (reason?: string): void => armHeldPaneStartRetry(session, reason)
+  if (waitsForMainPaneStart(session, connect, armRetry)) {
     return true
   }
   if (!session.deps.restoredPtyIdByLeafId?.[session.pane.leafId]) {

@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { BotGroupRemoteAsk as RemoteAsk } from '../../../../../shared/bots/bot-group'
+import type { BotGroupRemoteAsk as RemoteAsk } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupRemoteAskLines } from '../../../../../shared/bots/groups/bot-group-remote-ask-lines'
 import { quietBotAnswer } from '../../../../../shared/bot-quiet-result'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -10,7 +10,14 @@ import { BotAvatar } from '../avatars/BotAvatar'
 
 /** A bot on another computer, asked by mail: its answer as text when it arrives, else where the
  *  question stands. No live work, tools or approvals show here; they stay on that computer. */
-export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Element {
+export function BotGroupRemoteAsk({
+  ask,
+  children
+}: {
+  ask: RemoteAsk
+  /** What it replies to, over its name. */
+  children?: React.ReactNode
+}): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
   const { answer, status, problem, detail, shortened } = botGroupRemoteAskLines(ask, t)
@@ -30,6 +37,7 @@ export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Elemen
       data-group-bot={`${ask.environmentId}:${ask.botId}`}
       className="space-y-2"
     >
+      {children}
       <div className="flex min-w-0 items-center gap-2">
         <BotAvatar
           bot={{
@@ -79,7 +87,7 @@ export function BotGroupRemoteAsk({ ask }: { ask: RemoteAsk }): React.JSX.Elemen
         />
       ) : null}
       {quiet?.nothingToReport ? (
-        <p className="text-xs text-chat-foreground-faint">
+        <p className="text-sm leading-(--chat-prose-line-height) text-chat-foreground-faint">
           {t('bots.chat.nothingToReport', 'Nothing to report')}
         </p>
       ) : null}

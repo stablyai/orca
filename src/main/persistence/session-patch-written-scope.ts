@@ -1,8 +1,8 @@
-import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { WrittenWorkspaceScope } from './loading-store/workspace-sessions/workspace-session-write-listeners'
 import { addKey, keyedBy } from './window-session-written-workspaces'
 

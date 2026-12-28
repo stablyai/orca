@@ -67,7 +67,7 @@ Tailscale gives the server a private address that usually starts with `100.`. Or
 On the computer that should keep the sessions running:
 
 1. Open the Orca desktop app.
-1. Open **Settings → Remote Orca Servers**.
+1. Open **Settings → Remote hosts**.
 1. Under **This computer**, click **Share** beside **Share this computer**. Once links exist, the button reads **Manage**.
 1. Under **Who will open the link**, choose **Another device**.
 1. For **Address**, select the Tailscale address. It usually looks like `100.x.y.z`.
@@ -90,7 +90,7 @@ If the Tailscale address is missing, confirm Tailscale is connected and click th
 
 On the computer you want to use as the client:
 
-1. Open **Settings → Remote Orca Servers**.
+1. Open **Settings → Remote hosts**.
 1. Click **Add server**.
 1. Paste the access link from the server into **Access link**.
 1. Optionally enter a recognizable **Name**, such as `Remote Server`.
@@ -104,7 +104,7 @@ You can also add it from the sidebar: in the add-project menu, open the project 
   caption="On the client: name the server, paste its access link, and add it. The pairing code is redacted in this example."
 />
 
-Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote Orca Servers** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
+Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote hosts** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
 
 ## Use the remote server
 
@@ -122,9 +122,21 @@ That means:
 - creating a workspace on a remote host does not pull other connected desktops to it;
 - projects you delete on the server disappear from every paired client's sidebar (no permanent ghost rows).
 
+### Run a bot on the server
+
+A paired server can host a bot. The bot's folder, memory and agent stay on the server, so it keeps working while your laptop sleeps.
+
+1. In the sidebar's **Bots** section, select **+**, then **New bot**.
+1. Under **Host**, pick the server. Under **Agent**, pick an agent that is signed in there.
+1. Name the bot and select **Create**.
+
+If the server is listed as unavailable, select **Reconnect** when Orca can't reach it, or **Update** when its Orca is too old to run bots.
+
+An SSH host can host a bot too, once Orca has set up its [managed server](/docs/ssh#managed-orca-server) there. Until then the host shows **Needs Orca server** and can't be picked.
+
 ## Access and security
 
-Orca creates a separate, revocable token for each paired client. On the server, open **Settings → Remote Orca Servers → Share this computer** to see them under **Active links**.
+Orca creates a separate, revocable token for each paired client. On the server, open **Settings → Remote hosts → Share this computer** to see them under **Active links**.
 
 - Click **Revoke** beside a link to revoke it. Active clients using that link are disconnected immediately.
 - Creating another link replaces the previous **unused** link. Clients that already paired keep their own grants until you revoke them.
@@ -178,7 +190,7 @@ The command:
 - prints the bound endpoint and a runtime pairing URL;
 - uses `--pairing-address` only for the address clients should dial.
 
-Paste the printed pairing URL into **Settings → Remote Orca Servers → Add server** on the client.
+Paste the printed pairing URL into **Settings → Remote hosts → Add server** on the client.
 
 `orca serve` accepts clients from localhost, LAN and Tailscale addresses, including addresses on one of the server's own network prefixes (for example a same-network global IPv6 address). It refuses other public internet addresses unless:
 
@@ -297,9 +309,9 @@ orca pair --address 100.64.1.20            # access link for another Orca
 orca-ide pair --mobile --address 100.64.1.20
 ```
 
-It works the same against the desktop app, a foreground `orca serve`, or `orca serve service install`. Only the machine's own user can run it; paired clients and phones cannot create pairings.
+It works the same against the desktop app, a foreground `orca serve`, or `orca serve service install`. Only the machine's own user can run it.
 
-A browser paired with the server can show the phone QR code itself: turn on **Orca Mobile** in the rail's **Customize** menu and open it. The server advertises the address it listens on, so use `orca pair --mobile --address` when the phone needs a different one.
+A browser paired with the server can show the phone QR code itself: turn on **Orca Mobile** in the rail's **Customize** menu and open it. When the server listens on the network, QR codes requested by a paired browser or desktop use the server's `--pairing-address`. If it is unset or a loopback address, the server uses its bound address or selects a LAN or Tailscale address. For a one-off override, run `orca pair --mobile --address` on the server.
 
 A server bound to loopback, such as one Orca manages over SSH or `--bind 127.0.0.1`, stays on loopback. Pair a phone with it through Orca Relay: sign the server in with `orca auth login`, then run `orca pair --mobile --relay`. Or pass `--address` for a tunnel that forwards to it.
 
@@ -320,6 +332,9 @@ ORCA_SERVE_RUNTIME=orcad orca serve --pairing-address 100.64.1.20
 | Server window | Open                                  | None                                               |
 | Access link   | **Share this computer → Create link** | Printed in the terminal                            |
 | Lifetime      | While the desktop app is running      | While the foreground process or service is running |
+| WSL hosts     | Yes, on Windows                       | No                                                 |
+
+On Windows, use the desktop app if you have projects inside a WSL distro. [WSL hosts](/docs/wsl-hosts) run only in the app. See [`orca serve` says WSL projects need the Orca app](#orca-serve-says-wsl-projects-need-the-orca-app).
 
 ## Remote Orca Server or SSH?
 
@@ -370,9 +385,18 @@ If Orca is already allowed on that network and the client still times out, check
 
 Keep the Orca desktop app open and the PC awake while you use it as a server. `orca serve service` is not available on Windows yet.
 
+### `orca serve` says WSL projects need the Orca app
+
+On Windows, `orca serve` and the Orca app use the same projects, but only the app runs [WSL hosts](/docs/wsl-hosts). When some of your projects are inside a WSL distro, `orca serve` prints a note as it starts, `orca status` repeats it, and computers connected to the server see it beside the server in **Settings → Remote hosts**.
+
+- **Projects opened from a `\\wsl.localhost` path** still open from `orca serve`, but it can't move them onto a WSL host.
+- **Projects the app has moved to a WSL host** can't be opened from `orca serve`.
+
+To use them from another computer, stop `orca serve`, open the Orca app on the Windows computer, and share it with **Share this computer → Create link**.
+
 ### The access link was shared with the wrong person
 
-On a desktop server, open **Settings → Remote Orca Servers → Share this computer** and click **Revoke** beside the link under **Active links**.
+On a desktop server, open **Settings → Remote hosts → Share this computer** and click **Revoke** beside the link under **Active links**.
 
 On a headless server (or from an SSH shell on the server as the user running Orca — a paired desktop CLI cannot manage server access through `--environment <server>`), run:
 

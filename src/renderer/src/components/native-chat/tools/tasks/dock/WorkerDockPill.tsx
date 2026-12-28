@@ -120,7 +120,7 @@ export function WorkerDockPill({
 
 // A dialog, menu or toast a row opened is portalled out of the card but still belongs to it.
 const KEEPS_CARD_OPEN =
-  '[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster],[data-native-chat-subagent-scrim]'
+  '[role="dialog"],[role="alertdialog"],[data-radix-popper-content-wrapper],[data-sonner-toaster]'
 
 /** While the card is open, a press anywhere outside the pill and the card folds it, as Escape does. */
 export function useWorkerDockOutsidePress(

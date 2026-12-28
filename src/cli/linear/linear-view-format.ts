@@ -1,15 +1,15 @@
-import type { LinearWorkspaceReadError } from '../../shared/linear/agent-result-types'
-import type { LinearIssue } from '../../shared/linear/issue-types'
-import { appendLinearListTruncation } from '../../shared/linear/list-truncation-format'
-import { linearPriorityLabel } from '../../shared/linear/priority-label'
+import type { LinearWorkspaceReadError } from '#shared/linear/agent-result-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import { appendLinearListTruncation } from '#shared/linear/list-truncation-format'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
 import type {
   LinearCustomViewModel,
   LinearCustomViewSummary,
   LinearProjectSummary
-} from '../../shared/linear/project-types'
-import type { LinearWorkspaceError } from '../../shared/linear/workspace-types'
-import { padEndToTerminalWidth } from '../../shared/terminal/display-width/terminal-display-width'
-import { terminalSafeLine as safe } from '../../shared/terminal/output/terminal-safe-text'
+} from '#shared/linear/project-types'
+import type { LinearWorkspaceError } from '#shared/linear/workspace-types'
+import { padEndToTerminalWidth } from '#shared/terminal/display-width/terminal-display-width'
+import { terminalSafeLine as safe } from '#shared/terminal/output/terminal-safe-text'
 
 export type LinearViewIssueItem = LinearIssue & {
   priorityLabel: string

@@ -5,7 +5,7 @@ import {
   isLastEditorBufferView
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { discardEditorGenerations } from './editor-discard-epoch'
-import { requestEditorSaveQuiesce } from '../../autosave/editor-autosave'
+import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
 import {
   flushClosingEditorBuffers,
   flushPendingEditorBuffer

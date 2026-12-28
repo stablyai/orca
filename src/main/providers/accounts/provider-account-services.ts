@@ -1,5 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
-import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
+import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import {
   ensureAgentHookBirthProof,
@@ -24,8 +24,8 @@ import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
-import { onAntigravityChatAuthChanged } from '../../antigravity/antigravity-chat-route'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import { onAntigravityChatAuthChanged } from '../../antigravity/chat/antigravity-chat-route'
 import { AntigravityChatAuthConfigSchema } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import {
@@ -34,9 +34,9 @@ import {
 } from './status-bar-usage-policy-sync'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
 
-export { installStatusBarUsagePolicySync, type ProviderAccountStatusBarVisibilitySource }
+export type { ProviderAccountStatusBarVisibilitySource }
 
-export type ProviderAccountServices = {
+type ProviderAccountServices = {
   rateLimits: RateLimitService
   codexRuntimeHome: CodexRuntimeHomeService
   codexAccounts: CodexAccountService
@@ -225,6 +225,12 @@ export function createProviderAccountServices(
     // Clear quota data from the old GLM Coding Plan site before the next poll.
     if ('zcodePlanSite' in updates) {
       rateLimits.invalidateZcodeCredentialState()
+      void import('../../native-chat/agent-model-catalog/agent-model-catalog-store')
+        .then(({ agentModelCatalogStore }) => {
+          agentModelCatalogStore.expireAgent('zcode')
+          agentModelCatalogStore.clearAgentUnavailable('zcode', 'notSignedIn')
+        })
+        .catch(() => {})
       void rateLimits.refresh().catch((error: unknown) => {
         console.warn(
           '[rate-limits] Failed to refresh GLM Coding Plan usage after a settings change:',
@@ -236,14 +242,6 @@ export function createProviderAccountServices(
   rateLimits.setClaudeAuthPreparationResolver((target) =>
     claudeRuntimeAuth.prepareForRateLimitFetch(target)
   )
-  rateLimits.setSelectedHostClaudeAccountIdResolver(() => {
-    const settings = store.getSettings()
-    return (
-      settings.activeClaudeManagedAccountIdsByRuntime?.host ??
-      settings.activeClaudeManagedAccountId ??
-      null
-    )
-  })
   // Live statusLine usage avoids OAuth endpoint polling and its 429s.
   options.setClaudeStatusLineListener((event) => {
     rateLimits.ingestLiveClaudeRateLimits(event)

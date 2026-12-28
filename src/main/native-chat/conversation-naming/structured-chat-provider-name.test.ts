@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { formatBotRulesUpdate } from '#shared/bots/turns/bot-rules-update-text'
-import { botRecentChatsSection } from '../../bots/bot-recent-chats'
+import { botRecentChatsSection } from '../../bots/chats/bot-recent-chats'
 import { setAgentSessionRecordConversationName } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 import { createStructuredChatProviderNamer } from './structured-chat-provider-name'
 
@@ -30,7 +30,8 @@ function sideChat(saved: Partial<AgentSessionRecord> = {}) {
         setUserConversationName: async () => ({ record, applied: false, changed: false })
       }),
       getSettings: () => ({ nativeChatAutoName: true }),
-      workerTaskTitle: () => null
+      workerTaskTitle: () => null,
+      readJournalFirstPrompt: async () => ''
     },
     () => {},
     () => {}
