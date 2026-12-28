@@ -129,9 +129,24 @@ export function ActivityThreadHoverCardSummary({
     [executionHostId, onJumpToWorkspace, thread.paneKey, worktree.id]
   )
 
+  const locationRow = (
+    <div className="flex items-start gap-2 text-2xs text-muted-foreground">
+      <span
+        role="img"
+        aria-label={agentLabel}
+        title={agentLabel}
+        className="inline-flex h-4 w-3.5 shrink-0 items-center justify-center"
+      >
+        {facts ? facts.agentIcon : <AgentTypeIcon agentType={thread.agentType} size={12} />}
+      </span>
+      {/* Why: wrap rather than truncate, so long workspace names stay readable. */}
+      <span className="min-w-0 break-words">{location}</span>
+    </div>
+  )
+
   return (
-    <div className="space-y-3">
-      <div className="space-y-1">
+    <div className={facts ? 'space-y-3' : 'space-y-2'}>
+      <div className={facts ? 'space-y-1' : 'space-y-0.5'}>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 break-words text-[13px] font-semibold leading-5 text-foreground">
             {taskTitle}
@@ -150,20 +165,14 @@ export function ActivityThreadHoverCardSummary({
             </span>
           ) : null}
         </div>
-        <div className="flex items-start gap-2 text-2xs text-muted-foreground">
-          <span
-            role="img"
-            aria-label={agentLabel}
-            title={agentLabel}
-            className="inline-flex h-4 w-3.5 shrink-0 items-center justify-center"
-          >
-            {facts ? facts.agentIcon : <AgentTypeIcon agentType={thread.agentType} size={12} />}
-          </span>
-          {/* Why: wrap rather than truncate, so long workspace names stay readable. */}
-          <span className="min-w-0 break-words">{location}</span>
-        </div>
-        <div className="flex items-center gap-2 text-2xs text-muted-foreground">
-          <span className="inline-flex w-3.5 shrink-0 justify-center" aria-hidden>
+        {facts ? locationRow : null}
+        <div
+          className={cn(
+            'flex items-center text-2xs text-muted-foreground',
+            facts ? 'gap-2' : 'gap-1'
+          )}
+        >
+          <span className={cn('inline-flex shrink-0', facts && 'w-3.5 justify-center')} aria-hidden>
             {facts ? (
               facts.statusMark
             ) : status === 'done' ? (
@@ -197,6 +206,8 @@ export function ActivityThreadHoverCardSummary({
           )}
         />
       ) : null}
+
+      {facts ? null : locationRow}
     </div>
   )
 }

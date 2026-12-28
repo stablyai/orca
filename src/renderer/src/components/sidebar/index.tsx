@@ -30,6 +30,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-lazy-sections'
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
+import { ThreadRowsVisible } from './threads/unified/unified-threads-store'
 import { ThreadListSection, UnifiedThreads, showsThreadListOnly } from './threads/unified/sections'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
@@ -182,8 +183,9 @@ function Sidebar({
       projectScoped={projectScoped}
     />
   )
+  const projectsVisible = sidebarOpen && !showingAgents && !sections.projects.collapsed
   const projectsSection = (
-    <React.Fragment key="projects">
+    <ThreadRowsVisible.Provider key="projects" value={projectsVisible}>
       {!sections.projects.hidden && header}
       {!isPairedWebClientWindow() && (
         <>
@@ -223,13 +225,10 @@ function Sidebar({
             collapsed={sections.projects.collapsed}
           >
             {threadListOnly ? (
-              <ThreadListSection
-                visible={sidebarOpen && !sections.projects.collapsed}
-                collapseTarget={collapseTarget}
-              />
+              <ThreadListSection visible={projectsVisible} collapseTarget={collapseTarget} />
             ) : (
               <WorktreeListGate
-                visible={sidebarOpen && !sections.projects.collapsed}
+                visible={projectsVisible}
                 scrollOffsetRef={worktreeScrollOffsetRef}
                 scrollAnchorRef={worktreeScrollAnchorRef}
                 workspaceBoardOpen={workspaceBoardOpen}
@@ -249,7 +248,7 @@ function Sidebar({
           {sections.projects.collapsed || projectScoped ? null : <WslMovedProjectsSection />}
         </>
       )}
-    </React.Fragment>
+    </ThreadRowsVisible.Provider>
   )
   const sectionContent = {
     bots: botsSection,
@@ -268,7 +267,7 @@ function Sidebar({
 
   return (
     <TooltipProvider>
-      <UnifiedThreads enabled={!setScoped} onOpen={closeWorkspaceBoard} />
+      {unified ? <UnifiedThreads visible={projectsVisible} onOpen={closeWorkspaceBoard} /> : null}
       {/* Why: the handle lives outside the clipped sidebar so its outer half isn't cut off. */}
       <div className="relative flex min-h-0 flex-shrink-0 scrollbar-sleek-parent">
         <div

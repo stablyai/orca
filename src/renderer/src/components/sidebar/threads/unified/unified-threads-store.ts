@@ -1,5 +1,8 @@
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { create } from 'zustand'
+import { createContext, useSyncExternalStore } from 'react'
 import type { SidebarThread } from '../thread-record'
 import type { ThreadRecords } from './thread-sort'
 
@@ -62,6 +65,97 @@ export const NO_UNIFIED_THREADS: UnifiedThreads = {
 
 export const useUnifiedThreads = create<UnifiedThreads>(() => NO_UNIFIED_THREADS)
 
+export const ThreadRowsVisible = createContext(true)
+
+// One upstream check per field group, independent of the number of mounted cards.
+function threadChanges(...keys: (keyof UnifiedThreads)[]) {
+  const listeners = new Set<() => void>()
+  let stop: (() => void) | undefined
+  return (listener: () => void) => {
+    listeners.add(listener)
+    stop ??= useUnifiedThreads.subscribe((next, previous) => {
+      if (keys.some((key) => next[key] !== previous[key])) {
+        for (const notify of listeners) {
+          notify()
+        }
+      }
+    })
+    return () => {
+      listeners.delete(listener)
+      if (!listeners.size) {
+        stop?.()
+        stop = undefined
+      }
+    }
+  }
+}
+
+export const subscribeArchivedPanes = threadChanges('archivedPanes')
+export const subscribeArchiveTargets = threadChanges('threadPanes', 'actions', 'projection')
+export const subscribeCardTerminals = threadChanges('terminalsByWorkspace')
+export const subscribeEarlierThreads = threadChanges('earlier')
+const subscribeActions = threadChanges('actions')
+const readActions = () => useUnifiedThreads.getState().actions
+
+export function useUnifiedThreadActions() {
+  return useSyncExternalStore(subscribeActions, readActions)
+}
+
+type Present = UnifiedThreads['present']
+const rowChanges = new WeakMap<Present, { previous: WeakRef<Present>; keys: string[] }>()
+
+export function recordThreadChanges(
+  previous: Present,
+  next: Present,
+  rows: readonly SidebarThread[]
+) {
+  rowChanges.set(next, { previous: new WeakRef(previous), keys: rows.map((row) => row.paneKey) })
+}
+
+const rowListeners = new Map<string, Set<() => void>>()
+let stopRows: (() => void) | undefined
+
+function notifyRows(next: UnifiedThreads, previous: UnifiedThreads) {
+  if (
+    next.threads === previous.threads &&
+    next.records === previous.records &&
+    next.threadPanes === previous.threadPanes &&
+    next.projection === previous.projection
+  ) {
+    if (next.present === previous.present) {
+      return
+    }
+    const changes = rowChanges.get(next.present)
+    if (changes?.previous.deref() === previous.present) {
+      for (const key of changes.keys) {
+        rowListeners.get(key)?.forEach((notify) => notify())
+      }
+      return
+    }
+  }
+  // A skipped render or membership change invalidates the single-step delta.
+  for (const listeners of rowListeners.values()) {
+    listeners.forEach((notify) => notify())
+  }
+}
+
+export function subscribeThreadRow(key: string, listener: () => void) {
+  const listeners = rowListeners.get(key) ?? new Set<() => void>()
+  listeners.add(listener)
+  rowListeners.set(key, listeners)
+  stopRows ??= useUnifiedThreads.subscribe(notifyRows)
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size) {
+      rowListeners.delete(key)
+    }
+    if (!rowListeners.size) {
+      stopRows?.()
+      stopRows = undefined
+    }
+  }
+}
+
 const emptyPanes: ReadonlySet<string> = new Set()
 export function archivedForWorktree(
   state: UnifiedThreads,
@@ -81,8 +175,24 @@ export function openThreadIndex(threads: readonly SidebarThread[]) {
   return index
 }
 
+/** The thread under the host its row is listed on; a server paired both ways can stamp the tab with another. */
+export function inWorkspaceOf(
+  thread: SidebarThread,
+  { worktree, repo }: Pick<SidebarThread, 'worktree' | 'repo'>
+): SidebarThread {
+  return thread.worktree.hostId === worktree.hostId ? thread : { ...thread, worktree, repo }
+}
+
 export function currentThread(state: UnifiedThreads, row: SidebarThread): SidebarThread {
   return row.saved || row.plainTerminal
     ? row
     : state.present(openThreadIndex(state.threads).get(row.paneKey) ?? row)
+}
+
+/** The card a closed thread is listed on. A thread without a project has a folder of its own, whose card
+ *  goes with its last tab, so any such card of that computer lists it. */
+export function earlierCardKey(identity: string, repoId: string): string {
+  return isThreadHomeWorktree({ repoId })
+    ? `${getExecutionHostIdFromWorktreeHostIdentity(identity)}\0${repoId}`
+    : identity
 }

@@ -20,6 +20,11 @@ export type SubmitFolderWorkspaceCreateParams = {
     'setupDecision' | 'approvedSetupHash' | 'approvedSetupHashes'
   >
   isCancelled?: () => boolean
+  /** False once the user left the start page: the folder is then made ready without opening it. */
+  isInFront?: () => boolean
+  /** Set by the start page, which keeps the task until the agent has it: `onOpenChange` or `onUnsent` follows. */
+  onSending?: () => void
+  onUnsent?: () => void
   projectGroup: ProjectGroup
   name: string
   lastAutoName: string

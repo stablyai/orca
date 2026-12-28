@@ -17,6 +17,8 @@ type EphemeralVmRecipeOptionsArgs = {
   repoExecutionHostId: ExecutionHostId | null
   projectGroupTarget: boolean
   initialRecipeId?: string
+  /** Only for the first project, and never over the user's pick; otherwise any project listing it gets it. */
+  restoresInitialRecipeOnce: boolean
 }
 
 export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs): {
@@ -76,8 +78,8 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setSelectedRecipeId((current) => {
             if (resetSelection) {
               return args.initialRecipeId &&
-                args.repoId === initialRepoId &&
-                !userChangedSelectionRef.current &&
+                (!args.restoresInitialRecipeOnce ||
+                  (args.repoId === initialRepoId && !userChangedSelectionRef.current)) &&
                 nextRecipes.some((recipe) => recipe.id === args.initialRecipeId)
                 ? args.initialRecipeId
                 : null
@@ -111,7 +113,7 @@ export function useEphemeralVmRecipeOptions(args: EphemeralVmRecipeOptionsArgs):
           setErrors([{ error: errorMessage(cause) }])
         })
     },
-    [args.initialRecipeId, args.repoId, canLoad, initialRepoId]
+    [args.initialRecipeId, args.repoId, args.restoresInitialRecipeOnce, canLoad, initialRepoId]
   )
 
   useEffect(() => {

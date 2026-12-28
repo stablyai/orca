@@ -1,15 +1,17 @@
 import { createCmdJOpenSession } from '@/lib/workspace/search/palette/cmd-j-open-session'
 import type { UISlice } from './ui-slice-contract'
 import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
-import { sameNativeChatComposerDraftImages } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
+import { sameNativeChatComposerDraftContent } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { settleEvictedModalData } from './modal-slot-dismissal'
+import { deleteStartPageEntry } from './start-page-entries'
 import { clearStartPageOpener, rememberStartPageOpener } from './start-page-opener'
 import {
   currentStartPage,
   reportStartPageDraft,
   findStartPage,
   leaveStartPage,
+  markStartPageHandingOver,
   NO_START_PAGES,
   openStartPage,
   parkStartPage,
@@ -51,6 +53,7 @@ function startPageVisit(state: AppState, pages: StartPages) {
   const startPages = pages.filter(
     (candidate) =>
       candidate.shown ||
+      candidate.handingOver ||
       currentStartPage(candidate).draft.text !== '' ||
       worktreeNavHistory.some(
         (entry) =>
@@ -114,15 +117,24 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
     },
     parkStartPage: (id, data) => change((pages) => parkStartPage(pages, id, data)),
     restStartPage: (id) => change((pages) => restStartPage(pages, id)),
-    finishStartPageDraft: ({ scope, text, images = [] }) => {
+    markStartPageHandingOver: (id, handingOver) =>
+      change((pages) => markStartPageHandingOver(pages, id, handingOver)),
+    finishStartPageDraft: (submitted) => {
+      const { scope } = submitted
       const page = findStartPage(get().startPages, scope)
-      if (!page || page.shown) {
+      if (
+        page?.shown ||
+        !sameNativeChatComposerDraftContent(readNativeChatComposerDraft(scope), submitted)
+      ) {
         return
       }
-      const current = readNativeChatComposerDraft(scope)
-      if (current.text === text && sameNativeChatComposerDraftImages(current.images, images)) {
+      if (page) {
         change((pages) => updateStartPage(pages, page.id, () => null))
+        return
       }
+      // The setting went off meanwhile, which left the page saved for it to come back.
+      deleteNativeChatComposerDraft(scope)
+      deleteStartPageEntry(scope)
     },
     showStartPage: (id) => {
       const state = get()

@@ -9,13 +9,20 @@ import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { agentLaunchPromptArrived } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
+import {
+  findWorkspaceWithoutOpening,
+  startAgentLaunchInBackground
+} from '@/lib/agent-session/launch/new-tab/background-agent-launch'
 import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { resolveDefaultAgentForWorktreeNewTab } from '@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'
 import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import {
   reportAgentWorkspaceActivation,
+  type WorkspaceActivationOutcome,
   workspaceNavigationRequested
 } from '@/lib/workspace/activation/worktree-activation-outcome'
+import { opensInThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
@@ -49,6 +56,8 @@ type ThreadLaunchOptions = {
   agent?: TuiAgent | null
   /** What a plain terminal runs first. */
   terminalCommand?: string
+  /** Where a thread without a project starts; absent follows the workspace in front. */
+  projectlessHostId?: ExecutionHostId
   launch?: Pick<
     LaunchAgentInNewTabArgs,
     | 'prompt'
@@ -61,13 +70,27 @@ type ThreadLaunchOptions = {
     | 'chatSessionOptions'
     | 'launchSource'
   >
+  /** Runs before the thread takes the view, or once it started in the background. */
   onOpening?: () => void
+  /** Told after that whether the agent, chat or terminal has what it was sent; it never rejects. */
+  onStarted?: (arrived: boolean | Promise<boolean>) => void
+  /** Starts it behind what the user looks at; a plain terminal has no task to start with. */
+  inBackground?: true
 }
 
 const workspaceUnavailable = () =>
   new Error(
     translate('threads.unavailable', 'That workspace is unavailable. Choose another workspace.')
   )
+
+const reportOpenElsewhere = (): void => {
+  toast.error(
+    translate(
+      'threads.openElsewhere',
+      'That workspace is open in another window. Start the thread there.'
+    )
+  )
+}
 
 /** Whether the thread opened; false when the user moved on or was already told why. */
 export async function startThread(
@@ -77,10 +100,12 @@ export async function startThread(
 ): Promise<boolean> {
   const initial = useAppStore.getState()
   const { settings, activeWorktreeId } = initial
+  const { inBackground } = options
   if (!settings) {
     throw new Error(translate('threads.loading', 'Wait for settings to load and try again.'))
   }
-  const hostId = destination?.hostId ?? projectlessThreadHostId(initial)
+  const hostId =
+    destination?.hostId ?? options.projectlessHostId ?? projectlessThreadHostId(initial)
   const host = parseRoutableExecutionHostId(hostId)
   if (!host || (!destination && host.kind === 'ssh')) {
     throw new Error(
@@ -96,11 +121,12 @@ export async function startThread(
     return (
       cancelled() ||
       stale() ||
-      state.activeWorktreeId !== activeWorktreeId ||
-      state.activeWorkspaceExecutionHostId !== initial.activeWorkspaceExecutionHostId ||
-      selectFrontTab(state)?.id !== selectFrontTab(initial)?.id ||
-      state.activeTabId !== initial.activeTabId ||
-      state.activeView !== initial.activeView
+      (!inBackground &&
+        (state.activeWorktreeId !== activeWorktreeId ||
+          state.activeWorkspaceExecutionHostId !== initial.activeWorkspaceExecutionHostId ||
+          selectFrontTab(state)?.id !== selectFrontTab(initial)?.id ||
+          state.activeTabId !== initial.activeTabId ||
+          state.activeView !== initial.activeView))
     )
   }
   let worktreeId: string
@@ -135,7 +161,7 @@ export async function startThread(
     worktreeId = folderWorkspaceKey(id)
   }
   let opening = false
-  let navigationRequested = false
+  let used = false
   try {
     if (superseded() || !worktreeId) {
       return false
@@ -170,26 +196,46 @@ export async function startThread(
       revealInSidebar: false,
       clearSidebarFilters: false
     }
+    // Another window draws that workspace's tabs, so nothing can start there from here.
+    if (inBackground && !opensInThisWindow(worktreeId, host.id)) {
+      reportOpenElsewhere()
+      return false
+    }
+    // The picker brings no task, so raising the other window is all the answer it needs.
+    const ownedElsewhere = (outcome: WorkspaceActivationOutcome): boolean =>
+      options.launch !== undefined &&
+      'refused' in outcome &&
+      outcome.refused.reason === 'owned-by-other-window'
     if (options.agent === null) {
-      if (superseded()) {
+      if (superseded() || inBackground) {
         return false
       }
       const outcome = activateAndRevealWorkspaceWithOutcome(worktreeId, activation)
-      navigationRequested = workspaceNavigationRequested(outcome)
+      used = workspaceNavigationRequested(outcome)
       if (!('opened' in outcome)) {
         if (!outcome.refused.failureNotified) {
           throw workspaceUnavailable()
+        }
+        if (ownedElsewhere(outcome)) {
+          reportOpenElsewhere()
         }
         return false
       }
       options.onOpening?.()
       const { activeGroupIdByWorktree } = useAppStore.getState()
+      let opened = false
       await openNewTerminalTabInWorkspace(
         useAppStore.getState,
         worktreeId,
         activeGroupIdByWorktree[worktreeId],
-        { command: options.terminalCommand }
+        {
+          command: options.terminalCommand,
+          onOpened: () => {
+            opened = true
+          }
+        }
       )
+      options.onStarted?.(opened)
       return true
     }
     const target = getDetectionTargetIdentityForWorktree(initialLaunchState, worktreeId)
@@ -213,6 +259,7 @@ export async function startThread(
       agent,
       worktreeId,
       workspaceExecutionHostId: host.id,
+      ...(inBackground ? { activate: false, opensChatBehind: true as const } : {}),
       // The launcher may still be waiting for the host to choose chat or terminal.
       beforeSurfaceOpen: () => {
         if (superseded()) {
@@ -226,21 +273,45 @@ export async function startThread(
           toast.error(translate('threads.moved', 'Workspace host changed. Try again.'))
           return false
         }
-        const outcome = activateAndRevealWorkspaceWithOutcome(worktreeId, activation)
-        navigationRequested = workspaceNavigationRequested(outcome)
+        const outcome = inBackground
+          ? findWorkspaceWithoutOpening(worktreeId, host.id)
+          : activateAndRevealWorkspaceWithOutcome(worktreeId, activation)
+        used = !inBackground && workspaceNavigationRequested(outcome)
         opening = reportAgentWorkspaceActivation(outcome, agent)
-        if (opening) {
+        if (ownedElsewhere(outcome)) {
+          reportOpenElsewhere()
+        }
+        if (opening && !inBackground) {
           options.onOpening?.()
         }
         return opening
       }
     })
+    if (inBackground) {
+      const started = await startAgentLaunchInBackground(result, worktreeId)
+      // A server that never answered may have started it, so its folder stays.
+      used =
+        started ||
+        (opening &&
+          host.kind === 'runtime' &&
+          result !== null &&
+          !('refused' in result) &&
+          !result.structuredSettlement)
+      if (started) {
+        options.onOpening?.()
+      }
+      options.onStarted?.(started && agentLaunchPromptArrived(result))
+      return started
+    }
     // A deferred launch invokes beforeSurfaceOpen only after the host answers.
-    if (!navigationRequested && result && !('refused' in result)) {
+    if (!used && result && !('refused' in result)) {
       await result.structuredSettlement
     }
+    if (opening) {
+      options.onStarted?.(agentLaunchPromptArrived(result))
+    }
   } finally {
-    if (allocated && !navigationRequested && !stale()) {
+    if (allocated && !used && !stale()) {
       await discardUnusedThread(allocated, host.id)
     }
   }

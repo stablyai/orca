@@ -61,7 +61,7 @@ export function BotSidebarNewMenu({
               data-bot-new-menu=""
               aria-label={newLabel}
             >
-              <Plus className="size-3.5" />
+              <Plus className={unified ? 'size-3.5' : 'size-3'} />
             </Button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

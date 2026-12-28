@@ -230,45 +230,13 @@ export function usePickedAgentModel(
 }
 
 /** The model, level and speed a launch with this draft uses. */
-export function agentLaunchSetupSummary(
-  entry: AgentPickerEntry,
-  draft: AgentPickerDraft,
-  /** The row the user picked this model from, for an entry whose own listing lacks it. */
-  picked?: AgentPickerModel,
-  defaultModelLabel?: string,
-  /** Leave out listed defaults: the launch folder's own agent settings can override them. */
-  chosenOnly?: boolean
-): string[] {
-  const modelId = draft.choices.model
-  const listed =
-    entry.catalog.origin !== 'unknown' && entry.catalog.models.some((model) => model.id === modelId)
-  const state = agentLaunchSetupState(
-    picked && !listed
-      ? {
-          ...entry,
-          catalog: {
-            origin: 'probe',
-            fetchedAt: 0,
-            models: [...(entry.catalog.origin === 'unknown' ? [] : entry.catalog.models), picked]
-          }
-        }
-      : entry,
-    draft
-  )
-  const { model, level, speedLabel } = agentLaunchSetupSummaryParts(
-    entry,
-    state,
-    defaultModelLabel,
-    chosenOnly
-  )
-  return [model, level, speedLabel].filter((part): part is string => Boolean(part))
-}
-
 export function agentLaunchSetupSummaryParts(
   entry: AgentPickerEntry,
   state: ReturnType<typeof agentLaunchSetupState>,
   defaultModelLabel?: string,
-  chosenOnly?: boolean
+  /** Leave out listed defaults: the launch folder's own agent settings can override them. */
+  chosenOnly?: boolean,
+  sayLevel = say
 ): { model?: string; level?: string; fast: boolean; speedLabel?: string } {
   const { choices } = state.argumentsView
   const chose = (id: string): boolean => !chosenOnly || choices.options?.[id] !== undefined
@@ -306,7 +274,7 @@ export function agentLaunchSetupSummaryParts(
       chose(level.id) &&
       levelChoice.value !== 'arguments' &&
       levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
-        ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
+        ? nativeChatSessionChoiceShortLabel(levelChoice, sayLevel, level.id)
         : undefined,
     fast: Boolean(fast),
     speedLabel

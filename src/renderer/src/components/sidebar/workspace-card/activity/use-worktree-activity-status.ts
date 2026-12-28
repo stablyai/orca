@@ -35,7 +35,11 @@ import {
   type WorktreeStatus
 } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { useArchivedPanes, withoutArchivedRows } from '../../threads/unified/unarchived-agent-rows'
-import { archivedForWorktree, useUnifiedThreads } from '../../threads/unified/unified-threads-store'
+import {
+  archivedForWorktree,
+  subscribeArchivedPanes,
+  useUnifiedThreads
+} from '../../threads/unified/unified-threads-store'
 import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 
 const SEAM_BROWSER_TAB_FIELDS = ['browserTabsByWorktree'] as const
@@ -57,11 +61,7 @@ export const getArchivedPanes = (): ReadonlyMap<string, ReadonlySet<string>> =>
 // Keep the shared snapshot for all workspaces, including forced agent projection updates.
 export const subscribeWorktreeActivity = (listener: () => void): (() => void) => {
   const stopApp = subscribeAppStoreKeys(worktreeActivityFields, listener)
-  const stopArchived = useUnifiedThreads.subscribe((next, previous) => {
-    if (next.archivedPanes !== previous.archivedPanes) {
-      listener()
-    }
-  })
+  const stopArchived = subscribeArchivedPanes(listener)
   return () => {
     stopApp()
     stopArchived()

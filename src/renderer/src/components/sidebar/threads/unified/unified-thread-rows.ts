@@ -1,4 +1,5 @@
 import { groupedBy } from '#shared/collections/grouped-by'
+import type { PendingCreationRef } from '#shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -26,6 +27,7 @@ type ThreadListLine =
   | { kind: 'thread'; key: string; thread: SidebarThread; archived: boolean }
   | { kind: 'more'; key: string; open: boolean }
   | { kind: 'workspace'; key: string; worktree: Worktree }
+  | ({ kind: 'pending'; key: string } & PendingCreationRef)
 
 /** `depth` is its heading's. */
 export type ThreadListRow = ThreadListHeader | (ThreadListLine & { depth: number })
@@ -120,6 +122,11 @@ export function buildThreadListRows(
       addLine({ kind: 'thread', key: thread.paneKey, thread, archived })
     }
   }
+  const addPending = (creations: readonly PendingCreationRef[] = []): void => {
+    for (const creation of creations) {
+      addLine({ kind: 'pending', key: `pending:${creation.creationId}`, ...creation })
+    }
+  }
   const addCurrentWorkspace = (workspaces: readonly Worktree[]): void => {
     const worktree = args.currentWorkspace
     if (worktree && workspaces.includes(worktree)) {
@@ -135,7 +142,7 @@ export function buildThreadListRows(
   }
   const addGroup = (
     heading: ThreadListHeading,
-    { threads: ordered, workspaces }: ThreadListContent,
+    { threads: ordered, workspaces, pending }: ThreadListContent,
     under = ordered
   ): boolean => {
     const folded = args.folded.has(heading.key)
@@ -148,6 +155,7 @@ export function buildThreadListRows(
     if (folded) {
       return false
     }
+    addPending(pending)
     const threads = ordered.map(current)
     const moreKey = `${heading.key}:more`
     const capped = capThreads(threads, args.frontKey)
@@ -161,6 +169,9 @@ export function buildThreadListRows(
   }
 
   const threads = args.threads
+  if (!args.arranged) {
+    addPending(args.pending)
+  }
   if (lanes) {
     const threadsByLane = groupedBy(threads, (thread) =>
       lanes.keyOf(thread.worktree, current(thread))

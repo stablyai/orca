@@ -238,7 +238,7 @@ function ActivityThreadHoverCardContent({
       onDoubleClick={(event) => event.stopPropagation()}
       onAuxClickCapture={onAuxClickCapture}
     >
-      <SelectedTextCopyMenu className="space-y-3">
+      <SelectedTextCopyMenu className={facts ? 'space-y-3' : 'space-y-2'}>
         <ActivityThreadHoverCardSummary
           thread={thread}
           facts={facts}

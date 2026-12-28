@@ -328,6 +328,7 @@ export default function NewWorkspaceComposerCard(
         props.selectedEphemeralVmRecipeId
       ])}
       isVm={Boolean(props.selectedEphemeralVmRecipeId)}
+      form={startPage?.draftScopeKey ?? null}
       projectId={selectedProjectId ?? selectedRepoProjectId}
       repoId={repoId}
       executionHostId={selectedRepoExecutionHostId}

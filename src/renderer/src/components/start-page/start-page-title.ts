@@ -1,3 +1,4 @@
+import { getMarkdownFenceRanges } from '#shared/markdown/markdown-fence-scanner'
 import { basename } from '@/lib/path'
 import type { Translate } from '@/i18n/use-translate'
 import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
@@ -24,9 +25,27 @@ function withoutChips(text: string) {
   return { written, pasted: parts.length > 1 }
 }
 
+// An unmatched inline opener can still hide a file reference when its closing run arrives.
+function hasOpenCodeSpan(text: string): boolean {
+  if (!text.includes('`')) {
+    return false
+  }
+  const incomplete = (part: string) =>
+    part.includes('``') || part.replace(/`[^`\n]*`/g, '').includes('`')
+  let start = 0
+  for (const [from, to] of getMarkdownFenceRanges(text)) {
+    // An unfinished fence header may still become ordinary text.
+    if (from > text.lastIndexOf('\n') || incomplete(text.slice(start, from))) {
+      return true
+    }
+    start = to
+  }
+  return text.endsWith('`') || incomplete(text.slice(start))
+}
+
 // A token cut by the boundary or Markdown that can close later needs the complete parser.
 function prefixTitle(text: string): string | undefined {
-  const prefix = text.trimStart().slice(0, MAX_DRAFT_TITLE * 3)
+  const prefix = text.slice(0, MAX_DRAFT_TITLE * 3)
   const { written } = withoutChips(prefix)
   // The longest chip suffix is "image:" plus a 200-character attachment id.
   if (
@@ -45,7 +64,7 @@ function prefixTitle(text: string): string | undefined {
     return
   }
   const mayHavePath = /@(?:["'/\\]|[a-z]:)/i.test(written)
-  if (mayHavePath && (written.includes('`') || /@["']|@\S*$/.test(written))) {
+  if (mayHavePath && (/@["']|@\S*$/.test(written) || hasOpenCodeSpan(written))) {
     return
   }
   const title = (

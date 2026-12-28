@@ -1,15 +1,22 @@
-import { useEffect, useMemo, useState, type ComponentProps } from 'react'
+import { memo, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useShallow } from '@/store/shallow'
-import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
 import {
   AppStateViewContext,
-  createPausedAppStateView
+  createPausedAppStateView,
+  type AppStateView
 } from '@/store/retained-views/app-state-view'
+import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
   handleOpenRepoSettings,
@@ -18,11 +25,12 @@ import {
 } from '../../worktree-list/rows/project-header-commands'
 import { ProjectsCollapseAllButton } from '../../worktree-list/controls/ProjectsCollapseAllButton'
 import { getWorktreeCardSurfaceInset } from '../../worktree-list/rows/indentation'
+import { PendingWorktreeRow } from '../../worktree-list/rows/PendingWorktreeRow'
+import HiddenProjectsSection from '../../hidden-projects/HiddenProjectsSection'
 import { SidebarWorktreeListDialogs } from '../../worktree-list/rows/ProjectGroupDialogs'
 import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
 import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
-import { useStartPageFocused } from '../../use-start-page-focused'
 import { ThreadListMotion } from './ThreadListMotion'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
@@ -33,15 +41,22 @@ import {
   type ThreadListHeader,
   type ThreadListRow
 } from './unified-thread-rows'
-import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
+import { useUnifiedThreadActions, type UnifiedThreadActions } from './unified-threads-store'
 import { threadTitleWraps, useListedThreads } from './use-listed-threads'
 import { useThreadListCollapse } from './use-thread-list-collapse'
 import { useThreadListReveal } from './use-thread-list-reveal'
 import { useThreadListRows } from './use-thread-list-rows'
-import { useThreadListShortcuts } from './use-thread-list-shortcuts'
+import { useThreadFocus, useThreadListShortcuts } from './use-thread-list-shortcuts'
 import { useVisibleThreadReviews } from './use-visible-thread-reviews'
 
 const HEADING_HEIGHT_PX = 30
+const LINE_HEIGHT_PX = {
+  gap: 8,
+  more: 28,
+  pending: 54,
+  header: HEADING_HEIGHT_PX,
+  workspace: HEADING_HEIGHT_PX
+}
 const SCROLLER_CLASS_NAME =
   'worktree-sidebar-scrollbar min-h-0 overflow-x-hidden overflow-y-auto pl-1'
 const rowKey = (row: ThreadListRow) => row.key
@@ -66,13 +81,20 @@ export default function UnifiedThreadList({
     (state) => Boolean(state.pendingRevealWorktree || state.pendingRevealSidebarRow),
     false
   )
-  const actions = useUnifiedThreads((state) => state.actions)
+  const listOpen = useAppStoreFields(
+    ['activeView', 'appRailIntroStage', 'settings', 'sidebarOpen'],
+    selectWorkspaceListOpen
+  )
+  const actions = useUnifiedThreadActions()
   const view = useAppStoreKey('settings', useShallow(unifiedSidebarView))
+  const drawn = visible || revealing
   return actions && view ? (
-    <AppStateViewContext.Provider value={visible || revealing ? null : paused}>
+    // Folded, the list still answers "Reveal current" and the number keys, so only its rows pause.
+    <AppStateViewContext.Provider value={drawn || listOpen ? null : paused}>
       <Threads
         actions={actions}
         visible={visible}
+        rowsView={drawn ? null : paused}
         view={view}
         collapseTarget={collapseTarget}
         onRevealReady={onRevealReady}
@@ -83,9 +105,17 @@ export default function UnifiedThreadList({
   )
 }
 
+/** Hidden rows keep their last drawing. */
+const DrawnRows = memo(
+  function DrawnRows({ view, children }: { view: AppStateView | null; children: ReactNode }) {
+    return <AppStateViewContext.Provider value={view}>{children}</AppStateViewContext.Provider>
+  },
+  (previous, next) => next.view !== null && previous.view === next.view
+)
+
 const rowHeightPx = (row: ThreadListRow, projectLine: 'all' | 'archived' | 'none'): number => {
   if (row.kind !== 'thread') {
-    return row.kind === 'gap' ? 8 : row.kind === 'more' ? 28 : HEADING_HEIGHT_PX
+    return LINE_HEIGHT_PX[row.kind]
   }
   const above = projectLine === 'all' || (projectLine === 'archived' && row.archived)
   return (above ? 84 : 60) + (threadTitleWraps(row.thread, above) ? 20 : 0)
@@ -96,11 +126,13 @@ const unnamedRowHeightPx = (row: ThreadListRow): number => rowHeightPx(row, 'non
 
 function Threads({
   visible,
+  rowsView,
   actions,
   view,
   collapseTarget,
   onRevealReady
 }: ComponentProps<typeof UnifiedThreadList> & {
+  rowsView: AppStateView | null
   actions: UnifiedThreadActions
   view: UnifiedSidebarView
 }): React.JSX.Element {
@@ -141,6 +173,7 @@ function Threads({
   const collapse = useThreadListCollapse(rows, build)
   const { revealedKey, mountedKey } = useThreadListReveal({
     build,
+    groupBy: view.threadGroupBy,
     folded,
     frontKey,
     scroller,
@@ -149,10 +182,13 @@ function Threads({
   })
   // Only a list that is listening may take a reveal asked for before it loaded.
   useEffect(() => onRevealReady?.(), [onRevealReady])
-  // The start page takes the mark from the row behind it without moving the list.
-  const startPageFocused = useStartPageFocused()
+  // The start page or a workspace being created takes the mark from the row behind it.
+  const startCoversWorkspace = useAppStoreFields(
+    ['activeView', 'activePendingCreationId', 'pendingWorktreeCreations', 'startPages'],
+    selectWorktreeCreationSurfaceShown
+  )
   const marksCurrent =
-    useAppStoreKey('activeView', (activeView) => activeView === 'terminal') && !startPageFocused
+    useAppStoreKey('activeView', (activeView) => activeView === 'terminal') && !startCoversWorkspace
   const steppable = useMemo(
     () =>
       rows.flatMap((row) =>
@@ -166,6 +202,7 @@ function Threads({
     selectedKey: frontKey,
     open: actions.open
   })
+  const rowActions = useThreadFocus(rows, actions)
   // Lanes need each review's state even when the rows do not show it.
   const byReview = view.threadGroupBy === 'pr-status'
   useVisibleThreadReviews(
@@ -179,6 +216,15 @@ function Threads({
         return <div className="h-2" />
       case 'more':
         return <ThreadListMoreLine row={row} onToggle={() => toggleMore(row.key)} />
+      case 'pending':
+        return (
+          <div className={cn('pb-1', view.threadGroupBy !== 'none' && 'pl-2.5')}>
+            <PendingWorktreeRow
+              creationId={row.creationId}
+              repoName={repoMap.get(row.repoId)?.displayName ?? null}
+            />
+          </div>
+        )
       case 'workspace':
         return (
           <ThreadListWorkspaceRow
@@ -196,7 +242,7 @@ function Threads({
             thread={row.thread}
             archived={row.archived}
             namesHomeHosts={namesHomeHosts}
-            actions={actions}
+            actions={rowActions}
             selected={row.key === frontKey && marksCurrent}
             revealed={row.key === revealedKey}
             view={view}
@@ -268,47 +314,50 @@ function Threads({
         onConfirmSuppressExternalWorktreeInbox={nothing}
         onOpenWorktreeVisibility={handleOpenWorktreeVisibility}
       />
-      <div
-        ref={setScroller}
-        data-unified-thread-list=""
-        // A row focused by key stops under the pinned heading.
-        className={cn(SCROLLER_CLASS_NAME, 'flex-1 scroll-pt-7.5 pb-2')}
-      >
-        <ThreadListMotion
-          scroller={scroller}
-          rows={listed}
-          active={list.active}
-          archived={list.archived}
-        >
-          {rows.length === 0 ? (
-            <p className="px-4 py-6 text-center text-[11px] text-muted-foreground">
-              {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
-            </p>
-          ) : null}
-          {renderRows(listed, scroller)}
-        </ThreadListMotion>
-      </div>
-      {doneHeading ? (
+      <DrawnRows view={rowsView}>
         <div
-          data-thread-list-done=""
-          className="flex max-h-1/2 shrink-0 flex-col border-t border-worktree-sidebar-section-divider pt-1"
+          ref={setScroller}
+          data-unified-thread-list=""
+          // A row focused by key stops under the pinned heading.
+          className={cn(SCROLLER_CLASS_NAME, 'flex-1 scroll-pt-7.5 pb-2')}
         >
-          <div className="shrink-0 pl-1">{renderRow(doneHeading)}</div>
-          <div
-            ref={setDoneScroller}
-            className={cn(SCROLLER_CLASS_NAME, doneThreads.length > 0 && 'pb-2')}
+          <ThreadListMotion
+            scroller={scroller}
+            rows={listed}
+            active={list.active}
+            archived={list.archived}
           >
-            <ThreadListMotion
-              scroller={doneScroller}
-              rows={done}
-              active={list.active}
-              archived={list.archived}
-            >
-              {renderRows(doneThreads, doneScroller)}
-            </ThreadListMotion>
-          </div>
+            {rows.length === 0 ? (
+              <p className="px-4 py-6 text-center text-[11px] text-muted-foreground">
+                {t('threads.none', 'No threads yet. Start an agent in a workspace to see it here.')}
+              </p>
+            ) : null}
+            {renderRows(listed, scroller)}
+          </ThreadListMotion>
+          <HiddenProjectsSection />
         </div>
-      ) : null}
+        {doneHeading ? (
+          <div
+            data-thread-list-done=""
+            className="flex max-h-1/2 shrink-0 flex-col border-t border-worktree-sidebar-section-divider pt-1"
+          >
+            <div className="shrink-0 pl-1">{renderRow(doneHeading)}</div>
+            <div
+              ref={setDoneScroller}
+              className={cn(SCROLLER_CLASS_NAME, doneThreads.length > 0 && 'pb-2')}
+            >
+              <ThreadListMotion
+                scroller={doneScroller}
+                rows={done}
+                active={list.active}
+                archived={list.archived}
+              >
+                {renderRows(doneThreads, doneScroller)}
+              </ThreadListMotion>
+            </div>
+          </div>
+        ) : null}
+      </DrawnRows>
     </>
   )
 }

@@ -23,7 +23,8 @@ import {
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
 
-type ContinueBackgroundWorktreeCreationOptions = {
+type CreationSurfaceOptions = {
+  /** False once the user is elsewhere: the create goes on in the sidebar. */
   revealCreationSurface?: boolean
 }
 
@@ -48,8 +49,13 @@ export function preloadWorktreeCreationExecute(): void {
 }
 
 // Contain fire-and-forget rejections or pending creation UI remains stuck without errors.
-function startWorktreeCreation(creationId: string, request: WorktreeCreationRequest): void {
-  const originView = useAppStore.getState().activeView
+function startWorktreeCreation(
+  creationId: string,
+  request: WorktreeCreationRequest,
+  { revealCreationSurface = true }: CreationSurfaceOptions = {}
+): void {
+  // Not the view the user went to meanwhile: only the creation's own screen counts as still being on it.
+  const originView = revealCreationSurface ? useAppStore.getState().activeView : 'terminal'
   const execution = creationExecute
     ? creationExecute.executeWorktreeCreation(creationId, request, originView)
     : loadWorktreeCreationExecute().then((module) =>
@@ -111,10 +117,11 @@ function heldPromptImages({
   return promptImages?.length ? { heldChatAttachments: promptImages } : {}
 }
 
-function revealPendingCreation(
+function addPendingCreation(
   creationId: string,
   request: WorktreeCreationRequest,
-  phase: WorktreeCreationPhase
+  phase: WorktreeCreationPhase,
+  { revealCreationSurface = true }: CreationSurfaceOptions
 ): void {
   const store = useAppStore.getState()
   const indeterminate = getWorktreeCreationIndeterminate(request)
@@ -123,17 +130,23 @@ function revealPendingCreation(
     phase !== 'preparing' &&
     phase !== 'provisioning-vm'
   )
-  store.beginPendingWorktreeCreation({
-    creationId,
-    phase,
-    status: 'creating',
-    startedAt: Date.now(),
-    indeterminate,
-    loaderVisible,
-    ...heldPromptImages(request),
-    request
-  })
+  store.beginPendingWorktreeCreation(
+    {
+      creationId,
+      phase,
+      status: 'creating',
+      startedAt: Date.now(),
+      indeterminate,
+      loaderVisible,
+      ...heldPromptImages(request),
+      request
+    },
+    { select: revealCreationSurface }
+  )
   seedPendingChatDraft(creationId, request)
+  if (!revealCreationSurface) {
+    return
+  }
   // Creation UI renders only in terminal view; activate it before publishing the panel.
   if (loaderVisible) {
     store.setActiveView('terminal')
@@ -142,30 +155,38 @@ function revealPendingCreation(
 }
 
 /** Start creation without blocking the composer; the pending panel owns preparation and errors. */
-export function runBackgroundWorktreeCreation(request: WorktreeCreationRequest): string {
+export function runBackgroundWorktreeCreation(
+  request: WorktreeCreationRequest,
+  options: CreationSurfaceOptions = {}
+): string {
   const store = useAppStore.getState()
   const existingCreationId = findPendingLinkedWorkItemCreationId(
     store.pendingWorktreeCreations,
     request
   )
   if (existingCreationId) {
-    store.updatePendingWorktreeCreation(existingCreationId, { loaderVisible: true })
-    store.setActivePendingWorktreeCreation(existingCreationId)
-    store.setActiveView('terminal')
-    store.setSidebarOpen(true)
+    if (options.revealCreationSurface !== false) {
+      store.updatePendingWorktreeCreation(existingCreationId, { loaderVisible: true })
+      store.setActivePendingWorktreeCreation(existingCreationId)
+      store.setActiveView('terminal')
+      store.setSidebarOpen(true)
+    }
     return existingCreationId
   }
   // Plain-HTTP LAN clients lack randomUUID; createBrowserUuid uses getRandomValues fallback.
   const creationId = createBrowserUuid()
-  revealPendingCreation(creationId, request, getInitialWorktreeCreationPhase(request))
-  startWorktreeCreation(creationId, request)
+  addPendingCreation(creationId, request, getInitialWorktreeCreationPhase(request), options)
+  startWorktreeCreation(creationId, request, options)
   return creationId
 }
 
 /** Stage a pending entry before async preflight so the UI shows immediate progress. */
-export function beginBackgroundWorktreePreparation(request: WorktreeCreationRequest): string {
+export function beginBackgroundWorktreePreparation(
+  request: WorktreeCreationRequest,
+  options: CreationSurfaceOptions = {}
+): string {
   const creationId = createBrowserUuid()
-  revealPendingCreation(creationId, request, 'preparing')
+  addPendingCreation(creationId, request, 'preparing', options)
   return creationId
 }
 
@@ -173,7 +194,7 @@ export function beginBackgroundWorktreePreparation(request: WorktreeCreationRequ
 export function continueBackgroundWorktreeCreation(
   creationId: string,
   request: WorktreeCreationRequest,
-  options: ContinueBackgroundWorktreeCreationOptions = {}
+  options: CreationSurfaceOptions = {}
 ): boolean {
   const store = useAppStore.getState()
   const staged = store.pendingWorktreeCreations[creationId]
@@ -199,7 +220,7 @@ export function continueBackgroundWorktreeCreation(
     store.setActiveView('terminal')
     store.setSidebarOpen(true)
   }
-  startWorktreeCreation(creationId, request)
+  startWorktreeCreation(creationId, request, options)
   return true
 }
 

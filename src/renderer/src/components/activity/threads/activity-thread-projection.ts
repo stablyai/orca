@@ -14,7 +14,12 @@ import {
   resetActivityEventBuildCache
 } from '../events/activity-event-build-cache'
 import { standaloneActivityWorktreeScope } from '../events/activity-standalone-worktree'
-import { buildAgentPaneThreads, createAgentPaneThreadReuseCache } from './activity-thread-builder'
+import { activityPaneRefresh } from '../events/activity-event-incremental-pass'
+import {
+  buildAgentPaneThreads,
+  createAgentPaneThreadReuseCache,
+  refreshAgentPaneThreads
+} from './activity-thread-builder'
 import type { AgentPaneThread } from './activity-thread-types'
 import { publishActivityThreadChanges } from './activity-thread-change-feed'
 import {
@@ -266,18 +271,24 @@ function projectThreads(inputs: ActivityThreadInputs, mode: ActivityThreadMode):
     return projection.threads
   }
   const fresh = projection.build === null
-  projection.threads = buildAgentPaneThreads(
-    {
-      events:
-        mode === 'live'
-          ? build.events.filter((event) => build.liveAgentByPaneKey[event.entry.paneKey])
-          : build.events,
-      liveAgentByPaneKey: build.liveAgentByPaneKey,
-      paneEntryByPaneKey: build.paneEntryByPaneKey,
-      generatedTitlesEnabled
-    },
-    projection.cache
-  )
+  const refresh =
+    projection.build && projection.generatedTitlesEnabled === generatedTitlesEnabled
+      ? activityPaneRefresh(projection.build, build)
+      : undefined
+  projection.threads =
+    (refresh && refreshAgentPaneThreads(projection.cache, build, refresh)) ??
+    buildAgentPaneThreads(
+      {
+        events:
+          mode === 'live'
+            ? build.events.filter((event) => build.liveAgentByPaneKey[event.entry.paneKey])
+            : build.events,
+        liveAgentByPaneKey: build.liveAgentByPaneKey,
+        paneEntryByPaneKey: build.paneEntryByPaneKey,
+        generatedTitlesEnabled
+      },
+      projection.cache
+    )
   projection.build = build
   projection.generatedTitlesEnabled = generatedTitlesEnabled
   publishActivityThreadChanges(mode, projection.cache, fresh)

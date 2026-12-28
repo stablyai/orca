@@ -7,7 +7,13 @@ import { useIsWorktreePickingSendTarget } from '../../workspace-card/activity/us
 import { useWorktreeAgentExpansionState } from '../../workspace-card/activity/worktree-card-agents-expansion-state'
 import type { WorktreeCardController } from '../../workspace-card/controller/use-worktree-card-controller'
 import type { SidebarThread } from '../thread-record'
-import { useUnifiedThreads, type CardThreads } from './unified-threads-store'
+import {
+  earlierCardKey,
+  subscribeCardTerminals,
+  subscribeEarlierThreads,
+  useUnifiedThreads,
+  type CardThreads
+} from './unified-threads-store'
 
 const paused = () => () => {}
 const NONE: readonly SidebarThread[] = []
@@ -46,14 +52,15 @@ export function useCardThreadRows(card: WorktreeCardController): CardThreads | n
     () => useUnifiedThreads.getState().terminalsByWorkspace.get(identity) ?? NONE
   )
   const readEarlier = useShallow<void, readonly SidebarThread[]>(
-    () => useUnifiedThreads.getState().earlier.get(identity) ?? NONE
+    () =>
+      useUnifiedThreads.getState().earlier.get(earlierCardKey(identity, worktree.repoId)) ?? NONE
   )
   const terminals = useSyncExternalStore(
-    listed && showTerminals ? useUnifiedThreads.subscribe : paused,
+    listed && showTerminals ? subscribeCardTerminals : paused,
     listed && showTerminals ? readTerminals : noRows
   )
   const earlier = useSyncExternalStore(
-    current ? useUnifiedThreads.subscribe : paused,
+    current ? subscribeEarlierThreads : paused,
     current ? readEarlier : noRows
   )
   const hasRows = terminals.length > 0 || earlier.length > 0

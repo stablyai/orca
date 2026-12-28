@@ -8,7 +8,7 @@ export function ThreadAgentIcon({ thread }: { thread: SidebarThread }): React.JS
   return thread.plainTerminal ? (
     <Terminal className="size-3.5" />
   ) : (
-    <AgentTypeIcon agentType={thread.agentType} size={14} />
+    <AgentTypeIcon monochrome agentType={thread.agentType} size={14} />
   )
 }
 

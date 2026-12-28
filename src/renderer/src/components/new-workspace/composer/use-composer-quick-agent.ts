@@ -44,13 +44,15 @@ export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
   { recovery, resumed }: Pick<ComposerModalData, 'recovery' | 'resumed'>,
   /** Set for a thread without a project, which runs on Home's machine. */
-  homeAgentRows: ComposerAgentRows | null
+  homeAgentRows: ComposerAgentRows | null,
+  /** That machine cannot run one now; the pick waits for one that can. */
+  homeBlocked = false
 ) {
   // User picks outrank newly detected preferences. Derive from an override so detection stays current without an effect-driven extra commit.
   const [quickAgentOverride, setQuickAgentOverride] = useState<TuiAgent | null | undefined>(
     resumed?.agent ? resumed.agent.agent : recovery?.agent
   )
-  const agentRows = homeAgentRows ?? cardProps.agentRows
+  const agentRows = homeBlocked ? null : (homeAgentRows ?? cardProps.agentRows)
   const observation = useAgentMenuObservation(
     agentRows?.target ?? null,
     Boolean(agentRows),
@@ -101,7 +103,9 @@ export function useComposerQuickAgent(
     })
   }
   const pickIsForTarget =
-    quickAgentPick.contextKey === observation.contextKey || (saved && !saved.settled) === true
+    homeBlocked ||
+    quickAgentPick.contextKey === observation.contextKey ||
+    (saved && !saved.settled) === true
   // Detection can briefly omit the picked CLI; selectionFor blocks Create until it returns.
   const pickedForTarget =
     // After a restart it can be gone for good.

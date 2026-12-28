@@ -1,4 +1,8 @@
-import { PERSONAL_QUEUE_CARD_SQL } from '../database/journal-submission-window-indexes'
+import {
+  PERSONAL_QUEUE_CARD_SQL,
+  QUEUE_SENT_TIME_SQL,
+  SEND_QUEUED_CARD_SQL
+} from '../database/journal-submission-window-indexes'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
@@ -189,6 +193,24 @@ export function readJournalDomainPersonSentAt(
   return sentAt
 }
 
+const indexedReaders = new WeakSet<JournalSqlScope['db']>()
+
+// Until the idle upgrade finishes, avoid a correlated scan of submissions for every queue card.
+function hasPersonSendIndexes({ db }: JournalSqlScope): boolean {
+  if (indexedReaders.has(db)) {
+    return true
+  }
+  const row = db
+    .prepare(`SELECT count(*) AS found FROM sqlite_master WHERE type='index'
+    AND name IN ('journal_submission_person_card','journal_submission_person_time','journal_queue_sent_time')`)
+    .get()
+  if (Number(row?.found) !== 3) {
+    return false
+  }
+  indexedReaders.add(db)
+  return true
+}
+
 /** When a person last sent a message, delivered or still waiting; undefined when none did. */
 function queryPersonSentAt(scope: JournalSqlScope, cachedQueue?: PersonSend) {
   // A populated upgrade may still be waiting for the idle index build. Read its queue once per revision.
@@ -197,12 +219,54 @@ function queryPersonSentAt(scope: JournalSqlScope, cachedQueue?: PersonSend) {
     : `(SELECT MAX(${CARD_SENT_AT_SQL})
         FROM journal_queue_cards card
         WHERE session_id=? AND epoch=? AND ${PERSONAL_QUEUE_CARD_SQL})`
+  // Start with the newest submission's actual send time. Only later cards or direct sends can win.
+  const indexed = hasPersonSendIndexes(scope)
+  const accepted = indexed
+    ? `WITH newest AS (
+      SELECT ${SEND_SENT_AT_SQL} AS sent_at
+      FROM journal_submission_attempts send INDEXED BY journal_submission_person_time
+      WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1
+      ORDER BY submitted_at DESC LIMIT 1
+    ), accepted_card AS (
+      SELECT ${QUEUE_SENT_TIME_SQL} AS sent_at FROM journal_queue_cards card INDEXED BY journal_queue_sent_time
+      WHERE session_id=? AND epoch=? AND ${QUEUE_SENT_TIME_SQL} IS NOT NULL
+        AND ${QUEUE_SENT_TIME_SQL}>(SELECT sent_at FROM newest)
+        AND EXISTS (
+          SELECT 1 FROM journal_submission_attempts INDEXED BY journal_submission_person_card
+          WHERE session_id=card.session_id AND epoch=card.epoch
+          AND dispatch_state='accepted' AND admitted_personal=1
+          AND ${SEND_QUEUED_CARD_SQL} IS NOT NULL AND ${SEND_QUEUED_CARD_SQL}=+card.message_id
+        )
+      ORDER BY ${QUEUE_SENT_TIME_SQL} DESC
+      -- No personal handoffs means zero card reads, even in an agent-only queue.
+      LIMIT EXISTS (
+          SELECT 1 FROM journal_submission_attempts INDEXED BY journal_submission_person_card
+          WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1
+          AND ${SEND_QUEUED_CARD_SQL} IS NOT NULL
+        )
+    ), latest AS (
+      SELECT sent_at FROM newest UNION ALL SELECT sent_at FROM accepted_card
+    ), direct AS (
+      SELECT submitted_at AS sent_at FROM journal_submission_attempts send INDEXED BY journal_submission_person_time
+      WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1
+        AND submitted_at>(SELECT MAX(sent_at) FROM latest)
+        AND NOT EXISTS (
+          SELECT 1 FROM journal_queue_cards card
+          WHERE card.session_id=send.session_id AND card.epoch=send.epoch
+          AND card.message_id=(CASE WHEN json_valid(send.payload_json) THEN json_extract(send.payload_json,'$.queuedMessageId') END)
+          AND ${CARD_SENT_AT_SQL} IS NOT NULL
+        )
+      ORDER BY submitted_at DESC LIMIT 1
+    )
+    SELECT sent_at FROM latest
+    UNION ALL SELECT sent_at FROM direct`
+    : `SELECT ${SEND_SENT_AT_SQL} AS sent_at
+        FROM journal_submission_attempts send INDEXED BY journal_submission_person_acceptance
+        WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1`
   const row = prepareStatusRead(
     scope,
     `SELECT ${queue} AS queued_at, MAX(sent_at) AS sent_at FROM (
-      SELECT ${SEND_SENT_AT_SQL} AS sent_at
-        FROM journal_submission_attempts send INDEXED BY journal_submission_person_acceptance
-        WHERE session_id=? AND epoch=? AND dispatch_state='accepted' AND admitted_personal=1
+      SELECT sent_at FROM (${accepted})
       UNION ALL
       SELECT ${SEND_SENT_AT_SQL}
         FROM journal_submission_attempts send INDEXED BY journal_submission_unsettled
@@ -210,6 +274,7 @@ function queryPersonSentAt(scope: JournalSqlScope, cachedQueue?: PersonSend) {
         AND admitted_personal=1) AS sends`
   ).get(
     ...(cachedQueue ? [cachedQueue.queuedAt ?? null] : scope.prefix),
+    ...(indexed ? [...scope.prefix, ...scope.prefix, ...scope.prefix] : []),
     ...scope.prefix,
     ...scope.prefix
   )

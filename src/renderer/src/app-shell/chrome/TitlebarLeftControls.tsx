@@ -18,7 +18,6 @@ import {
 } from '@/store/slices/ui/workspace-navigation-history'
 import { useShortcutLabel } from '../../lib/keyboard/useShortcutLabel'
 import { useAppStore } from '../../store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { selectAppRailVisible } from '../../components/app-rail/app-rail-layout'
 import { hasCustomTitleBar, hasMacTrafficLights } from './app-window-chrome'
@@ -147,13 +146,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
     showTitlebarAppName,
     activeView
   } = layout
-  // The unified sidebar opens with the app's name, so the titlebar does not repeat it.
-  const nameInSidebar = useAppStoreKey(
-    'settings',
-    (settings) => settings?.experimentalUnifiedSidebar === true && !isSecondaryAppWindow()
-  )
   // Collapsed hands the wordmark's width to the tab strip while saved state keeps rail pages from shifting the toggle.
-  const showAppName = showTitlebarAppName && savedSidebarOpen && !nameInSidebar
+  const showAppName = showTitlebarAppName && savedSidebarOpen
   // Same rule for the Windows/Linux logo so the menu and toggle hold their x across every page.
   const showLogo = savedSidebarOpen
   // Only this chrome puts the menu next to the toggle, so only here do they share one box.

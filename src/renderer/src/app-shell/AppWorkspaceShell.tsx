@@ -195,6 +195,7 @@ function ActivePage({
             <StartPage
               page={page.shown && !startPageShown ? { ...page, shown: false } : page}
               rests={!page.shown && page.id !== warmPageId}
+              showsSetupIssues={unifiedSidebar && layout.nothingOpen}
               reserveCollapsedSidebarHeaderSpace={layout.leftTitlebarChromeLayout.isFloating}
             />
           </Suspense>

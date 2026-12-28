@@ -149,6 +149,7 @@ export function VirtualizedList<TRow>({
   estimateRowHeightPx = VIRTUALIZED_LIST_ROW_HEIGHT_PX,
   activeRowKey,
   revealActiveRowOnKeyChangeOnly = false,
+  revealActiveRowOnMount = true,
   minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
   announceListPosition = false,
   hasUnloadedRows,
@@ -170,6 +171,8 @@ export function VirtualizedList<TRow>({
   activeRowKey?: string
   // Lists whose active row follows focus: a reorder that only shifts that row must not scroll back to it.
   revealActiveRowOnKeyChangeOnly?: boolean
+  // Off where the scroller opens at its top, with content above the rows that must stay in view.
+  revealActiveRowOnMount?: boolean
   minimumRows?: number
   // Expose list semantics only by opt-in on the windowed path; small fragments have no role container, and other surfaces own their a11y roles.
   announceListPosition?: boolean
@@ -236,6 +239,10 @@ export function VirtualizedList<TRow>({
       }
       return
     }
+    if (!revealActiveRowOnMount && revealedRef.current === null) {
+      revealedRef.current = { key: activeRowKey, scrollElement }
+      return
+    }
     const revealed = revealedRef.current
     if (
       activeIndex < 0 ||
@@ -251,6 +258,7 @@ export function VirtualizedList<TRow>({
     activeIndex,
     activeRowKey,
     revealActiveRowOnKeyChangeOnly,
+    revealActiveRowOnMount,
     scrollElement,
     virtualize,
     virtualizer

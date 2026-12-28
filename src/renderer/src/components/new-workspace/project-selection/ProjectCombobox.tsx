@@ -78,7 +78,8 @@ export default function ProjectCombobox({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const searchInMenu = searchIn === 'menu'
   const openState = useState(false)
-  const recentIds = useRecentProjectIds(openState[0])
+  // The field's own arrow keys arm a row from the closed list, so its order must already match.
+  const recentIds = useRecentProjectIds(openState[0] || !searchInMenu)
   const hasAddProjectRow = Boolean(onAddProject || addProjectMenu)
   const hasManageProjectsRow = Boolean(onManageProjects)
   const sectionsFor = useCallback(

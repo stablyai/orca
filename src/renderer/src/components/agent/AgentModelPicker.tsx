@@ -11,7 +11,8 @@ import {
 } from './AgentModelPickerSection'
 import { AgentModelPickerSetup, AgentModelPickerSetupDock } from './AgentModelPickerSetup'
 import { usePointerHeadedToSetup, useSetupFitsBeside } from './agent-model-setup-beside'
-import { offeredSurface } from './AgentLaunchOpenIn'
+import { agentPickBlocked } from './AgentLaunchOpenIn'
+import { keepOpenedSurface, ownDraft } from './agent-model-own-draft'
 import { agentLaunchSetupEditable, agentLaunchSetupState } from './agent-launch-setup-state'
 import {
   AGENT_SETTINGS_CHOICE,
@@ -33,12 +34,10 @@ import {
   agentPickerModelRows,
   type AgentPickerModelRow
 } from '#shared/agent-launch/picker/agent-launch-picker-top-models'
-import {
-  agentPickerDraft,
-  type AgentPickerDraft,
-  type AgentPickerDraftOwner,
-  type AgentPickerEntry,
-  type AgentPickerSurface
+import type {
+  AgentPickerDraft,
+  AgentPickerDraftOwner,
+  AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
@@ -48,19 +47,6 @@ type Agent = AgentPickerEntry['agent']
 const NO_CHOICES: readonly AgentPickerChoice[] = []
 /** Without the leading agents, other agents' models fill the list to this many. */
 const FEWEST_MODELS = 5
-
-// The form holds one agent's setup, so where each of the others last opened is kept here.
-const openedIn = new WeakMap<AgentPickerDraftOwner, Map<Agent, AgentPickerSurface>>()
-
-function ownDraft(
-  entry: AgentPickerEntry,
-  value: AgentPickerDraft | undefined,
-  scope: AgentPickerDraftOwner
-): AgentPickerDraft {
-  return value?.agent === entry.agent
-    ? { ...value, surface: offeredSurface(entry, value.surface) }
-    : agentPickerDraft(entry, offeredSurface(entry, openedIn.get(scope)?.get(entry.agent)))
-}
 
 /** One search over the user's bots and every agent's models; before a query it lists a few of each. */
 export function AgentModelPicker({
@@ -109,7 +95,7 @@ export function AgentModelPicker({
   const shownRow = useRef<HTMLDivElement>(null)
   const pointer = usePointerHeadedToSetup(setupPanel, shownRow)
 
-  const contactPicked = choices.some((choice) => choice.checked)
+  const contactPicked = choices.find((choice) => choice.checked)
   const entry = contactPicked ? undefined : entries.find((candidate) => candidate.agent === agent)
   const draft = useMemo(
     () => entry && ownDraft(entry, value, draftScope),
@@ -124,6 +110,8 @@ export function AgentModelPicker({
     : agent === null && !contactPicked
       ? blankTerminal?.id
       : undefined
+  // Kept apart from currentKey, which pins a model row.
+  const startKey = currentKey ?? contactPicked?.id
   const searching = query.trim().length > 0
 
   const search = (next: string): void => {
@@ -132,8 +120,7 @@ export function AgentModelPicker({
     setEdited(undefined)
   }
   const take = (next: AgentPickerEntry, picked: AgentPickerDraft): void => {
-    const opened = openedIn.get(draftScope) ?? new Map<Agent, AgentPickerSurface>()
-    openedIn.set(draftScope, opened.set(next.agent, picked.surface))
+    keepOpenedSurface(draftScope, next.agent, picked.surface)
     onPick(next.agent, picked, next, picked.surface)
   }
   const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices, close = false): void => {
@@ -161,7 +148,7 @@ export function AgentModelPicker({
       : row.catalogRead === 'pending'
         ? t('agentPicker.catalogLoading', 'Loading models…')
         : undefined,
-    disabled: !row.surfaces.length || row.defaultsPending,
+    disabled: agentPickBlocked(row, ownDraft(row, value, draftScope).surface),
     setup: { entry: row },
     onSelect: (close) => pick(row, undefined, close)
   })
@@ -283,7 +270,7 @@ export function AgentModelPicker({
   }
   const sections = searching ? [{ key: 'found', rows: searchRows() }] : homeSections()
   const rows = sections.flatMap((section) => section.rows)
-  const currentRow = searching ? undefined : rows.find((row) => row.key === currentKey)
+  const currentRow = searching ? undefined : rows.find((row) => row.key === startKey)
   // Under the list, the setup is reached across other rows, so it stays the picked model's.
   const shown = beside
     ? (rows.find((row) => row.key === moved) ??
@@ -315,7 +302,7 @@ export function AgentModelPicker({
   const settings = choices.find((choice) => choice.id === AGENT_SETTINGS_CHOICE)
   const highlight = useSetupModelHighlight(
     command,
-    searching ? undefined : currentKey,
+    searching ? undefined : startKey,
     query.trim(),
     rows.length,
     searching,
@@ -326,8 +313,9 @@ export function AgentModelPicker({
   useLayoutEffect(() => {
     if (picks) {
       const level =
-        setupPanel.current?.querySelector<HTMLElement>('[role="slider"]') ??
-        root.current?.querySelector<HTMLElement>('[cmdk-input]')
+        setupPanel.current?.querySelector<HTMLElement>(
+          '[role="slider"]:not(:disabled):not([aria-disabled=true])'
+        ) ?? root.current?.querySelector<HTMLElement>('[cmdk-input]')
       level?.focus({ preventScroll: true })
     }
   }, [picks])
@@ -336,6 +324,7 @@ export function AgentModelPicker({
     shownEntry && shownDraft && shownEntry.surfaces.length > 0 ? (
       <div ref={setupPanel}>
         <AgentModelPickerSetup
+          draftScope={draftScope}
           immediate={shown?.key === currentKey || shown?.key === edited}
           entry={shownEntry}
           draft={shownDraft}
@@ -373,8 +362,10 @@ export function AgentModelPicker({
         if (event.key === 'Enter' && entered.current) {
           entered.current = false
           event.preventDefault()
-          const fallback = shown && !shown.disabled ? shown : rows.find((row) => !row.disabled)
-          if (fallback) {
+          // Before a search, Enter on a row that cannot be picked yet only closes the menu.
+          const fallback =
+            shown && (!shown.disabled || !searching) ? shown : rows.find((row) => !row.disabled)
+          if (fallback && !fallback.disabled) {
             selectRow(fallback, fallback.current ?? fallback.key === currentKey, true)
           } else if (!searching) {
             onClose()
@@ -406,6 +397,10 @@ export function AgentModelPicker({
             // The slider's own arrows are already handled.
             (event.key === 'ArrowUp' && !event.defaultPrevented))
         ) {
+          if (event.key !== 'ArrowUp') {
+            event.preventDefault()
+            search(query + event.key)
+          }
           focusSearch()
         }
       }}

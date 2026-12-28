@@ -17,7 +17,7 @@ import { useThreadRowFacts } from './thread-row-facts'
 import { ThreadRowTime } from './ThreadRowTime'
 import { UnifiedThreadMenu } from './UnifiedThreadMenu'
 import {
-  useUnifiedThreads,
+  useUnifiedThreadActions,
   type CardThreads,
   type UnifiedThreadActions
 } from './unified-threads-store'
@@ -53,7 +53,7 @@ export function CardThreadRows({
   tight: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const actions = useUnifiedThreads((state) => state.actions)
+  const actions = useUnifiedThreadActions()
   const identity = getWorktreeHostIdentity(card.worktree)
   const [expanded, setExpanded] = useState(() => expandedWorkspaces.has(identity))
   const startPageFocused = useStartPageFocused()
@@ -63,6 +63,11 @@ export function CardThreadRows({
   )
   if (!actions) {
     return null
+  }
+  // This view has no Done list, so only the toast's Undo brings a thread back.
+  const rowActions: UnifiedThreadActions = {
+    ...actions,
+    archive: (paneKey) => actions.archive(paneKey, { undoToast: true })
   }
   const layout: Layout =
     card.agentActivityDisplayMode === 'compact' || card.compactCards ? 'compact' : 'full'
@@ -92,7 +97,7 @@ export function CardThreadRows({
           key={thread.paneKey}
           layout={layout}
           thread={thread}
-          actions={actions}
+          actions={rowActions}
           selected={thread.paneKey === frontTerminal}
         />
       ))}
@@ -112,7 +117,7 @@ export function CardThreadRows({
                 key={thread.paneKey}
                 layout={layout}
                 thread={thread}
-                actions={actions}
+                actions={rowActions}
               />
             ))
         : null}

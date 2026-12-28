@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react'
 import { EyeOff, Settings, SlidersHorizontal } from 'lucide-react'
-import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -66,7 +65,7 @@ function SidebarSectionItems({ quietIcons = false }: { quietIcons?: boolean }) {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
   const controls = useSectionMenuControls()
-  const iconClass = cn('size-[15px] stroke-[1.5] text-muted-foreground', quietIcons && 'opacity-60')
+  const quietIconClass = 'size-[15px] stroke-[1.5] text-muted-foreground opacity-60'
   return (
     <>
       <DropdownMenuLabel>
@@ -82,13 +81,15 @@ function SidebarSectionItems({ quietIcons = false }: { quietIcons?: boolean }) {
             onSelect={(event) => event.preventDefault()}
             onCheckedChange={control.onChange}
           >
-            <control.icon className={iconClass} />
+            <control.icon
+              className={quietIcons ? quietIconClass : 'size-4 text-muted-foreground'}
+            />
             {control.label}
           </DropdownMenuCheckboxItem>
         ))}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={openSidebarSectionsSettings}>
-        <Settings className={iconClass} />
+        <Settings className={quietIcons ? quietIconClass : 'size-4'} />
         {t('settings.sidebarSections.open', 'Sidebar settings')}
       </DropdownMenuItem>
     </>

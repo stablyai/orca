@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { ThreadRowsVisible } from './unified-threads-store'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -16,8 +18,12 @@ export function ThreadRowTime({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const short = useNowSnapshot(30_000, (now) =>
-    layout === 'full' && now - at < 60_000 ? null : formatUiShortTimeAgo(at, locale, now)
+  const active = useContext(ThreadRowsVisible)
+  const short = useNowSnapshot(
+    30_000,
+    (now) =>
+      layout === 'full' && now - at < 60_000 ? null : formatUiShortTimeAgo(at, locale, now),
+    active
   )
   const text =
     short === null

@@ -15,12 +15,14 @@ import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
+import { agentPickBlocked } from './AgentLaunchOpenIn'
 import { optionEdit } from './AgentLaunchSetupFooter'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
 import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import {
+  displayedEffortLevel,
   effortLevelUnderUltracode,
   effortSliderLevels,
   ULTRACODE_EFFORT
@@ -39,6 +41,7 @@ import {
 import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
   AgentPickerDraft,
+  AgentPickerDraftOwner,
   AgentPickerEntry,
   AgentPickerSurface
 } from '#shared/agent-launch/picker/agent-launch-picker'
@@ -60,12 +63,16 @@ export function handleModelPickerSetupEnter(event: KeyboardEvent, onDone: () => 
   onDone()
 }
 
+const previousEffort = new WeakMap<AgentPickerDraftOwner, { scope: string; value?: string }>()
+
 function Reasoning({
+  draftScope,
   scope,
   descriptor,
   modelDefault,
   onSet
 }: {
+  draftScope: AgentPickerDraftOwner
   scope: string
   descriptor: SessionOptionDescriptor
   /** The level the model runs at when none is chosen. */
@@ -73,7 +80,7 @@ function Reasoning({
   onSet: (value: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [saved, setSaved] = useState<{ scope: string; value: string }>()
+  const saved = previousEffort.get(draftScope)
   if (descriptor.kind.type !== 'select') {
     return null
   }
@@ -83,7 +90,7 @@ function Reasoning({
   const ultracodeOn = active === ULTRACODE_EFFORT
   const remembered = saved?.scope === scope ? saved.value : undefined
   const underlying = effortLevelUnderUltracode(levels, remembered)
-  const value = ultracodeOn ? underlying : active
+  const value = displayedEffortLevel(levels, active)
   const disabled = !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
   // Arguments can own the level, which is then named rather than offered.
   const current =
@@ -128,9 +135,7 @@ function Reasoning({
           disabled={disabled || !underlying}
           onChange={(on) => {
             if (on) {
-              if (value !== undefined) {
-                setSaved({ scope, value })
-              }
+              previousEffort.set(draftScope, { scope, value: active })
               onSet(ultracode.value)
             } else if (underlying) {
               onSet(underlying)
@@ -242,6 +247,7 @@ function useDwelt(key: string, immediate: boolean): boolean {
 
 /** What can be changed about how a model starts; empty when nothing can. */
 export function AgentModelPickerSetup({
+  draftScope,
   immediate,
   entry,
   draft,
@@ -250,6 +256,7 @@ export function AgentModelPickerSetup({
   onSurface,
   onDone
 }: {
+  draftScope: AgentPickerDraftOwner
   immediate: boolean
   entry: AgentPickerEntry
   draft: AgentPickerDraft
@@ -291,6 +298,7 @@ export function AgentModelPickerSetup({
     >
       {effort ? (
         <Reasoning
+          draftScope={draftScope}
           scope={JSON.stringify([entry.agent, currentModel, draft.surface])}
           descriptor={effort}
           modelDefault={model?.defaultEffort}
@@ -313,7 +321,7 @@ export function AgentModelPickerSetup({
         <SwitchRow
           label={t('agentPicker.openInTerminal', 'Open in terminal')}
           checked={draft.surface === 'terminal'}
-          disabled={disabled}
+          disabled={disabled || (draft.surface === 'terminal' && agentPickBlocked(entry, 'chat'))}
           onChange={(on) => onSurface(on ? 'terminal' : 'chat')}
         />
       ) : null}

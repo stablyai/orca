@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { isRestoredLineage } from '#shared/agent-status/contracts/agent-status-types'
 import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
 import { resolveTerminalTabTitle } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { Worktree } from '#shared/worktree/types'
@@ -13,8 +14,8 @@ const rowByTab = new WeakMap<SidebarThread['tab'], SidebarThread>()
 
 export const plainTerminalKey = (tabId: string) => `shell-${tabId}`
 
-/** Terminals that run no agent and belong to no worker. */
-export function createPlainTerminalSelector() {
+/** Terminals that no agent row stands for and that belong to no worker. */
+export function createPlainTerminalSelector({ cardsShown }: { cardsShown: boolean }) {
   type BotCheck = (workspace: Worktree) => boolean
   let previous: ActivityThreadSnapshot['storeData'] | undefined
   let botCheck: BotCheck | undefined
@@ -83,7 +84,7 @@ export function createPlainTerminalSelector() {
     }
     if (rebuild) {
       roots.clear()
-      rows = plainTerminalThreads(store, check, fallback, roots)
+      rows = plainTerminalThreads(store, check, fallback, roots, cardsShown)
       plainTabs = new Set(rows.map((row) => row.tab.id))
     }
     previous = store
@@ -99,7 +100,8 @@ function plainTerminalThreads(
   store: ActivityThreadSnapshot['storeData'],
   isBotWorkspace: (workspace: Worktree) => boolean,
   fallbackTitle: string,
-  roots: Map<string, readonly string[]>
+  roots: Map<string, readonly string[]>,
+  cardsShown: boolean
 ): SidebarThread[] {
   const { projection } = store.agentStatusByPaneKey
   const workerTabs = new Set(
@@ -112,10 +114,16 @@ function plainTerminalThreads(
     if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
       continue
     }
-    // A card also draws agents it knows only from a terminal's title.
+    // Only cards draw an agent known just from a terminal's title; the thread list lists its terminal.
     const displayed = projection.display.roots(worktreeId)
     roots.set(worktreeId, displayed)
-    const agentTabs = new Set(displayed.map((key) => projection.row(key)?.tab.id))
+    const agentTabs = new Set(
+      displayed.flatMap((key) => {
+        const row = projection.row(key)
+        const work = row?.entry.orchestration
+        return row && (cardsShown || (work && !isRestoredLineage(work))) ? [row.tab.id] : []
+      })
+    )
     const hosts = new Map<string, ExecutionHostId | undefined>(
       (store.activityTabs[worktreeId] ?? []).map((tab) => [tab.entityId, tab.executionHostId])
     )

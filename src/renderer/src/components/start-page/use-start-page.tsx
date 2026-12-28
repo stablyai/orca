@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { UseComposerStateResult } from '@/hooks/useComposerState'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
@@ -59,6 +59,16 @@ type StartPageArgs = {
   onDraftChange: ((draft: StartPageDraft) => void) | undefined
   onClose: StartPagePlacementArgs['onClose']
   isCancelled: () => boolean
+  isInFront: StartPagePlacementArgs['isInFront']
+}
+
+function keepSubmitted(
+  { submitted: kept }: NonNullable<StartPageArgs['taskBox']>,
+  submitted: NativeChatComposerDraft | null
+): void {
+  if (kept) {
+    kept.current = submitted
+  }
 }
 
 function useStartPageInputs({
@@ -70,7 +80,8 @@ function useStartPageInputs({
   choice,
   readPickerInputs,
   onClose,
-  isCancelled
+  isCancelled,
+  isInFront
 }: StartPageArgs) {
   const draftScopeKey = taskBox?.draftScopeKey ?? null
   const { box, hasTask } = useStartPageTask(draftScopeKey, modalData.initialPrompt)
@@ -78,6 +89,12 @@ function useStartPageInputs({
   const [promptImages, setPromptImages] = useState(NO_IMAGES)
   const [sourceMenu, setSourceMenu] = useState<StartPageSourceMenuState | null>(null)
   const [uploading, setUploading] = useState(false)
+  // Out of sight, the box cannot show it.
+  const onUploadFailed = useCallback(() => {
+    if (isInFront?.() === false) {
+      onClose('unsent')
+    }
+  }, [isInFront, onClose])
   const hasName = cardProps.name.trim() !== '' || cardProps.smartNameSelection !== null
   // Clearing the name keeps its row, which still has the cursor.
   const [nameOpen, setNameOpen] = useState(hasName)
@@ -91,7 +108,8 @@ function useStartPageInputs({
     enabled: taskBox !== undefined && !modalData.lockProject && smartNameSelection === null,
     resumed: modalData.resumed?.contact,
     onClose,
-    isCancelled
+    isCancelled,
+    isInFront
   })
   // A project group's create cannot pass a plain terminal command, and offers no existing workspaces.
   const showsCommand = noProject.selected || contacts.picked !== null || !projectGroupId
@@ -110,7 +128,8 @@ function useStartPageInputs({
     choice,
     readPickerInputs,
     onClose,
-    isCancelled
+    isCancelled,
+    isInFront
   })
   const startsThread = placement.startsThread || contacts.picked !== null
   const linked = useMemo(
@@ -128,7 +147,8 @@ function useStartPageInputs({
     agent,
     choice,
     readPickerInputs,
-    worktreeId: sourceWorktreeId
+    worktreeId: sourceWorktreeId,
+    repoPath: noProject.selected || projectGroupId ? undefined : cardProps.selectedRepo?.path
   })
   const projectless = noProject.selected
   const takesImages = contacts.picked ? contacts.takesImages : chat.takesImages
@@ -143,6 +163,7 @@ function useStartPageInputs({
     setSourceMenu,
     uploading,
     setUploading,
+    onUploadFailed,
     inTask,
     nameOpen,
     setNameOpen,
@@ -192,7 +213,15 @@ function usePageDraft(
           : t('startPage.newWorkspace', 'New workspace')
       : ''
   const members = useMemberBranches(
-    taskBox && !startsThread ? cardProps.selectedRepoProjectId : null,
+    taskBox?.draftScopeKey ?? null,
+    JSON.stringify([
+      cardProps.selectedProjectId ?? cardProps.selectedRepoProjectId,
+      cardProps.repoId,
+      cardProps.selectedRepoExecutionHostId,
+      // A draft's recipe counts before it is listed, or its arrival would drop the draft's picks.
+      snapshotSource.ephemeralVmRecipeId
+    ]),
+    cardProps.selectedRepoProjectId,
     modalData.resumed?.members
   )
   useStartPageDraftReport({
@@ -258,6 +287,7 @@ export function useStartPage(args: StartPageArgs) {
     setSourceMenu,
     uploading,
     setUploading,
+    onUploadFailed,
     inTask,
     nameOpen,
     setNameOpen,
@@ -278,6 +308,7 @@ export function useStartPage(args: StartPageArgs) {
   }
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
+        draftScopeKey: taskBox.draftScopeKey,
         startsThread,
         threadListOnly: taskBox.threadListOnly,
         starting: placement.starting || contacts.starting,
@@ -286,9 +317,7 @@ export function useStartPage(args: StartPageArgs) {
         prompt: {
           value: prompt.value,
           onChange: (text, images, submitted) => {
-            if (taskBox.submitted) {
-              taskBox.submitted.current = submitted
-            }
+            keepSubmitted(taskBox, submitted)
             setPromptImages(takesImages ? images : NO_IMAGES)
             prompt.onChange(takesImages ? text : promptWithImagePaths(text, images))
           }
@@ -309,7 +338,8 @@ export function useStartPage(args: StartPageArgs) {
               ? noProject.startsHere
               : (cardProps.selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) ===
                   LOCAL_EXECUTION_HOST_ID && !cardProps.selectedEphemeralVmRecipeId,
-          onUploadingChange: setUploading
+          onUploadingChange: setUploading,
+          onUploadFailed
         },
         // A project group's create has no way to pass a terminal its command.
         command: startsThread || !projectGroupId ? { value: command, onChange: setCommand } : null,
@@ -328,6 +358,7 @@ export function useStartPage(args: StartPageArgs) {
         noProject: noProject.offered
           ? {
               selected: projectless,
+              blockedReason: noProject.blockedReason,
               onSelect: () => {
                 unlinkSource()
                 noProject.choose(true)
@@ -392,7 +423,9 @@ export function useStartPage(args: StartPageArgs) {
     /** A bot or group brings its own agent, so the agent picker has nothing to wait for. */
     talksToContact: contacts.picked !== null,
     start: contacts.picked ? () => contacts.start(prompt.value, promptImages) : placement.start,
-    startDisabled: contacts.picked ? contacts.startDisabled : placement.startDisabled,
+    startDisabled: contacts.picked
+      ? contacts.startDisabled
+      : placement.startDisabled || noProject.blockedReason !== null,
     terminalCommand,
     /** Keeps the draft until the workspace is there; a plain terminal is never told the task. */
     readCreateOptions: () => {
@@ -401,9 +434,12 @@ export function useStartPage(args: StartPageArgs) {
       }
       const scope = taskBox.draftScopeKey
       const submitted = agent !== null ? taskBox.submitted?.current : null
-      const { text, images } = submitted ?? readNativeChatComposerDraft(scope)
+      const { text, images, document, skillOrigin, pastedTextFiles } =
+        submitted ?? readNativeChatComposerDraft(scope)
       return {
-        ...(agent !== null || !hasTask ? { startPageDraft: { scope, text, images } } : {}),
+        ...(agent !== null || !hasTask
+          ? { startPageDraft: { scope, text, images, document, skillOrigin, pastedTextFiles } }
+          : {}),
         ...(promptImages.length ? { promptImages } : {}),
         onReopen: () => reopenStartPage(scope)
       }

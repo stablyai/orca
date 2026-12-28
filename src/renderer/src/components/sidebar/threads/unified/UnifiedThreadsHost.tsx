@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { directCopyIdentity } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { shallow, useShallow } from '@/store/shallow'
-import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import { useThreadsEngine } from '../use-threads-engine'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -17,6 +20,7 @@ import { createDonePartition } from './done-partition'
 import { isThreadRunning } from './thread-archive-rule'
 import { useUnarchiveReopened } from './use-unarchive-reopened'
 import {
+  earlierCardKey,
   NO_UNIFIED_THREADS,
   useUnifiedThreads,
   type UnifiedThreadActions
@@ -69,11 +73,49 @@ function combineListedThreads(
   })
 }
 
+/** Either route's card can be the one listed, so a relayed workspace's rows go to both. */
+function groupByCard(
+  threads: readonly SidebarThread[],
+  copies: ReturnType<typeof useRelayedWslCopies>,
+  cardKey: (identity: string, repoId: string) => string = (identity) => identity
+): ReadonlyMap<string, readonly SidebarThread[]> {
+  const rows = new Map<string, SidebarThread[]>()
+  for (const thread of threads) {
+    const identity = getWorktreeHostIdentity(thread.worktree)
+    const direct = copies && directCopyIdentity(identity, copies)
+    for (const copy of direct ? [identity, direct] : [identity]) {
+      const card = cardKey(copy, thread.worktree.repoId)
+      rows.set(card, [...(rows.get(card) ?? []), thread])
+    }
+  }
+  return rows
+}
+
 /** Records threads and publishes them to the cards and the thread list. Draws nothing. */
-export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): null {
+export default function UnifiedThreadsHost({
+  onOpen,
+  visible
+}: {
+  onOpen: () => void
+  visible: boolean
+}): null {
   const t = useTranslate()
   const profile = useAppStoreKey('activeOrcaProfileId')
+  const { threadListOnly, listsTerminals, listsEarlier } = useAppStoreKey(
+    'settings',
+    useShallow((settings) => {
+      const view = unifiedSidebarView(settings)
+      return {
+        threadListOnly: view?.workspaces === false,
+        listsTerminals: view?.plainTerminals === true,
+        listsEarlier: view?.workspaces === true && view.closedThreads
+      }
+    })
+  )
+  const relayedCopies = useRelayedWslCopies()
+  const directHosts = relayedCopies?.directHostByRelayedHost
   const {
+    hidden,
     handles,
     attentionIndex,
     layout,
@@ -86,24 +128,16 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
     cancelReopen
   } = useThreadsEngine({
     onOpen,
-    keepOpenThreads: true
+    visible,
+    threadListOnly,
+    keepOpenThreads: true,
+    directHosts
   })
   const projection = storeData.agentStatusByPaneKey.projection
   // Until then every open thread looks closed.
   const tabsRestored = useAppStoreKey('workspaceSessionReady')
   const { threads: openThreads, doneThreads, closed, ready } = history
 
-  const { threadListOnly, listsTerminals, listsEarlier } = useAppStoreKey(
-    'settings',
-    useShallow((settings) => {
-      const view = unifiedSidebarView(settings)
-      return {
-        threadListOnly: view?.workspaces === false,
-        listsTerminals: view?.plainTerminals === true,
-        listsEarlier: view?.workspaces === true && view.closedThreads
-      }
-    })
-  )
   const present = threadListOnly ? presentActivity : NO_UNIFIED_THREADS.present
   const liveLayout = threadListOnly ? layout : NO_UNIFIED_THREADS.layout
   const readAttention = useCallback(
@@ -179,15 +213,22 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
   const earlier = useMemo(
     () =>
       listsEarlier
-        ? Map.groupBy(closedThreads, (thread) => getWorktreeHostIdentity(thread.worktree))
+        ? groupByCard(closedThreads, relayedCopies, earlierCardKey)
         : NO_UNIFIED_THREADS.earlier,
-    [closedThreads, listsEarlier]
+    [closedThreads, listsEarlier, relayedCopies]
   )
 
-  const showTerminals = useAppStoreKeyWhen(listsTerminals, 'sidebarOpen', Boolean, false)
+  const listOpen = useAppStoreFieldsWhen(
+    listsTerminals && threadListOnly,
+    ['activeView', 'appRailIntroStage', 'settings', 'sidebarOpen'],
+    selectWorkspaceListOpen,
+    false
+  )
+  // A folded thread list keeps its number keys, so its terminals must stay counted.
+  const showTerminals = listsTerminals && (!hidden || listOpen)
   const plainTerminalThreads = useMemo(
-    () => (listsTerminals ? createPlainTerminalSelector() : null),
-    [listsTerminals]
+    () => (listsTerminals ? createPlainTerminalSelector({ cardsShown: !threadListOnly }) : null),
+    [listsTerminals, threadListOnly]
   )
   const terminals = useShallow((rows: readonly SidebarThread[]) => rows)(
     useMemo(
@@ -203,8 +244,8 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
     () =>
       threadListOnly
         ? NO_UNIFIED_THREADS.terminalsByWorkspace
-        : Map.groupBy(terminals, (thread) => getWorktreeHostIdentity(thread.worktree)),
-    [terminals, threadListOnly]
+        : groupByCard(terminals, relayedCopies),
+    [terminals, threadListOnly, relayedCopies]
   )
 
   const latest = useRef({ profile, history, isRunning, open, deleteThread })
@@ -302,6 +343,13 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
                   const closedMatch = history.closed.doneThreads.find(
                     (candidate) => candidate.saved?.key === record.key
                   )
+                  if (!thread) {
+                    // It was closed already, so Undo must not open it.
+                    if (closedMatch) {
+                      void setArchived(paneKey, false)
+                    }
+                    return
+                  }
                   if (closedMatch) {
                     openThread(closedMatch)
                     return
@@ -311,18 +359,14 @@ export default function UnifiedThreadsHost({ onOpen }: { onOpen: () => void }): 
                     const key = openRecord?.key === record.key ? paneKey : `history:${record.key}`
                     if (history.records.get(key)) {
                       void setArchived(key, false)
-                    } else if (thread) {
-                      pendingUndoKeys.current.add(record.key)
                     } else {
-                      void setArchived(key, false)
+                      pendingUndoKeys.current.add(record.key)
                     }
-                    if (thread) {
-                      latest.current.open({
-                        ...thread,
-                        paneKey: `history:${record.key}`,
-                        saved: record
-                      })
-                    }
+                    latest.current.open({
+                      ...thread,
+                      paneKey: `history:${record.key}`,
+                      saved: record
+                    })
                     return
                   }
                   void setArchived(paneKey, false)

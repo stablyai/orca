@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useMemo } from 'react'
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
@@ -19,7 +20,7 @@ export function useChatHitUsageLimit(thread: SidebarThread, failed: boolean): bo
       feed && sessionId ? feed.subscribeSession(sessionId, listener) : () => {},
     [feed, sessionId]
   )
-  return useSyncExternalStore(subscribe, () =>
+  return useAppViewExternalStore(subscribe, () =>
     Boolean(feed && sessionId && feed.getSnapshot().get(sessionId)?.usageLimitContinue)
   )
 }

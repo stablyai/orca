@@ -6,6 +6,9 @@ import {
 } from '@/lib/workspace/creation/project-window-create-target'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
+import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
+import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
@@ -106,12 +109,26 @@ export function openNewWorkspaceFromShortcut(
     return
   }
   const page = selectStartPageShown(state) ? shownStartPage(state.startPages) : undefined
-  if (page) {
+  if (page && !page.handingOver) {
     if (state.activeModal !== 'none') {
       state.closeModal()
     }
     state.showStartPage(page.id)
     return
   }
-  state.openModal('new-workspace-composer', buildNewWorkspaceShortcutModalData(state))
+  if (state.settings?.experimentalUnifiedSidebar !== true) {
+    state.openModal('new-workspace-composer', buildNewWorkspaceShortcutModalData(state))
+    return
+  }
+  // The start page replaces the view, which would drop what a view's own dialog holds unsaved.
+  if (state.activeView !== 'terminal' && state.activeModal === 'none' && isModalBackdropShown()) {
+    return
+  }
+  void leaveSettingsThen(
+    () => useAppStore.getState().activeView === 'settings',
+    () => {
+      const current = useAppStore.getState()
+      current.openModal('new-workspace-composer', buildNewWorkspaceShortcutModalData(current))
+    }
+  )
 }

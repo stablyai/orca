@@ -21,6 +21,7 @@ import {
 } from '../new-workspace/composer/composer-property-row-classes'
 import { ComposerAgentPicker } from '../new-workspace/composer/ComposerAgentPicker'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
+import { NativeChatPaneFileDropSurface } from '../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
@@ -161,12 +162,13 @@ export function StartPageComposer({
       : createActionLabel(namesCreate, taskAgent, task.hasTask, t)
   const contactChoices = useStartPageContactChoices(contacts, contact?.name)
   const pickedContact = contacts.list.find(({ key }) => key === contacts.pickedKey)
+  const contactName = contact?.name
   const picture = useMemo(
     () =>
-      contact?.name
-        ? { name: contact.name, picture: <ContactPicture contact={pickedContact} /> }
+      contactName
+        ? { name: contactName, picture: <ContactPicture contact={pickedContact} /> }
         : undefined,
-    [contact?.name, pickedContact]
+    [contactName, pickedContact]
   )
   const pickAgent = useLatestHandler((...pick: Parameters<typeof props.onQuickAgentChange>) => {
     contacts.onPick(null)
@@ -255,7 +257,8 @@ export function StartPageComposer({
   )
   const { basePicker, ...options } = workspaceOptions(props, startsThread)
   return (
-    <div className="flex min-w-0 flex-col gap-2">
+    // The card around this refuses dropped files; the task box takes them.
+    <NativeChatPaneFileDropSurface className="relative flex min-w-0 flex-col gap-2">
       <h1
         className={cn(
           'pb-7 text-center text-2xl leading-tight font-semibold tracking-tight text-balance text-foreground transition-opacity duration-150 md:text-[1.75rem]',
@@ -317,6 +320,7 @@ export function StartPageComposer({
             onCaret: sources.onCaret,
             primary,
             onUploadingChange: task.onUploadingChange,
+            onUploadFailed: task.onUploadFailed,
             onSend: send
           })
         ) : (
@@ -335,6 +339,7 @@ export function StartPageComposer({
                   onKeyDown={(event) => {
                     if (
                       event.key === 'Enter' &&
+                      !event.defaultPrevented &&
                       !event.shiftKey &&
                       !event.repeat &&
                       !isImeOwnedKeyboardEvent(event) &&
@@ -403,6 +408,6 @@ export function StartPageComposer({
         disabledReasonId={disabledReasonId}
       />
       {startsThread ? null : memberBranchesSection}
-    </div>
+    </NativeChatPaneFileDropSurface>
   )
 }

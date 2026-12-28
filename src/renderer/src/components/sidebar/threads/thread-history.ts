@@ -9,6 +9,8 @@ import {
   pendingLaunchForPane,
   migrateThreadKeys,
   mergeThread,
+  otherRouteKey,
+  type DirectHosts,
   type SavedThread,
   type SidebarThread
 } from './thread-record'
@@ -36,7 +38,8 @@ export function useThreadHistory(
   store: ActivityThreadSnapshot['storeData'],
   isBot: (worktree: Worktree) => boolean,
   workerThreads: AgentPaneThread[],
-  keepOpenThreads = false
+  keepOpenThreads = false,
+  directHosts?: DirectHosts
 ) {
   const { profile, persistent, history, setHistory, ready, writer } = useProfileHistory()
   const { active, excluded, workers } = useActiveThreadRecords(live, workerThreads, keepOpenThreads)
@@ -69,6 +72,7 @@ export function useThreadHistory(
   const opened = useMemo(() => {
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
     const hasHistory = recent.size > 0 || migrated.rows.size > 0
+    const liveKeys = directHosts && new Set(snapshots.map(({ row }) => row?.key))
     let launchKey: string | undefined
     const lookupLaunch = (key: string) => {
       launchKey = key
@@ -93,12 +97,16 @@ export function useThreadHistory(
       }
       visible.add(row.key)
       let old = hasHistory ? lookup(row.key) : undefined
+      // Tabs of a server reached two ways carry either route's host; the thread keeps one record.
+      const otherKey = directHosts && otherRouteKey(row, directHosts)
+      const otherRoute = otherKey && !liveKeys?.has(otherKey) ? lookup(otherKey) : undefined
       const cached = old && keepOpenThreads ? stableRows.get(thread) : undefined
       // Only settled records without a pending migration can skip reconciliation.
       if (
         cached &&
         cached.row === row &&
         cached.record === old &&
+        !otherRoute &&
         (cached.provisional === row.key || !lookup(cached.provisional)) &&
         (!cached.launchKey || !lookup(cached.launchKey)) &&
         !settledStops.includes(row.key)
@@ -108,7 +116,7 @@ export function useThreadHistory(
         list.push(cached.shown)
         continue
       }
-      const provisional =
+      let provisional =
         hasHistory && row.provider
           ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
           : row.key
@@ -118,6 +126,10 @@ export function useThreadHistory(
         continue
       }
       let prior = provisional === row.key ? old : lookup(provisional)
+      if (otherRoute && !otherRoute.pendingClose && (provisional === row.key || !prior)) {
+        provisional = otherRoute.key
+        prior = otherRoute
+      }
       // Activity can retain a closed pane until its events expire.
       const deleted = old?.deleted ? old : prior?.deleted ? prior : null
       if (deleted) {
@@ -126,7 +138,12 @@ export function useThreadHistory(
           : row.pane !== deleted.pane || (row.resumedAt ?? 0) > (deleted.resumedAt ?? deleted.at)
         if (!reopened && !(row.turn && row.turn > (deleted.turn || deleted.at))) {
           if (deleted.key !== row.key) {
-            updates.set(row.key, { ...deleted, key: row.key, provider: row.provider })
+            updates.set(row.key, {
+              ...deleted,
+              key: row.key,
+              host: row.host,
+              provider: row.provider
+            })
             removed.push(deleted.key)
           }
           continue
@@ -145,7 +162,7 @@ export function useThreadHistory(
         visible.add(provisional)
         // Let the pending completion commit or roll back before retiring its key.
         if (saving.has(provisional)) {
-          const incoming = { ...row, key: provisional }
+          const incoming = { ...row, key: provisional, host: prior.host }
           const pending = mergeThread(
             incoming,
             prior,
@@ -223,14 +240,22 @@ export function useThreadHistory(
     expiryTick,
     saving,
     stableRows,
-    keepOpenThreads
+    keepOpenThreads,
+    directHosts
   ])
   useLayoutEffect(
     () => registerThreadChats({ profile, records: opened.records }),
     [profile, opened.records]
   )
   const doneThreads = useShallow((rows: SidebarThread[]) => rows)(opened.doneThreads)
-  const closed = useClosedThreads(archivedRows, opened.visible, excluded, store, isBot)
+  const closed = useClosedThreads(
+    archivedRows,
+    opened.visible,
+    excluded,
+    store,
+    isBot,
+    keepOpenThreads
+  )
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
     // Merges preserve the pending object even when both the pane and history key change.

@@ -15,13 +15,12 @@ import {
   type StartPages,
   type StartPageState
 } from '@/store/slices/ui/start-page-state'
+import { START_PAGE_ENTRIES } from '@/store/slices/ui/start-page-entries'
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { claimStartPage, ownStartPage, releaseStartPage } from './start-page-claims'
 
-// One entry for each page, so windows never overwrite each other's.
-const ENTRIES = 'orca:startPageDraft:v1:'
 const SAVE_DELAY_MS = 1000
 const MAX_SAVE_DELAY_MS = 5000
 
@@ -192,7 +191,7 @@ function releaseUnusedClaims(claimed: Set<string>): void {
 
 function livePageKeys(): Set<string> {
   const keys = new Set(openPages().map((page) => page.key))
-  for (const name of entryNames(ENTRIES)) {
+  for (const name of entryNames(START_PAGE_ENTRIES)) {
     keys.add(name.slice(name.lastIndexOf(':') + 1))
   }
   return keys
@@ -258,7 +257,7 @@ export function keepStartPages(profileId: string): () => void {
     putPagesAway()
   }
   keptProfileId = profileId
-  const prefix = `${ENTRIES}${profileId}:`
+  const prefix = `${START_PAGE_ENTRIES}${profileId}:`
   let stopped = false
   const stopSaving = savePages(prefix)
   const restore = async (): Promise<void> => {

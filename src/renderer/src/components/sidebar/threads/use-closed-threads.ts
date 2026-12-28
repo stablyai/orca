@@ -3,16 +3,13 @@ import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useMemo, useEffect, useState } from 'react'
+import { useCallback, useMemo, useEffect, useState } from 'react'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import {
-  readRecordChanges,
-  readTabMapChanges
-} from '@/store/record-transitions/keyed-record-change-reads'
 import type { AppState } from '@/store/types'
 import { useShallow } from '@/store/shallow'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
+import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { runtimeWorkerKeys } from './thread-inventory-changes'
 import { closedThread } from './closed-thread'
@@ -59,98 +56,43 @@ function createWorkerPaneSelector() {
   }
 }
 
-const NO_OPEN = new Set<string>()
+const NO_DISMISSED: AppState['dismissedThreadByPaneKey'] = {}
+const NO_KEYS = new Set<string>()
 
-type SavedPane = { row: SavedThread; paneId: string }
-
-function createOpenPaneSelector(byTab: ReadonlyMap<string, SavedPane[]>) {
-  let previous:
-    | {
-        layouts: AppState['terminalLayoutsByTabId']
-        tabs: Store['tabsByWorktree']
-        ptys: Store['ptyIdsByTabId']
-      }
-    | undefined
-  let open = NO_OPEN
-  return (
-    layouts: AppState['terminalLayoutsByTabId'],
-    tabs: Store['tabsByWorktree'],
-    ptys: Store['ptyIdsByTabId']
-  ) => {
-    const before = previous
-    if (before && layouts === before.layouts && tabs === before.tabs && ptys === before.ptys) {
-      return open
-    }
-    previous = { layouts, tabs, ptys }
-    let changed: Set<string> | undefined
-    if (before) {
-      const owners = readTabMapChanges(tabs, before.tabs)
-      const connections = readRecordChanges(ptys, before.ptys)
-      const panes = readRecordChanges(layouts, before.layouts)
-      if (
-        owners?.kind !== 'full-resync' &&
-        connections?.kind !== 'full-resync' &&
-        panes?.kind !== 'full-resync'
-      ) {
-        changed = new Set(owners?.tabIds)
-        connections?.keys.forEach((id) => changed?.add(id))
-        panes?.keys.forEach((id) => changed?.add(id))
-      }
-    }
-    const owners = getTerminalTabOwners(tabs)
-    let next = changed ? open : new Set<string>()
-    for (const id of changed ?? owners.keys()) {
-      const group = byTab.get(id)
-      if (!group) {
-        continue
-      }
-      const workspace = owners.get(id)
-      const layout = layouts[id]
-      const leaves = layout?.root ? collectLeafIds(layout.root) : null
-      for (const { row, paneId } of group) {
-        const present =
-          row.workspace === workspace &&
-          (leaves
-            ? leaves.includes(paneId) || paneId in (layout.ptyIdsByLeafId ?? {})
-            : (ptys[id]?.length ?? 0) > 0 || !(id in ptys))
-        if (next.has(row.key) !== present) {
-          if (next === open) {
-            next = new Set(open)
-          }
-          if (present) {
-            next.add(row.key)
-          } else {
-            next.delete(row.key)
-          }
+/** Keys of dismissed threads whose agent may still run in an open pane. */
+function useDismissedThreads(
+  { tabsByWorktree, ptyIdsByTabId }: Store,
+  enabled: boolean
+): ReadonlySet<string> {
+  const dismissed = useAppStoreKeyWhen(
+    enabled,
+    'dismissedThreadByPaneKey',
+    (threads) => threads,
+    NO_DISMISSED
+  )
+  const selectOpen = useCallback(
+    (layouts: AppState['terminalLayoutsByTabId']) => {
+      const owners = getTerminalTabOwners(tabsByWorktree)
+      const open = new Set<string>()
+      for (const [paneKey, thread] of Object.entries(dismissed)) {
+        const pane = parseAgentStatusPaneIdentity(paneKey)
+        if (!pane || !owners.has(pane.tabId) || !tabHasLivePty(ptyIdsByTabId, pane.tabId)) {
+          continue
+        }
+        const root = layouts[pane.tabId]?.root
+        if (!root || collectLeafIds(root).includes(pane.paneId)) {
+          open.add(thread)
         }
       }
-    }
-    open = next
-    return open
-  }
-}
-
-function useOpenSavedPanes(rows: ReadonlyMap<string, SavedThread>, store: Store) {
-  const byTab = useMemo(() => {
-    const index = new Map<string, SavedPane[]>()
-    for (const row of rows.values()) {
-      const pane = !row.deleted && !row.chat && parseAgentStatusPaneIdentity(row.pane)
-      if (!pane) {
-        continue
-      }
-      const group = index.get(pane.tabId) ?? []
-      group.push({ row, paneId: pane.paneId })
-      index.set(pane.tabId, group)
-    }
-    return index
-  }, [rows])
-  const { tabsByWorktree, ptyIdsByTabId } = store
-  const selectOpen = useMemo(() => createOpenPaneSelector(byTab), [byTab])
+      return open
+    },
+    [dismissed, tabsByWorktree, ptyIdsByTabId]
+  )
   return useAppStoreKeyWhen(
-    byTab.size > 0,
+    Object.keys(dismissed).length > 0,
     'terminalLayoutsByTabId',
-    (layouts) => selectOpen(layouts, tabsByWorktree, ptyIdsByTabId),
-    NO_OPEN
+    useShallow(selectOpen),
+    NO_KEYS
   )
 }
 
@@ -159,7 +101,8 @@ export function useClosedThreads(
   visibleKeys: Set<string>,
   workerKeys: Set<string>,
   store: Store,
-  isBot: (worktree: Worktree) => boolean
+  isBot: (worktree: Worktree) => boolean,
+  keepOpenThreads: boolean
 ) {
   const visible = useShallow(stableSet)(visibleKeys)
   const excluded = useShallow(stableSet)(workerKeys)
@@ -192,7 +135,7 @@ export function useClosedThreads(
       store.floatingWorkspacePath
     ]
   )
-  const openPanes = useShallow(stableSet)(useOpenSavedPanes(rows, store))
+  const dismissed = useDismissedThreads(store, keepOpenThreads)
   const eligible = useMemo(() => {
     const candidates: { row: SavedThread; worktree: Worktree; deadline: number }[] = []
     const removed: string[] = []
@@ -204,12 +147,7 @@ export function useClosedThreads(
         removed.push(row.key)
         continue
       }
-      if (
-        runtimeWorkers.has(row.pane) ||
-        hidden.has(row.pane) ||
-        // Dismissing a terminal agent drops its live status while its tab stays open; never list it as closed.
-        openPanes.has(row.key)
-      ) {
+      if (runtimeWorkers.has(row.pane) || hidden.has(row.pane) || dismissed.has(row.key)) {
         continue
       }
       const worktree = catalog.getKnownWorktreeById(row.workspace, row.host)
@@ -225,7 +163,7 @@ export function useClosedThreads(
       candidates.push({ row, worktree, deadline: closedDeadline(row) })
     }
     return { candidates, removed }
-  }, [rows, visible, excluded, runtimeWorkers, hidden, catalog, isBot, openPanes])
+  }, [rows, visible, excluded, runtimeWorkers, hidden, catalog, isBot, dismissed])
   const [now, setNow] = useState(Date.now)
   const { due, next } = useMemo(() => {
     let due = 0
@@ -273,7 +211,7 @@ export function useClosedThreads(
     const threads: SidebarThread[] = []
     const doneThreads: SidebarThread[] = []
     for (const { row, worktree, deadline } of eligible.candidates) {
-      const record = deadline <= due ? { ...row, done: true, completionAt: due } : row
+      const record = deadline <= due ? { ...row, done: true, completionAt: deadline } : row
       // A protected pane may only be out of reach, so its Done is not saved: it returns as it was.
       if (completionDeadline(row) <= due) {
         updates.push(record)

@@ -1,5 +1,5 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { useShallow } from '@/store/shallow'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -20,6 +20,8 @@ import { ThreadRowTime } from './ThreadRowTime'
 import { UnifiedThreadMenu } from './UnifiedThreadMenu'
 import {
   currentThread,
+  inWorkspaceOf,
+  subscribeThreadRow,
   useUnifiedThreads,
   type UnifiedThreads,
   type UnifiedThreadActions
@@ -48,18 +50,28 @@ export function UnifiedThreadRow({
     thread: archived ? state.present(listed) : currentThread(state, listed),
     projection: state.projection,
     recorded: state.threadPanes.has(listed.paneKey),
+    hasRecord: state.records.get(listed.paneKey) !== undefined,
     pendingClose: Boolean(state.records.get(listed.paneKey)?.pendingClose)
   }))
-  const { thread, projection, recorded, pendingClose } = useAppViewExternalStore(
-    useUnifiedThreads.subscribe,
+  const paneKey = listed.paneKey
+  const subscribe = useCallback(
+    (notify: () => void) => subscribeThreadRow(paneKey, notify),
+    [paneKey]
+  )
+  const { thread, projection, recorded, hasRecord, pendingClose } = useAppViewExternalStore(
+    subscribe,
     () => selectRow(useUnifiedThreads.getState())
   )
   const running = useThreadRunning(
     recorded && !archived && !pendingClose && !thread.waitingWorkers ? projection : null,
     thread.paneKey
   )
-  const facts = useThreadRowFacts(thread, archived, namesHomeHosts)
+  // It opens through its tab's own host, wherever it is listed.
+  const shown = useMemo(() => inWorkspaceOf(thread, listed), [thread, listed])
+  const facts = useThreadRowFacts(shown, archived, namesHomeHosts)
   const isThread = archived || recorded || thread.saved !== undefined
+  // An agent that never reported a status can be deleted, but not marked done.
+  const removable = isThread || hasRecord
   const canChangeDone =
     isThread && !pendingClose && (archived || (!running && !thread.waitingWorkers))
   // Busy, or read with nothing new: only what is news or wants an answer stands out.
@@ -109,10 +121,10 @@ export function UnifiedThreadRow({
           titleClassName={cn(
             // Colour alone: a change of weight would wrap the title anew; hover and focus match selection.
             receded &&
-              'text-muted-foreground can-hover:group-hover/compact-agent-row:text-foreground group-has-[:focus-visible]/compact-agent-row:text-foreground group-data-[state=open]/thread-hover:text-foreground'
+              'text-foreground/85 can-hover:group-hover/compact-agent-row:text-foreground group-has-[:focus-visible]/compact-agent-row:text-foreground group-data-[state=open]/thread-hover:text-foreground'
           )}
-          {...threadRowPlaces({ ...facts, thread, namesProject, view })}
-          marks={<ThreadRowMarks thread={thread} view={view} />}
+          {...threadRowPlaces({ ...facts, thread: shown, namesProject, view })}
+          marks={<ThreadRowMarks thread={shown} view={view} />}
           corner={
             <span className="flex h-5 min-w-0 items-center">
               {canChangeDone ? (
@@ -134,16 +146,16 @@ export function UnifiedThreadRow({
     </div>
   )
   return (
-    <ThreadHoverCard thread={thread} facts={facts} suppressed={menuOpen}>
+    <ThreadHoverCard thread={shown} facts={facts} suppressed={menuOpen}>
       {/* Around the menu, so a right-click in the card does not open the row's. */}
       <div data-thread-hover-trigger="" className="group/thread-hover">
-        {isThread || thread.waitingWorkers ? (
+        {removable || thread.waitingWorkers ? (
           <UnifiedThreadMenu
             thread={thread}
             actions={actions}
             archived={archived}
             canChangeDone={canChangeDone}
-            removable={isThread}
+            removable={removable}
             onOpenChange={setMenuOpen}
             openThreadItems={
               thread.saved

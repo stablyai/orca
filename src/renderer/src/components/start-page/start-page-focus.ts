@@ -1,8 +1,10 @@
 import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
 import type { KeyboardEvent } from 'react'
 import { pasteNativeChatPlainTextOnMacChord } from '@/components/native-chat/paste/native-chat-plain-text-paste-chord'
+import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import {
+  ownsNativeChatKeys,
   shouldFocusNativeChatInputForPaste,
   shouldRedirectNativeChatTyping
 } from '@/lib/text-input/focus/native-chat-typing-redirect'
@@ -12,7 +14,7 @@ import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
-  selectPendingCreationShown,
+  hasVisiblePendingCreation,
   selectWorkspaceShown
 } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
@@ -33,7 +35,7 @@ export function closeStartPage(): void {
     // When no workspace or creation sits underneath, the start page is the home surface.
     (page.returnTo === 'terminal' &&
       state.activeWorktreeId === null &&
-      !selectPendingCreationShown(state) &&
+      !hasVisiblePendingCreation(state) &&
       !isSingleWorkspaceWindow() &&
       !isSecondarySidebarWindow())
   ) {
@@ -130,4 +132,16 @@ export function routeStartPageKey(event: KeyboardEvent<HTMLElement>): void {
   if (isPaste) {
     pasteNativeChatPlainTextOnMacChord(event)
   }
+}
+
+/** macOS hands Cmd+V to the app menu instead, whose paste goes to whatever has focus after this event. */
+export function routeStartPageMenuPaste(page: HTMLElement): () => void {
+  const onMenuPaste = (event: Event): void => {
+    const focused = document.activeElement
+    if (!event.defaultPrevented && page.contains(focused) && !ownsNativeChatKeys(focused)) {
+      focusStartPageField(page)
+    }
+  }
+  window.addEventListener(APP_MENU_PASTE_EVENT, onMenuPaste)
+  return () => window.removeEventListener(APP_MENU_PASTE_EVENT, onMenuPaste)
 }

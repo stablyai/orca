@@ -4,7 +4,8 @@ import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent
 import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { type ChatOpenIntent, watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { projectlessThreadHostId } from '@/components/sidebar/threads/projectless-thread-host'
 import { translate } from '@/i18n/i18n'
 import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
@@ -15,6 +16,10 @@ import type { AppState } from '@/store/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { createPlaceRowsSelector } from '@/store/workspaces/catalog/worktree-list-projections'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import {
+  opensInThisWindow,
+  useWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { worktreeOwnerMatchesHost } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -28,6 +33,7 @@ import type { Worktree } from '#shared/worktree/types'
 
 const NO_WORKSPACES: readonly Worktree[] = []
 const NO_PLACES: Readonly<Record<string, string | null>> = {}
+const ALWAYS_IN_FRONT = (): boolean => true
 const LAST_USED_KEYS = [
   'activeWorktreeId',
   'activeWorkspaceExecutionHostId',
@@ -67,20 +73,45 @@ function lastUsedWorkspace(
   )
 }
 
-/** Reports a thread that could not start, unless the user went elsewhere meanwhile. */
+/** Opens the thread, or starts it in the background once the user left the page for something else. */
 async function openThread(
   place: Parameters<typeof startThread>[0],
   isCancelled: () => boolean,
-  options: Parameters<typeof startThread>[2]
+  isInFront: () => boolean,
+  onClose: (outcome: ComposerSubmitOutcome) => void,
+  options: NonNullable<Parameters<typeof startThread>[2]>
 ): Promise<void> {
-  cancelPendingBotThreadOpen()
-  const intent = watchChatOpenIntent()
-  const isLeft = (): boolean => isCancelled() || intent.moved()
+  const sends = Boolean(options.launch?.prompt || options.terminalCommand)
+  const sent: { arrived: boolean | Promise<boolean> } = { arrived: false }
+  const putAway = (): void => onClose(sends ? 'sending' : 'created')
+  const launch: typeof options = {
+    ...options,
+    // Leaving for a workspace elsewhere must not move the thread there.
+    ...(place ? {} : { projectlessHostId: projectlessThreadHostId(useAppStore.getState()) }),
+    onOpening: putAway,
+    onStarted: (arrived) => {
+      sent.arrived = arrived
+    }
+  }
+  let intent: ChatOpenIntent | undefined
+  if (isInFront()) {
+    cancelPendingBotThreadOpen()
+    intent = watchChatOpenIntent()
+  }
+  const isLeft = (): boolean => isCancelled() || !isInFront() || intent?.moved() === true
   try {
     const { startThread } = await import('@/components/sidebar/threads/start-thread')
-    await startThread(place, isLeft, options)
+    const staysHere =
+      intent && ((await startThread(place, isLeft, launch)) || isCancelled() || isInFront())
+    // A plain terminal is not opened behind the user, so its command waits as a draft.
+    if (!staysHere && !isCancelled() && options.agent !== null) {
+      if (sends) {
+        putAway()
+      }
+      await startThread(place, isCancelled, { ...launch, inBackground: true })
+    }
   } catch (error) {
-    if (!isLeft()) {
+    if (!isCancelled() && !(isInFront() && intent?.moved())) {
       toast.error(
         error instanceof Error
           ? error.message
@@ -88,7 +119,11 @@ async function openThread(
       )
     }
   } finally {
-    intent.stop()
+    intent?.stop()
+  }
+  // Out of sight, the page cannot show that what it sent did not get through.
+  if (sends && !isInFront() && !isCancelled()) {
+    onClose((await sent.arrived) ? 'created' : 'unsent')
   }
 }
 
@@ -112,12 +147,27 @@ export type StartPagePlacementArgs = {
   readPickerInputs: () => ReturnType<typeof quickWorkspacePickerInputs>
   onClose: (outcome: ComposerSubmitOutcome) => void
   isCancelled: () => boolean
+  /** Absent in the dialog, which starts no threads. */
+  isInFront: (() => boolean) | undefined
+}
+
+async function whileStarting(
+  setStarting: (starting: boolean) => void,
+  run: () => Promise<void>
+): Promise<void> {
+  setStarting(true)
+  try {
+    await run()
+  } finally {
+    setStarting(false)
+  }
 }
 
 /** Where the start page opens: a thread that has a place already, or a new workspace. */
 export function useStartPagePlacement(args: StartPagePlacementArgs) {
   const { enabled, projectless, cardProps, startsWorkspace, started, prompt, promptImages } = args
   const { agent, choice, terminalCommand, readPickerInputs, onClose, isCancelled } = args
+  const { isInFront = ALWAYS_IN_FRONT } = args
   const { repoId, selectedRepoExecutionHostId: hostId, projectOptions } = cardProps
   // A disposable environment and a project group always make their own workspace.
   const offered =
@@ -134,7 +184,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     (state) => placeRows(selectWorktreesByRepo(state)[repoId] ?? NO_WORKSPACES),
     NO_WORKSPACES
   )
-  const workspaces = useMemo(
+  const projectWorkspaces = useMemo(
     () =>
       rows
         .filter(
@@ -151,6 +201,12 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
             b.lastActivityAt - a.lastActivityAt
         ),
     [rows, hostId]
+  )
+  const ownership = useWindowOwnershipSnapshot()
+  // Another window draws the tabs of the ones it owns, so no thread can start there from here.
+  const workspaces = useMemo(
+    () => projectWorkspaces.filter((row) => opensInThisWindow(row.id, hostId, ownership)),
+    [projectWorkspaces, hostId, ownership]
   )
   // For each project looked at, the chosen workspace's id, or null for a new one.
   const [places, setPlaces] = useState(args.resumedPlaces ?? NO_PLACES)
@@ -182,38 +238,38 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     if ((!place && !projectless) || starting) {
       return
     }
-    setStarting(true)
-    await openThread(place, isCancelled, {
-      agent,
-      ...(agent === null && terminalCommand ? { terminalCommand } : {}),
-      onOpening: () => onClose('created'),
-      launch: {
-        ...(agent && prompt.trim()
-          ? {
-              prompt,
-              ...(promptImages.length
-                ? { promptAttachments: imageSendAttachments(promptImages) }
-                : {}),
-              // These agents read a prompt only once they have started.
-              promptDelivery:
-                TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
-                  ? 'submit-after-ready'
-                  : 'auto-submit'
-            }
-          : {}),
-        requestedSurface: choice?.requestedSurface,
-        selectedExecutionHostId: choice?.executionHostId,
-        launchSource: 'new_workspace_composer',
-        ...readPickerInputs().launchInputs
-      }
-    })
-    setStarting(false)
+    await whileStarting(setStarting, () =>
+      openThread(place, isCancelled, isInFront, onClose, {
+        agent,
+        ...(agent === null && terminalCommand ? { terminalCommand } : {}),
+        launch: {
+          ...(agent && prompt.trim()
+            ? {
+                prompt,
+                ...(promptImages.length
+                  ? { promptAttachments: imageSendAttachments(promptImages) }
+                  : {}),
+                // These agents read a prompt only once they have started.
+                promptDelivery:
+                  TUI_AGENT_CONFIG[agent].promptInjectionMode === 'stdin-after-start'
+                    ? 'submit-after-ready'
+                    : 'auto-submit'
+              }
+            : {}),
+          requestedSurface: choice?.requestedSurface,
+          selectedExecutionHostId: choice?.executionHostId,
+          launchSource: 'new_workspace_composer',
+          ...readPickerInputs().launchInputs
+        }
+      })
+    )
   }, [
     workspace,
     hostId,
     projectless,
     starting,
     isCancelled,
+    isInFront,
     agent,
     terminalCommand,
     onClose,
@@ -228,7 +284,7 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     workspaces,
     workspace,
     places,
-    sourceWorktreeId: (workspace ?? workspaces.find((row) => row.isMainWorktree))?.id,
+    sourceWorktreeId: (workspace ?? projectWorkspaces.find((row) => row.isMainWorktree))?.id,
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),
     startsThread: projectless || workspace !== null,
     start,

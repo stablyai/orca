@@ -194,6 +194,7 @@ export function StartPagePlacementMenu({
       scrollElement={list}
       activeRowKey={highlighted}
       revealActiveRowOnKeyChangeOnly
+      revealActiveRowOnMount={false}
       estimateRowHeightPx={32}
     />
   )

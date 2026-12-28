@@ -24,6 +24,7 @@ import {
   isProjectSectionGroupKey
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { useMarkedSidebarRows } from './use-marked-sidebar-rows'
+import { listsThreadHomes } from './no-project-rows'
 import { useNoProjectRows } from './use-no-project-rows'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import type { WorktreeListProps } from './WorktreeListGate'
@@ -181,13 +182,14 @@ const WorktreeList = React.memo(function WorktreeList({
     projectWindowScope
   })
   const { sectionRows, projectCollapseKeys, listedFolders } = useNoProjectRows({
-    enabled: !projectWindowScope && settings?.experimentalUnifiedSidebar === true,
+    enabled: listsThreadHomes(settings, projectWindowScope),
     marked,
     folderWorkspaces: visibleScope.visibleFolderWorkspacesForRows,
     collapsedGroups: effectiveCollapsedGroups,
     hostOptions: rowModel.hostOptions,
     hidePoppedOut: filterState.hidePoppedOutWorkspaces,
-    hideWorkspacesFromOtherDevices: filterState.hideWorkspacesFromOtherDevices
+    hideWorkspacesFromOtherDevices: filterState.hideWorkspacesFromOtherDevices,
+    projectWindowScope
   })
   const projectSectionCount = useMemo(
     () =>

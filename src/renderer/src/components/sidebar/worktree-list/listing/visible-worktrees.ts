@@ -21,11 +21,11 @@ import {
   readHiddenVmCheckouts,
   withoutHiddenVmWorktrees
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import { mergeNoProjectRows, selectListedThreadHomes } from './no-project-rows'
-import { computeRenderedSidebarRows } from './rendered-sidebar-worktree-order'
-import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
-import { orderHostSectionOptions } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
-import { buildSidebarHostOptions } from '../controls/sidebar-host-options'
+import { listsThreadHomes, selectListedThreadHomes } from './no-project-rows'
+import {
+  computeRenderedSidebarRows,
+  withUnmountedNoProjectRows
+} from './rendered-sidebar-worktree-order'
 import {
   getPinnedWorktreeDisplayPolicy,
   type PinnedWorktreeDisplayPolicy
@@ -197,56 +197,38 @@ function computeUnmountedWorkspaceRows(
     options,
     collapsedGroups
   )
-  if (projectScope) {
-    return filterRowsForProjectWindow(rawRows, projectScope)
-  }
-  const rows = applySidebarWindowMarkers({
-    rows: rawRows,
-    visibleWorktrees,
-    groupBy: state.groupBy,
-    thisWindowKey,
-    ownership,
-    repoMap,
-    repos: state.repos,
-    collapsedGroups: collapsedGroups ?? state.collapsedGroups,
-    hasFilters,
-    hidePoppedOut
-  })
-  const homes =
-    state.settings?.experimentalUnifiedSidebar === true
-      ? selectListedThreadHomes(state, {
-          hideWorkspacesFromOtherDevices: options.hideWorkspacesFromOtherDevices,
-          pairedDeviceIdsByEnvironment: options.pairedDeviceIdsByEnvironment,
-          hidePoppedOutWorkspaces: hidePoppedOut,
-          windowOwnership: ownership,
-          thisWindowKey
-        })
-      : []
-  if (homes.length === 0) {
-    return rows
-  }
-  const effectiveCollapsedGroups = collapsedGroups ?? state.collapsedGroups
-  const hostOptions = rows.some((row) => row.type === 'host-header')
-    ? orderHostSectionOptions(
-        buildSidebarHostOptions({
-          repos: state.repos,
-          sshTargetLabels: state.sshTargetLabels,
-          sshConnectionStates: state.sshConnectionStates,
-          settings: state.settings,
-          runtimeEnvironments: state.runtimeEnvironments,
-          runtimeStatusByEnvironmentId: statuses,
-          hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
-        }),
-        state.workspaceHostOrder
-      )
+  const rows = projectScope
+    ? filterRowsForProjectWindow(rawRows, projectScope)
+    : applySidebarWindowMarkers({
+        rows: rawRows,
+        visibleWorktrees,
+        groupBy: state.groupBy,
+        thisWindowKey,
+        ownership,
+        repoMap,
+        repos: state.repos,
+        collapsedGroups: collapsedGroups ?? state.collapsedGroups,
+        hasFilters,
+        hidePoppedOut
+      })
+  const homes = listsThreadHomes(state.settings, projectScope)
+    ? selectListedThreadHomes(state, {
+        hideWorkspacesFromOtherDevices: options.hideWorkspacesFromOtherDevices,
+        pairedDeviceIdsByEnvironment: options.pairedDeviceIdsByEnvironment,
+        hidePoppedOutWorkspaces: hidePoppedOut,
+        windowOwnership: ownership,
+        thisWindowKey,
+        relayedWslCopies: options.relayedWslCopies,
+        projectWindowScope: projectScope
+      })
     : []
-  return mergeNoProjectRows({
+  return withUnmountedNoProjectRows(
+    state,
+    statuses,
     rows,
     homes,
-    label: '',
-    collapsedGroups: effectiveCollapsedGroups,
-    hostOptions
-  })
+    collapsedGroups ?? state.collapsedGroups
+  )
 }
 
 /** `onlyHeldHere` leaves out what main lists but other windows hold. */

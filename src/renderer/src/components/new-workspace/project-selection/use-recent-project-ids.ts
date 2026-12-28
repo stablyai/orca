@@ -4,11 +4,6 @@ import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX } from '@/lib/workspace/creation/new-workspace-project-options'
 
-/** Use each project’s newest workspace creation as recency; it matches this picker’s action without separate persisted state. */
-export function orderProjectIdsByRecency(worktrees: readonly Worktree[]): string[] {
-  return orderProjects(newestInRepo(worktrees))
-}
-
 const newestByRows = new WeakMap<readonly Worktree[], Map<string, number>>()
 function newestInRepo(worktrees: readonly Worktree[]) {
   const cached = newestByRows.get(worktrees)
@@ -31,6 +26,7 @@ function newestInRepo(worktrees: readonly Worktree[]) {
   return newestByProject
 }
 
+/** Use each project’s newest workspace creation as recency; it matches this picker’s action without separate persisted state. */
 function orderProjects(newestByProject: Map<string, number>): string[] {
   return [...newestByProject.entries()]
     .sort((a, b) => b[1] - a[1])

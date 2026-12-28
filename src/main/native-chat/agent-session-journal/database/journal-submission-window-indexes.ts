@@ -15,6 +15,16 @@ export const SETTLED_SEND_STATE_SQL = `dispatch_state IN ('accepted','rejected')
 export const OPENER_TURN_ROW_SQL = `hidden=0 AND root=1 AND turn_id IS NOT NULL`
 /** The settled send a queued card was consumed as, indexed without reading card bodies. */
 export const QUEUE_CARD_CONSUMED_AS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.consumedAs') END)`
+export const QUEUE_SENT_TIME_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.sentAt') END)`
+export const JOURNAL_SUBMISSION_PERSON_TIME_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_person_time
+  ON journal_submission_attempts(session_id, epoch, submitted_at DESC)
+  WHERE dispatch_state='accepted' AND admitted_personal=1;`
+export const JOURNAL_SUBMISSION_PERSON_CARD_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_person_card
+  ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL})
+  WHERE dispatch_state='accepted' AND admitted_personal=1 AND ${SEND_QUEUED_CARD_SQL} IS NOT NULL;`
+export const JOURNAL_QUEUE_SENT_TIME_INDEX = `CREATE INDEX IF NOT EXISTS journal_queue_sent_time
+  ON journal_queue_cards(session_id, epoch, ${QUEUE_SENT_TIME_SQL} DESC, message_id)
+  WHERE ${QUEUE_SENT_TIME_SQL} IS NOT NULL;`
 export const PERSONAL_QUEUE_CARD_SQL = `state IN ('waiting','returned')
   AND (CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from') IS NULL
     AND json_extract(payload_json,'$.unattended') IS NOT 1 END)`
@@ -81,6 +91,9 @@ CREATE INDEX IF NOT EXISTS journal_items_send_place
 // Additive post-v1.4.274 indexes created eagerly only on brand-new databases; populated upgrades
 // build them lazily after the host is serving rather than scanning tables during open.
 const JOURNAL_NEW_DB_ITEMS_INDEXES = `
+${JOURNAL_SUBMISSION_PERSON_TIME_INDEX}
+${JOURNAL_SUBMISSION_PERSON_CARD_INDEX}
+${JOURNAL_QUEUE_SENT_TIME_INDEX}
 ${JOURNAL_QUEUE_PERSON_PENDING_INDEX}
 ${JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX}
 ${JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX}

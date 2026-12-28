@@ -261,13 +261,15 @@ export function useComposerRuntimeTargetSelection(
     unlistedRecipeId: unlistedEphemeralVmRecipeId,
     error: ephemeralVmRecipeError
   } = useEphemeralVmRecipeOptions({
-    enabled: ephemeralVmsEnabled && groups.composerTargetStore.preparingWorkspace,
+    // Placement must not gate this: turning it off drops the user's pick.
+    enabled: ephemeralVmsEnabled,
     repoId: selectedRecipeRepoId,
     repoIsGit: selectedRepoIsGit,
     repoConnectionId: selectedRecipeRepoConnectionId,
     repoExecutionHostId: selectedRepo ? getRepoExecutionHostId(selectedRepo) : null,
     projectGroupTarget: isProjectGroupTarget,
-    initialRecipeId: initialEphemeralVmRecipeId
+    initialRecipeId: initialEphemeralVmRecipeId,
+    restoresInitialRecipeOnce: groups.composerTargetStore.keepsSetupChoice
   })
 
   // Why the shared gate: a paired server's own SSH target is read from that server (#25887).

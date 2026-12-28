@@ -60,6 +60,8 @@ type LaunchPromptProps = {
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
   onUploadingChange?: (uploading: boolean) => void
+  /** The files did not get through, so nothing was launched; the box says why. */
+  onUploadFailed?: () => void
   /** Fixes what the launch runs and where it opens, so an upload cannot change either.
    *  Images come only to a page's box; `[Image #N]` in the prompt is the Nth of them. */
   captureLaunch: () => (
@@ -80,6 +82,7 @@ export function LaunchPromptComposer({
   composerRef,
   disabled,
   onUploadingChange,
+  onUploadFailed,
   captureLaunch
 }: LaunchPromptProps & {
   scopeKey: string
@@ -121,7 +124,7 @@ export function LaunchPromptComposer({
   const pageHoldsFiles = holdsFiles || Boolean(onPage && hostId === 'local' && worktreeId)
   // Ephemeral VMs and direct SSH hosts cannot read local client paths before launch.
   const attachmentUnsupported =
-    host?.kind === 'ssh' || Boolean(onPage && !remote && !pageHoldsFiles && !worktreeId)
+    onPage && (host?.kind === 'ssh' || (!remote && !pageHoldsFiles && !worktreeId))
   const transport = useMemo(
     (): NativeChatStructuredComposerTransport => ({
       capturePresentation: () => () => true,
@@ -129,6 +132,7 @@ export function LaunchPromptComposer({
       dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
       send: (typed, attachments, request) => {
         if (disabled || uploading) {
+          keptByPage.current = onPage
           return false
         }
         const text =
@@ -187,7 +191,10 @@ export function LaunchPromptComposer({
           runtimeEnvironmentId,
           () => active.current === destination
         )
-          .then(launch)
+          .then(launch, (error: unknown) => {
+            onUploadFailed?.()
+            throw error
+          })
           .finally(() => showUploading(false))
       },
       optionsSurface: NO_OPTIONS_SURFACE,
@@ -225,6 +232,7 @@ export function LaunchPromptComposer({
       attachmentUnsupported,
       captureLaunch,
       onUploadingChange,
+      onUploadFailed,
       onPage,
       reportComposerError,
       runtimeEnvironmentId,
@@ -261,7 +269,8 @@ export function LaunchPromptComposer({
       draftScopeKey={scopeKey}
       targetPtyId={null}
       agent={agent}
-      canSend={!disabled && !uploading}
+      // On a page only the send is blocked, so the task can still be written.
+      canSend={!uploading && (onPage || !disabled)}
       structuredTransport={transport}
       notices={notices}
       launchPrompt={launchPrompt}

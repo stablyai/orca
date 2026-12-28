@@ -28,6 +28,8 @@ export type DropAgentStatusByWorktreeOptions = {
 export type DropAgentStatusOptions = {
   /** Pane death permits cutoff/manual-unread cleanup; row dismissal preserves them so later hooks cannot resurrect cleared history. */
   paneRemoved?: boolean
+  /** A person dismissed the row of this saved thread; its agent may still run in the pane. */
+  dismissedThread?: string
 }
 
 export type DropAgentStatusByTabPrefixOptions = {

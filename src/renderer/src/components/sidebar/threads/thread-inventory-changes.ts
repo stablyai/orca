@@ -1,3 +1,8 @@
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
 type Store = ActivityThreadSnapshot['storeData']
@@ -40,9 +45,9 @@ export function inventoryChanges(before: Store, store: Store, cursor: number) {
     !sameWorkers(before, store) ||
     before.generatedTitlesEnabled !== store.generatedTitlesEnabled ||
     before.repos !== store.repos ||
-    before.worktreesByRepo !== store.worktreesByRepo ||
-    before.detectedWorktreesByRepo !== store.detectedWorktreesByRepo ||
-    before.folderWorkspaces !== store.folderWorkspaces ||
+    selectWorktreesByRepo(before) !== selectWorktreesByRepo(store) ||
+    selectDetectedWorktreesByRepo(before) !== selectDetectedWorktreesByRepo(store) ||
+    selectFolderWorkspaces(before) !== selectFolderWorkspaces(store) ||
     before.floatingWorkspacePath !== store.floatingWorkspacePath ||
     before.projectGroups !== store.projectGroups ||
     before.catalogConnections !== store.catalogConnections ||

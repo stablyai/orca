@@ -9,6 +9,7 @@ import {
   threadReplacements,
   watchThreadReplacements
 } from '../../activity/threads/activity-thread-replacements'
+import { recordThreadChanges } from './unified/unified-threads-store'
 import { inventoryChanges } from './thread-inventory-changes'
 import { describe, type SidebarThread } from './thread-record'
 import { representedThread, sidebarThreads, visibleThread, workerThread } from './sidebar-threads'
@@ -274,30 +275,31 @@ export function createSidebarThreadSelector() {
   let old: Inventory | undefined
   let present = presentation(undefined)
   let background: ReturnType<typeof createHistoryUpdates> | undefined
-  return (inputs: ActivityThreadInputs, title: string, isBot: Inputs[3], hidden: boolean) => {
+  return (inputs: ActivityThreadInputs, title: string, isBot: Inputs[3], historyOnly: boolean) => {
     const previous = old?.index
+    const priorRows = old?.snapshot.allThreads
     const { storeData, chatNames } = inputs
-    const resume = !hidden && background !== undefined
-    if (!hidden) {
+    const resume = !historyOnly && background !== undefined
+    if (!historyOnly) {
       background = undefined
     }
     const snapshot =
-      hidden && old
+      historyOnly && old
         ? { storeData, allThreads: old.snapshot.allThreads }
         : readActivityInboxThreadSnapshot(inputs)
     const args: Inputs = [snapshot, chatNames, title, isBot]
-    const updates = hidden ? (background ??= createHistoryUpdates()) : undefined
+    const updates = historyOnly ? (background ??= createHistoryUpdates()) : undefined
     if (!old || resume || !refresh(old, args, updates && ((keys) => updates(inputs, keys)))) {
-      const full = hidden && old ? readActivityInboxThreadSnapshot(inputs) : snapshot
+      const full = historyOnly && old ? readActivityInboxThreadSnapshot(inputs) : snapshot
       old = buildInventory([full, chatNames, title, isBot])
-      if (hidden) {
+      if (historyOnly) {
         background = createHistoryUpdates()
       }
     } else {
       old.snapshot = snapshot
       old.cursor = storeData.agentStatusByPaneKey.projection.changeCursor()
     }
-    if (hidden) {
+    if (historyOnly) {
       // Resume rebuilds the inbox. Keep only the inventory needed to record background turns.
       old.snapshot = { storeData, allThreads: [] }
     } else {
@@ -305,7 +307,12 @@ export function createSidebarThreadSelector() {
     }
     const { rows, workers, handles, attentionIndex, index, layout } = old
     if (previous !== index) {
-      present = presentation(index)
+      const next = presentation(index)
+      const delta = index && priorRows && threadReplacements(priorRows, snapshot.allThreads)
+      if (delta && delta.index === index) {
+        recordThreadChanges(present, next, delta.replacements)
+      }
+      present = next
     }
     return { rows, workers, handles, attentionIndex, layout, present }
   }

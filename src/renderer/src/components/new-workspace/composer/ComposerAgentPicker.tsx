@@ -114,7 +114,11 @@ export function ComposerAgentPicker({
   const close = useLatestHandler((event: Event) => {
     if (!opensSettings.current && onPicked) {
       event.preventDefault()
-      onPicked()
+      const { activeElement } = document
+      // The menu is not modal, so a click elsewhere has already moved the focus.
+      if (activeElement === document.body || field.current?.contains(activeElement)) {
+        onPicked()
+      }
     }
     opensSettings.current = false
   })
@@ -128,6 +132,7 @@ export function ComposerAgentPicker({
     <AgentLaunchPicker
       inline={inline}
       modelPicker={inline === 'chip'}
+      seedSource={inline === 'chip' ? 'chat' : 'configured'}
       triggerLabel={contact?.name ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
       model={agentSurfaceRows?.model ?? loading}

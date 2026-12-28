@@ -26,6 +26,8 @@ export function useComposerSubmitShortcut({
     const onKeyDown = (event: KeyboardEvent): void => {
       // Creation uses the screen submit chord, outside configurable app commands.
       if (
+        event.defaultPrevented ||
+        event.repeat ||
         !isScreenSubmitShortcut(event) ||
         !(event.target instanceof HTMLElement) ||
         !shouldAllowComposerEnterSubmitTarget(event.target, composerRef.current) ||

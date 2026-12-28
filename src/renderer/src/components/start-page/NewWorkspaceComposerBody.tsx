@@ -47,6 +47,8 @@ type ComposerBodyProps = {
   modalData: ComposerModalData
   onClose: (outcome: ComposerSubmitOutcome) => void
   isSubmissionCancelled: () => boolean
+  /** The page still has the view: once it was left, what it sent goes on in the background. */
+  isInFront?: () => boolean
   /** Draws the form as the start page: the frame decides where it goes. */
   renderPage?: (form: React.ReactNode) => React.ReactNode
   /** The start page's task box, given by the page so the dialog never loads it. */
@@ -64,7 +66,8 @@ function useComposerLaunch(
     onDraftChange,
     onBusyChange,
     onClose,
-    isSubmissionCancelled
+    isSubmissionCancelled,
+    isInFront
   }: ComposerBodyProps,
   composer: ReturnType<typeof useComposerState>
 ) {
@@ -90,7 +93,12 @@ function useComposerLaunch(
     startsWorkspace: asksForNewWorkspace(modalData),
     resumed: modalData.resumed?.projectless
   })
-  const agent = useComposerQuickAgent(cardProps, modalData, noProject.agentRows)
+  const agent = useComposerQuickAgent(
+    cardProps,
+    modalData,
+    noProject.agentRows,
+    noProject.blockedReason !== null
+  )
   const {
     quickAgent,
     quickAgentPick,
@@ -121,7 +129,8 @@ function useComposerLaunch(
     changed: typed,
     onDraftChange,
     onClose,
-    isCancelled: isSubmissionCancelled
+    isCancelled: isSubmissionCancelled,
+    isInFront
   })
   const { startsThread, terminalCommand, readCreateOptions } = page
   const createDisabled =
@@ -187,7 +196,7 @@ function useComposerLaunch(
 
 /** The create form, in its dialog or, with the Unified sidebar on, as the start page. */
 export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.Element {
-  const { modalData, onClose, isSubmissionCancelled, renderPage, taskBox } = props
+  const { modalData, onClose, isSubmissionCancelled, isInFront, renderPage, taskBox } = props
   const t = useTranslate()
   const [preparingWorkspace, setPreparingWorkspace] = useState(!taskBox)
   const composer = useComposerState({
@@ -209,6 +218,8 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     keepsSetupChoice: taskBox !== undefined,
     onCreated: onClose,
     isSubmissionCancelled,
+    isInFront,
+    draftScopeKey: taskBox?.draftScopeKey,
     ...(modalData.telemetrySource ? { telemetrySource: modalData.telemetrySource } : {}),
     enableIssueAutomation: modalData.enableIssueAutomation === true
   })

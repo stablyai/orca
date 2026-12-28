@@ -8,6 +8,7 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import type { RelayedWslCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
@@ -122,6 +123,22 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
 
     at: thread.latestTimestamp || tab.createdAt
   }
+}
+
+export type DirectHosts = RelayedWslCopies['directHostByRelayedHost']
+
+/** The key the same thread has through the other route to a server that is reached two ways. */
+export function otherRouteKey(
+  { key, host }: SavedThread,
+  directHosts: DirectHosts
+): string | undefined {
+  const other = directHosts.get(host) ?? [...directHosts].find(([, direct]) => direct === host)?.[0]
+  return other && key.replace(JSON.stringify(host), () => JSON.stringify(other))
+}
+
+/** The key without its host, so both routes to one server give the same. */
+export function routelessKey({ key, host }: SavedThread): string {
+  return key.replace(JSON.stringify(host), '')
 }
 
 const WEEK = 7 * 24 * 60 * 60 * 1000

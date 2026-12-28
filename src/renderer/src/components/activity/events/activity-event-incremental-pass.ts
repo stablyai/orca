@@ -33,6 +33,72 @@ export function overflowIndex(build: ActivityEventsBuildOutput): ReadonlySet<str
   return index
 }
 
+type PaneRefresh = {
+  previous: WeakRef<ActivityEventsBuildOutput>
+  keys: ReadonlySet<string>
+  events: ReadonlyMap<ActivityEvent, ActivityEvent>
+}
+
+const refreshes = new WeakMap<ActivityEventsBuildOutput, PaneRefresh>()
+
+export function activityPaneRefresh(
+  previous: ActivityEventsBuildOutput,
+  next: ActivityEventsBuildOutput
+) {
+  const refresh = refreshes.get(next)
+  return refresh?.previous.deref() === previous ? refresh : undefined
+}
+
+// Content edits keep the same slots across snapshots, including on either side of the history cap.
+const eventPositions = new WeakMap<ActivityEvent[], Map<string, number>>()
+
+function replaceEvents(rows: ActivityEvent[], changes: ReadonlyMap<ActivityEvent, ActivityEvent>) {
+  if (!rows.length || !changes.size) {
+    return rows
+  }
+  let positions = eventPositions.get(rows)
+  if (!positions) {
+    positions = new Map()
+    for (let i = 0; i < rows.length; i++) {
+      positions.set(rows[i].id, i)
+    }
+    eventPositions.set(rows, positions)
+  }
+  let result = rows
+  for (const [before, after] of changes) {
+    const at = positions.get(before.id)
+    if (at !== undefined) {
+      if (result === rows) {
+        result = rows.slice()
+        eventPositions.set(result, positions)
+      }
+      result[at] = after
+    }
+  }
+  return result
+}
+
+function collectReplacements(
+  changes: Map<ActivityEvent, ActivityEvent>,
+  previous: readonly ActivityEvent[],
+  next: readonly ActivityEvent[]
+): boolean {
+  if (previous.length !== next.length) {
+    return false
+  }
+  for (let i = 0; i < previous.length; i++) {
+    const before = previous[i]
+    const after = next[i]
+    if (before.id !== after.id || before.unread !== after.unread) {
+      return false
+    }
+    if (before !== after) {
+      changes.set(before, after)
+    }
+  }
+  return true
+}
+
 const EMPTY_EVENTS: readonly ActivityEvent[] = []
 const EMPTY_KEY_SET: ReadonlySet<string> = new Set()
 
@@ -177,6 +243,8 @@ export function applyIncrementalActivityPaneUpdates(params: {
   const rowEntryUpdates: [string, AgentStatusEntry | undefined][] = []
   const liveUpdates: [string, ActivityLiveAgentSnapshot | null][] = []
   const dirtyWorkingByPaneKey = new Map<string, ActivityEvent[]>()
+  // Equal positions and read flags keep both the history budget and the order of tied panes.
+  let replacements: Map<ActivityEvent, ActivityEvent> | null = new Map()
   let anyEventsChanged = false
   let historyChanged = false
   let hasAliasedPaneKey = false
@@ -184,6 +252,7 @@ export function applyIncrementalActivityPaneUpdates(params: {
   for (const paneKey of dirtyPaneKeys) {
     const entry = statuses.get(paneKey)
     if (!entry) {
+      replacements = null
       historyChanged = true
       continue
     }
@@ -209,6 +278,9 @@ export function applyIncrementalActivityPaneUpdates(params: {
     const nextEvents = nextBuild?.events ?? EMPTY_EVENTS
     if (!sameEventList(prevEvents, nextEvents)) {
       anyEventsChanged = true
+      if (replacements && !collectReplacements(replacements, prevEvents, nextEvents)) {
+        replacements = null
+      }
       if (!historyChanged) {
         const prevSplit = splitPaneEvents(prevEvents)
         const nextSplit = splitPaneEvents(nextEvents)
@@ -247,7 +319,14 @@ export function applyIncrementalActivityPaneUpdates(params: {
   let readOverflow = previousResult.output.readOverflow
   let history = previousResult.history
   let working = previousResult.working
-  if (anyEventsChanged) {
+  if (anyEventsChanged && replacements) {
+    events = replaceEvents(events, replacements)
+    working = replaceEvents(working, replacements)
+    if (historyChanged) {
+      history = replaceEvents(history, replacements)
+      readOverflow = replaceEvents(readOverflow, replacements)
+    }
+  } else if (anyEventsChanged) {
     if (!historyChanged) {
       const nextWorking: ActivityEvent[] = []
       let skippedPaneKey: string | null = null
@@ -296,6 +375,13 @@ export function applyIncrementalActivityPaneUpdates(params: {
       ? previousResult.output
       : { events, readOverflow, liveAgentByPaneKey, paneEntryByPaneKey }
   const prior = previousResult.output
+  if (output !== prior && replacements) {
+    refreshes.set(output, {
+      previous: new WeakRef(prior),
+      keys: dirtyPaneKeys,
+      events: replacements
+    })
+  }
   const index = overflowIndexes.get(prior)
   if (index && output !== prior && readOverflow === prior.readOverflow) {
     let reusable = true

@@ -1,9 +1,10 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectFolderWorkspaces,
@@ -20,8 +21,17 @@ import {
 } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
-import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
+import {
+  indexHiddenProjects,
+  isRepoHiddenFromProjects,
+  withoutHiddenFilterRepoIds
+} from '#shared/project/catalog/hidden-projects'
+import {
+  directCopyIdentity,
+  withoutRelayedWslCopies
+} from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { createHostScopedRepoOf } from '#shared/sidebar-list/feed/sidebar-feed-index'
+import { filterReposForVisibleHosts } from '#shared/sidebar-list/hosts/host-filtering'
 import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
@@ -30,6 +40,7 @@ import {
   threadMatchesActivityScope,
   type ActivityScopeFilter
 } from '../../../activity/thread-list/activity-scope-filter'
+import { useEmptyProjectPlaceholderRepoIds } from '../../worktree-list/listing/use-empty-project-placeholders'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
 import type { SidebarThread } from '../thread-record'
 import { useKeptWorkspace } from '../use-kept-workspace'
@@ -37,7 +48,12 @@ import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { ARCHIVED_GROUP_KEY } from './unified-thread-rows'
 import { threadAgentStatus, threadCornerMark, threadMark } from './thread-mark'
 import { threadDoneAt, threadSortTime } from './thread-sort'
-import { openThreadIndex, useUnifiedThreads, type UnifiedThreads } from './unified-threads-store'
+import {
+  inWorkspaceOf,
+  openThreadIndex,
+  useUnifiedThreads,
+  type UnifiedThreads
+} from './unified-threads-store'
 
 const NO_PAIRED_DEVICES: ReadonlyMap<string, string> = new Map()
 
@@ -176,9 +192,15 @@ export function useListedThreads(
     () => createLayoutSelector(groupBy, hasFolds, above),
     [groupBy, hasFolds, above]
   )
-  const { threads, closed, terminals, archived, records, present } = useAppViewExternalStore(
-    useUnifiedThreads.subscribe,
-    () => selectLayout(useUnifiedThreads.getState())
+  const {
+    threads,
+    closed,
+    terminals,
+    archived,
+    records,
+    present: presentLatest
+  } = useAppViewExternalStore(useUnifiedThreads.subscribe, () =>
+    selectLayout(useUnifiedThreads.getState())
   )
   const openable = useOpenableWorkspaces()
   const isKept = useKeptWorkspace()
@@ -190,8 +212,12 @@ export function useListedThreads(
   const hostIds = useAppStoreKey('visibleWorkspaceHostIds')
   const savedRepoIds = useAppStoreKey('filterRepoIds')
   const filterRepoIds = useMemo(
-    () => resolveActivityScopeRepoIds(savedRepoIds, repoMap),
-    [savedRepoIds, repoMap]
+    () =>
+      withoutHiddenFilterRepoIds(
+        resolveActivityScopeRepoIds(savedRepoIds, repoMap),
+        indexHiddenProjects(repos, LOCAL_EXECUTION_HOST_ID)
+      ),
+    [savedRepoIds, repoMap, repos]
   )
   const activeId = useAppStoreFields(
     ['activeWorkspaceKey', 'activeWorktreeId'],
@@ -215,11 +241,49 @@ export function useListedThreads(
       !isRepoHiddenFromProjects(thread.repo) &&
       threadMatchesActivityScope(thread, scope)
   }, [hostIds, filterRepoIds, isKept])
-  const active = useMemo(
-    () => [...threads, ...closed, ...terminals].filter(shown),
-    [threads, closed, terminals, shown]
+  const copies = useRelayedWslCopies()
+  const openWorkspaces = useMemo(
+    () =>
+      withoutRelayedWslCopies(
+        openable.filter((worktree) => {
+          const repo = repoOf(worktree) ?? null
+          return (
+            (repo !== null || projectGroupIdFromRepoId(worktree.repoId) !== null) &&
+            shown({ worktree, repo })
+          )
+        }),
+        getWorktreeHostIdentity,
+        copies
+      ),
+    [openable, shown, repoOf, copies]
   )
-  const shownArchived = useMemo(() => archived.filter(shown), [archived, shown])
+  const openByIdentity = useMemo(
+    () =>
+      copies &&
+      new Map<string, Worktree>(
+        openWorkspaces.map((worktree) => [getWorktreeHostIdentity(worktree), worktree])
+      ),
+    [copies, openWorkspaces]
+  )
+  // Tabs of a server paired both ways name whichever route spoke last; the list keeps to the direct one.
+  const placed = useCallback(
+    (thread: SidebarThread): SidebarThread => {
+      const identity =
+        copies && directCopyIdentity(getWorktreeHostIdentity(thread.worktree), copies)
+      const worktree = identity ? openByIdentity?.get(identity) : undefined
+      return worktree ? inWorkspaceOf(thread, { worktree, repo: repoOf(worktree) ?? null }) : thread
+    },
+    [copies, openByIdentity, repoOf]
+  )
+  const present = useCallback(
+    (thread: SidebarThread) => inWorkspaceOf(presentLatest(thread), thread),
+    [presentLatest]
+  )
+  const active = useMemo(
+    () => [...threads, ...closed, ...terminals].map(placed).filter(shown),
+    [threads, closed, terminals, placed, shown]
+  )
+  const shownArchived = useMemo(() => archived.map(placed).filter(shown), [archived, placed, shown])
   const activeWorkspaces = useShallow((items: Map<string, Worktree>) => items)(
     useMemo(
       () => new Map(active.map(({ worktree }) => [getWorktreeHostIdentity(worktree), worktree])),
@@ -227,14 +291,9 @@ export function useListedThreads(
     )
   )
   const { workspaces, placeholders, homeHosts } = useMemo(() => {
-    const workspaces = openable.filter((worktree) => {
-      const repo = repoOf(worktree) ?? null
-      return (
-        (repo !== null || projectGroupIdFromRepoId(worktree.repoId) !== null) &&
-        !activeWorkspaces.has(getWorktreeHostIdentity(worktree)) &&
-        shown({ worktree, repo })
-      )
-    })
+    const workspaces = openWorkspaces.filter(
+      (worktree) => !activeWorkspaces.has(getWorktreeHostIdentity(worktree))
+    )
     // Project headings need one representative per repo and host. Reveal needs every workspace.
     const hosts = new Map<string, Set<string>>()
     const placeholders = workspaces.filter((worktree) => {
@@ -253,7 +312,7 @@ export function useListedThreads(
         .map((worktree) => getWorktreeExecutionHostId(worktree, undefined))
     )
     return { workspaces, placeholders, homeHosts }
-  }, [openable, activeWorkspaces, shown, repoOf])
+  }, [openWorkspaces, activeWorkspaces, repoOf])
   const namesHomeHosts = useMemo(() => {
     const hosts = new Set(homeHosts)
     for (const rows of [active, shownArchived]) {
@@ -286,6 +345,21 @@ export function useListedThreads(
     () => [...activeWorkspaces.values(), ...workspaces],
     [activeWorkspaces, workspaces]
   )
+  const visibleRepos = useMemo(
+    () => filterReposForVisibleHosts(repos, hostIds && new Set(hostIds), LOCAL_EXECUTION_HOST_ID),
+    [repos, hostIds]
+  )
+  const emptyRepoIds = useShallow((ids: Set<string>) => ids)(
+    useEmptyProjectPlaceholderRepoIds({
+      groupBy: groupBy === 'repo' ? 'repo' : 'none',
+      repos,
+      visibleRepos,
+      visibleWorktrees,
+      filterRepoIds,
+      sweepsSleepingMainWorktrees: false,
+      defaultHostId: LOCAL_EXECUTION_HOST_ID
+    })
+  )
   return {
     folded,
     present,
@@ -295,6 +369,7 @@ export function useListedThreads(
     workspaces: listedWorkspaces,
     namesHomeHosts,
     visibleWorktrees,
+    emptyRepoIds,
     currentWorkspace,
     activeId,
     activeHostId,

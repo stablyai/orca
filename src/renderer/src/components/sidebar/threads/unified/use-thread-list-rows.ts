@@ -1,11 +1,16 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useShallow } from '@/store/shallow'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getProjectGroupingSettings } from '#shared/project/grouping/project-grouping-settings'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { filterProjectGroupsForVisibleHosts } from '#shared/sidebar-list/hosts/host-filtering'
+import {
+  selectPendingWorktreeCreationKeys,
+  toPendingCreationRefs
+} from '../../worktree-list/listing/pending-worktree-creation-keys'
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
 import { arrangeThreadListProjects } from './thread-list-projects'
@@ -25,7 +30,7 @@ export function useThreadListRows(
 ) {
   const t = useTranslate()
   const { active, archived, workspaces, currentWorkspace, repoMap, present } = list
-  const { hostIds, projectFilter, records, folded, repos, projectGroups } = list
+  const { hostIds, projectFilter, records, folded, repos, projectGroups, emptyRepoIds } = list
   const { threadGroupBy } = view
   const lanes = useThreadListLanes(threadGroupBy, repoMap, active, currentWorkspace)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
@@ -63,6 +68,12 @@ export function useThreadListRows(
   const frontKey = useFrontThreadKey(true, (tabId) =>
     [`launch-${tabId}`, plainTerminalKey(tabId)].find((key) => live.has(key))
   )
+  // Creation IDs alone, so progress does not rebuild the list.
+  const pendingKeys = useAppStoreKey(
+    'pendingWorktreeCreations',
+    useShallow((creations) => selectPendingWorktreeCreationKeys(creations))
+  )
+  const pending = useMemo(() => toPendingCreationRefs(pendingKeys), [pendingKeys])
   const catalog = useMemo(
     () => ({
       repos,
@@ -74,20 +85,30 @@ export function useThreadListRows(
       ),
       projectGrouping,
       projectOrderBy,
+      emptyRepoIds,
       hideEmptyGroups: projectFilter
     }),
-    [repos, repoMap, projectGroups, hostIds, projectGrouping, projectOrderBy, projectFilter]
+    [
+      repos,
+      repoMap,
+      projectGroups,
+      hostIds,
+      projectGrouping,
+      projectOrderBy,
+      emptyRepoIds,
+      projectFilter
+    ]
   )
   const arranged = useMemo(
     () =>
       threadGroupBy === 'repo'
         ? arrangeThreadListProjects(
-            { threads: ordered.sorted, workspaces },
+            { threads: ordered.sorted, workspaces, pending },
             catalog,
             ordered.timeOf
           )
         : null,
-    [ordered, workspaces, catalog, threadGroupBy]
+    [ordered, workspaces, pending, catalog, threadGroupBy]
   )
   const build = useMemo<ThreadListRowsBuilder>(
     () =>
@@ -101,6 +122,7 @@ export function useThreadListRows(
             archived,
             records,
             workspaces,
+            pending,
             // The lanes have a Done of their own.
             archivedLabel: lanes
               ? t('sidebar.unified.doneThreads', 'Threads marked done')
@@ -125,6 +147,7 @@ export function useThreadListRows(
       archived,
       records,
       workspaces,
+      pending,
       t,
       threadGroupBy,
       lanes,

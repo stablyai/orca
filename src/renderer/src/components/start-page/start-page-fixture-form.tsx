@@ -131,6 +131,7 @@ export function StartPage({
       <NewWorkspaceComposerCard
         startPage={{
           Composer: StartPageComposer,
+          draftScopeKey,
           startsThread: place !== null,
           threadListOnly: false,
           starting: false,

@@ -52,6 +52,9 @@ export function StartPageNotices({
           {t('startPage.contactAway', "{{name}} can't chat right now.", { name: contact.name })}
         </Hint>
       ) : null}
+      {props.noProject?.blockedReason && !contact ? (
+        <Hint status>{props.noProject.blockedReason}</Hint>
+      ) : null}
       {props.projectError && !projectless ? (
         <Hint id={projectErrorId} tone="error">
           {props.projectError}

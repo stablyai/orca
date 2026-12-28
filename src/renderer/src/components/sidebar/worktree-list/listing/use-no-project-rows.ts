@@ -5,6 +5,7 @@ import {
   currentWindowKey
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useShallow } from '@/store/shallow'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useRuntimeStatusesViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -16,6 +17,7 @@ import {
 } from '@/store/use-app-store-keys'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import {
   EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
   getPairedDeviceIdsByEnvironment
@@ -32,12 +34,15 @@ const NONE: FolderWorkspace[] = []
 const EMPTY_ENVIRONMENTS: AppState['runtimeEnvironments'] = []
 const EMPTY_RUNTIME_STATUSES: RuntimeStatuses = new Map()
 const identity = <T>(value: T): T => value
-// What main calls the folder until the user renames it; "Home" is also a project's name.
+// What main calls such a folder until it is renamed; "Home" is the one older versions shared.
 const HOME_NAME = 'Home'
+const THREAD_NAME = 'New thread'
 
-/** Folders as the Unified sidebar names them: the one for threads without a project is "No project". */
+/** Folders as the Unified sidebar names them, in the user's language. */
 export function useNamedFolders(folders: readonly FolderWorkspace[]): readonly FolderWorkspace[] {
-  const label = useTranslate()('startPage.noProject', 'No project')
+  const t = useTranslate()
+  const home = t('startPage.noProject', 'No project')
+  const thread = t('threads.untitled', 'New thread')
   const enabled = useAppStoreKey(
     'settings',
     (settings) => settings?.experimentalUnifiedSidebar === true
@@ -45,13 +50,15 @@ export function useNamedFolders(folders: readonly FolderWorkspace[]): readonly F
   return useMemo(
     () =>
       enabled
-        ? folders.map((folder) =>
-            folder.name === HOME_NAME && isThreadHomeRequestOrGroup(folder.projectGroupId)
-              ? { ...folder, name: label }
+        ? folders.map((folder) => {
+            const name =
+              folder.name === HOME_NAME ? home : folder.name === THREAD_NAME ? thread : folder.name
+            return name !== folder.name && isThreadHomeRequestOrGroup(folder.projectGroupId)
+              ? { ...folder, name }
               : folder
-          )
+          })
         : folders,
-    [enabled, folders, label]
+    [enabled, folders, home, thread]
   )
 }
 
@@ -101,14 +108,16 @@ export function useNoProjectRows({
   collapsedGroups,
   hostOptions,
   hidePoppedOut = false,
-  hideWorkspacesFromOtherDevices = false
+  hideWorkspacesFromOtherDevices = false,
+  projectWindowScope
 }: {
-  /** Main window, Unified sidebar on; else everything stays as given. */
+  /** From `listsThreadHomes`; else everything stays as given. */
   enabled: boolean
   marked: ReturnType<typeof useMarkedSidebarRows>
   folderWorkspaces: readonly FolderWorkspace[]
   hidePoppedOut?: boolean
   hideWorkspacesFromOtherDevices?: boolean
+  projectWindowScope?: ProjectWindowScope
 } & Pick<Parameters<typeof mergeNoProjectRows>[0], 'collapsedGroups' | 'hostOptions'>) {
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
@@ -134,20 +143,25 @@ export function useNoProjectRows({
         : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
     [needsOtherDevices, runtimeEnvironments, runtimeStatuses]
   )
+  const relayedWslCopies = useRelayedWslCopies()
   const filterOptions = useMemo<ListedThreadHomesOptions>(
     () => ({
       hideWorkspacesFromOtherDevices,
       pairedDeviceIdsByEnvironment,
       hidePoppedOutWorkspaces: effectiveHidePoppedOut,
       windowOwnership: ownershipIndex,
-      thisWindowKey
+      thisWindowKey,
+      relayedWslCopies,
+      projectWindowScope
     }),
     [
       hideWorkspacesFromOtherDevices,
       pairedDeviceIdsByEnvironment,
       effectiveHidePoppedOut,
       ownershipIndex,
-      thisWindowKey
+      thisWindowKey,
+      relayedWslCopies,
+      projectWindowScope
     ]
   )
   const homes = useListedThreadHomes(enabled, filterOptions)

@@ -27,8 +27,9 @@ import type { ComposerChoices } from '../composer-choices'
 /** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
 export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
 
-/** Why the form is done: its workspace is on its way or there, or one that exists answers it. */
-export type ComposerSubmitOutcome = 'creating' | 'created' | 'elsewhere'
+/** Why the form is done: its workspace is on its way or there, or one that exists answers it. On the start
+ *  page `sending` comes first where what was sent can still fail, then `created` or `unsent`. */
+export type ComposerSubmitOutcome = 'creating' | 'created' | 'elsewhere' | 'sending' | 'unsent'
 
 export type ComposerStateInput = {
   initialRepoId?: string
@@ -51,6 +52,10 @@ export type ComposerStateInput = {
   keepsSetupChoice?: boolean
   onCreated?: (outcome: ComposerSubmitOutcome) => void
   isSubmissionCancelled?: () => boolean
+  /** Set by the start page, which can be left while it creates; the dialog holds the view until then. */
+  isInFront?: () => boolean
+  /** Set by the start page too, whose picks of repos are its own. */
+  draftScopeKey?: string
   telemetrySource?: WorkspaceCreateTelemetrySource
   enableIssueAutomation?: boolean
 }
@@ -85,6 +90,8 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     keepsSetupChoice = false,
     onCreated,
     isSubmissionCancelled = NEVER_CANCEL_COMPOSER_SUBMIT,
+    isInFront,
+    draftScopeKey = null,
     telemetrySource,
     enableIssueAutomation = true,
     initialProjectGroupId
@@ -105,7 +112,6 @@ export function useComposerTargetStore(options: ComposerStateInput) {
   const settings = useAppStoreKey('settings')
 
   const rawDefaultWorktreeHostId = normalizeDefaultWorktreeHostId(settings?.defaultWorktreeHostId)
-
 
   // Every paired host's columns too, so a host-only lane's + keeps its status; submit scopes it to the target.
   const workspaceStatuses = useAppStoreFields(
@@ -201,6 +207,8 @@ export function useComposerTargetStore(options: ComposerStateInput) {
     keepsSetupChoice,
     onCreated,
     isSubmissionCancelled,
+    isInFront,
+    draftScopeKey,
     telemetrySource,
     enableIssueAutomation,
     initialProjectGroupId,

@@ -13,6 +13,7 @@ import {
 import { appStoreActions } from '@/store/actions'
 import {
   selectStartPageShown,
+  shownStartPage,
   startPageDraftScope,
   type StartPageDraft,
   type StartPageState
@@ -30,19 +31,27 @@ import {
 import { useShallow } from '@/store/shallow'
 import { PaneCard } from '../tab-group/panel/PaneCard'
 import { RetainedPaneHost } from '../tab-group/retained-pane/RetainedPaneHost'
-import { closeStartPage, returnFocusToFrontPane, routeStartPageKey } from './start-page-focus'
+import {
+  closeStartPage,
+  returnFocusToFrontPane,
+  routeStartPageKey,
+  routeStartPageMenuPaste
+} from './start-page-focus'
 import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
 import { settleStartPage } from './start-page-drafts'
 import { withoutRemovedProject } from './start-page-resume'
 import { START_PAGE_FRAME_ID, StartPageFrame } from './StartPageFrame'
 import type { StartPageTaskBoxProps } from '@/lib/workspace/creation/start-page-composer-props'
 import { StartPageTaskBox } from './StartPageTaskBox'
+import { LandingSetupIssues } from '../onboarding/landing/LandingSetupIssues'
 import { useGroupIdBehindStartPage } from '@/lib/workspace/creation/use-start-page-group'
 
 type StartPageProps = {
   page: StartPageState
   /** The page left last stays mounted, so going back to it is instant; older ones rest. */
   rests: boolean
+  /** Nothing is open behind the page, so it says what the setup lacks, as the empty screen does. */
+  showsSetupIssues: boolean
   reserveCollapsedSidebarHeaderSpace: boolean
 }
 
@@ -59,9 +68,10 @@ export default function StartPage(props: StartPageProps): React.JSX.Element {
 function StartPageContent({
   page,
   rests,
+  showsSetupIssues,
   reserveCollapsedSidebarHeaderSpace
 }: StartPageProps): React.JSX.Element {
-  const { id, shown, opened } = page
+  const { id, shown, opened, handingOver = false } = page
   const threadListOnly = useAppStoreKey(
     'settings',
     (settings) => !isSecondaryAppWindow() && showsThreadListOnly(settings)
@@ -73,38 +83,39 @@ function StartPageContent({
   const focused = useRef<EventTarget | null>(null)
   const worktreeId = useAppStoreKeyWhen(shown, 'activeWorktreeId', (id) => id, null)
   const groupIdBehind = useGroupIdBehindStartPage(shown)
-  useEffect(() => {
-    if (shown && !hasVisibleOverlay()) {
-      focusStartPageField(root.current)
-    }
-  }, [shown, opened])
   useEffect(() => (shown ? returnFocusToFrontPane : undefined), [shown])
-  useTypeOnAfterOverlay(root, shown)
   useLeaveOnEscape(root, shown)
   useLeaveForNewFrontTab(focused, worktreeId, groupIdBehind)
 
+  const draftScopeKey = startPageDraftScope(page)
   // Once the form is done, what it started goes on without the page.
   const submitted = useRef<NativeChatComposerDraft | null>(null)
   const doneAt = useRef(0)
   const close = useCallback(
     (outcome: ComposerSubmitOutcome) => {
       doneAt.current = opened
-      settleStartPage(id, outcome, submitted.current)
-      submitted.current = null
+      settleStartPage(id, outcome, submitted.current, draftScopeKey)
+      if (outcome !== 'sending') {
+        submitted.current = null
+      }
     },
-    [id, opened]
+    [id, opened, draftScopeKey]
   )
-  const [busy, setBusy] = useState(false)
+  const markHandingOver = useCallback(
+    (handingOver: boolean) => appStoreActions.markStartPageHandingOver(id, handingOver),
+    [id]
+  )
+  // Without its form nothing would take the mark off.
+  useEffect(() => () => markHandingOver(false), [markHandingOver])
   useEffect(() => {
-    if (rests && !busy) {
+    if (rests && !handingOver) {
       appStoreActions.restStartPage(id)
     }
-  }, [rests, busy, id])
+  }, [rests, handingOver, id])
   const reportDraft = useCallback(
     (draft: StartPageDraft) => appStoreActions.reportStartPageDraft(id, draft),
     [id]
   )
-  const draftScopeKey = startPageDraftScope(page)
   const taskBox = useMemo(
     () => ({
       draftScopeKey,
@@ -122,6 +133,10 @@ function StartPageContent({
       !useAppStore.getState().startPages.some((other) => other.id === id),
     [id, opened]
   )
+  const isInFront = useCallback(() => {
+    const state = useAppStore.getState()
+    return selectStartPageShown(state) && shownStartPage(state.startPages)?.id === id
+  }, [id])
   const [modalData] = useState(() => withoutRemovedProject(page.data, useAppStore.getState().repos))
   return (
     <>
@@ -150,8 +165,9 @@ function StartPageContent({
             modalData={modalData}
             onClose={close}
             isSubmissionCancelled={isGone}
+            isInFront={isInFront}
             onDraftChange={reportDraft}
-            onBusyChange={setBusy}
+            onBusyChange={markHandingOver}
             taskBox={taskBox}
             renderPage={(form) => (
               <PaneCard>
@@ -172,15 +188,44 @@ function StartPageContent({
                   <div className="shrink basis-[30%]" />
                   <div className="w-full max-w-[calc(var(--chat-content-max-width)*0.92)] shrink-0">
                     {form}
+                    {shown && showsSetupIssues ? (
+                      <div className="@container mt-6 flex justify-center empty:hidden">
+                        <LandingSetupIssues />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               </PaneCard>
             )}
           />
+          <StartPageFieldFocus root={root} shown={shown} opened={opened} />
         </div>
       </RetainedPaneHost>
     </>
   )
+}
+
+/** Mounts with the form, which RetainedPaneHost holds back in the web client until it has measured. */
+function StartPageFieldFocus({
+  root,
+  shown,
+  opened
+}: {
+  root: React.RefObject<HTMLElement | null>
+  shown: boolean
+  opened: number
+}): null {
+  useEffect(() => {
+    if (shown && !hasVisibleOverlay()) {
+      focusStartPageField(root.current)
+    }
+  }, [root, shown, opened])
+  useEffect(
+    () => (shown && root.current ? routeStartPageMenuPaste(root.current) : undefined),
+    [root, shown]
+  )
+  useTypeOnAfterOverlay(root, shown)
+  return null
 }
 
 /** A dialog can close with nothing to go back to, such as the tab it asked about; then the page's field has it. */

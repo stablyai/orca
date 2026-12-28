@@ -1,6 +1,6 @@
 import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { type ChatOpenIntent, watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { translate } from '@/i18n/i18n'
 import { startBotSession } from '@/lib/bot-catalog'
 import { startBotGroupThread } from '@/lib/bot-group-catalog'
@@ -12,15 +12,21 @@ import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { openBotChatTab } from './bot-session-open'
 
+const ALWAYS_IN_FRONT = (): boolean => true
+
 /** A new chat with the bot, opened with the first message in it. Throws only while nothing was said;
- *  `onSaid` runs once it was, before the chat opens. */
+ *  `onSaid` runs once it was, before the chat opens. Nothing opens once `isInFront` says the user left. */
 export async function startBotChatWithMessage(
   bot: Bot,
   { text, attachments }: { text: string; attachments: readonly StructuredAgentSessionAttachment[] },
-  onSaid: () => void
+  onSaid: () => void,
+  isInFront: () => boolean = ALWAYS_IN_FRONT
 ): Promise<void> {
-  cancelPendingBotThreadOpen()
-  const intent = watchChatOpenIntent()
+  let intent: ChatOpenIntent | undefined
+  if (isInFront()) {
+    cancelPendingBotThreadOpen()
+    intent = watchChatOpenIntent()
+  }
   try {
     const sessionId = await startBotSession(bot, {})
     if (text.trim() || attachments.length > 0) {
@@ -38,10 +44,14 @@ export async function startBotChatWithMessage(
         )
       }
     }
+    if (!intent || !isInFront()) {
+      onSaid()
+      return
+    }
     intent.navigate(onSaid)
     await openBotChatTab(bot, sessionId, intent).catch(() => false)
   } finally {
-    intent.stop()
+    intent?.stop()
   }
 }
 
@@ -49,24 +59,31 @@ export async function startBotChatWithMessage(
 export async function startBotGroupChatWithMessage(
   group: BotGroup,
   text: string,
-  onSaid: () => void
+  onSaid: () => void,
+  isInFront: () => boolean = ALWAYS_IN_FRONT
 ): Promise<void> {
   let said = false
+  let opens = isInFront()
   try {
-    await startBotGroupThread(group, async (saved, threadId, navigate) => {
-      if (text.trim()) {
-        await callBotRpc(saved, 'bots.groups.send', {
-          groupId: saved.id,
-          threadId,
-          revision: saved.revision,
-          messageId: createNonSecureContextUuid(),
-          followUps: useAppStore.getState().settings?.botFollowUps ?? 'steer',
-          text
-        })
-      }
-      said = true
-      navigate(onSaid)
-    })
+    await startBotGroupThread(
+      group,
+      async (saved, threadId, navigate) => {
+        if (text.trim()) {
+          await callBotRpc(saved, 'bots.groups.send', {
+            groupId: saved.id,
+            threadId,
+            revision: saved.revision,
+            messageId: createNonSecureContextUuid(),
+            followUps: useAppStore.getState().settings?.botFollowUps ?? 'steer',
+            text
+          })
+        }
+        said = true
+        opens = isInFront()
+        navigate(onSaid)
+      },
+      () => opens
+    )
   } catch (error) {
     if (!said) {
       throw error

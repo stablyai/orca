@@ -1,4 +1,4 @@
-import { startPageDraftScope } from './start-page-state'
+import { isStartPageHandingOver } from './start-page-state'
 import { previewWorkspaceHistory } from './app-rail-preview-history'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
@@ -174,12 +174,10 @@ export function isLiveEntry(
 ): boolean {
   if (typeof entry === 'object' && entry.kind === 'start-page') {
     const page = state.startPages?.find(({ id }) => id === entry.id)
-    if (!page || !state.settings?.experimentalUnifiedSidebar) {
-      return false
-    }
-    const scope = startPageDraftScope(page)
-    return !Object.values(state.pendingWorktreeCreations ?? {}).some(
-      ({ status, request }) => status === 'creating' && request.startPageDraft?.scope === scope
+    return (
+      page !== undefined &&
+      state.settings?.experimentalUnifiedSidebar === true &&
+      !isStartPageHandingOver(page, state.pendingWorktreeCreations ?? {})
     )
   }
   if (entry === 'skills') {

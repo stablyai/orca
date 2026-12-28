@@ -37,7 +37,8 @@ export function useQuickSubmitAction(
     | 'quickCreationExecution'
   >
 ) {
-  const { isSubmissionCancelled, onCreated, telemetrySource } = groups.composerTargetStore
+  const { draftScopeKey, isInFront, isSubmissionCancelled, onCreated, telemetrySource } =
+    groups.composerTargetStore
   const {
     isProjectGroupTarget,
     repoId,
@@ -124,10 +125,12 @@ export function useQuickSubmitAction(
       )
 
       if (pendingCreationId) {
-        liveStore.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
-        liveStore.setActivePendingWorktreeCreation(pendingCreationId)
-        liveStore.setActiveView('terminal')
-        liveStore.setSidebarOpen(true)
+        if (isInFront?.() !== false) {
+          liveStore.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
+          liveStore.setActivePendingWorktreeCreation(pendingCreationId)
+          liveStore.setActiveView('terminal')
+          liveStore.setSidebarOpen(true)
+        }
         onCreated?.('elsewhere')
         return
       }
@@ -150,7 +153,7 @@ export function useQuickSubmitAction(
         useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
           ?.projectId ??
         null
-      const memberDraft = getComposerMemberDraft(activeProjectId)
+      const memberDraft = getComposerMemberDraft(draftScopeKey, activeProjectId)
 
       setCreating(true)
       const startPageDraft = options?.startPageDraft
@@ -174,6 +177,7 @@ export function useQuickSubmitAction(
         // Why: closing (even under "Create more") keeps a later dismiss from cancelling this submit.
         onHandOff: () => onCreated?.('creating'),
         isCancelled: isSubmissionCancelled,
+        isInFront,
         reopenComposer: () => {
           if (options?.onReopen?.()) {
             return
@@ -264,9 +268,11 @@ export function useQuickSubmitAction(
     [
       agentPrompt,
       baseBranch,
+      draftScopeKey,
       effectiveLinkedPR,
       executeQuickCreation,
       fallbackCreatureName,
+      isInFront,
       isProjectGroupTarget,
       isSubmissionCancelled,
       linkedGitLabMR,

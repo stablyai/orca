@@ -130,7 +130,9 @@ export type UISliceContextual = {
   parkStartPage: (id: number, data?: Record<string, unknown>) => void
   /** Unmounts a page the user left. */
   restStartPage: (id: number) => void
-  /** The workspace a draft asked for exists, so the draft goes unless it was changed since. */
+  /** Set while what a page sent is on its way, so New opens another page. */
+  markStartPageHandingOver: (id: number, handingOver: boolean) => void
+  /** What a draft asked for is there, so the draft goes unless it was changed since. */
   finishStartPageDraft: (link: StartPageDraftLink) => void
   showStartPage: (id: number) => void
   reportStartPageDraft: (id: number, draft: StartPageDraft) => void

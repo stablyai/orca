@@ -8,6 +8,7 @@ import { Terminal } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { sayStartPageSessionOption } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -68,6 +69,7 @@ export const AgentLaunchPicker = memo(
     inline,
     draftScope,
     worktreeId,
+    seedSource,
     value,
     draftForEntry,
     agent,
@@ -108,6 +110,8 @@ export const AgentLaunchPicker = memo(
     inline?: boolean | 'chip'
     draftScope?: object
     worktreeId?: string
+    /** 'chat' when the pick opens an interactive chat, which starts on the model last picked in one. */
+    seedSource?: 'configured' | 'chat'
     value?: AgentPickerDraft
     draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
     agent: AgentPickerEntry['agent'] | null
@@ -197,7 +201,8 @@ export const AgentLaunchPicker = memo(
       worktreeId,
       model,
       (open || Boolean(LaunchDefaultsFields)) && !setupDisabled && !suppliedEntries,
-      selected ?? agent ?? undefined
+      selected ?? agent ?? undefined,
+      seedSource
     )
     const entries = suppliedEntries ?? observedEntries
     const ownsCatalog = suppliedEntries !== undefined
@@ -279,15 +284,17 @@ export const AgentLaunchPicker = memo(
           : entry,
         parsed
       )
-      const { model, level, speedLabel } = agentLaunchSetupSummaryParts(
+      const { model, level, fast, speedLabel } = agentLaunchSetupSummaryParts(
         entry,
         state,
         defaultModelLabel,
-        listsOnlyWhileOpen
+        listsOnlyWhileOpen,
+        inline === 'chip' ? sayStartPageSessionOption : undefined
       )
-      const options = [level, speedLabel].filter((part): part is string => Boolean(part))
+      const speed = fast || inline === 'chip' ? speedLabel : undefined
+      const options = [level, speed].filter((part): part is string => Boolean(part))
       return { model, options, parts: model ? [model, ...options] : options }
-    }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen])
+    }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen, inline])
     const surface =
       entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
         ? cli

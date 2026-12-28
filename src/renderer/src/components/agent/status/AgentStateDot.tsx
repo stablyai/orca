@@ -144,7 +144,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
         aria-label={stateLabel}
       >
         <CircleStop
-          className={cn('text-muted-foreground/75 [&_rect]:fill-current', icon)}
+          className={cn('text-muted-foreground/75', size === 'lg' && '[&_rect]:fill-current', icon)}
           aria-hidden="true"
         />
       </span>

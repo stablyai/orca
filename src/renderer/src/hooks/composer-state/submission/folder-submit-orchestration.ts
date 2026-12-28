@@ -63,8 +63,14 @@ export function useFolderSubmitOrchestration(
     | 'composerNavigationActions'
   >
 ) {
-  const { createFolderWorkspace, isSubmissionCancelled, onCreated, settings, telemetrySource } =
-    groups.composerTargetStore
+  const {
+    createFolderWorkspace,
+    isInFront,
+    isSubmissionCancelled,
+    onCreated,
+    settings,
+    telemetrySource
+  } = groups.composerTargetStore
   const { selectedProjectGroup } = groups.initialTargetState
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
@@ -83,6 +89,7 @@ export function useFolderSubmitOrchestration(
       }
       setCreateError(null)
       setCreating(true)
+      let folderWorkspaceCreated = false
       try {
         const shouldResolveSmartGitHubSubmit = canResolveFolderSmartGitHubSubmit({
           hasFolderSourceRepos: folderSourceRepos.length > 0
@@ -160,11 +167,18 @@ export function useFolderSubmitOrchestration(
         if (isSubmissionCancelled()) {
           return
         }
-        const folderWorkspaceCreated = await submitFolderWorkspaceCreate({
+        folderWorkspaceCreated = await submitFolderWorkspaceCreate({
           projectGroup: selectedProjectGroup,
           setupSupported,
           setupApproval,
           isCancelled: isSubmissionCancelled,
+          isInFront,
+          ...(isInFront
+            ? {
+                onSending: () => onCreated?.('sending'),
+                onUnsent: () => onCreated?.('unsent')
+              }
+            : {}),
           name: smartGitHubMetadata?.workspaceName ?? name,
           lastAutoName: lastAutoNameRef.current,
           linkedWorkItem: submitLinkedWorkItem,
@@ -213,6 +227,10 @@ export function useFolderSubmitOrchestration(
         toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
       } finally {
         setCreating(false)
+        // The form that would say why, or ask what it still needs, is out of sight.
+        if (!folderWorkspaceCreated && isInFront?.() === false) {
+          onCreated?.('unsent')
+        }
       }
     },
     [
@@ -225,6 +243,7 @@ export function useFolderSubmitOrchestration(
       folderTargetIsRemote,
       folderTargetRuntimeEnvironmentId,
       folderSourceRepos.length,
+      isInFront,
       isSubmissionCancelled,
       linkedWorkItem,
       name,

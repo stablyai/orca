@@ -53,7 +53,7 @@ export function ThreadRowFrame({
           'transition-[background-color,border-color,opacity] duration-150 ease-out motion-reduce:transition-none',
         !selected && 'worktree-sidebar-card-hover',
         dimmed &&
-          'opacity-[0.82] can-hover:hover:opacity-100 has-[:focus-visible]:opacity-100 group-data-[state=open]/thread-hover:opacity-100',
+          'opacity-95 can-hover:hover:opacity-100 has-[:focus-visible]:opacity-100 group-data-[state=open]/thread-hover:opacity-100',
         revealed && 'scroll-to-current-workspace-reveal-highlight'
       )}
     >

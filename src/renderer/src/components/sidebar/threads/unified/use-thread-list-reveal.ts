@@ -14,6 +14,8 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { isProjectSectionGroupKey } from '#shared/sidebar-list/sections/group-keys'
 import type { Worktree } from '#shared/worktree/types'
 import { revealHostInHostFilter } from '../../worktree-list/controls/host-filter-reveal'
 import {
@@ -82,6 +84,23 @@ function headingsAbove(rows: readonly ThreadListRow[], index: number): string[] 
   return keys
 }
 
+/** The rows have no name to edit in place, so a rename opens the workspace's details. */
+function openRenameDialog({ worktreeId, executionHostId }: PendingSidebarWorktreeReveal): void {
+  const worktree = useAppStore.getState().getKnownWorktreeById(worktreeId, executionHostId)
+  if (worktree) {
+    appStoreActions.openModal('edit-meta', {
+      worktreeId: worktree.id,
+      repoId: worktree.repoId,
+      executionHostId: worktree.hostId,
+      currentDisplayName: worktree.displayName,
+      currentIssue: worktree.linkedIssue,
+      currentPR: worktree.linkedPR,
+      currentComment: worktree.comment,
+      focus: 'displayName'
+    })
+  }
+}
+
 /** A long list draws a far row late and learns heights as it draws, so its row is followed for a few frames. */
 function showRow(
   scroller: HTMLElement,
@@ -102,6 +121,7 @@ function showRow(
 /** Answers "Reveal current" and the app's other reveals with the thread list's own rows. */
 export function useThreadListReveal({
   build,
+  groupBy,
   folded,
   frontKey,
   scroller,
@@ -109,6 +129,7 @@ export function useThreadListReveal({
   list
 }: {
   build: ThreadListRowsBuilder
+  groupBy: UnifiedSidebarView['threadGroupBy']
   folded: ReadonlySet<string>
   frontKey: string | undefined
   scroller: HTMLElement | null
@@ -130,6 +151,7 @@ export function useThreadListReveal({
     [repoOf]
   )
   useSidebarRevealRequests({
+    // Any other value would make it change the workspace cards' grouping.
     groupBy: 'repo',
     sectionRows: NO_ROWS,
     visibleWorktrees: list.visibleWorktrees,
@@ -164,6 +186,20 @@ export function useThreadListReveal({
       }
       return
     }
+    // Only this grouping has project headings; the reveal goes on once the rows have changed.
+    if (rowRequest && groupBy !== 'repo' && isProjectSectionGroupKey(rowRequest.rowKey)) {
+      const saved = useAppStore.getState().settings?.unifiedSidebarView
+      void appStoreActions.updateSettings({
+        unifiedSidebarView: { ...saved, threadGroupBy: 'repo' }
+      })
+      return
+    }
+    const finishWorkspace = (): void => {
+      finish()
+      if (worktreeRequest?.beginRename) {
+        openRenameDialog(worktreeRequest)
+      }
+    }
     let rows = build(PROJECTS_OPEN, { uncapped: true })
     let index = findRow(rows, request, frontKey, repoOf)
     if (
@@ -185,7 +221,7 @@ export function useThreadListReveal({
       index = findRow(rows, request, frontKey, repoOf)
     }
     if (index === -1) {
-      finish()
+      finishWorkspace()
       return
     }
     const row = rows[index]
@@ -222,7 +258,7 @@ export function useThreadListReveal({
     if (request.highlight) {
       flashRevealedRow(key)
     }
-    finish()
+    finishWorkspace()
   }, [
     worktreeRequest,
     list.archived,
@@ -230,6 +266,7 @@ export function useThreadListReveal({
     scroller,
     doneScroller,
     build,
+    groupBy,
     folded,
     frontKey,
     repoOf,

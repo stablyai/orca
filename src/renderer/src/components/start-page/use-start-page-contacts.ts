@@ -52,6 +52,7 @@ async function startContactChat(
   images: readonly NativeChatComposerDraftImage[],
   onClose: (outcome: ComposerSubmitOutcome) => void,
   isCancelled: () => boolean,
+  isInFront: (() => boolean) | undefined,
   setStarting: (starting: boolean) => void
 ): Promise<void> {
   const onSaid = (): void => onClose('created')
@@ -61,17 +62,22 @@ async function startContactChat(
       ? chats.startBotChatWithMessage(
           source.bot,
           { text, attachments: imageSendAttachments(images) },
-          onSaid
+          onSaid,
+          isInFront
         )
       : chats.startBotGroupChatWithMessage(
           source.group,
           promptWithImagePaths(text, images),
-          onSaid
+          onSaid,
+          isInFront
         ))
   } catch (error) {
     if (!isCancelled()) {
       const { botErrorMessage } = await import('@/components/bots/core/bot-presentation')
       toast.error(botErrorMessage(error))
+      if (isInFront?.() === false) {
+        onClose('unsent')
+      }
     }
   } finally {
     setStarting(false)
@@ -82,12 +88,14 @@ export function useStartPageContacts({
   enabled,
   resumed,
   onClose,
-  isCancelled
+  isCancelled,
+  isInFront
 }: {
   enabled: boolean
   resumed: StartPageContactPick | undefined
   onClose: (outcome: ComposerSubmitOutcome) => void
   isCancelled: () => boolean
+  isInFront: (() => boolean) | undefined
 }) {
   const offered = useAppStoreFieldsWhen(
     enabled,
@@ -143,9 +151,17 @@ export function useStartPageContacts({
         return
       }
       setStarting(true)
-      return startContactChat(contact.source, text, images, onClose, isCancelled, setStarting)
+      return startContactChat(
+        contact.source,
+        text,
+        images,
+        onClose,
+        isCancelled,
+        isInFront,
+        setStarting
+      )
     },
-    [contact, starting, onClose, isCancelled]
+    [contact, starting, onClose, isCancelled, isInFront]
   )
 
   const choose = useCallback(

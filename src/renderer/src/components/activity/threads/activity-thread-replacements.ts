@@ -1,7 +1,7 @@
 import type { AgentPaneThread } from './activity-thread-types'
 
 type Threads = AgentPaneThread[]
-type PaneIndex = ReadonlyMap<string, { thread: AgentPaneThread; order: number }>
+type PaneIndex = Pick<ReadonlyMap<string, { thread: AgentPaneThread; order: number }>, 'get'>
 type Changes = { previous: WeakRef<Threads>; replacements: Threads; index: PaneIndex }
 const watched = new WeakSet<Threads>()
 const changes = new WeakMap<Threads, Changes>()

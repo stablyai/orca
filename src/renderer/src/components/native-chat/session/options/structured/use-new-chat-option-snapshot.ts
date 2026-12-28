@@ -49,6 +49,7 @@ export function useNewChatOptionSnapshot({
   picks,
   executionHostId,
   worktreeId,
+  hostSeed,
   locked = false
 }: {
   /** Names the chat to be, so another one starts its own read. */
@@ -58,6 +59,8 @@ export function useNewChatOptionSnapshot({
   picks: Readonly<Record<string, string>> | undefined
   executionHostId: string | undefined
   worktreeId: string | undefined
+  /** What a paired server said the chat starts with; without it, its listing's default stands. */
+  hostSeed?: Readonly<Record<string, string>>
   locked?: boolean
 }) {
   const target = useMemo(
@@ -74,12 +77,13 @@ export function useNewChatOptionSnapshot({
   const [demand, setDemand] = useState(0)
   // A local chat seeds the saved selection and permission default, as its launch will; a paired host names its own.
   const selectSeed = useMemo(() => createLaunchSeedSelector(agent), [agent])
-  const launchSeed = useAppStoreKeyWhen(
+  const localSeed = useAppStoreKeyWhen(
     target?.kind === 'local' && agent !== null,
     'settings',
     useShallow(selectSeed),
     undefined
   )
+  const launchSeed = localSeed ?? hostSeed
   const seedsModel = launchSeed?.model !== undefined
   const seed = useMemo(
     () =>

@@ -221,7 +221,7 @@ it('brings a draft back from New once its create fails and drops it once the wor
   expect(pressNew({ initialRepoId: REPO, startsWorkspace: true })).toBe('Fix the login')
   expect(pressNew({ initialRepoId: 'another' })).toBe('')
   expect(pressNew({ prefilledName: 'from an issue' })).toBe('')
-  const startPageDraft = { scope, text: 'Fix the login' }
+  const startPageDraft = { scope, text: 'Fix the login', images: [] }
   act(() => {
     store().beginPendingWorktreeCreation({
       creationId: 'creation',
@@ -284,3 +284,30 @@ it('keeps a replacement attachment when workspace creation finishes with the sam
   act(() => store().finishStartPageDraft({ scope, text: 'Review', images }))
   expect(readNativeChatComposerDraft(scope).images).toEqual([{ id: 'two', path: '/after.png' }])
 })
+
+it.each(['thread', 'workspace'])(
+  'keeps a different skill with the same token after %s creation',
+  (kind) => {
+    const id = writeDraft('/review')
+    const scope = `start-page:${store().startPages[0]!.key}`
+    openForm(id)
+    const pick = (path: string) => {
+      const skill = { type: 'nativeChatSkill', attrs: { token: '/review', path } }
+      const document = { type: 'doc', content: [{ type: 'paragraph', content: [skill] }] }
+      act(() => updateNativeChatComposerDraft(scope, { document }, 'immediate'))
+      return document
+    }
+    pick('/one/SKILL.md')
+    const submitted = readNativeChatComposerDraft(scope)
+    const replacement = pick('/two/SKILL.md')
+    act(() => {
+      if (kind === 'thread') {
+        settleStartPage(id, 'created', submitted)
+      } else {
+        settleStartPage(id, 'creating', submitted)
+        store().finishStartPageDraft({ scope, ...submitted })
+      }
+    })
+    expect(readNativeChatComposerDraft(scope).document).toEqual(replacement)
+  }
+)

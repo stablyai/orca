@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SidebarLoadingStatus } from '../../SidebarLoadingStatus'
 import {
   ProjectsShortcutContext,
@@ -15,18 +14,8 @@ const UnifiedThreadsHost = lazyWithPreload(() => import('./UnifiedThreadsHost'))
 const UnifiedThreadList = lazyWithPreload(() => import('./UnifiedThreadList'))
 
 /** Stays mounted across sidebar toggles, so one owner records the thread history. */
-export function UnifiedThreads({
-  enabled,
-  ...props
-}: {
-  enabled: boolean
-  onOpen: () => void
-}): React.JSX.Element | null {
-  const on = useAppStoreKey(
-    'settings',
-    (settings) => enabled && settings?.experimentalUnifiedSidebar === true
-  )
-  return on ? (
+export function UnifiedThreads(props: { visible: boolean; onOpen: () => void }): React.JSX.Element {
+  return (
     <RecoverableRenderErrorBoundary
       boundaryId="sidebar.unifiedThreads"
       surface="sidebar"
@@ -34,7 +23,7 @@ export function UnifiedThreads({
     >
       <UnifiedThreadsHost.WithFallback {...props} recoveryEnabled fallback={null} />
     </RecoverableRenderErrorBoundary>
-  ) : null
+  )
 }
 
 export function ThreadListSection({

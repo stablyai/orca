@@ -32,6 +32,7 @@ export type StartPageTaskBoxProps = {
   primary: ReactNode
   /** Files go to another machine before the create, which waits for them. */
   onUploadingChange: (uploading: boolean) => void
+  onUploadFailed?: () => void
   /** Creates with the finished text and images; false keeps the draft in the box. */
   onSend: (
     task: string,
@@ -69,6 +70,8 @@ export type StartPageWorkspaceOptions = {
 
 /** What the start page adds to the create form. */
 export type StartPageComposerProps = {
+  /** Tells this page's picks from another's. */
+  draftScopeKey: string
   /** Create opens a thread where one can start already, so there is nothing to name. */
   startsThread: boolean
   /** The sidebar lists threads alone, so it starts a chat and the placement chip says where. */
@@ -99,6 +102,7 @@ export type StartPageComposerProps = {
     hostId: ExecutionHostId | null | undefined
     holdsFiles: boolean
     onUploadingChange: (uploading: boolean) => void
+    onUploadFailed?: () => void
   }
   /** The chat's model pill; undefined where no chat would open. */
   modelPill: { model: string; options: string } | undefined
@@ -119,5 +123,10 @@ export type StartPageComposerProps = {
     onCleared: () => void
   } | null
   /** Lets the project chip be cleared, where a thread can start without one. */
-  noProject: { selected: boolean; onSelect: () => void } | null
+  noProject: {
+    selected: boolean
+    /** Why a thread without a project cannot start here, once it was chosen. */
+    blockedReason?: string | null
+    onSelect: () => void
+  } | null
 }

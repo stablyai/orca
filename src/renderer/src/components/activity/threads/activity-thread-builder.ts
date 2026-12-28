@@ -11,6 +11,8 @@ import type {
   AgentPaneThread
 } from './activity-thread-types'
 
+type CachedPane = PaneThreadInputs & { thread: AgentPaneThread; order: number; position: number }
+
 type PaneThreadInputs = {
   events: readonly ActivityEvent[]
   live: ActivityLiveAgentSnapshot | undefined
@@ -19,7 +21,7 @@ type PaneThreadInputs = {
 
 /** Reuse unchanged thread objects and list identity so memoized rows/search caches survive unrelated store writes. */
 export type AgentPaneThreadReuseCache = {
-  previousByPaneKey: Map<string, PaneThreadInputs & { thread: AgentPaneThread; order: number }>
+  previousByPaneKey: Map<string, CachedPane>
   previousList: AgentPaneThread[]
   generatedTitlesEnabled?: boolean
   /** Set by a reader of build changes; without one, builds skip the bookkeeping. */
@@ -190,10 +192,7 @@ export function buildAgentPaneThreads(
 
   // A thread depends only on its pane's inputs, so unchanged panes keep their thread without rebuilding it.
   const reusable = reuseCache?.generatedTitlesEnabled === generatedTitlesEnabled
-  const nextByPaneKey = new Map<
-    string,
-    PaneThreadInputs & { thread: AgentPaneThread; order: number }
-  >()
+  const nextByPaneKey = new Map<string, CachedPane>()
   const changedPaneKeys = reuseCache?.trackChanges ? new Set<string>() : null
   let replacements: AgentPaneThread[] | null =
     reuseCache &&
@@ -240,7 +239,7 @@ export function buildAgentPaneThreads(
           }
         }
       }
-      nextByPaneKey.set(paneKey, { ...inputs, thread, order: index })
+      nextByPaneKey.set(paneKey, { ...inputs, thread, order: index, position: -1 })
       if (changedPaneKeys) {
         keptPaneCount += Number(previous !== undefined)
         if (previous?.thread !== thread) {
@@ -262,12 +261,85 @@ export function buildAgentPaneThreads(
       }
     }
   }
+  for (let i = 0; i < result.length; i++) {
+    nextByPaneKey.get(result[i].paneKey)!.position = i
+  }
   if (replacements && result !== reuseCache.previousList) {
-    publishReplacements(reuseCache.previousList, result, replacements, nextByPaneKey)
+    publishReplacements(
+      reuseCache.previousList,
+      result,
+      replacements,
+      snapshotIndex(nextByPaneKey, result)
+    )
   }
   reuseCache.changedPaneKeys = changedPaneKeys
   reuseCache.previousList = result
   reuseCache.previousByPaneKey = nextByPaneKey
   reuseCache.generatedTitlesEnabled = generatedTitlesEnabled
   return result
+}
+
+// The cache updates in place between reorders. Previously published snapshots keep their own rows.
+function snapshotIndex(index: ReadonlyMap<string, CachedPane>, rows: AgentPaneThread[]) {
+  return {
+    get(key: string) {
+      const pane = index.get(key)
+      return pane && { thread: rows[pane.position], order: pane.order }
+    }
+  }
+}
+
+/** Same pane membership, event order and timestamps. A structural edit uses the full builder. */
+export function refreshAgentPaneThreads(
+  cache: AgentPaneThreadReuseCache,
+  build: {
+    liveAgentByPaneKey: Record<string, ActivityLiveAgentSnapshot>
+    paneEntryByPaneKey: Record<string, AgentStatusEntry>
+  },
+  refresh: { keys: ReadonlySet<string>; events: ReadonlyMap<ActivityEvent, ActivityEvent> }
+): AgentPaneThread[] | null {
+  const previous = cache.previousList
+  const updates: CachedPane[] = []
+  for (const key of refresh.keys) {
+    const old = cache.previousByPaneKey.get(key)
+    const live = build.liveAgentByPaneKey[key]
+    if (!old || Boolean(old.live) !== Boolean(live)) {
+      return null
+    }
+    const paneEntry = build.paneEntryByPaneKey[key]
+    const events = old.events.map((event) => refresh.events.get(event) ?? event)
+    if (old.live === live && old.paneEntry === paneEntry && arrayItemsEqual(old.events, events)) {
+      continue
+    }
+    const inputs = { events, live, paneEntry }
+    const thread = reuseThreadIfEqual(
+      old.thread,
+      buildPaneThread(key, inputs, cache.generatedTitlesEnabled === true)
+    )
+    if (thread.latestTimestamp !== old.thread.latestTimestamp) {
+      return null
+    }
+    updates.push({ ...inputs, thread, position: old.position, order: old.order })
+  }
+  const replacements: AgentPaneThread[] = []
+  let rows = previous
+  for (const update of updates) {
+    const { thread, position } = update
+    cache.previousByPaneKey.set(thread.paneKey, update)
+    if (thread !== previous[position]) {
+      if (rows === previous) {
+        rows = previous.slice()
+      }
+      rows[position] = thread
+      replacements.push(thread)
+    }
+  }
+  if (rows !== previous && tracksReplacements(previous)) {
+    publishReplacements(previous, rows, replacements, snapshotIndex(cache.previousByPaneKey, rows))
+  }
+  cache.previousList = rows
+  cache.changedPaneKeys = cache.trackChanges
+    ? new Set(replacements.map((thread) => thread.paneKey))
+    : null
+  return rows
 }

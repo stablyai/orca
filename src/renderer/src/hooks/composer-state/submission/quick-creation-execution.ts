@@ -37,7 +37,8 @@ export function useQuickCreationExecution(
     | 'quickSubmitPreparation'
   >
 ) {
-  const { isSubmissionCancelled, onCreated, settings, telemetrySource } = groups.composerTargetStore
+  const { draftScopeKey, isSubmissionCancelled, onCreated, settings, telemetrySource } =
+    groups.composerTargetStore
   const { resolvedInitialWorkspaceStatus } = groups.initialTargetState
   const {
     ephemeralVmRecipes,
@@ -77,7 +78,7 @@ export function useQuickCreationExecution(
           ? selectedWorkspaceTarget.target.projectId
           : null)
       const { memberBaseBranches, selectedGitMemberIds } =
-        memberDraft ?? getComposerMemberDraft(activeProjectId)
+        memberDraft ?? getComposerMemberDraft(draftScopeKey, activeProjectId)
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,
@@ -258,8 +259,10 @@ export function useQuickCreationExecution(
         return
       }
 
-      // A kept draft still holds them, for when this create fails.
-      clearComposerMemberBaseBranches(options?.startPageDraft ? null : activeProjectId)
+      // The start page keeps its own, for when this create fails.
+      if (!draftScopeKey) {
+        clearComposerMemberBaseBranches(draftScopeKey, activeProjectId)
+      }
 
       if (handoff) {
         handoff.start(request)
@@ -281,6 +284,7 @@ export function useQuickCreationExecution(
     [
       agentPrompt,
       createMultiple,
+      draftScopeKey,
       ephemeralVmRecipes,
       ephemeralVmsEnabled,
       isSubmissionCancelled,

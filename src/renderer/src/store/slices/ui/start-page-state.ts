@@ -1,7 +1,7 @@
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
 import { isPlainRecord } from '#shared/validation/plain-record'
-import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AppState } from '../../types'
 
 /** What the form reports about a draft. */
@@ -19,11 +19,7 @@ export type StartPageDraft = {
 }
 
 /** Ties a create to the draft it uses up: the page's chat draft and the task it was sent with. */
-export type StartPageDraftLink = {
-  scope: string
-  text: string
-  images?: readonly NativeChatComposerDraftImage[]
-}
+export type StartPageDraftLink = NativeChatComposerDraft & { scope: string }
 
 /** One "What should we work on?" page of the Unified sidebar, which stands in for the create dialog. */
 export type StartPageState = {
@@ -44,6 +40,8 @@ export type StartPageState = {
   opened: number
   /** Unmounted until reopened, from `data`. */
   resting?: true
+  /** What was sent from it is still on its way, so New and Back leave it alone. */
+  handingOver?: boolean
 }
 
 export type SavedStartPage = Pick<StartPageState, 'key' | 'openedAt' | 'draft'>
@@ -97,6 +95,32 @@ export function findStartPage(pages: StartPages, scope: string): StartPageState 
   return pages.find((page) => startPageDraftScope(page) === scope)
 }
 
+/** Neither a draft nor somewhere to go back to until what it sent, or the workspace it asked for, failed. */
+export function isStartPageHandingOver(
+  page: StartPageState,
+  pendingWorktreeCreations: AppState['pendingWorktreeCreations']
+): boolean {
+  const scope = startPageDraftScope(page)
+  return (
+    page.handingOver === true ||
+    Object.values(pendingWorktreeCreations).some(
+      ({ status, request }) => status === 'creating' && request.startPageDraft?.scope === scope
+    )
+  )
+}
+
+export function markStartPageHandingOver(
+  pages: StartPages,
+  id: number,
+  handingOver: boolean
+): StartPages {
+  const page = pages.find((candidate) => candidate.id === id)
+  if (!page || (page.handingOver ?? false) === handingOver) {
+    return pages
+  }
+  return updateStartPage(pages, id, (current) => ({ ...current, handingOver }))
+}
+
 /** Empty pages only need their opening data for Back/Forward. */
 export function leaveStartPage(pages: StartPages): StartPages {
   const shown = shownStartPage(pages)
@@ -106,7 +130,7 @@ export function leaveStartPage(pages: StartPages): StartPages {
   return updateStartPage(pages, shown.id, (page) => ({
     ...page,
     shown: false,
-    ...(page.draft.text === '' ? { resting: true } : {})
+    ...(page.draft.text === '' && !page.handingOver ? { resting: true } : {})
   }))
 }
 
@@ -145,7 +169,15 @@ export function parkStartPage(
       : {
           ...page,
           shown: false,
-          ...(data ? { data, draft: { ...page.draft, resume: data }, resting: true } : {})
+          ...(data
+            ? {
+                data,
+                draft: { ...page.draft, resume: data },
+                resting: true,
+                // Its form goes, and with it the one that would take the mark off.
+                handingOver: false
+              }
+            : {})
         }
   )
 }
@@ -222,22 +254,19 @@ function findDraftToReopen(
   const { initialRepoId: repoId, initialProjectGroupId: groupId } = data
   const wantsNewWorkspace = data.startsWorkspace === true && data.reopenAnyDraft !== true
   const hostId = targetHostId(data)
-  // Its workspace is being made; should that fail, it is a draft again.
-  const inCreation = new Set(
-    Object.values(pendingWorktreeCreations).flatMap(({ status, request }) =>
-      status === 'creating' && request.startPageDraft ? [request.startPageDraft.scope] : []
-    )
-  )
+  // A popped-out workspace's New names its project for a fresh page only; a project window stays in its own.
+  const anyPlace = data.reopenAnyDraft === true && data.lockProject !== true
   return pages
     .map(currentStartPage)
     .filter(
       (page) =>
         page.draft.text !== '' &&
-        !inCreation.has(startPageDraftScope(page)) &&
+        !isStartPageHandingOver(page, pendingWorktreeCreations) &&
         (!wantsNewWorkspace || isDraftForNewWorkspace(page)) &&
-        (!groupId || page.draft.projectGroupId === groupId) &&
-        (!repoId || (page.draft.projectGroupId === null && page.draft.repoId === repoId)) &&
-        (!hostId || targetHostId(page.draft.resume) === hostId)
+        (anyPlace ||
+          ((!groupId || page.draft.projectGroupId === groupId) &&
+            (!repoId || (page.draft.projectGroupId === null && page.draft.repoId === repoId)) &&
+            (!hostId || targetHostId(page.draft.resume) === hostId)))
     )
     .toSorted((a, b) => Number(b.shown) - Number(a.shown) || b.openedAt - a.openedAt)[0]
 }
@@ -250,7 +279,11 @@ export function openStartPage(
   const { activeView } = state
   const shown = shownStartPage(pages)
   const returnTo = shown && activeView === 'terminal' ? shown.returnTo : activeView
-  if (shown && isPlainOpening(shown, data)) {
+  if (
+    shown &&
+    !isStartPageHandingOver(shown, state.pendingWorktreeCreations) &&
+    isPlainOpening(shown, data)
+  ) {
     return pages.map((page) =>
       page === shown ? { ...currentStartPage(page), returnTo, opened: page.opened + 1 } : page
     )

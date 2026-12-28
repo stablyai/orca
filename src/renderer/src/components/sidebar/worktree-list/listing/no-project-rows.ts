@@ -5,17 +5,32 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceWorktreeHostId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import {
+  getFolderWorkspaceHostIdentity,
+  getFolderWorkspaceWorktreeHostId
+} from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   isThreadHomeRequestOrGroup,
   THREAD_HOME_REQUEST
 } from '#shared/folder-workspaces/thread-home'
+import {
+  withoutRelayedWslCopies,
+  type RelayedWslCopies
+} from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
+import {
+  indexHiddenProjects,
+  withoutHiddenFilterRepoIds
+} from '#shared/project/catalog/hidden-projects'
 import { getVisibleSidebarHostIdSet } from '#shared/sidebar-list/hosts/host-filtering'
 import type {
   HostHeaderRow,
   HostSectionOption,
   HostSectionRow
 } from '#shared/sidebar-list/hosts/host-section-rows'
+import {
+  scopeFolderWorkspacesForProjectWindow,
+  type ProjectWindowScope
+} from '#shared/sidebar-list/project-window-scope'
 import {
   getProjectGroupHeaderKey,
   OTHER_WINDOWS_GROUP_KEY
@@ -38,6 +53,28 @@ export type ListedThreadHomesOptions = {
   readonly hidePoppedOutWorkspaces?: boolean
   readonly windowOwnership?: WindowOwnershipLookup
   readonly thisWindowKey?: string
+  readonly relayedWslCopies?: RelayedWslCopies
+  /** A popped-out window lists what it holds, whatever hides it in the main window. */
+  readonly projectWindowScope?: ProjectWindowScope
+  readonly ignoreProjectFilter?: boolean
+}
+
+/** The main window lists these, and a popped-out sidebar the ones it holds; project and tab windows list none. */
+export function listsThreadHomes(
+  settings: AppState['settings'],
+  scope: ProjectWindowScope | undefined
+): boolean {
+  return (
+    settings?.experimentalUnifiedSidebar === true &&
+    (scope === undefined || scope.kind === 'workspace')
+  )
+}
+
+export function isThreadHomeOpen(
+  state: Pick<AppState, 'unifiedTabsByWorktree' | 'activeWorkspaceKey'>,
+  key: string
+): boolean {
+  return state.activeWorkspaceKey === key || (state.unifiedTabsByWorktree[key]?.length ?? 0) > 0
 }
 
 /** Each computer's folder for threads without a project, while something is open in it. Main sends
@@ -56,8 +93,25 @@ export function selectListedThreadHomes(
     Partial<Pick<AppState, 'hideWorkspacesFromOtherDevices' | 'hidePoppedOutWorkspaces'>>,
   options?: ListedThreadHomesOptions
 ): FolderWorkspace[] {
-  // A saved filter may name only projects that are gone.
-  if (state.repos.some(({ id }) => state.filterRepoIds.includes(id))) {
+  const threadHomes = selectFolderWorkspaces(state).filter(({ projectGroupId }) =>
+    isThreadHomeRequestOrGroup(projectGroupId)
+  )
+  if (options?.projectWindowScope) {
+    return scopeFolderWorkspacesForProjectWindow({
+      scope: options.projectWindowScope,
+      folderWorkspaces: threadHomes,
+      projectGroups: [],
+      scopedRepos: []
+    }).scopedFolderWorkspaces
+  }
+  // A saved filter may name only projects that are gone or hidden.
+  const filterRepoIds = options?.ignoreProjectFilter
+    ? []
+    : withoutHiddenFilterRepoIds(
+        state.filterRepoIds,
+        indexHiddenProjects(state.repos, LOCAL_EXECUTION_HOST_ID)
+      )
+  if (state.repos.some(({ id }) => filterRepoIds.includes(id))) {
     return []
   }
   const hostIds = getVisibleSidebarHostIdSet(
@@ -70,27 +124,28 @@ export function selectListedThreadHomes(
     ? (options?.pairedDeviceIdsByEnvironment ?? EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT)
     : undefined
   const hidePoppedOut = options?.hidePoppedOutWorkspaces ?? state.hidePoppedOutWorkspaces === true
-  const homes = selectFolderWorkspaces(state).filter((folder) => {
-    const key = folderWorkspaceKey(folder.id)
-    return (
-      isThreadHomeRequestOrGroup(folder.projectGroupId) &&
+  const homes = threadHomes.filter(
+    (folder) =>
       !folder.isArchived &&
       hostIds?.has(getFolderWorkspaceWorktreeHostId(folder)) !== false &&
       (!pairedDevices || !isFolderWorkspaceFromOtherDevice(folder, pairedDevices)) &&
-      (state.activeWorkspaceKey === key || (state.unifiedTabsByWorktree[key]?.length ?? 0) > 0)
-    )
-  })
+      isThreadHomeOpen(state, folderWorkspaceKey(folder.id))
+  )
   return [
-    ...withoutPoppedOutFolderWorkspaces(
-      homes,
-      hidePoppedOut,
-      options?.windowOwnership,
-      options?.thisWindowKey
+    ...withoutRelayedWslCopies(
+      withoutPoppedOutFolderWorkspaces(
+        homes,
+        hidePoppedOut,
+        options?.windowOwnership,
+        options?.thisWindowKey
+      ),
+      getFolderWorkspaceHostIdentity,
+      options?.relayedWslCopies
     )
   ]
 }
 
-/** The heading that ends the card list, with a card for each computer's threads. */
+/** The heading that ends the card list, with a card for each folder of such threads. */
 export function buildNoProjectRows(args: {
   homes: readonly FolderWorkspace[]
   label: string
@@ -109,6 +164,7 @@ export function buildNoProjectRows(args: {
     headerHostId,
     repeatedHeader = false
   } = args
+  const spansHosts = new Set(homes.map(getFolderWorkspaceWorktreeHostId)).size > 1
   return [
     {
       type: 'header',
@@ -123,7 +179,7 @@ export function buildNoProjectRows(args: {
       const hostId = getFolderWorkspaceWorktreeHostId(folder)
       const showHostLabel =
         !omitHostLabel &&
-        (homes.length > 1 || (hostOptions.length > 1 && hostId !== LOCAL_EXECUTION_HOST_ID))
+        (spansHosts || (hostOptions.length > 1 && hostId !== LOCAL_EXECUTION_HOST_ID))
       return buildFolderWorkspaceRow(
         {
           folderWorkspace: folder,

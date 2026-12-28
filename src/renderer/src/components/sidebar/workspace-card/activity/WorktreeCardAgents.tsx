@@ -7,7 +7,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useAgentPresentation, useWorktreeAgentRow } from './useWorktreeAgentRows'
 import { useHostRootKeys } from './use-worktree-agent-host-roots'
 import { useUnarchivedAgentKeys } from '../../threads/unified/unarchived-agent-rows'
-import { useRowArchive } from '../../threads/unified/use-row-archive'
+import { dismissAgent, useRowArchive } from '../../threads/unified/use-row-archive'
 import { KeyedSummary } from './worktree-card-agent-keyed-summary'
 import { isAgentRowUnvisited } from './worktree-card-agent-ack-inputs'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -129,7 +129,7 @@ function WorktreeCardAgentsBody({
   const t = useTranslate()
   const focusedPaneKey = useFocusedAgentPaneKey(worktreeId)
   const onActivate = useWorktreeAgentActivation(worktreeId, executionHostId)
-  const { dropAgentStatus: onDismiss, sendPromptToSidebarAgentTarget: send } = appStoreActions
+  const { sendPromptToSidebarAgentTarget: send } = appStoreActions
   const targets = useWorktreeAgentSendTargets(worktreeId)
   const onSend = useCallback(
     (key: string) => {
@@ -148,7 +148,7 @@ function WorktreeCardAgentsBody({
       expansion,
       focusedPaneKey,
       onActivate,
-      onDismiss,
+      onDismiss: dismissAgent,
       targets,
       onSend,
       toggleLineage,
@@ -162,7 +162,6 @@ function WorktreeCardAgentsBody({
       expansion,
       focusedPaneKey,
       onActivate,
-      onDismiss,
       targets,
       onSend,
       toggleLineage,

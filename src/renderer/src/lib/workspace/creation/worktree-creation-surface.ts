@@ -72,7 +72,8 @@ export function shouldShowWorktreeCreationSurface({
   return activeView === 'terminal' && activePendingCreationId !== null && hasActivePendingCreation
 }
 
-function hasVisiblePendingCreation(
+/** A workspace being made is up, though the start page may cover it. */
+export function hasVisiblePendingCreation(
   state: Pick<AppState, 'activeView' | 'activePendingCreationId' | 'pendingWorktreeCreations'>
 ): boolean {
   const { activeView, activePendingCreationId } = state

@@ -22,7 +22,7 @@ export type AgentPickerModelRow = {
 }
 
 export const agentPickerModelRowKey = (agent: TuiAgent, model?: string): string =>
-  `${agent}\u0000${model ?? ''}`
+  JSON.stringify([agent, model])
 
 const modelRow = (entry: AgentPickerEntry, model?: AgentPickerModel): AgentPickerModelRow => ({
   key: agentPickerModelRowKey(entry.agent, model?.id),
