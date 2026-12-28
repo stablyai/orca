@@ -1,0 +1,21 @@
+import json, os, re, sys
+want = re.compile(sys.argv[1] if len(sys.argv) > 1 else '.')
+F = ('Rss', 'Pss', 'Anonymous', 'Private_Clean', 'Private_Dirty', 'Shared_Clean', 'Shared_Dirty', 'Swap')
+out = []
+for p in filter(str.isdigit, os.listdir('/proc')):
+    try:
+        exe = os.readlink(f'/proc/{p}/exe'); cmd = open(f'/proc/{p}/cmdline', 'rb').read().replace(b'\0', b' ').decode(errors='replace')[:400]
+        if int(p) == os.getpid() or not want.search(exe + ' ' + cmd): continue
+        g = {k: dict.fromkeys(F, 0) for k in ('own', 'program', 'files')}; c = None
+        for l in open(f'/proc/{p}/smaps', errors='replace'):
+            m = re.match(r'[0-9a-f]+-[0-9a-f]+ \S+ \S+ \S+ (\d+)\s*(.*)', l)
+            if m: c = g['program' if m[2] == exe else 'files' if m[1] != '0' else 'own']; continue
+            k, _, v = l.partition(':')
+            if k in F: c[k] += int(v.split()[0])
+        out.append(dict(pid=int(p), ppid=int(open(f'/proc/{p}/stat').read().rsplit(') ', 1)[1].split()[1]), exe=exe, cmd=cmd[:200], **g))
+    except (OSError, ProcessLookupError): pass
+cg = {}
+for n in ('memory.current', 'memory.swap.current', 'memory.stat', 'memory.events', 'memory.pressure'):
+    try: cg[n] = open('/sys/fs/cgroup/' + n).read().strip()
+    except OSError: pass
+print(json.dumps(dict(procs=out, cg=cg)))

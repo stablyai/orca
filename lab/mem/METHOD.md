@@ -1,0 +1,17 @@
+# Memory: what each setup holds, and what it needs. Written before any run; not changed after results are seen.
+Build: adhoc of main df685fdae38. Setups on an SSH host: node, bun (server on Bun, daemon on Node), bun-daemon (both on Bun).
+SAMPLE   5 jobs on x64 and 5 on arm64. Each job runs all three setups on one runner, each with a new container and a new app profile, in rotated
+         order. Every number is the median over jobs, shown with min and max. A setup differs from Node only if it does in every job or all but one.
+         Lost sessions are reported and not replaced, unless the test script itself was at fault.
+HOST     Debian 12 container, no Chromium (a small server), no swap, 3 terminals. `sync` before each reading, because unwritten program pages count as dirty.
+READ     /proc/PID/smaps of every process of the user: own memory (Anonymous), clean file pages private / shared, dirty file pages, swap, split into the program file
+         and the rest; and the container's memory.current / memory.stat.
+PHASES   idle 120 s; 10 s and 120 s after work (3 x seq 1 1000000, 40 file reads, git); 10 s and 180 s after a 60 s network drop; 10 s and 180 s after kill -9 of the server.
+NEED     Then the container's memory limit goes down: 640 576 512 448 416 384 352 320 288 256 240 224 208 192 176 160 144 128 112 96 MB, no swap. At each limit three rounds of:
+         seq 1 1000000 in a terminal, and 60 calls to the server. A limit is NOT ENOUGH when a process is killed, a call or the output times out (60 s), or the median output time
+         or the median of the rounds' p95 call time is over 1.5 x the same session's value without a limit (and over it by 300 ms / 30 ms).
+         Need = the smallest limit with no failing limit above it.
+SHARE    To explain a daemon's size: the same daemon process is read beside its server and again 5 s after the server is killed, before the new one is back.
+DESKTOP  4 jobs, order node bun bun node. 5 terminals, app open: idle 60 s, 60 s after work, and 30 s after the app is closed. Daemon and the whole app are read.
+         Need: MemoryMax of the daemon's own scope 128 112 96 80 72 64 56 48 40 32 MB, same failure rule with the terminal output only.
+WORTH IT linux-server alone is worth it for memory only if its need is at least 32 MB lower than Node's on both chips. The same for both switches together.
