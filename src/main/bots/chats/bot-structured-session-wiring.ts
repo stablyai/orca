@@ -194,7 +194,11 @@ export function botStructuredSessionWiring(
       listed: async (botId, projects, sessionId, forWorker) => {
         const store = deps.store()
         const disabled = disabledOf(botById(botId), store)
-        const codeWork = rulesOwner(botId)?.choices.codeWork
+        const owner = rulesOwner(botId)
+        if (!owner) {
+          return null
+        }
+        const { codeWork } = owner.choices
         const list = async () => {
           const linked = await linkedSkillListing(projects, store.getRepos(), disabled)
           return linkedSkillsSection({ projects: linked, forWorker, codeWork }, linked)
@@ -244,7 +248,12 @@ export function botStructuredSessionWiring(
       disabled
     )
     // An unread project counts as not scanned, so a turn lists it once its distro runs.
-    return { linked, ids: ids.filter((id) => !unread.includes(id)), disabled, offline }
+    return {
+      linked: { ...linked, codeWork: withChoices(bot).choices.codeWork },
+      ids: ids.filter((id) => !unread.includes(id)),
+      disabled,
+      offline
+    }
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
   const sessionInstructions = createBotSessionInstructionsResolver(turnContext, deps)
@@ -324,7 +333,7 @@ export function botStructuredSessionWiring(
       try {
         const { linked, ids, disabled, offline } = await syncLinkedSkills(bot)
         offlineSkills.launched(record.sessionId, bot.name, offline)
-        const { codeWork } = withChoices(bot).choices
+        const { codeWork } = linked
         launchScans.set(record.sessionId, { ids: ids.length > 0 ? ids : null, disabled, codeWork })
         if (LIVE_SKILLS_PROVIDERS.has(record.provider)) {
           liveSkills.add(record.sessionId)
@@ -333,8 +342,7 @@ export function botStructuredSessionWiring(
         }
         return {
           ...linked,
-          forWorker: isWorkerSession(record.sessionId, deps.orchestrationDb),
-          codeWork
+          forWorker: isWorkerSession(record.sessionId, deps.orchestrationDb)
         }
       } catch (error) {
         // The chat starts without the folder; its turns list the skills instead.

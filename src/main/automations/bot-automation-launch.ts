@@ -1,7 +1,4 @@
-import {
-  BOT_WORK_CHOICE_DEFAULTS,
-  type BotWorkChoices
-} from '#shared/bots/settings/bot-work-choices'
+import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type {
   Automation,
@@ -184,9 +181,9 @@ function threadResults(
 export function createBotAutomationDispatcher(
   sessions: BotAutomationSessions,
   results: BotRunResults,
-  threads?: BotRunThreads,
+  threads: BotRunThreads | undefined,
   /** How the bot works now, the host's default included. */
-  workChoices: (bot: Bot) => BotWorkChoices = () => BOT_WORK_CHOICE_DEFAULTS
+  workChoices: (bot: Bot) => BotWorkChoices
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null

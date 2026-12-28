@@ -1,8 +1,6 @@
 // The notes a bot chat's turn carries beside its files, and the one on items nothing runs for.
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { parseBotItemEventId } from '#shared/bots/items/bot-items'
-import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
-import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type { BotIdleItemInChat } from '../chats/bot-active-work'
 
 const IDLE_MEMO_MAX = 500
@@ -55,9 +53,9 @@ export function botIdleItemsNote(
   sessionId: string,
   idle: readonly BotIdleItemInChat[],
   sessionForChat: (chatId: string) => string | null,
-  recordedIdle?: string | null,
+  recordedIdle: string | null | undefined,
   /** Its last way out: how this bot asks its owner. */
-  askOwner: string = botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.askOwner
+  askOwner: string
 ): BotTurnNote | null {
   const own = idle.filter((item) => sessionForChat(item.chatId) === sessionId)
   const said = memo.get(sessionId) ?? parseIdleMemo(recordedIdle)

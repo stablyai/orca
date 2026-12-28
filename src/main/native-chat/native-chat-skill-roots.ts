@@ -5,7 +5,7 @@ import {
   BOT_WORK_CHOICE_DEFAULTS,
   type BotWorkChoices
 } from '../../shared/bots/settings/bot-work-choices'
-import { botWorkChoiceTexts } from '../../shared/bots/settings/bot-work-choice-texts'
+import { botCodeWorkTexts } from '../../shared/bots/settings/bot-work-choice-texts'
 
 export type NativeChatSkillRoot = {
   /** Holds <skill>/SKILL.md; Codex and OpenCode take this. */
@@ -41,11 +41,15 @@ export type LinkedSkills = {
   projects: readonly LinkedSkillProject[]
   /** The session is a worker in the bot's home, which does the work itself. */
   forWorker?: boolean
-  /** Who does the bot's code work; absent is a worker. */
-  codeWork?: BotWorkChoices['codeWork']
+  /** Who does the bot's code work. */
+  codeWork: BotWorkChoices['codeWork']
 }
 
-export const NO_LINKED_SKILLS: LinkedSkills = { root: null, projects: [] }
+export const NO_LINKED_SKILLS: LinkedSkills = {
+  root: null,
+  projects: [],
+  codeWork: BOT_WORK_CHOICE_DEFAULTS.codeWork
+}
 
 /** A linked project's skills as a list names them. */
 export type LinkedSkillListing = Pick<LinkedSkillProject, 'name' | 'skills'>
@@ -119,7 +123,7 @@ export function linkedSkillsSection(
   {
     projects,
     forWorker,
-    codeWork = BOT_WORK_CHOICE_DEFAULTS.codeWork
+    codeWork
   }: Pick<LinkedSkills, 'forWorker' | 'codeWork'> & { projects: readonly LinkedSkillListing[] },
   unloaded: readonly LinkedSkillListing[],
   named = false
@@ -131,7 +135,7 @@ export function linkedSkillsSection(
   const index = skillIndex(unloaded)
   const usage = forWorker
     ? 'use them when they fit your task.'
-    : botWorkChoiceTexts({ ...BOT_WORK_CHOICE_DEFAULTS, codeWork }).codeWork.linkedSkills
+    : botCodeWorkTexts(codeWork).linkedSkills
   return [
     '## Skills from linked projects',
     '',

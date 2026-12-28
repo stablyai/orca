@@ -1,12 +1,10 @@
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent } from '../../shared/bot-types'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
-  BOT_CODE_WORK,
-  BOT_QUESTIONS,
   BOT_WORK_CHOICE_DEFAULTS,
-  botWorkChoices,
   type BotWorkChoiceDefaults,
-  type BotWorkChoices
+  type BotWorkChoicesEdit,
+  BotWorkChoicesEditSchema
 } from '../../shared/bots/settings/bot-work-choices'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
@@ -51,43 +49,53 @@ function parseBotSetSetupEdit(flags: Flags): BotSetupEdit {
 }
 
 /** `--code-work` and `--questions`, `default` as null; null when neither was passed. */
-function parseWorkChoices(flags: Flags) {
-  const read = <T extends string>(flag: string, values: readonly T[]): T | null | undefined => {
-    const raw = getPresentNonBlankStringFlag(flags, flag)?.toLowerCase()
-    const value = values.find((entry) => entry === raw)
-    if (raw !== undefined && raw !== 'default' && !value) {
-      invalid(`--${flag} takes ${values.join(', ')} or default.`)
-    }
-    return raw === 'default' ? null : value
+function parseWorkChoices(flags: Flags): BotWorkChoicesEdit | null {
+  const read = (flag: string) => {
+    const raw = getPresentNonBlankStringFlag(flags, flag)
+    return raw === undefined ? undefined : defaultToNull(raw.toLowerCase())
   }
-  const codeWork = read('code-work', BOT_CODE_WORK)
-  const questions = read('questions', BOT_QUESTIONS)
-  return codeWork === undefined && questions === undefined
-    ? null
-    : {
-        ...(codeWork !== undefined ? { codeWork } : {}),
-        ...(questions !== undefined ? { questions } : {})
-      }
+  const raw = { codeWork: read('code-work'), questions: read('questions') }
+  if (raw.codeWork === undefined && raw.questions === undefined) {
+    return null
+  }
+  const parsed = BotWorkChoicesEditSchema.safeParse(raw)
+  if (!parsed.success) {
+    invalid('Pass --code-work self, workers or default; --questions chat, needs-you or default.')
+  }
+  return parsed.data
 }
 
-const isUnknownKeyError = (error: unknown, key: RegExp): boolean =>
-  error instanceof RuntimeClientError &&
-  error.code === 'invalid_argument' &&
-  /unrecognized key/i.test(error.message) &&
-  key.test(error.message)
+/** An older host refuses a key it does not know; the rest of the command never reached it. */
+async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
+  try {
+    return await write
+  } catch (error) {
+    if (
+      error instanceof RuntimeClientError &&
+      error.code === 'invalid_argument' &&
+      /unrecognized key.*(setupEdit|codeWork|questions)/i.test(error.message)
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'The host running this bot is on an older Orca build that does not support this setting yet. Update Orca on that host and try again.'
+      )
+    }
+    throw error
+  }
+}
 
-function savedChoices(who: string, { codeWork, questions }: BotWorkChoices): string {
-  return [
-    `Saved for ${who}: ${codeWork === 'self' ? 'the bot does code work itself' : 'worker agents do code work'}; questions go to ${questions === 'chat' ? 'the chat only' : 'the chat and Needs you'}.`,
-    'Open chats follow from their next message; running workers finish and open items stay.',
-    'If your owner asked for this in chat, tell them in one line what changed.'
-  ].join(' ')
+function savedChoices(who: string, { codeWork, questions }: BotWorkChoicesEdit): string {
+  const saved = [
+    codeWork !== undefined && `code work = ${codeWork ?? 'default'}`,
+    questions !== undefined && `questions = ${questions ?? 'default'}`
+  ].filter(Boolean)
+  return `Saved for ${who}: ${saved.join(', ')}. Open chats follow from their next message; running workers finish and open items stay. If your owner asked for this in chat, tell them in one line what changed.`
 }
 
 /** Saves how one bot works, or with `--all-bots` how every bot without its own answer does. */
 async function setWorkChoices(
   { flags, client, json }: HandlerContext,
-  choices: NonNullable<ReturnType<typeof parseWorkChoices>>
+  choices: BotWorkChoicesEdit
 ): Promise<void> {
   if (['agent', 'model', 'effort'].some((flag) => flags.has(flag))) {
     invalid('Set --code-work and --questions apart from --agent, --model and --effort.')
@@ -97,18 +105,12 @@ async function setWorkChoices(
     if (name) {
       invalid('Pass --bot or --all-bots, not both.')
     }
-    const { codeWork, questions } = choices
-    const result = await callBots<{ settings: BotWorkChoiceDefaults }>(client, 'settings.update', {
-      ...(codeWork !== undefined
-        ? { botCodeWork: codeWork ?? BOT_WORK_CHOICE_DEFAULTS.codeWork }
-        : {}),
-      ...(questions !== undefined
-        ? { botQuestions: questions ?? BOT_WORK_CHOICE_DEFAULTS.questions }
-        : {})
+    const result = await client.call<{ settings: BotWorkChoiceDefaults }>('settings.update', {
+      botCodeWork: choices.codeWork === null ? BOT_WORK_CHOICE_DEFAULTS.codeWork : choices.codeWork,
+      botQuestions:
+        choices.questions === null ? BOT_WORK_CHOICE_DEFAULTS.questions : choices.questions
     })
-    printResult(result, json, ({ settings }) =>
-      savedChoices('every bot without its own answer', botWorkChoices(null, settings))
-    )
+    printResult(result, json, () => savedChoices('every bot without its own answer', choices))
     return
   }
   const bot = name ? await findBot(client, name) : await readCallerBot(client)
@@ -116,16 +118,12 @@ async function setWorkChoices(
     invalid('Pass --bot <name>, or --all-bots.')
   }
   const botToken = !client.isRemote ? readInjectedBotToken() : undefined
-  const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+  const result = await callBots(client, 'bots.update', {
     botId: bot.id,
     ...(botToken ? { botToken } : {}),
     updates: choices
   })
-  const { settings } = (await callBots<{ settings: BotWorkChoiceDefaults }>(client, 'settings.get'))
-    .result
-  printResult(result, json, (value) =>
-    savedChoices(value.bot.name, botWorkChoices(value.bot, settings))
-  )
+  printResult(result, json, (value) => savedChoices(value.bot.name, choices))
 }
 
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
@@ -133,36 +131,19 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
     const { flags, client, json } = ctx
     const choices = parseWorkChoices(flags)
     if (choices) {
-      await setWorkChoices(ctx, choices).catch((error: unknown) => {
-        if (isUnknownKeyError(error, /codeWork|questions/i)) {
-          throw new RuntimeClientError(
-            'incompatible_runtime',
-            'The host running this bot is on an older Orca that has no such setting. Update Orca on that host and try again.'
-          )
-        }
-        throw error
-      })
+      await onNewEnoughHost(setWorkChoices(ctx, choices))
       return
     }
     const setupEdit = parseBotSetSetupEdit(flags)
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
-    let result: Awaited<ReturnType<typeof callBots<'bots.update'>>>
-    try {
-      result = await callBots(client, 'bots.update', {
+    const result = await onNewEnoughHost(
+      callBots(client, 'bots.update', {
         botId: bot.id,
         ...(botToken ? { botToken } : {}),
         updates: { setupEdit }
       })
-    } catch (error) {
-      if (isUnknownKeyError(error, /setupEdit/)) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          'The host running this bot is on an older Orca build that does not support validated bot setup edits yet. Update Orca on that host and try again.'
-        )
-      }
-      throw error
-    }
+    )
     printResult(result, json, ({ bot: updated }) => {
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort

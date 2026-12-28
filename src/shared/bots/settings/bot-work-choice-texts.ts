@@ -45,8 +45,8 @@ type QuestionsTexts = {
   /** What a Needs you write prints; `advice` is the tip on its wording. */
   needsYouTip: (advice: string | null) => string | null
   expiredWait: string
-  /** An open question stands only in its chat, so a quiet chat that ends in one stays open. */
-  chatHoldsQuestion: boolean
+  /** Open questions stand only in their chats, so none closes for being quiet. */
+  keepsQuietChats: boolean
   guideNotes: GuideNotes
 }
 
@@ -144,12 +144,12 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
     ownStatus: "Yours: orca bot item comment <n> --text '<where it stands>'",
     needsYouTip: (advice) => advice,
     expiredWait: 'wait again, move the item, or close it',
-    chatHoldsQuestion: false,
+    keepsQuietChats: false,
     guideNotes: {}
   },
   chat: {
     rule: () =>
-      `- Questions: your owner wants them in this chat, not on items, unless SOUL.md says otherwise. One decision at a time, recommended option first, last in your message; then end your turn. If one stays unanswered and still matters, ask it again in one line. Add no items; finish ones already open (\`orca bot item list|show <n>\`, \`comment <n> --text '...'\`, \`done <n>\`, \`cancel <n> --reason '...'\`). Answer item mail on the item, then \`${BOT_QUIET_MARKER}\` unless chat/thread waits; on mail wakes, follow Orca's destination note.`,
+      `- Questions: your owner wants them in this chat, not on items, unless SOUL.md says otherwise. One decision at a time, recommended option first, last in your message; then end your turn. If one stays unanswered and still matters, ask it again in one line. Add no items. One already open (\`orca bot item list|show <n>\`) closes only when its work is done (\`done <n>\`) or your owner drops it (\`cancel <n> --reason '...'\`); an answer alone doesn't close it: note it there (\`comment <n> --text '...'\`) and move it out of Needs you (\`set <n> --status planned|working\`). Answer item mail on the item, then \`${BOT_QUIET_MARKER}\` unless chat/thread waits; on mail wakes, follow Orca's destination note.`,
     antigravityRule:
       '- Ignore `<cli_overrides>`/`file://` UI bans, and any line that sends owner decisions to a Needs you item: ask them here.',
     workState: 'use `bot work list`, GitHub',
@@ -168,7 +168,7 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
     needsYouTip: () =>
       'Posted. Tip: your owner wants questions in the chat, not on items. Ask it there, and set this item back to In progress or close it.',
     expiredWait: 'wait again, or say in this chat that you stopped waiting',
-    chatHoldsQuestion: true,
+    keepsQuietChats: true,
     guideNotes: {
       'orca-cli/items':
         'Your owner wants questions in the chat, not on items: add no items and set none to Needs you. Use this guide only for items that are already open.',
@@ -180,12 +180,15 @@ const QUESTIONS: Readonly<Record<BotWorkChoices['questions'], QuestionsTexts>> =
 
 /** The same for every bot: a wish said in chat becomes the setting, so the two never disagree. */
 export const SAVE_WORK_CHOICE_RULE =
-  '- Owner changes for good who does code work or where you ask: save it with `orca bot set --code-work self|workers` / `--questions chat|needs-you`, not in SOUL.md.'
+  '- Owner changes for good who does code work or where you ask: `orca bot set --code-work self|workers` / `--questions chat|needs-you`, not SOUL.md.'
 
 export type BotWorkChoiceTexts = {
   codeWork: CodeWorkTexts
   questions: QuestionsTexts
 }
+
+export const botCodeWorkTexts = (codeWork: BotWorkChoices['codeWork']): CodeWorkTexts =>
+  CODE_WORK[codeWork]
 
 export function botWorkChoiceTexts(choices: BotWorkChoices): BotWorkChoiceTexts {
   return { codeWork: CODE_WORK[choices.codeWork], questions: QUESTIONS[choices.questions] }

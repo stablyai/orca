@@ -122,7 +122,7 @@ export class BotWorkRecord {
   async turnNote(
     sessionId: string,
     message: Pick<AgentJournalMessageItem, 'origin'>,
-    choices?: (botId: string) => BotWorkChoices | undefined
+    choices: (botId: string) => BotWorkChoices | undefined
   ): Promise<string | null> {
     this.handedOver(sessionId, message)
     const turn = await this.turnOf(sessionId)
@@ -132,9 +132,8 @@ export class BotWorkRecord {
     }
     // The store's read is within the wait too: a stalled worker never holds the turn back.
     const checked = turn && (await withTimeout(read(), BOT_WORK_NOTE_TIMEOUT_MS, null))
-    return checked
-      ? botWorkTurnNote(checked, this.deps.cliCommand?.(sessionId), choices?.(checked.row.botId))
-      : null
+    const how = checked && choices(checked.row.botId)
+    return how ? botWorkTurnNote(checked, this.deps.cliCommand?.(sessionId), how) : null
   }
 
   private async listRows(botId: string, mode: BotWorkReadMode): Promise<BotWorkerSummary[]> {

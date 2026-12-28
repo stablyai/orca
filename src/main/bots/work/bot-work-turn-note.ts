@@ -3,10 +3,7 @@ import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorkerState
 } from '#shared/orchestration-session-workers'
-import {
-  BOT_WORK_CHOICE_DEFAULTS,
-  type BotWorkChoices
-} from '#shared/bots/settings/bot-work-choices'
+import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
 import {
@@ -32,7 +29,7 @@ export function cleanBotWorkText(text: string): string {
 export function botWorkTurnNote(
   { row, worker, workspace }: BotWorkCheck,
   cliCommand: string = BOT_ORCA_CLI,
-  choices: BotWorkChoices = BOT_WORK_CHOICE_DEFAULTS
+  choices: BotWorkChoices
 ): string {
   const { codeWork } = botWorkChoiceTexts(choices)
   const send = (dispatchId: string) =>

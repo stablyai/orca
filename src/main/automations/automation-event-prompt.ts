@@ -1,5 +1,3 @@
-import { BOT_WORK_CHOICE_DEFAULTS } from '../../shared/bots/settings/bot-work-choices'
-import { botWorkChoiceTexts } from '../../shared/bots/settings/bot-work-choice-texts'
 import type {
   AutomationRunEvent,
   AutomationRunWebhookCall
@@ -167,9 +165,9 @@ export function automationDeadlinePrompt(
   prompt: string,
   by: number,
   waitedForEvent: boolean,
-  expired = false,
+  expired: boolean,
   /** What a bot does with a wait nothing came for, by how it asks its owner. */
-  expiredWait = botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.expiredWait
+  expiredWait: string
 ): string {
   // Missed events still need their notice.
   if (!waitedForEvent && !expired && isSlashCommandPrompt(prompt)) {

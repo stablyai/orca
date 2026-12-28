@@ -2,11 +2,7 @@
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
 import { fenceQuotedText, inlineUntrusted } from '../../../shared/quoted-text-fence'
 import { agentSessionAttachmentUploadIdOfPath } from '../../../shared/agent-session/agent-session-attachments'
-import { BOT_WORK_CHOICE_DEFAULTS } from '../../../shared/bots/settings/bot-work-choices'
-import {
-  type BotWorkChoiceTexts,
-  botWorkChoiceTexts
-} from '../../../shared/bots/settings/bot-work-choice-texts'
+import type { BotWorkChoiceTexts } from '../../../shared/bots/settings/bot-work-choice-texts'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
 import {
   botItemEventAssignee,
@@ -62,9 +58,7 @@ type Change = { event: BotItemEventRecord; item: BotItemRecord }
 export function botItemChangeMail(
   changes: readonly Change[],
   /** How the item's bot asks its owner. */
-  { questions }: Pick<BotWorkChoiceTexts, 'questions'> = botWorkChoiceTexts(
-    BOT_WORK_CHOICE_DEFAULTS
-  )
+  { questions }: Pick<BotWorkChoiceTexts, 'questions'>
 ): { subject: string; body: string } | null {
   const lead =
     changes.find(({ event }) => event.actor.kind === 'owner') ??
