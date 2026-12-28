@@ -16,7 +16,7 @@ import {
 import { sameCommentText } from '../item-detail/use-mobile-task-comment-send-outcome'
 import { splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import { githubProjectCommentWrite } from './mobile-task-project-board-operations'
-import type { ProjectMetadataLoadingModel } from './use-mobile-tasks-project-metadata-loading'
+import type { ProjectRowEditorsModel } from './use-project-row-editors'
 
 const method = githubProjectCommentWrite.operation.method
 const lookupOptions = { timeoutMs: 5_000 }
@@ -26,7 +26,7 @@ const NO_RECEIPT = 'unconfirmed'
 // An open request outlives the Tasks component. Its id stays with the draft across page restarts.
 const activePosts = new Set<string>()
 
-export function useProjectRowCommentPost(model: ProjectMetadataLoadingModel) {
+export function useProjectRowCommentPost(model: ProjectRowEditorsModel) {
   const t = useMobileTranslation()
   const unconfirmedPostNotice = t(
     'tasks.commentSend.unconfirmed',

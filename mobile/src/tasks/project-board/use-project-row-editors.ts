@@ -21,6 +21,7 @@ export type ProjectRowEditorsScreen = Pick<
   | 'findProjectRowRepo'
   | 'githubMode'
   | 'githubProjectTable'
+  | 'hostId'
   | 'invalidateTaskStreams'
   | 'isProjectRowOpen'
   | 'itemReplyDrafts'
@@ -28,6 +29,7 @@ export type ProjectRowEditorsScreen = Pick<
   | 'prFileCommentDrafts'
   | 'prFileContents'
   | 'projectRowDetail'
+  | 'projectRowDetailError'
   | 'projectRowItem'
   | 'refreshTaskStreams'
   | 'reportProjectRowError'
@@ -56,10 +58,12 @@ export function useProjectRowEditors(
   const model = { ...screen, ...state, ...projection }
   useMobileTasksProjectMetadataLoading(model)
   const itemAndComments = useMobileTasksProjectItemCommentActions(model)
-  const threads = useMobileTasksProjectThreadReplyActions(model)
-  const metadata = useMobileTasksProjectMetadataActions(model)
-  const reviewsAndChecks = useMobileTasksProjectReviewCheckActions(model)
-  const filesAndMerge = useMobileTasksProjectFileMergeActions(model)
+  // A comment still being posted, also from before the screen was left, blocks these too.
+  const withPost = { ...model, ...itemAndComments }
+  const threads = useMobileTasksProjectThreadReplyActions(withPost)
+  const metadata = useMobileTasksProjectMetadataActions(withPost)
+  const reviewsAndChecks = useMobileTasksProjectReviewCheckActions(withPost)
+  const filesAndMerge = useMobileTasksProjectFileMergeActions(withPost)
   return {
     ...state,
     ...projection,

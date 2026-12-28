@@ -25,7 +25,6 @@ export type ProjectRowSheetModel = ProjectRowOwner &
     | 'prFileLoadingPath'
     | 'projectDetailCommentGroups'
     | 'projectRowDetail'
-    | 'projectRowDetailError'
     | 'projectRowDetailLoading'
     | 'projectRowHandoff'
     | 'projectRowItem'
