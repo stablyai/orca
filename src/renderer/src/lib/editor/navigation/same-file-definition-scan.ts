@@ -51,6 +51,11 @@ const FUNCTION_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<stri
   javascript: ECMASCRIPT_FUNCTION_SCOPES,
   python: new Set(['function_definition'])
 }
+// A name bound inside one of these is not visible to the rest of the module or package.
+const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<string>>> = {
+  python: new Set(['function_definition', 'class_definition']),
+  go: new Set(['block'])
+}
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
@@ -110,6 +115,7 @@ export async function scanSameFileDefinitions(
     return unavailable
   }
   const scopeTypes = FUNCTION_SCOPE_TYPES[grammarId]
+  const nonModuleScopeTypes = moduleScopeOnly ? NON_MODULE_SCOPE_TYPES[grammarId] : undefined
   return withParsedTree(
     grammarId,
     sourceText,
@@ -120,7 +126,7 @@ export async function scanSameFileDefinitions(
       }
       const { importNodes } = captures
       const definitionNodes = captures.definitionNodes.filter(
-        (node) => !moduleScopeOnly || !(node.parent && isInsidePythonLocalScope(node.parent))
+        (node) => !nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)
       )
       const sites = definitionNodes.map((node): SameFileDefinitionSite => {
         const site = nodeToSite(node)
@@ -137,7 +143,7 @@ export async function scanSameFileDefinitions(
         return { sites, importStatementsText: null, goPackageQualifier }
       }
       const importStatementsText = importNodes
-        .filter((node) => !moduleScopeOnly || !isInsidePythonLocalScope(node))
+        .filter((node) => !nonModuleScopeTypes || !isInsideScope(node, nonModuleScopeTypes))
         // A Rust `mod net;` proves that `use net::Conn;` is local, so it stays for every symbol.
         .filter((node) => node.type === 'mod_item' || node.text.includes(symbolName))
         .map((node) => node.text)
@@ -148,9 +154,17 @@ export async function scanSameFileDefinitions(
   )
 }
 
-function isInsidePythonLocalScope(statement: Node): boolean {
+function isModuleLevelName(nameNode: Node, scopeTypes: ReadonlySet<string>): boolean {
+  // A Go method's name is a `field_identifier`, reachable only through its receiver.
+  return (
+    nameNode.type !== 'field_identifier' &&
+    !(nameNode.parent && isInsideScope(nameNode.parent, scopeTypes))
+  )
+}
+
+function isInsideScope(statement: Node, scopeTypes: ReadonlySet<string>): boolean {
   for (let node = statement.parent; node; node = node.parent) {
-    if (node.type === 'function_definition' || node.type === 'class_definition') {
+    if (scopeTypes.has(node.type)) {
       return true
     }
   }

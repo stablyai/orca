@@ -12,7 +12,11 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getIssueCommandFilePath, writeIssueCommand } from './issue-command-file'
+import {
+  getIssueCommandFilePath,
+  writeIssueCommand,
+  writeIssueCommandUnlessWslStopped
+} from './issue-command-file'
 
 const failure = vi.hoisted(() => ({ armWrite: false }))
 
@@ -63,6 +67,15 @@ describe('issue-command atomic write', () => {
 
     expect(readFileSync(commandPath(), 'utf8')).toBe('echo old\n')
     expect(readdirSync(join(repoDir, '.orca'))).toEqual(['issue-command'])
+  })
+
+  it('leaves the override cleared when a clear is sent while an older write is pending', async () => {
+    await Promise.all([
+      writeIssueCommandUnlessWslStopped(repoDir, 'echo typed', {}),
+      writeIssueCommandUnlessWslStopped(repoDir, '', {})
+    ])
+
+    expect(readdirSync(join(repoDir, '.orca'))).toEqual([])
   })
 
   it.skipIf(process.platform === 'win32')(

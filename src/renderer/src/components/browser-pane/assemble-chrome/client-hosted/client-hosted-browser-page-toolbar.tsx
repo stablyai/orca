@@ -66,7 +66,7 @@ export function ClientHostedBrowserPageToolbar({
   addressBarEditSession: BrowserAddressBarEditSessionBinding
   addressBarInputRef: RefObject<HTMLInputElement | null>
   dismissAddressBarSuggestionsRef: RefObject<(() => void) | null>
-  navigateToUrl: (url: string) => void
+  navigateToUrl: (url: string) => boolean
   annotateTools: {
     elementTools: BrowserChromeElementTools
     markup: BrowserChromeMarkupTool
@@ -138,6 +138,7 @@ export function ClientHostedBrowserPageToolbar({
               </>
             }
             loading={loading}
+            navigationPending={browserTab.loading}
             loadFailed={browserTab.loadError !== null}
           />
         }

@@ -22,6 +22,8 @@ export type MathEnv = {
   waitingMathLine?: number
   /** Set by the parse: the tags typed in chat's HTML blocks, behind tokens while those become Markdown. */
   typedTags?: string[]
+  /** Set by the parse: how many characters of HTML tables were read twice so far. */
+  tableChars?: number
 }
 
 /** Where each delimiter sits in one inline source, so every opener's search is a lookup. */

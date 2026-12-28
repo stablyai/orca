@@ -270,12 +270,39 @@ export function showSlackCodeEscapes(node: MarkdownNode): void {
   node.children?.forEach(showSlackCodeEscapes)
 }
 
+const LETTER_AT_END = /[\p{Lu}\p{Ll}\p{N}]$/u
+const LETTER_AT_START = /^[\p{Lu}\p{Ll}\p{N}]/u
+
+function typedText(node: MarkdownNode | undefined): string {
+  return node?.type === 'text' ? (node.value ?? '') : ''
+}
+
+/** Draws Slack's `*bold*`, which Markdown parses as emphasis, as bold; never in a word (`2*3*4`). */
+export function showSlackBold(
+  node: MarkdownNode,
+  isStarred: (emphasis: MarkdownNode) => boolean
+): void {
+  node.children?.forEach((child, index, siblings) => {
+    if (
+      child.type === 'emphasis' &&
+      // `***both***`, typed as Markdown, is bold already.
+      child.children?.[0]?.type !== 'strong' &&
+      isStarred(child) &&
+      !LETTER_AT_END.test(typedText(siblings[index - 1])) &&
+      !LETTER_AT_START.test(typedText(siblings[index + 1]))
+    ) {
+      child.type = 'strong'
+    }
+    showSlackBold(child, isStarred)
+  })
+}
+
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
  *  links as `text (url)`; `markdown` is what the chat draws, its mentions as `SLACK_MENTION_HREF`
- *  links, every label escaped, glued code fences on their own lines, and code left to
- *  `showSlackCodeEscapes`. Null when both would equal the message. */
+ *  links, every label escaped, glued code fences on their own lines, and code and bold left to
+ *  `showSlackCodeEscapes` and `showSlackBold`. Null when the message has no markup to show. */
 export function slackMarkupShownText(text: string): { text: string; markdown: string } | null {
-  if (!/[<&]|```/.test(text)) {
+  if (!/[<&*]|```/.test(text)) {
     return null
   }
   const segments = slackMarkupSegments(text)
@@ -306,5 +333,7 @@ export function slackMarkupShownText(text: string): { text: string; markdown: st
   }
   drawn.push(breakTypedMarker(typed))
   const markdown = fencesOnOwnLines(drawn.join(''))
-  return readable === text && markdown === text ? null : { text: readable, markdown }
+  return readable === text && markdown === text && !text.includes('*')
+    ? null
+    : { text: readable, markdown }
 }

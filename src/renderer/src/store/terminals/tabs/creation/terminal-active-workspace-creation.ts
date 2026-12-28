@@ -27,9 +27,15 @@ export async function openNewTerminalTabInWorkspace(
   get: AppStoreGet,
   worktreeId: string,
   groupId?: string,
-  options: { split?: TabSplitTarget; shell?: string } = {}
+  options: {
+    split?: TabSplitTarget
+    shell?: string
+    command?: string
+    /** Told once a terminal opened, so a refused one leaves the caller its command. */
+    onOpened?: () => void
+  } = {}
 ): Promise<void> {
-  const { split, shell } = options
+  const { split, shell, command, onOpened } = options
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
@@ -60,17 +66,21 @@ export async function openNewTerminalTabInWorkspace(
     try {
       const { createWebRuntimeSessionTerminal } =
         await import('@/runtime/hosted-terminals/creation/web-runtime-terminal-creation')
-      await createWebRuntimeSessionTerminal(
+      const outcome = await createWebRuntimeSessionTerminal(
         {
           worktreeId,
           environmentId: runtimeEnvironmentId,
           targetGroupId: splitGroupId ?? groupId,
           shell,
+          ...(command ? { command } : {}),
           activate: true,
           selectWorktree: !split
         },
         { userAct: true }
       )
+      if (outcome.status === 'created') {
+        onOpened?.()
+      }
     } finally {
       // Host acceptance can settle before its tab is mirrored; keep only a populated split.
       closeEmptySplit()
@@ -80,7 +90,15 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)
+  const terminal = get().createTab(
+    worktreeId,
+    groupId,
+    shell,
+    split || command
+      ? { ...(split ? { split } : {}), ...(command ? { pendingStartup: { command } } : {}) }
+      : undefined
+  )
+  onOpened?.()
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
     return
