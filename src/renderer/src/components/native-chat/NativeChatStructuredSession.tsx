@@ -58,12 +58,12 @@ import { nativeChatPaneHeader } from '@/components/native-chat/pane/actions/Nati
 import { NativeChatWorkerAutoCloseBanner } from '@/components/native-chat/worker-lifetime/NativeChatWorkerAutoCloseBanner'
 import { structuredAgentSessionReadFailureNotice } from '@/components/native-chat/messages/notices/structured-agent-session-read-failure-notice'
 import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/use-structured-agent-session-delivery-notices'
-import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
-import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { pendingPromptsAllUnanswerableHere } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { NativeChatHostSetupContext } from '@/components/native-chat/host-access/native-chat-host-setup'
 import {
   NativeChatWorkerChipHost,
@@ -259,7 +259,12 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   return (
     <NativeChatAntigravityAuthProvider target={install.antigravityAuth}>
       <NativeChatSlackMirrorContext.Provider value={slackMirror}>
-        <NativeChatSurface surface={surface} working={controller.isWorking} className="relative">
+        <NativeChatSurface
+          pinScope={{ bot: chatBot, sessionId: props.sessionId }}
+          surface={surface}
+          working={controller.isWorking}
+          className="relative"
+        >
           <NativeChatSubagentSheetLayer {...subagents.layer}>
             {nativeChatPaneHeader(activeProps, ownerWorktreeId, surface.appearance.colorScheme)}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
