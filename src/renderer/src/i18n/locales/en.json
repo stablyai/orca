@@ -31262,7 +31262,8 @@
       "resumeCount_one": "Resume {{count}} automation",
       "resumeCount_other": "Resume {{count}} automations",
       "deleteCount_one": "Delete {{count}} automation",
-      "deleteCount_other": "Delete {{count}} automations"
+      "deleteCount_other": "Delete {{count}} automations",
+      "rowSelectedLabel": "{{name}}, {{schedule}}, selected"
     }
   },
   "codeHost": {

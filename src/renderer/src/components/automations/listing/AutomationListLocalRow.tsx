@@ -275,8 +275,14 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
           data-automation-row-id={row.key}
           data-current={isSelected ? 'true' : undefined}
           data-selected={isMultiSelected ? 'true' : undefined}
-          aria-selected={isMultiSelected || undefined}
-          aria-label={`${automation.name}, ${scheduleLabel}`}
+          aria-label={
+            isMultiSelected
+              ? t('automations.bulk.rowSelectedLabel', '{{name}}, {{schedule}}, selected', {
+                  name: automation.name,
+                  schedule: scheduleLabel
+                })
+              : `${automation.name}, ${scheduleLabel}`
+          }
           onClick={(event) => {
             // React bubbles portaled menu clicks through this row; ignore them to avoid opening detail.
             if (isPortaledRowMenuClick(event)) {
@@ -300,10 +306,14 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
             setBatchMenuRows(targets.length > 1 ? targets : null)
           }}
           onKeyDown={(event) => {
-            if (!isRowActivationKey(event)) {
+            if (!isRowActivationKey(event) || event.altKey) {
               return
             }
             event.preventDefault()
+            if (multiSelect?.onSelectionGesture(row, event)) {
+              return
+            }
+            multiSelect?.onClearMultiSelection(row)
             onSelect(row.key)
           }}
           className={cn(
