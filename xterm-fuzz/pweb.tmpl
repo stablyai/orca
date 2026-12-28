@@ -1,0 +1,5 @@
+import { createRequire } from 'node:module'
+import { probe } from './probe.ts'
+const q = createRequire(import.meta.url)
+const H = q('@SIDE@/src/packages/xterm/lib/xterm.js')
+probe(H)

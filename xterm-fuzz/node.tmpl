@@ -1,0 +1,8 @@
+import { createRequire } from 'node:module'
+import { main } from './core.ts'
+const q = createRequire(import.meta.url)
+;(globalThis as any).window ??= globalThis
+const H = q('@SIDE@/src/packages/xterm/headless/lib-headless/xterm-headless.js')
+const fast = process.env.FAST === '1'
+H.Terminal.setFastPath(fast)
+main({ Terminal: H.Terminal, Serialize: q('@SIDE@/src/packages/xterm/addons/addon-serialize/lib/addon-serialize.js').SerializeAddon, Unicode11: q('@SIDE@/src/packages/xterm/addons/addon-unicode11/lib/addon-unicode11.js').Unicode11Addon, fast }, process.argv.slice(2))

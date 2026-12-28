@@ -1,0 +1,48 @@
+name: scratch xterm fuzz
+on:
+  push:
+    branches: [nwparker/scratch-xterm-fuzz]
+permissions:
+  contents: read
+env:
+  BASE_SHA: 6bedc875a298acc19541e2dcfda8017ed869e235
+  ORIGINAL_SHA: 87ac3e045ed7865f108e4167f7cbf4ac7522a046
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: fixed-1, side: fixed, from: 10000, to: 15000 }
+          - { name: fixed-2, side: fixed, from: 15000, to: 20000 }
+          - { name: fixed-3, side: fixed, from: 20000, to: 25000 }
+          - { name: fixed-4, side: fixed, from: 25000, to: 30000 }
+          - { name: original-1, side: original, from: 30000, to: 35000 }
+          - { name: original-2, side: original, from: 35000, to: 40000 }
+          - { name: tests, side: fixed, from: 0, to: 0 }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Prepare both sides
+        run: |
+          set -euo pipefail
+          prepare() { (cd "$1" && pnpm install --frozen-lockfile --ignore-scripts && node config/scripts/workspace-package-build/build-workspace-packages.mjs) > "$1.log" 2>&1 || { tail -40 "$1.log"; exit 1; }; }
+          git fetch -q --depth 1 origin $BASE_SHA && git worktree add -q --detach ../base $BASE_SHA && prepare ../base
+          if [ '${{ matrix.side }}' = original ]; then git fetch -q --depth 1 origin $ORIGINAL_SHA && git worktree add -q --detach ../other $ORIGINAL_SHA; else git worktree add -q --detach ../other HEAD; fi
+          prepare ../other
+      - name: Fuzz
+        if: matrix.name != 'tests'
+        run: bash xterm-fuzz/run.sh "$(realpath ../base)" "$(realpath ../other)" ${{ matrix.from }} ${{ matrix.to }} "$RUNNER_TEMP/fuzz"
+      - name: Package tests
+        if: matrix.name == 'tests'
+        run: cd ../other && pnpm xterm test && ORCA_BACKGROUND_LAUNCH=1 pnpm test src/main/daemon/emulation/xterm-fast-path.test.ts --maxWorkers=2
+      - name: Planted bugs
+        if: always() && matrix.name == 'tests'
+        run: bash xterm-fuzz/mutants.sh "$(realpath ../other)" "$RUNNER_TEMP/mutants"
