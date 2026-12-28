@@ -43,8 +43,6 @@ type UseFileExplorerDragDropResult = {
     onDragLeave: (e: React.DragEvent) => void
     onDrop: (e: React.DragEvent) => void
   }
-  /** Clears all native drag visual state (call after import completes) */
-  clearNativeDragState: () => void
 }
 
 /** Routes background drops to the displayed directory while preserving the worktree context for move operations. */
@@ -86,7 +84,7 @@ export function useFileExplorerDragDrop({
 
   useEffect(() => {
     const handleGlobalDragFinish = (): void => {
-      // Capture document-level finishes: OS-drop owners stop bubbling, and rejected/cancelled/outside drops must stop edge scrolling.
+      // OS drops stop bubbling. Clear here, before a slow import can outlive the next drag.
       stopAndClearDragState()
     }
 
@@ -114,11 +112,6 @@ export function useFileExplorerDragDrop({
     getOperationOwnerForPath,
     setDropTargetDir
   })
-
-  const clearNativeDragState = useCallback(() => {
-    // OS-drop ownership bypasses React onDrop; stop its self-rescheduling scroll loop here.
-    stopAndClearDragState()
-  }, [stopAndClearDragState])
 
   const rootDragHandlers = {
     // Capture before the OS-drop owner stops dragover propagation.
@@ -176,11 +169,7 @@ export function useFileExplorerDragDrop({
     onDrop: useCallback(
       (e: React.DragEvent) => {
         e.preventDefault()
-        stopDragEdgeScroll()
-        rootDragCounterRef.current = 0
-        setIsRootDragOver(false)
-        setDropTargetDir(null)
-        clearNativeDragState()
+        stopAndClearDragState()
         if (displayRootPath) {
           const dragPaths = readWorkspaceFileDragPaths(e.dataTransfer)
           if (dragPaths.status === 'rejected') {
@@ -192,7 +181,7 @@ export function useFileExplorerDragDrop({
           }
         }
       },
-      [displayRootPath, handleMoveDrop, stopDragEdgeScroll, clearNativeDragState]
+      [displayRootPath, handleMoveDrop, stopAndClearDragState]
     )
   }
 
@@ -214,7 +203,6 @@ export function useFileExplorerDragDrop({
     setNativeDropTargetDir,
     handleNativeDragExpandDir,
     stopDragEdgeScroll,
-    rootDragHandlers,
-    clearNativeDragState
+    rootDragHandlers
   }
 }
