@@ -41,7 +41,8 @@ export async function withNamedWorkItem(
       ? fetchIssueWorkItem(repoPath, ownerRepo, number, connectionId, localGitOptions)
       : fetchPullRequestWorkItem(repoPath, ownerRepo, number, connectionId, localGitOptions, {
           includeChecksSummary: false,
-          omitMergeSettings: true
+          omitMergeSettings: true,
+          skipRestFallback: true
         })
   // A failed lookup is usually a number nobody used yet; an outage fails the list too.
   const lookup = (runRest ? runRest(read) : read()).catch(() => null)
