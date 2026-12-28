@@ -9940,6 +9940,7 @@
               "0899ebdb28": "Git 已經忘記了這個工作區，但它的目錄仍然在磁碟上。使用強制刪除來刪除孤立目錄。",
               "locked": "此工作區被 Git 鎖定。請在其存放庫中執行 git worktree unlock <worktree-path>，然後重試刪除。",
               "lockedReason": "此工作區被 Git 鎖定。Git 報告：{{value0}}。請在其存放庫中執行 git worktree unlock <worktree-path>，然後重試刪除。",
+              "partialRemoval": "Orca 已將此工作目錄移至其他位置，部分檔案可能已被刪除。",
               "unstoppedPty": "Orca 無法確認此工作區的所有終端機都已結束，因此尚未刪除任何檔案。若仍要刪除，請選擇「強制刪除」。",
               "unstoppedPtyLive": "此工作區仍有正在執行的終端機，因此 Orca 在刪除任何檔案之前就停止了。強制刪除將終止這些終端機，並捨棄其中所有尚未提交的工作。",
               "runningAgentSession": "Orca 無法確認此工作區的所有代理程式工作階段都已關閉。若仍要刪除，請選擇「強制刪除」。",
