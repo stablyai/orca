@@ -26,7 +26,8 @@ for j in jobs:
             P = json.load(open(d + '/marks-page.json'))
             click = [t for t, x in P if x.strip() == 'click Connect'][-1]
             w[arm].append(next(t for t, x in P if 'Connected' in x and t > click) / 1000 - opened)
-            ends[arm].append((ok and not n['edit']['lost'], d))
+            # The counter check of this step isn't a point; its file can be read empty between two writes.
+            ends[arm].append((n.get('server') == 'bun' and not n['edit']['lost'] and n.get('ticks', 0) != 0, d))
     assert TRIAL or (len(w['old']) == len(w['new']) == 6 and sum(d.startswith(j) for a in frozen.values() for _, d, *_ in a) == 8), f'void job {j}'
     waits.append((w['new'], w['old']))
 df = sum(len(g) - 1 for j in waits for g in j)

@@ -94,6 +94,12 @@ user would notice and from earlier runs only (0 of 7,200 with the PRs, 85 of 8,6
 were recorded, so the repair was checked on made-up frames and is checked on the first finished jobs of each server. All 72 flood jobs
 run again; S (52219975013) and T (52219974914) don't use this meter and stay in the measurement.
 
+COUNTER CHECK IN S AND T. After a switch the test also looks whether a counting program in a terminal goes on. That is no point of this
+rule. In 2 switches of S job bun-ab 4 the count file was read empty between two writes, so the step says "the counter stopped" although
+the program's one-second steps went on; a program that died would leave its last number. All readings of both switches exist, so the job
+is complete. A counter that really stopped is reported as a bug.
+The restart itself was started twice: 52231363670 was cancelled after 2 minutes, with no job finished, to run the three servers side by side.
+
 REPEATS. One run, judged once after the last job. A job is run again once, and only if its runner died and left no result file. Any other
 missing session, key or mark means no verdict; it is reported with its cause and nothing is added. As in the earlier runs, a block of T
 or S that stops before its switch step is started again once inside its job; these are counted and reported.

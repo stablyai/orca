@@ -20,7 +20,11 @@ def session(kind, d):
         missing[key] = (a + gone, b + 120)
         return
     s = notes(d, 'switch while the UI')
-    assert s['ok'] and 'edit' in s['notes'], 'the switch step failed'
+    x = s['notes']
+    assert 'edit' in x and x.get('server') and 'ticks' in x, 'the switch step stopped early'
+    # A dead program leaves its last number; the start value taken off zero means the file was read between two writes.
+    if not s['ok']:
+        odd.append(f"{'/'.join(d.split('/')[-2:])}: {'counter file read empty' if x['ticks'] < 0 else 'COUNTER STOPPED'}")
     if kind == 'switch':
         assert 'PORT open' in open(d + '/marks-host.txt', errors='replace').read() and 'Connected' in open(d + '/marks-page.json').read(), 'time marks missing'
         return
@@ -30,6 +34,7 @@ def session(kind, d):
 
 
 bad = jobs = 0
+odd = []
 missing = {}
 for kind, per in (('paired', 4), ('typing', 24), ('switch', 52)):
     for j in sorted(glob.glob(f'{sys.argv[1]}/{kind}-*')):
@@ -45,4 +50,5 @@ for kind, per in (('paired', 4), ('typing', 24), ('switch', 52)):
         print('INCOMPLETE' if faults else 'complete  ', os.path.basename(j), f"repeated blocks {len(glob.glob(j + '/repeated-*'))}", *faults, sep='  ')
 for (server, build), (a, b) in sorted(missing.items()):
     print(f'missing readings  {server} {build} the PRs: {a} of {b} so far; no verdict above 28 of 5760')
+print(*odd, sep='\n')
 print(f'{jobs} jobs, {bad} incomplete')

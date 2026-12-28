@@ -215,7 +215,7 @@ if (OLD) {
     'update the app from 1.4.323 to 1.4.324 with live terminals on its Node server',
     async (n) => {
       n.old = { ...brief(hostState('h1')), slots: slots('h1') }
-      const tick = +hx('h1', 'cat /tmp/tick')
+      const tick = +hx('h1', 'until t=$(cat /tmp/tick) && [ -n "$t" ]; do sleep 0.05; done; echo $t')
       await quit()
       newApp()
       policy(policies, 9100)
@@ -227,7 +227,7 @@ if (OLD) {
       await ui.term().waitFor({ timeout: 60000 })
       await sleep(3000)
       n.now = { ...brief(hostState('h1')), slots: slots('h1') }
-      n.ticks = +hx('h1', 'cat /tmp/tick') - tick
+      n.ticks = +hx('h1', 'until t=$(cat /tmp/tick) && [ -n "$t" ]; do sleep 0.05; done; echo $t') - tick
       must(n.ticks > 0, 'the counter stopped')
       await ui.tabs().first().click()
       n.shell = await ui.run('h1', 'true')
@@ -592,7 +592,7 @@ async function stuckSwitch(n) {
 await step(
   'switch while the UI is open: disconnect and connect',
   async (n) => {
-    const tick = +hx('h1', 'cat /tmp/tick')
+    const tick = +hx('h1', 'until t=$(cat /tmp/tick) && [ -n "$t" ]; do sleep 0.05; done; echo $t')
     if (process.env.TIMING) {
       spawnSync('docker', ['cp', 'record.py', 'h1:/tmp/record.py'])
       spawnSync('docker', [
@@ -638,7 +638,7 @@ await step(
     const s = hostState('h1')
     Object.assign(n, brief(s))
     must(s.server === want, `server is ${s.server}, wanted ${want}`)
-    n.ticks = +hx('h1', 'cat /tmp/tick') - tick
+    n.ticks = +hx('h1', 'until t=$(cat /tmp/tick) && [ -n "$t" ]; do sleep 0.05; done; echo $t') - tick
     must(n.ticks > 0, 'the counter stopped')
   },
   { fatal: true }
