@@ -140,11 +140,11 @@ function nearOldestRow(
   height: number,
   rowHeights: RowHeightsState
 ): boolean {
-  // At the edge the browser stops reporting motion until the outstanding page lands.
-  const atEdge = abovePx <= 1
-  if ((!atEdge && first > FETCH_AHEAD_ROWS) || abovePx >= FETCH_REACH_SCREENS * height) {
+  if (first > FETCH_AHEAD_ROWS || abovePx >= FETCH_REACH_SCREENS * height) {
     return false
   }
+  // Only carry the last fling across a wait when the phone has no older rows left to draw.
+  const atEdge = first === 0 && abovePx <= 1
   const movingFor = atEdge ? FETCH_AHEAD_MS : MOTION_IDLE_MS
   const speed =
     m.lastMove !== undefined && Date.now() - m.lastMove < movingFor ? (m.upwardPxPerMs ?? 0) : 0
