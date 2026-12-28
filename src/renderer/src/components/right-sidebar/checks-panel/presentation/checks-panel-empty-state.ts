@@ -26,9 +26,11 @@ import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remote
 import type { OrcaRebaseMarker } from '../../source-control/panel/worktree-operation-store'
 import { orcaRebaseMarkerMatchesCollisionHead } from '../../source-control/sync/orca-rebase-marker'
 
+const HIDDEN = { renderReview: false, composerMode: 'hidden', workflowAction: null } as const
+
 export function gitStatusLoadingState(t: Translate): ChecksPanelReviewState {
   return {
-    renderReview: false,
+    ...HIDDEN,
     title: t(
       'auto.components.right.sidebar.checks.panel.review.git_loading.title',
       'Checking branch status'
@@ -37,25 +39,19 @@ export function gitStatusLoadingState(t: Translate): ChecksPanelReviewState {
       'auto.components.right.sidebar.checks.panel.review.git_loading.body',
       'Orca is checking this branch before showing create or publish actions.'
     ),
-    composerMode: 'hidden',
-    workflowAction: null,
     recovery: []
   }
 }
 
-function awaitsFirstVerdict(input: ChecksPanelReviewStateInput): boolean {
-  const { refresh } = input
-  return (
-    input.eligibilityPending &&
-    input.gitStatusPhase === 'ready' &&
-    input.reviewLookup !== 'positive_unresolved' &&
-    (!refresh || refresh.status === 'queued' || refresh.status === 'in-flight')
-  )
-}
+const awaitsFirstVerdict = (i: ChecksPanelReviewStateInput): boolean =>
+  i.eligibilityPending &&
+  i.gitStatusPhase === 'ready' &&
+  i.reviewLookup !== 'positive_unresolved' &&
+  (!i.refresh || i.refresh.status === 'queued' || i.refresh.status === 'in-flight')
 
 export function noCommitsState(reviewLabel: string, t: Translate): ChecksPanelReviewState {
   return {
-    renderReview: false,
+    ...HIDDEN,
     kind: 'no_commits',
     title: t(
       'auto.components.right.sidebar.checks.panel.review.no_commits.title',
@@ -66,8 +62,6 @@ export function noCommitsState(reviewLabel: string, t: Translate): ChecksPanelRe
       'Make a commit on this branch to create a {{reviewLabel}}.',
       { reviewLabel }
     ),
-    composerMode: 'hidden',
-    workflowAction: null,
     recovery: []
   }
 }

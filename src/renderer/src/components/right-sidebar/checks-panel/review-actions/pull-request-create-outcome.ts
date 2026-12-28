@@ -47,6 +47,9 @@ const FAILURE_OUTCOMES: Record<
 }
 
 export function createExceptionOutcome(error: unknown): PullRequestCreateOutcome {
+  if (error instanceof Error && error.cause === 'base_missing') {
+    return 'base_missing'
+  }
   const kind = classifyTransportError(error, errorMessage(error))
   return kind === 'permission' ? 'no_permission' : kind ? 'network' : 'unknown_reply'
 }

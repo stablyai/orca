@@ -1,7 +1,4 @@
-import {
-  defineFixture,
-  type ComponentFixture
-} from '../../../../component-fixtures/component-fixture'
+import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { Button } from '@/components/ui/button'
 import type { ChecksPanelReviewStateInput } from '../review-state/checks-panel-review-state-model'
 import { getChecksPanelReviewState } from './checks-panel-empty-state'
@@ -9,8 +6,7 @@ import { ChecksPanelEmptyNotice } from './checks-panel-empty-notice'
 import { ChecksPanelRetryButton } from './checks-panel-recovery-buttons'
 import { PullRequestPageSkeleton } from './pull-request-page-skeleton'
 
-const FRAME_PADDING = 32
-const INPUT: ChecksPanelReviewStateInput = {
+const BASE: ChecksPanelReviewStateInput = {
   operationLabel: null,
   reviewLabel: 'pull request',
   reviewShortLabel: 'PR',
@@ -28,32 +24,24 @@ const INPUT: ChecksPanelReviewStateInput = {
   hasCurrentBranch: true
 }
 
-const stateAt = (width: number, input: Partial<ChecksPanelReviewStateInput>): ComponentFixture =>
+const retry = { refreshing: false, labelIsRefresh: false, disabled: false, onRetry: () => {} }
+const stateAt = (width: number, input: Partial<ChecksPanelReviewStateInput>) =>
   defineFixture({
-    width: width + FRAME_PADDING,
+    width: width + 32,
     render: () => {
-      const state = getChecksPanelReviewState({ ...INPUT, ...input })
+      const s = getChecksPanelReviewState({ ...BASE, ...input })
       return (
         <div className="flex h-[560px] flex-col bg-sidebar">
-          {state.loading ? (
-            <PullRequestPageSkeleton label={state.title} />
+          {s.loading ? (
+            <PullRequestPageSkeleton label={s.title} />
           ) : (
-            <ChecksPanelEmptyNotice
-              kind={state.kind}
-              title={state.title}
-              description={state.description}
-            >
-              {state.kind === 'not_connected' ? (
+            <ChecksPanelEmptyNotice kind={s.kind} title={s.title} description={s.description}>
+              {s.kind === 'not_connected' && (
                 <>
                   <Button size="sidebar-action">Connect GitHub</Button>
-                  <ChecksPanelRetryButton
-                    refreshing={false}
-                    labelIsRefresh={false}
-                    disabled={false}
-                    onRetry={() => {}}
-                  />
+                  <ChecksPanelRetryButton {...retry} />
                 </>
-              ) : null}
+              )}
             </ChecksPanelEmptyNotice>
           )}
         </div>
@@ -61,19 +49,14 @@ const stateAt = (width: number, input: Partial<ChecksPanelReviewStateInput>): Co
     }
   })
 
-const NO_COMMITS = { branchHasNoCommits: true }
-const DIRTY = { eligibilityBlockedReason: 'dirty' } as const
-const ON_DEFAULT = { eligibilityBlockedReason: 'default_branch' } as const
-const SIGNED_OUT = { eligibilityBlockedReason: 'auth_required' } as const
-
-export const noCommits350 = stateAt(350, NO_COMMITS)
-export const noCommits220 = stateAt(220, NO_COMMITS)
-export const uncommitted350 = stateAt(350, DIRTY)
-export const uncommitted220 = stateAt(220, DIRTY)
-export const defaultBranch350 = stateAt(350, ON_DEFAULT)
-export const defaultBranch220 = stateAt(220, ON_DEFAULT)
-export const notConnected350 = stateAt(350, SIGNED_OUT)
-export const notConnected220 = stateAt(220, SIGNED_OUT)
+const pair = (input: Partial<ChecksPanelReviewStateInput>) =>
+  [stateAt(350, input), stateAt(220, input)] as const
+const blocked = (reason: ChecksPanelReviewStateInput['eligibilityBlockedReason']) =>
+  pair({ eligibilityBlockedReason: reason })
+export const [noCommits350, noCommits220] = pair({ branchHasNoCommits: true })
+export const [uncommitted350, uncommitted220] = blocked('dirty')
+export const [defaultBranch350, defaultBranch220] = blocked('default_branch')
+export const [notConnected350, notConnected220] = blocked('auth_required')
 export const loadingLinkedReview = stateAt(350, {
   reviewLookup: 'positive_unresolved',
   eligibilityBlockedReason: undefined,

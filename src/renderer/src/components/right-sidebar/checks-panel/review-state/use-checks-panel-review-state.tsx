@@ -316,11 +316,8 @@ export function useChecksPanelReviewState({
     createPrPushState?.contextKey === panelContextKey &&
     (isCreatingPr || createPrPushState.headOid === eligibilityHeadOid)
   // Stays open through a push and its recheck, so typed text and "Creating..." never blink away.
-  const createFormOpen =
-    !isFolder &&
-    !activeReview &&
-    Boolean(branch) &&
-    (isCreatingPr || (confirmable && !branchHasNoCommits))
+  const canOpen = isCreatingPr || (confirmable && !branchHasNoCommits)
+  const createFormOpen = !isFolder && !activeReview && Boolean(branch) && canOpen
   const pushBeforeCreate = pushHeld ? createPrPushState.pushFirst : createPrPushFirst || needsPush
   // Transient failures preserve confirmed composers but cannot open unconfirmed ones.
   const createComposerOpen = createFormOpen && confirmedReadiness.confirmed
