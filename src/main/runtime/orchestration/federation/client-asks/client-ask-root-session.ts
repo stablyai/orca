@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import { resolveOrchestrationParty } from '../../addressing/orchestration-party'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import {
@@ -32,13 +33,17 @@ export function clientAskRootSession(db: OrchestrationDb, address: string): stri
  *  or for a worker, the agent owning the coordinator at the top of its chain. Resolves the caller's
  *  host mailbox address (including minted worker handles and terminal handles) before walking. */
 export function clientAskCallerBotId(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'getExistingOrchestrationDbForReceipts'>,
+  runtime: Pick<OrcaRuntimeService, 'bots'> & {
+    parts: {
+      orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDbForReceipts'>
+    }
+  },
   caller: string | null | undefined
 ): string | null {
   if (!caller) {
     return null
   }
-  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   const rawAddress = isOrcaSessionId(caller) ? formatOrcaSessionAddress(caller) : caller
   let address = rawAddress
   if (db) {

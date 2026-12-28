@@ -27,10 +27,20 @@ it('rejects mirror-proxy paths instead of treating the proxy as GitLab', () => {
     ['https://gitlab.example/gitlab/team/repo.git', 'gitlab/team/repo'],
     ['https://gitlab.example/mirrors/github.com/org/repo.git', 'mirrors/github.com/org/repo'],
     ['git@gitlab.example:github.com/team/repo.git', 'github.com/team/repo'],
-    ['ssh+git://git@gitlab.example:2222/team/repo.git', 'team/repo']
+    ['ssh+git://git@gitlab.example:2222/team/repo.git', 'team/repo'],
+    ['git@[gitlab.example:2222]:team/repo.git', 'team/repo'],
+    ['[git@gitlab.example:2222]:team/repo.git', 'team/repo']
   ]) {
     expect(parseGitLabProjectRefCandidate(url)).toEqual({ host: 'gitlab.example', path })
   }
+  expect(parseGitLabProjectRefCandidate('git@[altssh.gitlab.com:443]:team/repo.git')).toEqual({
+    host: 'gitlab.com',
+    path: 'team/repo'
+  })
+  expect(parseGitLabProjectRefCandidate('git@[2001:db8::1]:team/repo.git')).toEqual({
+    host: '[2001:db8::1]',
+    path: 'team/repo'
+  })
 })
 
 it('strips one complete subfolder prefix and leaves other paths unchanged', () => {
