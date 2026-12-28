@@ -65,6 +65,9 @@ const buttonVariants = cva(
           'bg-muted-foreground/25 text-foreground hover:bg-muted-foreground/35 dark:bg-muted-foreground/18 dark:hover:bg-muted-foreground/28 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
+        // One choice of a filter row: text only until pressed.
+        'filter-tab':
+          'text-muted-foreground hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-foreground',
         // `ghost-muted` that turns full foreground on hover, for a lone icon.
         'ghost-muted-strong':
           'text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-accent/50',
@@ -174,6 +177,8 @@ const buttonVariants = cva(
         'sm-notice': 'h-8 gap-1.5 rounded-[9px] px-3 text-[13px] font-semibold',
         // A form's 28px Save and Cancel in the Pull request sidebar, on its 13px text.
         'sidebar-form': 'h-7 gap-1.5 rounded-md px-2 text-[13px]',
+        // `sidebar-form` for a filter row, tighter in a container too narrow for the row.
+        'filter-tab': 'h-7 rounded-md px-2 text-[13px] @max-[240px]:px-1.5',
         // `xs` trimmed to its text, for an action inside a 32px status line.
         'xs-compact':
           "h-5 gap-1 rounded-md px-1.5 py-0.5 text-xs [&_svg:not([class*='size-'])]:size-3",

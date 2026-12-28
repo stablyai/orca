@@ -5,7 +5,7 @@ import {
 } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Bold, Code2, Italic, List, Quote } from 'lucide-react'
+import { Bold, Code2, Italic, List, Quote, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
@@ -38,6 +38,8 @@ type RightPanelCommentComposerProps = {
   disabled?: boolean
   disabledReason?: string
   autoFocus?: boolean
+  /** The Pull request page's reading size: 14px text and 28px buttons. */
+  comfortable?: boolean
   className?: string
   onCancel?: () => void
 }
@@ -91,6 +93,7 @@ export function RightPanelCommentComposer({
   disabled,
   disabledReason,
   autoFocus,
+  comfortable = false,
   className,
   onCancel
 }: RightPanelCommentComposerProps): React.JSX.Element {
@@ -285,6 +288,7 @@ export function RightPanelCommentComposer({
     <div
       className={cn(
         'min-w-0 overflow-hidden rounded-md border border-border bg-background',
+        comfortable && 'rounded-lg focus-within:border-ring',
         className
       )}
       onClick={stopPropagation}
@@ -296,7 +300,10 @@ export function RightPanelCommentComposer({
         onPaste={images.onPaste}
         onBeforeInput={images.onBeforeInput}
         rows={3}
-        className="block max-h-44 min-h-20 w-full min-w-0 resize-none bg-transparent px-2.5 py-2 text-[12px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
+        className={cn(
+          'block max-h-44 min-h-20 w-full min-w-0 resize-none bg-transparent px-2.5 py-2 text-[12px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60',
+          comfortable && 'min-h-20.5 px-3 text-sm leading-[22px]'
+        )}
         placeholder={placeholder}
         disabled={disabled || submitting}
         aria-invalid={Boolean(error)}
@@ -317,7 +324,7 @@ export function RightPanelCommentComposer({
                 disabled={disabled || submitting}
                 onClick={() => applyAction(action)}
               >
-                <Icon className="size-3" />
+                <Icon className={comfortable ? 'size-3.5' : 'size-3'} />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
@@ -327,16 +334,30 @@ export function RightPanelCommentComposer({
         ))}
       </div>
       {error && (
-        <div className="border-t border-border px-2.5 py-1.5 text-[11px] text-destructive wrap-anywhere">
-          {error}
+        <div
+          role={comfortable ? 'alert' : undefined}
+          className={cn(
+            'border-t border-border px-2.5 py-1.5 text-[11px] text-destructive wrap-anywhere',
+            comfortable && 'flex gap-2 px-3 py-2 text-[13px] leading-5 text-foreground'
+          )}
+        >
+          {comfortable ? (
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />
+          ) : null}
+          {comfortable ? <span className="min-w-0">{error}</span> : error}
         </div>
       )}
-      <div className="flex min-w-0 items-center justify-end gap-1 border-t border-border px-2 py-1.5">
+      <div
+        className={cn(
+          'flex min-w-0 items-center justify-end gap-1 border-t border-border px-2 py-1.5',
+          comfortable && 'gap-2 py-2'
+        )}
+      >
         {onCancel && (
           <Button
             type="button"
             variant="ghost"
-            size="xs"
+            size={comfortable ? 'sidebar-form' : 'xs'}
             disabled={submitting}
             onClick={() => {
               discard()
@@ -350,7 +371,7 @@ export function RightPanelCommentComposer({
           <TooltipTrigger asChild>
             <Button
               type="button"
-              size="xs"
+              size={comfortable ? 'sidebar-form' : 'xs'}
               aria-label={submitLabel}
               disabled={disabled || submitting || imagePending.pending || !canSubmitComment}
               onClick={() => void submit()}
