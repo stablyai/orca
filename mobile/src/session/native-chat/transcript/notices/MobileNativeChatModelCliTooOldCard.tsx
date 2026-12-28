@@ -1,3 +1,5 @@
+import { useContext, useState } from 'react'
+import { View, type HostInstance } from 'react-native'
 import {
   modelCliTooOldWords,
   modelCliUpdateState,
@@ -8,6 +10,8 @@ import {
   runHostAgentCliUpdate,
   useHostAgentCliUpdates
 } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
+import { useWebCommentImageGridVisible } from '../../../../bots/items/use-bot-item-comment-images'
+import { useRouteShown } from '../../../../navigation/route-shown'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { triggerError } from '../../../../platform/haptics/haptics'
@@ -15,6 +19,13 @@ import {
   useModelCliAnswer,
   useOwnModelCli
 } from '../../input/session-options/use-mobile-model-cli-update'
+import { mobileNativeChatCardKey } from '../kit/mobile-native-chat-open-cards'
+import { MobileNativeChatImageRowContext } from '../message-actions/mobile-native-chat-row-overlays'
+import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
+import {
+  MobileNativeChatRowOnScreenContext,
+  useMobileNativeChatRowVisible
+} from '../viewport/mobile-native-chat-row-visibility'
 import { MobileNativeChatCliUpdateCard } from './MobileNativeChatHostStatusRow'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
 
@@ -63,40 +74,61 @@ export function MobileNativeChatModelCliTooOldCard({
   const host = useHostAgentCliUpdates(cli && runKey)
   const hostRun = host.runs[agent] ?? null
   const busy = agentCliUpdateBusy({ run: hostRun })
-  const { answer, refused, confirmed } = useModelCliAnswer(own, busy)
-  const { updated, update, run } = modelCliUpdateState(tooOld, {
+  const row = useContext(MobileNativeChatImageRowContext)
+  const [open] = useMobileNativeChatDisclosure(
+    row ? mobileNativeChatCardKey(row, 'card:') : undefined,
+    true
+  )
+  const [node, setNode] = useState<HostInstance | null>(null)
+  const inPage = useWebCommentImageGridVisible(node, '0px')
+  const inList = useMobileNativeChatRowVisible(row ?? null, MobileNativeChatRowOnScreenContext)
+  const seen = useRouteShown() && inPage && inList && open
+  const { answer, refused, confirmed } = useModelCliAnswer(own, busy, seen)
+  const state = modelCliUpdateState(tooOld, {
     update: (refused && !busy ? null : answer?.offer) ?? null,
     installedVersion: answer?.installed,
     run: hostRun
   })
+  const { update, run } = state
+  // Said from a confirmed answer only, and kept while that is asked again.
+  const [said, setSaid] = useState(false)
+  const updated = confirmed ? state.updated : said && !refused
+  if (updated !== said) {
+    setSaid(updated)
+  }
   const offered = update?.runnable ? update : null
   // The update landed; the version it left is still being read.
   const settling = !hostRun && host.updated?.[agent] === true && !confirmed && own.online
   return (
-    <MobileNativeChatCliUpdateCard
-      text={modelCliTooOldText(
-        modelCliTooOldWords(tooOld, { updated, backgroundWork: names.backgroundWork }),
-        t
-      )}
-      updated={updated}
-      explained={update?.message}
-      run={settling ? { phase: 'running' } : run}
-      start={
-        offered && {
-          disabled: !confirmed,
-          onPress: () => {
-            if (client && confirmed) {
-              void runHostAgentCliUpdate(runKey, client, agent, offered).then((failed) => {
-                if (failed) {
-                  triggerError()
+    <View ref={setNode}>
+      <MobileNativeChatCliUpdateCard
+        text={modelCliTooOldText(
+          modelCliTooOldWords(tooOld, { updated, backgroundWork: names.backgroundWork }),
+          t
+        )}
+        updated={updated}
+        explained={update?.message}
+        run={settling ? { phase: 'running' } : run}
+        start={
+          // Closed, it stays a line that opens again, whatever is known by then.
+          offered || (!open && !updated)
+            ? {
+                disabled: !confirmed,
+                onPress: () => {
+                  if (client && confirmed && offered) {
+                    void runHostAgentCliUpdate(runKey, client, agent, offered).then((failed) => {
+                      if (failed) {
+                        triggerError()
+                      }
+                    })
+                  }
                 }
-              })
-            }
-          }
+              }
+            : null
         }
-      }
-      fontScale={fontScale}
-      onLongPress={onLongPress}
-    />
+        fontScale={fontScale}
+        onLongPress={onLongPress}
+      />
+    </View>
   )
 }

@@ -111,18 +111,23 @@ export function useOwnModelCli(
 /** Its last answer, and whether that still holds on this connection; not read while its update runs. */
 export function useModelCliAnswer(
   { cli, hostId, exec, client, online }: ReturnType<typeof useOwnModelCli>,
-  busy: boolean
+  busy: boolean,
+  /** False keeps the last answer without asking, for a card nobody sees. */
+  reads = true
 ) {
   const queryClient = useQueryClient()
   const input = { agent: cli ?? '' }
   const query = useHostQuery(modelCliQuery, { hostId, client }, { exec }, input, {
-    enabled: cli !== null && online && !busy
+    enabled: cli !== null && online && !busy && reads
   })
   // Once its run ends, an answer from before it is read again.
   useEffect(() => {
     if (busy) {
       const queryKey = hostQueryKey(hostId, modelCliQuery.family, { exec }, { agent: cli ?? '' })
-      void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
+      // Every card and the list share this answer; the first marks it for all.
+      if (queryClient.getQueryState(queryKey)?.isInvalidated === false) {
+        void queryClient.invalidateQueries({ queryKey, refetchType: 'none' })
+      }
     }
   }, [busy, cli, exec, hostId, queryClient])
   const answer = cli ? query.data : undefined
