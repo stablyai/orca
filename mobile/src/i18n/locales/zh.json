@@ -10079,6 +10079,7 @@
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
+      "personHome": "{{name}} 的 Home",
       "replyingState": "正在回复",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
       "showMoreWorkers_other": "再显示 {{count}} 个工作者",

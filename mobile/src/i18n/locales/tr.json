@@ -9595,6 +9595,7 @@
       "kindGithub": "GitHub konuşma dizisi",
       "kindAutomation": "Otomasyon çalıştırması",
       "kindSide": "Yan sohbet",
+      "personHome": "Home ({{name}})",
       "replyingState": "Yanıtlıyor",
       "showMoreWorkers_one": "{{count}} çalışan daha göster",
       "showMoreWorkers_other": "{{count}} çalışan daha göster",

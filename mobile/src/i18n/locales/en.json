@@ -7769,6 +7769,7 @@
       "kindGithub": "GitHub thread",
       "kindAutomation": "Automation run",
       "kindSide": "Side chat",
+      "personHome": "{{name}}’s Home",
       "replyingState": "Replying",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers",

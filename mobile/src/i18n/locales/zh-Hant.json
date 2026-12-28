@@ -9408,6 +9408,7 @@
       "kindGithub": "GitHub 討論串",
       "kindAutomation": "自動化執行",
       "kindSide": "側邊聊天",
+      "personHome": "{{name}} 的主聊天",
       "replyingState": "正在回覆",
       "showMoreWorkers_other": "再顯示 {{count}} 個工作者",
       "moreMatches_other": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。",
