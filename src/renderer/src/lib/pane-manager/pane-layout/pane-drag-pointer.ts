@@ -9,7 +9,12 @@ import {
 
 const DRAG_THRESHOLD = 5
 
-function suppressNextClick(win: Window, pointerId: number, waitForPointerUp: boolean): void {
+function suppressNextClick(
+  win: Window,
+  pointerId: number,
+  waitForPointerUp: boolean,
+  trackPrimaryButtonMask = false
+): void {
   let done = false
   let timer: ReturnType<typeof setTimeout> | null = null
   const cleanup = (): void => {
@@ -22,7 +27,8 @@ function suppressNextClick(win: Window, pointerId: number, waitForPointerUp: boo
       timer = null
     }
     win.removeEventListener('click', onClick, true)
-    win.removeEventListener('pointerdown', cleanup, true)
+    win.removeEventListener('pointerdown', onPointerDown, true)
+    win.removeEventListener('pointermove', onPointerMove, true)
     win.removeEventListener('pointerup', onPointerDone, true)
     win.removeEventListener('pointercancel', onPointerDone, true)
     win.removeEventListener('blur', cleanup)
@@ -47,15 +53,30 @@ function suppressNextClick(win: Window, pointerId: number, waitForPointerUp: boo
     event.stopPropagation()
     cleanup()
   }
+  const onPointerDown = (event: PointerEvent): void => {
+    // While waiting for the dragged pointer to release, only a fresh primary press of that
+    // same pointer proves the earlier release was missed.
+    if (!waitForPointerUp || (event.pointerId === pointerId && event.button === 0)) {
+      cleanup()
+    }
+  }
+  const onPointerMove = (event: PointerEvent): void => {
+    if (event.pointerId === pointerId && (event.buttons & 1) === 0) {
+      scheduleCleanup()
+    }
+  }
   const onPointerDone = (event: PointerEvent): void => {
     if (event.pointerId === pointerId) {
       scheduleCleanup()
     }
   }
   win.addEventListener('click', onClick, true)
-  win.addEventListener('pointerdown', cleanup, true)
+  win.addEventListener('pointerdown', onPointerDown, true)
   win.addEventListener('blur', cleanup)
   if (waitForPointerUp) {
+    if (trackPrimaryButtonMask) {
+      win.addEventListener('pointermove', onPointerMove, true)
+    }
     win.addEventListener('pointerup', onPointerDone, true)
     win.addEventListener('pointercancel', onPointerDone, true)
   } else {
@@ -92,6 +113,7 @@ export function beginPaneDragFromPointerDown(
   let x = startX
   let y = startY
   let dragging = false
+  let hasPrimaryButtonMask = (e.buttons & 1) !== 0
   let external: PaneExternalDrag | null = null
   const refresh = (): void => {
     if (dragging && !callbacks.isDestroyed()) {
@@ -126,7 +148,7 @@ export function beginPaneDragFromPointerDown(
       return
     }
     dragging = false
-    suppressNextClick(win, pointerId, waitForPointerUp)
+    suppressNextClick(win, pointerId, waitForPointerUp, hasPrimaryButtonMask)
     callbacks.getRoot().classList.remove('is-pane-dragging')
     callbacks.getPanes().get(paneId)?.container.classList.remove('is-drag-source')
     try {
@@ -173,6 +195,9 @@ export function beginPaneDragFromPointerDown(
     if (callbacks.isDestroyed()) {
       cleanupDrag(false)
       return
+    }
+    if ((ev.buttons & 1) !== 0) {
+      hasPrimaryButtonMask = true
     }
     x = ev.clientX
     y = ev.clientY

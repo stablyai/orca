@@ -288,4 +288,189 @@ describe('beginPaneDragFromPointerDown pointer capture and click suppression', (
     expect(laterClick.defaultPrevented).toBe(false)
     expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
   })
+
+  it('does not clear Escape click suppression on another pointer or secondary-button pointerdown', () => {
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 15
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 24, clientY: 10 })
+    )
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+
+    // A different pointer pressing down while the dragged pointer is still held must not clear suppression.
+    window.dispatchEvent(
+      createPointerEvent('pointerdown', {
+        pointerId: pointerId + 1,
+        button: 0,
+        buttons: 1,
+        clientX: 40,
+        clientY: 10
+      })
+    )
+    // A secondary-button press reusing the same pointerId must also leave suppression active.
+    window.dispatchEvent(
+      createPointerEvent('pointerdown', {
+        pointerId,
+        button: 2,
+        buttons: 3,
+        clientX: 24,
+        clientY: 10
+      })
+    )
+    // Moving while the primary button is still pressed must keep suppression active.
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 3, clientX: 26, clientY: 10 })
+    )
+
+    window.dispatchEvent(
+      createPointerEvent('pointerup', { pointerId, buttons: 0, clientX: 26, clientY: 10 })
+    )
+    const trailingPointerClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(trailingPointerClick)
+    expect(trailingPointerClick.defaultPrevented).toBe(true)
+    expect(onTitleButtonClick).not.toHaveBeenCalled()
+  })
+
+  it('still suppresses a chorded primary release click after Escape and cleans up afterward', () => {
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 17
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 24, clientY: 10 })
+    )
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+
+    // Releasing primary while secondary stays down emits pointermove with buttons=2 before the click.
+    window.dispatchEvent(
+      createPointerEvent('pointermove', {
+        pointerId,
+        button: 0,
+        buttons: 2,
+        clientX: 24,
+        clientY: 10
+      })
+    )
+    const chordedTrailingClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(chordedTrailingClick)
+    expect(chordedTrailingClick.defaultPrevented).toBe(true)
+    expect(onTitleButtonClick).not.toHaveBeenCalled()
+
+    // Subsequent genuine clicks are unaffected once the trailing click was consumed.
+    const nextClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(nextClick)
+    expect(nextClick.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('recovers from a missed Escape release when the pointer later moves unpressed', () => {
+    vi.useFakeTimers()
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 19
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      buttons: 1,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 1, clientX: 24, clientY: 10 })
+    )
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+
+    // Pointer released outside the viewport (no pointerup/blur), then re-enters unpressed.
+    window.dispatchEvent(
+      createPointerEvent('pointermove', { pointerId, buttons: 0, clientX: 12, clientY: 10 })
+    )
+    vi.runAllTimers()
+
+    const laterClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(laterClick)
+    expect(laterClick.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+  })
+
+  it('recovers from a missed Escape release on a fresh primary pointerdown without prior pointermove', () => {
+    const fixture = createDragFixture()
+    restoreFixture = fixture.restore
+    const pointerId = 21
+    const onTitleButtonClick = vi.fn()
+    fixture.titleButton.addEventListener('click', onTitleButtonClick)
+
+    const downEvent = createPointerEvent('pointerdown', {
+      pointerId,
+      clientX: 10,
+      clientY: 10
+    })
+    Object.defineProperty(downEvent, 'target', { value: fixture.titleButton })
+
+    cleanupDrag = beginPaneDragFromPointerDown(
+      fixture.handle,
+      1,
+      fixture.state,
+      fixture.callbacks,
+      downEvent
+    )
+    window.dispatchEvent(createPointerEvent('pointermove', { pointerId, clientX: 24, clientY: 10 }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+
+    // No pointerup, pointermove, or blur arrived; a new primary press of the same pointer clears suppression.
+    window.dispatchEvent(
+      createPointerEvent('pointerdown', { pointerId, button: 0, clientX: 10, clientY: 10 })
+    )
+    window.dispatchEvent(createPointerEvent('pointerup', { pointerId, clientX: 10, clientY: 10 }))
+    const nextClick = createPointerEvent('click', { pointerId, detail: 1 })
+    fixture.titleButton.dispatchEvent(nextClick)
+    expect(nextClick.defaultPrevented).toBe(false)
+    expect(onTitleButtonClick).toHaveBeenCalledTimes(1)
+  })
 })
