@@ -66,11 +66,11 @@ export function useHomePageSwap(onSwapped: (next: HomePage) => void) {
     }, [])
   )
 
-  const drop = (): void => {
+  const drop = (end: () => void): void => {
     clearTimeout(settle.current)
     askedToSwap.current = false
     swapping.current = false
-    endHomePageSwap(null)
+    end()
     setIncoming(null)
   }
 
@@ -80,8 +80,8 @@ export function useHomePageSwap(onSwapped: (next: HomePage) => void) {
     onSwapSafe: (safe: boolean): void => {
       if (incoming !== null) {
         // The new page was drawn on the tab that was open then.
-        if (!safe || currentHomeTab() !== incoming.tab) {
-          drop()
+        if (!safe || currentHomeTab() !== incoming.tab || !navigation.isFocused()) {
+          drop(cancelHomePageSwap)
         } else if (askedToSwap.current) {
           askedToSwap.current = false
           swapping.current = false
@@ -123,7 +123,7 @@ export function useHomePageSwap(onSwapped: (next: HomePage) => void) {
       if (incoming !== null && buildIsAtFault(reason)) {
         homePageRefused(incoming.page.buildId)
       }
-      drop()
+      drop(() => endHomePageSwap(null))
     }
   }
 }
