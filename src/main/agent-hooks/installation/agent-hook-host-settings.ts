@@ -15,6 +15,7 @@ import {
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { Store } from '../../persistence/loading-store/store'
 import {
+  isNoticeOnlyAdmission,
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission,
   readAgentHookAdmissionPhase,
@@ -61,13 +62,10 @@ export function localAgentHookFilter(
   settings: HookSettings
 ): ((agent: TuiAgent, paneKey?: string) => boolean) | undefined {
   const admission = localHookAdmission(settings)
-  // Saving notice history alone must not change how existing terminals are filtered.
-  const noticeOnly =
-    admission?.origin === 'notice' &&
-    admission.phase === 'settled' &&
-    !admission.selectedHookIds &&
-    isAgentStatusHooksEnabled(settings)
-  if (!pendingAgentHookBirthProof() && (!admission || noticeOnly)) {
+  if (
+    !pendingAgentHookBirthProof() &&
+    (!admission || (isNoticeOnlyAdmission(admission) && isAgentStatusHooksEnabled(settings)))
+  ) {
     return undefined
   }
   const local = agentHookHostSettings(settings, false)

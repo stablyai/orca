@@ -56,7 +56,7 @@ export class ClaudeAgentViewService {
   private key?: string
   private generation = 0
   private enabled = false
-  private writesConfig = false
+  private profileBinding?: boolean
   private pluginRoot?: string
   private readonly configs = new Set<string>()
   private defaultConfig = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
@@ -77,7 +77,6 @@ export class ClaudeAgentViewService {
     const navigation = settings.claudeSubagentNavigationEnabled !== false
     const enabled = navigation && isAgentStatusHooksEnabledForAgent(settings, 'claude')
     if (
-      (enabled && !terminalLaunch) ||
       pendingAgentHookBirthProof() ||
       (admission?.version === 3 &&
         navigation &&
@@ -89,13 +88,21 @@ export class ClaudeAgentViewService {
     ) {
       return this.tail
     }
+    const wasEnabled = this.enabled
+    this.enabled = enabled
+    // Remember permission across startup so an opt-out before the next terminal still cleans up.
+    if (enabled && !terminalLaunch) {
+      if (!wasEnabled) {
+        this.key = undefined
+      }
+      return this.tail
+    }
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {
       return this.tail
     }
     this.key = key
-    this.enabled = enabled
     this.pluginRoot = undefined
     const generation = ++this.generation
     return this.enqueue(async () => {
@@ -103,14 +110,14 @@ export class ClaudeAgentViewService {
       // Without Claude, leave its config untouched: neither add the binding nor remove one.
       const writesConfig = !enabled || (await this.deps.claudeOnPath(settings).catch(() => false))
       if (generation === this.generation) {
-        this.writesConfig = writesConfig
+        this.profileBinding = writesConfig ? enabled : undefined
       }
-      const cachedEnv = enabled ? undefined : await this.deps.loginEnv({ cachedOnly: true })
+      const shellEnv = enabled ? undefined : await this.deps.loginEnv({ cachedOnly: !wasEnabled })
       this.defaultConfig =
         env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
       for (const dir of [
         this.defaultConfig,
-        cachedEnv?.CLAUDE_CONFIG_DIR,
+        shellEnv?.CLAUDE_CONFIG_DIR,
         customConfig,
         ...(await this.deps.listProfiles(this.userDataPath))
       ]) {
@@ -145,8 +152,8 @@ export class ClaudeAgentViewService {
     }
     this.configs.add(dir)
     return this.enqueue(async () => {
-      if (this.writesConfig) {
-        await this.deps.reconcileConfig(join(dir, 'settings.json'), this.enabled)
+      if (this.profileBinding !== undefined) {
+        await this.deps.reconcileConfig(join(dir, 'settings.json'), this.profileBinding)
       }
     })
   }

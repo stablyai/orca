@@ -111,6 +111,15 @@ export function readAgentHookAdmission(
   return admission
 }
 
+/** Saving the first notice on an existing profile does not opt it into a new hook policy. */
+export function isNoticeOnlyAdmission(admission: LocalAgentHookAdmission): boolean {
+  return (
+    admission.origin === 'notice' &&
+    admission.phase === 'settled' &&
+    admission.selectedHookIds === undefined
+  )
+}
+
 export function readAgentHookAdmissionPhase(
   settings: ConsentSettings
 ): AgentHookAdmissionPhase | null {

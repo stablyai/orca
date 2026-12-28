@@ -1,6 +1,7 @@
 import { clearPendingHookInstalls, reuseTerminalHookInstall } from './managed-hook-launch-cache'
 import {
-  readAgentHookAdmissionPhase,
+  isNoticeOnlyAdmission,
+  readAgentHookAdmission,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type {
@@ -103,13 +104,15 @@ export function refreshManagedAgentHookScripts(
   return serializeManagedAgentHookWork(() => refreshScripts(options, settings))
 }
 
-function eligibleForInstall(
+function eligibleForRefresh(
   settings: ManagedHookSettings,
   options: RefreshOptions,
   agent: AgentHookWriteTarget
 ): boolean {
+  const admission = readAgentHookAdmission(settings)
   return (
-    (readAgentHookAdmissionPhase(settings) === null ||
+    (!admission ||
+      isNoticeOnlyAdmission(admission) ||
       isAgentStatusHooksEnabledForAgent(settings, agent)) &&
     (options.shouldContinue?.(agent) ?? true)
   )
@@ -123,7 +126,7 @@ async function refreshScripts(
   for (const [agent, refresh] of MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS) {
     if (
       (allowed !== null && !allowed.has(agent)) ||
-      !eligibleForInstall(settings, options, agent)
+      !eligibleForRefresh(settings, options, agent)
     ) {
       continue
     }
