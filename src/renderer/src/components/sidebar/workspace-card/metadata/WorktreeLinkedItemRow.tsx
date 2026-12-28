@@ -29,7 +29,8 @@ export function WorktreeLinkedItemRow({
   const t = useTranslate()
   const label = workspaceAttachmentLabel(item)
   const source = getWorkspaceAttachmentSourceLabel(item)
-  const provider = workspaceAttachmentProviderLabel(item)
+  // A plain link's label is already its host.
+  const provider = item.provider === 'link' ? null : workspaceAttachmentProviderLabel(item)
   const observedCount = item.origins?.filter((origin) => origin.kind === 'observed').length ?? 0
   const sessionsLabel = t('workspace.links.sessions', 'Sessions & terminals')
   return (
@@ -54,18 +55,12 @@ export function WorktreeLinkedItemRow({
               {item.title ? (
                 <span className="truncate text-muted-foreground">{item.title}</span>
               ) : null}
-              <span className="sr-only">
-                {provider}
-                {source ? ` · ${source}` : ''}
-              </span>
+              <span className="sr-only">{[provider, source].filter(Boolean).join(' · ')}</span>
             </div>
           </TooltipTrigger>
           <TooltipContent className="max-w-sm">
             <p>{item.title || label}</p>
-            <p>
-              {label} · {provider}
-              {source ? ` · ${source}` : ''}
-            </p>
+            <p>{[label, provider, source].filter(Boolean).join(' · ')}</p>
           </TooltipContent>
         </Tooltip>
         {workspace && observedCount > 0 ? (

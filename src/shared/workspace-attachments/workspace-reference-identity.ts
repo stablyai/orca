@@ -1,4 +1,8 @@
-import { parseJiraIssueUrl, JIRA_ISSUE_KEY_PATTERN } from '../jira/jira-issue-url'
+import {
+  isJiraCloudHostname,
+  parseJiraIssueUrl,
+  JIRA_ISSUE_KEY_PATTERN
+} from '../jira/jira-issue-url'
 import { parseLinearIssueInput, parseLinearIssueUrlIntent } from '../linear/links'
 import { getTaskSourceCacheScope } from '../work-items/task-source-context'
 import type { WorkspaceAttachment } from '../worktree/types'
@@ -171,6 +175,17 @@ function parseReferenceRoute(
       )
     }
   }
+  // Keep refusing what a known tracker serves: /owner/repo/issues/N may be GitHub Enterprise or Gitea.
+  const isKnownTracker =
+    git !== null || /\/-($|\/)/.test(url.pathname) || isJiraCloudHostname(url.hostname)
+  if (!isKnownTracker && (!providerHint || providerHint === 'link')) {
+    // Some trackers name the issue only in the query (show_bug.cgi?id=42) or a hash route (#/issue/42).
+    const link = new URL(input.trim())
+    if (!/^#!?\//.test(link.hash)) {
+      link.hash = ''
+    }
+    return { provider: 'link', type: 'issue', number: 0, url: link.href }
+  }
   throw new Error(
     'Unsupported reference URL. Use a PR, MR or issue URL with an identifiable provider route.'
   )
@@ -223,6 +238,9 @@ export function getProvenWorkspaceReferenceIdentity(item: WorkspaceAttachment): 
           : parsed.number === item.number)
       ) {
         const url = new URL(parsed.url!)
+        if (parsed.provider === 'link') {
+          return JSON.stringify([parsed.provider, parsed.type, url.href])
+        }
         // These hosts route case-insensitively; stored URLs keep the user's casing.
         const path = CASE_INSENSITIVE_PATH_PROVIDERS.has(parsed.provider)
           ? url.pathname.toLowerCase()

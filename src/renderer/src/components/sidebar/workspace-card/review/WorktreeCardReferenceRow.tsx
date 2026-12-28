@@ -103,7 +103,9 @@ export function WorktreeCardReferenceRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const ProviderMark = PROVIDER_MARKS[provider]
-  const sourceText = [ProviderMark ? null : provider, source].filter(Boolean).join(' · ')
+  const sourceText = [ProviderMark || provider === label ? null : provider, source]
+    .filter(Boolean)
+    .join(' · ')
   // The number alone is not unique: two repositories can both have PR #42.
   const openLabel = t('workspace.links.openItem', 'Open {{label}}', {
     label: [label, title === label ? null : title, source].filter(Boolean).join(', ')

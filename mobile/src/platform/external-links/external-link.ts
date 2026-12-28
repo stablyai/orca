@@ -11,9 +11,9 @@ export async function openExternalLink(url: string): Promise<boolean> {
   try {
     await Linking.openURL(url)
     return true
-  } catch (error) {
+  } catch {
     // Empty URLs throw before openURL returns a promise; both cases land here.
-    console.warn('[platform] could not open a URL', { url }, error)
+    console.warn('[platform] could not open a URL')
     return false
   }
 }
