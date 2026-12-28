@@ -43,6 +43,13 @@ bot-recipient.test-fixture.ts dispatchWorker
 bot-recipient.test-fixture.ts serveLiveChats
 bot-share-chats.ts callerBotHome
 branch-conflict-ref-probes.ts listRemoteNamesViaExec
+bridge-alert-verb.ts BridgeAlertParams
+bridge-app-page.ts BRIDGE_APP_PAGE_GRANT
+bridge-app-page.ts BridgeAppActResult
+bridge-app-page.ts BridgeAppAction
+bridge-app-page.ts BridgeAppComputer
+bridge-app-page.ts NO_APP_FACTS
+bridge-app-settings.ts BridgeAppSettings
 bridge-page-route-grants.ts BridgePageRouteGrants
 browser-cookie-import-picker-rows.ts BrowserCookieImportPickerSection
 browser-page-prompt-held-state.ts hasHeldBrowserPagePrompt
