@@ -129,6 +129,8 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
       itemReceipt: questions.needsYouTip,
       workerRunning: codeWork.knownWorker('send', true),
       workerFinished: codeWork.knownWorker('send', false),
+      firstWorker: codeWork.introTip,
+      firstQuestion: questions.introTip,
       linkedSkills: codeWork.linkedSkills,
       expiredWait: automationDeadlinePrompt('Look.', 1, true, true, questions.expiredWait)
     }

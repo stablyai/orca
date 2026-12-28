@@ -55,7 +55,7 @@ export async function reuseAutomationChat(
   { automation, run, runs, gate }: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch | null> {
   let preparationError: { error: unknown } | undefined
-  const store = await runtime.openAgentSessionRecordStore().catch((error: unknown) => {
+  const store = await runtime.parts.host.openAgentSessionRecordStore().catch((error: unknown) => {
     preparationError = { error }
     return null
   })

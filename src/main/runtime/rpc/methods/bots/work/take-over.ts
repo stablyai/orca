@@ -17,6 +17,7 @@ import {
 import { chatThatTookIt } from '../../../../../bots/runs/bot-automation-sessions'
 import { forgetPairedReads } from '../../../../../bots/work/bot-paired-handed-agents'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { RuntimeWorkspacesPart } from '../../../../workspaces/runtime-workspaces-part'
 import { ownerOnly } from '../access/caller-gates'
@@ -95,8 +96,9 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
 
 /** Stamps `how: 'handed-over'` on the workspace's owning host once the bot accepts the hand-over. */
 async function stampHandedOverWorkspace(
-  runtime: Pick<OrcaRuntimeService, 'readStoreInstallationId'> & {
+  runtime: {
     parts: {
+      host: Pick<RuntimeHostPart, 'readStoreInstallationId'>
       orchestration: Pick<
         RuntimeOrchestrationPart,
         'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
@@ -108,7 +110,7 @@ async function stampHandedOverWorkspace(
   workspace: BotTakeOver['workspace'],
   originChatSessionId: string | undefined
 ): Promise<void> {
-  const installationId = await runtime.readStoreInstallationId().catch(() => undefined)
+  const installationId = await runtime.parts.host.readStoreInstallationId().catch(() => undefined)
   if (!installationId) {
     return
   }
