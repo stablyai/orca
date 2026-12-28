@@ -1,21 +1,31 @@
 import { readBotAvatarUpload } from '@/lib/bot-catalog'
 import { botHostGeneration } from '@/lib/bot-host-link-read'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { type BotAvatarVariants, BOT_AVATAR_VARIANTS_PREFIX } from '#shared/bot-avatar'
 import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 
-type UploadEntry = { generation: number; src: string | null; verified: boolean }
-type UploadRead = { src: string | null } | 'failed'
+/** `variants` is undefined until a read has asked for them, then null when the host has none. */
+export type LoadedUpload = { src: string | null; variants?: BotAvatarVariants | null }
+type UploadEntry = LoadedUpload & { generation: number; verified: boolean }
+type UploadRead = LoadedUpload | 'failed'
 type PendingUpload = { generation: number; read: Promise<UploadRead> }
 
 const uploads = new BoundedMap<string, UploadEntry>({
   maxEntries: 64,
   maxBytes: 8 * 1024 * 1024,
-  sizeOf: (entry) => (entry.src ? entry.src.length * 2 : 0)
+  sizeOf: ({ src, variants }) =>
+    ((src?.length ?? 0) + (variants?.idle?.length ?? 0) + (variants?.working?.length ?? 0)) * 2
 })
 // Visible versions outlive LRU eviction and can coexist with a historical version in another view.
 const mountedUploads = new Map<
   string,
-  { src: string; verified: boolean; stale: boolean; count: number }
+  {
+    src: string
+    variants?: LoadedUpload['variants']
+    verified: boolean
+    stale: boolean
+    count: number
+  }
 >()
 const pendingUploads = new Map<string, PendingUpload>()
 const latestUploads = new BoundedMap<string, string>({ maxEntries: 64 })
@@ -25,6 +35,11 @@ const loadListeners = new Set<(key: string) => void>()
 
 function mountedBotUploadKey(key: string, version: string): string {
   return `${key}|${version}`
+}
+
+/** Whether a loaded picture still lacks the animations its version names, as one a group shared does. */
+export function lacksVariants(version: string, { variants }: LoadedUpload): boolean {
+  return variants === undefined && version.startsWith(BOT_AVATAR_VARIANTS_PREFIX)
 }
 
 function isSwitchedUpload(key: string, uploadKey: string): boolean {
@@ -70,7 +85,12 @@ function selectUpload(key: string, version: string): string {
 }
 
 /** Only committed consumers touch the LRU. */
-export function retainBotUploadSrc(bot: BotRef, version: string, src: string): () => void {
+export function retainBotUploadSrc(
+  bot: BotRef,
+  version: string,
+  src: string,
+  loaded?: LoadedUpload['variants']
+): () => void {
   const key = botRefKey(bot)
   const uploadKey = mountedBotUploadKey(key, version)
   const cached = uploads.get(uploadKey)
@@ -83,8 +103,14 @@ export function retainBotUploadSrc(bot: BotRef, version: string, src: string): (
         ? existing.verified && !unverifiedUploads.has(uploadKey)
         : !unverifiedUploads.has(uploadKey)
   const stale = !verified && (!isCurrent || Boolean(existing?.src === src && existing.stale))
+  const variants =
+    loaded ??
+    (cached?.src === src ? cached.variants : undefined) ??
+    (existing?.src === src ? existing.variants : undefined) ??
+    loaded
   const mounted = existing ?? { src, verified, stale, count: 0 }
   mounted.src = src
+  mounted.variants = variants
   mounted.verified = verified
   mounted.stale = stale
   mounted.count += 1
@@ -93,6 +119,7 @@ export function retainBotUploadSrc(bot: BotRef, version: string, src: string): (
     uploads.set(uploadKey, {
       generation: botHostGeneration(bot.hostId),
       src,
+      variants,
       verified: mounted.verified
     })
   }
@@ -112,22 +139,26 @@ export function retainBotUploadSrc(bot: BotRef, version: string, src: string): (
 
 /** Render-phase lookup. Absences expire on version change or reconnect; unverified reads expire on version change. */
 export function peekBotUploadSrc(bot: BotRef, version: string): string | null | undefined {
+  return peekBotUpload(bot, version)?.src
+}
+
+export function peekBotUpload(bot: BotRef, version: string): LoadedUpload | undefined {
   const key = botRefKey(bot)
   const uploadKey = mountedBotUploadKey(key, version)
   const mounted = mountedUploads.get(uploadKey)
   if (mounted && (mounted.verified || (!mounted.stale && !isSwitchedUpload(key, uploadKey)))) {
-    return mounted.src
+    return mounted
   }
   const cached = uploads.peek(uploadKey)
   if (!cached) {
     return undefined
   }
   if (cached.src) {
-    return cached.verified || !isSwitchedUpload(key, uploadKey) ? cached.src : undefined
+    return cached.verified || !isSwitchedUpload(key, uploadKey) ? cached : undefined
   }
   return latestUploads.peek(key) === uploadKey &&
     cached.generation === botHostGeneration(bot.hostId)
-    ? cached.src
+    ? cached
     : undefined
 }
 
@@ -140,14 +171,19 @@ export function botUploadRead(
   const uploadKey = selectUpload(key, version)
   const cached = uploads.get(uploadKey)
   const mounted = mountedUploads.get(uploadKey)
-  if (mounted && (mounted.verified || !mounted.stale)) {
+  if (mounted && (mounted.verified || !mounted.stale) && !lacksVariants(version, mounted)) {
     if (!cached?.src) {
-      uploads.set(uploadKey, { generation, src: mounted.src, verified: mounted.verified })
+      uploads.set(uploadKey, {
+        generation,
+        src: mounted.src,
+        variants: mounted.variants,
+        verified: mounted.verified
+      })
     }
-    return Promise.resolve({ src: mounted.src })
+    return Promise.resolve(mounted)
   }
-  if (cached && (cached.src || cached.generation === generation)) {
-    return Promise.resolve({ src: cached.src })
+  if (cached && (cached.src ? !lacksVariants(version, cached) : cached.generation === generation)) {
+    return Promise.resolve(cached)
   }
   const pending = pendingUploads.get(uploadKey)
   if (pending?.generation === generation) {
@@ -155,14 +191,19 @@ export function botUploadRead(
   }
   const read: Promise<UploadRead> = readBotAvatarUpload(bot, version)
     .then(
-      ({ png, verified }): UploadRead => {
+      ({ png, variants: loaded, verified }): UploadRead => {
+        const variants = loaded ?? null
         const src = png ? `data:image/png;base64,${png}` : null
         if (src && !verified && isSwitchedUpload(key, uploadKey)) {
           return 'failed'
         }
         const current = uploads.peek(uploadKey)
-        if (current?.src && (current.verified || !verified || !src)) {
-          return { src: current.src }
+        if (
+          current?.src &&
+          (current.verified || !verified || !src) &&
+          !(src && lacksVariants(version, current))
+        ) {
+          return current
         }
         // A verified PNG is valid across reconnects. Only the newest read may record absence.
         if (src || pendingUploads.get(uploadKey)?.read === read) {
@@ -175,16 +216,17 @@ export function botUploadRead(
             const existingMounted = mountedUploads.get(uploadKey)
             if (existingMounted && (verified || !existingMounted.verified)) {
               existingMounted.src = src
+              existingMounted.variants = variants
               existingMounted.verified = verified
               existingMounted.stale = false
             }
           }
-          uploads.set(uploadKey, { generation, src, verified })
+          uploads.set(uploadKey, { generation, src, variants, verified })
           if (src) {
             loadListeners.forEach((listener) => listener(key))
           }
         }
-        return { src }
+        return { src, variants }
       },
       (): UploadRead => 'failed'
     )

@@ -23,12 +23,14 @@ import { failedForToast, readyForToast } from './avatar-generation-request-apply
 
 export function BotPictureButton({
   bot,
+  working,
   picture,
   avatarClassName,
   className,
   children
 }: {
   bot: Bot
+  working?: boolean
   picture: ReturnType<typeof useBotPictureSetting>
   avatarClassName: string
   className?: string
@@ -85,7 +87,7 @@ export function BotPictureButton({
               )}
               aria-label={t('settings.bots.editPicture', 'Edit bot picture')}
             >
-              <BotAvatar bot={bot} className={avatarClassName} />
+              <BotAvatar bot={bot} working={working} className={avatarClassName} />
               {/* While a picture is being made the avatar's own veil and spinner stay instead. */}
               {generating ? null : (
                 <span

@@ -50,6 +50,15 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'picture', 'set'],
+    summary: 'Replace the idle and optional working pictures of an existing bot',
+    usage: 'orca bot picture set --bot <name> --idle <file.png> [--working <file>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'idle', 'working'],
+    notes: [
+      'Use a square still PNG (512–2000 px) for --idle, or Edit bot picture for an animated idle. Omit --working to clear it. Choose local GIF, WebP, PNG or APNG files (128–2000 px per side) up to 2 MB combined, less over a paired connection.'
+    ]
+  },
+  {
     path: ['bot', 'set'],
     summary:
       'Set an existing bot’s default agent, model, or reasoning effort for future chats and automations',

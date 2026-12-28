@@ -142,7 +142,14 @@ export function MobileBotHomeRow({
           stopped={!down && limitText !== null}
           surface={item.isActive ? colors.bgPanel : colors.bgBase}
         >
-          {(size) => <MobileBotAvatar avatar={bot.avatar} size={size} circular />}
+          {(size) => (
+            <MobileBotAvatar
+              avatar={bot.avatar}
+              size={size}
+              circular
+              working={!down && !bot.paused && bot.dot === 'working'}
+            />
+          )}
         </BotFace>
       }
       title={item.displayName}

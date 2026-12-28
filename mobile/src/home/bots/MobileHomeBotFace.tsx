@@ -54,6 +54,7 @@ export function MobileHomeBotFace(props: {
             }
             size={size}
             circular
+            working={props.state === 'work'}
           />
         )
       }

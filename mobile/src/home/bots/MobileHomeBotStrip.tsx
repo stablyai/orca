@@ -351,7 +351,12 @@ const BotTile = memo(function BotTile(props: {
               ringColor={colors.groupedPage}
             />
           ) : (
-            <MobileBotAvatar avatar={item.face.avatar} size={size} circular />
+            <MobileBotAvatar
+              avatar={item.face.avatar}
+              size={size}
+              circular
+              working={state === 'work'}
+            />
           )
         }
       </BotFace>

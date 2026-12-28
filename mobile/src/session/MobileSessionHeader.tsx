@@ -183,7 +183,15 @@ export function MobileSessionHeader({
   ) : (
     <MobileSessionTitleBlock
       title={workspace}
-      leading={routeBot ? <MobileBotAvatar avatar={routeBot.avatar} size={18} /> : undefined}
+      leading={
+        routeBot ? (
+          <MobileBotAvatar
+            avatar={routeBot.avatar}
+            size={18}
+            working={botStatus?.status === 'working'}
+          />
+        ) : undefined
+      }
       subtitle={routeBot && botStatus && !connectionIssue ? botStatus.line : terminalSummary}
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={workspace}

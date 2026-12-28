@@ -1,5 +1,7 @@
 // A new bot's picture before it exists: a random mascot, or an upload saved once the bot is made.
 // New bot and Import from another app share it.
+import { useBotPictureSrc } from './bot-avatar-motion'
+import type { BotAvatarVariants } from '#shared/bot-avatar'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -44,7 +46,12 @@ function firstMascot(chosen: string | undefined): BotPictureValue {
 }
 
 /** An upload, placed after the mascot it was chosen from; a generated one keeps its description. */
-type NewBotUpload = { png: string; after: number; description?: string | null }
+type NewBotUpload = {
+  png: string
+  after: number
+  variants?: BotAvatarVariants
+  description?: string | null
+}
 
 export type NewBotPicture = {
   /** For BotPicturePicker. */
@@ -52,10 +59,10 @@ export type NewBotPicture = {
   custom: BotPictureCustom | null
   descriptionDraft: GenerateFaceDraft
   onChange: (value: BotPictureValue) => void
-  onUpload: (png: string, after: number) => void
+  onUpload: (png: string, after: number, variants?: BotAvatarVariants) => void
   /** A picture taken by paste, drop or upload: it replaces the custom one in place, or lands beside the
    *  mascot shown. */
-  placeUpload: (png: string) => void
+  placeUpload: (png: string, variants?: BotAvatarVariants) => void
   /** The mascot's tile color; null is its own sky blue. */
   color: string | null
   /** Absent when the host can't store a color. */
@@ -118,8 +125,13 @@ export function useNewBotPicture(
   const [upload, setUpload] = useState<NewBotUpload | null>(() =>
     initialUpload ? { png: initialUpload, after: -1 } : null
   )
+  const preview = useBotPictureSrc(
+    upload ? `data:image/png;base64,${upload.png}` : null,
+    upload?.variants
+  )
   const custom = upload && {
-    src: `data:image/png;base64,${upload.png}`,
+    upload,
+    src: preview ?? '',
     fallback: '',
     after: upload.after,
     description:
@@ -144,15 +156,16 @@ export function useNewBotPicture(
       setDirty(true)
       setValue(next)
     },
-    onUpload: (png, after) => {
+    onUpload: (png, after, variants) => {
       setDirty(true)
-      setUpload({ png, after, description: generatedPictureDescription(png) })
+      setUpload({ png, after, variants, description: generatedPictureDescription(png) })
       setValue({ kind: 'custom' })
     },
-    placeUpload: (png) => {
+    placeUpload: (png, variants) => {
       setDirty(true)
       setUpload({
         png,
+        variants,
         after: showingUpload && upload ? upload.after : pictureMascotIndex(value, custom)
       })
       setValue({ kind: 'custom' })
@@ -183,7 +196,7 @@ export function useNewBotPicture(
     saveUpload: async (bot) =>
       showingUpload
         ? // Settings can try again if the upload is refused.
-          uploadBotAvatar(bot, upload.png).then(
+          uploadBotAvatar(bot, upload.png, upload.variants).then(
             (saved) => {
               keepSavedPictureDescription(saved, upload.png, upload.description)
               return saved

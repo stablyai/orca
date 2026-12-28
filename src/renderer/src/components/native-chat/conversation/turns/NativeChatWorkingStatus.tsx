@@ -89,7 +89,7 @@ export function NativeChatWorkingStatus({
   const identity = bot ? (
     <span role="img" aria-label={bot.name} className={cn('shrink-0', !bot.showName && 'mr-1')}>
       <BotAvatarTile
-        src={bot.src}
+        src={workedSeconds == null && !pendingLabel ? (bot.workingSrc ?? bot.src) : bot.src}
         outfit={bot.outfit}
         fallback={bot.fallback}
         className="size-6 text-xs @max-[18em]/turn:size-5"

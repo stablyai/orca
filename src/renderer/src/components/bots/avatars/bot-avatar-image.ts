@@ -4,14 +4,18 @@ import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { isBotHostAway } from '@/lib/bot-host-views'
 import { botHostGeneration, onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { botRefKey, type BotOnHost } from '@/lib/bot-hosts'
-import { parseBotAvatar } from '../../../../../shared/bot-avatar'
+import { type BotAvatarVariants, parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
 import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { BotGroupFacePicture, BotGroupFacePictures } from '../groups/bot-group-face-pictures'
 import { useBotMascotLayers, type BotOutfitArt, type BotPictureSize } from './bot-mascot-look'
+import { useBotPictureSrc } from './bot-avatar-motion'
 import {
   botUploadRead,
+  lacksVariants,
+  type LoadedUpload,
+  peekBotUpload,
   peekBotUploadSrc,
   readBotUploadSrc,
   retainBotUploadSrc,
@@ -84,8 +88,16 @@ type AvatarBot = Pick<Bot, 'id' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & B
  *  show, never this version's bytes. */
 export function useBotAvatarLook(
   bot: AvatarBot,
-  size: BotPictureSize = 'small'
-): { src: string | null; outfit: BotOutfitArt | null; held: boolean } {
+  size: BotPictureSize = 'small',
+  working = false
+): {
+  src: string | null
+  outfit: BotOutfitArt | null
+  held: boolean
+  /** The still picture, when `src` may be an animation. */
+  poster?: string | null
+  variants?: BotAvatarVariants
+} {
   const parsed = parseBotAvatar(bot.avatar)
   const mascot = useBotMascotLayers(
     parsed?.kind === 'mascot' ? parsed.id : null,
@@ -94,35 +106,47 @@ export function useBotAvatarLook(
     size
   )
   const upload = useUploadSrc(bot)
-  return mascot ? { ...mascot, held: false } : { ...upload, outfit: null }
+  // Variants stay with the poster they loaded with; the shared entry may move to another version.
+  const variants = upload.variants ?? undefined
+  const src = useBotPictureSrc(upload.src, variants, working)
+  return mascot
+    ? { ...mascot, held: false }
+    : { src, poster: upload.src, variants, held: upload.held, outfit: null }
 }
 
-type ShownUpload = {
+type ShownUpload = LoadedUpload & {
   botKey: string
   version: string
-  src: string | null
   /** Still shown while another version of this bot loads; asking for no upload, or that version's
    *  read failing, ends that. */
   holds: boolean
 }
 
-function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
+function useUploadSrc(bot: AvatarBot): LoadedUpload & { held: boolean } {
   const parsed = parseBotAvatar(bot.avatar)
   const { hostId, id } = bot
   const version = parsed?.kind === 'upload' ? parsed.version : null
   const key = botRefKey({ hostId, id })
-  const cached = version ? peekBotUploadSrc({ hostId, id }, version) : null
+  const cached = version ? peekBotUpload({ hostId, id }, version) : null
   const [upload, setUpload] = useState<ShownUpload | null>(() =>
-    version && cached ? { botKey: key, version, src: cached, holds: true } : null
+    version && cached?.src
+      ? { botKey: key, version, src: cached.src, variants: cached.variants, holds: true }
+      : null
   )
   const own = version && upload?.botKey === key ? upload : null
   const exact = own?.version === version
   // A mascot or another bot in between ends the hold, so the next upload starts from its initial;
   // asking for the shown version again lets it hold for the next one.
   const holds = exact || Boolean(own?.holds)
-  const alreadyLoaded = Boolean(exact && own?.src)
-  if (!alreadyLoaded && version && cached) {
-    setUpload({ botKey: key, version, src: cached, holds: true })
+  const alreadyShown = Boolean(exact && own?.src)
+  const alreadyLoaded = Boolean(alreadyShown && version && own && !lacksVariants(version, own))
+  if (
+    !alreadyLoaded &&
+    version &&
+    cached?.src &&
+    !(alreadyShown && lacksVariants(version, cached))
+  ) {
+    setUpload({ botKey: key, version, src: cached.src, variants: cached.variants, holds: true })
   } else if (upload && upload.holds !== holds) {
     setUpload({ ...upload, holds })
   }
@@ -132,7 +156,7 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
     if (!displayed?.src) {
       return
     }
-    return retainBotUploadSrc({ hostId, id }, displayed.version, displayed.src)
+    return retainBotUploadSrc({ hostId, id }, displayed.version, displayed.src, displayed.variants)
   }, [hostId, id, displayed])
   useEffect(() => {
     if (!version || alreadyLoaded) {
@@ -143,12 +167,12 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
     // A version names the bytes, so a picture shown for it stays: an empty or failed answer for the
     // same version never hides it, whatever the shared cache holds by then (another view may have put
     // an older version of this bot there). An empty answer replaces another version's held picture.
-    const show = (src: string | null): void => {
+    const show = ({ src, variants }: LoadedUpload): void => {
       if (live) {
         setUpload((shown) =>
           src === null && (!shown || (shown.botKey === key && shown.version === version))
             ? shown
-            : { botKey: key, version, src, holds: true }
+            : { botKey: key, version, src, variants, holds: true }
         )
       }
     }
@@ -164,11 +188,11 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
     // A picture loaded for this version by any read (another view's, or one from before the host came
     // back that answered late) shows here too.
     const showLoaded = (): boolean => {
-      const loaded = peekBotUploadSrc(ref, version)
-      if (loaded) {
+      const loaded = peekBotUpload(ref, version)
+      if (loaded?.src) {
         show(loaded)
       }
-      return Boolean(loaded)
+      return Boolean(loaded?.src)
     }
     const stopLoads = subscribeToBotUploadLoads((loadedKey) => {
       if (loadedKey === key) {
@@ -185,7 +209,7 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
         if (read === 'failed') {
           release()
         } else if (read.src || !showLoaded()) {
-          show(read.src)
+          show(read)
         }
       })
     }
@@ -195,5 +219,5 @@ function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
     }
   }, [hostId, id, key, version, generation, alreadyLoaded])
   const src = displayed?.src ?? null
-  return { src, held: src !== null && !exact }
+  return { src, variants: displayed?.variants, held: src !== null && !exact }
 }

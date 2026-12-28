@@ -136,7 +136,11 @@ export function MobileNativeChatTurnStatus({
   // A settled chat line is words alone, on the prose's edge; the live one keeps its spinner in the glyph slot.
   const identity = bot?.showName ? (
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
-      <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
+      <MobileBotAvatar
+        avatar={bot.avatar}
+        size={TRANSCRIPT_GLYPH_SLOT}
+        working={live && !settled && !pendingLabel && !waitingLabel}
+      />
     </View>
   ) : spinner ? (
     <View style={styles.identity}>{spinner}</View>

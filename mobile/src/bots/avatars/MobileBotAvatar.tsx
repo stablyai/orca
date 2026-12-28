@@ -1,6 +1,7 @@
 import { Image, StyleSheet, Text, View } from 'react-native'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useBotAvatarUpload } from './bot-avatar-uploads'
 import { mobileBotMascotAsset, mobileBotMascotRimAsset } from './mobile-bot-mascot-assets'
 import {
@@ -24,17 +25,22 @@ export const BOT_INLINE_FACE = 48
 export function MobileBotAvatar({
   avatar,
   size = 16,
-  circular = false
+  circular = false,
+  working
 }: {
   avatar: MobileBotAvatarSource
   size?: number
   circular?: boolean
+  /** Its bot is in a turn now: draws the working picture, if it has one. */
+  working?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const reduceMotion = useReduceMotion()
   const upload = useBotAvatarUpload(
     avatar.kind === 'upload' ? avatar.botId : null,
     avatar.kind === 'upload' ? avatar.avatar : null,
-    avatar.kind === 'upload' ? avatar.hostKey : undefined
+    avatar.kind === 'upload' ? avatar.hostKey : undefined,
+    reduceMotion ? 'still' : working ? 'working' : 'idle'
   )
   const frame = { width: size, height: size, borderRadius: circular ? size / 2 : size / 4 }
   const picture = (uri: string) => (

@@ -11,14 +11,22 @@ export const SettableBotAvatar = lazyZodSchema(() =>
     .refine(isSettableBotAvatar, 'Set an uploaded picture with bots.avatar.upload')
 )
 
+const avatarBytes = () =>
+  z
+    .string()
+    .min(1)
+    .max(Math.ceil(MAX_BOT_AVATAR_BYTES / 3) * 4)
+
+export const BotAvatarVariantsSchema = lazyZodSchema(() =>
+  z.strictObject({ idle: avatarBytes().optional(), working: avatarBytes().optional() })
+)
+
 /** A square PNG, base64, that becomes the bot's picture. */
 export const BotAvatarUpload = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
-    png: z
-      .string()
-      .min(1)
-      .max(Math.ceil(MAX_BOT_AVATAR_BYTES / 3) * 4),
+    png: avatarBytes(),
+    variants: BotAvatarVariantsSchema.optional(),
     /** Refused with bot_avatar_changed unless the bot's `avatarRevision` (absent: 0) is still this, checked in
      *  the same step as the write. Sent only to a host with bots.avatar-revision.v3; an older one drops it. */
     expectedAvatarRevision: z.number().int().nonnegative().optional(),
@@ -29,6 +37,7 @@ export const BotAvatarUpload = lazyZodSchema(() =>
 export const BotAvatarRead = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
+    withVariants: z.boolean().optional(),
     /** Return the Generate anchor for this catalog revision instead of reading the PNG. */
     catalogRevision: z.number().int().nonnegative().optional(),
     catalogEpoch: z.uuid().optional()
