@@ -350,28 +350,39 @@ it('says the context is full only once compacting has failed too', () => {
   expect(refuse('turn-3')).toBe(full)
 })
 
-it('saves the end of a thought whose words all came on its start', () => {
-  const bodies: unknown[] = []
-  const translator = createCodexJournalTranslator({
-    sink: {
-      appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
-      appendTombstone: () => {},
-      publish: () => {}
+it.each(['on its start', 'in a piece without a start'])(
+  'saves the end of a thought whose words came %s',
+  (words) => {
+    const bodies: unknown[] = []
+    const translator = createCodexJournalTranslator({
+      sink: {
+        appendItem: (_identity, body) => body.kind === 'message' && bodies.push(body),
+        appendTombstone: () => {},
+        publish: () => {}
+      }
+    })
+    const item = { type: 'reasoning', id: 'r', summary: ['checking'], content: [] }
+    const send = (method: string, params: Record<string, unknown>, observedAt: number): void => {
+      translator.handle({
+        type: 'notification',
+        sessionId: 's',
+        threadId: 't',
+        method,
+        params: { threadId: 't', turnId: 'turn-1', ...params },
+        observedAt
+      })
     }
-  })
-  const item = { type: 'reasoning', id: 'r', summary: ['checking'], content: [] }
-  const send = (method: string, params: Record<string, unknown>, observedAt: number): void => {
-    translator.handle({
-      type: 'notification',
-      sessionId: 's',
-      threadId: 't',
-      method,
-      params: { threadId: 't', turnId: 'turn-1', ...params },
-      observedAt
+    send('turn/started', { turn: { id: 'turn-1' } }, 500)
+    if (words === 'on its start') {
+      send('item/started', { item }, 1_000)
+    } else {
+      send('item/reasoning/summaryTextDelta', { itemId: 'r', delta: 'checking' }, 1_000)
+    }
+    send('item/completed', { item }, 6_000)
+    expect(bodies.at(-1)).toMatchObject({
+      role: 'reasoning',
+      state: 'completed',
+      completedAt: 6_000
     })
   }
-  send('turn/started', { turn: { id: 'turn-1' } }, 500)
-  send('item/started', { item }, 1_000)
-  send('item/completed', { item }, 6_000)
-  expect(bodies.at(-1)).toMatchObject({ role: 'reasoning', state: 'completed', completedAt: 6_000 })
-})
+)
