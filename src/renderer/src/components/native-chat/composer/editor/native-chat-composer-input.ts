@@ -1,4 +1,5 @@
 import type { NativeChatStagedVimRegister } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import type { LinkedPromptSource } from '@/lib/workspace/creation/linked-prompt-source'
 import type { AttachmentPoint } from './native-chat-prompt-text-position'
 import type { ComposerVimMode } from './native-chat-composer-vim'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
@@ -94,6 +95,9 @@ export type NativeChatPromptEditorProps = Omit<
   placeholder: string
   /** This chat opens side chats: `/btw ` and `/side ` become the side-chat pill. */
   sideChat?: boolean
+  /** The issue or PR a page's task is linked to, shown as a pill where the task names it. */
+  linkedSource?: LinkedPromptSource | null
+  onUnlinkSource?: () => void
   onChange: (input: NativeChatComposerInput) => void
   onSelect: (input: NativeChatComposerInput) => void
 }

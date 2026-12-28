@@ -1,4 +1,6 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
+import type { PtyHostPart } from '../../../terminal/lifecycle/pty-host-part'
 import type { PtyRegistryPart } from '../../../terminal/lifecycle/pty-registry-part'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import type { StructuredSessionSurfaceRuntime } from '../../../agent-session/lifecycle/structured-agent-session-close'
@@ -20,10 +22,10 @@ export type WorkerObservationRuntime = Pick<
   | 'getTerminalProcessIncarnation'
   | 'getOrchestrationDispatchAuthority'
   | 'ensureStructuredAgentSessionHost'
-  | 'inspectTerminalProcessIncarnationLiveness'
 > & {
   parts: {
     agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
+    ptyHost: Pick<PtyHostPart, 'inspectTerminalProcessIncarnationLiveness'>
     queries: Pick<TerminalQueriesPart, 'showTerminal'>
     registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
   }
@@ -44,11 +46,9 @@ export type BoundTerminalCloseRuntime = Pick<
 export type WorkerTerminalReleaseRuntime = WorkerObservationRuntime &
   BoundTerminalCloseRuntime &
   StructuredSessionSurfaceRuntime &
-  Pick<
-    OrcaRuntimeService,
-    'bots' | 'forgetStructuredSessionMail' | 'getExistingOrchestrationDb' | 'notifyMessageArrived'
-  > & {
+  Pick<OrcaRuntimeService, 'bots' | 'getExistingOrchestrationDb'> & {
     parts: {
+      mail: Pick<AgentMailPart, 'forgetStructuredSessionMail' | 'notifyMessageArrived'>
       workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession' | 'isWorkerAgentInTurn'>
       tabs: Pick<SessionTabLists, 'listMobileSessionTabs'>
       workspaces: Pick<RuntimeWorkspacesPart, 'savedTabsForWorktree' | 'sleepWorkspaces'>

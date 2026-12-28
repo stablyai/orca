@@ -1,5 +1,8 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { RuntimeKey } from '../../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import type { AgentResumePart } from '../../../../agent-session/lifecycle/agent-resume-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
@@ -22,12 +25,15 @@ const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
   hold?.kind === 'failed-turn' && hold.usageLimit?.state === 'scheduled'
 
 type HoldRuntime = RuntimeKey &
-  Pick<
-    OrcaRuntimeService,
-    'getTerminalOrchestrationCliTarget' | 'readTerminalMailHold' | 'waitForMailHoldVerdict'
-  > &
-  Partial<Pick<OrcaRuntimeService, 'notifyMessageArrived' | 'getOrchestrationDb'>> & {
-    parts: { resume: Pick<AgentResumePart, 'readSleepingMailHold'> }
+  Pick<OrcaRuntimeService, 'getTerminalOrchestrationCliTarget'> &
+  Partial<Pick<OrcaRuntimeService, 'getOrchestrationDb'>> & {
+    parts: {
+      mail: Pick<
+        AgentMailPart,
+        'notifyMessageArrived' | 'readTerminalMailHold' | 'waitForMailHoldVerdict'
+      >
+      resume: Pick<AgentResumePart, 'readSleepingMailHold'>
+    }
   }
 
 /** The receipt line for mail the delivery gate would hold right now; null when it would deliver.
@@ -75,8 +81,8 @@ async function readDeliveryHoldWithWarning(
       },
       readChatAdmit,
       readTerminalHold: async (mailbox) => {
-        await runtime.waitForMailHoldVerdict(mailbox)
-        return runtime.readTerminalMailHold(mailbox)
+        await runtime.parts.mail.waitForMailHoldVerdict(mailbox)
+        return runtime.parts.mail.readTerminalMailHold(mailbox)
       }
     }))
   const warning: SendRecipientWarning | null = hold
@@ -104,7 +110,7 @@ export async function withDeliveryHoldWarning<T>(
   db: OrchestrationDb,
   recipient: string,
   takenByWaiter: boolean
-): Promise<T | (T & { warnings: unknown[] })> {
+): Promise<T | (T & { warnings: SendRecipientWarning[] })> {
   const result =
     takenByWaiter || isLifecycleRejection(sent) || isRecordedStatusNote(sent)
       ? null
@@ -122,7 +128,10 @@ export async function withDeliveryHoldWarning<T>(
     armStrandedDispatchMailCheck(runtime, db, recipient, id)
   }
   const prior = 'warnings' in sent && Array.isArray(sent.warnings) ? sent.warnings : []
-  return { ...sent, warnings: [...prior, result.warning] }
+  return { ...sent, warnings: [...prior, result.warning] } satisfies AddedReplyField<
+    OrchestrationSendResult,
+    'warnings'
+  >
 }
 
 // A refused lifecycle message is stored as a status rejection the receipt already reports; it is not

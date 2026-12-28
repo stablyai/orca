@@ -14,6 +14,7 @@ import {
   nativeChatComposerTargetIsRemote,
   type NativeChatResolvedTarget
 } from '../submit/native-chat-composer-target'
+import { recoverUnsentSlashDraft } from '../submit/recover-unsent-slash-draft'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { NativeChatSendLifecycle } from '../../session/terminal/send/use-native-chat-send-lifecycle'
 import type { NativeChatPtySessionOptionsSurface } from '../../../../../../shared/native-chat/input/session-options/native-chat-pty-session-options'
@@ -88,10 +89,15 @@ export function useNativeChatPickerCommandDispatch(args: {
         setActiveSuggestion(0)
         return
       }
+      let writeRefused = false
       const delivery =
         agent === 'codex'
           ? sendNativeChatTypedCommand(target.ptyId, text)
-          : sendNativeChatMessage(target.ptyId, text)
+          : sendNativeChatMessage(target.ptyId, text, {
+              onWriteRejected: () => {
+                writeRefused = true
+              }
+            })
       trackPendingSend(delivery)
       emitNativeChatPickerItemAccepted({ agent, itemKind: 'command' })
       // Match typed-command composer cleanup; stale attachments must not ride the next prompt.
@@ -101,6 +107,7 @@ export function useNativeChatPickerCommandDispatch(args: {
         runtime: nativeChatComposerTargetIsRemote(target.ptyId) ? 'remote' : 'local'
       })
       onSubmitted?.()
+      recoverUnsentSlashDraft(draftScopeKey, delivery, () => writeRefused)
       enterNativeChatComposerVimInsertAfterSend(draftScopeKey)
       setDraft('')
       setCaret(0)

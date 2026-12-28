@@ -44,7 +44,9 @@ import type {
   NativeChatPromptEditorProps
 } from './native-chat-composer-input'
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
-import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-chat-node'
+import { syncSideChatPill } from './native-chat-side-chat-node'
+import { syncSourcePill } from './native-chat-source-node'
+import { withTokenPillsAsText } from './native-chat-token-pills'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { bindPromptPillDrag } from './native-chat-prompt-pill-drag'
 import { discardRemovedImageReferences, ImageOrderStep } from './native-chat-image-history'
@@ -103,6 +105,8 @@ function NativePromptEditor({
   disabled,
   placeholder,
   sideChat = false,
+  linkedSource = null,
+  onUnlinkSource,
   onChange,
   onSelect,
   className,
@@ -234,7 +238,7 @@ function NativePromptEditor({
       const edit: DraftEdit = [
         scopeKey,
         text,
-        withSideChatPillsAsText(current.getJSON()),
+        withTokenPillsAsText(current.getJSON()),
         pastedTextFiles,
         restoresReferences,
         putRegister
@@ -319,6 +323,13 @@ function NativePromptEditor({
     () =>
       !isNativeChatComposerEditorDisposed(editor) ? syncSideChatPill(editor, sideChat) : undefined,
     [editor, sideChat]
+  )
+  useLayoutEffect(
+    () =>
+      !isNativeChatComposerEditorDisposed(editor)
+        ? syncSourcePill(editor, linkedSource, onUnlinkSource ?? null)
+        : undefined,
+    [editor, linkedSource, onUnlinkSource]
   )
 
   const input = useMemo<NativeChatComposerInput | null>(

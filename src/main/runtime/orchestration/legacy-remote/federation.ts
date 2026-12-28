@@ -89,8 +89,11 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         terminal: params.terminal,
         repoSelector: createsWorktree
           ? params.repo
-          : (await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => undefined))
-              ?.repoId
+          : (
+              await runtime.parts.catalog
+                .showManagedTerminalWorkspace(params.worktree)
+                .catch(() => undefined)
+            )?.repoId
       })
 
       const db = runtime.getOrchestrationDb()
@@ -150,12 +153,14 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         if (createsWorktree) {
           ;({ worktree, terminalHandle, terminalCreation, warning } = await launchAgent())
         } else {
-          worktree = await runtime.showManagedTerminalWorkspace(params.worktree).catch(() => {
-            throw new OrchestrationError(
-              'worktree_not_found_on_server',
-              `Worktree ${params.worktree} was not found on the selected worker server.`
-            )
-          })
+          worktree = await runtime.parts.catalog
+            .showManagedTerminalWorkspace(params.worktree)
+            .catch(() => {
+              throw new OrchestrationError(
+                'worktree_not_found_on_server',
+                `Worktree ${params.worktree} was not found on the selected worker server.`
+              )
+            })
           effects.push(
             { kind: 'worktree', action: 'reused', id: worktree.id },
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }
@@ -174,7 +179,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
                 `Terminal ${terminalHandle} is not running a recognized agent.`
               )
             }
-            launch.receipt = reusedWorkerLaunchReceipt(runtime, launch.receipt, {
+            launch.receipt = reusedWorkerLaunchReceipt(runtime.parts.mail, launch.receipt, {
               address: terminalHandle,
               terminalHandle,
               orcaSessionId: null

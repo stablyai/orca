@@ -41,6 +41,7 @@ import {
   sideChatEnabled,
   syncSideChatPill
 } from './native-chat-side-chat-node'
+import { resyncSourcePill } from './native-chat-source-node'
 import type { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 
 import type { createNativeChatPastedTextHistory } from './native-chat-pasted-text-history'
@@ -118,6 +119,10 @@ export function createNativeChatPromptInput({
     }
     return insertion
   }
+  function resetUndoHistory(): void {
+    const { doc, selection, plugins } = editor.state
+    editor.view.updateState(EditorState.create({ doc, selection, plugins }))
+  }
   const input: NativeChatComposerInput = {
     get vimRevision() {
       return vim?.revision
@@ -163,8 +168,7 @@ export function createNativeChatPromptInput({
     ),
     clearValueAndResetUndoHistory: whenLive(() => {
       input.value = ''
-      const { doc, selection, plugins } = editor.state
-      editor.view.updateState(EditorState.create({ doc, selection, plugins }))
+      resetUndoHistory()
     }),
     get value() {
       return promptText(editor.state.doc)
@@ -199,7 +203,12 @@ export function createNativeChatPromptInput({
       if (stored || !value) {
         editor.commands.setContent(openingPromptContent(stored, ''), { emitUpdate: false })
         syncSideChatPill(editor, sideChatEnabled(editor))
+        resyncSourcePill(editor)
         applyPosition(previousRange)
+        // Orca empties the box for a send or a command it took: Undo must not refill it.
+        if (!value) {
+          resetUndoHistory()
+        }
         return
       }
       let start = 0
@@ -227,6 +236,7 @@ export function createNativeChatPromptInput({
         tr.setMeta('preventUpdate', true)
         return true
       })
+      resyncSourcePill(editor)
       applyPosition(previousRange)
     },
     get disabled() {

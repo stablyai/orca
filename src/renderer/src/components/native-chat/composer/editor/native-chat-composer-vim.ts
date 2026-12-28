@@ -154,6 +154,19 @@ function select(view: EditorView, tr: Transaction, anchor: number, head = anchor
   view.dispatch(tr.setSelection(TextSelection.create(tr.doc, anchor, head)).scrollIntoView())
 }
 
+function historyCursor(tr: Transaction, undoing: boolean): number {
+  let position = tr.selection.from
+  // After redo, ProseMirror can bookmark the end of a deletion instead of the first restored character.
+  if (undoing && tr.selection.empty && tr.steps.length === 1) {
+    tr.mapping.maps[0].forEach((from, to, start, end) => {
+      if (from === to && position === end) {
+        position = start
+      }
+    })
+  }
+  return lineAt(tr.doc, position).cursor
+}
+
 export class NativeChatComposerVim {
   private stateRevision = 0
   private mode: ComposerVimMode = 'INSERT'
@@ -238,8 +251,7 @@ export class NativeChatComposerVim {
       this.change('NORMAL')
       const history = event.ctrlKey ? redo : undo
       const applied = history(view.state, (transaction) => {
-        // History restores the entire Visual selection. Normal owns only its first character.
-        const cursor = lineAt(transaction.doc, transaction.selection.from).cursor
+        const cursor = historyCursor(transaction, history === undo)
         view.dispatch(transaction.setSelection(TextSelection.create(transaction.doc, cursor)))
       })
       if (!applied && visual) {
