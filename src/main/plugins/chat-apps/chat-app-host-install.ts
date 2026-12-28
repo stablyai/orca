@@ -3,7 +3,6 @@ import {
   installLocalConnectorHost,
   type InstalledLocalConnectorHost
 } from '../../connector-cloud/local-connector-host-lifecycle'
-import { getPluginsDataDir } from '../discovery/plugin-discovery'
 import { ChatAppAccountStore, chatAppAccountsPath } from './chat-app-account-store'
 import type {
   ChatAppConnectionKeeper,
@@ -27,10 +26,13 @@ export function installChatAppHost(options: {
     hasConfiguredRecords: () => false,
     credentialFilePath,
     createService: async () => {
-      const [{ ChatAppConnectionKeeper }, { PluginKvStore }] = await Promise.all([
-        import('./chat-app-connection-keeper'),
-        import('../storage/plugin-storage-store')
-      ])
+      // The plugin system stays out of the connectors' own start.
+      const [{ ChatAppConnectionKeeper }, { PluginKvStore }, { getPluginsDataDir }] =
+        await Promise.all([
+          import('./chat-app-connection-keeper'),
+          import('../storage/plugin-storage-store'),
+          import('../discovery/plugin-discovery')
+        ])
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
