@@ -164,10 +164,11 @@ export function buildNativeChatTranscript(
     openedPullRequests: openedPullRequestsByTurn,
     expandedTurnKeys,
     subagentHeads = NO_SUBAGENT_HEADS,
-    liveReasoningId = null,
+    liveThoughtIds,
     forkOffer,
     usageLimitNoticeDraws
   } = input
+  const liveThoughts = new Set(liveThoughtIds)
   const settledTurnKeys = new Set(
     Object.entries(turnStatuses.completedByTurn)
       .filter(([, status]) => status.workedSeconds != null)
@@ -267,7 +268,7 @@ export function buildNativeChatTranscript(
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
-        message.id !== liveReasoningId)
+        !liveThoughts.has(message.id))
     if (drawsRow || status || turnDiff || openedPullRequests) {
       const slot: NativeChatMessageSlot = {
         kind: 'message',
