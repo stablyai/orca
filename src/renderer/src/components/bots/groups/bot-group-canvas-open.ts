@@ -2,7 +2,6 @@ import { callBotRpc, botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import type { BotGroupCanvas } from '#shared/bots/groups/bot-group-room-marks'
 import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
@@ -11,7 +10,7 @@ export async function openBotGroupCanvas(
   group: BotGroup,
   threadId: string | undefined
 ): Promise<void> {
-  const { path } = await callBotRpc<BotGroupCanvas>(group, 'bots.groups.canvas', {
+  const { path } = await callBotRpc(group, 'bots.groups.canvas', {
     groupId: group.id,
     threadId,
     create: true

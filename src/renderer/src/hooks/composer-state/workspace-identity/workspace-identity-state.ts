@@ -66,7 +66,7 @@ export function useWorkspaceIdentityState(
 
   const { baseBranch, setBaseBranch, parentBranchPrefill } = useComposerBaseBranch(groups)
   // Branch-as-name selections get source pills; checkout-base picks must not hide the typed name.
-  const [baseBranchNamesWorkspace, setBaseBranchNamesWorkspace] = useState(
+  const [baseBranchNamesWorkspace, updateBaseBranchNamesWorkspace] = useState(
     !initialBaseBranchStartPoint
   )
 
@@ -108,10 +108,14 @@ export function useWorkspaceIdentityState(
 
   const [smartNameMode, setSmartNameMode] = useState<SmartNameMode>('smart')
   // The name field starts over in its own mode, so a restored branch says it was picked from that list.
+  const [restoredBranchName, setRestoredBranchName] = useState(initialChoices?.namesBranch === true)
+  const setBaseBranchNamesWorkspace = useCallback((value: boolean) => {
+    setRestoredBranchName(false)
+    updateBaseBranchNamesWorkspace(value)
+  }, [])
   const [initialBaseBranch] = useState(baseBranch)
   const branchListNamesBranch =
-    smartNameMode === 'branches' ||
-    (initialChoices?.namesBranch === true && baseBranch === initialBaseBranch)
+    smartNameMode === 'branches' || (restoredBranchName && baseBranch === initialBaseBranch)
 
   // Why: a pasted Jira URL is not a workspace name yet — block create until it resolves to an issue.
   const sourceIntentBlocksCreate = !linkedWorkItem && isBlockingJiraUrlIntent(smartNameMode, name)

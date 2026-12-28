@@ -3572,6 +3572,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Spinners and pulses keep moving without waking the whole window for each frame. This uses less CPU and battery while agents work. Restart to apply.",
+        "killSwitched": "Paused by Orca for all users because of a known problem.",
+        "paused": "Paused for this version after graphics crashes. Turn it off and on again to retry.",
+        "active": "Active in this session.",
+        "restartBanner": "Restart Orca to apply the change.",
+        "restartNow": "Restart now",
+        "title": "Native animations",
+        "description": "Uses less CPU and battery for spinners and other loading animations.",
+        "kw": {
+          "spinner": "spinner",
+          "animation": "animation",
+          "battery": "battery",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Unified sidebar",
         "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.",
@@ -5966,6 +5982,7 @@
         "d3d0998b7d": "New GitHub issue",
         "6244a02f46": "Open in Linear",
         "606a85c774": "Open",
+        "openAction": "Open",
         "592a55611b": "Try selecting more teams or refreshing; team filters apply to the current fetched issue set.",
         "618107fab3": "No fetched issues match the selected teams",
         "903c7af49f": "No Linear issues found",
@@ -23454,7 +23471,10 @@
         "usageLimitResetsAt": "It resets at {{when}}.",
         "usageLimitSendAfterReset": "Send a message once it resets to continue.",
         "previousExitUnverifiable": "Couldn't stop {{agent}} from before.",
-        "sessionBackendChanged": "Antigravity is signed in differently now, so this chat continues in a new conversation that includes its earlier messages.",
+        "sessionSignInChanged": "The sign-in setting changed, so this chat continues in a new Antigravity conversation.",
+        "sessionModels": "Antigravity's available models didn't match this chat's previous conversation, so it continues in a new one.",
+        "sessionUnreadable": "Orca couldn't read its saved record of this Antigravity conversation, so this chat continues in a new one.",
+        "sessionBackendChanged": "This chat continues in a new Antigravity conversation.",
         "sessionReplacedForMcpServers": "This chat's saved conversation may have an outdated MCP server setup, so it continues in a new conversation with its earlier messages.",
         "sessionRestoredWithHistory": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new conversation that includes its earlier messages.",
         "sessionNotRestored": "{{agent}} couldn't reopen its earlier session, so this chat continues in a new one. {{agent}} doesn't remember the earlier messages.",
@@ -23697,7 +23717,7 @@
         "fileCount_other": "{{count}} files",
         "filesLoadFailed": "Couldn't load files",
         "attach": "Attach file",
-        "startDictation": "Start dictation",
+        "startDictation": "Start voice input",
         "stopDictation": "Stop dictation",
         "noSkills": "No matching skills",
         "noCommandsOrSkills": "No matching commands or skills",
@@ -24327,6 +24347,7 @@
         "unavailableFolderChanged": "Orca can't confirm this drive letter still leads to the folder the snapshot was taken in.",
         "unavailableExpired": "The file snapshot for this message is no longer available.",
         "filesRestoreFailedAfterRewind": "Chat was rewound, but workspace files could not be restored. File changes on disk were kept.",
+        "filesKeptAfterRewind": "Some files were kept because Orca couldn't tell whether they were there before this message.",
         "filesPartlyRestored": "Chat was rewound, but the files in {{folder}} may be only partly restored. A backup of your previous files was kept in {{backupDir}}.",
         "filesRestorePartialAfterRewind": "Chat was rewound, but workspace file restore and rollback did not finish cleanly. A backup of your previous files was kept on disk."
       },
@@ -26135,7 +26156,10 @@
         "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
         "balance": "balance",
         "equalizeSplitsFailed": "Could not turn off equal terminal splits.",
-        "equalizeSplitsNotice": "Terminal splits now share space equally.",
+        "equalizeSplitsNotice": "Terminal panes now split evenly",
+        "equalizeSplitsNoticeBody": "Orca rebalances the whole row or column when you split or close a pane.",
+        "equalizeSplitsDiagram": "One pane used to take half the space and two took a quarter each. Now each pane gets a third.",
+        "settingsLink": "Settings › Terminal",
         "turnOff": "Turn off",
         "copyTrimsGutterDescription": "Remove only the leading spaces shared by all selected lines.",
         "copyOnSelectDescription": "Copy selected text in terminals and chats automatically.",
@@ -30515,6 +30539,11 @@
       "title": "Restart Orca in Safe Graphics Mode?",
       "message": "Orca's graphics process has crashed repeatedly.",
       "detail": "Safe graphics mode disables hardware acceleration and WebGL for this Orca version. Terminals and 3D content may render more slowly. Keep Running leaves graphics settings unchanged."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Restart",
+      "title": "Restart Orca Without Native Animations?",
+      "detail": "Native animations are experimental and may be the cause. They stay off from the next start until Orca is updated or you turn them on again in Settings."
     }
   },
   "localBuild": {
@@ -34284,7 +34313,8 @@
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
         "telegram": "Groups, topics, and direct messages",
-        "lark": "Groups, threads, and direct messages"
+        "lark": "Groups, threads, and direct messages",
+        "teams": "Channels, threads, and direct messages"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -34664,7 +34694,8 @@
       "webhooksHostChat": "Webhooks need {{host}} signed in to Orca Cloud. I’ll make it once it is.",
       "eventsHostChat": "{{source}} events need {{host}} signed in to Orca Cloud. I’ll save this rule once it is.",
       "webhooksNotReaching": "Orca Cloud isn’t reaching {{name}}, so it can’t make webhooks yet.",
-      "discord": "Discord connects through Orca Cloud. Sign in to Orca to continue."
+      "discord": "Discord connects through Orca Cloud. Sign in to Orca to continue.",
+      "teams": "Microsoft Teams connects through Orca Cloud. Sign in to Orca to continue."
     },
     "tabs": {
       "homeDetail": "Home: the bot's main chat. Its memory, automations and requests from others land here.",
@@ -34976,7 +35007,7 @@
         "tomorrow": "Tomorrow",
         "monday": "Monday",
         "week": "In a week",
-        "inHours_one": "In {{count}} hours",
+        "inHours_one": "In {{count}} hour",
         "inHours_other": "In {{count}} hours",
         "pickCustom": "Custom time"
       },
@@ -35121,7 +35152,7 @@
       "toolNameTakenByCodexStdio": "Codex already has a tool named {{name}}. Rename this bot's {{name}} tool.",
       "toolNotUpdated": "The tool was not updated.",
       "toolSignInAddressIncomplete": "Paste the whole address the sign-in page ended on.",
-      "toolSignInAddressWrong": "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",
+      "toolSignInAddressWrong": "That address doesn’t match this sign-in. Paste the last address your browser showed after signing in, or start sign-in again.",
       "toolSignInEnded": "The sign-in had already ended or timed out. Start it again with Connect.",
       "toolNotFound": "This bot has no tool named {{name}}.",
       "toolNeedsNoSignIn": "{{name}} uses its saved values and needs no sign-in.",
@@ -35884,6 +35915,41 @@
     "offlineSkills": {
       "inWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}'s own skills in its settings.",
       "onDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar for how to open it, then start a new chat."
+    },
+    "teams": {
+      "setup": {
+        "close": "Close",
+        "retry": "Try again",
+        "checking": "Checking Teams…",
+        "continue": "Continue with Microsoft",
+        "waiting": "Finish signing in to Microsoft in your browser…",
+        "signedInAt": "signed in at {{company}}",
+        "title": "Connect Microsoft Teams",
+        "details": "Details",
+        "nothingNew": "Nothing new from Teams yet."
+      },
+      "problem": {
+        "signInNext": "Use your work account. If you did, your admin may have limited Orca to certain people: ask them to add you.",
+        "notTheMaker": "Someone else began setting {{name}} up at {{company}}.",
+        "notTheMakerUnnamed": "Someone else at your company began setting {{name}} up.",
+        "notTheMakerNext": "Microsoft lets only that person finish. Ask them, or sign in with the account you began with.",
+        "anotherAccount": "Use another account",
+        "signIn": "The Microsoft sign-in didn’t finish."
+      },
+      "prepare": {
+        "seen": "This is how people see it in Teams.",
+        "check": "Check the name and picture first. Changing them later needs your Teams admin again."
+      },
+      "unknown": "Orca can’t check {{name}} in Teams.",
+      "errors": {
+        "off": "Microsoft Teams isn’t available for this Orca account.",
+        "rateLimited": "Too many tries. Wait a minute, then try again.",
+        "unanswered": "Microsoft didn’t answer. Try again.",
+        "signedOut": "Sign in to Orca Cloud to connect Microsoft Teams.",
+        "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
+        "unknownBot": "Orca Cloud doesn’t know this assistant. Try again in a minute.",
+        "otherHost": "This assistant belongs to another computer. Connect it there."
+      }
     }
   },
   "plugins": {
@@ -36170,6 +36236,7 @@
     "retry": "Retry",
     "request": "Request a language",
     "byPublisher": "by {{publisher}}",
+    "orcaOfficial": "Orca official",
     "deviceTag": "your device",
     "get": "Get",
     "didNotLoad": "Didn’t load",

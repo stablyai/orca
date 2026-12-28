@@ -553,10 +553,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'filtered', hostWindow: 'none' }
   },
   'bots.github.unlink': { phone: 'execution-host', teammate: 'accountWide' },
-  'bots.github.users': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
+  'bots.github.users': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.googleSetup.answer': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
@@ -754,6 +751,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.teams.file': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.teams.linkMe': { phone: 'refused', teammate: 'accountWide' },
   'bots.teams.name': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.teams.offered': { phone: 'refused', teammate: 'accountWide' },
   'bots.teams.people': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.teams.setUp': { phone: 'refused', teammate: 'accountWide' },
   'bots.teams.state': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
@@ -813,10 +811,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
-  'bots.tools.details': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
+  'bots.tools.details': { phone: 'execution-host', teammate: 'refused' },
   'bots.tools.finishSignIn': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
@@ -830,10 +825,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
-  'bots.tools.setHostMcpServers': {
-    phone: 'execution-host',
-    teammate: { class: 'scoped', hostWindow: 'none' }
-  },
+  'bots.tools.setHostMcpServers': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.tools.signIn.cancel': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
@@ -2183,6 +2175,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'mobileWeb.bundle.chunk': { phone: 'paired-desktop', teammate: 'refused' },
   'mobileWeb.bundle.localeCatalog': { phone: 'paired-desktop', teammate: 'refused' },
   'mobileWeb.bundle.manifest': { phone: 'paired-desktop', teammate: 'refused' },
+  'mobileWeb.bundle.packStream': { phone: 'paired-desktop', teammate: 'refused' },
+  'mobileWeb.bundle.packStream.cancel': { phone: 'paired-desktop', teammate: 'refused' },
   'mobileWeb.bundle.range': { phone: 'paired-desktop', teammate: 'refused' },
   'nativeChat.readSession': {
     phone: 'execution-host',

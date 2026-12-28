@@ -34,7 +34,7 @@ export function BotGroupScheduledDialog({
   useEffect(() => {
     let closed = false
     const read = () =>
-      void callBotRpc<{ posts: BotGroupScheduledPost[] }>({ hostId }, 'bots.groups.scheduled', {
+      void callBotRpc({ hostId }, 'bots.groups.scheduled', {
         groupId
       })
         .then((result) => {

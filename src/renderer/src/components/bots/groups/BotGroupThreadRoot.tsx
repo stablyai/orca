@@ -49,7 +49,7 @@ export function BotGroupThreadRoot({
   useEffect(() => {
     let closed = false
     const read = () =>
-      void callBotRpc<{ posts: RootPost[] }>({ hostId }, 'bots.groups.view', { groupId, postId })
+      void callBotRpc({ hostId }, 'bots.groups.view', { groupId, postId })
         .then(({ posts }) => !closed && setPost(posts[0] ?? null))
         .catch((error: unknown) => console.warn('[bot-groups] could not read a thread root', error))
     read()

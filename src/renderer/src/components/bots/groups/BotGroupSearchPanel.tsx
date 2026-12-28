@@ -31,7 +31,7 @@ export function BotGroupSearchPanel({
     }
     let closed = false
     const timer = setTimeout(() => {
-      void callBotRpc<{ hits: BotGroupSearchHit[] }>({ hostId }, 'bots.groups.search', {
+      void callBotRpc({ hostId }, 'bots.groups.search', {
         groupId,
         query: words
       })
