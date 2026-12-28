@@ -73,8 +73,7 @@ async function runningTurnMailSenders(
   const { snapshot } = await reads.operationWindow({
     latestTurns: 1,
     turnShape: true,
-    anchorsOnly: true,
-    indexedOnly: true
+    anchorsOnly: true
   })
   const turn = snapshot.items.findLast(isRootTurnRecord)
   if (!turn || !isRunningAgentJournalTurn(turn.body)) {

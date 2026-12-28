@@ -118,7 +118,12 @@ async function added(root: string): Promise<string> {
 
 function closing(root: string, uid: string) {
   return closingChatActsFor(
-    { runtime: { getOrchestrationDb: () => db, botItems: items } },
+    {
+      runtime: {
+        parts: { orchestration: { getOrchestrationDb: () => db } },
+        botItems: items
+      }
+    },
     { actor: { chatId: root } },
     uid
   )
