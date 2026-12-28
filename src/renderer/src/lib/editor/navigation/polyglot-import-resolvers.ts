@@ -120,7 +120,10 @@ export function findJavaTypeImport({
   lineNumber: number
   column: number
   symbolName: string
-}): { includePattern: string; isDeclaredIn: (fileText: string) => boolean } | null {
+}): {
+  isNamedLike: (relativePath: string) => boolean
+  isDeclaredIn: (fileText: string) => boolean
+} | null {
   const cleanText = sourceText.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (comment) =>
     comment.replace(/[^\n]/g, ' ')
   )
@@ -144,7 +147,8 @@ export function findJavaTypeImport({
   }
   const packageNames = typePaths.map((path) => path.slice(0, -1).join('.'))
   return {
-    includePattern: typePaths.map((path) => `**/${path.join('/')}.java`).join(','),
+    isNamedLike: (relativePath) =>
+      typePaths.some((path) => `/${relativePath}`.endsWith(`/${path.join('/')}.java`)),
     // The path alone also matches `x/b/B.java`, which declares `x.b.B`.
     isDeclaredIn: (fileText) => packageNames.includes(extractJavaPackageName(fileText) ?? '')
   }

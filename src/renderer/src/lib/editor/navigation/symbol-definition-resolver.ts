@@ -356,35 +356,55 @@ export async function resolveSymbolDefinitions(
     return perCandidateResults.flat()
   }
 
-  const importedTypes =
-    grammar.family === 'java'
-      ? await findImportedJavaTypes(request, host, textSearch, findInFiles)
-      : []
-  if (request.signal?.aborted) {
-    return []
-  }
-  if (importedTypes.length > 0) {
-    resolutionCache.set(cacheKey, importedTypes)
-    return importedTypes
-  }
-  readCandidates.clear()
-
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)
   if (!mentions || mentions.files.length === 0 || request.signal?.aborted) {
     return []
   }
-  let results = await findInFiles(mentions.files)
-  const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
-  if (results.length === 0 && reachedCap && !request.signal?.aborted) {
-    const declarationSearch: SearchOptions = {
-      ...textSearch,
-      query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
-      useRegex: true,
-      wholeWord: false,
-      maxResults: MAX_DECLARATION_RESULTS
+  const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
+  const searchDeclarations = (): Promise<SearchResult | null> =>
+    host
+      .searchFiles(
+        {
+          ...textSearch,
+          query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
+          useRegex: true,
+          wholeWord: false,
+          maxResults: MAX_DECLARATION_RESULTS
+        },
+        request.signal
+      )
+      .catch(() => null)
+  let declarations: SearchResult | null = null
+
+  const javaImport = grammar.family === 'java' ? findJavaTypeImport(request) : null
+  if (javaImport) {
+    // `import b.B;` names one type, so a same-named type of another package is not a match.
+    const findImported = (files: SearchFileResult[]): Promise<SymbolDefinitionTarget[]> =>
+      findInFiles(
+        files.filter((file) =>
+          javaImport.isNamedLike(normalizeRelativePath(file.relativePath, request.worktreePath))
+        ),
+        javaImport.isDeclaredIn
+      )
+    let imported = await findImported(mentions.files)
+    if (reachedCap && !request.signal?.aborted) {
+      declarations = await searchDeclarations()
+      imported = [...imported, ...(await findImported(declarations?.files ?? []))]
     }
-    const declarations = await host.searchFiles(declarationSearch, request.signal).catch(() => null)
+    if (request.signal?.aborted) {
+      return []
+    }
+    if (imported.length > 0) {
+      resolutionCache.set(cacheKey, imported)
+      return imported
+    }
+    readCandidates.clear()
+  }
+
+  let results = await findInFiles(mentions.files)
+  if (results.length === 0 && reachedCap && !request.signal?.aborted) {
+    declarations ??= await searchDeclarations()
     if (!declarations) {
       return []
     }
@@ -398,26 +418,6 @@ export async function resolveSymbolDefinitions(
     resolutionCache.set(cacheKey, results)
   }
   return results
-}
-
-/** `import b.B;` names one type, so a same-named type of another package is not a match. */
-async function findImportedJavaTypes(
-  request: ResolveDefinitionRequest,
-  host: DefinitionSearchHost,
-  textSearch: SearchOptions,
-  findInFiles: (
-    files: SearchFileResult[],
-    canDeclare: (fileText: string) => boolean
-  ) => Promise<SymbolDefinitionTarget[]>
-): Promise<SymbolDefinitionTarget[]> {
-  const javaImport = findJavaTypeImport(request)
-  if (!javaImport) {
-    return []
-  }
-  const imported = await host
-    .searchFiles({ ...textSearch, includePattern: javaImport.includePattern }, request.signal)
-    .catch(() => null)
-  return findInFiles(imported?.files ?? [], javaImport.isDeclaredIn)
 }
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
