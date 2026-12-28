@@ -171,7 +171,7 @@ export function useFileExplorerRowScrolling({
     // Set together with the row's move, so only that commit may scroll.
     followedLinkRef.current = openedLink
     const index = rowProjection.getIndexByPath(openedLink.path)
-    if (index === null) {
+    if (index === null || selectedPath !== openedLink.path) {
       return
     }
     virtualizer.scrollToIndex(index, { align: 'auto' })
@@ -179,7 +179,7 @@ export function useFileExplorerRowScrolling({
     if (document.activeElement === document.body) {
       scrollRef.current?.focus()
     }
-  }, [openedLink, rowProjection, scrollRef, virtualizer])
+  }, [openedLink, rowProjection, scrollRef, selectedPath, virtualizer])
 
   return {
     virtualizer,
