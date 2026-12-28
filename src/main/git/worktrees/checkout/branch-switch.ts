@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/git/branch-switch-target'
 import {
   resolveBranchSwitchTarget,
+  branchOccupiedFailure,
   branchSwitchFailure,
   branchSwitchTrackingFailure,
   readCurrentBranch,
@@ -357,7 +358,9 @@ export async function switchBranchGuarded(
               "Orca couldn't check out this commit. Check this repository in a terminal, then try again."
           )
         }
-        throw typeof target === 'string' ? error : branchSwitchFailure(error, branch)
+        throw typeof target === 'string'
+          ? (branchOccupiedFailure(readGitCommandFailureStderr(error) ?? '') ?? error)
+          : branchSwitchFailure(error, branch)
       }
       deps.onSwitched?.()
       const stderr = readGitCommandFailureStderr(error) ?? ''

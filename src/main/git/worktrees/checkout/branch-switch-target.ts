@@ -129,6 +129,19 @@ export async function resolveBranchSwitchTarget(
   return { branch, creation: { kind: 'remote', startPoint: full } }
 }
 
+export function branchOccupiedFailure(text: string): Error | null {
+  // Why: git quotes the path raw, so an apostrophe inside it must not end the match.
+  const occupied = /(?:already checked out at|already used by worktree at) (['"])(.+)\1\s*$/m.exec(
+    text
+  )
+  return (
+    occupied &&
+    new Error(
+      `Checked out in ${occupied[2]}. Open that workspace or switch its branch in a terminal, then try again.`
+    )
+  )
+}
+
 export function branchSwitchFailure(error: unknown, branch: string): Error {
   if (error instanceof BranchSwitchCollisionError) {
     return error
@@ -137,14 +150,9 @@ export function branchSwitchFailure(error: unknown, branch: string): Error {
   if (/already exists/.test(text)) {
     return new BranchSwitchCollisionError(branch)
   }
-  // Why: git quotes the path raw, so an apostrophe inside it must not end the match.
-  const occupied = /(?:already checked out at|already used by worktree at) (['"])(.+)\1\s*$/m.exec(
-    text
-  )
+  const occupied = branchOccupiedFailure(text)
   if (occupied) {
-    return new Error(
-      `Checked out in ${occupied[2]}. Open that workspace or switch its branch in a terminal, then try again.`
-    )
+    return occupied
   }
   const tracking = branchSwitchTrackingFailure(text, branch)
   if (tracking) {
