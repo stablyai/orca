@@ -212,3 +212,29 @@ it.each([10, 100])('bounds pending work and shares one renewal across %i closes'
   expect(loginSaveResults).toHaveLength(Math.min(size, 64))
   expect(loginSaveResults.every(({ outcome }) => outcome === 'saved')).toBe(true)
 })
+
+it('keeps a lookup slot for a renewal after two closes in the same stalled folder', async () => {
+  const lock = join(cwd, '.oauth_refresh.lock')
+  await writeFile(lock, '')
+  await writeFile(`${lock}.owner`, JSON.stringify({ pid: 100 }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const stalled = Promise.withResolvers<never>()
+  const stat = vi.spyOn(fs, 'lstat').mockReturnValue(stalled.promise)
+  for (let i = 0; i < 2; i++) {
+    const closed = chat(join(cwd, 'stalled')).close(() => {})
+    await vi.advanceTimersByTimeAsync(1000)
+    await closed
+  }
+  stat.mockRestore()
+  vi.useRealTimers()
+  const interrupted = Promise.withResolvers<void>()
+  const closing = chat().close(interrupted.resolve)
+  try {
+    expect(await Promise.race([interrupted.promise.then(() => 'held'), closing])).toBe('held')
+  } finally {
+    stalled.reject({ code: 'ENOENT' })
+    await rm(lock)
+    await closing
+  }
+  await vi.waitFor(() => expect(loginSaveResults).toHaveLength(1))
+})
