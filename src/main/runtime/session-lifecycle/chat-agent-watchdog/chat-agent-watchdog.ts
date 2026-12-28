@@ -296,14 +296,21 @@ export class ChatAgentWatchdog {
       this.noteRunning(pane, current)
       return
     }
+    // The user may turn automatic restart off while the read is in flight.
+    if (!this.deps.autoRestartEnabled()) {
+      this.update(paneKey, withChatAgentState(current, { phase: 'gave-up' }))
+      return
+    }
     const now = this.deps.now()
     const attempts = [...recentChatAgentRestarts(current.state.attempts, now), now]
     const started = withChatAgentState(current, { attempts, nextAttemptAt: undefined })
     this.update(paneKey, started)
     // Read again last before the stop: an agent the user started in this terminal meanwhile is recorded as running.
-    const stillCurrent = this.generations.confirmShell(pane, isCurrent, () =>
+    const confirmShell = this.generations.confirmShell(pane, isCurrent, () =>
       this.noteRunning(pane, this.records.get(paneKey))
     )
+    const stillCurrent = async (): Promise<boolean> =>
+      (await confirmShell()) && this.deps.autoRestartEnabled()
     const outcome: ChatAgentRestartOutcome = await this.deps
       .restart(pane, started, { isCurrent, stillCurrent })
       .catch(() => ({ ok: false, reason: 'failed' }))
