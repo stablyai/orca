@@ -24,6 +24,7 @@ import {
   type PluginGitBytesRunner
 } from '../installation/plugin-git-tree'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
+import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
 import {
   readPluginManifestFileText,
   readPluginManifestText
@@ -114,7 +115,6 @@ async function committedReleaseEntry(
     }
     // Why: the tree is a deleted temp copy, so its paths only confuse the author.
     const withoutTree = (message: string) => message.replaceAll(`${tree}${sep}`, '')
-    const hashed = await hashPluginTree(tree)
     let rawManifest: unknown
     let encodingErrors: string[]
     try {
@@ -135,11 +135,14 @@ async function committedReleaseEntry(
     if (encodingErrors.length > 0) {
       return notInstallable(encodingErrors.join('; '))
     }
-    if (!hashed.ok) {
-      return notInstallable(hashed.error)
-    }
     if (!parsed.ok) {
       return notInstallable(parsed.error)
+    }
+    const hashed = await hashPluginTree(tree, {
+      include: pluginInstallFiles(parsed.manifest)?.includes
+    })
+    if (!hashed.ok) {
+      return notInstallable(hashed.error)
     }
     // Why: install refuses a commit whose declared files are missing, e.g. a manifest committed alone.
     const files = await validatePluginInstallTree(tree, parsed.manifest)

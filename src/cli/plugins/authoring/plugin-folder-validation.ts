@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve, sep } from 'node:path'
 import { hashPluginTree } from '../../../main/plugins/artifacts/plugin-content-hash'
+import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
 import {
   validateDeclaredPluginArtifacts,
   validatePluginInstallContent
@@ -101,6 +102,13 @@ async function contentErrors(root: string, manifest: PluginManifest): Promise<st
 
 /** The checks `pnpm validate:plugin` runs, plus every file Orca reads at load. Offline; never runs plugin code. */
 export async function validatePluginTarget(target: string): Promise<PluginValidationReport> {
+  const { manifest: _manifest, ...report } = await readPluginTarget(target)
+  return report
+}
+
+async function readPluginTarget(
+  target: string
+): Promise<PluginValidationReport & { manifest?: PluginManifest }> {
   const file = resolveTargetFile(target)
   const root = dirname(file)
   const name = basename(file)
@@ -128,6 +136,7 @@ export async function validatePluginTarget(target: string): Promise<PluginValida
     ...(parsed.warnings ?? [])
   ]
   return {
+    manifest,
     path: root,
     file,
     kind,
@@ -155,11 +164,13 @@ export type PluginInspection = PluginValidationReport & {
 }
 
 export async function inspectPluginFolder(target: string): Promise<PluginInspection> {
-  const report = await validatePluginTarget(target)
+  const { manifest, ...report } = await readPluginTarget(target)
   if (report.kind !== 'plugin') {
     return report
   }
-  const hashed = await hashPluginTree(report.path)
+  const hashed = await hashPluginTree(report.path, {
+    include: manifest && pluginInstallFiles(manifest)?.includes
+  })
   return hashed.ok
     ? {
         ...report,

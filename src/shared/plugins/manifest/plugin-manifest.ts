@@ -32,6 +32,7 @@ import {
   pluginFieldDoc,
   pluginPathFieldDoc,
   PLUGIN_DERIVED_PUBLISHER_SINCE,
+  PLUGIN_INSTALL_FILES_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_SCHEMA_SINCE_V1,
   PLUGIN_SOURCE_MODULES_SINCE
@@ -178,6 +179,18 @@ export const pluginManifestV2Object = z
       )
     ),
     ...pluginManifestFields,
+    files: z
+      .array(pluginRelativePathSchema)
+      .min(1)
+      .max(256)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'Files and directories to install, relative to the plugin root. Use exact paths with matching case, without globs or trailing slashes. Directories include their contents. Include all declared artifacts and their dependencies. Orca always keeps orca-plugin.json and root README and LICENSE files. Omit this field to install the entire tree. Source size and path checks still apply to the whole tree.',
+          PLUGIN_INSTALL_FILES_SINCE,
+          [['dist', 'assets/icon.png']]
+        )
+      ),
     // Why optional: Orca derives the publisher (plugin-publisher-derivation.ts), so a value is ignored.
     publisher: pluginIdSchema.optional().meta({
       deprecated: true,

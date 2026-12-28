@@ -110,6 +110,8 @@ export async function hashPluginTree(
     devFolder?: boolean
     manifestPaths?: ReadonlySet<string>
     only?: ReadonlySet<string>
+    /** Install selection on case-sensitive, slash-separated source paths. */
+    include?: (path: string) => boolean
   } = {}
 ): Promise<PluginTreeHashResult> {
   const files: PluginFile[] = []
@@ -131,7 +133,10 @@ export async function hashPluginTree(
       // Normalize separators so the same tree hashes identically on Windows.
       const rel = relative(root, file.path).replaceAll('\\', '/')
       // Why lowercased: macOS and Windows open `Orca-Plugin.json` for `orca-plugin.json`.
-      if (options.only && !options.only.has(rel.toLowerCase())) {
+      if (
+        (options.only && !options.only.has(rel.toLowerCase())) ||
+        (options.include && !options.include(rel))
+      ) {
         continue
       }
       totalBytes += file.size

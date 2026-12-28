@@ -60,7 +60,7 @@ export async function resolvePathFromRealRoot(
   rootDir: string,
   rootReal: string,
   relativePath: string,
-  kind: 'file' | 'directory',
+  kind: 'file' | 'directory' | 'entry',
   maxBytes?: number
 ): Promise<string> {
   const artifactReal = await realpath(resolve(rootDir, ...relativePath.split(/[\\/]/)))
@@ -68,6 +68,9 @@ export async function resolvePathFromRealRoot(
     throw new Error('resolves outside the plugin directory')
   }
   const artifactStat = await stat(artifactReal)
+  if (kind === 'entry' && !artifactStat.isFile() && !artifactStat.isDirectory()) {
+    throw new Error('is not a regular file or directory')
+  }
   if (kind === 'file' && !artifactStat.isFile()) {
     throw new Error('is not a regular file')
   }

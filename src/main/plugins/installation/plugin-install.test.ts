@@ -76,6 +76,52 @@ afterEach(async () => {
 })
 
 describe('installPluginFromLocalPath', () => {
+  it('publishes only the selected files under the hash approved for a plugin', async () => {
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    const install = () =>
+      installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.325' })
+    const writeManifest = (files: string[]) =>
+      writeFile(
+        join(sourcePath, 'orca-plugin.json'),
+        JSON.stringify({
+          manifestVersion: 2,
+          execution: 'sandboxed-ui',
+          id: 'demo',
+          name: 'Demo',
+          version: '1.0.0',
+          engines: { orca: '>=1.4.325' },
+          files,
+          contributes: { panels: [{ id: 'panel', title: 'Panel', entry: 'ui/panel.html' }] }
+        })
+      )
+    await mkdir(join(sourcePath, 'ui'))
+    await writeFile(join(sourcePath, 'ui', 'panel.html'), '<h1>Panel</h1>')
+    await writeFile(join(sourcePath, 'ui-dev.js'), 'repository only')
+    await writeFile(join(sourcePath, 'README.md'), 'About')
+    await writeFile(join(sourcePath, 'LICENSE'), 'Terms')
+    await writeManifest(['ui'])
+    const first = await install()
+    if (!first.ok) {
+      throw new Error(first.error)
+    }
+    const installed = join(pluginsDir, first.pluginKey, first.contentHash)
+    expect((await readdir(installed)).sort()).toEqual([
+      'LICENSE',
+      'README.md',
+      'orca-plugin.json',
+      'ui'
+    ])
+    expect(await readFile(join(installed, 'ui', 'panel.html'), 'utf8')).toBe('<h1>Panel</h1>')
+    await writeFile(join(sourcePath, 'ui-dev.js'), 'changed')
+    expect(await install()).toMatchObject({ ok: true, contentHash: first.contentHash })
+    await writeManifest(['ui-dev.js'])
+    expect(await install()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('ui/panel.html')
+    })
+  })
+
   it('keeps the current plugin and never offers a failed update as a rollback', async () => {
     const sourcePath = await tempRoot('orca-plugin-source-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')

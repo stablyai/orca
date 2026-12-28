@@ -10,6 +10,7 @@ import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-
 import { PLUGIN_NEW_FILE_TEMPLATE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-new-file-contribution'
 import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 import { validatePluginImageArtifacts } from '../media/plugin-image-artifact-validation'
+import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
 import { validatePluginFontArtifacts } from '../media/plugin-font-files'
 import { PLUGIN_FONT_FILE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-font-contribution'
 import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
@@ -33,7 +34,7 @@ export const PLUGIN_ICON_THEME_MAX_BYTES = 64 * 1024
 
 type DeclaredArtifact =
   | { label: string; path: string; kind: 'file'; maxBytes: number }
-  | { label: string; path: string; kind: 'directory' }
+  | { label: string; path: string; kind: 'directory' | 'entry' }
 
 function declaredFile(label: string, path: string | undefined, maxBytes: number) {
   return path === undefined ? [] : [{ label, path, kind: 'file' as const, maxBytes }]
@@ -152,7 +153,13 @@ export async function validateDeclaredPluginArtifacts(
   // Why: installed plugins predate the case rule, so startup must not drop them on macOS/Windows.
   { allowCaseMismatch = false }: { allowCaseMismatch?: boolean } = {}
 ): Promise<PluginArtifactValidationResult> {
+  const files = pluginInstallFiles(manifest)
   const artifacts = declaredArtifactPaths(manifest)
+  if (files && !allowCaseMismatch) {
+    for (const path of files.roots) {
+      artifacts.push({ label: 'files entry', path, kind: 'entry' })
+    }
+  }
   if (artifacts.length === 0) {
     return { ok: true }
   }
@@ -173,6 +180,9 @@ export async function validateDeclaredPluginArtifacts(
     return { ok: false, error: errorMessage(error) }
   }
   for (const artifact of artifacts) {
+    if (files && !files.includes(normalizePluginManifestEntryPath(artifact.path))) {
+      return { ok: false, error: `files must include ${artifact.label} ${artifact.path}` }
+    }
     if (seen.has(artifact.path)) {
       continue
     }

@@ -53,6 +53,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `contributes.connections` | any[] | no | 1.4.245 | Reserved for account connections; must be empty until their format is defined. |
 | `contributes.sidebarCards` | any[] | no | 1.4.245 | Reserved for sidebar cards; must be empty until their format is defined. |
 | `capabilities` | [Capability](#capability)[] | no | 1.4.160 | Host APIs the plugin asks the user to grant. At most 32. |
+| `files` | string[] | no | 1.4.325 | Files and directories to install, relative to the plugin root. Use exact paths with matching case, without globs or trailing slashes. Directories include their contents. Include all declared artifacts and their dependencies. Orca always keeps orca-plugin.json and root README and LICENSE files. Omit this field to install the entire tree. Source size and path checks still apply to the whole tree. Example: `["dist","assets/icon.png"]` |
 | `cover` | object | no | 1.4.245 | Wide image at the top of the plugin page. |
 | `cover.path` | string | yes | 1.4.245 | Cover image shown on the plugin page, 16:10 recommended (1600×1000). PNG, JPEG, WEBP, static, at least 800×500, at most 1024 KB. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"images/cover.png"` |
 | `cover.alt` | string | yes | 1.4.245 | What the image shows, for screen readers. Required. Example: `"The Dusk theme on a terminal"` |

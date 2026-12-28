@@ -24,6 +24,7 @@ import type {
 import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
+import { pluginInstallFiles } from '#shared/plugins/installation/plugin-install-files'
 import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
 import { publishPluginInstall } from './plugin-install-publication'
 import { discardUnpublishedPluginVersion } from './plugin-install-provenance'
@@ -116,7 +117,9 @@ export async function inspectPluginInstallTree(input: {
   if (!declaredArtifacts.ok) {
     return { ok: false, error: `invalid declared artifact: ${declaredArtifacts.error}` }
   }
-  const treeHash = await hashPluginTree(input.rootDir)
+  const treeHash = await hashPluginTree(input.rootDir, {
+    include: pluginInstallFiles(manifest)?.includes
+  })
   if (!treeHash.ok) {
     return { ok: false, error: treeHash.error }
   }
@@ -217,13 +220,21 @@ export async function installStagedPluginTree(input: {
       // Rehash the copy before publication because the source may change during copying.
       // Why: verbatimSymlinks copies a linked root as a link (EPERM on Windows, symlinked install on POSIX).
       const stagingRoot = await realpath(input.stagingDir).catch(() => resolve(input.stagingDir))
+      const files = pluginInstallFiles(manifest)
       await copyPath(stagingRoot, stagedVersionDir, {
         recursive: true,
         verbatimSymlinks: true,
         // Exclude source-control metadata before copying so repository size cannot bypass install limits.
         filter: (source) => {
           const fromRoot = relative(stagingRoot, resolve(source))
-          return fromRoot !== '.git' && !fromRoot.startsWith(`.git${sep}`)
+          if (fromRoot === '.git' || fromRoot.startsWith(`.git${sep}`)) {
+            return false
+          }
+          if (!files || !fromRoot) {
+            return true
+          }
+          const path = fromRoot.split(sep).join('/')
+          return files.includes(path) || files.parents.has(path)
         }
       })
       const copiedHash = await hashPluginTree(stagedVersionDir)
