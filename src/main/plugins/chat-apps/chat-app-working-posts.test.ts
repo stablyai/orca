@@ -471,7 +471,7 @@ it('stops only the work that its post shows, and only from there', async () => {
   const { press, stopped, answers } = await stopping(orca)
   orca.working.handle(turn('turn-started', 7))
   expect(await press({}, `${ID}2`)).toEqual({ note: 'No active turn to stop.' })
-  await press({ at: { chat: 'other', message: 'm' } })
+  await press({ at: { chat: 'other', message: [...shown.keys()][0] } })
   await press({ at: { chat: 'room', message: 'older' } })
   await press({ button: 'stop-abc' })
   expect(stopped).toEqual([])
