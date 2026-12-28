@@ -14,7 +14,11 @@ export default function AboutPage() {
   return (
     <AboutScreen
       onBack={() => router.back()}
-      openExternal={openExternalLink}
+      openExternal={async (url) => {
+        if (!(await openExternalLink(url))) {
+          throw new Error('nothing opened the link')
+        }
+      }}
       versionLabel={versionLabel}
       onVersionPress={() => {
         versionTaps.current += 1
