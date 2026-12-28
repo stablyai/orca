@@ -202,6 +202,22 @@ describe('import-path-resolver', () => {
     const longComment = `// ${'import '.repeat(5000)}`
     expect(extractImportSpecifierAtColumn(longComment, 100, 'ecmascript')).toBeNull()
   })
+
+  it('reads `type` as a name unless it modifies another name', () => {
+    const cases = [
+      ['{ type }', 'type', 'type'],
+      ['{ type\n  as t }', 't', 'type'],
+      ['{ type as as t }', 't', 'as'],
+      ['{ type Foo as Bar }', 'Bar', 'Foo']
+    ]
+    for (const [clause, localName, importedName] of cases) {
+      const source = `import ${clause} from './schema'`
+      expect(findLocalSymbolImport(source, localName, 'ecmascript'), clause).toEqual({
+        specifier: './schema',
+        importedName
+      })
+    }
+  })
 })
 
 describe('destructured bindings, default imports, shadowing, and cache safety', () => {
