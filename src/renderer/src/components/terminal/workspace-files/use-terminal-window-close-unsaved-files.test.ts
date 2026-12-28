@@ -291,22 +291,17 @@ it.each([
   expect(nativeAnswers).toEqual(['close'])
 })
 
-it('saves an issue command reverted while the first edit is still being written', async () => {
+it('sends an issue command revert before the first edit finishes writing', async () => {
   const firstWrite = Promise.withResolvers<void>()
-  let stored = 'old'
+  const writeIssueCommand = vi.fn((_args: { content: string }) => firstWrite.promise)
   vi.stubGlobal('api', {
     ...window.api,
     hooks: {
-      readIssueCommand: () => Promise.resolve({ status: 'ok', localContent: stored }),
-      writeIssueCommand: async ({ content }: { content: string }) => {
-        if (content === 'typed') {
-          await firstWrite.promise
-        }
-        stored = content
-      }
+      readIssueCommand: () => Promise.resolve({ status: 'ok', localContent: 'old' }),
+      writeIssueCommand
     }
   })
-  const { result } = renderHook(() =>
+  const { result, unmount } = renderHook(() =>
     useRepositoryIssueCommand({
       repoId: 'repo-1',
       repoHostIdentity: 'local repo-1',
@@ -320,7 +315,8 @@ it('saves an issue command reverted while the first edit is still being written'
       void result.current.commitIssueCommand()
     })
   }
-  await settled(() => firstWrite.resolve())
+  unmount()
 
-  expect(stored).toBe('old')
+  expect(writeIssueCommand.mock.calls.map(([args]) => args.content)).toEqual(['typed', 'old'])
+  firstWrite.resolve()
 })

@@ -10,30 +10,36 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 
+type IssueCommandSave = {
+  /** Undefined once the write failed, so the stored text is unknown and any draft is sent again. */
+  draft: string | undefined
+  written: Promise<void>
+}
+
 function createIssueCommandSaveScope(hostId: ExecutionHostId, repoId: string) {
-  let pending = Promise.resolve()
-  const scope: {
-    canSave: boolean
-    lastCommitted: string | undefined
-    readAnswered: PromiseWithResolvers<void>
-    save: (draft: string) => Promise<void>
-  } = {
+  const unread: IssueCommandSave = { draft: undefined, written: Promise.resolve() }
+  const scope = {
     // Unknown content must never be saved over: an empty draft would delete a hidden override.
     canSave: false,
-    lastCommitted: undefined,
     readAnswered: Promise.withResolvers<void>(),
-    save(draft: string): Promise<void> {
-      const attempt = pending.then(async () => {
-        // Compare after older writes settle: a revert can equal the value before an in-flight save.
-        if (draft === scope.lastCommitted) {
-          return
-        }
-        scope.lastCommitted = undefined
-        await writeRuntimeIssueCommand(hostId, repoId, draft, { wakeWslDistro: true })
-        scope.lastCommitted = draft
-      })
-      pending = attempt.catch(() => {})
-      return attempt
+    latestSave: unread,
+    /** Sends at once and lets the host order the writes: one held back here is lost if the window closes. */
+    save(draft: string): IssueCommandSave {
+      // Compare with the last text sent, not confirmed: a revert can equal the text before a pending write.
+      if (draft === scope.latestSave.draft) {
+        return scope.latestSave
+      }
+      const save: IssueCommandSave = {
+        draft,
+        written: writeRuntimeIssueCommand(hostId, repoId, draft, { wakeWslDistro: true }).catch(
+          (error) => {
+            save.draft = undefined
+            throw error
+          }
+        )
+      }
+      scope.latestSave = save
+      return save
     }
   }
   return scope
@@ -99,14 +105,14 @@ export function useRepositoryIssueCommand({
           updateIssueCommandDraft(localContent)
         }
         setHasSharedIssueCommand(Boolean(result.sharedContent))
-        scope.lastCommitted = localContent
+        scope.latestSave = { draft: localContent, written: Promise.resolve() }
       },
       onError: () => {
         scope.readAnswered.resolve()
         // A failed read stays editable, as before; only a refused one is known to hide content.
         scope.canSave = true
         setHasSharedIssueCommand(false)
-        scope.lastCommitted = ''
+        scope.latestSave = { draft: '', written: Promise.resolve() }
       }
     })
 
@@ -115,7 +121,7 @@ export function useRepositoryIssueCommand({
       saveScopeRef.current = null
       scope.readAnswered.resolve()
       if (scope.canSave) {
-        void scope.save(issueCommandDraftRef.current.trim()).catch((error) => {
+        void scope.save(issueCommandDraftRef.current.trim()).written.catch((error) => {
           console.error('[RepositoryHooksSection] Failed to save issue command on unmount:', error)
         })
       }
@@ -129,9 +135,12 @@ export function useRepositoryIssueCommand({
     }
     const trimmed = issueCommandDraftRef.current.trim()
     updateIssueCommandDraft(trimmed)
+    const save = scope.save(trimmed)
+    // A late answer to an older save must not replace the newest one's inline error.
+    const isNewest = () => saveScopeRef.current === scope && scope.latestSave === save
     try {
-      await scope.save(trimmed)
-      if (saveScopeRef.current === scope) {
+      await save.written
+      if (isNewest()) {
         setIssueCommandSaveError(null)
       }
     } catch (error) {
@@ -142,7 +151,7 @@ export function useRepositoryIssueCommand({
           'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
           'Failed to save GitHub issue command.'
         )
-      if (saveScopeRef.current === scope) {
+      if (isNewest()) {
         setIssueCommandSaveError(message)
       }
       toast.error(message)
