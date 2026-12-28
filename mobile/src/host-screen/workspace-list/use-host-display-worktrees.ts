@@ -34,6 +34,7 @@ function hostListRows(desktop: readonly Worktree[], servers: readonly Worktree[]
     if (
       typeof row.displayName === 'string' &&
       typeof row.repo === 'string' &&
+      (row.displayName || row.repo) &&
       typeof row.branch === 'string' &&
       typeof row.path === 'string'
     ) {
