@@ -21,6 +21,7 @@ import { structuredWorkerIdentities } from '../../../../orchestration/terminal-a
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { PaneAgentsPart } from '../../../../agent-session/status/pane-agents-part'
 import {
   ensureSessionWorkerRecords,
   inspectSessionWorker
@@ -38,7 +39,7 @@ import { latestLiveAgentStatusRowsByPaneKey } from '../../../../../../shared/age
 import {
   projectTerminalPresence,
   type TerminalPresenceCandidate,
-  type TerminalPresenceReads
+  type PartialTerminalPresenceReads
 } from './session-worker-terminal-presence'
 import {
   filterDispatchFleetStatusRows,
@@ -71,10 +72,11 @@ export type SessionWorkersRuntime = Pick<
   | 'getOrchestrationFleetAgentStatusSnapshot'
   | 'ensureStructuredAgentSessionHost'
   | 'getAgentStatusSnapshotFn'
-  | 'checkTerminalAgentPresence'
 > &
   FederatedFleetRuntime &
-  Partial<TerminalPresenceReads>
+  PartialTerminalPresenceReads & {
+    parts: { agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'> }
+  }
 
 /** For surfaces that only show workers: an open terminal worker whose terminal its host can't find at all reads as
  *  `stopped`, as one that exited without reporting does. Its Dispatch stays open, so a coordinator's read leaves this off. */

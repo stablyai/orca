@@ -1,5 +1,6 @@
 /** orcad prints this before a startup error, so clients can read its verdict from orcad.log. */
 export const ORCAD_STARTUP_FAILURE_PREFIX = 'orcad: failed to start:'
+export const ORCAD_WATCHER_READINESS_TIMEOUT = 'Bundled file watcher readiness timed out'
 
 // Bounded so a hostile log tail cannot backtrack quadratically.
 const HELD_DATA_ROOT_OWNER =
