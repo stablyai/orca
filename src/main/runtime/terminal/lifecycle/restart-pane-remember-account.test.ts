@@ -334,6 +334,21 @@ describe('remembering the prepared Codex account after a failed Restart', () => 
     )
   }
 
+  it('keeps the saved /review path when a Windows lock prevents switching accounts', async () => {
+    const env = await setupPlatformPane('win32')
+    vi.mocked(writerLocks.startCodexThreadLockProbe)
+      .mockReset()
+      .mockResolvedValue({ answer: 'held' })
+    const parent = env.saved().providerSession.transcriptPath!
+    const archive = join(env.homeB, 'archived_sessions')
+    await mkdir(archive)
+    await rename(parent, join(archive, basename(parent)))
+    await prepareParentPath(env, '/review')
+    const child = env.saved().providerSession.transcriptPath
+    await failFirstStart(env)
+    expect(env.saved().providerSession.transcriptPath).toBe(child)
+  })
+
   const posix = it.skipIf(realPlatform === 'win32')
   posix.each(['pathless', '/review'])('remembers the parent found by ID (%s)', async (mode) => {
     const env = await setupPlatformPane('linux')

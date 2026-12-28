@@ -163,7 +163,8 @@ export async function prepareWindowsCodexAccountRestart(args: {
     }
     return {
       prepared,
-      ...(resolved.transcriptPath && { transcriptPath: resolved.transcriptPath }),
+      ...(!resolved.windowsRestartKeptOldAccount &&
+        resolved.transcriptPath && { transcriptPath: resolved.transcriptPath }),
       ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true })
     }
   } catch (error) {
