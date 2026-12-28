@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   Server,
+  utils,
   type AuthenticationType,
   type KeyboardAuthContext,
   type PasswordAuthContext
@@ -24,6 +25,12 @@ const { privateKey: hostKey } = generateKeyPairSync('rsa', {
   privateKeyEncoding: { type: 'pkcs1', format: 'pem' },
   publicKeyEncoding: { type: 'spki', format: 'pem' }
 })
+const { private: lockedKey } = utils.generateKeyPairSync('ecdsa', {
+  bits: 256,
+  passphrase: 'key-passphrase',
+  cipher: 'aes256-ctr',
+  rounds: 1
+})
 
 describe('keyboard-interactive password handling', () => {
   let home: string
@@ -31,7 +38,7 @@ describe('keyboard-interactive password handling', () => {
   let signIn: (ask: (prompt: string) => Promise<string>) => Promise<boolean>
   let checkPassword: (context: PasswordAuthContext) => void
   let listedMethods: AuthenticationType[]
-  let userAnswers: string[]
+  let userAnswers: (string | null)[]
   let prompts: string[]
   let target: SshTarget
   let connection: SshConnection
@@ -76,7 +83,8 @@ describe('keyboard-interactive password handling', () => {
     connection = new SshConnection(target, {
       onStateChange: () => {},
       onCredentialRequest: async (_targetId, kind, detail) => {
-        prompts.push(kind === 'password' ? 'login password' : detail)
+        const names = { password: 'login password', passphrase: 'key passphrase' }
+        prompts.push(kind === 'keyboard-interactive' ? detail : names[kind])
         return userAnswers.shift() ?? null
       }
     })
@@ -186,15 +194,23 @@ describe('keyboard-interactive password handling', () => {
   it.each([
     {
       name: 'asks again for a refused saved password after an explicit key',
-      explicitKey: true,
+      identityKey: hostKey,
       password: 'new',
       passwordMethodWorks: true,
       expectedRefused: ['old'],
       expectedPrompts: ['login password', 'Code:']
     },
     {
+      name: 'asks again for a refused saved password after a locked key stays locked',
+      identityKey: lockedKey,
+      password: 'new',
+      passwordMethodWorks: true,
+      expectedRefused: ['old'],
+      expectedPrompts: ['key passphrase', 'login password', 'Code:']
+    },
+    {
       name: 'reuses a saved password the host takes only as a challenge answer',
-      explicitKey: false,
+      identityKey: null,
       password: 'old',
       passwordMethodWorks: false,
       expectedRefused: [],
@@ -202,22 +218,22 @@ describe('keyboard-interactive password handling', () => {
     },
     {
       name: 'reuses a saved password the host accepted as a first step',
-      explicitKey: false,
+      identityKey: null,
       password: 'old',
       passwordMethodWorks: true,
       expectedRefused: [],
       expectedPrompts: ['Code:']
     }
   ])('without an SSH agent, $name', async (scenario) => {
-    const { password } = scenario
-    if (scenario.explicitKey) {
-      target.identityFile = join(home, 'refused-key')
-      writeFileSync(target.identityFile, hostKey, { mode: 0o600 })
-    }
+    const { password, identityKey } = scenario
     signIn = async (ask) => (await ask('Password: ')) === 'old'
     userAnswers = ['old']
     await connection.connect()
 
+    if (identityKey) {
+      target.identityFile = join(home, 'identity-key')
+      writeFileSync(target.identityFile, identityKey, { mode: 0o600 })
+    }
     vi.stubEnv(
       'SSH_AUTH_SOCK',
       process.platform === 'win32'
@@ -239,6 +255,9 @@ describe('keyboard-interactive password handling', () => {
     signIn = async (ask) => isRight(await ask('Password: ')) && (await ask('Code: ')) === '123456'
     prompts = []
     userAnswers = password === 'old' ? ['123456'] : [password, '123456']
+    if (identityKey === lockedKey) {
+      userAnswers.unshift(null)
+    }
     await connection.reconnect()
 
     expect(connection.getState().status).toBe('connected')

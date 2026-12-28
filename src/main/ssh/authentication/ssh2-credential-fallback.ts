@@ -438,6 +438,9 @@ export async function recoverFailedSsh2Attempt(
       (isPassphraseError(err) && !unsentPassword) ||
       didAgentAbortKeyboardInteractive(config, err)
     ) {
+      if (didHostRefusePassword(config)) {
+        host.markCachedPasswordRefused()
+      }
       const keylessError = await connectOrContinue(host, passwordConfig, effectiveProxy)
       if (!keylessError) {
         return
