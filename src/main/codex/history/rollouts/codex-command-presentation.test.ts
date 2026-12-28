@@ -8,8 +8,8 @@ const LEGACY_KEY = ['sk', 'AbCdEfGhIjKlMnOpQrSt0123456789'].join('-')
 describe('redactCodexCommand', () => {
   it.each(['proj', 'ant-api03', 'svcacct', 'admin'])('redacts sk-%s keys whole', (kind) => {
     const key = ['sk', kind, PAYLOAD].join('-')
-    expect(redactCodexCommand(`API_KEY="${key}" node run.js`)).toBe(
-      'API_KEY="[REDACTED_SECRET]" node run.js'
+    expect(redactCodexCommand(`OPENAI_API_KEY="${key}" node run.js`)).toBe(
+      'OPENAI_API_KEY="[REDACTED_SECRET]" node run.js'
     )
   })
 
