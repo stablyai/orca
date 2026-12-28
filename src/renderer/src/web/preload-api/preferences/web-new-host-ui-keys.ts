@@ -2,15 +2,25 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 
 export type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
 
-/** Sends the newest key in its own write: an older host rejects a whole write that has a key it does not know. */
+/** Send new keys in separate writes because an older host rejects a whole write that has a key it does not know. */
 export function sendNewHostUiKeysApart(
   updates: UIUpdates,
   send: (updates: UIUpdates) => Promise<unknown>
 ): Promise<unknown> {
-  const { sidebarThreadsSizedWithoutProjects, ...known } = updates
-  if (sidebarThreadsSizedWithoutProjects === undefined || Object.keys(known).length === 0) {
+  const { sidebarThreadsSizedWithoutProjects, rightSidebarWidthByProject, ...known } = updates
+  if (
+    sidebarThreadsSizedWithoutProjects === undefined &&
+    rightSidebarWidthByProject === undefined
+  ) {
     return send(updates)
   }
-  // Both start now, so later writes cannot overtake the second one.
-  return Promise.all([send(known), send({ sidebarThreadsSizedWithoutProjects })])
+  const batches: UIUpdates[] = Object.keys(known).length ? [known] : []
+  if (sidebarThreadsSizedWithoutProjects !== undefined) {
+    batches.push({ sidebarThreadsSizedWithoutProjects })
+  }
+  if (rightSidebarWidthByProject !== undefined) {
+    batches.push({ rightSidebarWidthByProject })
+  }
+  // Start every write now so a later batch cannot overtake part of this one.
+  return batches.length === 1 ? send(updates) : Promise.all(batches.map((batch) => send(batch)))
 }

@@ -1,6 +1,7 @@
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice } from './ui-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import { parseRightSidebarProjectWidths } from '#shared/ui-chrome/window-chrome-ui-state-parse'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
 import {
   applyManualRepoOrder,
@@ -104,6 +105,8 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
             s.sidebarWidth,
             MAX_LEFT_SIDEBAR_WIDTH
           ),
+          rightSidebarWidthByProject:
+            parseRightSidebarProjectWidths(ui.rightSidebarWidthByProject) ?? {},
           rightSidebarWidth: sanitizePersistedSidebarWidth(
             ui.rightSidebarWidth,
             s.rightSidebarWidth,

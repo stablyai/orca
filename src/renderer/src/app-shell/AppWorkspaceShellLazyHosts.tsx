@@ -10,6 +10,10 @@ import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  rightSidebarWidthKeys,
+  selectRightSidebarWidth
+} from '@/store/slices/right-sidebar/right-sidebar-project-width'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
@@ -120,7 +124,7 @@ export function RightSidebarLoadingFallback({
   onRetry?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const savedWidth = useAppStoreKey('rightSidebarWidth')
+  const savedWidth = useAppStoreFields(rightSidebarWidthKeys, selectRightSidebarWidth)
   const bot = useRightSidebarActivityBot(true)
   const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
   const { effectiveTab } = useRightSidebarTabSelection(items)

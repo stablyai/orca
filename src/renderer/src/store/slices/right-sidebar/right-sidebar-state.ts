@@ -1,3 +1,4 @@
+import { rightSidebarProjectKey } from './right-sidebar-project-width'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
 import type {
   ActiveRightSidebarTab,
@@ -17,6 +18,7 @@ export type RightSidebarState = {
   /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
   rightSidebarOpenBeforeBots: boolean | null
   rightSidebarWidth: number
+  rightSidebarWidthByProject: Record<string, number>
   rightSidebarTab: ActiveRightSidebarTab
   /** In memory, set only on a bot page: the workspace tab its panel stands in for, which is what persists. */
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
@@ -63,6 +65,7 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
+    rightSidebarWidthByProject: {},
     rightSidebarTab: 'explorer',
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
@@ -82,7 +85,20 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     setActivityBarHidden: (activityBarHidden) => set({ activityBarHidden }),
     toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
     setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
-    setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
+    setRightSidebarWidth: (width) =>
+      set((state) => {
+        const key = rightSidebarProjectKey(state)
+        if (!key) {
+          return { rightSidebarWidth: width }
+        }
+        return state.rightSidebarWidthByProject[key] === width
+          ? state
+          : {
+              rightSidebarWidthByProject: replaceRecordEntries(state.rightSidebarWidthByProject, [
+                [key, width]
+              ])
+            }
+      }),
     setRightSidebarTab: (tab, options) =>
       set((s) => ({
         rightSidebarTab: tab,
