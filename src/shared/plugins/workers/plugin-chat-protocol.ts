@@ -51,6 +51,7 @@ export const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
 const HISTORY_TEXT_MAX_LENGTH = 2_000
+const MOST_EARLIER = 100
 const QUOTE_TEXT_MAX_LENGTH = 32 * 1024
 
 /** Refused, not cleaned: two ids that differ only in what Orca took out would become one. */
@@ -233,7 +234,7 @@ export function readChatConnected(answer: unknown): ChatConnected {
 /** Of a history. One that Orca cannot read is left out: none of them is an order. */
 const historySchema = lazyZodSchema(() =>
   z.array(z.unknown()).transform((messages) =>
-    messages.flatMap((message): ChatIncoming[] => {
+    messages.slice(-MOST_EARLIER).flatMap((message): ChatIncoming[] => {
       const { data } = incomingSchema.safeParse(message)
       return data
         ? [{ ...data, text: sliceAtCodeUnitLimit(data.text, HISTORY_TEXT_MAX_LENGTH) }]

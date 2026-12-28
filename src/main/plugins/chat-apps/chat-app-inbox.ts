@@ -27,6 +27,7 @@ import {
   quotedAuthorAccess,
   type SenderRole
 } from '../../local-connectors/sender-role'
+import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
 import { readChatAppHistory } from './chat-app-history'
 import type { ChatAppOutbox } from './chat-app-outbox'
@@ -67,7 +68,7 @@ export type ChatAppInboxDeps = {
   now?: () => number
 }
 
-type Heard = Pick<ChatIncoming, 'id' | 'sender' | 'text'>
+type Heard = Pick<ChatIncoming, 'id' | 'sender' | 'text' | 'sentAt'>
 /** A message that somebody may ask, and what the assistant is told with it. */
 type Asked = {
   account: ChatAppInboxAccount
@@ -107,8 +108,8 @@ function aboutWhat({ replyTo, threadStart }: ChatIncoming, isLinked: boolean) {
 export class ChatAppInbox {
   private readonly admission: LocalConnectorAdmission
   private readonly recent = new Map<string, RecentMessages<Heard>>()
-  /** Conversations that got a message since Orca started: what came later there is in `recent`. */
-  private readonly current = new Set<string>()
+  /** Conversations that got a message on a connection: what came later there is in `recent`. */
+  private readonly current = new WeakMap<PluginChatConnection, Set<string>>()
   private readonly starts = new PrioritySemaphore(MOST_AT_ONCE)
 
   constructor(private readonly deps: ChatAppInboxDeps) {
@@ -234,7 +235,6 @@ export class ChatAppInbox {
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
     const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, account.owner, sender.id)
     await this.handOver(seam, asked, key, delivery, mayAnswer)
-    this.current.add(externalId)
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
     } else {
@@ -270,7 +270,11 @@ export class ChatAppInbox {
         void this.deps.outbox.say(account.id, key.externalId, files.notice, { replyTo: message.id })
       }
       const whole = this.startInput({ ...asked, ...earlier }, key, files ?? undefined)
+      const live = this.deps.outbox.connectionOf(account.id)
       await this.deliver(seam, key, bot.id, delivery, whole)
+      if (live) {
+        this.current.set(live, (this.current.get(live) ?? new Set()).add(key.externalId))
+      }
     } finally {
       taken?.()
     }
@@ -292,19 +296,23 @@ export class ChatAppInbox {
 
   /** From the app, which also knows what was said while Orca was off or before the bot came. */
   private async earlierOf(asked: Asked, externalId: string): Promise<Partial<Asked>> {
-    const { account, message, isGroup, ongoing } = asked
+    const { account, message, isGroup, ongoing, earlier: heard } = asked
     const { state, outbox } = this.deps
-    if (!isGroup || (ongoing && (!message.thread || this.current.has(externalId)))) {
+    const live = outbox.connectionOf(account.id)
+    const isCurrent = live && this.current.get(live)?.has(externalId)
+    if (!isGroup || (ongoing && (!message.thread || isCurrent))) {
       return {}
     }
-    const live = outbox.connectionOf(account.id)
-    const said = await readChatAppHistory(live, message, account.me, ongoing)
+    const said = await readChatAppHistory(live, message, account.me, { since: ongoing, heard })
     if (!said) {
       return said === null && message.thread ? { isCut: true } : {}
     }
-    said.forEach(({ sender }) => state.metIn(account.id, message.chat.id, sender))
-    const words = said.filter(({ text }) => text.trim())
-    return { earlier: words.map((item) => ({ ...item, text: withoutAgentTags(item.text) })) }
+    for (const { sender } of said) {
+      if (sender.id !== account.me) {
+        state.metIn(account.id, message.chat.id, sender)
+      }
+    }
+    return { earlier: said.map((item) => ({ ...item, text: withoutAgentTags(item.text) })) }
   }
 
   /** Those of somebody who may not ask are only named. */
@@ -533,13 +541,14 @@ export class ChatAppInbox {
     return this.recent.get(account)?.places.get(place) ?? []
   }
 
-  private hear(account: string, place: string, { id, sender, text }: ChatIncoming): void {
+  private hear(account: string, place: string, { id, sender, sentAt, text }: ChatIncoming): void {
     if (text.trim()) {
       const recent = this.recent.get(account) ?? new RecentMessages<Heard>()
       this.recent.set(account, recent)
       recent.push(place, recent.places.get(place) ?? [], {
         id,
         sender,
+        sentAt,
         text: withoutAgentTags(text.trim())
       })
     }
