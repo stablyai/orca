@@ -209,6 +209,11 @@ function exposeLeadingHomeToShell(command: string, platform: NodeJS.Platform): s
     : command.replace(/^(["'])~\//, '~/$1')
 }
 
+const EDITOR_STANDALONE_FLAG =
+  /^(?:-[nrw]+|--(?:new-window|reuse-window|wait|verbose|transient|(?:disable|skip|no)-(?!extension$)[\w-]+))$/
+// These change how the target is read; with --remote, --goto opens a folder as a file.
+const EDITOR_TARGET_FLAG = /^--(?:add|diff|goto|merge|remote|remove)(?:=|$)/
+
 function canAppendWslRemote(command: string): boolean {
   // cmd counts double quotes for shell operators, but the editor receives parsed arguments.
   if (
@@ -217,9 +222,24 @@ function canAppendWslRemote(command: string): boolean {
   ) {
     return false
   }
-  return !parseWindowsCommandLine(command).some(
-    (arg) => arg === '--' || arg === '--remote' || arg.startsWith('--remote=')
-  )
+  const args = parseWindowsCommandLine(command).slice(1)
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]
+    if (EDITOR_STANDALONE_FLAG.test(arg)) {
+      continue
+    }
+    if (!/^--[^-]/.test(arg) || EDITOR_TARGET_FLAG.test(arg)) {
+      return false
+    }
+    if (!arg.includes('=')) {
+      // Any other flag needs its own value, or it would take the target as its value.
+      index += 1
+      if (index === args.length || args[index].startsWith('-')) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 function buildShellLaunchSpec(
