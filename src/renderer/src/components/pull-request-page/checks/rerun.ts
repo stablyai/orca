@@ -11,7 +11,10 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { GitHubChecksTabState } from '../../github/github-checks-tab-state'
-import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import {
+  codeHostErrorText,
+  isCodeHostUnavailable
+} from '@/lib/source-control/remote/code-host-error-copy'
 
 /** The checks tab mints one of these per context; only its reference identity is ever read. */
 type ChecksContextOwner = GitHubChecksTabState['contextOwner']
@@ -73,8 +76,10 @@ export async function rerunPullRequestChecks(args: {
     }
     if (!result.ok) {
       toast.error(codeHostErrorText(result))
-      // Other runs may have started.
-      await args.handleRefresh(rerunContextOwner)
+      // Other runs may have started; a partial start carries no code.
+      if (!isCodeHostUnavailable(result)) {
+        await args.handleRefresh(rerunContextOwner)
+      }
       return
     }
     toast.success(

@@ -37,7 +37,7 @@ it('asks for every failed run after GitHub refuses one, unless none could start'
     asked: [101, 102, 103],
     result: {
       ok: false,
-      error: 'Started 2 of 3 reruns, but not the rest: This workflow is already running'
+      error: 'Could not rerun checks — This workflow is already running (2 reruns already started)'
     }
   })
   expect(await rerunWithRefusals({ 101: running, 102: running, 103: running })).toMatchObject({

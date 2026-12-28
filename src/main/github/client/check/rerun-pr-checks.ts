@@ -98,7 +98,7 @@ export async function rerunPRChecks(
       return count > 0
         ? {
             ok: false,
-            error: `Started ${count} of ${endpoints.length} reruns, but not the rest: ${failure.detail ?? failure.message}`
+            error: `${failure.message} (${count} rerun${count === 1 ? '' : 's'} already started)`
           }
         : classifiedFailure(failure)
     } finally {
