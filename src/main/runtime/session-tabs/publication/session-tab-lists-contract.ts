@@ -10,7 +10,11 @@ import type {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
-import type { TabPerson, TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import type {
+  TabListRef,
+  TabPerson,
+  TeammateTabListKey
+} from '../../../bots/team-share/teammate-rules'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RemoteLayoutSnapshotWorkspace } from '#shared/remote-runtime/session-graph/remote-layout-snapshot'
 import type { WorkspaceTabsChangedListener } from './workspace-tab-observers'
@@ -163,6 +167,7 @@ export type SessionTabLists = {
     }
   ): Promise<RuntimeMobileSessionTabsResult>
   republishMobileSessionTabsSnapshot(worktreeId: string): void
+  touchSessionTabList(list: TabListRef): void
   publishSessionTabs(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void
   migrateClientSessionTabSelections(worktreeIds: readonly (readonly [string, string])[]): void
   getPtyIdsForExplicitTabClose(worktreeId: string, tabId: string): string[]
@@ -240,35 +245,3 @@ export type SessionTabListsDeps = {
   registry: Late<PtyRegistry, 'recordPtyWorktree' | 'refreshRecordsWithInventory'>
   graph: Late<WindowGraph, 'installWindowGraph'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const SESSION_TAB_LISTS_API = [
-  'callerTabLists',
-  'clientTabLists',
-  'findWorkspaceForBrowserPage',
-  'findWorkspaceForPty',
-  'findWorkspaceForTab',
-  'followSystemAppearance',
-  'forgetClientHostedPageObservation',
-  'forgetClientNavigationState',
-  'getMobileSessionTabsContentRevision',
-  'getStatusTabList',
-  'hostedPageLists',
-  'hydrateHeadlessMobileSessionTabsFromWorkspaceSession',
-  'knowsNonLocalTerminalHost',
-  'listMobileSessionTabs',
-  'migrateClientSessionTabSelections',
-  'mobileSessionTabsByWorktree',
-  'notifyMobileSessionTabsChanged',
-  'observeClientHostedPageSnapshots',
-  'onMobileSessionTabsChanged',
-  'refreshAgentSenderAssociations',
-  'rendererStatusBatches',
-  'scheduleSessionTabListAgentStatusHeartbeat',
-  'sessionTabsInventory',
-  'setAgentSenderPeerKey',
-  'storeMobileSessionSnapshot',
-  'teammateWorkspaceFrames',
-  'terminalSplitSources',
-  'touchSessionTabList'
-] as const

@@ -20,12 +20,12 @@ export const RichMarkdownOrderedList = OrderedList.extend({
       if (item.type !== 'list_item') {
         return helpers.parseChildren([item])[0]
       }
-      const children = (item.tokens ?? []).flatMap((child): JSONContent[] => {
-        const parsed = helpers.parseChildren([child])
-        return child.type === 'text' && child.tokens
-          ? [{ type: 'paragraph', content: parsed }]
-          : parsed
-      })
+      // Under a bullet or in a lazy quote, Marked reads an item's paragraphs as text blocks.
+      const children = (item.tokens ?? []).flatMap((child) =>
+        helpers.parseChildren([
+          child.type === 'text' && child.tokens ? { ...child, type: 'paragraph' } : child
+        ])
+      )
       // The schema opens an item with a paragraph, so a block on the marker line follows an empty one.
       if (children[0]?.type !== 'paragraph') {
         children.unshift({ type: 'paragraph', content: [] })

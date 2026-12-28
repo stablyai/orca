@@ -8,7 +8,7 @@ import {
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { taskRepoClient, taskRepoServer } from '../repositories/task-repo-host-routing'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
-import type { WorkspaceCreationForm } from './use-workspace-creation'
+import type { WorkspaceCreationModel } from './use-workspace-creation'
 import type { WorkspaceSshActions } from './use-mobile-tasks-workspace-ssh-state'
 import { connectionHostStatus } from '../../query/host-status-query'
 import { readAgentLaunchSupport } from '../../session/agent-launch/agent-launch-request'
@@ -40,11 +40,12 @@ import {
 } from '../../new-workspace/source-selection/composer-source-base-resolve'
 
 export function useMobileTasksWorkspaceCreateActions(
-  model: WorkspaceCreationForm & WorkspaceSshActions
+  model: WorkspaceCreationModel & WorkspaceSshActions
 ) {
   const {
     client,
     ensureWorkspaceSshReady,
+    form,
     getWorkspaceTargetRepo,
     hostCapabilities,
     hostId,
@@ -58,14 +59,11 @@ export function useMobileTasksWorkspaceCreateActions(
     setOrcaYamlTrustPrompt,
     setRuntimeTaskSettings,
     setSetupPrompt,
-    setWorkspaceAgent,
-    setWorkspaceAgentOverridden,
-    setWorkspaceCreateDraft,
     taskStateHydrated,
     tasksSupported,
     trustedOrcaHooks,
-    workspaceDetectedAgentIds,
-    workspaceLastAutoName
+    updateForm,
+    workspaceDetectedAgentIds
   } = model
   const createWorkspace = useCallback(
     async (
@@ -130,8 +128,7 @@ export function useMobileTasksWorkspaceCreateActions(
           agentOverride !== 'blank' &&
           !isWorkspaceAgentEnabled(agentOverride, latestRuntimeTaskSettings.disabledTuiAgents)
         ) {
-          setWorkspaceAgent(selectedAgent)
-          setWorkspaceAgentOverridden(false)
+          updateForm({ agent: selectedAgent, agentOverridden: false })
           throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
         }
         // A dropped connection fails both reads; the retry waits for the reconnect.
@@ -149,7 +146,7 @@ export function useMobileTasksWorkspaceCreateActions(
         const setupDecision = setupResolution.decision
         const trimmedWorkspaceName = workspaceNameOverride?.trim() ?? ''
         const nameIsAutoManaged =
-          !trimmedWorkspaceName || trimmedWorkspaceName === workspaceLastAutoName
+          !trimmedWorkspaceName || trimmedWorkspaceName === form.lastAutoName
         let hostedStartPoint = approved?.hostedStartPoint
         if (
           !hostedStartPoint &&
@@ -171,7 +168,7 @@ export function useMobileTasksWorkspaceCreateActions(
         }
         const params = buildTaskWorkspaceCreateParams({
           item,
-          targetRepoId: targetRepo.id,
+          targetRepo,
           setupDecision,
           agent: selectedAgent,
           workspaceName: workspaceNameOverride,
@@ -260,7 +257,7 @@ export function useMobileTasksWorkspaceCreateActions(
         }
         triggerSuccess()
         setActionItem(null)
-        setWorkspaceCreateDraft(null)
+        updateForm({ target: null })
         setSetupPrompt(null)
         const open = (notice?: CreatedWorkspaceWarning) => {
           // Use the shared route builder so special characters in host ids are encoded for bridge validation.
@@ -317,7 +314,7 @@ export function useMobileTasksWorkspaceCreateActions(
       tasksSupported,
       trustedOrcaHooks,
       workspaceDetectedAgentIds,
-      workspaceLastAutoName
+      form.lastAutoName
     ]
   )
   return { createWorkspace }

@@ -710,9 +710,6 @@
 3 src/main/native-chat/conversation-files/native-chat-media-path.ts
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/native-chat/transcript-discovery/transcript-path-admission.ts
-3 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-dispatch.ts
-1 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-spawn.ts
-2 src/main/native-chat/transcript-filesystem/wsl-transcript-fs-access.ts
 2 src/main/native-chat/transcript-history/codex/codex-rollout-history-source.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
 3 src/main/node-runtime/managed-runtime-installation.ts
@@ -1703,8 +1700,10 @@
 5 src/main/wsl/orcad/wsl-orcad-instance-adoption.ts
 1 src/main/wsl/orcad/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
+1 src/main/zcode/app-server/zcode-app-server-connection.ts # one-shot: spawns one zcode app-server process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json
+1 src/main/zcode/structured/credentials/zcode-account-config-push.ts # one-shot: reads ZCode v2 credentials once during session/probe startup via readZcodeV2PlanCredential
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts
 2 src/shared/agent-hook-listener/command-code-transcript.ts
