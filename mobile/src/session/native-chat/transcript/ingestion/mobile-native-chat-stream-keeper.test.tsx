@@ -2,7 +2,10 @@ import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { createNativeChatMerger } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
+import {
+  createNativeChatMerger,
+  replaceList
+} from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
 import { publishConnectionRevival } from '../../../../diagnostics/connection/connection-revival-signal'
 import { createStableLogicalRpcClient } from '../../../../transport/connection/stable-logical-rpc-client'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -16,6 +19,7 @@ import {
   applyMobileNativeChatStreamFrame,
   type MobileNativeChatStreamFrame
 } from './mobile-native-chat-stream-frame'
+import { createOpenCodeHistoryRefresh } from './mobile-opencode-history-refresh'
 
 vi.mock('react-native', () => ({ AppState: { currentState: 'active' } }))
 
@@ -122,9 +126,10 @@ function exhaust(host: ReturnType<typeof connection>, beforeFailure?: () => void
   }
 }
 
+const openCodeRows = (...ids: number[]) => ids.map((id) => ({ ...row(id), transcriptOffset: id }))
+
 it('removes deleted OpenCode rows from a replacement without splicing a partial replay into history', () => {
   const merger = createNativeChatMerger()
-  const rows = (...ids: number[]) => ids.map((id) => ({ ...row(id), transcriptOffset: id }))
   const receive = (frame: MobileNativeChatStreamFrame) =>
     applyMobileNativeChatStreamFrame({
       merger,
@@ -133,8 +138,13 @@ it('removes deleted OpenCode rows from a replacement without splicing a partial 
       replaceSnapshot: true,
       retainOpenCodePages: true
     })
-  receive({ type: 'snapshot', messages: rows(1, 2, 3, 4, 5, 6, 7), beforeOffset: 1, hasMore: true })
-  receive({ type: 'replacement', messages: rows(3, 5, 6), beforeOffset: 3, hasMore: true })
+  receive({
+    type: 'snapshot',
+    messages: openCodeRows(1, 2, 3, 4, 5, 6, 7),
+    beforeOffset: 1,
+    hasMore: true
+  })
+  receive({ type: 'replacement', messages: openCodeRows(3, 5, 6), beforeOffset: 3, hasMore: true })
   expect(merger.list.map((m) => m.id)).toEqual(['m1', 'm2', 'm3', 'm5', 'm6'])
 
   // A stale index after removing m4 would overwrite m6 with the next edit to m5.
@@ -146,8 +156,43 @@ it('removes deleted OpenCode rows from a replacement without splicing a partial 
     ['m5', 0],
     ['m6', 1]
   ])
-  receive({ type: 'snapshot', resumed: true, messages: rows(3, 6), beforeOffset: 3, hasMore: true })
+  receive({
+    type: 'snapshot',
+    resumed: true,
+    messages: openCodeRows(3, 6),
+    beforeOffset: 3,
+    hasMore: true
+  })
   expect(merger.list.map((m) => m.id)).toEqual(['m3', 'm6'])
+})
+
+it('distinguishes a failed split read from a verified empty OpenCode history', async () => {
+  const merger = createNativeChatMerger()
+  replaceList(merger, openCodeRows(1, 2, 3, 4))
+  const replies = [
+    { messages: openCodeRows(2), hasMore: true, beforeOffset: 2 },
+    { error: 'older page unavailable' },
+    { messages: [], hasMore: false, beforeOffset: 3 }
+  ]
+  const refresh = createOpenCodeHistoryRefresh({
+    client: connection(async () => ok('page', replies.shift())).client,
+    agent: 'opencode',
+    sessionId: 'session',
+    transcriptPath: null,
+    merger,
+    retryPageSize: 2,
+    publish: (page) => replaceList(merger, page.messages)
+  })!
+  const verify = async () => {
+    refresh.observe(
+      { type: 'snapshot', messages: openCodeRows(3, 4), beforeOffset: 3, hasMore: true },
+      { kind: 'messages', messages: merger.list }
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    return merger.list.map((message) => message.id)
+  }
+  expect(await verify()).toEqual(['m1', 'm2', 'm3', 'm4'])
+  expect(await verify()).toEqual(['m3', 'm4'])
 })
 
 describe('a terminal chat stream that ends while the host stays connected', () => {

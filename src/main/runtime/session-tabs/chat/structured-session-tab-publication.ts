@@ -3,7 +3,6 @@ import {
   normalizeMobileSessionTabSelection,
   selectMobileSessionTab
 } from '../layout/mobile-session-tab-selection'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeMobileSessionAgentTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
@@ -20,6 +19,7 @@ import {
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { mobileChatTabId, newReopenedChatTabId } from './agent-session-tab-identity'
 import { isReopenedChatTabId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import type { SessionTabLists } from '../publication/session-tab-lists-contract'
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 
@@ -142,14 +142,18 @@ export type StructuredSessionRawPublicationInput = Pick<
 }
 
 export function projectStructuredSessionTab(
-  runtime: Pick<OrcaRuntimeService, 'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot'> &
+  surfaces: Pick<
+    SessionTabLists,
+    | 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'
+    | 'mobileSessionTabsByWorktree'
+    | 'storeMobileSessionSnapshot'
+  > &
     Pick<SessionTabEdits, 'reopenClosedMobileSessionTab'> &
-    Pick<ChatTabDestinations, 'resolveLocalStructuredSessionSnapshotWorktreeId'> &
-    Partial<Pick<OrcaRuntimeService, 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'>>,
+    Pick<ChatTabDestinations, 'resolveLocalStructuredSessionSnapshotWorktreeId'>,
   input: StructuredSessionRawPublicationInput,
   emit: (snapshot: RuntimeMobileSessionTabsSnapshot) => void
 ): void {
-  const snapshotWorktreeId = runtime.resolveLocalStructuredSessionSnapshotWorktreeId(
+  const snapshotWorktreeId = surfaces.resolveLocalStructuredSessionSnapshotWorktreeId(
     input.workspaceId
   )
   // Hydrate persisted terminals/editors before seeding a first chat snapshot on a windowless host.
@@ -157,11 +161,11 @@ export function projectStructuredSessionTab(
   if (
     !input.rowId &&
     input.eligible?.() !== false &&
-    !runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)?.tabs.length
+    !surfaces.mobileSessionTabsByWorktree.get(snapshotWorktreeId)?.tabs.length
   ) {
-    runtime.hydrateHeadlessMobileSessionTabsFromWorkspaceSession?.(snapshotWorktreeId)
+    surfaces.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(snapshotWorktreeId)
   }
-  const existing = runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
+  const existing = surfaces.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
   const id =
     input.rowId ??
     (input.tabId && isReopenedChatTabId(input.tabId)
@@ -199,7 +203,7 @@ export function projectStructuredSessionTab(
     if (input.eligible?.() === false) {
       throw new Error('Chat tab publication was superseded')
     }
-    const stored = runtime.storeMobileSessionSnapshot(
+    const stored = surfaces.storeMobileSessionSnapshot(
       snapshotWorktreeId,
       normalizeMobileSessionTabSelection(snapshot)
     )
@@ -275,13 +279,13 @@ export function projectStructuredSessionTab(
     throw new Error('Chat tab publication was superseded')
   }
   // A reopened chat returns under its old id; clients that missed its close would otherwise keep hiding it.
-  runtime.reopenClosedMobileSessionTab(snapshotWorktreeId, id)
+  surfaces.reopenClosedMobileSessionTab(snapshotWorktreeId, id)
   const selected = input.savedOrder
     ? withMainTabOrder(snapshot, input.savedOrder, input.activate ? tab : undefined)
     : input.activate
       ? selectMobileSessionTab(snapshot, tab)
       : normalizeMobileSessionTabSelection(snapshot)
-  const stored = runtime.storeMobileSessionSnapshot(snapshotWorktreeId, selected)
+  const stored = surfaces.storeMobileSessionSnapshot(snapshotWorktreeId, selected)
   if (input.notify !== false) {
     emit(stored)
   }

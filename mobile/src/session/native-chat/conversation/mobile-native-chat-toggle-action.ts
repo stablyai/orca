@@ -43,7 +43,7 @@ export function mobileAgentViewSwitch(args: {
   ) {
     return null
   }
-  return togglePresentation(isChat, args.t)
+  return { ...togglePresentation(isChat, args.t), chat }
 }
 
 export function getMobileNativeChatToggleActions(args: {

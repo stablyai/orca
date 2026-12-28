@@ -24,6 +24,7 @@ export type AppliedMobileNativeChatFrame =
       hasMore?: boolean
       beforeOffset?: number
       cursorInvalidated?: boolean
+      rowsRemoved?: boolean
       // Reset paging to the frame’s cursor when the retained window is replaced.
       windowReplaced?: boolean
       // Keep the read open until this subscription delivers the real transcript.
@@ -144,7 +145,7 @@ export function applyMobileNativeChatStreamFrame(args: {
   if (overlap?.removed) {
     // Replace the entire checked suffix so absent rows disappear before the older-page refresh.
     replaceList(merger, [...merger.list.slice(0, overlap.start), ...frame.messages])
-    return { kind: 'messages', messages: merger.list }
+    return { kind: 'messages', messages: merger.list, rowsRemoved: true }
   }
   const previousFirstId = merger.list[0]?.id
   const messages = applyAppend(merger, frame.messages, limit)

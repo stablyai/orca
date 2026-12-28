@@ -16,7 +16,7 @@ import {
   allowsMobilePushDelivery,
   mobilePushAlertContent
 } from '../../../src/shared/notifications/mobile-push-alert'
-import { reserveNotificationCooldown } from '../../../src/shared/notifications/notification-burst-cooldown'
+import { reservePhoneAlertCooldown } from '../../../src/shared/notifications/notification-burst-cooldown'
 import type { MobileNotificationDispatchEvent } from '../../../src/main/runtime/push/notifications/runtime-mobile-notification-controller'
 
 export function subscribeToDesktopNotifications(client: RpcClient, hostId: string): () => void {
@@ -62,9 +62,10 @@ export function subscribeToDesktopNotifications(client: RpcClient, hostId: strin
     }
     if (
       event.emittedAt !== undefined &&
-      !reserveNotificationCooldown(
+      !reservePhoneAlertCooldown(
         recentNotifications,
         event.attentionKey ?? event.worktreeId ?? 'global',
+        event,
         event.emittedAt
       )
     ) {
