@@ -5,7 +5,7 @@
 import { homedir } from 'node:os'
 import { basename } from 'node:path'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
-import { botToolDetail, type BotToolServer } from '#shared/bot-tools'
+import type { BotToolServer } from '#shared/bot-tools'
 import type { DiscoveredMcpServer, McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
 import { agentMcpServerMergeKey } from '#shared/mcp/agent-mcp-config-entry'
 import {
@@ -13,6 +13,7 @@ import {
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { redactedBotToolDetail } from '../../bots/tools/bot-tool-redaction'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
 import { getOrcaUserDataPath } from '../../codex/configuration/homes/codex-home-paths'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -138,7 +139,7 @@ function importRow(
     row: {
       key: found.key,
       name: found.server.name,
-      detail: botToolDetail(found.server),
+      detail: redactedBotToolDetail(found.server),
       transport: 'url' in found.server ? 'http' : 'command',
       agents,
       removesFrom: [...new Set(removing.map((source) => source.agent))],
