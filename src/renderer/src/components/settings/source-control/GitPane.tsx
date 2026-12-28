@@ -3,6 +3,18 @@ import type { SourceControlGroupOrder } from '../../../../../shared/ui-chrome/ui
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { normalizeSourceControlGroupOrder } from '../../../../../shared/source-control/listing/source-control-group-order'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  GITHUB_PR_MERGE_METHODS,
+  mapGitHubDefaultMergeMethod
+} from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import { getPullRequestMergeMethodLabel } from '@/components/github/pull-request-confirmation-copy'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -19,6 +31,7 @@ import {
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 import {
   getBranchPrefixSearchEntry,
+  getGitHubMergeMethodSearchEntry,
   getJiraIssueKeyCasingSearchEntry,
   getKeepLocalMainUpToDateSearchEntry,
   getSourceControlGroupOrderSearchEntry
@@ -104,6 +117,47 @@ export function SourceControlGroupOrderSetting({
   )
 }
 
+function GitHubMergeMethodSetting({
+  settings,
+  updateSettings
+}: Pick<GitPaneProps, 'settings' | 'updateSettings'>): React.JSX.Element {
+  const t = useTranslate()
+  const entry = getGitHubMergeMethodSearchEntry()
+  return (
+    <SearchableSetting {...entry} className="max-w-none">
+      <SettingsRow
+        setting="githubMergeMethod"
+        label={entry.title}
+        description={entry.description}
+        control={
+          <Select
+            value={settings.githubMergeMethod ?? 'github'}
+            onValueChange={(value) => {
+              void updateSettings({
+                githubMergeMethod: mapGitHubDefaultMergeMethod(value) ?? 'github'
+              })
+            }}
+          >
+            <SelectTrigger aria-label={entry.title} size="sm">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="github">
+                {t('settings.git.followGitHub', 'Follow GitHub')}
+              </SelectItem>
+              {GITHUB_PR_MERGE_METHODS.map((method) => (
+                <SelectItem key={method} value={method}>
+                  {getPullRequestMergeMethodLabel(method, t)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
+    </SearchableSetting>
+  )
+}
+
 export function GitPane({
   settings,
   updateSettings,
@@ -155,6 +209,13 @@ export function GitPane({
     compareAgainstUpstreamMatchesSearch(searchQuery) ? (
       <CompareAgainstUpstreamSetting
         key="compare-against-upstream"
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, getGitHubMergeMethodSearchEntry()) ? (
+      <GitHubMergeMethodSetting
+        key="github-merge-method"
         settings={settings}
         updateSettings={updateSettings}
       />

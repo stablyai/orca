@@ -102,11 +102,25 @@ export const getDefaultCompareBaseSearchEntry = createLocalizedCatalog((): Setti
   ])
 }))
 
+export const getGitHubMergeMethodSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.git.githubMergeMethod', 'Default GitHub merge method'),
+  description: translate(
+    'settings.git.githubMergeMethodDescription',
+    'Use this method when the repository and target branch allow it. You can still choose another method for each pull request.'
+  ),
+  keywords: searchKeywords([
+    ['settings.git.mergeSquash', 'squash'],
+    ['settings.git.mergeRebase', 'rebase'],
+    ['settings.git.mergeCommit', 'merge commit']
+  ])
+}))
+
 export const getGitPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   getBranchPrefixSearchEntry(),
   getJiraIssueKeyCasingSearchEntry(),
   getKeepLocalMainUpToDateSearchEntry(),
   getSourceControlGroupOrderSearchEntry(),
   getDefaultCompareBaseSearchEntry(),
+  getGitHubMergeMethodSearchEntry(),
   ...getAutoRenameBranchSearchEntries()
 ])

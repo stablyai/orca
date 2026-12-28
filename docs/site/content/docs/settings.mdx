@@ -84,6 +84,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 ## Git
 
 - Default base ref resolver.
+- **Default GitHub merge method** — follow GitHub (default), squash, create a merge commit, or rebase. If your preferred method is unavailable for the target branch, Orca keeps GitHub’s default. You can choose another allowed method on each pull request.
 - Commit signing options.
 - Editor for external git tools.
 - Auto-Rename Branch From Work — rename Orca-generated creature branches after an agent starts work.
@@ -362,6 +363,7 @@ A missing line means the default.
 | `git.jiraKeyCase`           | `"lowercase"`, `"preserve"`                              | `"lowercase"`     |
 | `git.updateLocalBaseBranch` | `true` updates it when you create a workspace            | `false`           |
 | `git.compareWithUpstream`   | `true`, `false`                                          | `false`           |
+| `git.githubMergeMethod`     | `github`, `squash`, `merge`, `rebase`                    | `github`          |
 | `git.changesView`           | `"list"`, `"tree"`                                       | `"list"`          |
 | `git.changesGroupOrder`     | `"changes-first"`, `"staged-first"`, `"untracked-first"` | `"changes-first"` |
 | `git.prUpdates`             | `"automatic"`, `"less-often"`, `"rarely"`, `"manual"`    | `"automatic"`     |

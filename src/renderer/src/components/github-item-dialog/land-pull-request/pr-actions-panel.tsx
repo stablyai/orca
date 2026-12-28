@@ -9,7 +9,7 @@ import { appStoreActions } from '@/store/actions'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
-import { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { useGitHubPRMergeMethods } from '@/components/github/use-github-pr-merge-methods'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -47,7 +47,7 @@ export function PRActionsPanel({
   const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const actionItem = { ...item, state: localState }
   const mergePresentation = presentGitHubPRMergeState(actionItem, t)
-  const mergeMethods = resolveGitHubPRMergeMethods(actionItem.mergeMethodSettings)
+  const mergeMethods = useGitHubPRMergeMethods(actionItem.mergeMethodSettings)
   const mergeTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
   )

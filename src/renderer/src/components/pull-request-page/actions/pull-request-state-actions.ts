@@ -5,7 +5,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { useAppStore } from '@/store/index'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
-import { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { useGitHubPRMergeMethods } from '@/components/github/use-github-pr-merge-methods'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -28,7 +28,7 @@ export type PullRequestStateActions = {
   readyPending: boolean
   reviewPending: boolean
   verdictReady: boolean
-  mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
+  mergeMethods: ReturnType<typeof useGitHubPRMergeMethods>
   changeState: (nextState: 'open' | 'closed') => void
   merge: (method: GitHubPRMergeMethod, mergeDisabled: boolean) => void
   setAutoMerge: (mergePresentation: GitHubPRMergeStatePresentation) => void
@@ -70,7 +70,7 @@ export function usePullRequestStateActions({
   const patchWorkItem = appStoreActions.patchWorkItem
   const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const confirm = useConfirmationDialog()
-  const mergeMethods = resolveGitHubPRMergeMethods(item.mergeMethodSettings)
+  const mergeMethods = useGitHubPRMergeMethods(item.mergeMethodSettings)
   const mergeTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
   )

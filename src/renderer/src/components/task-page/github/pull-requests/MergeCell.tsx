@@ -13,7 +13,7 @@ import {
   getPullRequestMergeMethodLabel
 } from '@/components/github/pull-request-confirmation-copy'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
-import { resolveGitHubPRMergeMethods } from '../../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { useGitHubPRMergeMethods } from '@/components/github/use-github-pr-merge-methods'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   DropdownMenu,
@@ -45,6 +45,7 @@ export function PRMergeCell({
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, repo?.id ?? null, sourceContext))
   )
+  const mergeMethods = useGitHubPRMergeMethods(item.mergeMethodSettings)
   if (item.type !== 'pr') {
     return (
       <span className="text-[11px] text-muted-foreground">
@@ -53,7 +54,6 @@ export function PRMergeCell({
     )
   }
   const mergePresentation = presentGitHubPRMergeState(item, t)
-  const mergeMethods = resolveGitHubPRMergeMethods(item.mergeMethodSettings)
   const prRepo = resolveTaskPullRequestRepo(item)
   const mergeMutationPending = workItemMutation.isIntentPending({
     item,

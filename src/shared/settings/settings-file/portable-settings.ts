@@ -185,6 +185,10 @@ const PORTABLE_SETTINGS = {
     oneOf('sourceControlGroupOrder')('changes-first', 'staged-first', 'untracked-first')
   ),
   sourceControlCompareAgainstUpstream: setting('git.compareWithUpstream', bool),
+  githubMergeMethod: setting(
+    'git.githubMergeMethod',
+    oneOf('githubMergeMethod')('github', 'squash', 'merge', 'rebase')
+  ),
   branchPrefix: setting(
     'git.branchPrefix',
     oneOf('branchPrefix')('git-username', 'custom', 'none')

@@ -18,7 +18,7 @@ import {
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { resolveGitHubPRMergeMethods } from '../../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import { useGitHubPRMergeMethods } from '@/components/github/use-github-pr-merge-methods'
 import { getPullRequestMergeMethodLabel } from '@/components/github/pull-request-confirmation-copy'
 import {
   isGitHubPRStackMergeQueueRequired,
@@ -151,10 +151,7 @@ export default function HostedReviewActions({
     languageRevision,
     t
   ])
-  const mergeMethods = useMemo(
-    () => resolveGitHubPRMergeMethods(isGitLab ? null : (githubPR?.mergeMethodSettings ?? null)),
-    [githubPR?.mergeMethodSettings, isGitLab]
-  )
+  const mergeMethods = useGitHubPRMergeMethods(isGitLab ? null : githubPR?.mergeMethodSettings)
   const { merging, readying, stateUpdating, actionError } = actionState
   const {
     handleMerge,
