@@ -7,6 +7,7 @@ export const DEFAULT_LINK_OPENING_SETTINGS = {
   openLinksInAppModifierInverts: false,
   openLinksInAppInBackground: false,
   openLinksInAppPlacement: 'split',
+  openFileLinksPlacement: 'split',
   terminalLinkActionPopoverEnabled: true,
   terminalLinkClickBehavior: 'actions',
   terminalUrlMiddleClickBehavior: 'open'
