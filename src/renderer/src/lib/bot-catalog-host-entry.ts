@@ -8,6 +8,7 @@ import {
 import { readKeptBotHostList } from './bot-host-kept-lists'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
 import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
+import type { BotWorkIntro } from '#shared/bots/settings/bot-work-intro'
 import type { ConnectorCloudStatus } from '../../../shared/bots/connectors/connector-cloud-status'
 
 /** What a host's bots.list says of its link to Orca Cloud. */
@@ -32,6 +33,8 @@ export type BotHostEntry = {
   connectorNeedsSignIn: boolean
   // The host's link to Orca Cloud as its bots.list says it; undefined from an older host, or without Orca Cloud.
   connectorStatus: BotHostConnectorStatus | undefined
+  // What the host's owner was told of the work settings, from this session's last full read.
+  workIntro: BotWorkIntro | undefined
   // Each bot's waits from the last full read; an older host sends none.
   waits: BotListWaits
   // The agents showing a paired server's prompt, from the last full read; an older host sends none.
@@ -56,6 +59,7 @@ export function emptyBotHostEntry(state: BotHostState): BotHostEntry {
     webhooks: undefined,
     connectorNeedsSignIn: false,
     connectorStatus: undefined,
+    workIntro: undefined,
     waits: {},
     pairedServerAskBotIds: [],
     needsYou: undefined,
@@ -109,6 +113,7 @@ export function startingBotHostEntry(hostId: ExecutionHostId, state: BotHostStat
         webhooks: kept.webhooks,
         connectorNeedsSignIn: kept.connectorNeedsSignIn,
         connectorStatus: kept.connectorStatus,
+        workIntro: undefined,
         waits: kept.waits,
         pairedServerAskBotIds: [],
         needsYou: undefined,
@@ -149,7 +154,8 @@ export function botHostEntryFacts(entry: BotHostEntry): unknown[] {
     entry.pairedServerAskBotIds,
     entry.needsYou,
     entry.connectorNeedsSignIn,
-    entry.connectorStatus
+    entry.connectorStatus,
+    entry.workIntro
   ]
 }
 

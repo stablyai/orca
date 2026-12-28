@@ -69,7 +69,7 @@ export type WorkerSetupReceipt = {
 }
 
 export function requireWorkerAuthority(runtime: OrcaRuntimeService, terminalHandle: string) {
-  const authority = runtime.getOrchestrationDispatchAuthority(terminalHandle)
+  const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(terminalHandle)
   const paneKey = authority?.paneKey ?? runtime.getTerminalPaneKey(terminalHandle)
   const processIncarnation =
     authority?.processIncarnation ?? runtime.getTerminalProcessIncarnation(terminalHandle)
@@ -141,7 +141,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
-  const settings = args.runtime.requireStore().getSettings()
+  const settings = args.runtime.parts.host.requireStore().getSettings()
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
