@@ -15,6 +15,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { resolveBottomDrawerFillHeight } from './bottom-drawer-fill-height'
 import { resolveBottomDrawerKeyboardInset } from './bottom-drawer-keyboard-inset'
+import { bottomDrawerKeyboardFollow } from './bottom-drawer-keyboard-follow'
 import { AutoHeight } from '../motion/AutoHeight'
 import {
   bottomDrawerOffset,
@@ -156,7 +157,13 @@ export function MountedBottomDrawer({
       return
     }
 
-    function applyKeyboardHeight(keyboardHeight: number, duration = 0): void {
+    function follow(inset: number, duration: number | null): void {
+      const timing = duration === null ? null : bottomDrawerKeyboardFollow(duration)
+      keyboardOffset.value = timing === null ? inset : withTiming(inset, timing)
+    }
+
+    // Null duration: a seed for a keyboard already up, which lands at once.
+    function applyKeyboardHeight(keyboardHeight: number, duration: number | null): void {
       const inset = resolveBottomDrawerKeyboardInset({
         keyboardHeight,
         bottomInset: insets.bottom,
@@ -164,28 +171,22 @@ export function MountedBottomDrawer({
         platform: hostOs()
       })
       setKeyboardInset(inset)
-      if (duration > 0) {
-        keyboardOffset.value = withTiming(inset, { duration })
-      } else {
-        keyboardOffset.value = inset
-      }
+      follow(inset, duration)
     }
 
     // Seed fill sheets (autoFocus may precede listeners) and page sheets (focus moving under an open IME sends no event); native content sheets own a Modal window, where stale metrics would stick.
     if (fillAvailable || Platform.OS === 'web') {
       const existing = currentSoftKeyboardHeight()
       if (existing > 0) {
-        applyKeyboardHeight(existing)
+        applyKeyboardHeight(existing, null)
       }
     }
 
     const unsubscribe = subscribeSoftKeyboard(
-      (height, duration) => {
-        applyKeyboardHeight(height, duration || 250)
-      },
+      (height, duration) => applyKeyboardHeight(height, duration),
       (duration) => {
         setKeyboardInset(0)
-        keyboardOffset.value = withTiming(0, { duration: duration || 250 })
+        follow(0, duration)
       }
     )
 
