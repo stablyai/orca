@@ -6963,6 +6963,7 @@
       "agentDiscoveryUnavailable": "此專案主機無法探索代理程式。已儲存的代理程式選擇會保留。",
       "agentVerificationUnavailable": "此主機無法驗證此專案的代理程式。請更新主機後再試。",
       "hostUnavailable": "此主機無法使用自動化。請更新該主機上的 Orca 後重新連線。",
+      "newChatHostOutdated": "此主機上的 Orca 版本過舊，無法列出每次執行的新聊天。請更新該主機上的 Orca，或將結果傳送到其他位置。",
       "hostUnreachable": "無法連線至此主機。請重新連線並重新整理以檢查其目前狀態。",
       "actionFailed": "無法在主機上完成此操作。請重新整理後再試。",
       "dispatched": "已派送",

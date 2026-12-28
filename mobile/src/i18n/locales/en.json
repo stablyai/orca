@@ -9703,6 +9703,7 @@
       "agentDiscoveryUnavailable": "Agent discovery is unavailable for this project host. Saved agent choices are preserved.",
       "agentVerificationUnavailable": "This host cannot verify agents for this project. Update the host and try again.",
       "hostUnavailable": "Automations are unavailable on this host. Update Orca on that host and reconnect.",
+      "newChatHostOutdated": "This host's Orca is too old to list each run's new chat. Update Orca on that host, or send results somewhere else.",
       "hostUnreachable": "Could not reach this host. Reconnect, then refresh to check its current state.",
       "actionFailed": "Could not complete this action on the host. Refresh and try again.",
       "pending": "Pending",

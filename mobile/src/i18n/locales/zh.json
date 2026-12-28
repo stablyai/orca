@@ -6962,6 +6962,7 @@
       "agentDiscoveryUnavailable": "此项目主机不支持智能体发现。已保存的智能体选择将保留",
       "agentVerificationUnavailable": "此主机无法验证此项目的智能体。请更新主机后重试",
       "hostUnavailable": "此主机不支持自动化。请更新该主机上的 Orca 后重新连接",
+      "newChatHostOutdated": "此主机上的 Orca 版本过旧，无法列出每次运行的新聊天。请更新该主机上的 Orca，或将结果发送到其他位置。",
       "hostUnreachable": "无法连接此主机。请重新连接并刷新以检查其当前状态",
       "actionFailed": "无法在主机上完成此操作。请刷新后重试",
       "dispatched": "已调度",
