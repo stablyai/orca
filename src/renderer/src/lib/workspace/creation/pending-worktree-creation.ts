@@ -378,7 +378,7 @@ export function getCreationProgressLabel(
     : t('auto.lib.pendingWorktreeCreation.fetchingBaseBranch', 'Fetching base branch…')
 }
 
-/** The host refused for a missing Run/Skip; Retry would only be refused again. */
+/** The host refused for a missing Run/Skip. */
 export function needsSetupDecision(entry: PendingWorktreeCreation): boolean {
   return (
     entry.status === 'error' &&

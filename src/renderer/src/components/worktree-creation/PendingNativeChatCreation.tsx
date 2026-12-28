@@ -10,7 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   retryBackgroundWorktreeCreation,
-  retryWithSetupDecision
+  retryWithoutSetup
 } from '@/lib/workspace/creation/worktree-creation-flow'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { holdNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
@@ -44,7 +44,6 @@ import { PendingCreationStatusLine } from './PendingCreationStatusLine'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
 import { useFailedSetupRepair } from '../runtime-access/rejected-host-repair'
-import { getComposerWorkspaceSetupLabels } from '../new-workspace/setup/workspace-setup-composer-copy'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useWorktreeCreationClock } from './worktree-creation-clock'
 import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
@@ -62,9 +61,6 @@ const NO_COMMAND_CAUSES = {
 } as const
 
 function failureText(entry: PendingWorktreeCreation, t: Translate = translate): string {
-  if (needsSetupDecision(entry)) {
-    return getComposerWorkspaceSetupLabels(t).help
-  }
   return (
     entry.error ??
     t(
@@ -95,7 +91,6 @@ export default function PendingNativeChatCreation({
   const composerRef = React.useRef<NativeChatComposerHandle>(null)
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)
   const status = entry?.status
-  const asksSetup = entry ? needsSetupDecision(entry) : false
   const handedOff = entry?.chatInputHandedOff === true
   const heldMessage = entry ? pendingCreationHeldChatMessage(entry) : null
   const held = heldMessage !== null
@@ -118,12 +113,10 @@ export default function PendingNativeChatCreation({
             'Opening chat…'
           )
         : status === 'error'
-          ? asksSetup
-            ? getComposerWorkspaceSetupLabels(t).help
-            : t(
-                'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedFailed',
-                'Retry creating the worktree to send'
-              )
+          ? t(
+              'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedFailed',
+              'Retry creating the worktree to send'
+            )
           : undefined
     return {
       capturePresentation: () => () => true,
@@ -189,7 +182,6 @@ export default function PendingNativeChatCreation({
     }
   }, [
     agent,
-    asksSetup,
     creationId,
     handedOff,
     options.harnessSwitch,
@@ -239,9 +231,7 @@ export default function PendingNativeChatCreation({
         errorHelp={repair.state ? undefined : entry.errorHelp}
         onRetry={() => retryBackgroundWorktreeCreation(creationId)}
         onRepair={repair.state === 'rejected' ? repair.openRepair : undefined}
-        onSetupDecision={
-          asksSetup ? (decision) => retryWithSetupDecision(creationId, decision) : undefined
-        }
+        onSkipSetup={needsSetupDecision(entry) ? () => retryWithoutSetup(creationId) : undefined}
         onDismiss={dismiss}
       />
     ) : null

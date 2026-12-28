@@ -225,14 +225,15 @@ export function continueBackgroundWorktreeCreation(
   return true
 }
 
-/** Answer a create the host refused for a missing Run/Skip; the entry leaves its error, so once only. */
-export function retryWithSetupDecision(creationId: string, setupDecision: 'run' | 'skip'): void {
+/** Answer Skip on a create the host refused for a missing Run/Skip. Run needs the form's trust prompt. */
+export function retryWithoutSetup(creationId: string): void {
   const entry = useAppStore.getState().pendingWorktreeCreations[creationId]
   if (!entry || !needsSetupDecision(entry)) {
     return
   }
+  const { approvedSetupHash: _hash, approvedSetupHashes: _hashes, ...request } = entry.request
   appStoreActions.updatePendingWorktreeCreation(creationId, {
-    request: { ...entry.request, setupDecision }
+    request: { ...request, setupDecision: 'skip' }
   })
   retryBackgroundWorktreeCreation(creationId)
 }

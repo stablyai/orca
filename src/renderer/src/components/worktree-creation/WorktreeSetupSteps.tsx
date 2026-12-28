@@ -51,7 +51,7 @@ export function WorktreeSetupSteps({
   errorHelp,
   onRetry,
   onRepair,
-  onSetupDecision,
+  onSkipSetup,
   onDismiss
 }: {
   steps: readonly WorktreeSetupStep[]
@@ -62,13 +62,12 @@ export function WorktreeSetupSteps({
   onRetry: () => void
   /** Set when the host refused this computer: Re-pair takes Retry's place. */
   onRepair?: () => void
-  /** Set when the host needs Run or Skip: both take Retry's place. */
-  onSetupDecision?: (decision: 'run' | 'skip') => void
+  /** Set when the host refused for a missing Run/Skip. */
+  onSkipSetup?: () => void
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const progressId = React.useId()
-  const setupCopy = getComposerWorkspaceSetupLabels(t).kinds.setup
   return (
     <div className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground">
       <ol className="flex flex-col">
@@ -113,24 +112,17 @@ export function WorktreeSetupSteps({
           {errorHelp ? (
             <p className="break-words text-xs text-muted-foreground">{errorHelp}</p>
           ) : null}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
+            {onSkipSetup ? (
+              <Button type="button" variant="outline" size="xs" onClick={onSkipSetup}>
+                {getComposerWorkspaceSetupLabels(t).kinds.setup.skipButtonLabel}
+              </Button>
+            ) : null}
             {onRepair ? (
               <Button type="button" variant="outline" size="xs" onClick={onRepair}>
                 <Link2 />
                 {t('auto.components.sidebar.HostSectionHeaderMenu.repair', 'Re-pair…')}
               </Button>
-            ) : onSetupDecision ? (
-              (['run', 'skip'] as const).map((decision) => (
-                <Button
-                  key={decision}
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => onSetupDecision(decision)}
-                >
-                  {setupCopy[`${decision}ButtonLabel`]}
-                </Button>
-              ))
             ) : (
               <Button type="button" variant="outline" size="xs" onClick={onRetry}>
                 <RotateCcw />

@@ -13,7 +13,7 @@ import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import {
   retryBackgroundWorktreeCreation,
-  retryWithSetupDecision,
+  retryWithoutSetup,
   switchCreationToChat
 } from '@/lib/workspace/creation/worktree-creation-flow'
 import {
@@ -62,7 +62,6 @@ export default function WorktreeCreationPanel({
 
   const dismiss = (): void => appStoreActions.removePendingWorktreeCreation(creationId)
   const isError = entry.status === 'error'
-  const setupCopy = needsSetupDecision(entry) ? getComposerWorkspaceSetupLabels(t) : null
   // Failed VM creations retain provisioning-vm phase so error and progress share the centered layout.
   const isVmCreation = entry.phase === 'provisioning-vm'
   const title = entry.request.displayName || entry.request.name
@@ -121,7 +120,6 @@ export default function WorktreeCreationPanel({
             </span>
             <span aria-live="polite" className="wrap-anywhere text-muted-foreground">
               {repair.message ??
-                setupCopy?.help ??
                 entry.error ??
                 t(
                   'auto.components.worktree.creation.WorktreeCreationPanel.767951265d',
@@ -130,6 +128,15 @@ export default function WorktreeCreationPanel({
             </span>
             {entry.errorHelp && !repair.state ? (
               <span className="basis-full text-muted-foreground">{entry.errorHelp}</span>
+            ) : null}
+            {needsSetupDecision(entry) ? (
+              <button
+                type="button"
+                onClick={() => retryWithoutSetup(creationId)}
+                className="text-foreground hover:underline"
+              >
+                {getComposerWorkspaceSetupLabels(t).kinds.setup.skipButtonLabel}
+              </button>
             ) : null}
             {repair.state === 'rejected' ? (
               <button
@@ -140,17 +147,6 @@ export default function WorktreeCreationPanel({
                 <Link2 className="size-3" />
                 {t('auto.components.sidebar.HostSectionHeaderMenu.repair', 'Re-pair…')}
               </button>
-            ) : setupCopy ? (
-              (['run', 'skip'] as const).map((decision) => (
-                <button
-                  key={decision}
-                  type="button"
-                  onClick={() => retryWithSetupDecision(creationId, decision)}
-                  className="text-foreground hover:underline"
-                >
-                  {setupCopy.kinds.setup[`${decision}ButtonLabel`]}
-                </button>
-              ))
             ) : (
               <button
                 type="button"
