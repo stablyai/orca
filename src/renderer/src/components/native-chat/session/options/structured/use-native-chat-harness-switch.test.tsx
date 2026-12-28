@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useNativeChatHarnessSwitch } from './use-native-chat-harness-switch'
 import {
   readNativeChatComposerDraft,
@@ -37,7 +37,7 @@ const { released, remoteCapability, callSession, hostStatusSelector, clientVersi
 )
 
 vi.mock(
-  '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({
     isAgentSessionProviderSwitchReleased: released
   })

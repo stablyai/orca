@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
