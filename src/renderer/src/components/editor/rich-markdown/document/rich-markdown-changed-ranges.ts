@@ -4,7 +4,7 @@ import type { EditorState, Transaction } from '@tiptap/pm/state'
 import { ReplaceAroundStep, ReplaceStep } from '@tiptap/pm/transform'
 import { diffArrays } from 'diff'
 import { fillEmptyListItems } from '../schema/rich-markdown-normalize'
-import { getTrailingScaffold } from '../schema/rich-markdown-trailing-paragraph'
+import { readTrailingScaffold } from '../schema/rich-markdown-trailing-paragraph'
 import { getUndoableChanges, type DocumentRange } from '../schema/rich-markdown-undoable-changes'
 
 /** What differs, in document order and in positions of the old document. */
@@ -35,7 +35,7 @@ export function replaceChangedRichMarkdown(
   const { state } = editor.view
   const { doc } = state
   const loaded = loadedDocument(editor, state, markdown)
-  const scaffold = getTrailingScaffold(doc)
+  const scaffold = readTrailingScaffold(state)
   // The empty paragraph shown below a final block is in no file, so it is not a difference.
   const current = scaffold ? doc.cut(0, doc.content.size - scaffold.nodeSize) : doc
   const changes = documentChanges(current, loaded)
@@ -48,8 +48,8 @@ export function replaceChangedRichMarkdown(
   const isTooMany = changes.ranges.length + changes.attributes.length > MAX_STEPS
   const transaction =
     isTooMany || wouldUndoTwice(state, changes)
-      ? replaceDocument(state, target)
-      : changesTransaction(state, target, changes)
+      ? replaceDocument(state, loaded)
+      : (changesTransaction(state, target, changes) ?? replaceDocument(state, loaded))
   // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
   editor.view.dispatch(
     transaction
@@ -73,15 +73,15 @@ function wouldUndoTwice(state: EditorState, { touched }: DocumentChanges): boole
   )
 }
 
-function replaceDocument(state: EditorState, target: PmNode): Transaction {
-  return state.tr.replaceWith(0, state.doc.content.size, target.content)
+function replaceDocument(state: EditorState, loaded: PmNode): Transaction {
+  return state.tr.replaceWith(0, state.doc.content.size, loaded.content)
 }
 
 function changesTransaction(
   state: EditorState,
   target: PmNode,
   { ranges, attributes }: DocumentChanges
-): Transaction {
+): Transaction | null {
   const { tr } = state
   for (const { from, to, node } of attributes) {
     const wrapper = new Slice(Fragment.from(node.copy()), 0, 0)
@@ -90,7 +90,7 @@ function changesTransaction(
   for (const { from, to, slice } of ranges.toReversed()) {
     tr.maybeStep(new ReplaceStep(from, to, slice))
   }
-  return tr.doc.eq(target) ? tr : replaceDocument(state, target)
+  return tr.doc.eq(target) ? tr : null
 }
 
 function positionAfterChanges(position: number, { ranges }: DocumentChanges): number {
