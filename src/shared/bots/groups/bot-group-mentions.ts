@@ -108,7 +108,7 @@ export function botGroupMentions(
     let strong: string[] | undefined, glued: string[] | undefined
     for (const bot of members) {
       const { length } = bot.name
-      if (rest.slice(1, 1 + length).toLocaleLowerCase() !== bot.name.toLocaleLowerCase()) {
+      if (rest.slice(1, 1 + length).toLowerCase() !== bot.name.toLowerCase()) {
         continue
       }
       longestSpelled = Math.max(longestSpelled, length)
