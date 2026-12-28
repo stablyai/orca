@@ -28,6 +28,8 @@ type ConversionContext = {
   retainedDefinitions: Set<string>
 }
 
+const MARKDOWN_LINE_ENDING = /\r\n?|\n/g
+
 // ADF only allows these block types inside list items and blockquotes.
 const CONTAINER_BLOCKS = new Set(['paragraph', 'list', 'code'])
 
@@ -53,7 +55,7 @@ function sourceText(node: MdNode, context: ConversionContext): string {
   const indent = (node.position?.start.column ?? 1) - 1
   return context.source
     .slice(start, end)
-    .split('\n')
+    .split(MARKDOWN_LINE_ENDING)
     .map((line, index) =>
       index > 0 && /^[ >]*$/.test(line.slice(0, indent)) ? line.slice(indent) : line
     )
@@ -105,7 +107,7 @@ function textNodes(text: string, marks: AdfMark[]): AdfNode[] {
   const nodes: AdfNode[] = []
   // Why: Orca renders Jira bodies with remark-breaks, so a single newline is a
   // visible line break there; send it as hardBreak instead of a new paragraph.
-  text.split('\n').forEach((line, index) => {
+  text.split(MARKDOWN_LINE_ENDING).forEach((line, index) => {
     if (index > 0) {
       nodes.push({ type: 'hardBreak' })
     }
@@ -148,7 +150,7 @@ function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext):
         : textNodes(sourceText(node, context), marks)
     case 'inlineCode':
       // ADF lets `code` combine only with `link`.
-      return textNodes((node.value ?? '').replace(/\n/g, ' '), [
+      return textNodes((node.value ?? '').replace(MARKDOWN_LINE_ENDING, ' '), [
         ...marks.filter((mark) => mark.type === 'link'),
         { type: 'code' }
       ])
