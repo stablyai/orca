@@ -48,16 +48,28 @@ export function sendAgentStatusToFullWindows(
   connectionId: string | null | undefined
 ): void {
   const ws = worktreeId ? resolveAgentStatusWorkspace(worktreeId, connectionId) : null
-  if (!statusEvent.switchFailure) {
-    windowTitleStatus.notifyWindowTitleAgentStatusEvent(statusEvent, ws)
-  }
   const tabId = typeof statusEvent.tabId === 'string' ? statusEvent.tabId : null
   const ownerKey = ws && getWindowOwnershipReader() ? ownerOfTab(ws, tabId) : MAIN_WINDOW_KEY
+  if (statusEvent.switchFailure) {
+    const owner = appWindowByKey(ownerKey)
+    let target = owner
+    if (ownerKey === MAIN_WINDOW_KEY) {
+      if (owner) {
+        clearClosedMainEffectDelegatePin()
+      } else {
+        target = resolveClosedMainEffectDelegate(fullAppWindows(), focusedFullWindow())
+      }
+    }
+    const payload = { ...statusEvent, ownerWindowClosed: !owner }
+    target?.window.webContents.send('agentStatus:switchFailure', payload)
+    return
+  }
+  windowTitleStatus.notifyWindowTitleAgentStatusEvent(statusEvent, ws)
   const paneKey = typeof statusEvent.paneKey === 'string' ? statusEvent.paneKey : null
   const isRealStateChange =
     statusEvent.programStatusOnly !== true && statusEvent.identityOnly !== true
   let baselineWorkingToSeed: Record<string, unknown> | null = null
-  if (paneKey && !statusEvent.switchFailure) {
+  if (paneKey) {
     if (ownerKey !== MAIN_WINDOW_KEY) {
       activeMainWorkingByPaneKey.delete(paneKey)
       seededDelegatePanes.delete(paneKey)
@@ -78,23 +90,16 @@ export function sendAgentStatusToFullWindows(
       }
     }
   }
-  const main = appWindowByKey(MAIN_WINDOW_KEY)
-  if (main) {
+  const liveFullWindows = fullAppWindows()
+  if (appWindowByKey(MAIN_WINDOW_KEY)) {
     clearClosedMainEffectDelegatePin()
   }
-  let effectTarget = ownerKey === MAIN_WINDOW_KEY ? main : appWindowByKey(ownerKey)
-  const needsDelegate = !effectTarget && ownerKey === MAIN_WINDOW_KEY
-  const liveFullWindows = statusEvent.switchFailure && !needsDelegate ? [] : fullAppWindows()
+  let effectTarget = appWindowByKey(ownerKey)
   let ownerWindowClosed = false
   // If main owns the workspace while main is closed, pin one pop-out so alerts still fire.
-  if (needsDelegate) {
+  if (!effectTarget && ownerKey === MAIN_WINDOW_KEY) {
     effectTarget = resolveClosedMainEffectDelegate(liveFullWindows, focusedFullWindow())
     ownerWindowClosed = effectTarget !== null
-  }
-  if (statusEvent.switchFailure) {
-    const payload = { ...statusEvent, ownerWindowClosed }
-    effectTarget?.window.webContents.send('agentStatus:switchFailure', payload)
-    return
   }
   if (ownerWindowClosed && effectTarget && paneKey) {
     if (

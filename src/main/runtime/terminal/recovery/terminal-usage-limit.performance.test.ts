@@ -28,7 +28,7 @@ const routes = vi.hoisted(() => ({
   send: vi.fn(),
   keyed: vi.fn(),
   wake: vi.fn(),
-  order: [] as string[],
+  order: Array<string>(),
   paired: (_host: string, _event: RuntimeClientEvent) => {}
 }))
 vi.mock('../../../window/app-window-registry', () => ({
