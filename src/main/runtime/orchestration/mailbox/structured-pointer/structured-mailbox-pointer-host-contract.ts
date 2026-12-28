@@ -128,6 +128,8 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   reportItem?: StructuredMailReportItem
   /** The owning bot of Orca-authored item mail, read at each delivery. */
   itemOwner?: StructuredMailItemOwner
+  /** Where the reading chat says its work stands; the general rule unless the runtime says. */
+  statusRule?: (sessionId: string) => string
   /** The chat's bound conversation and whether its answer to this mail lands there; null if unbound. */
   conversationPlace?: (sessionId: string, from: AgentMessageSource) => ChatMailPlace | null
   /** What Orca calls a sender now, snapshotted onto the message; null when it has no name. */

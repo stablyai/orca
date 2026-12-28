@@ -120,6 +120,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     senderSnapshot,
     provenanceCache: cache.provenance,
     ...(precomputedFrom ? { precomputedFrom } : {}),
+    statusRule: ctx.deps.statusRule?.(sessionId),
     conversationPlace: (from: AgentMessageSource) =>
       ctx.deps.conversationPlace?.(sessionId, from) ?? null
   }

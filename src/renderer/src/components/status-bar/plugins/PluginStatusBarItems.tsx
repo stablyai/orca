@@ -8,7 +8,7 @@ import {
   isRightSidebarAction,
   isRightSidebarActionUnavailable
 } from '@/lib/plugins/commands/plugin-command-right-sidebar-alias'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
@@ -103,7 +103,7 @@ function RightSidebarAliasStatusBarItem({
   const unavailableOnPage = useAppStore((state) =>
     isRightSidebarActionUnavailable(action, {
       activeView: state.activeView,
-      creationLayoutActive: selectWorktreeCreationSurfaceShown(state)
+      creationLayoutActive: selectPendingCreationShown(state)
     })
   )
   return <PluginStatusBarItem item={item} unavailableOnPage={unavailableOnPage} />
