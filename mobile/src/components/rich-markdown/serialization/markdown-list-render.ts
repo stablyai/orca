@@ -125,11 +125,7 @@ export function renderListItems(
         const reset =
           item.orderedNumber !== null && previous != null && item.orderedNumber <= previous
         const blockAttrs =
-          (repeated
-            ? ' data-list-reset="repeat"'
-            : reset
-              ? ` data-list-reset="${scope.nextListReset++}"`
-              : '') +
+          (repeated || reset ? ` data-list-reset="${scope.nextListReset++}"` : '') +
           (holdsBlocks ? ` ${ITEM_BLOCKS_ATTRIBUTE}=""` : '') +
           (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
         if (kind === 'task') {

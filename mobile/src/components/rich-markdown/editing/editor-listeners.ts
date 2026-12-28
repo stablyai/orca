@@ -84,7 +84,7 @@ function syncEditedLists(scope: RichMarkdownEditorScope) {
         }
       }
       const { listReset } = item.dataset
-      if (listReset && (listReset === 'repeat' || listReset !== previousReset)) {
+      if (listReset && listReset !== previousReset) {
         next = source
       }
       previousReset = listReset
