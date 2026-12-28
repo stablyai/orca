@@ -69,10 +69,9 @@ export function startRemoteRuntimeSocketLiveness(args: {
     lastTickAt = tickAt
     // Why: sleep and background throttling age sockets without giving them a chance to answer.
     if (tickElapsedMs < 0 || tickElapsedMs > pingIntervalMs * 1.5) {
-      probeSentAt = tickAt
       // Why: a pong for a ping sent before the stall would report the stall as round-trip time.
       unansweredPingAt = null
-      tryPing()
+      probeSentAt = tryPing() ? tickAt : null
       return
     }
     if (probeSentAt !== null && tickAt - probeSentAt > livenessTimeoutMs) {
@@ -80,9 +79,8 @@ export function startRemoteRuntimeSocketLiveness(args: {
       args.onDead('keepalive_timeout')
       return
     }
-    if (probeSentAt === null) {
+    if (probeSentAt === null && tryPing()) {
       probeSentAt = tickAt
-      tryPing()
     }
   }, pingIntervalMs)
   // Why: mobile typechecks shared code with DOM timer types where unref is absent.
