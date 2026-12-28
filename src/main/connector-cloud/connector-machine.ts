@@ -75,8 +75,6 @@ export type ConnectorMachine = {
   itemAnswer?: (
     delivery: Extract<ConnectorDelivery, { kind: 'item_answer' }>
   ) => Promise<ConnectorDeliveryResult>
-  /** Whether this host opted into Slack item-question cards (`experimentalSlackQuestionCards`). */
-  itemAskCardsEnabled?: () => boolean
   /** The cloud took a hello: what it takes now, the hooks deleted while this machine was away, and
    *  where to report calls that end here without a run. */
   helloAnswered?: (

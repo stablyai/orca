@@ -7,18 +7,11 @@ import {
   type BotPrWatchSyncScope
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
-import {
-  readChatCardUids,
-  readItemChatCard,
-  writeItemChatCard,
-  type BotItemPostedCard
-} from './bot-item-chat-card-sql'
 import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { BotItemsReads, type BotItemListQuery } from './bot-items-reads'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { BotItemOrcaWrites } from './bot-item-orca-writes'
-import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import { BotItemSlackIntentQueue } from './bot-item-slack-intent-queue'
 import { BotItemSteps } from './bot-item-steps'
 import { BotItemTransactions } from './bot-item-transactions'
@@ -51,8 +44,7 @@ export class BotItemsStore {
     private readonly db: SyncDatabase,
     /** A newer Orca changed this file in a way this one can't follow: reads only. */
     readonly readOnly: boolean,
-    private readonly canMutateSchema = !readOnly,
-    slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+    private readonly canMutateSchema = !readOnly
   ) {
     const tables = new BotItemsTables(db, canMutateSchema)
     const transactions = new BotItemTransactions(db, readOnly, (actionId) =>
@@ -69,17 +61,12 @@ export class BotItemsStore {
     this.mail = new BotItemMailOutbox(db, canMutateSchema, tables, transactions)
     this.needsYouCounts = new BotItemNeedsYouCounts(db)
     this.prWatches = new BotPrWatchTables(db, readOnly, (write) => transactions.run(write))
-    this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, slackIntentsEnabled, transactions)
+    this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, transactions)
   }
 
-  static open(path: string, options?: { slackIntentsEnabled?: boolean }): BotItemsStore {
+  static open(path: string): BotItemsStore {
     const { db, access } = openBotItemsFile(path)
-    return new BotItemsStore(
-      db,
-      access === 'read-only',
-      access === 'current',
-      options?.slackIntentsEnabled
-    )
+    return new BotItemsStore(db, access === 'read-only', access === 'current')
   }
 
   dispose(): void {
@@ -132,10 +119,6 @@ export class BotItemsStore {
   reportFact: BotItemsReads['reportFact'] = (...args) => this.reads.reportFact(...args)
   itemSlackOrigin: BotItemsReads['itemSlackOrigin'] = (...args) =>
     this.reads.itemSlackOrigin(...args)
-  /** None in a read-only file: a card whose message can't be kept would be posted again. */
-  itemChatCard = (uid: string) => (this.readOnly ? null : readItemChatCard(this.db, uid))
-  setItemChatCard = (uid: string, card: BotItemPostedCard) => writeItemChatCard(this.db, uid, card)
-  chatCardUids = (externalId?: string) => readChatCardUids(this.db, externalId)
   madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
   linkedDispatchRefs: BotItemsReads['linkedDispatchRefs'] = (...args) =>
     this.reads.linkedDispatchRefs(...args)
@@ -217,10 +200,6 @@ export class BotItemsStore {
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
 
   // Slack posts for questions
-  setSlackIntentsEnabled(enabled: boolean): void {
-    this.slackIntents.setEnabled(enabled)
-  }
-
   slackIntentsDirty: BotItemSlackIntentQueue['dirty'] = (...args) =>
     this.slackIntents.dirty(...args)
   slackIntentsDirtyPage: BotItemSlackIntentQueue['dirtyPage'] = (...args) =>
@@ -229,6 +208,8 @@ export class BotItemsStore {
   slackIntentsForItem: BotItemSlackIntentQueue['forItem'] = (...args) =>
     this.slackIntents.forItem(...args)
   ackSlackIntent: BotItemSlackIntentQueue['ack'] = (...args) => this.slackIntents.ack(...args)
+  setSlackIntentCard: BotItemSlackIntentQueue['setCard'] = (...args) =>
+    this.slackIntents.setCard(...args)
   retireSlackIntents: BotItemSlackIntentQueue['retire'] = (...args) =>
     this.slackIntents.retire(...args)
   reconcileSlackIntents: BotItemSlackIntentQueue['reconcile'] = (...args) =>

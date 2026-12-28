@@ -4,7 +4,6 @@ import {
   CONNECTOR_ITEM_ASK_CARD_FEATURE,
   CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
 } from '#shared/connector-cloud-features'
-import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
   cycleKey,
   reconcileUnlinkedOpenIntents,
@@ -14,7 +13,11 @@ import {
   type SlackDrainUnlinkedBinding,
   type TimerHandle
 } from './bot-item-slack-drain-confirm'
-import { runRefreshPass, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS } from './bot-item-slack-drain-refresh'
+import {
+  runRefreshPass,
+  SLACK_ITEM_ASK_REFRESH_INTERVAL_MS,
+  slackCardOf
+} from './bot-item-slack-drain-refresh'
 import { drainDirtyPages } from './bot-item-slack-drain-step'
 
 export type { BotItemSlackDrainDeps } from './bot-item-slack-drain-confirm'
@@ -50,6 +53,7 @@ export class BotItemSlackDrain {
       receipts: new Map(),
       noted: new Set(),
       deferred: new Set(),
+      cardsRefused: false,
       settleGen: 0,
       confirmTimers: new Map(),
       confirmGen: new Map()
@@ -61,6 +65,7 @@ export class BotItemSlackDrain {
   dispose = () => this.stopEpoch('disposed', true)
   onHello = () => {
     if (!this.disposed) {
+      this.rt.cardsRefused = false
       this.rt.retries.clear()
       this.rt.deferred.clear()
       this.rt.settleGen += 1
@@ -70,6 +75,24 @@ export class BotItemSlackDrain {
       this.refreshNeeded = true
       this.nudge()
     }
+  }
+
+  /** Whether the question just written on an item comes as a card. If not it is given up for good, so
+   *  the assistant can ask it in words without a card following later. */
+  cardComes = async (uid: string): Promise<boolean> => {
+    const [store, hostId] = await Promise.all([this.deps.existingStore(), this.deps.hostId()])
+    const open = (await store?.slackIntentsForItem(uid))?.find((i) => i.state === 'open')
+    if (!store || !open) {
+      return false
+    }
+    const mine = open.hostId === hostId && open.accountId === this.deps.accountId()
+    const card = mine ? await slackCardOf(this.rt, store, open).catch(() => null) : null
+    if (card?.kind === 'card') {
+      return true
+    }
+    await store.retireSlackIntents({ uid, cycle: open.cycle }, 'moved_on', this.rt.now())
+    this.nudge()
+    return false
   }
 
   refreshOpenCards = (): void => {
@@ -110,7 +133,7 @@ export class BotItemSlackDrain {
           await this.guarded((ep, sig) => this.drainPass(ep, sig))
         } else if (this.refreshNeeded && !this.disposed) {
           this.refreshNeeded = false
-          const canRefresh = () => this.cloudSupportsRefresh() && this.isEnabled()
+          const canRefresh = () => this.cloudSupportsRefresh()
           if (canRefresh()) {
             await this.guarded((ep, sig) => runRefreshPass(this.rt, ep, sig, canRefresh))
           }
@@ -134,22 +157,11 @@ export class BotItemSlackDrain {
       if (this.rt.stale(epoch, signal)) {
         return
       }
-      if (!this.isEnabled()) {
-        const hostId = await this.deps.hostId()
-        if (hostId && !this.rt.stale(epoch, signal)) {
-          await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())
-        }
-      } else {
-        await reconcileUnlinkedOpenIntents({ rt: this.rt, store, epoch, signal })
-      }
+      await reconcileUnlinkedOpenIntents({ rt: this.rt, store, epoch, signal })
       if (!this.rt.stale(epoch, signal)) {
         this.nudge()
       }
     })
-
-  private isEnabled(): boolean {
-    return this.deps.enabled ? this.deps.enabled() : BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
-  }
 
   private cloudSupportsRefresh(): boolean {
     const features = this.deps.cloudFeatures()
@@ -177,15 +189,13 @@ export class BotItemSlackDrain {
       ) {
         return
       }
-      if (this.isEnabled()) {
-        this.refreshOpenCards()
-      }
+      this.refreshOpenCards()
       this.armRefresh()
     }, SLACK_ITEM_ASK_REFRESH_INTERVAL_MS)
   }
 
   onUnlinked = (b: SlackDrainUnlinkedBinding): Promise<void> =>
-    b.source !== 'slack'
+    b.source !== (this.deps.local?.source ?? 'slack')
       ? Promise.resolve()
       : this.guarded(async (epoch, signal) => {
           const [hostId, store] = await Promise.all([this.deps.hostId(), this.deps.existingStore()])
@@ -194,7 +204,7 @@ export class BotItemSlackDrain {
           }
           const t = {
             hostId,
-            source: 'slack' as const,
+            source: this.deps.local?.source ?? 'slack',
             externalId: b.externalId,
             ...(b.botId ? { botId: b.botId } : {})
           }
@@ -205,22 +215,6 @@ export class BotItemSlackDrain {
             this.nudge()
           }
         })
-
-  /** Host opted out: retire all open intents for this host with `continue_in_orca` and flush now. */
-  onDisabled = (): Promise<void> =>
-    this.guarded(async (epoch, signal) => {
-      const [hostId, store] = await Promise.all([this.deps.hostId(), this.deps.existingStore()])
-      if (!hostId || !store || this.rt.stale(epoch, signal)) {
-        return
-      }
-      if (
-        (await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())) >
-          0 &&
-        !this.rt.stale(epoch, signal)
-      ) {
-        this.nudge()
-      }
-    })
 
   private async guarded(fn: (epoch: number, signal: AbortSignal) => Promise<void>): Promise<void> {
     if (this.disposed) {
@@ -265,7 +259,8 @@ export class BotItemSlackDrain {
 
   private async drainPass(epoch: number, signal: AbortSignal): Promise<void> {
     // In-memory gates only: every item write lands here, before the filesystem or bots DB worker.
-    if (!this.deps.cloudFeatures()?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE)) {
+    // What the cloud offers gates new cards alone, never the closing of one.
+    if (!this.deps.cloudFeatures()) {
       return
     }
     const accountId = this.deps.knownAccountId()

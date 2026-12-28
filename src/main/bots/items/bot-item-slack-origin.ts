@@ -14,7 +14,6 @@ import type {
   BotWakingPlace
 } from '../access/bot-request-asker'
 import { botRequestIdsOf } from '../turns/bot-turn-window'
-import type { BotItemChatOrigin } from './bot-item-chat-card-sql'
 
 const SLACK_ID = /^[A-Z0-9]+$/
 const SLACK_TS = /^\d+(?:\.\d+)?$/
@@ -28,12 +27,15 @@ export type CanonicalSlackExternalId = {
   dm: boolean
 }
 
+/** The chat apps whose items show their questions as cards. */
+export type BotItemCardSource = 'slack' | 'lark' | 'telegram'
+
 export type BotItemSlackOrigin = {
   accountId: string
   hostId: string
   botId: string
   rootChatId: string
-  source: 'slack'
+  source: BotItemCardSource
   externalId: string
 }
 
@@ -46,6 +48,8 @@ export type BotItemSlackIntentRecord = BotItemSlackOrigin & {
   terminalReason: ConnectorItemAskTerminalReason | null
   ackedRevision: number
   updatedAt: number
+  /** What a local app keeps of the message it posted. */
+  card?: string
 }
 
 type TurnShape = Partial<BotActingTurn> &
@@ -90,6 +94,9 @@ const okId = (v: unknown): string | null =>
 
 const getField = (o: object, k: string): unknown => (k in o ? Reflect.get(o, k) : undefined)
 
+export const isCardSource = (source: unknown): source is BotItemCardSource =>
+  source === 'slack' || source === 'lark' || source === 'telegram'
+
 /** Validates a stored `made.data.slackOrigin`; returns null for legacy URL-only or malformed rows. */
 export function parseBotItemSlackOrigin(v: unknown): BotItemSlackOrigin | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) {
@@ -102,14 +109,15 @@ export function parseBotItemSlackOrigin(v: unknown): BotItemSlackOrigin | null {
     'rootChatId',
     'externalId'
   ].map((k) => okId(getField(v, k)))
+  const source = getField(v, 'source')
   return accountId &&
     hostId &&
     botId &&
     rootChatId &&
-    getField(v, 'source') === 'slack' &&
     externalId &&
-    parseCanonicalSlackExternalId(externalId)
-    ? { accountId, hostId, botId, rootChatId, source: 'slack', externalId }
+    isCardSource(source) &&
+    (source !== 'slack' || parseCanonicalSlackExternalId(externalId))
+    ? { accountId, hostId, botId, rootChatId, source, externalId }
     : null
 }
 
@@ -199,40 +207,31 @@ function startedByPerson({
   )
 }
 
-/** Verifies direct human Slack creation in the creating bot's own dedicated thread or DM. */
+/** Verifies direct human creation in the creating bot's own dedicated thread, chat or DM. */
 export function verifyDirectSlackOrigin(i: DirectSlackOriginCheck): BotItemSlackOrigin | null {
   const { accountId, hostId, botId, rootChatId, link } = i
   return okId(accountId) &&
     okId(hostId) &&
     okId(botId) &&
     okId(rootChatId) &&
-    link?.source === 'slack' &&
-    slackThreadUrl(link.externalId) &&
+    link &&
+    isCardSource(link.source) &&
+    (link.source !== 'slack' || slackThreadUrl(link.externalId)) &&
     startedByPerson(i)
     ? {
         accountId: accountId!,
         hostId: hostId!,
         botId,
         rootChatId,
-        source: 'slack',
+        source: link.source,
         externalId: link.externalId
       }
     : null
 }
 
-/** The same check for a Feishu / Lark or Telegram chat. */
-export function verifyDirectChatOrigin(
-  i: Omit<DirectSlackOriginCheck, 'accountId' | 'hostId'>
-): BotItemChatOrigin | null {
-  const { botId, rootChatId, link } = i
-  return (link?.source === 'lark' || link?.source === 'telegram') && startedByPerson(i)
-    ? { source: link.source, externalId: link.externalId, botId, rootChatId }
-    : null
-}
-
 /** True when a `bots.items.set` ask turn is private, automated, relayed, app-authored, or foreign. */
 export function isSuppressedSlackAskTurn(input: {
-  origin: Pick<BotItemSlackOrigin | BotItemChatOrigin, 'source' | 'externalId'>
+  origin: BotItemSlackOrigin
   turn: TurnShape
   newestWindow: readonly AgentJournalRenderItem[]
   requestIdsOf: BotActingTurnLookups['requestIdsOf']

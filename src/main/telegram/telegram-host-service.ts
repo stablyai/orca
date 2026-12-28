@@ -7,7 +7,8 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { botItemChatCards } from '../bots/items/bot-item-chat-cards'
+import { telegramReplyAccount } from './telegram-addressing'
+import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
@@ -103,9 +104,9 @@ export class TelegramHostService {
       stateStore: this.stateStore,
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
-      onStateChange: (_, state) => {
+      onStateChange: (id, state) => {
         if (state === 'connected') {
-          botItemChatCards()?.refresh()
+          localItemCards()?.connected(telegramReplyAccount(id))
         }
         deps.onStateChanged?.()
       },

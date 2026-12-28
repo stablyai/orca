@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import type { BotItemChatCard } from '../bots/items/bot-item-chat-cards'
+import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import type {
   ConnectorPromptCards,
   PromptCardRetirement
@@ -140,12 +140,12 @@ export async function putTelegramItemCard(
   const asked = `${title}\n\n${body}`
   const chosen = closed?.label ? `✓ Selected: ${closed.label}` : '✓ Answered'
   const status = {
-    here: chosen,
-    orca: `${chosen} in Orca`,
-    gone: 'This prompt is no longer pending.',
-    open_in_orca: 'Answer in Orca to continue.',
+    answeredHere: chosen,
+    answeredInOrca: closed?.label ? `${chosen} (answered in Orca)` : '✓ Answered in Orca',
+    noLongerWaiting: 'No longer waiting for an answer.',
+    answerInOrca: 'Answer in Orca to continue.',
     open: null
-  }[closed?.how ?? (options.length > 0 ? 'open' : 'open_in_orca')]
+  }[closed?.how ?? (options.length > 0 ? 'open' : 'answerInOrca')]
   const message = {
     chatId: target.chatId,
     text: status ? promptWithStatus(asked, status) : escapeTelegramHtml(cutTelegramPrompt(asked)),
@@ -178,10 +178,13 @@ export async function putTelegramItemCard(
   }
   const sent = await client.sendMessage({
     ...message,
-    messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
+    messageThreadId: target.threadId,
     replyToMessageId: target.kind === 'chain' ? target.rootMessageId : undefined
   })
-  await stateStore.addMessageToThread(target.telegramBotId, externalId, sent.message_id)
+  // Sent is sent: losing this only costs a group reply to the card its way to the assistant.
+  await stateStore
+    .addMessageToThread(target.telegramBotId, externalId, sent.message_id)
+    .catch((error: unknown) => console.warn('[telegram] item card not kept in its thread', error))
   return String(sent.message_id)
 }
 

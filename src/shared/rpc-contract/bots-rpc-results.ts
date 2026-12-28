@@ -68,6 +68,7 @@ type BotItemWriteAnswer = {
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
+  slackQuestion?: string
 }
 
 type BotGoogleSetupAnswer = {

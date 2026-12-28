@@ -4,7 +4,7 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole, refusedText } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
-import { botItemChatCards, parseBotItemCardKey } from '../bots/items/bot-item-chat-cards'
+import { localItemCards, parseBotItemCardKey } from '../bots/items/bot-item-local-cards'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { larkToast as toast, openLarkQuestionCard, staleLarkCard } from './lark-card-tap-responses'
 import type { LarkAppCredential } from './lark-credential-store'
@@ -310,9 +310,11 @@ export class LarkRouter {
     }
     const itemKey = asLarkString(event.actionValue.promptId)
     if (itemKey && parseBotItemCardKey(itemKey)) {
-      const answered = await botItemChatCards()?.answer({
+      const picked = asLarkString(event.actionValue.optionId) ?? ''
+      const answered = await localItemCards()?.answer({
         key: itemKey,
-        index: Number(event.actionValue.optionId),
+        index: /^\d+$/.test(picked) ? Number(picked) : -1,
+        ref: event.openMessageId,
         account: larkReplyAccount(app.appId),
         botId: bot.id,
         userId: event.operatorOpenId,

@@ -1,7 +1,7 @@
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
 import { randomUUID } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import type { BotItemChatCard } from '../bots/items/bot-item-chat-cards'
+import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
@@ -159,10 +159,10 @@ export async function putLarkItemCard(
         title,
         text: larkPlainWords(body),
         note: larkCardText((words) => {
-          const line = words[ITEM_CLOSED_WORDS[closed.how]]
+          const line = words[closed.how]
           return closed.label
             ? larkAnswerLine(closed.label, line)
-            : closed.how === 'orca'
+            : closed.how === 'answeredInOrca'
               ? larkAnswerLine(line)
               : line
         })
@@ -194,20 +194,14 @@ export async function putLarkItemCard(
       }
     }
   }
-  // The key fits Lark's 50-character limit, so a retry within the hour posts nothing twice.
+  // The key fits Lark's 50-character limit, so a retry within the hour posts nothing twice. A card
+  // posted anew leaves it out: Lark would take it for the first one.
   const sent = await deliverLarkMessage(client, target, 'interactive', card, {
     replyInThreadDisabled,
-    uuid: key
+    ...(ref ? {} : { uuid: key })
   })
   return sent.messageId
 }
-
-const ITEM_CLOSED_WORDS = {
-  here: 'answeredHere',
-  orca: 'answeredInOrca',
-  gone: 'noLongerPending',
-  open_in_orca: 'answerInOrca'
-} as const
 
 function escapeLarkMarkdownInline(text: string): string {
   return text

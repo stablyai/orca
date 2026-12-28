@@ -21,14 +21,12 @@ import {
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { resolveBotItemRuntimeHostId } from './bot-item-answer-format'
 import type { OriginThread } from './bot-item-question-origin-card'
-import { BotItemChatCards } from './bot-item-chat-cards'
 import { BotItemSlackDrain } from './bot-item-slack-drain'
 import { botMailSession } from '../chats/bot-mail-chat'
 
 const ORIGIN_ACT_TIMEOUT_MS = 30_000
 
 export type BotItemOriginRuntimeDeps = {
-  enabled?: boolean | (() => boolean)
   linkOfChat: (botId: string, chatId: string) => Promise<OriginThread | null>
   runningTurn: (thread: OriginThread) => number | null
   cloudFeatures: () => ReadonlySet<string> | null
@@ -49,7 +47,6 @@ export function runtimeBotItemQuestionOrigin(
   runtime: OrcaRuntimeService
 ): BotItemOriginRuntimeDeps {
   return {
-    enabled: () => runtime.requireStore().getSettings().experimentalSlackQuestionCards === true,
     linkOfChat: async (botId, chatId) => {
       const bot = runtime.bots.list().find((entry) => entry.id === botId)
       const live = bot ? await botChatTakingMail(runtime, bot, chatId) : null
@@ -123,9 +120,14 @@ export function runtimeSlackDrainReplyPending(
   }
 }
 
-const liveLinkOfChat =
-  (runtime: OrcaRuntimeService) =>
-  async (botId: string, chatId: string): Promise<OriginThread | null | 'unavailable'> => {
+export const drainDeps = (runtime: OrcaRuntimeService) => ({
+  existingStore: () => runtime.botItems.existingStore(false),
+  hostId: resolveBotItemRuntimeHostId,
+  bot: (botId: string) => runtime.bots.list().find((entry) => entry.id === botId),
+  linkOfChat: async (
+    botId: string,
+    chatId: string
+  ): Promise<OriginThread | null | 'unavailable'> => {
     const bot = runtime.bots.list().find((entry) => entry.id === botId)
     if (!bot) {
       return null
@@ -137,85 +139,35 @@ const liveLinkOfChat =
     return reach.kind === 'reachable'
       ? (findLinkForSession(runtime.requireStore(), reach.sessionId)?.link ?? null)
       : null
-  }
-
-/** Question cards in Feishu / Lark and Telegram chats, over this runtime's own connections. */
-export const runtimeBotItemChatCards = (runtime: OrcaRuntimeService): BotItemChatCards =>
-  new BotItemChatCards({
-    store: async () =>
-      runtime.larkHost || runtime.telegramHost ? runtime.botItems.existingStore(false) : null,
-    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
-    linkOfChat: liveLinkOfChat(runtime),
-    replyPending: runtimeSlackDrainReplyPending(runtime),
-    accountOf: localReplyAccount,
-    put: async ({ source, externalId }, card, ref) =>
-      (await (source === 'lark' ? runtime.larkHost : runtime.telegramHost)?.bridge.putItemCard(
-        externalId,
-        card,
-        ref
-      )) ?? null,
-    changed: (items) => runtime.botItems.changed(items),
-    sendOwedMail: () =>
-      void runtime.botItems
-        .sendOwedMail()
-        .catch((error: unknown) => console.warn('[bots] items: mailing a comment failed', error))
-  })
+  },
+  replyPending: runtimeSlackDrainReplyPending(runtime),
+  note: runtimeBotItemQuestionOrigin(runtime).note
+})
 
 /** Durable host-side drain wired to this runtime's bots store, live links, and connector cloud. */
 export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
-  const origin = runtimeBotItemQuestionOrigin(runtime)
   return new BotItemSlackDrain({
-    enabled: () => runtime.requireStore().getSettings().experimentalSlackQuestionCards === true,
-    existingStore: () => runtime.botItems.existingStore(false),
+    ...drainDeps(runtime),
     accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
     knownAccountId: () => runtime.getConnectorCloud()?.knownAccount() ?? null,
-    hostId: resolveBotItemRuntimeHostId,
     cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
+    refreshCloudFeatures: () => runtime.getConnectorCloud()?.refreshCloudFeatures(),
     hasActiveHello: () => runtime.getConnectorCloud()?.hasActiveHello() === true,
-    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
-    linkOfChat: liveLinkOfChat(runtime),
-    replyPending: runtimeSlackDrainReplyPending(runtime),
     sync: async (request, signal) =>
       (await runtime
         .getConnectorCloud()
         ?.call(CONNECTOR_PATHS.itemAsks, request, ConnectorItemAskSyncResponse, {
           signal,
           timeoutMs: ORIGIN_ACT_TIMEOUT_MS
-        })) ?? SIGNED_OUT,
-    note: origin.note
+        })) ?? SIGNED_OUT
   })
 }
 
-/** Installs the durable Slack item-ask drain on `runtime`, watches its toggle, and starts recovery. */
-export function installRuntimeBotItemSlackDrain(
-  runtime: OrcaRuntimeService,
-  store: {
-    getSettings: () => { experimentalSlackQuestionCards?: boolean }
-    onSettingsChanged?: (
-      listener: (updates: unknown, settings: { experimentalSlackQuestionCards?: boolean }) => void
-    ) => () => void
-  }
-): BotItemSlackDrain {
+/** Installs the durable Slack item-ask drain on `runtime` and starts recovery. */
+export function installRuntimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
   const slackDrain = runtimeBotItemSlackDrain(runtime)
   runtime.botItems.slackDrain?.dispose()
   runtime.botItems.slackDrain = slackDrain
-  let slackCardsEnabled = store.getSettings().experimentalSlackQuestionCards === true
-  const stopSlackCardsWatch = store.onSettingsChanged?.((_updates, settings) => {
-    const next = settings.experimentalSlackQuestionCards === true
-    if (next !== slackCardsEnabled) {
-      slackCardsEnabled = next
-      if (!next) {
-        void slackDrain.onDisabled()
-      }
-    }
-  })
-  if (stopSlackCardsWatch) {
-    const disposeDrain = slackDrain.dispose
-    slackDrain.dispose = () => {
-      stopSlackCardsWatch()
-      disposeDrain()
-    }
-  }
   void slackDrain.startRecovery()
   return slackDrain
 }

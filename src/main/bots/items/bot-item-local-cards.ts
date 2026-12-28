@@ -1,0 +1,260 @@
+// An item's question cards in the chat apps this computer connects to itself (Telegram, Feishu / Lark).
+// Slack's queue decides, orders and retries them; this posts and edits the message, and takes its taps.
+import { randomUUID } from 'node:crypto'
+import * as z from 'zod'
+import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
+import type {
+  ConnectorItemAskContent,
+  ConnectorItemAskSyncRequest,
+  ConnectorItemAskSyncResponse
+} from '#shared/connector-item-ask-contract'
+import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import {
+  SIGNED_OUT,
+  type ConnectorFailure,
+  type ConnectorResult
+} from '../../connector-cloud/connector-cloud-request'
+import {
+  fitOptionMeanings,
+  optionMeanings
+} from '../../external-conversations/external-conversation-option-meanings'
+import { isLarkTransientError, LarkApiError } from '../../lark/lark-http-transport'
+import { TelegramApiError } from '../../telegram/telegram-api-types'
+import { recordBotItemCardAnswer, type BotItemAnswerDeps } from './bot-item-answer-admission'
+import { BotItemSlackDrain, type BotItemSlackDrainDeps } from './bot-item-slack-drain'
+import type { BotItemCardSource, BotItemSlackIntentRecord } from './bot-item-slack-origin'
+
+// Longer labels can be cut on a phone's button, so the card also lists them.
+const BUTTON_CLIP_CHARS = 30
+const CARDS = new Set([CONNECTOR_ITEM_ASK_CARD_FEATURE])
+
+const ShownSchema = lazyZodSchema(() =>
+  z.object({
+    title: z.string(),
+    body: z.string(),
+    options: z.array(z.object({ label: z.string(), recommended: z.boolean() }))
+  })
+)
+/** The message a card is, and its words: closing it repeats these, not a later private title. */
+const SavedSchema = lazyZodSchema(() =>
+  ShownSchema.extend({ ref: z.string(), tapped: z.boolean().optional() })
+)
+type Saved = z.infer<typeof SavedSchema>
+
+export type BotItemChatCard = z.infer<typeof ShownSchema> & {
+  /** Names the item and its question in a button, within Telegram's 64 bytes. */
+  key: string
+  closed?: {
+    how: 'answeredHere' | 'answeredInOrca' | 'answerInOrca' | 'noLongerWaiting'
+    label?: string
+  }
+}
+
+export type BotItemCardTap = {
+  key: string
+  index: number
+  /** The tapped message: a forwarded or older copy answers nothing. */
+  ref: string
+  account: string
+  botId: string
+  userId: string
+  name?: string | null
+  role: 'owner' | 'member'
+}
+
+export type LocalItemCardsDeps = Pick<
+  BotItemSlackDrainDeps,
+  'existingStore' | 'hostId' | 'bot' | 'linkOfChat' | 'replyPending' | 'note'
+> & {
+  /** Posts the card, or edits the message `ref`; its message. Null while the app is not connected. */
+  put: (
+    intent: BotItemSlackIntentRecord,
+    card: BotItemChatCard,
+    ref?: string
+  ) => Promise<string | null>
+  answerDeps: () => BotItemAnswerDeps
+}
+
+const cardKey = (uid: string, ask: number): string => `${uid}~${ask}`
+
+export function parseBotItemCardKey(key: string | undefined): { uid: string; ask: number } | null {
+  const [, uid, ask] = /^([0-9a-f-]{36})~([1-9]\d{0,15})$/.exec(key ?? '') ?? []
+  return uid && ask ? { uid, ask: Number(ask) } : null
+}
+
+const savedCard = ({ card }: BotItemSlackIntentRecord): Saved | null =>
+  card ? (SavedSchema.safeParse(JSON.parse(card)).data ?? null) : null
+
+function wordsOf(title: string, content: ConnectorItemAskContent): z.infer<typeof ShownSchema> {
+  if (content.mode === 'prose') {
+    return { title, body: content.text, options: [] }
+  }
+  const { questions } = content
+  const [only] = questions.length === 1 && !questions[0]!.multi ? questions : []
+  const options = (only?.options ?? []).map(({ label }, index) => ({
+    label,
+    recommended: only?.recommended === index
+  }))
+  const listed =
+    options.length === 0 || options.some(({ label }) => label.length > BUTTON_CLIP_CHARS)
+  // Buttons that would read alike once cut say their number first, as the list does.
+  const alike = new Set(options.map(({ label }) => label.slice(0, BUTTON_CLIP_CHARS)))
+  const numbered = alike.size < options.length
+  const body = fitOptionMeanings((room) =>
+    questions
+      .map(({ prompt, options: choices }) => {
+        const meanings = optionMeanings(
+          choices.map(({ label, detail }) => ({ label, description: detail })),
+          room,
+          numbered
+        )
+        const names = listed ? choices.map(({ label }) => `• ${label}`) : []
+        return [prompt, ...(meanings.length > 0 ? meanings : names)].join('\n')
+      })
+      .join('\n\n')
+  )
+  return {
+    title,
+    body,
+    options: numbered ? options.map((o, i) => ({ ...o, label: `${i + 1}. ${o.label}` })) : options
+  }
+}
+
+function closedCard(
+  { options, tapped }: Saved,
+  { reason, answer }: Extract<ConnectorItemAskSyncRequest, { state: 'terminal' }>
+): NonNullable<BotItemChatCard['closed']> {
+  if (reason !== 'answered') {
+    return { how: reason === 'continue_in_orca' ? 'answerInOrca' : 'noLongerWaiting' }
+  }
+  const [picks] = answer?.picks.length === 1 ? answer.picks : []
+  const label = picks?.length === 1 ? options[picks[0]!]?.label : undefined
+  return { how: tapped ? 'answeredHere' : 'answeredInOrca', ...(label ? { label } : {}) }
+}
+
+function sendFailure(error: unknown): ConnectorFailure {
+  const refused =
+    error instanceof LarkApiError
+      ? !isLarkTransientError(error)
+      : error instanceof TelegramApiError && [400, 401, 403, 404].includes(error.httpStatus)
+  const known = error instanceof LarkApiError || error instanceof TelegramApiError
+  const wait = known ? error.retryAfterSec : null
+  console.warn('[bots] item card not sent', error)
+  return {
+    ok: false,
+    status: refused ? 400 : null,
+    error: null,
+    retryAfterMs: wait ? wait * 1000 : null
+  }
+}
+
+export class LocalItemCards {
+  /** One queue per connected account, named as its outbox account: `telegram:<bot>`, `lark:<app>`. */
+  private readonly drains = new Map<string, BotItemSlackDrain>()
+
+  constructor(private readonly deps: LocalItemCardsDeps) {}
+
+  drainOf(account: string): BotItemSlackDrain {
+    let drain = this.drains.get(account)
+    if (!drain) {
+      const source: BotItemCardSource = account.startsWith('lark:') ? 'lark' : 'telegram'
+      drain = new BotItemSlackDrain({
+        ...this.deps,
+        accountId: () => account,
+        knownAccountId: () => account,
+        cloudFeatures: () => CARDS,
+        sync: (request, _signal, intent) => this.show(request, intent).catch(sendFailure),
+        local: { source, name: CONNECTOR_SOURCE_NAMES[source], mask: redactPostStrings }
+      })
+      this.drains.set(account, drain)
+    }
+    return drain
+  }
+
+  /** The app reached its servers, first or again: what waited goes out now. */
+  connected(account: string): void {
+    const drain = this.drainOf(account)
+    drain.onHello()
+    void drain.startRecovery()
+  }
+
+  each(run: (drain: BotItemSlackDrain) => void): void {
+    this.drains.forEach(run)
+  }
+
+  private async show(
+    request: ConnectorItemAskSyncRequest,
+    intent: BotItemSlackIntentRecord
+  ): Promise<ConnectorResult<ConnectorItemAskSyncResponse>> {
+    const { cycle, revision, itemUid } = intent
+    const saved = savedCard(intent)
+    if (request.state === 'terminal') {
+      if (saved) {
+        const card = { ...saved, key: '', options: [], closed: closedCard(saved, request) }
+        if ((await this.deps.put(intent, card, saved.ref)) === null) {
+          return SIGNED_OUT
+        }
+      }
+      return { ok: true, value: { status: 'retired', cycle, revision } }
+    }
+    const shown = wordsOf(request.title, request.content)
+    const key = cardKey(itemUid, request.askEventId)
+    const ref = await this.deps.put(intent, { ...shown, key }, saved?.ref)
+    if (ref === null) {
+      return SIGNED_OUT
+    }
+    const store = await this.deps.existingStore()
+    await store?.setSlackIntentCard(itemUid, cycle, JSON.stringify({ ...shown, ref }))
+    return { ok: true, value: { status: 'posted', cycle, revision } }
+  }
+
+  /** Records a tap as the owner's or an invited person's answer; false when the card is no longer the
+   *  open question's. */
+  async answer(tap: BotItemCardTap): Promise<boolean> {
+    const target = parseBotItemCardKey(tap.key)
+    const [store, hostId] = await Promise.all([this.deps.existingStore(), this.deps.hostId()])
+    const open =
+      target && (await store?.slackIntentsForItem(target.uid))?.find((i) => i.state === 'open')
+    const saved = open ? savedCard(open) : null
+    if (!store || !hostId || !open || !saved || this.deps.bot(tap.botId)?.paused !== false) {
+      return false
+    }
+    if (
+      open.desiredEvent !== target?.ask ||
+      open.accountId !== tap.account ||
+      open.botId !== tap.botId ||
+      saved.ref !== tap.ref ||
+      !saved.options[tap.index]
+    ) {
+      return false
+    }
+    const person = {
+      accountId: `${open.source}:${tap.userId}`,
+      name: tap.name?.trim() || 'Teammate'
+    }
+    const result = await recordBotItemCardAnswer(this.deps.answerDeps(), {
+      ...open,
+      hostId,
+      askEventId: open.desiredEvent,
+      deliveryId: `item-card:${randomUUID()}`,
+      answer: { mode: 'structured', answers: [{ optionIndices: [tap.index] }] },
+      actor: tap.role === 'owner' ? { kind: 'owner' } : { kind: 'owner', person },
+      recorded: () =>
+        store.setSlackIntentCard(
+          open.itemUid,
+          open.cycle,
+          JSON.stringify({ ...saved, tapped: true })
+        )
+    })
+    return result.outcome === 'accepted'
+  }
+}
+
+let installed: LocalItemCards | null = null
+export const localItemCards = (): LocalItemCards | null => installed
+export function installLocalItemCards(cards: LocalItemCards | null): void {
+  installed?.each((drain) => drain.dispose())
+  installed = cards
+}

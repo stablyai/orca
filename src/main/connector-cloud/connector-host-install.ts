@@ -25,10 +25,9 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { installRuntimeLocalItemCards } from '../bots/items/bot-item-local-cards-runtime'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
-import { installBotItemChatCards } from '../bots/items/bot-item-chat-cards'
-import { runtimeBotItemChatCards } from '../bots/items/bot-item-question-origin-runtime'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
@@ -248,8 +247,7 @@ export function installConnectorHost({
     installLocalThreadMute('telegram', null)
     installLocalThreadMute('lark', null)
   })
-  installBotItemChatCards(runtimeBotItemChatCards(runtime))
-  stops.push(() => installBotItemChatCards(null))
+  stops.push(installRuntimeLocalItemCards(runtime))
   const messageTriggers: LocalMessageTriggers = {
     automations: () => store.listAutomations(),
     run: (automationId, event, gate) => runtime.runAutomationForEvent(automationId, event, gate)

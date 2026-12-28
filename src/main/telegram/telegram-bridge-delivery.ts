@@ -2,7 +2,7 @@
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { botItemChatCards, parseBotItemCardKey } from '../bots/items/bot-item-chat-cards'
+import { localItemCards, parseBotItemCardKey } from '../bots/items/bot-item-local-cards'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { canActOnLocalConversation, refusedText } from '../local-connectors/sender-role'
 import type { StopTarget } from '../local-connectors/turn-ui'
@@ -108,9 +108,10 @@ export async function resolveTelegramCallback(params: {
     return
   }
   if (parseBotItemCardKey(cb.token)) {
-    const answered = await botItemChatCards()?.answer({
+    const answered = await localItemCards()?.answer({
       key: cb.token,
       index: cb.optionIndex ?? -1,
+      ref: String(cb.query.message?.message_id),
       account: telegramReplyAccount(cb.botRef.telegramBotId),
       botId: cb.bot.id,
       userId: cb.senderId,

@@ -4631,17 +4631,6 @@
           "startup": "inicialização"
         }
       },
-      "slackQuestionCards": {
-        "title": "Cartões de perguntas do Slack para Bots",
-        "description": "Quando um item precisa da sua resposta, os bots enviam a pergunta em um cartão no Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "pergunta",
-          "cards": "cartões",
-          "bots": "bots",
-          "items": "itens"
-        }
-      },
       "shallowCloneRepack": {
         "title": "Organizar o armazenamento Git em clones rasos",
         "description": "Combina os arquivos pack do Git quando um clone com histórico parcial acumular muitos deles, para manter o Git rápido. O Orca já faz isso em clones completos. Requer Git 2.56 ou posterior.",

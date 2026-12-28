@@ -2,7 +2,7 @@
 import type { ConnectorItemAskTerminalReason } from '#shared/connector-item-ask-contract'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { intentRecordOf } from './bot-item-slack-intents'
-import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
+import type { BotItemCardSource, BotItemSlackIntentRecord } from './bot-item-slack-origin'
 
 const DIRTY_PAGE_SQL = `SELECT * FROM item_slack_intents
   WHERE item_uid != '' AND revision > acked_revision
@@ -17,13 +17,10 @@ const RETIRE_ONE =
   "UPDATE item_slack_intents SET state = 'terminal', terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE item_uid = ? AND cycle = ? AND state = 'open'"
 const RETIRE_BINDING =
   "UPDATE item_slack_intents SET state = 'terminal', terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE item_uid != '' AND state = 'open' AND host_id = ? AND source = ? AND external_id = ? AND (? IS NULL OR bot_id = ?)"
-const RETIRE_ALL_OPEN =
-  "UPDATE item_slack_intents SET state = 'terminal', terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE item_uid != '' AND state = 'open' AND (? IS NULL OR host_id = ?)"
 
 export type SlackIntentRetireTarget =
   | { uid: string; cycle: number }
-  | { hostId: string; source: 'slack'; externalId: string; botId?: string }
-  | { all: true; hostId?: string }
+  | { hostId: string; source: BotItemCardSource; externalId: string; botId?: string }
 
 export const readDirtySlackIntentsPage = (
   db: SyncDatabase,
@@ -55,10 +52,8 @@ export const retireSlackIntents = (
   Number(
     'uid' in t
       ? db.prepare(RETIRE_ONE).run(reason, now, t.uid, t.cycle).changes
-      : 'all' in t
-        ? db.prepare(RETIRE_ALL_OPEN).run(reason, now, t.hostId ?? null, t.hostId ?? null).changes
-        : db
-            .prepare(RETIRE_BINDING)
-            .run(reason, now, t.hostId, t.source, t.externalId, t.botId ?? null, t.botId ?? null)
-            .changes
+      : db
+          .prepare(RETIRE_BINDING)
+          .run(reason, now, t.hostId, t.source, t.externalId, t.botId ?? null, t.botId ?? null)
+          .changes
   )

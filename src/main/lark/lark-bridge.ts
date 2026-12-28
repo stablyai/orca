@@ -4,7 +4,7 @@ import type {
   ConversationSnapshot
 } from '../external-conversations/external-conversation-events'
 import { ConnectorAckReactions } from '../external-conversations/connector-ack-reactions'
-import type { BotItemChatCard } from '../bots/items/bot-item-chat-cards'
+import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'

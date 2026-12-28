@@ -8,7 +8,7 @@ import type {
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import { BotSchema, type Bot } from '../../shared/bot-types'
-import { installBotItemChatCards, type BotItemChatCards } from '../bots/items/bot-item-chat-cards'
+import { installLocalItemCards, type LocalItemCards } from '../bots/items/bot-item-local-cards'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
@@ -142,15 +142,18 @@ describe('Telegram reply drain', () => {
       row('d-2', 'a-2', '', DM, 'quiet')
     ])
     const freed: string[][] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drain calls only `refresh`.
-    installBotItemChatCards({
-      refresh: (id: string) => freed.push([id, ...sentIds])
-    } as unknown as BotItemChatCards)
-    cleanups.push(() => installBotItemChatCards(null))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drain calls only this.
+    installLocalItemCards({
+      each: () => {},
+      drainOf: (account: string) => ({
+        onConversationSettled: (id: string) => freed.push([account, id, ...sentIds])
+      })
+    } as unknown as LocalItemCards)
+    cleanups.push(() => installLocalItemCards(null))
     await drain(h, journal)
     expect(freed).toEqual([
-      [DM, 'd-1'],
-      [DM, 'd-1', 'd-2']
+      [telegramReplyAccount(BOT_ID), DM, 'd-1'],
+      [telegramReplyAccount(BOT_ID), DM, 'd-1', 'd-2']
     ])
   })
 

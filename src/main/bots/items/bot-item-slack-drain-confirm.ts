@@ -8,7 +8,7 @@ import type {
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
-import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
+import type { BotItemCardSource, BotItemSlackIntentRecord } from './bot-item-slack-origin'
 import type { BotItemsRemote } from './bot-items-ops'
 import * as bo from '../../telemetry/bot-outcomes'
 
@@ -25,7 +25,6 @@ export type SlackDrainLiveLink = Pick<
   Partial<Pick<ExternalConversationLink, 'sessionId' | 'paneKey'>>
 export type SlackDrainLinkLookup = SlackDrainLiveLink | null | 'unavailable'
 export type BotItemSlackDrainDeps = {
-  enabled?: () => boolean
   existingStore: () => Promise<BotItemsRemote | null>
   /** Read fresh from the profile: checked before each send. */
   accountId: () => string | null
@@ -33,6 +32,7 @@ export type BotItemSlackDrainDeps = {
   knownAccountId: () => string | null
   hostId: () => Promise<string | null> | string | null
   cloudFeatures: () => ReadonlySet<string> | null
+  refreshCloudFeatures?: () => void
   hasActiveHello?: () => boolean
   bot: (
     id: string
@@ -41,9 +41,17 @@ export type BotItemSlackDrainDeps = {
   replyPending?: (link: SlackDrainLiveLink) => Promise<boolean> | boolean
   sync: (
     req: ConnectorItemAskSyncRequest,
-    signal: AbortSignal
+    signal: AbortSignal,
+    intent: BotItemSlackIntentRecord
   ) => Promise<ConnectorResult<ConnectorItemAskSyncResponse>>
   note: (botId: string, rootChatId: string, noteId: string, text: string) => Promise<unknown>
+  /** An app this computer posts to itself, instead of Slack through the cloud. */
+  local?: {
+    source: BotItemCardSource
+    name: string
+    /** Takes tokens out before options are compared; the cloud does it for Slack. */
+    mask: <T>(value: T) => T
+  }
   now?: () => number
   setTimer?: (fn: () => void, ms: number) => TimerHandle
   maxConcurrency?: number
@@ -63,6 +71,8 @@ export type DrainRuntime = {
   receipts: Map<string, string>
   noted: Set<string>
   deferred: Set<string>
+  /** The cloud refused a new card since its last hello, whose features are then out of date. */
+  cardsRefused: boolean
   settleGen: number
   confirmTimers: Map<string, TimerHandle>
   confirmGen: Map<string, number>
@@ -75,6 +85,10 @@ export type DrainPassCtx = {
   signal: AbortSignal
   postPass?: bo.SlackQuestionCardPostPass
 }
+
+/** The assistant is paused, or its owner wants none of its questions. */
+export const botWantsNoCards = (bot: ReturnType<BotItemSlackDrainDeps['bot']>): boolean =>
+  bot?.paused === true || bot?.notifications?.needsPermission === false
 
 export const cycleKey = (uid: string, cycle: number) => `${uid}:${cycle}`
 export const revKey = (uid: string, cycle: number, rev: number) => `${uid}:${cycle}:${rev}`
@@ -97,7 +111,7 @@ export async function noteOnce(
     if (rt.noted.size > MAX_STATE_KEYS) {
       rt.noted.delete(rt.noted.values().next().value!)
     }
-    const msg = `Item ${formatBotItemNumber(num)}'s question wasn't posted in the Slack thread: ${reason}.`
+    const msg = `Item ${formatBotItemNumber(num)}'s question wasn't posted in ${rt.deps.local ? `the ${rt.deps.local.name} chat` : 'the Slack thread'}: ${reason}.`
     await rt.deps.note(i.botId, i.rootChatId, `item-slack-drain:${key}`, msg).catch(rt.warn)
   }
 }
@@ -157,7 +171,7 @@ export function scheduleConfirm(
         bo.reportSlackQuestionCardConfirm(...a)
       }
     }
-    const res = await rt.deps.sync(req, sig)
+    const res = await rt.deps.sync(req, sig, i)
     if (obsolete(sig)) {
       return
     }
@@ -219,6 +233,11 @@ export async function reconcileUnlinkedOpenIntents({
       }
       if (!rt.deps.bot(i.botId)) {
         await store.retireSlackIntents({ uid: i.itemUid, cycle: i.cycle }, 'canceled', rt.now())
+        continue
+      }
+      if (i.ackedRevision > 0 && botWantsNoCards(rt.deps.bot(i.botId))) {
+        const target = { uid: i.itemUid, cycle: i.cycle }
+        await store.retireSlackIntents(target, 'continue_in_orca', rt.now())
         continue
       }
       const link = await rt.deps.linkOfChat(i.botId, i.rootChatId)

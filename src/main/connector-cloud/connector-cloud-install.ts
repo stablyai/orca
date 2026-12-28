@@ -167,7 +167,7 @@ export function createConnectorCloud({
         )
     }
   }
-  const slackDrain = installRuntimeBotItemSlackDrain(runtime, store)
+  const slackDrain = installRuntimeBotItemSlackDrain(runtime)
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -262,7 +262,6 @@ export function createConnectorCloud({
       },
       itemAnswer: (delivery) =>
         handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
-      itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
       helloAnswered: (answer, webhookEndsTo) => {
         webhooks.helloAnswered(answer, webhookEndsTo)
         migratePlaces()

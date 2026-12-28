@@ -1,0 +1,39 @@
+// Runtime wiring for item question cards in Telegram and Feishu / Lark chats.
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { runtimeBotItemAnswerDeps } from './bot-item-answer-admission'
+import { installLocalItemCards, LocalItemCards } from './bot-item-local-cards'
+import { drainDeps } from './bot-item-question-origin-runtime'
+import { botWantsNoCards } from './bot-item-slack-drain-confirm'
+
+const runtimeLocalItemCards = (runtime: OrcaRuntimeService): LocalItemCards =>
+  new LocalItemCards({
+    ...drainDeps(runtime),
+    put: async ({ source, externalId }, card, ref) => {
+      const host = source === 'lark' ? runtime.larkHost : runtime.telegramHost
+      return (await host?.bridge.putItemCard(externalId, card, ref)) ?? null
+    },
+    answerDeps: () => runtimeBotItemAnswerDeps(runtime)
+  })
+
+/** Question cards in Telegram and Feishu / Lark chats, over this runtime's own connections. Also closes
+ *  every app's open cards once their assistant is paused or its questions are switched off. */
+export function installRuntimeLocalItemCards(runtime: OrcaRuntimeService): () => void {
+  installLocalItemCards(runtimeLocalItemCards(runtime))
+  const silenced = () =>
+    runtime.bots
+      .list()
+      .flatMap((bot) => (botWantsNoCards(bot) ? [bot.id] : []))
+      .join()
+  let last = silenced()
+  const unwatch = runtime.onBotsWritten(() => {
+    const now = silenced()
+    if (now !== last) {
+      last = now
+      runtime.botItems.eachCardDrain((drain) => void drain.startRecovery())
+    }
+  })
+  return () => {
+    unwatch()
+    installLocalItemCards(null)
+  }
+}

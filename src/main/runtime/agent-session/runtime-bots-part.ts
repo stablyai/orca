@@ -1,5 +1,4 @@
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
-import { botItemChatCards } from '../../bots/items/bot-item-chat-cards'
 import type { Bot, BotAgent } from '#shared/bot-types'
 import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import type { BotWorkspacePlace } from '#shared/bots/work/bot-spawned-agent-mute'
@@ -321,8 +320,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   /** A Slack conversation link was dropped or reassigned: retire open Slack cards by original cycle. */
   onConversationUnlinked(dropped: { source: string; externalId: string; botId?: string }): void {
-    void this.botItems.slackDrain?.onUnlinked(dropped)
-    botItemChatCards()?.refresh()
+    this.botItems.eachCardDrain((drain) => void drain.onUnlinked(dropped))
   }
 
   /** Null in `orca serve` and in builds without cloud auth. */
@@ -336,7 +334,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   serveOrcaProfile(profileId: string): void {
     if (this.servedOrcaProfileId && this.servedOrcaProfileId !== profileId) {
-      this.botItems.slackDrain?.resetForSwitch()
+      this.botItems.eachCardDrain((drain) => drain.resetForSwitch())
     }
     this.servedOrcaProfileId = profileId
   }

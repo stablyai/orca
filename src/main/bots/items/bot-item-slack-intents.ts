@@ -8,6 +8,7 @@ import { pairWaitingAsk } from './bot-item-waiting-ask-keep'
 import { eventRecordOf, integer, itemRecordOf, optionalText, text } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import {
+  isCardSource,
   parseBotItemSlackOrigin,
   type BotItemSlackIntentRecord,
   type BotItemSlackOrigin
@@ -31,6 +32,11 @@ const CP_UPSERT = `INSERT INTO item_slack_intents ${COLS} VALUES ('', 0, '', '',
 /** Non-floor-raising table creation for current schema only; initializes checkpoint to current tip. */
 export function ensureItemSlackIntentsTable(db: SyncDatabase, now = Date.now()): void {
   db.exec(DDL)
+  if (
+    !db.prepare("SELECT 1 FROM pragma_table_info('item_slack_intents') WHERE name = 'card'").get()
+  ) {
+    db.exec('ALTER TABLE item_slack_intents ADD COLUMN card TEXT')
+  }
   if (!db.prepare("SELECT 1 FROM item_slack_intents WHERE item_uid = '' AND cycle = 0").get()) {
     const tip = Number(
       db.prepare('SELECT COALESCE(MAX(id), 0) AS tip FROM item_events').get()?.tip ?? 0
@@ -57,14 +63,15 @@ export function intentRecordOf(row: SqliteRow): BotItemSlackIntentRecord {
     hostId: text(row, 'host_id'),
     botId: text(row, 'bot_id'),
     rootChatId: text(row, 'root_chat_id'),
-    source: 'slack',
+    source: isCardSource(row.source) ? row.source : 'slack',
     externalId: text(row, 'external_id'),
     state: row.state === 'open' ? 'open' : 'terminal',
     desiredEvent: integer(row, 'desired_event'),
     revision: integer(row, 'revision'),
     terminalReason,
     ackedRevision: integer(row, 'acked_revision'),
-    updatedAt: integer(row, 'updated_at')
+    updatedAt: integer(row, 'updated_at'),
+    card: optionalText(row, 'card') ?? undefined
   }
 }
 
@@ -153,7 +160,6 @@ const isEligibleQuestion = (e: BotItemEventRecord, o: BotItemSlackOrigin): boole
 function applyItemAction(
   db: SyncDatabase,
   events: readonly BotItemEventRecord[],
-  enabled: boolean,
   now: number
 ): void {
   const uid = events[0]!.itemUid
@@ -198,15 +204,12 @@ function applyItemAction(
       desired = waiting
     }
   }
-  if (enabled) {
-    upsertOpen(db, uid, o, desired, now)
-  }
+  upsertOpen(db, uid, o, desired, now)
 }
 
 function applyEventRows(
   db: SyncDatabase,
   rows: readonly SqliteRow[],
-  enabled: boolean,
   advanceCp: boolean,
   now?: number
 ): void {
@@ -223,23 +226,18 @@ function applyEventRows(
     groups.set(key, list)
   }
   for (const events of groups.values()) {
-    applyItemAction(db, events, enabled, lastAt)
+    applyItemAction(db, events, lastAt)
   }
   if (advanceCp && tip > 0) {
     db.prepare(CP_UPSERT).run(tip, lastAt)
   }
 }
 
-export function syncSlackIntentsForAction(
-  db: SyncDatabase,
-  actionId: number,
-  enabled: boolean,
-  now?: number
-): void {
+export function syncSlackIntentsForAction(db: SyncDatabase, actionId: number, now?: number): void {
   const rows = db.prepare(SQL.action).all(actionId, actionId)
   if (rows.length > 0) {
     const gap = db.prepare(SQL.gap).all(readSlackIntentCheckpoint(db), actionId)
-    applyEventRows(db, gap.length > 0 ? [...gap, ...rows] : rows, enabled, true, now)
+    applyEventRows(db, gap.length > 0 ? [...gap, ...rows] : rows, true, now)
   }
 }
 
@@ -284,11 +282,11 @@ const staleReason = (item: BotItemRecord | null, i: BotItemSlackIntentRecord): R
         ? 'moved_on'
         : null
 
-export function reconcileSlackIntents(db: SyncDatabase, enabled: boolean, now = Date.now()) {
+export function reconcileSlackIntents(db: SyncDatabase, now = Date.now()) {
   const laterRows = db
     .prepare('SELECT * FROM item_events WHERE id > ? ORDER BY id ASC')
     .all(readSlackIntentCheckpoint(db))
-  applyEventRows(db, laterRows, enabled, true, now)
+  applyEventRows(db, laterRows, true, now)
   let retiredStale = 0
   for (const intent of db.prepare(SQL.openAll).all().map(intentRecordOf)) {
     const row = db.prepare('SELECT * FROM items WHERE uid = ?').get(intent.itemUid)
@@ -309,3 +307,15 @@ export const readItemSlackIntents = (db: SyncDatabase, uid: string): BotItemSlac
 
 export const ackSlackIntent = (db: SyncDatabase, uid: string, cycle: number, r: number): boolean =>
   Number(db.prepare(SQL.ack).run(r, uid, cycle, r, r).changes) > 0
+
+export const setSlackIntentCard = (
+  db: SyncDatabase,
+  uid: string,
+  cycle: number,
+  card: string
+): boolean =>
+  Number(
+    db
+      .prepare('UPDATE item_slack_intents SET card = ? WHERE item_uid = ? AND cycle = ?')
+      .run(card, uid, cycle).changes
+  ) > 0

@@ -3533,17 +3533,6 @@
           "startup": "Start"
         }
       },
-      "slackQuestionCards": {
-        "title": "Slack-Fragekarten für Bots",
-        "description": "Wenn ein Eintrag deine Antwort erfordert, senden Bots eine Karte mit der Frage in Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "Frage",
-          "cards": "Karten",
-          "bots": "bots",
-          "items": "Einträge"
-        }
-      },
       "shallowCloneRepack": {
         "title": "Git-Speicher in flachen Klonen aufräumen",
         "description": "Fasst die Packdateien von Git zusammen, wenn ein Klon mit Teilhistorie zu viele sammelt, damit Git schnell bleibt. Orca macht das bereits für vollständige Klone. Erfordert Git 2.56 oder neuer.",

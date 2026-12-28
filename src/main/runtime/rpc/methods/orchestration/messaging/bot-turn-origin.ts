@@ -12,18 +12,18 @@ import {
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import {
+  isCardSource,
   isSuppressedSlackAskTurn,
-  verifyDirectChatOrigin,
   verifyDirectSlackOrigin,
   type BotItemSlackOrigin
 } from '../../../../../bots/items/bot-item-slack-origin'
-import type { BotItemChatOrigin } from '../../../../../bots/items/bot-item-chat-card-sql'
 import {
   isRootTurnRecord,
   isRootUserMessage,
   turnMessages
 } from '../../../../../bots/turns/bot-turn-messages'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
+import { localReplyAccount } from '../../../../../external-conversations/local-connector-replies'
 import { getProfileUserDataPath } from '../../../../../orca-profiles/profile-storage-paths'
 import {
   knownHostInstallationId,
@@ -32,15 +32,12 @@ import {
 import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
 import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
 
-/** Chats that show an item's question where a person started the item. */
-const ITEM_CARD_SOURCES = new Set(['slack', 'lark', 'telegram'])
-
 async function readNewestTurn(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string,
   chatId: string | null,
-  fallback: 'chat' | 'always' | false = false
+  fallback: 'slack' | 'always' | false = false
 ) {
   const seam = runtime.getExternalConversationSeam()
   const link = seam?.linkForSession?.(sessionId) ?? null
@@ -53,9 +50,7 @@ async function readNewestTurn(
     : undefined
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
   const base = { latestTurns: 1, turnShape: true, anchorsOnly: true }
-  const retry =
-    fallback === 'always' ||
-    (fallback === 'chat' && link !== null && ITEM_CARD_SOURCES.has(link.source))
+  const retry = fallback === 'always' || (fallback === 'slack' && isCardSource(link?.source))
   const { snapshot } = await reads.operationWindow({ ...base, indexedOnly: true }).catch((err) => {
     if (retry && err instanceof Error && err.name === 'JournalWindowNotIndexed') {
       return reads.operationWindow(base)
@@ -109,9 +104,8 @@ export async function readBotTurnStart(
   place: BotWakingPlace | null
   actsFor: BotRequestAsker[] | null
   slackOrigin: BotItemSlackOrigin | null
-  chatOrigin: BotItemChatOrigin | null
 }> {
-  const mode = botId && chatId !== null ? 'chat' : false
+  const mode = botId && chatId !== null ? 'slack' : false
   const r = await readNewestTurn(runtime, db, sessionId, chatId, mode)
   const { turn, recorded } = r
   const firm =
@@ -120,9 +114,10 @@ export async function readBotTurnStart(
     turn.readBack !== true &&
     (recorded !== undefined || turn.automationRun === true)
   let slackOrigin: BotItemSlackOrigin | null = null
-  if (mode && r.link?.source === 'slack') {
+  if (mode && r.link && isCardSource(r.link.source)) {
     try {
-      const accountId = runtime.getConnectorCloud?.()?.signedInAccount() ?? null
+      const accountId =
+        localReplyAccount(r.link) ?? runtime.getConnectorCloud?.()?.signedInAccount() ?? null
       const dir = accountId ? getProfileUserDataPath() : null
       const hostId = dir
         ? (knownHostInstallationId(dir) ?? (await loadOrCreateHostInstallationId(dir)))
@@ -141,18 +136,17 @@ export async function readBotTurnStart(
   return {
     place: turn.originPlace ?? null,
     actsFor: firm ? requestAskersOf(turn) : null,
-    slackOrigin,
-    chatOrigin: mode ? verifyDirectChatOrigin({ botId: botId!, rootChatId: chatId!, ...r }) : null
+    slackOrigin
   }
 }
 
-/** True when a `bots.items.set` ask must stay out of the chat the item started in. */
+/** True when a `bots.items.set` ask on a Slack-origin item must be suppressed. */
 export async function shouldSuppressSlackOriginAsk(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string,
   chatId: string,
-  origin: BotItemSlackOrigin | BotItemChatOrigin
+  origin: BotItemSlackOrigin
 ): Promise<boolean> {
   try {
     const r = await readNewestTurn(runtime, db, sessionId, chatId, 'always')

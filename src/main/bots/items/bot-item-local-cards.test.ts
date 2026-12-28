@@ -11,20 +11,22 @@ import { TelegramApiError } from '../../telegram/telegram-api-types'
 import type { TelegramBotApiClient } from '../../telegram/telegram-bot-api'
 import { buildPromptKeyboard, putTelegramItemCard } from '../../telegram/telegram-prompt-format'
 import type { TelegramStateStore } from '../../telegram/telegram-state-store'
-import type { BotItemChatOrigin } from './bot-item-chat-card-sql'
+import type { BotItemAnswerDeps } from './bot-item-answer-admission'
 import {
-  BotItemChatCards,
+  LocalItemCards,
   parseBotItemCardKey,
   type BotItemCardTap,
-  type BotItemChatCard,
-  type BotItemChatCardsDeps
-} from './bot-item-chat-cards'
-import { verifyDirectChatOrigin } from './bot-item-slack-origin'
+  type BotItemChatCard
+} from './bot-item-local-cards'
+import { verifyDirectSlackOrigin, type BotItemSlackOrigin } from './bot-item-slack-origin'
 import { callBotItemsOp, isBotItemsOp, type BotItemsRemote } from './bot-items-ops'
 import { BotItemsStore } from './bot-items-store'
 
 const ASSISTANT = { kind: 'bot', botId: 'scout', chatId: 'chat-1' } as const
-const CHAT: BotItemChatOrigin = {
+const ACCOUNT = 'telegram:900'
+const CHAT: BotItemSlackOrigin = {
+  accountId: ACCOUNT,
+  hostId: 'host-1',
   source: 'telegram',
   externalId: 'telegram:900:7001:dm',
   botId: 'scout',
@@ -47,7 +49,7 @@ afterEach(() =>
 )
 
 function setUp() {
-  const dir = mkdtempSync(join(tmpdir(), 'item-chat-cards-'))
+  const dir = mkdtempSync(join(tmpdir(), 'item-local-cards-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   const store = BotItemsStore.open(join(dir, 'items.sqlite'))
   cleanups.push(() => store.dispose())
@@ -62,35 +64,67 @@ function setUp() {
   const chat: (BotItemChatCard & { to: string })[] = []
   const state: {
     pending: boolean
+    paused: boolean
     puts: number
-    editable: boolean
-    link: Awaited<ReturnType<BotItemChatCardsDeps['linkOfChat']>>
-  } = { pending: false, puts: 0, editable: true, link: { ...LINK } }
+    fails: Error | null
+    connected: boolean
+    link: Awaited<ReturnType<BotItemAnswerDeps['linkOfChat']>>
+    notes: string[]
+  } = {
+    pending: false,
+    paused: false,
+    puts: 0,
+    fails: null,
+    connected: true,
+    link: { ...LINK },
+    notes: []
+  }
+  const bot = () => ({
+    id: 'scout',
+    paused: state.paused,
+    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true }
+  })
   const start = () => {
-    const cards: BotItemChatCards = new BotItemChatCards({
-      store: async () => remote,
-      bot: () => ({
-        paused: false,
-        notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true }
-      }),
-      linkOfChat: async () => state.link,
-      replyPending: async () => state.pending,
-      accountOf: () => 'telegram:900',
-      put: async (origin, card, ref) => {
+    const linkOfChat = async () => state.link
+    const cards: LocalItemCards = new LocalItemCards({
+      existingStore: async () => remote,
+      hostId: () => 'host-1',
+      bot,
+      linkOfChat,
+      replyPending: () => state.pending,
+      note: async (_bot, _chat, _id, text) => state.notes.push(text),
+      put: async (intent, card, ref) => {
         state.puts += 1
-        if (ref !== undefined && !state.editable) {
-          throw new Error('This message is too old to edit.')
+        if (state.fails) {
+          throw state.fails
+        }
+        if (!state.connected) {
+          return null
         }
         const at = ref === undefined ? chat.length : Number(ref)
-        chat[at] = { ...card, to: origin.externalId }
+        chat[at] = { ...card, to: intent.externalId }
         return String(at)
       },
-      changed: (items) => cards.sync(items.map(({ uid }) => uid)),
-      sendOwedMail: () => {}
+      answerDeps: () => ({
+        accountId: () => null,
+        hostId: () => 'host-1',
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a card's answer reads no other field.
+        bot: bot as never,
+        linkOfChat: async () => state.link,
+        get: remote.get,
+        itemSlackOrigin: remote.itemSlackOrigin,
+        events: remote.events,
+        ownerCommentByRequest: remote.ownerCommentByRequest,
+        ownerComment: remote.ownerComment,
+        changed: () => cards.each((drain) => drain.nudge()),
+        sendOwedMail: () => {}
+      })
     })
+    cleanups.push(() => cards.each((drain) => drain.dispose()))
+    cards.connected(ACCOUNT)
     return cards
   }
-  const add = (title: string, chatOrigin?: BotItemChatOrigin) =>
+  const add = (title: string, slackOrigin?: BotItemSlackOrigin) =>
     store.add(
       {
         ownerBotId: 'scout',
@@ -99,7 +133,7 @@ function setUp() {
         title,
         status: 'working',
         links: [],
-        ...(chatOrigin ? { chatOrigin } : {})
+        ...(slackOrigin ? { slackOrigin } : {})
       },
       ASSISTANT
     ).uid
@@ -117,38 +151,49 @@ function setUp() {
       .events(uid, 0, 100)
       .filter(({ kind, actor }) => kind === 'commented' && actor.kind === 'owner')
       .map(({ data, actor }) => [data.text, actor.kind === 'owner' ? actor.person?.name : null])
-  return { store, chat, state, start, add, ask, answers }
+  /** One item with its question already in the chat. */
+  const asked = async () => {
+    const uid = add('Release notes', CHAT)
+    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
+    const cards = start()
+    await vi.waitFor(() => expect(chat).toHaveLength(1))
+    await settle()
+    return { uid, cards, drain: cards.drainOf(ACCOUNT), key: chat[0]!.key }
+  }
+  return { store, chat, state, start, add, ask, answers, asked }
 }
 
 const tap = (key: string, index: number, more: Partial<BotItemCardTap> = {}): BotItemCardTap => ({
   key,
   index,
-  account: 'telegram:900',
+  ref: '0',
+  account: ACCOUNT,
   botId: 'scout',
   userId: '7001',
   role: 'owner',
   ...more
 })
-// Every step here resolves in-process, so one turn of the event loop runs all of them.
-const settle = () => new Promise((resolve) => setImmediate(resolve))
+// Every step here resolves in-process, so a few turns of the event loop run all of them.
+const settle = async () => {
+  for (let i = 0; i < 5; i += 1) {
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
 
 describe('item question cards in a Feishu / Lark or Telegram chat', () => {
   it('posts only into the chat a person started the item in', async () => {
     const { chat, state, start, add, ask } = setUp()
-    const cards = start()
-    const fromOrca = add('Tidy the wiki')
-    ask(fromOrca, 'Delete the old pages?', 'Yes', 'No')
-    cards.sync([fromOrca])
+    ask(add('Tidy the wiki'), 'Delete the old pages?', 'Yes', 'No')
+    const uid = add('Book a room', CHAT)
+    ask(uid, 'Which room?', 'Garden', 'Roof')
     // The assistant's chat has since moved to another conversation.
-    const moved = add('Book a room', CHAT)
-    ask(moved, 'Which room?', 'Garden', 'Roof')
     state.link = { ...LINK, externalId: 'telegram:900:-5000:topic:3' }
-    cards.sync([moved])
+    const cards = start()
     await settle()
     expect(chat).toEqual([])
-
     state.link = { ...LINK }
-    cards.refresh()
+    ask(uid, 'Which room now?', 'Garden', 'Roof')
+    cards.drainOf(ACCOUNT).nudge()
     await vi.waitFor(() => expect(chat).toHaveLength(1))
     expect(chat[0]).toMatchObject({ to: CHAT.externalId, title: 'Book a room' })
   })
@@ -169,7 +214,9 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
       place: { kind: 'direct_message', id: '@scout' }
     }
     const originOf = (body: object, turn: object = {}) =>
-      verifyDirectChatOrigin({
+      verifyDirectSlackOrigin({
+        accountId: ACCOUNT,
+        hostId: 'host-1',
         botId: 'scout',
         rootChatId: 'chat-1',
         link: LINK,
@@ -193,90 +240,95 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
   })
 
   it('shows one message per item across repeats, a replaced question and a restart', async () => {
-    const { chat, state, start, add, ask } = setUp()
-    const uid = add('Release notes', CHAT)
-    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
-    const cards = start()
-    cards.sync([uid, uid])
-    cards.refresh()
-    await vi.waitFor(() => expect(chat).toHaveLength(1))
+    const { chat, state, start, ask, asked } = setUp()
+    const { uid, drain } = await asked()
+    drain.nudge()
     ask(uid, 'Which week?', 'First', 'Second')
-    cards.sync([uid])
+    drain.nudge()
     await vi.waitFor(() => expect(chat[0]!.body).toBe('Which week?'))
-    start().refresh()
+    await settle()
+    start()
     await settle()
     expect(chat).toHaveLength(1)
     // One post and one edit: nothing is sent again while the question stands.
     expect(state.puts).toBe(2)
   })
 
-  it('keeps two items open side by side and closes each by its own answer', async () => {
-    const { store, chat, start, add, ask } = setUp()
-    const cards = start()
-    const [notes, room] = [add('Release notes', CHAT), add('Book a room', CHAT)]
-    ask(notes, 'Which day?', 'Tuesday', 'Thursday')
-    ask(room, 'Which room?', 'Garden', 'Roof')
-    cards.sync([notes, room])
+  it('closes a card after a restart by its own answer, with the words it showed', async () => {
+    const { store, chat, start, add, ask, asked } = setUp()
+    const { uid, cards } = await asked()
+    ask(add('Book a room', CHAT), 'Which room?', 'Garden', 'Roof')
+    cards.drainOf(ACCOUNT).nudge()
     await vi.waitFor(() => expect(chat).toHaveLength(2))
-    expect(chat.map(({ closed }) => closed)).toEqual([undefined, undefined])
-    store.ownerComment(notes, 'Tuesday', { kind: 'owner' })
+    store.ownerComment(uid, 'Tuesday', { kind: 'owner' })
+    store.set(uid, { title: 'Release notes for the unannounced app' }, ASSISTANT)
     // Answered in Orca, then Orca restarted before the chat heard.
-    start().refresh()
+    start()
     await vi.waitFor(() =>
-      expect(chat[0]).toMatchObject({ options: [], closed: { how: 'orca', label: 'Tuesday' } })
+      expect(chat[0]).toMatchObject({
+        title: 'Release notes',
+        options: [],
+        closed: { how: 'answeredInOrca', label: 'Tuesday' }
+      })
     )
     expect(chat[1]!.closed).toBeUndefined()
   })
 
   it('does not repeat words the owner typed in Orca', async () => {
-    const { store, chat, start, add, ask } = setUp()
-    const uid = add('Release notes', CHAT)
-    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
-    const cards = start()
-    cards.sync([uid])
-    await vi.waitFor(() => expect(chat).toHaveLength(1))
+    const { store, chat, asked } = setUp()
+    const { uid, drain } = await asked()
     store.ownerComment(uid, 'Neither, the budget is not approved', { kind: 'owner' })
-    cards.sync([uid])
-    await vi.waitFor(() => expect(chat[0]!.closed).toEqual({ how: 'orca' }))
+    drain.nudge()
+    await vi.waitFor(() => expect(chat[0]!.closed).toEqual({ how: 'answeredInOrca' }))
   })
 
   it('records one answer from concurrent taps, also after a restart, and none for an old question', async () => {
-    const { chat, start, add, ask, answers } = setUp()
-    const uid = add('Release notes', CHAT)
-    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
-    start().sync([uid])
-    await vi.waitFor(() => expect(chat).toHaveLength(1))
-    const { key } = chat[0]!
+    const { chat, start, ask, answers, asked } = setUp()
+    const { uid, key } = await asked()
     const cards = start()
-    expect(await cards.answer(tap(key, 0, { account: 'telegram:901' }))).toBeNull()
-    expect(await cards.answer(tap(key, 0, { botId: 'other' }))).toBeNull()
-    expect(await cards.answer(tap(key, 7))).toBeNull()
+    expect(await cards.answer(tap(key, 0, { account: 'telegram:901' }))).toBe(false)
+    expect(await cards.answer(tap(key, 0, { botId: 'other' }))).toBe(false)
+    expect(await cards.answer(tap(key, 0, { ref: '4' }))).toBe(false)
+    expect(await cards.answer(tap(key, 7))).toBe(false)
     const member = { role: 'member', userId: '7002', name: 'Ben' } as const
     const got = await Promise.all([cards.answer(tap(key, 1, member)), cards.answer(tap(key, 0))])
-    expect(got).toEqual(['Thursday', null])
+    expect(got).toEqual([true, false])
     expect(answers(uid)).toEqual([['Thursday', 'Ben']])
-    await vi.waitFor(() => expect(chat[0]!.closed).toEqual({ how: 'here', label: 'Thursday' }))
+    await vi.waitFor(() =>
+      expect(chat[0]!.closed).toEqual({ how: 'answeredHere', label: 'Thursday' })
+    )
 
     ask(uid, 'Which week?', 'First', 'Second')
-    expect(await cards.answer(tap(key, 0))).toBeNull()
+    cards.drainOf(ACCOUNT).nudge()
+    await vi.waitFor(() => expect(chat).toHaveLength(2))
+    // The answered card stays as it was; the next question is its own message.
+    expect(chat[0]!.closed).toEqual({ how: 'answeredHere', label: 'Thursday' })
+    expect(await cards.answer(tap(key, 0))).toBe(false)
+    expect(await cards.answer(tap(chat[1]!.key, 0))).toBe(false)
     expect(answers(uid)).toHaveLength(1)
   })
 
-  it('refuses a tap once its chat is unlinked or the item has moved on', async () => {
-    const { store, chat, state, start, add, ask, answers } = setUp()
-    const cards = start()
-    const uid = add('Release notes', CHAT)
-    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
-    cards.sync([uid])
-    await vi.waitFor(() => expect(chat).toHaveLength(1))
-    const { key } = chat[0]!
+  it('refuses a tap while paused, once its chat is unlinked or the item has moved on', async () => {
+    const { store, state, answers, asked } = setUp()
+    const { uid, cards, key } = await asked()
+    state.paused = true
+    expect(await cards.answer(tap(key, 0))).toBe(false)
+    state.paused = false
     state.link = null
-    expect(await cards.answer(tap(key, 0))).toBeNull()
+    expect(await cards.answer(tap(key, 0))).toBe(false)
     state.link = { ...LINK }
     // The card still has its buttons: nothing has told the chat yet.
     store.reassign(uid, { kind: 'bot', botId: 'other', name: 'Other' }, ASSISTANT)
-    expect(await cards.answer(tap(key, 0))).toBeNull()
+    expect(await cards.answer(tap(key, 0))).toBe(false)
     expect(answers(uid)).toEqual([])
+  })
+
+  it('closes an open card when its assistant is paused', async () => {
+    const { chat, state, asked } = setUp()
+    const { drain } = await asked()
+    state.paused = true
+    await drain.startRecovery()
+    await vi.waitFor(() => expect(chat[0]!.closed).toEqual({ how: 'answerInOrca' }))
   })
 
   it('keeps a question asked in private out of the chat after a later comment', async () => {
@@ -289,48 +341,70 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
       ASSISTANT
     )
     store.set(uid, { status: 'needs_you', comment: 'Still waiting for you.' }, ASSISTANT)
-    start().sync([uid])
+    start()
     await settle()
     expect(chat).toEqual([])
   })
 
   it('takes tokens out of the card but still answers with the picked option', async () => {
     const { chat, start, add, ask, answers } = setUp()
-    const cards = start()
     const token = `ghp_${'a1'.repeat(18)}`
     const uid = add(`Rotate ${token}`, CHAT)
     ask(uid, `Drop ${token}?`, `Drop ${token}`, `Keep ${token}`)
-    cards.sync([uid])
+    const cards = start()
     await vi.waitFor(() => expect(chat).toHaveLength(1))
+    await settle()
     expect(JSON.stringify(chat[0])).not.toContain(token)
-    await cards.answer(tap(chat[0]!.key, 1))
+    expect(await cards.answer(tap(chat[0]!.key, 1))).toBe(true)
     expect(answers(uid)).toEqual([[`Keep ${token}`, undefined]])
-    await vi.waitFor(() => expect(chat[0]!.closed?.how).toBe('here'))
+    await vi.waitFor(() => expect(chat[0]!.closed?.how).toBe('answeredHere'))
     expect(JSON.stringify(chat[0])).not.toContain(token)
   })
 
-  it('closes a card whose edit failed once the next reply in its chat goes out', async () => {
-    const { store, chat, state, start, add, ask } = setUp()
+  it('offers no buttons when two options read alike without their tokens', async () => {
+    const { chat, start, add, ask } = setUp()
+    const [one, two] = ['a1', 'b2'].map((part) => `ghp_${part.repeat(18)}`)
+    ask(add('Rotate keys', CHAT), 'Which key goes?', `Drop ${one}`, `Drop ${two}`)
+    start()
+    await settle()
+    expect(chat.flatMap(({ options }) => options)).toEqual([])
+  })
+
+  it('posts what failed or waited for the app once it is reached again', async () => {
+    const { chat, state, start, add, ask } = setUp()
+    ask(add('Release notes', CHAT), 'Which day?', 'Tuesday', 'Thursday')
+    state.connected = false
     const cards = start()
-    const uid = add('Release notes', CHAT)
-    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
-    cards.sync([uid])
+    await settle()
+    const waited = state.puts
+    expect(waited).toBeGreaterThan(0)
+    state.connected = true
+    state.fails = new Error('offline')
+    cards.connected(ACCOUNT)
+    await vi.waitFor(() => expect(state.puts).toBeGreaterThan(waited))
+    await settle()
+    expect([chat, state.notes]).toEqual([[], []])
+    state.fails = null
+    cards.connected(ACCOUNT)
     await vi.waitFor(() => expect(chat).toHaveLength(1))
-    store.ownerComment(uid, 'Tuesday', { kind: 'owner' })
-    state.editable = false
-    cards.sync([uid])
-    await settle()
-    state.editable = true
-    cards.refresh('telegram:900:-5000:topic:3')
-    await settle()
-    expect(chat[0]!.closed).toBeUndefined()
-    cards.refresh(CHAT.externalId)
-    await vi.waitFor(() => expect(chat[0]!.closed).toEqual({ how: 'orca', label: 'Tuesday' }))
+  })
+
+  it('tells the owner in Orca when the app refuses the card', async () => {
+    const { state, start, add, ask } = setUp()
+    ask(add('Release notes', CHAT), 'Which day?', 'Tuesday', 'Thursday')
+    state.fails = new TelegramApiError({
+      method: 'sendMessage',
+      httpStatus: 403,
+      description: 'Forbidden: the assistant was blocked by the user'
+    })
+    start()
+    await vi.waitFor(() => expect(state.notes).toHaveLength(1))
+    expect(state.notes[0]).toContain("wasn't posted in the Telegram chat: Telegram refused it")
   })
 
   it('posts an open card anew only when the app refuses the edit for good', async () => {
     const card = { key: 'k', title: 'Notes', body: 'Which week?', options: [] }
-    const closed = { ...card, closed: { how: 'orca' } } as const
+    const closed = { ...card, closed: { how: 'answeredInOrca' } } as const
     const lark = (code: number, httpStatus: number) =>
       new LarkApiError({ httpStatus, code, apiMessage: 'refused', path: '/' })
     const telegram = (description: string) =>
@@ -378,59 +452,17 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     await expect(put(new Error('offline'), card)).rejects.toThrow('offline')
   })
 
-  it('refuses an answer whose item moved between the check and the write', async () => {
-    const { store, add, ask, answers } = setUp()
-    const uid = add('Release notes', CHAT)
-    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
-    const asked = store.get(uid)!.questionEvent!
-    store.reassign(uid, { kind: 'bot', botId: 'other', name: 'Other' }, ASSISTANT)
-    expect(() =>
-      store.ownerComment(
-        uid,
-        'Tuesday',
-        { kind: 'owner' },
-        [],
-        1,
-        'r1',
-        asked,
-        false,
-        [],
-        [],
-        undefined,
-        CHAT
-      )
-    ).toThrow('moved on')
-    expect(answers(uid)).toEqual([])
-  })
-
-  it('names the answer on the card after a long talk', async () => {
-    const { store, chat, start, add, ask } = setUp()
-    const uid = add('Release notes', CHAT)
-    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
-    const cards = start()
-    cards.sync([uid])
-    await vi.waitFor(() => expect(chat).toHaveLength(1))
-    for (let i = 0; i < 101; i += 1) {
-      store.comment(uid, `Note ${i}`, ASSISTANT)
-    }
-    store.ownerComment(uid, 'Tuesday', { kind: 'owner' })
-    cards.sync([uid])
-    await vi.waitFor(() => expect(chat[0]!.closed).toEqual({ how: 'orca', label: 'Tuesday' }))
-  })
-
   it('waits until the running reply has gone out', async () => {
     const { chat, state, start, add, ask } = setUp()
-    const cards = start()
-    const uid = add('Release notes', CHAT)
-    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
+    ask(add('Release notes', CHAT), 'Which day?', 'Tuesday', 'Thursday')
     state.pending = true
-    cards.sync([uid])
+    const drain = start().drainOf(ACCOUNT)
     await settle()
-    cards.refresh(CHAT.externalId)
+    drain.onConversationSettled(CHAT.externalId)
     await settle()
     expect(chat).toEqual([])
     state.pending = false
-    cards.refresh(CHAT.externalId)
+    drain.onConversationSettled(CHAT.externalId)
     await vi.waitFor(() => expect(chat).toHaveLength(1))
   })
 

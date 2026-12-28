@@ -1,3 +1,5 @@
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Phone = {
@@ -7,6 +9,8 @@ type Phone = {
   // Each holds one native step open until the test lets it finish.
   copying: Promise<void> | null
   publishing: Promise<void> | null
+  // Called once the gallery copy has begun.
+  onPublishing: (() => void) | null
   published: [uri: string, mime: string][]
   shared: string[]
 }
@@ -17,9 +21,13 @@ const phone = vi.hoisted((): Phone => ({
   folders: [],
   copying: null,
   publishing: null,
+  onPublishing: null,
   published: [],
   shared: []
 }))
+
+// The bridge client the page side of a save talks through.
+const page = vi.hoisted((): { client: BridgeRpcClient | null } => ({ client: null }))
 
 vi.mock('react-native', () => ({
   Platform: phone.platform,
@@ -33,6 +41,10 @@ vi.mock('expo-router', () => ({
 
 vi.mock('../../transport/connection/host-client-hooks', () => ({
   useHostClient: () => ({ client: null })
+}))
+
+vi.mock('../../transport/connection/client-context.web', () => ({
+  usePageBridgeClient: () => page.client
 }))
 
 vi.mock('expo-file-system', () => {
@@ -84,6 +96,7 @@ vi.mock('../media-picking/native-media-device', () => ({
 vi.mock('../../../modules/orca-mobile-web-shell/src/index', () => ({
   saveImageToPhotos: async (uri: string, mime: string) => {
     phone.published.push([uri, mime])
+    phone.onPublishing?.()
     await phone.publishing
   },
   shareFile: async (uri: string) => {
@@ -92,9 +105,19 @@ vi.mock('../../../modules/orca-mobile-web-shell/src/index', () => ({
 }))
 
 import { MOBILE_WEB_PAGE_ROUTES } from '../../../../config/scripts/build/mobile-web-app/mobile-web-page-routes.mjs'
+import type { BridgeRpcClient } from '../../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import { readBridgeNativeVerbCall } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { captureBridgeError } from '../../mobile-web-shell/bridge/protocol/bridge-error-capture'
+import {
+  createFakeBridgePortPair,
+  disposeBridgePortPair
+} from '../../mobile-web-shell/bridge/test-support/bridge-port-pair-test-harness'
+import { BridgeHostDisposedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import { routeViewOf } from '../../mobile-web-shell/routing/page-route-policy'
+import { clientFrame } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { FileShareRefusedError, type FileSharer } from './file-sharer-contract'
+import { useFileSharer } from './file-sharer.web'
 import {
   createNativeFileSharer,
   createNativeVideoSaver,
@@ -282,5 +305,81 @@ describe('who can save a video', () => {
     ]) {
       expect(read(params)).toMatchObject({ refusal: 'invalid-params' })
     }
+  })
+})
+
+// Race: the copy outlives a dropped bridge, so a Retry would save the video twice.
+describe('what the page is told when a save ends mid-copy', () => {
+  type BridgePair = ReturnType<typeof createFakeBridgePortPair>
+
+  async function pageErrorAfter(
+    end: (pair: BridgePair, failCopy: (error: Error) => void) => void
+  ): Promise<unknown> {
+    const started = held()
+    const publish = held()
+    phone.onPublishing = started.finish
+    phone.publishing = publish.promise
+    const saver = newSaver()
+    let native: Promise<unknown> = Promise.resolve()
+    const pair = createFakeBridgePortPair({
+      serveNativeVerb: (_verb, params) => {
+        native = saver.serve(params)
+        return native
+      }
+    })
+    const sharers: (FileSharer | null)[] = []
+    const Page = () => {
+      sharers.push(useFileSharer())
+      return null
+    }
+    let renderer: ReactTestRenderer | undefined
+    try {
+      page.client = pair.client
+      await pair.flush()
+      act(() => {
+        renderer = create(createElement(Page))
+      })
+      const told = sharers[0]!.saveVideo!({ worktreeId: 'wt-1', relativePath: 'a.mp4' }).then(
+        () => 'saved',
+        (error: unknown) => error
+      )
+      const endedEarly = told.then((cause) => {
+        throw new Error('the save ended before its copy began', { cause })
+      })
+      await Promise.race([started.promise, endedEarly])
+      end(pair, publish.fail)
+      return await told
+    } finally {
+      publish.finish()
+      await native.catch(() => {})
+      act(() => renderer?.unmount())
+      await disposeBridgePortPair(pair)
+      page.client = null
+      phone.onPublishing = null
+    }
+  }
+
+  // The host's answer for a request it never started, by hand: this pair never parks one.
+  function dropUnmarked(pair: BridgePair): void {
+    const sent = pair.readToShell()
+    const save = sent.find((frame) => frame.type === 'request' && frame.method === VERB)
+    if (save?.type !== 'request') {
+      throw new Error('the page sent no save')
+    }
+    const error = captureBridgeError(new BridgeHostDisposedError())
+    pair.receiveFromShell(clientFrame({ type: 'error', id: save.id, error }))
+  }
+
+  it('refuses Retry only when the reply to a running copy is lost', async () => {
+    const lost = await pageErrorAfter((pair) => pair.host.dispose())
+    expect(lost).toBeInstanceOf(FileShareRefusedError)
+
+    const unmarked = await pageErrorAfter(dropUnmarked)
+    expect(unmarked).toMatchObject({ reason: 'bridge_host_disposed' })
+    expect(unmarked).not.toBeInstanceOf(FileShareRefusedError)
+
+    const failed = await pageErrorAfter((_pair, failCopy) => failCopy(new Error('disk full')))
+    expect(failed).toMatchObject({ reason: 'native_verb_failed' })
+    expect(failed).not.toBeInstanceOf(FileShareRefusedError)
   })
 })

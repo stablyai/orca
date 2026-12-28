@@ -13,7 +13,6 @@ import { botItemViewsFromRows, ownerShowBotItem, type BotItemViewDeps } from './
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
-import { botItemChatCards } from './bot-item-chat-cards'
 import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
@@ -33,6 +32,7 @@ import type { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
+import { localItemCards } from './bot-item-local-cards'
 import type { BotItemSlackDrain } from './bot-item-slack-drain'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
@@ -164,8 +164,15 @@ export class BotItemsHost {
     await this.existingStore(false)
       .then((store) => store?.forgetBot(botId))
       .catch(warn)
-    this.slackDrain?.nudge()
-    botItemChatCards()?.refresh()
+    this.eachCardDrain((drain) => drain.nudge())
+  }
+
+  /** Slack's queue, and one per connected Telegram or Feishu / Lark account. */
+  eachCardDrain(run: (drain: BotItemSlackDrain) => void): void {
+    if (this.slackDrain) {
+      run(this.slackDrain)
+    }
+    localItemCards()?.each(run)
   }
 
   /** This profile's store, opened only when its items file exists. */
@@ -239,8 +246,7 @@ export class BotItemsHost {
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()
-      this.slackDrain?.nudge()
-      botItemChatCards()?.sync(items.map(({ uid }) => uid))
+      this.eachCardDrain((drain) => drain.nudge())
     }
   }
 
