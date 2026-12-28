@@ -82,8 +82,7 @@ export type QuickCreationRequestInput = {
   selectedGitMemberIds?: string[]
   compareBaseRef: string | undefined
   setupDecision: SetupDecision
-  sparseDirectories: string[] | null
-  sparsePresetId: string | null
+  sparseCheckout: WorktreeCreationRequest['sparseCheckout']
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   linkedIssue: number | null
   linkedPR: number | null
@@ -159,14 +158,7 @@ export function buildQuickCreationRequest(
       ? { compareBaseRef: input.compareBaseRef }
       : {}),
     setupDecision: input.setupDecision,
-    ...(input.selectedRepoIsGit && input.sparseDirectories
-      ? {
-          sparseCheckout: {
-            directories: input.sparseDirectories,
-            ...(input.sparsePresetId ? { presetId: input.sparsePresetId } : {})
-          }
-        }
-      : {}),
+    ...(input.sparseCheckout ? { sparseCheckout: input.sparseCheckout } : {}),
     ...(input.telemetrySource ? { telemetrySource: input.telemetrySource } : {}),
     ...(input.linkedIssue != null ? { linkedIssue: input.linkedIssue } : {}),
     ...(input.linkedPR != null ? { linkedPR: input.linkedPR } : {}),
