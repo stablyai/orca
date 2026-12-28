@@ -17,6 +17,7 @@ import { readRelayHostBotCounts } from '../../mobile-desktop-relay/mobile-relay-
 import { RelayedPhoneServers } from '../../mobile-desktop-relay/relayed-phone-servers'
 import { RelayedRuntimeClients } from '../../mobile-desktop-relay/relayed-runtime-clients'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeWorkspacesPart } from '../../workspaces/runtime-workspaces-part'
 import type { RuntimeEventsPart } from '../../events/runtime-events-part'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
@@ -36,9 +37,9 @@ type PairedServerRelayHost = {
   >
   sidebar: Pick<SidebarInputsPart, 'ownershipRows' | 'pairedServerRows'>
   workers: Pick<AgentWorkersPart, 'activeWorkspaceContext'>
+  workspaces: Pick<RuntimeWorkspacesPart, 'describeRecipeWorkspaceEnvironments'>
   runtime: Pick<
     OrcaRuntimeService,
-    | 'describeRecipeWorkspaceEnvironments'
     | 'getExistingOrchestrationDbForReceipts'
     | 'getStatus'
     | 'onClientEvent'
@@ -132,7 +133,7 @@ export class PairedServerRelay {
             getHostDisplayLabelOverrides(this.host.runtime.requireStore().getSettings()),
           getWorkspaceSession: this.host.savedSessionOf,
           recipeEnvironmentsFor: (hostId) =>
-            this.host.runtime.describeRecipeWorkspaceEnvironments(hostId),
+            this.host.workspaces.describeRecipeWorkspaceEnvironments(hostId),
           ...createRecipeVmRelayLookups(this.host.userDataPath, () =>
             this.host.runtime.peekStore()?.getRepos()
           ),

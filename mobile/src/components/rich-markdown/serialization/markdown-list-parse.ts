@@ -162,6 +162,23 @@ function opensHtmlBlock(content: string): boolean {
   return leadingIndentWidth(content) < 4 && HTML_BLOCK_OPEN.test(content.trimStart())
 }
 
+// Indented code (a tab before a row may be list indent), display math, or an empty heading or list marker.
+const ENDS_TABLE = /^(?: {4}| {0,3}(?:\t[^|]*$|\$\$[^|]*$|(?:#{1,6}|[-*+]|\d{1,9}[.)])[ \t]*$))/
+
+// A footnote definition, or a line holding just one tag.
+const ENDS_TABLE_AS_GFM = /^ {0,3}(?:\[\^[^\]\s]+\]:|<\/?[a-z][a-z\d-]*(?:\s[^<>|]*)?\/?>[ \t]*$)/i
+
+/** Whether the table above ends before this line; a row needs no pipe. */
+export function endsTableBody(line: string): boolean {
+  return (
+    !line.trim() ||
+    isBlockStart(line) ||
+    ENDS_TABLE.test(line) ||
+    ENDS_TABLE_AS_GFM.test(line) ||
+    opensHtmlBlock(line)
+  )
+}
+
 // Whether a line starts a block, so it cannot continue the paragraph above it as a wrapped or lazy line.
 function interruptsParagraph(line: string, next: string, width = Infinity): boolean {
   const text = line.trim()
@@ -207,6 +224,7 @@ function readItemBlocks(
   let hasBlocks = fence !== null || (!first && (followsQuote(startIndex + 1) || belowHtml))
   let paragraphOpen = Boolean(first.trim()) && !fence && !isBlockStart(first)
   let table = false
+  let delimiterAt = -1
   let index = startIndex + 1
   let end = index
   while (index < lines.length) {
@@ -233,7 +251,12 @@ function readItemBlocks(
     }
     const next = removeIndentation(lines[index + 1] ?? '', width)
     const startsBlock = !fence && !lazy && startsItemBlock(content, next, true)
-    table = !fence && content.includes('|') && (table || isTableSeparator(content, next))
+    if (!fence && !table && !isBlockStart(content) && isTableSeparator(content, next)) {
+      table = true
+      delimiterAt = index + 1
+    } else {
+      table = table && (index === delimiterAt || !endsTableBody(content))
+    }
     // After a nested list, an HTML line has no text above it to join.
     const htmlBlock = !fence && opensHtmlBlock(content)
     hasBlocks ||= !first && htmlBlock

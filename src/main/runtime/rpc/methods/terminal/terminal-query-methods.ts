@@ -207,7 +207,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      isRunningAgent: await runtime.isTerminalRunningAgent(params.terminal)
+      isRunningAgent: await runtime.parts.agents.isTerminalRunningAgent(params.terminal)
     })
   }),
   defineMethod({
@@ -217,7 +217,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalAgentStatus,
     handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.getTerminalAgentStatus(params.terminal, {
+      agentStatus: await runtime.parts.agents.getTerminalAgentStatus(params.terminal, {
         retryForegroundWrappers: params.retryForegroundWrappers
       })
     })
