@@ -10,9 +10,9 @@ it('converts and rounds Kitty font size and averaged padding on Linux', () => {
   const config = kittyConfig('font_size 14\nwindow_padding_width 3 4.5 5 7.5')
 
   expect(mapKittyToOrca(config, 'linux').diff).toEqual({
-    terminalFontSize: 18.67,
+    terminalFontSize: 18.7,
     terminalPaddingX: 8,
-    terminalPaddingY: 5.33
+    terminalPaddingY: 5.3
   })
 })
 

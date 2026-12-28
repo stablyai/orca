@@ -10,8 +10,8 @@ it('converts and rounds Ghostty font size and averaged padding on Linux', () => 
   `)
 
   expect(mapGhosttyToOrca(config, 'linux').diff).toEqual({
-    terminalFontSize: 18.67,
-    terminalPaddingX: 5.33,
+    terminalFontSize: 18.7,
+    terminalPaddingX: 5.3,
     terminalPaddingY: 12
   })
 })

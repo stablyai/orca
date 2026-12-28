@@ -10,6 +10,7 @@ export function pointsToCssPx(
   if (points === null) {
     return null
   }
-  const pixels = platform === 'linux' ? Math.round(((points * 96) / 72) * 100) / 100 : points
+  // Ghostty and Kitty size points at 96 DPI on Linux and 72 DPI on macOS.
+  const pixels = platform === 'linux' ? Math.round(((points * 96) / 72) * 10) / 10 : points
   return isValidPortableSetting(key, pixels) ? pixels : null
 }
