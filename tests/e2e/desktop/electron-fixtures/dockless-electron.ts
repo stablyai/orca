@@ -5,7 +5,7 @@ import { copyPrivateTree } from '../../../../config/scripts/artifact-storage/ref
 
 const PLIST = path.join('Electron.app', 'Contents', 'Info.plist')
 
-/** A private Electron copy that never gets a Dock icon, or null where the stock app is right: CI, other OSes and visible runs. */
+/** The Electron for hidden runs on a developer's Mac: a copy that never gets a Dock icon. Null means use the stock app. */
 export function docklessElectronDist(repoRoot: string): string | null {
   if (
     process.platform !== 'darwin' ||
@@ -15,6 +15,19 @@ export function docklessElectronDist(repoRoot: string): string | null {
   ) {
     return null
   }
+  if (process.env.ELECTRON_OVERRIDE_DIST_PATH) {
+    return process.env.ELECTRON_OVERRIDE_DIST_PATH
+  }
+  try {
+    return prepareDocklessElectron(repoRoot)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message.split('\n')[0] : String(error)
+    console.warn(`[e2e] Using stock Electron, so the Dock will show test launches: ${reason}`)
+    return null
+  }
+}
+
+function prepareDocklessElectron(repoRoot: string): string {
   const stock = path.join(repoRoot, 'node_modules', 'electron', 'dist')
   const cacheDir = path.join(repoRoot, '.cache', 'e2e-electron')
   // One folder per version, so an Electron update never moves a copy another worker is running.
