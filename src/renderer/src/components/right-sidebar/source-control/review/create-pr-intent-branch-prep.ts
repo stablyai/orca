@@ -39,7 +39,20 @@ export async function runCreatePrIntentBranchPrep({
 }): Promise<boolean> {
   const { abortIfStale, refreshIntentSnapshot, stageLatestIntentPaths } = snapshot
 
-  if (!(await refreshIntentSnapshot())) {
+  if (!snapshot.memberProof) {
+    const { worktreeId, worktreePath, target: repoTarget } = operationTarget
+    try {
+      // The pull request must hold the edits on screen, as with the Stage buttons. A save can change
+      // what Git lists (an edited `.gitignore`), so it comes before the status is read.
+      await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget }, 'all')
+    } catch (error) {
+      if (!abortIfStale()) {
+        setCreatePrIntentNotice({ tone: 'destructive', message: errorMessage(error) })
+      }
+      return false
+    }
+  }
+  if (abortIfStale() || !(await refreshIntentSnapshot())) {
     return false
   }
 
@@ -107,17 +120,7 @@ export async function runCreatePrIntentBranchPrep({
     }
     member.selectedPaths = pending.map((entry) => entry.path)
   } else {
-    const { worktreeId, worktreePath, target: repoTarget } = operationTarget
-    try {
-      // The pull request must hold the edits on screen, as with the Stage buttons.
-      await saveEditorsBeforeStage({ worktreeId, worktreePath, repoTarget }, 'all')
-    } catch (error) {
-      if (!abortIfStale()) {
-        setCreatePrIntentNotice({ tone: 'destructive', message: errorMessage(error) })
-      }
-      return false
-    }
-    if (abortIfStale() || !(await stageLatestIntentPaths())) {
+    if (!(await stageLatestIntentPaths())) {
       return false
     }
     if (!snapshot.entries.some((entry) => entry.area === 'staged')) {
