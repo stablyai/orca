@@ -193,12 +193,19 @@ function resolveCodeBlockContentElement(nodeDom: Node | null): HTMLElement | nul
   )
 }
 
+// Cap the ProseMirror inline-decoration fallback when CSS.highlights is unavailable.
+const FALLBACK_MAX_HIGHLIGHTED_CODE = 8_192
+
 function createRichMarkdownHighlightPlugin({
   name,
   ...options
 }: HighlightOptions & { name: string }): Plugin<DecorationSet> {
   const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
   let initializedWithHighlights = false
+  const fallbackOptions: HighlightOptions = {
+    ...options,
+    maxHighlightedCode: Math.min(options.maxHighlightedCode, FALLBACK_MAX_HIGHLIGHTED_CODE)
+  }
   return new Plugin<DecorationSet>({
     key,
     state: {
@@ -207,13 +214,13 @@ function createRichMarkdownHighlightPlugin({
           return DecorationSet.empty
         }
         initializedWithHighlights = isPierreHighlightsReady()
-        return createDecorations(doc, name, options)
+        return createDecorations(doc, name, fallbackOptions)
       },
       apply: (transaction, decorationSet) => {
         if (supportsMarkdownCodeCssHighlights()) {
           return DecorationSet.empty
         }
-        return updateDecorations(transaction, decorationSet, name, options, key)
+        return updateDecorations(transaction, decorationSet, name, fallbackOptions, key)
       }
     },
     view: (editorView) => {
@@ -266,8 +273,8 @@ function createRichMarkdownHighlightPlugin({
               if (missedDomOnSync) {
                 controller.scheduleSync(false)
               }
-            } else if (view.state.selection.eq(prevState.selection)) {
-              // Meta transactions (e.g. search/annotation decorations) can split code text nodes.
+            } else {
+              // Search/annotation transactions can split code text nodes even when selection also changes.
               controller.scheduleSync(false)
             }
           },
