@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamFrame,
-  decodeTerminalStreamText,
-  encodeTerminalStreamJson
+  decodeTerminalStreamText
 } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -23,7 +22,6 @@ const {
   latestSubscribePayload,
   emitOutput,
   emitSnapshot,
-  emitSnapshotFrame,
   subscribeFrameCount,
   resetRemoteRuntimeTransport
 } = createRemoteRuntimeTransportMocks({
@@ -321,35 +319,13 @@ describe('a bound server pane reconnecting', () => {
       }
     })
     await completeSubscribe(1, undefined, snapshot)
-    return { transport, readOutput: () => output }
+    return () => output
   }
-
-  it('keeps an unfinished status out of the fallback repaint before the next live frame', async () => {
-    const { transport, readOutput } = await attachForOutput('')
-    const { streamId } = latestSubscribePayload()
-    const repaint = transport.serializeBufferOutcome?.({ repaintsPane: true })
-    emitSnapshotFrame(
-      streamId,
-      TerminalStreamOpcode.SnapshotStart,
-      encodeTerminalStreamJson({
-        kind: 'scrollback',
-        pendingEscapeTailAnsi: '\x1b]9999;{"state":"'
-      })
-    )
-    emitSnapshotFrame(streamId, TerminalStreamOpcode.SnapshotEnd, new Uint8Array())
-    emitOutput(streamId, 'done"}\x07ready')
-    const image = (await repaint)?.snapshot
-    expect([image?.data, image?.pendingEscapeTailAnsi, readOutput()]).toEqual([
-      '',
-      undefined,
-      'ready'
-    ])
-  })
 
   it.each(['empty', 'oversized'])(
     'keeps live output after an %s reconnect snapshot',
     async (kind) => {
-      const { readOutput } = await attachForOutput('prompt$ ')
+      const readOutput = await attachForOutput('prompt$ ')
       emitOutput(latestSubscribePayload().streamId, 'before\x1b]9999;{"state":"')
       subscriptionCallbacks?.onClose?.()
       await completeSubscribe(2, undefined, kind === 'empty' ? '' : 'x'.repeat(2 * 1024 * 1024 + 1))

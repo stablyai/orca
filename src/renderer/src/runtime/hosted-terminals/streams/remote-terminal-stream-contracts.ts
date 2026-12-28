@@ -31,8 +31,6 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
     }
   ) => void
   onSubscribed?: () => void
-  /** Claim a split status before live frames resume and return the bytes xterm still needs. */
-  onRepaintEscapeTail?: (tail: string) => string | undefined
   /** The host installed the stream and named its capabilities; its initial snapshot is still on the way. */
   onSubscribeAcknowledged?: (result?: TerminalAttachmentLaunchResult) => void
   onPreviewPhoneFitCapability?: () => void

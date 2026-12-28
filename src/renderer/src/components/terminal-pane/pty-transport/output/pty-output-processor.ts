@@ -184,6 +184,12 @@ export function createPtyOutputProcessor({
     sideEffects.scheduleDrain()
   }
 
+  function resetEscapeCarry(): void {
+    processAgentStatusChunk = createAgentStatusOscProcessor()
+    titleScanTail = ''
+    partialEscapeTail = ''
+  }
+
   function restoreSnapshotTail(tail: string): string | undefined {
     // Only the parser should hold a split status. Sending it to xterm too would leave an open OSC.
     processAgentStatusChunk = createAgentStatusOscProcessor()
@@ -202,9 +208,7 @@ export function createPtyOutputProcessor({
     const suppressAttentionEvents = options.suppressAttentionEvents === true
     if (options.replayingBufferedData) {
       // A lost OSC 9999 terminator would let the old frame swallow the entire snapshot.
-      processAgentStatusChunk = createAgentStatusOscProcessor()
-      titleScanTail = ''
-      partialEscapeTail = ''
+      resetEscapeCarry()
     }
     partialEscapeTail = advancePartialEscapeTail(partialEscapeTail, data)
     const processed = processAgentStatusChunk(data)
@@ -251,7 +255,8 @@ export function createPtyOutputProcessor({
 
   return {
     processData,
-    restoreSnapshotTail,
+    // Keeps the program status scanner, which must stay in step with the title observer's activity.
+    resetEscapeCarry,
     clearAccumulatedState: () => {
       sideEffects.clear()
       titleObserver.reset()
