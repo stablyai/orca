@@ -7,6 +7,7 @@ import type {
 } from '../../native-chat/native-chat-types'
 import { pairToolBlocks } from '../../native-chat/tools/native-chat-tool-pairs'
 import { nativeChatFullCommand } from '../../native-chat/tools/native-chat-tool-input-text'
+import { posixShellWords } from '../../native-chat/tools/native-chat-tool-preview-prefix'
 import { suggestionLinkLabel, suggestionSource, type SuggestionSource } from './bot-look-around'
 
 export type LookStepState = 'running' | 'done' | 'failed'
@@ -75,25 +76,6 @@ const ORCA_READS: Record<
   'connector check': { kind: 'check' }
 }
 
-/** The words of one plain command, or null when it chains, pipes, backgrounds or redirects more than errors. */
-function singleCommandWords(command: string): string[] | null {
-  // Quoted parts join the word they touch, as in `--search='deploy bug'`.
-  const words =
-    command
-      .trim()
-      .match(/2>(?:&1|\/dev\/null)(?!\S)|(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|[^\s;&|<>])+|[;&|<>\n]/g)
-      ?.filter((word) => word !== '2>&1' && word !== '2>/dev/null') ?? []
-  if (words.some((word) => /^[;&|<>\n]$/.test(word))) {
-    return null
-  }
-  return words.map((word) =>
-    word.replace(
-      /"((?:\\.|[^"\\])*)"|'([^']*)'|\\./g,
-      (part, double?: string, single?: string) => double ?? single ?? part
-    )
-  )
-}
-
 /** Where a Slack ref, link, Linear key or `owner/repo#12` lives, and its short name. */
 function placeOf(
   place: string,
@@ -154,7 +136,8 @@ type ConnectorStep = Omit<
 >
 
 function connectorStep(command: string, state: LookStepState): ConnectorStep | null {
-  const words = singleCommandWords(command)
+  // Only a trailing error redirect is dropped; other shell syntax keeps the raw row.
+  const words = posixShellWords(command.replace(/[ \t]2>(?:&1|\/dev\/null)$/, ''))
   if (!words || !/orca/i.test(words[0] ?? '') || words.some((word) => WRITE_FLAG.test(word))) {
     return null
   }
