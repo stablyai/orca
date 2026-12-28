@@ -7,11 +7,14 @@ export type BotSettingsLeaveGuard = () => Promise<boolean>
 /** The view's one guard slot: the open subpage registers into it; Back and Escape ask it. */
 export type BotSettingsLeaveGuards = {
   register: (guard: BotSettingsLeaveGuard) => () => void
+  /** The view's own effect: an answer that comes after the view is gone lets nothing leave. */
+  mount: () => () => void
   ask: () => Promise<boolean>
 }
 
 export function createBotSettingsLeaveGuards(): BotSettingsLeaveGuards {
   let current: BotSettingsLeaveGuard | null = null
+  let mounted = false
   return {
     register: (guard) => {
       current = guard
@@ -21,7 +24,14 @@ export function createBotSettingsLeaveGuards(): BotSettingsLeaveGuards {
         }
       }
     },
-    ask: () => (current ? current() : Promise.resolve(true))
+    mount: () => {
+      mounted = true
+      return () => {
+        mounted = false
+      }
+    },
+    // The next view may hold an edit of its own that nobody asked about.
+    ask: async () => !current || ((await current()) && mounted)
   }
 }
 

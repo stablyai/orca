@@ -34,8 +34,10 @@ export function useServerBotsEnabled(
     hostId: ExecutionHostId
     answer: SettingsAnswer | null
   } | null>(null)
-  // Only the newest request's answer counts, so two quick changes never swap back.
+  // An answer older than the one shown is dropped, so two quick changes never swap back. One waiting
+  // for a newer request is not: that request may fail.
   const latestRequest = useRef(0)
+  const shownRequest = useRef(0)
   const answer = read?.hostId === hostId ? read.answer : null
   const unreadable = read?.hostId === hostId && read.answer === null
   const blocked = answer?.botsBlockedByTeam === true
@@ -45,7 +47,8 @@ export function useServerBotsEnabled(
       const id = ++latestRequest.current
       void callRuntimeRpc<SettingsAnswer>(botHostTarget(hostId), 'settings.get').then(
         (latest) => {
-          if (current && id === latestRequest.current) {
+          if (current && id > shownRequest.current) {
+            shownRequest.current = id
             setRead({ hostId, answer: latest })
           }
         },
@@ -81,7 +84,8 @@ export function useServerBotsEnabled(
           'settings.update',
           updates
         )
-        if (id === latestRequest.current) {
+        if (id > shownRequest.current) {
+          shownRequest.current = id
           setRead({ hostId, answer: updated })
         }
         await refreshBotHost(hostId)

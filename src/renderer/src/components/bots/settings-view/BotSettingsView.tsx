@@ -175,6 +175,7 @@ export function BotSettingsView({
     [bot]
   )
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
+  useEffect(() => guards.mount(), [guards])
   useEffect(
     () => (host === 'panel' ? registerBotSettingsPanelLeave(guards.ask) : undefined),
     [guards, host]

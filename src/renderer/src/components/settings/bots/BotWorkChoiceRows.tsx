@@ -1,5 +1,5 @@
 // How bots work, as switches: the default for a whole computer, and one bot's own answers.
-import { useContext, useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { MessageCircleQuestion, Network } from 'lucide-react'
 import { PermissionDefaultBadge } from '@/components/agent/launch-settings/AgentPermissionChoiceItems'
 import { botDefaultPermissionBadgeLabel } from '@/components/bots/settings-view/bot-default-permission-copy'
@@ -96,6 +96,12 @@ export function BotWorkChoiceRows({
       litRow.current?.scrollIntoView({ block: 'nearest' })
     }
   }, [lit])
+  // One save at a time per choice: a second would take the first's unsaved answer for the saved one.
+  const [saving, setSaving] = useState<readonly (keyof BotWorkChoices)[]>([])
+  const save = (key: keyof BotWorkChoices, updates: BotWorkChoicesEdit): void => {
+    setSaving((keys) => [...keys, key])
+    void update(updates).finally(() => setSaving((keys) => keys.filter((entry) => entry !== key)))
+  }
   const choices = listedBotWorkChoices(bot)
   if (!choices) {
     return null
@@ -106,6 +112,7 @@ export function BotWorkChoiceRows({
         const Icon = ICONS[key]
         const { title } = botWorkChoiceCopy(key, t)
         const own = bot[key] !== undefined
+        const busy = saving.includes(key)
         return (
           <SettingsInsetRow
             key={key}
@@ -123,7 +130,7 @@ export function BotWorkChoiceRows({
                   <span aria-hidden>·</span>
                   <button
                     type="button"
-                    disabled={controlsOff}
+                    disabled={controlsOff || busy}
                     aria-label={`${title}: ${t('settings.bots.permissionReset', 'Reset to default')}`}
                     onClick={(event) => {
                       // The button goes away with the answer it resets.
@@ -131,7 +138,7 @@ export function BotWorkChoiceRows({
                         .closest('[data-inset-row]')
                         ?.querySelector<HTMLElement>('[role="switch"]')
                         ?.focus()
-                      void update(edit(null))
+                      save(key, edit(null))
                     }}
                     className="whitespace-nowrap text-foreground underline decoration-ring underline-offset-2 hover:decoration-foreground disabled:pointer-events-none"
                   >
@@ -149,7 +156,14 @@ export function BotWorkChoiceRows({
                 className="after:absolute after:-inset-2"
                 checked={isOn(choices)}
                 aria-label={title}
-                onCheckedChange={() => void update(edit(!isOn(choices)))}
+                pending={busy ? 'saving' : undefined}
+                // Not `disabled`, which would drop the focus.
+                aria-disabled={busy}
+                onCheckedChange={() => {
+                  if (!busy) {
+                    save(key, edit(!isOn(choices)))
+                  }
+                }}
               />
             }
           />

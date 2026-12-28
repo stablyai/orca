@@ -98,6 +98,7 @@ export function publishBots(
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
     entry.listed = 'read'
+    entry.firstReadEnded = true
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
     entry.waits = reuseEqualJson(entry.waits, answer.waits ?? {})
@@ -224,10 +225,14 @@ export function setBotHostListing(
 /** A first read that failed settles the question, so nothing waits on it for the session. */
 export function markBotsListFailed(hostId: ExecutionHostId): void {
   const entry = entryOf(hostId)
-  if (entry?.listed === 'pending') {
-    entry.listed = 'failed'
-    listeners.notify()
+  if (!entry || entry.firstReadEnded) {
+    return
   }
+  entry.firstReadEnded = true
+  if (entry.listed === 'pending') {
+    entry.listed = 'failed'
+  }
+  listeners.notify()
 }
 
 /** Whether `hostId`'s first bot list read failed this session. */
@@ -309,8 +314,7 @@ let workIntrosRead = false
  *  and empty until every connected one was read once. */
 export function readBotWorkIntros(): ReadonlyMap<ExecutionHostId, BotWorkIntro> {
   workIntrosRead ||=
-    listingHydrated &&
-    liveHostIds.every((id) => /^(?:read|failed)$/.test(entryOf(id)?.listed ?? ''))
+    listingHydrated && liveHostIds.every((id) => entryOf(id)?.firstReadEnded === true)
   if (!workIntrosRead) {
     return workIntros
   }
