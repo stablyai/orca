@@ -18,6 +18,28 @@ import {
   type JiraInputSearchResult
 } from '../../../../../../shared/jira/jira-issue-input-search'
 
+async function searchBoundedJiraKeys(
+  keys: string[],
+  scopeJql: (jql: string) => string,
+  search: (jql: string) => Promise<JiraIssue[]>,
+  limit: number
+): Promise<JiraIssue[]> {
+  if (keys.length === 0) {
+    return []
+  }
+  if (isRuntimeProviderSearchQueryWithinLimit(scopeJql(buildJiraIssueKeysJql(keys)))) {
+    return searchJiraIssueKeys(keys, (jql) => search(scopeJql(jql)))
+  }
+  if (keys.length === 1) {
+    return []
+  }
+  const middle = Math.floor(keys.length / 2)
+  // Keep one request at a time per site when a scoped query needs splitting.
+  const first = await searchBoundedJiraKeys(keys.slice(0, middle), scopeJql, search, limit)
+  const second = await searchBoundedJiraKeys(keys.slice(middle), scopeJql, search, limit)
+  return sortByUpdatedAtDescending([...first, ...second]).slice(0, limit)
+}
+
 /**
  * Searches within the sprint and project scope. A bare number is also looked up as a key in the
  * selected project, or else in each of `projects`.
@@ -56,16 +78,14 @@ export async function searchScopedTaskPageJiraIssues(
     bySite.set(siteId, group)
   }
   const results = await Promise.allSettled(
-    Array.from(bySite, ([siteId, projectKeys]) => {
-      const keys = listJiraIssueKeyCandidates(query, projectKeys)
-      if (
-        !keys.length ||
-        !isRuntimeProviderSearchQueryWithinLimit(scopeJql(buildJiraIssueKeysJql(keys)))
-      ) {
-        return Promise.resolve([])
-      }
-      return searchJiraIssueKeys(keys, (jql) => search(scopeJql(jql), siteId))
-    })
+    Array.from(bySite, ([siteId, projectKeys]) =>
+      searchBoundedJiraKeys(
+        listJiraIssueKeyCandidates(query, projectKeys),
+        scopeJql,
+        (jql) => search(jql, siteId),
+        limit
+      )
+    )
   )
   const hits = results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
   const first = results[0]
