@@ -22,7 +22,10 @@ import { editorMoveOwnerFromContext } from '@/lib/editor/file-operations/open-ed
 import { documentFolderAccess } from '@/lib/files/access/local-file-access'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { translate } from '@/i18n/i18n'
-import type { RekeyOpenFilesResult } from '@/store/slices/editor/types/open-file-path-rekey'
+import type {
+  EditorFilePlacement,
+  RekeyOpenFilesResult
+} from '@/store/slices/editor/types/open-file-path-rekey'
 
 let moveOperationCounter = 0
 
@@ -64,11 +67,12 @@ export async function executeOpenEditorPathMove(args: {
   const affected = openFilesOnMove(move, fromPath)
   const releaseMovedPath = holdMovedPath(move, affected)
   const heldInOtherWindows = holdMoveInOtherWindows(move)
+  let renamedInOtherWindows: EditorFilePlacement[]
   let moved = false
 
   try {
     // Wait for autosaves so a trailing write cannot recreate the old path after rename.
-    await Promise.all([
+    ;[renamedInOtherWindows] = await Promise.all([
       heldInOtherWindows,
       ...affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id }))
     ])
@@ -98,7 +102,8 @@ export async function executeOpenEditorPathMove(args: {
       worktreePath,
       worktreeId,
       owner,
-      moveOperationId: operationId
+      moveOperationId: operationId,
+      renamedInOtherWindows
     })
     if (rekeyResult.ok && !(await contentRekeyOutcome(affected.map((file) => file.id)))) {
       rekeyResult = { ok: false, reason: 'stale' }

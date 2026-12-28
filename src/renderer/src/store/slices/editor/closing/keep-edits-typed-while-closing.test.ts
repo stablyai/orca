@@ -4,6 +4,8 @@ import {
   followEditorPathMovesOfOtherWindows,
   holdMoveInOtherWindows
 } from '@/lib/editor/file-operations/editor-path-move-in-other-windows'
+import { remapOpenEditorTabsForPathChange } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 import { ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT } from '@/lib/editor/autosave/editor-autosave'
@@ -62,6 +64,7 @@ beforeEach(async () => {
 afterEach(() => {
   unregister()
   main.close()
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
   vi.unstubAllGlobals()
 })
 
@@ -239,7 +242,8 @@ it('a rename waits for the open window that shows the file, not for a closed one
       otherWindow.postMessage({
         phase: 'held',
         operationId: data.move.operationId,
-        windowKey: 'tab-1'
+        windowKey: 'tab-1',
+        renames: []
       })
     })
   }
@@ -248,4 +252,44 @@ it('a rename waits for the open window that shows the file, not for a closed one
   otherWindow.close()
 
   expect(events).toEqual(['tab-1 answers', 'rename'])
+})
+
+// Data loss: main's saved tab kept the old path, or a second rename dropped the text the open window held.
+it.each([
+  ['main renames the tab of a closed window', false, 1],
+  ['main leaves the tab to the open window that renames it', true, 0]
+])('%s when only a record of the file is left here', async (_name, isWindowOpen, sent) => {
+  const [noteTabId] = tabIds()
+  setWindowOwnershipSnapshot(
+    {
+      claims: [],
+      ownerByWorkspace: {},
+      splitByWorkspace: { 'local|wt-1': [{ windowKey: 'tab-1', tabIds: [noteTabId] }] }
+    },
+    { hydrated: true }
+  )
+  useAppStore.setState({
+    unifiedTabsByWorktree: {
+      'wt-1': state().unifiedTabsByWorktree['wt-1'].filter((tab) => tab.id !== noteTabId)
+    }
+  })
+  const listOtherWindowTabs = async () => [{ windowKey: 'tab-1', isWindowOpen, filePath: NOTE }]
+  vi.stubGlobal('window', { api: { ownership: { listOtherWindowTabs } } })
+  const otherWindow = new BroadcastChannel('orca:editor-path-moves')
+  otherWindow.onmessage = ({ data }) => {
+    if (isWindowOpen) {
+      otherWindow.postMessage({
+        phase: 'held',
+        operationId: data.move.operationId,
+        windowKey: 'tab-1',
+        renames: [{ worktreeId: 'wt-1', fileId: NOTE }]
+      })
+    }
+  }
+  const renamedInOtherWindows = await holdMoveInOtherWindows(MOVE)
+  otherWindow.close()
+
+  expect(remapOpenEditorTabsForPathChange({ ...MOVE, renamedInOtherWindows })).toEqual({ ok: true })
+  await main.settle()
+  expect(layoutApplyTestTransport.sentOfType('renameEditorFiles')).toHaveLength(sent)
 })

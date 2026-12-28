@@ -5,7 +5,9 @@ import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
+import { placementsRenamedHere } from '@/store/slices/editor/tabs/editor-file-rename-through-layout-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { EditorFilePlacement } from '@/store/slices/editor/types/open-file-path-rekey'
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { beginEditorPathMove, settleEditorPathMove } from './editor-path-move-inflight'
 import { isOpenFileOnMoveOwner, type EditorMoveOwner } from './open-editor-move-owner'
@@ -29,7 +31,7 @@ type VerifyDestinations = (
 
 type PathMoveMessage =
   | { phase: 'started' | 'moved' | 'failed'; move: EditorPathMove }
-  | { phase: 'held'; operationId: string; windowKey: string }
+  | { phase: 'held'; operationId: string; windowKey: string; renames: EditorFilePlacement[] }
 
 const CHANNEL_NAME = 'orca:editor-path-moves'
 /** A window that closes in the middle of its move never says how it ended. */
@@ -110,10 +112,11 @@ async function otherWindowsShowing({ fromPath }: EditorPathMove): Promise<string
     .map((tab) => tab.windowKey)
 }
 
-/** Tells the other windows a move starts; resolves once those that show its files write no more to the old path. */
-export async function holdMoveInOtherWindows(move: EditorPathMove): Promise<void> {
+/** Tells the other windows a move starts; resolves once those that show its files write no more to the old path.
+ *  Returns what those windows rename themselves. */
+export async function holdMoveInOtherWindows(move: EditorPathMove): Promise<EditorFilePlacement[]> {
   const source = pathMoveChannel()
-  const held = new Set<string>()
+  const held = new Map<string, EditorFilePlacement[]>()
   const answered = Promise.withResolvers<void>()
   let waitingFor: readonly string[] | undefined
   const check = (): void => {
@@ -123,7 +126,7 @@ export async function holdMoveInOtherWindows(move: EditorPathMove): Promise<void
   }
   const onMessage = ({ data }: MessageEvent<PathMoveMessage>): void => {
     if (data.phase === 'held' && data.operationId === move.operationId) {
-      held.add(data.windowKey)
+      held.set(data.windowKey, data.renames)
       check()
     }
   }
@@ -134,6 +137,7 @@ export async function holdMoveInOtherWindows(move: EditorPathMove): Promise<void
     waitingFor = await otherWindowsShowing(move).catch(() => [])
     check()
     await answered.promise
+    return [...held.values()].flat()
   } finally {
     clearTimeout(timer)
     source.removeEventListener('message', onMessage)
@@ -185,7 +189,16 @@ export function followEditorPathMovesOfOtherWindows(verify: VerifyDestinations):
       })
       // Cancels autosaves already scheduled for the old path and waits for one under way.
       void Promise.allSettled(files.map(({ id }) => requestEditorSaveQuiesce({ fileId: id }))).then(
-        () => post({ phase: 'held', operationId: move.operationId, windowKey: currentWindowKey() })
+        () =>
+          post({
+            phase: 'held',
+            operationId: move.operationId,
+            windowKey: currentWindowKey(),
+            renames: placementsRenamedHere(
+              useAppStore.getState(),
+              openFilesOnMove(move, move.fromPath)
+            )
+          })
       )
     } else if (phase === 'moved') {
       last = last
