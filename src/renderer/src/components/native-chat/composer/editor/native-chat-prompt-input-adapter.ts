@@ -7,6 +7,7 @@ import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-
 import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { removePromptImages } from './native-chat-image-history'
+import { closeImageReferenceGaps } from './native-chat-attachment-removal'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import {
   attachmentOrder,
@@ -38,6 +39,7 @@ import {
   sideChatEnabled,
   syncSideChatPill
 } from './native-chat-side-chat-node'
+import { resyncSourcePill } from './native-chat-source-node'
 import type { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 
 type TextPositions = ReturnType<typeof useNativeChatPromptOpeningState>['textPositions']
@@ -184,6 +186,7 @@ export function createNativeChatPromptInput({
       if (stored || !value) {
         editor.commands.setContent(openingPromptContent(stored, ''), { emitUpdate: false })
         syncSideChatPill(editor, sideChatEnabled(editor))
+        resyncSourcePill(editor)
         applyPosition(previousRange)
         return
       }
@@ -212,6 +215,7 @@ export function createNativeChatPromptInput({
         tr.setMeta('preventUpdate', true)
         return true
       })
+      resyncSourcePill(editor)
       applyPosition(previousRange)
     },
     get disabled() {
@@ -272,6 +276,7 @@ export function createNativeChatPromptInput({
     removeImageReferences: whenLive((attachmentId) => {
       const tr = removePromptImages(editor.state, (id) => id === attachmentId)
       if (tr) {
+        closeImageReferenceGaps(mountedEditorView(editor), tr)
         editor.view.dispatch(tr)
       }
     }),

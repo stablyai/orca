@@ -78,7 +78,7 @@ export function ChangesModeView({
   const originalModelKey = `${diffViewStateKey}:original:${headContentSignature}`
   return (
     <div className="flex flex-1 min-h-0 flex-col">
-      {activeFile.conflict && <ConflictBanner file={activeFile} entry={activeConflictEntry} />}
+      <ConflictBanner file={activeFile} entry={activeConflictEntry} />
       {isIdentical && (
         <div className="border-b border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
           {t('auto.components.editor.ChangesModeView.ef25ae2d09', 'No uncommitted changes.')}

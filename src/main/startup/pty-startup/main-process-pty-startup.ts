@@ -109,7 +109,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
   }
   const provider = getDaemonProvider()
   if (!provider) {
-    state.core.runtime?.agentTransitions.seedRestoredRows()
+    state.core.runtime?.parts.agents.agentTransitions.seedRestoredRows()
     await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(
       getLocalPtyProvider()
     )
@@ -136,7 +136,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
     getBoundPtyIdForPaneKey: getPtyIdForPaneKey,
     getPersistedPtyIdForPaneKey: (paneKey) => persistedPtyIdByPaneKey.get(paneKey)
   })
-  state.core.runtime?.agentTransitions.seedRestoredRows()
+  state.core.runtime?.parts.agents.agentTransitions.seedRestoredRows()
   await state.core.runtime?.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(provider)
 }
 
