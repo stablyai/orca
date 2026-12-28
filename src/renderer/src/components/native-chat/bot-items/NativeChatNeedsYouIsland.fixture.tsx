@@ -87,46 +87,47 @@ const legacyAsk: NativeChatMessage = {
 
 const setup =
   (waitingAsk: string | undefined, multiple = false, partial = false) =>
-  (): void =>
-    stubBots([fixtureCos], undefined, {
-      results: {
-        'bots.items.owner.list': {
-          items: waitingAsk
-            ? [
-                {
-                  uid: 'item-7',
-                  status: 'needs_you',
-                  question: partial ? null : { eventId: waitingAsk, text: QUESTION },
-                  snoozedUntil: null,
-                  lastEventId: partial ? 'e11' : waitingAsk
-                },
-                ...(multiple
-                  ? [8, 9].map((number) => ({
-                      uid: `item-${number}`,
-                      status: 'needs_you',
-                      question: { eventId: `e${number + 2}`, text: 'Publish the preview?' },
-                      snoozedUntil: null,
-                      lastEventId: `e${number + 2}`
-                    }))
-                  : [])
-              ]
-            : [],
-          counts: {},
-          seenEventId: null
-        },
-        'bots.items.owner.show': {
-          item: {
+  (): void => {
+    const items = waitingAsk
+      ? [
+          {
             uid: 'item-7',
-            status: waitingAsk ? 'needs_you' : 'working',
-            waitingAsk,
-            question: null,
+            status: 'needs_you',
+            question: partial ? null : { eventId: waitingAsk, text: QUESTION },
             snoozedUntil: null,
-            lastEventId: partial ? 'e11' : 'e9'
+            lastEventId: partial ? 'e11' : waitingAsk
           },
-          events: waitingAsk ? [{ id: 'e9', kind: 'commented', data: { text: QUESTION } }] : []
+          ...(multiple
+            ? [8, 9].map((number) => ({
+                uid: `item-${number}`,
+                status: 'needs_you',
+                question: { eventId: `e${number + 2}`, text: 'Publish the preview?' },
+                snoozedUntil: null,
+                lastEventId: `e${number + 2}`
+              }))
+            : [])
+        ]
+      : []
+    stubBots([fixtureCos], undefined, {
+      handlers: {
+        'bots.items.owner.show': (params) => {
+          const uid = params && typeof params === 'object' && 'item' in params ? params.item : null
+          const pending = items.find((item) => item.uid === uid)
+          const event = uid === 'item-7' ? waitingAsk : pending?.question?.eventId
+          return {
+            item: pending
+              ? { ...pending, waitingAsk: event }
+              : { uid, status: 'working', lastEventId: 'e12', question: null },
+            events:
+              event === 'e9' ? [{ id: 'e9', kind: 'commented', data: { text: QUESTION } }] : []
+          }
         }
+      },
+      results: {
+        'bots.items.owner.list': { items, counts: {}, seenEventId: null }
       }
     })
+  }
 
 const laterQuestions = Array.from({ length: 25 }, (_, i): NativeChatMessage => ({
   ...ask,

@@ -13,6 +13,7 @@ type LiveItem = {
   item: LiveBotItem | null
   listeners: Set<() => void>
   legacyReaders: number
+  historyAsk?: string
   // Only one read runs at a time, so the newest always lands last; a notice during it reads once more.
   running: boolean
   again: boolean
@@ -116,6 +117,40 @@ function sameForRows(shown: BotItem | null, read: BotItem): boolean {
   )
 }
 
+async function readWaitingText(
+  entry: LiveItem,
+  bot: BotRef,
+  uid: string,
+  waiting: string
+): Promise<void> {
+  const id = parseBotItemEventId(waiting)
+  if (id === null || entry.historyAsk === waiting) {
+    return
+  }
+  entry.historyAsk = waiting
+  try {
+    const older = await showBotItem(bot, uid, {
+      newest: true,
+      before: botItemEventId(id + 1),
+      eventsOnly: true
+    })
+    const text = older.events.find((event) => event.id === waiting)?.data.text
+    const item = entry.item
+    if (typeof text === 'string' && item?.waitingAsk === waiting && !item.waitingQuestionText) {
+      entry.item = { ...item, waitingQuestionText: text }
+      for (const listener of entry.listeners) {
+        listener()
+      }
+    }
+  } catch (error) {
+    console.warn('[bots] items: reading an earlier waiting question failed', error)
+  } finally {
+    if (entry.historyAsk === waiting) {
+      delete entry.historyAsk
+    }
+  }
+}
+
 async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<void> {
   if (entry.running) {
     entry.again = true
@@ -141,22 +176,6 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
           : previous?.waitingAsk === waiting
             ? previous.waitingQuestionText
             : undefined)
-      // An outstanding ask can predate the newest event page. Read just the page ending at it.
-      if (typeof text !== 'string' && entry.legacyReaders > 0) {
-        const id = parseBotItemEventId(waiting)
-        if (id !== null) {
-          try {
-            const older = await showBotItem(bot, uid, {
-              newest: true,
-              before: botItemEventId(id + 1),
-              eventsOnly: true
-            })
-            text = older.events.find((event) => event.id === waiting)?.data.text
-          } catch {
-            entry.current = false
-          }
-        }
-      }
     }
     const waitingText = typeof text === 'string' ? text : undefined
     if (!sameForRows(previous, page.item) || previous?.waitingQuestionText !== waitingText) {
@@ -166,6 +185,14 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
         listener()
       }
       cacheListeners.notify()
+    }
+    if (
+      waiting &&
+      page.item.question?.eventId !== waiting &&
+      !waitingText &&
+      entry.legacyReaders > 0
+    ) {
+      void readWaitingText(entry, bot, uid, waiting)
     }
   } catch (error) {
     entry.current = false
@@ -299,8 +326,10 @@ export function subscribeLiveItem(
     item?.waitingAsk &&
     item.question?.eventId !== item.waitingAsk &&
     !item.waitingQuestionText
-  if (!entry.running && (!entry.current || missingText)) {
+  if (!entry.current) {
     void readLiveItem(entry, bot, uid)
+  } else if (missingText && item?.waitingAsk && !entry.running) {
+    void readWaitingText(entry, bot, uid, item.waitingAsk)
   }
   return () => {
     if (legacy) {
