@@ -39,7 +39,11 @@ function cellsOf(line: TerminalDocumentLine, cols: number, row: number): Selecti
 // Groups cells into graphemes. A grapheme may continue onto the next wrapped row, so `row` and
 // `endRow` can differ.
 function segmentCells(cells: SelectionCell[]): SelectionSpan[] {
-  const span = (cell: SelectionCell): SelectionSpan => ({ ...cell, row: cell.row, endRow: cell.row })
+  const span = (cell: SelectionCell): SelectionSpan => ({
+    ...cell,
+    row: cell.row,
+    endRow: cell.row
+  })
   if (typeof Intl.Segmenter !== 'function') {
     return cells.map(span)
   }
