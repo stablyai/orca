@@ -44,7 +44,7 @@ export function usePluginWhoCanAsk(bot: Bot, account: BotPluginAccount): BotWhoC
       kind: 'plugin',
       connector: appName,
       workspace: name ?? null,
-      outsiders: owner
+      outsiders: owner?.id
         ? t('bots.telegram.whoCanAsk.outsiders', 'Anyone else gets a polite reply to ask you.')
         : null,
       notYet
