@@ -23,7 +23,6 @@ const LIST_URL =
 const LIST_TIMEOUT_MS = 10_000
 const LIST_MAX_BYTES = 2 * 1024 * 1024
 const ON_DEMAND_TTL_MS = 5 * 60_000
-const CLOCK_SLACK_MS = 24 * 60 * 60_000
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
 
@@ -52,17 +51,16 @@ export type AgentCliModelRequirementList = {
   models: PublishedModel[]
   newestFirst: PublishedModel[]
   signature: string
-  /** 0 without a valid date, or with one so far ahead that it would block every later list. */
-  updatedAt: number
+  /** Always `toISOString()`'s form, so text order is time order; empty without such a date. */
+  updatedAt: string
 }
 
 /** Only rows that can add a Claude model or ask for a version; a file without one is refused. */
 function parseList(value: unknown): AgentCliModelRequirementList {
-  const file = z
-    .object({ updatedAt: z.unknown().optional(), models: z.array(z.unknown()) })
+  const { updatedAt, models: rows } = z
+    .object({ updatedAt: z.iso.datetime({ precision: 3 }).catch(''), models: z.array(z.unknown()) })
     .parse(value)
-  const updatedAt = Date.parse(String(file.updatedAt))
-  const models = file.models.flatMap((row) => {
+  const models = rows.flatMap((row) => {
     const model = modelSchema.safeParse(row).data
     const claude = model?.agent === 'claude' ? claudeModelVersion(model.id) : null
     const usable = claude
@@ -78,7 +76,7 @@ function parseList(value: unknown): AgentCliModelRequirementList {
     models,
     newestFirst: models.toSorted((a, b) => compareVersions(b.version, a.version)),
     signature: JSON.stringify(models, (key, value) => (key === 'version' ? undefined : value)),
-    updatedAt: updatedAt <= Date.now() + CLOCK_SLACK_MS ? updatedAt : 0
+    updatedAt
   }
 }
 
