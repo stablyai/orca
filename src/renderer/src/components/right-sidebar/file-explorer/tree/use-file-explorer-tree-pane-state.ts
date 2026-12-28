@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -259,6 +259,14 @@ export function useFileExplorerTreePaneState({
     loadMoreDir
   })
 
+  const { followOpenedLink } = rowScrolling
+  const markOpenedLinkAsDirectory = useCallback(
+    (path: string) => {
+      markPathAsDirectory(path)
+      followOpenedLink(path)
+    },
+    [followOpenedLink, markPathAsDirectory]
+  )
   const handlers = useFileExplorerHandlers({
     activeWorktreeId,
     runtimeEnvironmentId: ownerRuntimeEnvironmentId,
@@ -267,7 +275,7 @@ export function useFileExplorerTreePaneState({
     toggleDir,
     loadDir,
     statPath,
-    markPathAsDirectory,
+    markPathAsDirectory: markOpenedLinkAsDirectory,
     setSelectedPath: setSingleSelectedPath
   })
 

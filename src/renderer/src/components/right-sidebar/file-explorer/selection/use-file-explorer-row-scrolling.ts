@@ -42,6 +42,7 @@ type UseFileExplorerRowScrollingParams = {
 type UseFileExplorerRowScrollingResult = {
   virtualizer: Virtualizer<HTMLDivElement, Element>
   scrollToIndex: (index: number) => void
+  followOpenedLink: (path: string) => void
   flashingPath: string | null
   cancelRevealTimers: () => void
   explorerShellRef: RefObject<HTMLDivElement | null>
@@ -159,9 +160,31 @@ export function useFileExplorerRowScrolling({
     [virtualizer]
   )
 
+  // Opening a folder link sorts it with the folders, which can move the clicked row out of view.
+  const openedLinkRef = useRef<string | null>(null)
+  const followOpenedLink = useCallback((path: string) => {
+    openedLinkRef.current = path
+  }, [])
+  useEffect(() => {
+    const path = openedLinkRef.current
+    if (path === null || !rowProjection.getRowByPath(path)?.isDirectory) {
+      return
+    }
+    openedLinkRef.current = null
+    const index = rowProjection.getIndexByPath(path)
+    if (index !== null) {
+      virtualizer.scrollToIndex(index, { align: 'auto' })
+    }
+    // A focused row that leaves the rendered range drops focus, and arrow keys with it.
+    if (document.activeElement === document.body) {
+      scrollRef.current?.focus()
+    }
+  }, [rowProjection, scrollRef, virtualizer])
+
   return {
     virtualizer,
     scrollToIndex,
+    followOpenedLink,
     flashingPath,
     explorerShellRef,
     setExplorerShellRef,
