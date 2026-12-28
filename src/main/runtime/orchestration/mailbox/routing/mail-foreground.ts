@@ -8,9 +8,9 @@ import { launchedAgentHostOf } from '../../../terminal/wait/launched-agent-foreg
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   readLocalPtyRootPid,
-  readNamedAgentForeground,
-  type LaunchedAgentForeground
+  readNamedAgentForeground
 } from '../../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import {
   readPaneFrontEvidence,
   type PaneFrontEvidence

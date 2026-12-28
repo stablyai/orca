@@ -30,6 +30,7 @@ export function useQuickSubmitAction(
     | 'workspaceIdentityState'
     | 'asyncComposerState'
     | 'derivedComposerState'
+    | 'sparseCheckout'
     | 'githubSubmitResolution'
     | 'branchStartPointActions'
     | 'folderSubmitOrchestration'
@@ -46,17 +47,23 @@ export function useQuickSubmitAction(
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
   const { linkedWorkItem, name, taskSourceContext } = groups.sourceContextState
-  const { baseBranch, linkedPR, parentBranchPrefill, parentWorktreeId, sourceIntentBlocksCreate } =
-    groups.workspaceIdentityState
+  const {
+    baseBranch,
+    linkedGitLabMR,
+    linkedPR,
+    parentBranchPrefill,
+    parentWorktreeId,
+    sourceIntentBlocksCreate
+  } = groups.workspaceIdentityState
   const { revealSetupChoice, setCreateError, setCreating, setupDecision } =
     groups.asyncComposerState
   const {
     effectiveLinkedPR,
     fallbackCreatureName,
     parsedLinkedIssueNumber,
-    requiresExplicitSetupChoice,
-    sparseError
+    requiresExplicitSetupChoice
   } = groups.derivedComposerState
+  const { error: sparseError } = groups.sparseCheckout
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { showProjectRequiredError } = groups.branchStartPointActions
   const { submitFolderTarget } = groups.folderSubmitOrchestration
@@ -71,9 +78,9 @@ export function useQuickSubmitAction(
 
       const workspaceNameSeed = getWorkspaceSeedName({
         explicitName: name,
-        prompt: '',
         linkedIssueNumber: parsedLinkedIssueNumber,
         linkedPR,
+        linkedGitLabMR,
         fallbackName: fallbackCreatureName
       })
 
@@ -249,6 +256,7 @@ export function useQuickSubmitAction(
       fallbackCreatureName,
       isProjectGroupTarget,
       isSubmissionCancelled,
+      linkedGitLabMR,
       linkedPR,
       linkedWorkItem,
       name,

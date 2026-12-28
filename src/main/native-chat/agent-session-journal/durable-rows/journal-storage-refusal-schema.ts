@@ -17,6 +17,7 @@ const refusalDetails = lazyZodSchema(() =>
     rewindReason: text,
     account: text,
     argumentProblem: argumentProblem.optional(),
+    wslOffline: z.object({ distro: z.string(), place: text }).optional(),
     agent: text,
     targetAgent: text,
     agentInstallation: z

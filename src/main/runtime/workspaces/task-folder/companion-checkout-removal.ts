@@ -7,6 +7,7 @@ import {
   preserveDetachedHeadBeforeWorktreeRemoval,
   readDetachedHeadBeforeRemoval
 } from '../../../git/worktrees/removal/detached-worktree-head-preservation'
+import { UNFORCED_WORKTREE_REMOVE_ARGS } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { readRepoCommonDirFromGit } from '../../../git/worktrees/catalog/worktree-list-reader'
 import { isQuietGitControlFlowExit } from '../../../git/command-runner/host-routing/git-command-resolution'
 import { localGitRuntimeDistro } from '../../../git/command-runner/host-routing/local-git-runtime-route'
@@ -27,8 +28,8 @@ export async function removeCompanionCheckout(
   if (!checkedOutBranch) {
     await saveDetachedCommits(sourcePath, checkoutPath, force)
   }
-  const forceArgs = force ? ['--force'] : []
-  await runTaskFolderGit(sourcePath, ['worktree', 'remove', ...forceArgs, '--', checkoutPath])
+  const removeArgs = force ? ['worktree', 'remove', '--force'] : UNFORCED_WORKTREE_REMOVE_ARGS
+  await runTaskFolderGit(sourcePath, [...removeArgs, '--', checkoutPath])
 }
 
 async function saveDetachedCommits(

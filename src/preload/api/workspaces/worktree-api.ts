@@ -3,7 +3,9 @@ import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
 } from '../../../shared/folder-workspaces/folder-workspace-create'
+import type { ConfirmedDraft } from '#shared/workspace-session/confirmed-drafts'
 import type { WorktreeUnreadChange } from '../../../shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
 import type { WorkspaceMetadataSet } from '../../../shared/worktree/metadata/workspace-metadata-set'
 import type { SparsePresetFailure } from '../../../shared/worktree/creation/sparse-preset-failure'
 import type {
@@ -124,8 +126,8 @@ export type WorktreeApi = {
     pane: { worktreeId: string; tabId: string; leafId: string; passive?: true },
     automatic?: boolean
   ) => Promise<boolean | 'removing'>
-  /** Drops main's workspace-sleep record only while no tab holds its pane. */
-  retireStrandedSleepRecord: (args: { worktreeId: string; paneKey: string }) => Promise<void>
+  /** Drops main's sleeping records, keeping any whose tab still exists. */
+  retireStrandedSleepRecords: (args: { worktreeId: string; paneKeys: string[] }) => Promise<void>
   remove: (args: {
     worktreeId: string
     hostId?: ExecutionHostId
@@ -210,6 +212,7 @@ export type WorktreeApi = {
   ) => () => void
   onMetadataSet?: (callback: (set: WorkspaceMetadataSet) => void) => () => void
   onUnreadChanged?: (callback: (change: WorktreeUnreadChange) => void) => () => void
+  onDiffCommentsChanged?: (callback: (change: WorktreeDiffCommentsChange) => void) => () => void
   onBaseStatus: (callback: (data: WorktreeBaseStatusEvent) => void) => () => void
   onRemoteBranchConflict: (
     callback: (data: WorktreeRemoteBranchConflictEvent) => void
@@ -249,6 +252,8 @@ export type FolderWorkspacesApi = {
     folderWorkspaceId: string
     runHooks?: boolean
     allowFailedArchiveHook?: boolean
+    /** Unsaved texts the user confirmed discarding; main refuses while it holds any other. */
+    confirmedDrafts?: readonly ConfirmedDraft[]
   }) => Promise<
     | boolean
     | {

@@ -13,7 +13,7 @@ import {
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   normalizeOptionalField,
-  normalizePromptField,
+  normalizeStatusPromptField,
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
 } from '../../agent-status/contracts/agent-status-field-normalization'
 import {
@@ -122,6 +122,8 @@ export function projectStructuredItemToNativeChat(
     ? {
         ...agentJournalItemRowOrigin(item),
         ...agentJournalLinkageFields(item),
+        // Not a conditional spread: that costs every row of a chat being opened.
+        turnItemId: item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined,
         role: projected.role,
         blocks: tookOverGoalBlocks(item.body) ?? projected.blocks,
         // A send mode this build cannot name renders as an ordinary message.
@@ -297,7 +299,7 @@ export function projectStructuredAgentSessionStatusState(
     summary: {
       status,
       ...(commandOnly ? { commandOnly: true as const } : {}),
-      latestPrompt: normalizePromptField(latestPrompt),
+      latestPrompt: normalizeStatusPromptField(latestPrompt),
       ...(botLatestRequest !== undefined ? { botLatestRequest } : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),

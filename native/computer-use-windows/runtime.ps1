@@ -843,15 +843,18 @@ function Find-OrcaProcess([string]$Query) {
         $processNeedle = $processNeedle.Substring(0, $processNeedle.Length - 4)
     }
 
-    $match = $processes | Where-Object {
-        $_.ProcessName -ieq $processNeedle -or
-        "$($_.ProcessName).exe" -ieq $needle -or
-        $_.MainWindowTitle -ieq $needle -or
-        $_.MainWindowTitle -ilike "*$needle*"
-    } | Select-Object -First 1
-    if ($null -ne $match) {
-        Assert-OrcaProcessAllowed $match
-        return $match
+    # Why: any window title can mention another app, so the process name beats every title.
+    $matchers = @(
+        { $_.ProcessName -ieq $processNeedle -or "$($_.ProcessName).exe" -ieq $needle },
+        { $_.MainWindowTitle -ieq $needle },
+        { ([string]$_.MainWindowTitle).IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }
+    )
+    foreach ($matcher in $matchers) {
+        $match = $processes | Where-Object $matcher | Select-Object -First 1
+        if ($null -ne $match) {
+            Assert-OrcaProcessAllowed $match
+            return $match
+        }
     }
 
     throw "appNotFound(`"$Query`")"
@@ -2604,6 +2607,8 @@ function Send-OrcaMouseClick([int]$ScreenX, [int]$ScreenY, [string]$Button, [int
             [OrcaDesktopWin32]::mouse_event($down, 0, 0, 0, [UIntPtr]::Zero)
             Start-Sleep -Milliseconds 35
             [OrcaDesktopWin32]::mouse_event($up, 0, 0, 0, [UIntPtr]::Zero)
+            # Apps that sample input once per frame miss a release this short.
+            if ($i + 1 -lt $clickCount) { Start-Sleep -Milliseconds 50 }
         }
         return
     }

@@ -1,4 +1,4 @@
-import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
+import { isWindowsGitBashShell } from '#shared/shell/launch/windows-terminal-shell'
 import { resolveGitBashPathAsync, type AsyncGitBashPathOptions } from './git-bash'
 
 /** Mirrors the Node daemon's launch plan; the Rust terminal host spawns names as given, and

@@ -38,7 +38,7 @@ export async function settleProvenExitedWorkerTerminal(args: {
     !processIncarnation ||
     // A chat the store forgot has no record left to observe; its absence is the exit proof.
     (!chatForgotten &&
-      (await runtime.inspectTerminalProcessIncarnationLiveness(
+      (await runtime.parts.ptyHost.inspectTerminalProcessIncarnationLiveness(
         processIncarnation,
         resource.host_scope
       )) !== 'exited')

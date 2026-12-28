@@ -23,4 +23,6 @@ export type RuntimeFileReadChunkResult = {
   size?: number
   mtime?: number
   ctime?: number
+  /** Stable across appends. Older hosts and filesystems without an inode omit it. */
+  fileIdentity?: string
 }

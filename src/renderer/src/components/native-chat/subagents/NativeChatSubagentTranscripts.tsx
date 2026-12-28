@@ -119,6 +119,13 @@ export function NativeChatSubagentTranscripts({
         : openNativeChatSubagentToPrompt(paneKey, agentId),
     [paneKey]
   )
+  const isVisible = props.isVisible ?? true
+  const [sheet, setSheet] = useState({ paneKey, openId, isVisible, opened: false })
+  let { opened } = sheet
+  if (sheet.paneKey !== paneKey || sheet.openId !== openId || sheet.isVisible !== isVisible) {
+    opened = isVisible && sheet.isVisible && sheet.paneKey === paneKey && openId !== null
+    setSheet({ paneKey, openId, isVisible, opened })
+  }
   const shown = useMemo<NativeChatSubagentView | null>(
     () =>
       openId === null
@@ -126,12 +133,12 @@ export function NativeChatSubagentTranscripts({
         : {
             agentId: openId,
             open,
+            opened,
             noteParent: (parentId) => noteNativeChatSubagentParent(paneKey, openId, parentId),
             sheet: { titleId, stop, waiting, showWaiting }
           },
-    [open, openId, paneKey, showWaiting, stop, titleId, waiting]
+    [open, opened, openId, paneKey, showWaiting, stop, titleId, waiting]
   )
-  const isVisible = props.isVisible ?? true
   // Paused under the sheet, the conversation keeps the rows and messages it last drew until they
   // change besides streamed text, so it projects nothing each live window and never rewinds text.
   const mainItems = useHeldWhileHidden(props.journalItems, shown !== null, rowsBesideStreamedText)
@@ -172,7 +179,7 @@ export function NativeChatSubagentTranscripts({
     const frame = requestAnimationFrame(() => {
       const main = mainRef.current
       const active = document.activeElement
-      // A scrim click leaves focus on the pane root, which owns no control either.
+      // Focus on the pane root, which owns no control, counts as dropped too.
       if (
         !main ||
         (active !== null && active !== document.body && !active.matches('[data-native-chat-root]'))
@@ -205,12 +212,7 @@ export function NativeChatSubagentTranscripts({
         </NativeChatSlackPeopleContext>
       </div>
       {shown && openId !== null ? (
-        <NativeChatSubagentSheet
-          paneKey={paneKey}
-          agentId={openId}
-          titleId={titleId}
-          onClose={() => open(null)}
-        >
+        <NativeChatSubagentSheet paneKey={paneKey} agentId={openId} titleId={titleId}>
           {/* `/btw` forks from the conversation, never from a subagent's rows. */}
           <NativeChatSideChatForkPointContext value={undefined}>
             <NativeChatInSubagentSheet value>

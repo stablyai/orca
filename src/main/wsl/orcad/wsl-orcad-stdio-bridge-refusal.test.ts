@@ -36,6 +36,7 @@ it('reports a refused bridge with the time it was opened', async () => {
     {
       resolveBridge: async () => ({ command: '', mode: 'raw', wrapCommand: true }),
       checkBridge: async () => undefined,
+      controlSocketExists: async () => false,
       openChannel
     }
   )

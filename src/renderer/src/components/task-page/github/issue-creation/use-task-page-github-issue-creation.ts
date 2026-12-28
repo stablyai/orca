@@ -1,6 +1,8 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -53,7 +55,7 @@ export function useTaskPageGitHubIssueCreation(
         return
       }
       const request = newIssueRuntimeTarget
-        ? callRuntimeRpc(
+        ? callRememberedRuntimeWrite<RpcResultByMethod['github.createIssue']>(
             newIssueRuntimeTarget,
             'github.createIssue',
             {

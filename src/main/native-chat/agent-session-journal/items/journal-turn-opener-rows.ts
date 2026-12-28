@@ -1,6 +1,6 @@
-import type { AgentJournalTurnOpenerRows } from '../../../../shared/agent-session/journal/agent-session-journal-turn-opener'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalTurnOpenerRows } from '#shared/agent-session/journal/agent-session-journal-turn-opener'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionJournalReads } from '../journal-reads'
 
 /** `items` with their turn rows' openers resolved through the journal's item aliases. */

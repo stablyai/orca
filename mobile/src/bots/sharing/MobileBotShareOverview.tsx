@@ -46,7 +46,7 @@ function partValue(
   t: ReturnType<typeof useMobileTranslation>
 ) {
   return picked.length === all && all > 0
-    ? picked.join(', ')
+    ? [...new Set(picked)].join(', ')
     : t('bots.share.countOf', '{{picked}} of {{all}}', { picked: picked.length, all })
 }
 

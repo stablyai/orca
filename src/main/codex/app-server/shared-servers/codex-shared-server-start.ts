@@ -159,6 +159,6 @@ export async function startCodexSharedServer(
   }
   if (connection.relay?.reattached) {
     // Its replay flows once the kept answer to initialize is in.
-    connection.relay.releaseOutput()
+    void connection.relay.releaseOutput()
   }
 }

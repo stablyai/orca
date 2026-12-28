@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { parseHostedRemote } from '../../git/remotes/hosted-remote-url'
+import { sshUrlPort } from '../../git/remotes/ssh-alias-remote'
 import {
   gitHubSshConfigHostAlias,
   parseGitHubOwnerRepo,
@@ -38,9 +40,49 @@ describe('parseGitHubOwnerRepo', () => {
     })
   })
 
+  it('reads www.github.com as github.com without folding any other www or look-alike host', () => {
+    for (const remote of [
+      'https://www.github.com/o/r.git',
+      'http://www.github.com/o/r.git',
+      'git@www.github.com:o/r.git',
+      'ssh://git@www.github.com/o/r.git'
+    ]) {
+      expect(parseGitHubRemoteIdentity(remote)).toEqual({
+        host: 'github.com',
+        owner: 'o',
+        repo: 'r'
+      })
+    }
+    for (const host of [
+      'www.github.acme.internal',
+      'www.github.com:8443',
+      'evilgithub.com',
+      'www.github.com.evil.com'
+    ]) {
+      expect(parseGitHubRemoteIdentity(`https://${host}/o/r.git`)?.host).toBe(host)
+    }
+  })
+
   it('rejects SCP-style remotes with nested paths or empty repo names', () => {
     expect(parseGitHubRemoteIdentity('git@github.com:group/sub/repo.git')).toBeNull()
     expect(parseGitHubRemoteIdentity('git@github.com:stablyai/.git')).toBeNull()
+  })
+
+  it('supports ssh+git:// remotes across identity, alias, port, and hosted-URL parsing', () => {
+    const direct = 'ssh+git://git@github.com:443/stablyai/orca.git'
+    const aliased = 'ssh+git://git@github-work:2222/stablyai/orca.git'
+
+    expect(parseGitHubOwnerRepo(direct)).toEqual({ owner: 'stablyai', repo: 'orca' })
+    expect(remoteUrlUsesSshTransport(aliased)).toBe(true)
+    expect(rawSshTransportHost(aliased)).toBe('github-work')
+    expect(gitHubSshConfigHostAlias(aliased)).toBe('github-work')
+    expect(sshUrlPort(direct)).toBe(443)
+    expect(sshUrlPort(aliased)).toBe(2222)
+    expect(parseHostedRemote(direct)).toEqual({
+      host: 'github.com',
+      path: 'stablyai/orca',
+      provider: 'github'
+    })
   })
 })
 

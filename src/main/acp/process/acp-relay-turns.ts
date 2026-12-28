@@ -8,7 +8,7 @@ import { AcpRelayAckFloor, type AcpInheritedCut } from './acp-relay-ack-floor'
 import { AcpRelayItemContinuation } from './acp-relay-item-continuation'
 import { acpSessionUpdateFields } from './acp-session-update-fields'
 import type { AcpUpdateNormalization } from '../acp-dialects/acp-update-normalization-dialect'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /**
  * A relayed ACP agent's prompt turns, as the app sends, adopts and settles its prompts, read by

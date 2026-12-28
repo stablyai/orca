@@ -2,20 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection
-} from '../../shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentJournalTurnLifecycle,
   AgentJournalTurnLifecycleState
-} from '../../shared/agent-session/journal/agent-journal-turn-lifecycle'
+} from '#shared/agent-session/journal/agent-journal-turn-lifecycle'
 import { checkDispatchAuthority } from '../codex/structured/turns/codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
   cutJournalConnectorReplies,
@@ -45,8 +45,8 @@ import {
 } from '../connector-cloud/connector-reply-outbox'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
-import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '../../shared/connectors/connector-cloud-contract'
-import { CONNECTOR_REPLIES_STOP_COVERED_FEATURE } from '../../shared/connector-cloud-features'
+import { CONNECTOR_REPLIES_OUTBOX_FEATURE } from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_REPLIES_STOP_COVERED_FEATURE } from '#shared/connector-cloud-features'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 

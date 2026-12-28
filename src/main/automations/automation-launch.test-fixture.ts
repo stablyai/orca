@@ -10,9 +10,9 @@ import type { BotGroupRuntime } from '../bots/groups/bot-group-runtime'
 import type { BotTurnEnd, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import type { AutomationBotLauncher } from './launch/automation-launch'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
-import type { AutomationCreateInput } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
+import type { AutomationCreateInput } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { Store } from '../persistence/loading-store/store'
 
 export const bot = makeTestBot({ folderWorkspaceId: 'f1', chatSessionId: 'home-chat' })

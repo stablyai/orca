@@ -1,5 +1,8 @@
-import { normalizeGitHubRemoteHost } from '../../../shared/git/remotes/git-remote-host-alias'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import {
+  foldGitHubWwwRemoteHost,
+  normalizeGitHubRemoteHost
+} from '#shared/git/remotes/git-remote-host-alias'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 
 export type GitHubRemoteIdentity = GitHubOwnerRepo & { host: string }
 
@@ -25,11 +28,14 @@ function parseGitHubRemotePath(path: string): Pick<GitHubRemoteIdentity, 'owner'
   return { owner, repo }
 }
 
-/** SCP-style / ssh:// / git+ssh:// remotes may use an OpenSSH Host alias. */
+/** SCP-style / ssh:// / git+ssh:// / ssh+git:// remotes may use an OpenSSH Host alias. */
 export function remoteUrlUsesSshTransport(remoteUrl: string): boolean {
   const trimmed = remoteUrl.trim().toLowerCase()
   return (
-    isScpStyleRemote(trimmed) || trimmed.startsWith('ssh://') || trimmed.startsWith('git+ssh://')
+    isScpStyleRemote(trimmed) ||
+    trimmed.startsWith('ssh://') ||
+    trimmed.startsWith('git+ssh://') ||
+    trimmed.startsWith('ssh+git://')
   )
 }
 
@@ -61,7 +67,7 @@ export function rawSshTransportHost(remoteUrl: string): string | null {
   }
   try {
     const url = new URL(trimmed)
-    if (!['ssh:', 'git+ssh:'].includes(url.protocol.toLowerCase())) {
+    if (!['ssh:', 'git+ssh:', 'ssh+git:'].includes(url.protocol.toLowerCase())) {
       return null
     }
     return url.hostname || null
@@ -87,7 +93,7 @@ export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdenti
   const sshMatch = SCP_REMOTE_PATTERN.exec(trimmed)
   if (sshMatch) {
     const path = parseGitHubRemotePath(sshMatch[2])
-    return path ? { host: normalizeGitHubRemoteHost(sshMatch[1]), ...path } : null
+    return path ? { host: foldGitHubWwwRemoteHost(sshMatch[1]), ...path } : null
   }
   const userless = userlessGitHubScpRemote(trimmed)
   const userlessPath = userless && parseGitHubRemotePath(userless.path)
@@ -98,14 +104,14 @@ export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdenti
   try {
     const url = new URL(trimmed)
     if (
-      !['git:', 'git+ssh:', 'http:', 'https:', 'ssh:', 'teleport:'].includes(
+      !['git:', 'git+ssh:', 'http:', 'https:', 'ssh:', 'ssh+git:', 'teleport:'].includes(
         url.protocol.toLowerCase()
       )
     ) {
       return null
     }
     const path = parseGitHubRemotePath(url.pathname)
-    return path ? { host: normalizeGitHubRemoteHost(hostFromRemoteUrl(url)), ...path } : null
+    return path ? { host: foldGitHubWwwRemoteHost(hostFromRemoteUrl(url)), ...path } : null
   } catch {
     return null
   }

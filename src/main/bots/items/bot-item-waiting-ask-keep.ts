@@ -6,7 +6,8 @@ import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type SyncDatabase from '../../sqlite/sync-database'
 import {
   botItemQuestionPairing,
-  botItemWaitingAsk
+  botItemWaitingAsk,
+  type BotItemQuestionAnswers
 } from '../../../shared/bots/items/bot-item-question-answers'
 import { botItemQuestionLine, botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
 import {
@@ -115,6 +116,28 @@ export function skippedQuestionsOf(
   skipped: readonly number[],
   answer: Record<string, unknown>
 ): string[] {
+  const entry = askOnceAnswered(db, uid, ask, answer)
+  return [...new Set(skipped)].flatMap((index) => {
+    const decision = entry?.shape.decisions[index]
+    return decision && entry.answers[index] === null ? [botItemQuestionLine(decision.question)] : []
+  })
+}
+
+/** The waiting ask's questions still open; only an ask of several can be partly answered, so only it is paired. */
+export function openQuestionsOf(db: SyncDatabase, uid: string, ask: number): string[] {
+  const row = db.prepare('SELECT * FROM item_events WHERE id = ?').get(ask)
+  const { decisions } = botItemQuestionShape(row ? eventRecordOf(row).data : {})
+  const answers = decisions.length > 1 ? askOnceAnswered(db, uid, ask)?.answers : undefined
+  return decisions.filter((_, index) => !answers?.[index]).map(({ question }) => question)
+}
+
+/** The ask as clients pair it now, or once the owner's `answer` lands. */
+export function askOnceAnswered(
+  db: SyncDatabase,
+  uid: string,
+  ask: number,
+  answer?: Record<string, unknown>
+): BotItemQuestionAnswers | undefined {
   // Events before the ask pair into its entry only through the lines earlier asks asked.
   const events = db
     .prepare(
@@ -124,21 +147,17 @@ export function skippedQuestionsOf(
     )
     .all(uid, ask)
     .map((row) => eventViewOf(eventRecordOf(row)))
-  const next = (parseBotItemEventId(events.at(-1)?.id ?? '') ?? 0) + 1
-  events.push({
-    id: botItemEventId(next),
-    kind: 'commented',
-    actor: { kind: 'owner' },
-    data: answer,
-    at: 0
-  })
-  const entry = botItemQuestionPairing({ status: 'working' }, events).questions.get(
-    botItemEventId(ask)
-  )
-  return [...new Set(skipped)].flatMap((index) => {
-    const decision = entry?.shape.decisions[index]
-    return decision && entry.answers[index] === null ? [botItemQuestionLine(decision.question)] : []
-  })
+  if (answer) {
+    const next = (parseBotItemEventId(events.at(-1)?.id ?? '') ?? 0) + 1
+    events.push({
+      id: botItemEventId(next),
+      kind: 'commented',
+      actor: { kind: 'owner' },
+      data: answer,
+      at: 0
+    })
+  }
+  return botItemQuestionPairing({ status: 'working' }, events).questions.get(botItemEventId(ask))
 }
 
 /** Keeps a pairing only while it read the item's newest event: one a write landed after stays unkept. */
@@ -187,6 +206,21 @@ function keptRow(db: SyncDatabase, uid: string): SqliteRow | undefined {
   }
 }
 
+// Scope both maps to the reader handle so retiring a file also retires its pairings.
+const readers = new WeakMap<
+  SyncDatabase,
+  {
+    cache: Map<string, PairedWaitingAsk>
+    pending: Map<string, PendingWaitingAsk>
+  }
+>()
+
+export function registerWaitingAskReader(db: SyncDatabase): Map<string, PendingWaitingAsk> {
+  const pending = new Map<string, PendingWaitingAsk>()
+  readers.set(db, { cache: new Map(), pending })
+  return pending
+}
+
 /** The kept ask while no event since it can change it, else paired from all the item's events and kept for
  *  the next open (immediately when `deferTo` is null, or queued onto `deferTo` for a post-commit keep). */
 export function waitingAskOf(
@@ -195,7 +229,16 @@ export function waitingAskOf(
   keeps: boolean,
   deferTo: PendingWaitingAsk[] | null
 ): number | null {
+  const reader = readers.get(db)
   const save = (paired: PairedWaitingAsk): void => {
+    if (reader) {
+      reader.cache.set(uid, paired)
+      if (reader.cache.size > 512) {
+        reader.cache.delete(reader.cache.keys().next().value!)
+      }
+      reader.pending.set(uid, { uid, paired })
+      return
+    }
     if (!keeps) {
       return
     }
@@ -205,18 +248,24 @@ export function waitingAskOf(
       deferTo.push({ uid, paired })
     }
   }
-  const kept = keeps ? keptRow(db, uid) : undefined
-  if (kept) {
-    const ask = optionalInteger(kept, 'ask') ?? 0
+  const kept = keeps || reader ? keptRow(db, uid) : undefined
+  const cached = reader?.cache.get(uid)
+  const at = kept ? (optionalInteger(kept, 'at') ?? 0) : 0
+  const newer = cached && cached.at > at ? cached : undefined
+  if (kept || newer) {
+    const ask = newer ? (newer.ask ?? 0) : (optionalInteger(kept!, 'ask') ?? 0)
     const since = db
       .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?')
-      .all(uid, optionalInteger(kept, 'at') ?? 0, CHECKED_EVENTS + 1)
+      .all(uid, newer?.at ?? at, CHECKED_EVENTS + 1)
       .map(eventRecordOf)
     const changes = new Set(
       since.map((event) => waitingAskChange(event.kind, event.actor, event.data))
     )
     if (!changes.has('asks') && (ask === 0 || !changes.has('answers'))) {
       if (since.length <= CHECKED_EVENTS) {
+        if (newer) {
+          save({ ask: newer.ask, at: since.at(-1)?.id ?? newer.at })
+        }
         return ask === 0 ? null : ask
       }
       const tip = since.at(-1)?.id ?? 0

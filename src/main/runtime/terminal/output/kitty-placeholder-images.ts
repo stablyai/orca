@@ -2,8 +2,8 @@ import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulat
 import type {
   TerminalKittyFileRequest,
   TerminalKittyFileResult
-} from '../../../../shared/terminal/images/terminal-kitty-file'
-import { INLINE_IMAGE_STORAGE_LIMIT_MB } from '../../../../shared/terminal/images/terminal-inline-images-settings'
+} from '#shared/terminal/images/terminal-kitty-file'
+import { INLINE_IMAGE_STORAGE_LIMIT_MB } from '#shared/terminal/images/terminal-inline-images-settings'
 
 const MAX_TERMINAL_CHARS = 8 * 1024 * 1024
 const MAX_TOTAL_CHARS = 32 * 1024 * 1024
@@ -296,6 +296,7 @@ export class KittyPlaceholderImages {
   }
 
   private delete(command: KittyCommand): void {
+    this.release(this.pending)
     const selector = command.get('d') ?? 'a'
     if (selector === 'A') {
       // Virtual placements are not on screen, so only images without one go.

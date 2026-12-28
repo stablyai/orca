@@ -35,7 +35,10 @@ it('closes the set-aside question when a list refresh takes its distro away', as
       </DialogContent>
     </Dialog>
   )
-  fireEvent.click(await screen.findByRole('button', { name: 'Add host' }))
+  // The button is there but disabled until the distro list arrives; a click before that does nothing.
+  const addHost = await screen.findByRole<HTMLButtonElement>('button', { name: 'Add host' })
+  await waitFor(() => expect(addHost.disabled).toBe(false))
+  fireEvent.click(addHost)
   fireEvent.click(await screen.findByRole('button', { name: /Set aside old server files/ }))
   await screen.findByRole('button', { name: 'Set aside and connect' })
 

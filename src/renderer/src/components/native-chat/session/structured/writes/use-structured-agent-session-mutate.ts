@@ -57,6 +57,8 @@ export type StructuredAgentSessionMutate = <T>(...args: WriteArgs) => Promise<T 
 
 export type StructuredAgentSessionAction = {
   target: RuntimeClientTarget
+  /** The runtime this action's writes name. */
+  fence: number
   write: StructuredAgentSessionWrite
   mutate: StructuredAgentSessionMutate
 }
@@ -218,7 +220,7 @@ export function useStructuredAgentSessionMutate(args: {
       }
       return outcome.kind === 'done' ? outcome.value : null
     }
-    return { target, write: execute, mutate }
+    return { target, fence: pressedFence, write: execute, mutate }
   }, [capturePresentation, enabled, hostKey, inFlightStops, send, sessionId, stateRef, target])
 
   const write = useCallback(

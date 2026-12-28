@@ -1,24 +1,8 @@
-import type {
-  JSONContent,
-  MarkdownParseHelpers,
-  MarkdownParseResult,
-  MarkdownRendererHelpers,
-  MarkdownToken
-} from '@tiptap/core'
+import type { JSONContent, MarkdownRendererHelpers } from '@tiptap/core'
 import { Paragraph } from '@tiptap/extension-paragraph'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeEdgeSpaces } from './rich-markdown-prose-entities'
-
-type ParagraphMarkdownParser = (
-  token: MarkdownToken,
-  helpers: MarkdownParseHelpers
-) => MarkdownParseResult
-
-const baseParseMarkdown = Paragraph.config.parseMarkdown as ParagraphMarkdownParser | undefined
-const baseRenderMarkdown =
-  typeof Paragraph.config.renderMarkdown === 'function'
-    ? Paragraph.config.renderMarkdown
-    : undefined
+import { RichMarkdownSoftBreak } from './rich-markdown-soft-break'
 
 // Table cell paragraphs render inside pipes and cannot open block constructs on reparse.
 const TABLE_PARENT_TYPES = new Set(['table', 'tableCell', 'tableHeader'])
@@ -123,17 +107,18 @@ function escapeParagraphBlockStarts(
 }
 
 export const RichMarkdownParagraph = Paragraph.extend({
-  parseMarkdown: (token, helpers) => {
+  addExtensions: () => [RichMarkdownSoftBreak],
+  parseMarkdown(token, helpers) {
     const tokens = token.tokens ?? []
-    // Keep lone inline images inside paragraphs; use the same safe parser if an upstream upgrade removes baseParseMarkdown.
-    if (!baseParseMarkdown || (tokens.length === 1 && tokens[0]?.type === 'image')) {
+    // Keep lone inline images inside paragraphs; use the same safe parser if an upstream upgrade removes its own.
+    if (!Paragraph.config.parseMarkdown || (tokens.length === 1 && tokens[0]?.type === 'image')) {
       return helpers.createNode('paragraph', undefined, helpers.parseInline(tokens))
     }
-    return baseParseMarkdown(token, helpers)
+    return Paragraph.config.parseMarkdown.call(this, token, helpers)
   },
-  renderMarkdown: (node, helpers, ctx) => {
-    const base = baseRenderMarkdown
-      ? baseRenderMarkdown(node, helpers, ctx)
+  renderMarkdown(node, helpers, ctx) {
+    const base = Paragraph.config.renderMarkdown
+      ? Paragraph.config.renderMarkdown.call(this, node, helpers, ctx)
       : helpers.renderChildren(node.content ?? [])
     // Alone, no-break spaces would read back as an empty paragraph or document.
     const isBlankSpacing = base.includes('\u00a0') && base.trim() === ''
@@ -159,11 +144,16 @@ export const RichMarkdownParagraph = Paragraph.extend({
 
 /** For an editor that hides indentation: saved, it would reopen as a code block. */
 export const RichMarkdownUnindentedParagraph = RichMarkdownParagraph.extend({
-  renderMarkdown: (node, helpers, ctx) => {
+  renderMarkdown(node, helpers, ctx) {
     const [first, ...rest] = node.content ?? []
     const text = first?.text?.replace(CODE_INDENT, '')
     const content = text === first?.text ? node.content : [{ ...first, text }, ...rest]
-    return RichMarkdownParagraph.config.renderMarkdown!({ ...node, content }, helpers, ctx)
+    return RichMarkdownParagraph.config.renderMarkdown!.call(
+      this,
+      { ...node, content },
+      helpers,
+      ctx
+    )
   }
 })
 
