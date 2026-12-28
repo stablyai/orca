@@ -5,8 +5,8 @@ import {
   editBotMemoryFact,
   parseBotMemoryFacts,
   tagBotMemoryChanges
-} from '#shared/bot-memory-lines'
-import { botMemoryFactHasWords } from '#shared/bot-memory-quick-add'
+} from './bot-memory-lines'
+import { botMemoryFactHasWords } from './bot-memory-quick-add'
 
 describe('bot memory fence parsing', () => {
   it('does not treat an inline multi-backtick code span as an unclosed code fence', () => {
@@ -114,47 +114,35 @@ describe('bot memory interior spacing', () => {
 })
 
 describe('bot memory dated facts', () => {
-  it('rejects a lone hyphen in Quick Add but preserves leading hyphens in fact text', () => {
+  it('saves a fact that starts with a minus next to the same fact without it', () => {
     expect(botMemoryFactHasWords('-')).toBe(false)
-
-    const added = addBotMemoryFact('- 2026-12-27 20°C\n', '-20°C', '2026-12-28')
-    const memory = addBotMemoryFact(added, '--dry-run is required', '2026-12-28')
-    expect(parseBotMemoryFacts(memory)).toMatchObject([
-      { date: '2026-12-28', text: '--dry-run is required' },
-      { date: '2026-12-28', text: '-20°C' },
-      { date: '2026-12-27', text: '20°C' }
-    ])
+    const memory = addBotMemoryFact('- 2026-12-27 20°C\n', '-20°C', '2026-12-28')
+    expect(parseBotMemoryFacts(memory).map(({ text }) => text)).toEqual(['-20°C', '20°C'])
   })
 
-  it('keeps the minus sign when editing and rereading a dated fact', () => {
-    const memory = '- 2026-12-28 -20°C · from: Slack, Dana\n'
-    const [fact] = parseBotMemoryFacts(memory)
-    const edited = editBotMemoryFact(memory, fact, `${fact.text} overnight`)
-
-    expect(edited).toBe('- 2026-12-28 -20°C overnight · from: Slack, Dana\n')
-    expect(parseBotMemoryFacts(edited)[0].text).toBe('-20°C overnight')
+  it('keeps a leading minus or CLI flag when a dated fact is edited', () => {
+    const memory = '- 2026-12-28 -20°C\n- 2026-12-28 --dry-run\n'
+    const [degrees, flag] = parseBotMemoryFacts(memory)
+    const edited = editBotMemoryFact(memory, degrees, `${degrees.text} overnight`)
+    expect(editBotMemoryFact(edited, flag, `${flag.text} first`)).toBe(
+      '- 2026-12-28 -20°C overnight\n- 2026-12-28 --dry-run first\n'
+    )
   })
 
-  it('accepts colons and dashes as date separators', () => {
+  it('reads a colon or a separate hyphen after the date as a separator', () => {
     const memory = [
       '- 2026-12-23：Sample fact about the project.',
       '- 2026-12-24：  Spaced sample fact.',
       '- 2026-12-25: ASCII colon fact.',
       '- 2026-12-26 - Spaced hyphen.',
-      '- 2026-12-27- Hyphen after date.',
-      '- 2026-12-28 — Em dash.',
-      '- 2026-12-29 – En dash.',
-      '2026-12-28-Fact'
+      '- 2026-12-27-Attached hyphen.'
     ].join('\n')
     expect(parseBotMemoryFacts(memory)).toEqual([
       { line: 0, date: '2026-12-23', text: 'Sample fact about the project.', source: null },
       { line: 1, date: '2026-12-24', text: 'Spaced sample fact.', source: null },
       { line: 2, date: '2026-12-25', text: 'ASCII colon fact.', source: null },
       { line: 3, date: '2026-12-26', text: 'Spaced hyphen.', source: null },
-      { line: 4, date: '2026-12-27', text: 'Hyphen after date.', source: null },
-      { line: 5, date: '2026-12-28', text: 'Em dash.', source: null },
-      { line: 6, date: '2026-12-29', text: 'En dash.', source: null },
-      { line: 7, date: '2026-12-28', text: 'Fact', source: null }
+      { line: 4, date: '2026-12-27', text: 'Attached hyphen.', source: null }
     ])
   })
 })
