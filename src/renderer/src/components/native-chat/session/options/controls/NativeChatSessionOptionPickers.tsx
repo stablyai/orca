@@ -346,6 +346,7 @@ function SessionOptionPopover(props: SessionOptionPopoverProps): React.JSX.Eleme
             harnessSwitch={harnessSwitch}
             model={model}
             options={options}
+            providerPicker={providerPicker}
             pendingIds={pendingIds}
             cliUpdate={props.cliUpdate}
             onActiveCliUpdated={demandModelCatalog}
