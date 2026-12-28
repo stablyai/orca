@@ -166,8 +166,10 @@ export class DaemonServer {
           this.lifecycle.onAuthenticatedPair()
         }
       },
-      onLastAuthenticatedClientDisconnected: () =>
-        this.lifecycle.onLastAuthenticatedClientDisconnected(),
+      onLastAuthenticatedClientDisconnected: () => {
+        this.lifecycle.onLastAuthenticatedClientDisconnected()
+        this.abandonedProfile.start()
+      },
       onControlRequest: (socket, clientId, request) => {
         // Unhandled request rejections are fatal to the daemon.
         this.handleRequest(socket, clientId, request).catch((error: unknown) => {
@@ -196,11 +198,10 @@ export class DaemonServer {
     })
     this.abandonedProfile = new DaemonAbandonedProfileWatch({
       tokenPath: () => this.endpoint.tokenPath,
-      isUnreachable: () =>
-        this.endpoint.lost &&
-        this.hasNoClients() &&
-        this.admission.inFlight === 0 &&
-        !this.handover.busy,
+      endpointLost: () => this.endpoint.lost,
+      headlessTestProfile:
+        process.env.ORCA_E2E_HEADLESS === '1' ? process.env.ORCA_E2E_USER_DATA_DIR : undefined,
+      canRetire: () => this.hasNoClients() && this.admission.inFlight === 0 && !this.handover.busy,
       onAbandoned: () => {
         this.log.log('shutdown', { reason: 'profile-folder-gone' })
         this.lifecycle.finishRpcShutdownWithoutReply(this.lifecycle.beginOrdinaryShutdownFence())
