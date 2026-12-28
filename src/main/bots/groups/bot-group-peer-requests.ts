@@ -1,4 +1,4 @@
-import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
 import { continuedRequest } from './bot-group-late-answer'
 import {
   botGroupOrcaContinue,
@@ -33,6 +33,8 @@ import {
 import { botGroupPeerInstruction } from './bot-group-post-label'
 
 export { recordGroupWorker } from './bot-group-worker-binding'
+
+const QUESTION_PREVIEW_LIMIT = 240
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
 
@@ -250,7 +252,8 @@ export function reserveGroupMailTurn(
         })
       : undefined
   const question = ask
-    ? ellipsizeCodeUnits((ask.body.trim() || ask.subject.trim()).replace(/\s+/g, ' '), 240)
+    ? clipAtWord(ask.body, QUESTION_PREVIEW_LIMIT) ||
+      clipAtWord(ask.subject, QUESTION_PREVIEW_LIMIT)
     : undefined
   const answerer = roots
     .map((root, index) => mailAnswererSession(groups, mails[index]!, root))
