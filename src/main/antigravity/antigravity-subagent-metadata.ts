@@ -8,7 +8,6 @@ import {
   antigravitySubagentsDirPath,
   antigravityTranscriptPath,
   emptyFileTail,
-  isMissingFsError,
   isSafeAntigravityConversationId,
   seedFileTailAtEnd,
   type FileTail
@@ -18,6 +17,7 @@ import {
   isStatCleanUnchanged,
   type CachedFileStat
 } from './antigravity-racy-stat'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const MAX_SUBAGENT_META_BYTES = 16 * 1024
 
@@ -55,7 +55,7 @@ async function readBoundedUtf8(
   try {
     handle = await open(filePath, 'r')
   } catch (error) {
-    return { kind: isMissingFsError(error) ? 'missing' : 'error' }
+    return { kind: isFileMissing(error) ? 'missing' : 'error' }
   }
   try {
     const buf = Buffer.allocUnsafe(maxBytes + 1)
@@ -71,7 +71,7 @@ async function readBoundedUtf8(
       ? { kind: 'oversized' }
       : { kind: 'ok', text: buf.subarray(0, offset).toString('utf8') }
   } catch (error) {
-    return { kind: isMissingFsError(error) ? 'missing' : 'error' }
+    return { kind: isFileMissing(error) ? 'missing' : 'error' }
   } finally {
     await handle.close()
   }
@@ -95,7 +95,7 @@ export async function readAntigravitySubagentMetadata(
   try {
     st = await stat(metaPath)
   } catch (error) {
-    return { kind: isMissingFsError(error) ? 'missing' : 'error' }
+    return { kind: isFileMissing(error) ? 'missing' : 'error' }
   }
   if (!st.isFile()) {
     return { kind: 'missing' }

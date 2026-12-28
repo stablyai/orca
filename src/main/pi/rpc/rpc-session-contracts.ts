@@ -44,6 +44,7 @@ export type PiRpcTurnDeps = {
   onInterrupt?: () => void
   reattached?: boolean
   endedReplay?: boolean
+  replaying?: () => boolean
 }
 
 export type PiRpcKeptWork = {

@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { Components } from 'react-markdown'
-import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { scrollTopCache } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
@@ -71,6 +71,7 @@ export function VirtualMarkdownPreviewBody({
   activeMatchIndex,
   searchInstance,
   scrollCacheKey,
+  scrollMarks,
   activeAnnotationBlockKey
 }: {
   inert: boolean
@@ -86,6 +87,7 @@ export function VirtualMarkdownPreviewBody({
   activeMatchIndex: number
   searchInstance: MarkdownPreviewSearchInstance
   scrollCacheKey: string
+  scrollMarks: ProgrammaticScrollMarks
   activeAnnotationBlockKey: string | null
 }) {
   const t = useTranslate()
@@ -94,7 +96,6 @@ export function VirtualMarkdownPreviewBody({
     blocks: MarkdownPreviewRenderedBlock[]
     indicesKey: string
   } | null>(null)
-  const [scrollMarks] = useState(createProgrammaticScrollMarks)
   const [anchor, setAnchor] = useState<PreviewReveal | null>(null)
   const virtualBodyRef = useRef<HTMLDivElement>(null)
   const activeMatch = matches[activeMatchIndex]

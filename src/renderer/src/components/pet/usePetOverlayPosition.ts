@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
+import { TITLEBAR_SAFE_TOP } from '../floating-terminal/geometry/floating-terminal-panel-bounds'
 
 const POSITION_STORAGE_KEY = 'pet-overlay-position'
 const LEGACY_POSITION_STORAGE_KEY = 'sidekick-overlay-position'
@@ -13,9 +14,10 @@ function clampPositionToViewport(
 ): Position {
   const maxX = Math.max(0, viewport.width - size)
   const maxY = Math.max(0, viewport.height - size)
+  const minY = Math.min(TITLEBAR_SAFE_TOP, maxY)
   return {
     x: Math.min(Math.max(0, pos.x), maxX),
-    y: Math.min(Math.max(0, pos.y), maxY)
+    y: Math.min(Math.max(minY, pos.y), maxY)
   }
 }
 

@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { AppState } from 'react-native'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
-import { startHostBotRefresh } from '../../../bots/host-bot-refresh'
+import { startHostBotRefresh } from '../../../bots/core/host-bot-refresh'
 import { readHostMethodReply } from '../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { SlackMirrorStatus } from '../../../../../src/shared/connectors/connector-slack-mirror-contract'
 import { slackMirrorAvailable } from '../../../../../src/shared/connectors/slack-mirror-state'

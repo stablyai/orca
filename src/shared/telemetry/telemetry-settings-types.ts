@@ -32,8 +32,9 @@ export type ChatUiLaunchTipCohort =
   | 'treatment-center'
 
 export type TelemetrySettings = {
-  /** New users: true at install. Existing users: null until they resolve the first-launch banner. */
-  optedIn: boolean | null
+  /** New users: true at install. Existing users: null until they resolve the first-launch banner.
+   *  Absent on a profile only a server has opened; anything but true means not sharing. */
+  optedIn?: boolean | null
   /** Local day sharing last turned on after being off; daily rows up to it are never sent. */
   sharingResumedDay?: string
   /** A launch or toggle saw sharing off and its resumed day is not yet stamped. */
@@ -57,8 +58,8 @@ export type TelemetrySettings = {
   browserExtensionsBanner?: BrowserExtensionsBannerAssignment
   /** Local UTC-day cursors cap dashboard observations across restarts; at most two writes a day. */
   agentDashboardActiveDays?: Partial<Record<AgentDashboardSurface, number>>
-  /** UTC day of the last unsampled chat send per client; at most two writes a day. */
-  chatMessageSentDays?: Partial<Record<'desktop' | 'mobile', number>>
+  /** UTC day of the last unsampled chat send per client and agent switch outcome; at most three writes a day. */
+  chatMessageSentDays?: Partial<Record<'desktop' | 'mobile' | 'switch', number>>
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number
@@ -69,5 +70,10 @@ export type TelemetrySettings = {
     installCohort?: MilestoneInstallCohort
     firstAgentInteractionDay?: number
     meaningfulActivityDay?: number
+  }
+  /** Per-profile cursors for hook telemetry (at most two writes per profile; dashboard takes first per install). */
+  agentHookMilestones?: {
+    firstTerminalStartSeen?: true
+    firstHookHeard?: true
   }
 }

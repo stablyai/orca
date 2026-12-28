@@ -2,8 +2,10 @@
 // Ship self-contained builtins-only CommonJS WSL hook/network/profile/Codex/SQLite/OpenCode text-task programs via out/relay/wsl extraResources.
 import { build } from 'esbuild'
 import { JSONC_PARSER_ESM_ALIAS } from '../../../build-plugins/jsonc-parser-esm.ts'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   OPENCODE_SQLITE_READER_FILENAME,
@@ -24,10 +26,11 @@ const outDir = join(OUT_ROOT, 'wsl')
 rmSync(OUT_ROOT, { recursive: true, force: true })
 mkdirSync(outDir, { recursive: true })
 
-const bundle = (entry, outfile, extra = {}) =>
-  build({
+async function bundle(entry, outfile, extra = {}) {
+  await build({
     entryPoints: [join(ROOT, entry)],
     bundle: true,
+    alias: JSONC_PARSER_ESM_ALIAS,
     platform: 'node',
     target: 'node18',
     format: 'cjs',
@@ -38,6 +41,29 @@ const bundle = (entry, outfile, extra = {}) =>
     ...extra
   })
 
+  // UMD requires can escape esbuild's import graph. Run each file without the repo's dependencies.
+  const cwd = mkdtempSync(join(tmpdir(), 'wsl-guest-'))
+  try {
+    copyFileSync(join(outDir, outfile), join(cwd, outfile))
+    const { error, signal, stderr } = spawnSync(process.execPath, [outfile], {
+      cwd,
+      env: { HOME: cwd, USERPROFILE: cwd },
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 10_000
+    })
+    if (error) {
+      throw error
+    }
+    // Several helpers reject missing arguments after loading successfully.
+    if (signal || /MODULE_NOT_FOUND|Cannot find (module|package)|^\w*Error\b/m.test(stderr)) {
+      throw new Error(`WSL guest ${outfile} failed to load: ${signal ?? stderr}`)
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+}
+
 function stampVersion(bundleFile, versionFile) {
   const hash = createHash('sha256')
     .update(readFileSync(join(outDir, bundleFile)))
@@ -46,9 +72,7 @@ function stampVersion(bundleFile, versionFile) {
   writeFileSync(join(outDir, versionFile), `${RELAY_VERSION}+${hash}`)
 }
 
-await bundle('src/wsl-guest/wsl-agent-hook-relay.ts', 'wsl-agent-hook-relay.js', {
-  alias: JSONC_PARSER_ESM_ALIAS
-})
+await bundle('src/wsl-guest/wsl-agent-hook-relay.ts', 'wsl-agent-hook-relay.js')
 stampVersion('wsl-agent-hook-relay.js', '.version')
 console.log(`Built WSL hook relay → ${outDir}/wsl-agent-hook-relay.js`)
 

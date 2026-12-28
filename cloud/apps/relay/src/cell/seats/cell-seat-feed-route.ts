@@ -23,7 +23,7 @@ export function registerCellSeatFeedRoute<E extends Env>(
     admitModeEffective?: () => 'db' | 'reserve'
     // Switch file and dead-man only: db the moment the cell trips, while re-registration runs.
     admitModeRaw?: () => 'db' | 'reserve'
-    // Step 5: what a director needs to estimate a seat and a booking here.
+    // Reserve placement: what a director needs to estimate a seat and a booking here.
     reserveCounts?: () => {
       bookings: number
       intake: { perSec: number; burst: number; tokens: number }

@@ -17,6 +17,8 @@ import {
 } from './pairing/web-runtime-environment'
 import { installWebPreloadApi } from './web-preload-api'
 import { initWebDeviceKeySupport } from './runtime/security/web-device-key-support'
+import { startWebPresenceReporter } from './runtime/client/web-presence-reporter'
+import { pairingRevisionOf, readKeylessPairingRevision } from './runtime/client/web-runtime-session'
 import { WebPairingSecurityNotice } from './pairing/WebPairingSecurityNotice'
 import { I18nProvider } from '../i18n/I18nProvider'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,9 +31,16 @@ import.meta.hot?.dispose(disposeOsFileDropGuard)
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 installAppKeyboardRouter()
+const stopWebPresenceReporter = startWebPresenceReporter()
+import.meta.hot?.dispose(stopWebPresenceReporter)
 const App = lazy(() => import('../App'))
 
-function WebRoot(): React.JSX.Element {
+type WebRootProps = {
+  /** Revision of the saved pairing whose sign-in key was gone at page load; a newer pairing is usable. */
+  keylessPairingRevision: number | null
+}
+
+function WebRoot({ keylessPairingRevision }: WebRootProps): React.JSX.Element {
   const initialPairingInput = useMemo(() => readPairingInputFromLocation(window.location), [])
   // Why: current runtime links carry scope metadata. Runtime-scope offers keep
   // the instant save path; mobile/legacy-unknown offers must be shown/probed.
@@ -60,7 +69,13 @@ function WebRoot(): React.JSX.Element {
       )
       return true
     }
-    return startupDecision.kind === 'use-stored-environment'
+    // Why keep it stored: re-pairing reuses its id, which this browser's saved sessions are keyed by.
+    const stored = readStoredWebRuntimeEnvironment()
+    return (
+      startupDecision.kind === 'use-stored-environment' &&
+      stored !== null &&
+      pairingRevisionOf(stored) !== keylessPairingRevision
+    )
   })
 
   if (!hasEnvironment) {
@@ -89,7 +104,7 @@ function WebRoot(): React.JSX.Element {
   )
 }
 
-function WebRootBoundary(): React.JSX.Element {
+function WebRootBoundary(props: WebRootProps): React.JSX.Element {
   const t = useTranslate()
   return (
     <RecoverableRenderErrorBoundary
@@ -101,18 +116,22 @@ function WebRootBoundary(): React.JSX.Element {
         'Retry the web client or reconnect to the paired runtime.'
       )}
     >
-      <WebRoot />
+      <WebRoot {...props} />
     </RecoverableRenderErrorBoundary>
   )
 }
 
 // Why await: where a new pairing may be stored depends on what this browser can keep secret.
 void initWebDeviceKeySupport()
-  .catch((error: unknown) => console.warn('[web] Device key probe failed', error))
-  .finally(() => {
+  .then(readKeylessPairingRevision)
+  .catch((error: unknown) => {
+    console.warn('[web] Device key probe failed', error)
+    return null
+  })
+  .then((keylessPairingRevision) => {
     ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
       <I18nProvider>
-        <WebRootBoundary />
+        <WebRootBoundary keylessPairingRevision={keylessPairingRevision} />
       </I18nProvider>
     )
   })

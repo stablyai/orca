@@ -13,7 +13,7 @@ import {
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import type { HostBotListing } from './host-bot-listing'
 import type { BotChatFold } from '../../../src/shared/bots/bot-chat-tree'
-import type { HostBotChatTrees } from './bot-chat-tree-reads'
+import type { HostBotChatTrees } from './chat-tree/bot-chat-tree-reads'
 import { botStatusNeedsAttention } from '../../../src/shared/bots/bot-collapsed-preview'
 import { botPurposeSnippet, type BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import {

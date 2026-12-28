@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -71,5 +72,30 @@ export function mcpRestartClaudeResumeFolder(
     settings.claudeManagedAccounts ?? [],
     { ...folders, activeAccountId: normalizeClaudeRuntimeSelection(settings).host },
     process.platform
+  )
+}
+
+/** Whether this host, or the WSL distro the pane runs in, can read the transcript. */
+export async function isTranscriptAccessible(
+  pty: RuntimePtyWorktreeRecord,
+  pane: TerminalMcpPaneLaunch,
+  transcriptPath: string,
+  knownWslDistro: string | null | undefined
+): Promise<boolean> {
+  const wslDistro = (knownWslDistro ?? pty.wslDistro ?? pane.wslDistro)?.trim() || null
+  const isWsl = Boolean(pty.isWsl || pane.wsl || wslDistro)
+  if (!isWsl) {
+    return access(transcriptPath).then(
+      () => true,
+      () => false
+    )
+  }
+  if (!wslDistro) {
+    return false
+  }
+  const { toHostReadableTranscriptPath } =
+    await import('../../../native-chat/transcript-discovery/host-readable-transcript-path')
+  return (
+    (await toHostReadableTranscriptPath(transcriptPath, { wslDistro }).catch(() => null)) !== null
   )
 }

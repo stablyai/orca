@@ -60,7 +60,8 @@ export class SymlinkWatchPlan {
     /** Called when no folder wants a watch on this path any more. */
     private readonly onUnwanted: (key: string) => void,
     /** Receives the events a watch it released had queued for this window; they route like that watch's own payloads. */
-    private readonly onHandOver: (payload: FsChangedPayload) => void
+    private readonly onHandOver: (payload: FsChangedPayload) => void,
+    private readonly onCoverageChange: () => void = () => {}
   ) {}
 
   /** Workspaces whose tabs a payload from one of these folder watches belongs to; `unheld` when nothing here holds it now. */
@@ -197,15 +198,14 @@ export class SymlinkWatchPlan {
       }
     }
     const keys = new Set(flipped)
+    let coverageChanged = false
     for (const folder of touched) {
-      this.refreshCovered(folder, heldWatchRoots)
+      coverageChanged = this.refreshCovered(folder, heldWatchRoots) || coverageChanged
       for (const { key } of folder.candidates ?? []) {
         keys.add(key)
       }
     }
-    for (const key of keys) {
-      this.releaseIfUnneeded(key, heldWatchRoots)
-    }
+    keys.forEach((key) => this.releaseIfUnneeded(key, heldWatchRoots))
     const pinned: string[] = []
     for (const folder of touched) {
       const own = folder.desired === folder.key && !folder.pinnedTo && !folder.leaving
@@ -230,8 +230,9 @@ export class SymlinkWatchPlan {
         }
       }
     }
-    for (const key of pinned) {
-      this.update(this.seenBy.get(key) ?? [], heldWatchRoots)
+    pinned.forEach((key) => this.update(this.seenBy.get(key) ?? [], heldWatchRoots))
+    if (coverageChanged) {
+      this.onCoverageChange()
     }
   }
 
@@ -297,20 +298,20 @@ export class SymlinkWatchPlan {
     void asked?.then(() => this.replanSeenBy(key, heldWatchRoots))
   }
 
-  private refreshCovered(folder: SymlinkTabFolder, heldWatchRoots: HeldWatchRoots): void {
+  private refreshCovered(folder: SymlinkTabFolder, heldWatchRoots: HeldWatchRoots): boolean {
     const covered =
       !folder.leaving &&
-      (folder.candidates?.some(
+      (folder.candidates ?? []).some(
         ({ key }) => this.desired.has(key) && this.status(key, heldWatchRoots) === 'watching'
-      ) ??
-        false)
+      )
     if (covered === folder.covered) {
-      return
+      return false
     }
     folder.covered = covered
     for (const { key } of folder.candidates ?? []) {
       this.uncovered.set(key, (this.uncovered.get(key) ?? 0) + (covered ? -1 : 1))
     }
+    return true
   }
 
   private acquire(

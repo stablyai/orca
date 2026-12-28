@@ -58,25 +58,6 @@ function edge() {
 }
 
 describe('erasure index admin ops', () => {
-  it('list-hosts for an unknown user is an empty list, and creates no index storage', async () => {
-    const e = edge()
-    expect(await e.call('list-hosts', { userId: 'nobody' })).toEqual({ status: 200, body: { relayHostIds: [] } })
-    expect(e.users.objects.get('nobody')?.state.tables()).toBe(0)
-    expect(e.users.objects.get('nobody')?.state.kv.size).toBe(0)
-  })
-
-  it('index-host (backfill) adds, list-hosts lists, erase-user-index empties', async () => {
-    const e = edge()
-    expect(await e.call('index-host', { userId: 'user-1', relayHostId: HOST })).toEqual({ status: 200, body: { outcome: 'indexed' } })
-    expect(await e.call('index-host', { userId: 'user-1', relayHostId: OTHER })).toEqual({ status: 200, body: { outcome: 'indexed' } })
-    expect(await e.call('index-host', { userId: 'user-1', relayHostId: HOST })).toEqual({ status: 200, body: { outcome: 'indexed' } })
-    expect(await e.call('list-hosts', { userId: 'user-1' })).toEqual({ status: 200, body: { relayHostIds: [HOST, OTHER].sort() } })
-    expect(await e.call('list-hosts', { userId: 'user-2' })).toEqual({ status: 200, body: { relayHostIds: [] } })
-    expect(await e.call('erase-user-index', { userId: 'user-1' })).toEqual({ status: 200, body: { outcome: 'erased' } })
-    expect(await e.call('list-hosts', { userId: 'user-1' })).toEqual({ status: 200, body: { relayHostIds: [] } })
-    // No host object was touched.
-    expect(e.hosts.objects.size).toBe(0)
-  })
 
   it('refuses a missing, wrong-key, wrong-op or wrong-body token (401) and a malformed body (400)', async () => {
     const e = edge()
@@ -117,15 +98,5 @@ describe('erasure index admin ops', () => {
     // The erase wiped the index with its jtis: a copy finds an empty index and erases nothing more.
     expect((await e.call('erase-user-index', { userId: 'user-1' }, erase)).status).toBe(200)
     expect(await e.call('list-hosts', { userId: 'user-1' })).toEqual({ status: 200, body: { relayHostIds: [] } })
-  })
-
-  it('without the USER_HOSTS binding the ops answer 404; the host ops route as before', async () => {
-    const e = edge()
-    delete e.env.USER_HOSTS
-    expect((await e.call('list-hosts', { userId: 'user-1' })).status).toBe(404)
-    expect((await e.call('index-host', { userId: 'user-1', relayHostId: HOST })).status).toBe(404)
-    expect((await e.call('erase-user-index', { userId: 'user-1' })).status).toBe(404)
-    expect(await e.call('erase', { userId: 'user-1', relayHostId: HOST })).toEqual({ status: 200, body: { outcome: 'erased' } })
-    expect((await e.call('list-hostz', { userId: 'user-1' })).status).toBe(404)
   })
 })

@@ -10,7 +10,13 @@ export type BunAotDownloadErrorCode =
   | 'checksum_invalid'
   | 'checksum_mismatch'
   | 'write_error'
+  | 'noexec_filesystem'
   | 'network_error'
+  | 'no_space'
+  | 'too_large'
+  | 'unpack_failed'
+  | 'signature_invalid'
+  | 'self_check_failed'
 
 export class BunAotDownloadError extends Error {
   readonly code: BunAotDownloadErrorCode

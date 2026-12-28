@@ -1,3 +1,4 @@
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { win32 as pathWin32 } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
@@ -6,9 +7,11 @@ import {
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  hooksJsonErrorStatus,
+  readHooksJsonWithRaw
+} from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { upsertHookTrustEntries, type CodexTrustEntry } from '../../trust/toml/config-toml-trust'
-import '../../trust/identity/codex-trust-identity'
 import {
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
@@ -35,7 +38,7 @@ import type {
 } from './codex-wsl-hook-install-plan'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-/** True when touching the distro's `\\wsl.localhost` files now would start it (E9); a user act passes. */
+/** True when touching the distro's `\\wsl.localhost` files now would start it; a user act passes. */
 export async function isWslHookDistroBlocked(distro: string): Promise<boolean> {
   return (await blockedWslDistroForPath('', distro)) !== null
 }
@@ -70,15 +73,14 @@ async function installManagedHooksIntoWslRuntimeExclusively(
   if (await isWslHookDistroBlocked(plan.wslDistro)) {
     return null
   }
-  const config = readHooksJson(plan.configPath)
+  const { config, unparsable } = readHooksJsonWithRaw(plan.configPath)
   if (!config) {
-    return {
-      agent: 'codex',
-      state: 'error',
-      configPath: plan.configPath,
-      managedHooksPresent: false,
-      detail: 'Could not parse Codex hooks.json'
-    }
+    return hooksJsonErrorStatus(
+      'codex',
+      plan.configPath,
+      'Could not parse Codex hooks.json',
+      unparsable
+    )
   }
 
   const isManagedCommand = createManagedCommandMatcher('codex-hook.sh')
@@ -157,12 +159,12 @@ async function installManagedHooksIntoWslRuntimeExclusively(
       upsertHookTrustEntries(plan.tomlPath, trustEntries)
     }
   } catch (error) {
+    const failure = errorStatus('codex', error)
     return {
-      agent: 'codex',
-      state: 'error',
-      configPath: plan.configPath,
+      ...failure,
+      configPath: failure.configPath || plan.tomlPath,
       managedHooksPresent: true,
-      detail: `Hooks installed but trust entries could not be written: ${error instanceof Error ? error.message : String(error)}. Run /hooks in Codex to approve.`
+      detail: `Hooks installed but trust entries could not be written: ${failure.detail}. Run /hooks in Codex to approve.`
     }
   }
 
@@ -178,15 +180,14 @@ async function installManagedHooksIntoWslRuntimeExclusively(
 export function refreshWslRuntimeUserHooks(
   plan: CodexWslRuntimeHookInstallPlan
 ): AgentHookInstallStatus {
-  const config = readHooksJson(plan.configPath)
+  const { config, unparsable } = readHooksJsonWithRaw(plan.configPath)
   if (!config) {
-    return {
-      agent: 'codex',
-      state: 'error',
-      configPath: plan.configPath,
-      managedHooksPresent: false,
-      detail: 'Could not parse Codex hooks.json'
-    }
+    return hooksJsonErrorStatus(
+      'codex',
+      plan.configPath,
+      'Could not parse Codex hooks.json',
+      unparsable
+    )
   }
 
   const isManagedCommand = createManagedCommandMatcher('codex-hook.sh')
@@ -203,13 +204,13 @@ export function refreshWslRuntimeUserHooks(
     }
   }
   writeCodexHooksJson(plan.configPath, nextHooks)
-  removeWslRuntimeManagedHookTrustEntries(plan)
   try {
-    // Mount roots may have changed; cleanup must include earlier source paths.
+    // Mount roots may have changed; clean earlier source paths while the ledger is still present.
     removeStaleWslRuntimeManagedHookTrustEntries(plan.tomlPath, [])
   } catch (error) {
     console.warn('[codex-hook-service] failed to clean stale WSL trust entries', error)
   }
+  removeWslRuntimeManagedHookTrustEntries(plan)
   return {
     agent: 'codex',
     state: 'not_installed',

@@ -1,7 +1,5 @@
 import { canonicalPeer } from '../../shared/imessage-address'
-import { randomBytes } from 'node:crypto'
 import type { Bot } from '../../shared/bot-types'
-import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -10,6 +8,8 @@ import { deliverLocalMessage } from '../external-conversations/local-connector-a
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendIMessageFiles } from './imessage-bridge-files'
+import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-chat-prompts'
+import { clipIMessage, IMessagePromptSlot, isIMessageStop } from './imessage-prompt'
 import {
   drainLocalReplies,
   isLocalDirectDeliveryId,
@@ -22,7 +22,8 @@ import type { SelfRow } from './chat-db-reader'
 type Seam = Pick<
   ExternalConversationSeam,
   'start' | 'send' | 'linkedChat' | 'answer' | 'watch' | 'cancel' | 'signal'
->
+> &
+  Partial<Pick<ExternalConversationSeam, 'promptShown'>>
 export type BridgeDeps = {
   bot: () => Pick<Bot, 'id' | 'name' | 'agent' | 'paused' | 'members'> | undefined
   host: () => ExternalConversationHost
@@ -30,38 +31,6 @@ export type BridgeDeps = {
   journal: () => ConnectorReplyJournal | null
   call: Transport
   now: () => number
-}
-
-function clip(text: string): string {
-  if (Buffer.byteLength(text) <= 4096) {
-    return text
-  }
-  return `${Buffer.from(text)
-    .subarray(0, 4050)
-    .toString()
-    .replace(/\uFFFD$/u, '')}… Open Orca for the rest.`
-}
-
-function choice(prompt: ConnectorPrompt) {
-  if (
-    prompt.raisedBy !== 'conversation' ||
-    prompt.kind === 'unsupported' ||
-    prompt.options.length !== 2
-  ) {
-    return null
-  }
-  const code = randomBytes(3).toString('hex').toUpperCase()
-  const question =
-    prompt.kind === 'approval' ? prompt.summary || `Approve ${prompt.tool}?` : prompt.question
-  const text = `${question}\nReply 1 ${code} for ${prompt.options[0].label} or 2 ${code} for ${prompt.options[1].label}.`
-  if (Buffer.byteLength(text) > 3500) {
-    return null
-  }
-  return { code, text, prompt, expires: 0 }
-}
-
-function isStop(text: string) {
-  return /^stop$/i.test(text.trim())
 }
 
 export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
@@ -72,7 +41,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   const key = { source: 'imessage' as const, externalId: account }
   let after: string | null = null
   let active = true
-  let pending: ReturnType<typeof choice> = null
+  const prompts = new IMessagePromptSlot()
   const admission = new LocalConnectorAdmission('imessage', { ownerOnly: true, now })
   const bound = () => {
     const bot = deps.bot()
@@ -94,19 +63,24 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if (!item || !same(item.conversation)) {
       return
     }
-    if ('kind' in item && (item.kind === 'unlinked' || item.kind === 'turn-ended')) {
-      pending = null
-      if (item.kind === 'turn-ended') {
-        void drain().catch(() => undefined)
-      }
+    if ('kind' in item && item.kind === 'unlinked') {
+      prompts.clear()
+      return
+    }
+    if ('kind' in item && item.kind === 'turn-ended') {
+      prompts.turnEnded()
+      void drain().catch(() => undefined)
+      return
     }
     if (!('prompt' in item)) {
       return
     }
-    if (!item.prompt || ('answered' in item && item.answered)) {
-      pending = null
-    } else if (pending?.prompt.promptId !== item.prompt.promptId) {
-      pending = choice(item.prompt)
+    if (!item.prompt) {
+      prompts.clear()
+    } else if (('answered' in item && item.answered) || ('closed' in item && item.closed)) {
+      prompts.settle(item.prompt.promptId)
+    } else {
+      prompts.activate(item.prompt)
     }
   }
   // A local bridge: it routes prompts by who raised them (asLocalBridge).
@@ -119,7 +93,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   }
   const reply = async (request: string | undefined, id: string, body: string) => {
     const clean = body.replace(/(?!\t|\r|\n)\p{Cc}/gu, '')
-    const text = clean.trim() ? clip(dedicated ? clean : `${signature()} ${clean}`) : ''
+    const text = clean.trim() ? clipIMessage(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
   async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
@@ -143,10 +117,21 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     const host = deps.host()
     const text = row.text
     const control = /^([12]) ([A-F0-9]{6})$/i.exec(text)
+    const pending = prompts.current
     const open =
-      pending && pending.expires > now() && row.created >= pending.expires - 300_000
+      pending &&
+      (isAsyncQuestionPrompt(pending.prompt) ? pending.expires > 0 : pending.expires > now()) &&
+      row.created >= pending.expires - 300_000
         ? pending
         : null
+    const asker = {
+      userId: generation,
+      role: 'owner' as const,
+      text,
+      place: { kind: 'direct_message' as const, id: account },
+      context: []
+    }
+    const replyStamp = { account }
     if (decision.kind === 'notice') {
       // Dropped even when the notice fails; a notice held back by the send limit retries next message.
       const sent = await reply(row.key, `paused:${row.key}`, decision.text).catch((e: unknown) =>
@@ -163,34 +148,27 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
           host,
           key,
           open.prompt.promptId,
-          open.prompt.options[Number(control[1]) - 1].id
+          open.prompt.options[Number(control[1]) - 1].id,
+          { deliveryId: row.key, asker, reply: replyStamp }
         )
         if (result.outcome === 'refused') {
           return 'retry'
         }
-        if (pending === open) {
-          pending = null
+        if (result.outcome === 'accepted') {
+          prompts.settle(open.prompt.promptId)
         }
       }
-    } else if (isStop(text)) {
+    } else if (isIMessageStop(text)) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
     } else if (!open || !/^\s*>?\s*[12](?:\s+[a-z0-9]{4,8})?\s*$/i.test(text)) {
-      const asker = {
-        userId: generation,
-        role: 'owner' as const,
-        text,
-        place: { kind: 'direct_message' as const, id: account },
-        context: []
-      }
-      const reply = { account }
       const result = await deliverLocalMessage(seam, host, key, row.key, {
         agent: bot.agent,
         target: { kind: 'bot', botId },
         prompt: text,
         asker,
-        reply
+        reply: replyStamp
       })
       if (result.outcome !== 'accepted') {
         console.warn('[imessage] admission failed', result.outcome, result.reason)
@@ -228,18 +206,21 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       return
     }
     const chat = seam.linkedChat(key, botId)
-    const p = pending
+    const p = prompts.current
     if (p && !p.expires && chat) {
       const owed = (await journal.read(chat.sessionId)).find(
         (row) => row.account === account && same(row.conversation) && !row.fill
       )
-      if (owed && pending === p) {
+      if (owed && prompts.current === p) {
         const at = now()
         const outcome = await post(owed.deliveryId, `prompt:${p.prompt.promptId}`, p.text)
         if (outcome === 'submitted') {
-          p.expires = at + 300_000
-        } else if (outcome === 'already-attempted' && pending === p) {
-          pending = null
+          prompts.submitted(p, at + 300_000)
+          if (prompts.current === p) {
+            seam.promptShown?.(key, p.prompt.promptId)
+          }
+        } else if (outcome === 'already-attempted' && prompts.current === p) {
+          prompts.settle(p.prompt.promptId)
         }
       }
     }
@@ -267,7 +248,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   }
   function stop() {
     active = false
-    pending = null
+    prompts.clear()
     release()
   }
   const canSend = (id: string) =>
@@ -292,7 +273,10 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       const blocked: string[] = []
       for (const row of rows) {
         // Stop acknowledges the blocked prefix together with the cancellation.
-        if ((blocked.length && !isStop(row.text)) || (await deliver(row, blocked)) === 'retry') {
+        if (
+          (blocked.length && !isIMessageStop(row.text)) ||
+          (await deliver(row, blocked)) === 'retry'
+        ) {
           blocked.push(row.key)
         }
       }

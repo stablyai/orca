@@ -1,6 +1,8 @@
 // The phone's chat for one of a teammate's chats with a shared agent: the regular native chat
 // controller and composer, on the client to the agent's host. There is no workspace, terminal or tab
 // around it; the chat is the page.
+import { AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { isStructuredAgentId } from '../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Constants from 'expo-constants'
@@ -94,6 +96,7 @@ export function useSharedAgentChat(args: {
     onBlur: () => {},
     surfaceKey: scopeKey ?? tabId
   })
+  const forwardsPasteId = useOptionalRouteCapability(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY)
   const { nativeChatImages: images, nativeChatFiles: files } = useMobileSessionImageAttachments({
     client,
     agent,
@@ -111,6 +114,10 @@ export function useSharedAgentChat(args: {
     beforeTerminalSend: noTerminal,
     nativeChatBaseSend: controller.handleNativeChatSendWithOutcome,
     structuredNativeChat: true,
+    phoneAttachments:
+      hostSupport.phoneAttachments &&
+      forwardsPasteId &&
+      args.capabilities?.includes(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY) === true,
     nativeChatSessionId: sessionId,
     readSeededLaunchDraft: controller.readSeededLaunchDraft,
     showToast,

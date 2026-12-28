@@ -1,8 +1,8 @@
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { emitNativeChatToggled } from '@/components/native-chat/telemetry/native-chat-telemetry'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AppState } from '../../types'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import type { TabsSlice } from './tabs-slice-contract'
 import { findTabAndWorktree, patchTab, patchTabLabels, updateGroup } from './tab-group-state'
 import {
   dedupeTabOrder,
@@ -19,8 +19,8 @@ function oppositeViewMode(mode: 'terminal' | 'chat'): 'terminal' | 'chat' {
 }
 
 export function createTabsLabelActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   TabsSlice,
   | 'reorderUnifiedTabs'

@@ -6,6 +6,7 @@ import { Collapsible, CollapsibleTrigger } from '../../ui/collapsible'
 import { SettingsGroup, SETTINGS_GROUP_BLEED_CLASS } from '../section-layout/SettingsGroup'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
 import { AccountUsageSummary } from './account-card-usage'
 import { ProviderName, useAccountFilter } from './account-filter'
 export { useAccountFilter }
@@ -35,6 +36,7 @@ export function AccountProvider({
   action,
   headerAction,
   signIn,
+  finishingSignIn,
   children
 }: {
   id: string
@@ -51,6 +53,7 @@ export function AccountProvider({
   action?: ReactNode
   headerAction?: ReactNode
   signIn?: ReactNode
+  finishingSignIn?: ReactNode
   children: ReactNode
 }): React.JSX.Element {
   const directory = useContext(ProviderDirectory)
@@ -73,8 +76,8 @@ export function AccountProvider({
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
   const header = (
-    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 @min-[596px]/providers:grid-cols-[minmax(10rem,1fr)_minmax(0,1fr)_12rem_7.5rem]">
-      <span className="col-span-2 col-start-1 row-start-1 mr-6 flex min-h-10 min-w-0 items-center gap-2 @max-[596px]/providers:group-has-[[data-provider-actions]_button]/provider:mr-15 @max-[596px]/providers:group-has-[[data-provider-actions]_button~button]/provider:mr-28 @max-[250px]/providers:group-has-[[data-provider-actions]_button~button]/provider:mr-24 @max-[250px]/providers:-ml-3 @max-[250px]/providers:gap-1 @min-[596px]/providers:col-span-1 @min-[596px]/providers:mr-0">
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 @min-[596px]/providers:grid-cols-[minmax(10rem,1fr)_minmax(0,1fr)_12rem_6.25rem]">
+      <span className="col-span-2 col-start-1 row-start-1 mr-6 flex min-h-10 min-w-0 items-center gap-2 @max-[596px]/providers:group-has-[[data-provider-actions]_button]/provider:mr-15 @max-[596px]/providers:group-has-[[data-provider-actions]_button~button]/provider:mr-24 @max-[250px]/providers:group-has-[[data-provider-actions]_button~button]/provider:mr-20 @max-[250px]/providers:-ml-3 @max-[250px]/providers:gap-1 @min-[596px]/providers:col-span-1 @min-[596px]/providers:mr-0">
         <span className="min-w-0 font-semibold text-settings-heading [overflow-wrap:anywhere]">
           {title}
         </span>
@@ -152,14 +155,19 @@ export function AccountProvider({
             </div>
             <Collapse id={panelId} open={open} keepMounted>
               <div className="@min-[440px]/providers:pl-6">
-                {signIn ?? directory.signIn(id)}
-                {(description || action) && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-settings-detail text-muted-foreground">
-                    {description && <div className="min-w-0 flex-1 basis-60">{description}</div>}
-                    {action}
-                  </div>
-                )}
-                <ProviderName value={name}>{children}</ProviderName>
+                <AccountSignInTransition
+                  form={signIn ?? directory.signIn(id)}
+                  open={open && visible}
+                  finishing={finishingSignIn}
+                >
+                  {(description || action) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-3 text-settings-detail text-muted-foreground">
+                      {description && <div className="min-w-0 flex-1 basis-60">{description}</div>}
+                      {action}
+                    </div>
+                  )}
+                  <ProviderName value={name}>{children}</ProviderName>
+                </AccountSignInTransition>
               </div>
             </Collapse>
           </div>

@@ -187,11 +187,6 @@ export function activeWorkspaceRowFilterKeys(
   return WORKSPACE_ROW_FILTER_KEYS.filter((key) => key in changed)
 }
 
-/** Pluralized "N filter(s)" for an options trigger's tooltip and accessibility label. */
-export function formatActiveFilterLabel(count: number): string {
-  return `${count} ${count === 1 ? 'filter' : 'filters'}`
-}
-
 /** An effective restriction without a listed project still needs a way to clear it. */
 export function summarizeActiveWorkspaceFilters(
   filters: WorkspaceRowFilters,

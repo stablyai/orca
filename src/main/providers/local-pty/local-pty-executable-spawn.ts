@@ -6,6 +6,7 @@ import {
   usesNodePtySpawnHelper
 } from '../../orcad/native-runtime/node-pty-spawn-helper'
 import { TERMINAL_SPAWN_ISSUE_REQUEST } from '../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   hostReportsChildExitStatus,
   wrapShellSpawnForMacosTccAttribution
@@ -90,7 +91,7 @@ export function ensureNodePtySpawnHelperExecutable(): void {
     }
   } catch (error) {
     console.warn(
-      `[pty] Failed to ensure node-pty spawn-helper is executable: ${error instanceof Error ? error.message : String(error)}`
+      `[pty] Failed to ensure node-pty spawn-helper is executable: ${errorMessage(error)}`
     )
   }
 }
@@ -236,7 +237,7 @@ export function spawnShellWithFallback(params: ShellSpawnParams): ShellSpawnResu
         reportsChildExitStatus: hostReportsChildExitStatus(wrapped.file)
       }
     } catch (err) {
-      primaryError = err instanceof Error ? err.message : String(err)
+      primaryError = errorMessage(err)
     }
   }
 

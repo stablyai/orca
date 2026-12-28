@@ -22,7 +22,7 @@ function projectRuntimeDistro(
 }
 
 function addProjectRuntimeDistros(store: RuntimeStore, repos: Repo[], add: (d: unknown) => void) {
-  if (typeof store.getProjects !== 'function' || typeof store.getSettings !== 'function') {
+  if (typeof store.getSettings !== 'function') {
     return
   }
   // One catalog copy and one settings read per pass, not one per repo (STA-25106).

@@ -1,3 +1,4 @@
+import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -34,6 +35,9 @@ export type EditorExternalWatchTarget = {
   connectionId: string | undefined
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
+  /** Set for one visible file watched on its own; `worktreePath` is then its folder. */
+  documentPath?: string
+  access?: LocalFileAccess
 }
 
 export type EditorExternalWatchTargetState = Pick<
@@ -117,7 +121,7 @@ export function getLocalWindowsWslAliasOption(
 }
 
 /** The host an open file was opened on; never the current selection, which may name another host's same-id workspace. */
-function getOpenFileWatchConsumer(
+export function getOpenFileWatchConsumer(
   file: Pick<OpenFile, 'externalSshTargetId' | 'operationProvenance' | 'runtimeEnvironmentId'>
 ): WatchConsumer {
   const owner = getOpenFileRuntimeOwner(file)

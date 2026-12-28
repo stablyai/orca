@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { RemoteRuntimeRecoveryCard } from '../../remote-runtime/recovery/RemoteRuntimeRecoveryCard'
 
-/** A pane whose WSL distro is stopped: nothing restarts it on its own (E9); Start is the user's act. */
+/** A pane whose WSL distro is stopped: nothing restarts it on its own; Start is the user's act. */
 export function WslDistroStoppedCard({
   distro,
   unverifiable = false,

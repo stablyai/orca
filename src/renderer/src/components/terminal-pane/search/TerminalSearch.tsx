@@ -135,6 +135,7 @@ export default function TerminalSearch({
 
   useEffect(() => {
     // Global match-navigation shortcuts read the same query as the panel.
+    const previousSearch = searchStateRef.current
     searchStateRef.current = { query: requestQuery ?? '', caseSensitive, regex }
 
     if (!isOpen || !requestQuery) {
@@ -145,6 +146,10 @@ export default function TerminalSearch({
       return
     }
     if (searchAddon) {
+      if (previousSearch.caseSensitive !== caseSensitive || previousSearch.regex !== regex) {
+        // xterm can reuse highlights for the same query even after the matching options change.
+        searchAddon.clearDecorations()
+      }
       hasSearchedRef.current = true
       safeFind(
         (term, options) => searchAddon.findNext(term, options),

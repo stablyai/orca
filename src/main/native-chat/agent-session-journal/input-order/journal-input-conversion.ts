@@ -1,4 +1,4 @@
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import { readJournalLegacyCards } from '../queued-messages/journal-queue-import'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalReducerState } from '../projection/journal-reducer'

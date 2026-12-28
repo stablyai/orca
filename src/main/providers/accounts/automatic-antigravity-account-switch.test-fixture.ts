@@ -1,3 +1,4 @@
+import type { AutomaticSwitchStop } from './automatic-switch-adapter'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'vitest'
@@ -190,10 +191,14 @@ export async function createAgyHarness(
       }
     }
   }
+  const stops: AutomaticSwitchStop[] = []
   const runSwitch = async (cuts: HostAutomaticAccountSwitchRequest['cuts'], now = NOW) =>
     switchAntigravityAfterLimit(
       {
         provider: 'antigravity',
+        stop: (reason) => {
+          stops.push(reason)
+        },
         hostId: cuts[0].record?.location.executionHostId ?? 'local',
         cuts,
         isCurrent: () => true,
@@ -226,6 +231,7 @@ export async function createAgyHarness(
     rateLimits,
     makeCut,
     runSwitch,
+    stops,
     settleRateLimits: async () => {
       // Drain the post-switch active fetch so its late finish() op cannot race the next switch.
       await rateLimits?.refreshForAntigravityAccountChange(undefined, { awaitFetch: true })

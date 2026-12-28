@@ -13,7 +13,9 @@ const CD_QUOTED = /"(?:[^"\\]|\\\\|\\"(?!\s*(?:&&|;))|\\(?!["\\]))*\\?"/.source
 // Windows `dir\` may end before a space, or right before `;`/`&&` and a space.
 const CD_PATH = /(?:[^\s;&|\\"']|"[^"]*"|'[^']*'|\\\S|\\ (?![\s;&|]))+(?:\\(?=\s|(?:;|&&)\s))?/
   .source
-const LEADING_CD = new RegExp(`^\\s*cd\\s+(?:${CD_QUOTED}|${CD_PATH})\\s*(?:&&|;)\\s*`)
+export const LEADING_CD = new RegExp(
+  `^\\s*cd[ \\t]+(?:${CD_QUOTED}|${CD_PATH})\\s*(?:&&|;|\\n)\\s*`
+)
 const ASSIGNMENT_NAME = /^\s*(?:export\s+)?[A-Za-z_]\w*=/
 
 /** The command with one leading `NAME=value` dropped, the value read past quotes and nested `$(…)`,

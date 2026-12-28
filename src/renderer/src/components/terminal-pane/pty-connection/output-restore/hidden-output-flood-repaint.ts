@@ -2,8 +2,28 @@ import { onTerminalScrollIntentFollowOutput } from '@/lib/pane-manager/terminal-
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from './hidden-output-restore-limits'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, HiddenRestoreProgress } from '../pane-session-field-groups'
 
-export function bindHiddenOutputFloodRepaint(session: ConnectPanePtySession): void {
+export type HiddenOutputFloodRepaint = {
+  cleanupHiddenOutputRestoreFloodRepaint: () => void
+  isForegroundRestoreBackpressureContext: () => boolean
+  clearHiddenOutputRestoreFloodRepaintTimer: () => void
+  repaintAfterFloodWhenFollowingOutput: (ptyId: string) => void
+  extendHiddenOutputRestoreFloodSuppression: () => void
+  resetHiddenOutputRestoreFloodSuppression: () => void
+}
+
+type HiddenOutputFloodRepaintSession = PaneSessionBase &
+  HiddenOutputFloodRepaint &
+  HiddenRestoreProgress &
+  Pick<
+    ConnectPanePtySession,
+    | 'hiddenOutputRestoreFloodSuppressedUntil'
+    | 'cancelHiddenOutputRestoreFloodRepaintPark'
+    | 'hiddenOutputRestoreFloodRepaintTimer'
+  >
+
+export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSession): void {
   function isHiddenOutputRestoreFloodSuppressed(): boolean {
     return Date.now() < session.hiddenOutputRestoreFloodSuppressedUntil
   }

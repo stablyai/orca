@@ -3,9 +3,9 @@ import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { stripInheritedOrcaIdentityEnv } from '../../ipc/pty/host-env/inherited-orca-identity-env'
+import { stripInheritedOrcaIdentityEnv } from '../../pty/host-env/inherited-orca-identity-env'
 import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import {
   hostShellEnvironment,
   structuredAgentBaseEnvironment
@@ -109,7 +109,7 @@ export class SharedMcpProcesses {
   private readonly running = new Map<string, SharedMcpProcess>()
   /** A server's failed start while its window lasts, which removes it. */
   private readonly failed = new Map<string, { fingerprint: string; expiry: NodeJS.Timeout }>()
-  /** A stopped child's exit, which the next child of that server waits for. */
+  /** Every pending exit of a server's stopped children, which its next child waits for. */
   private readonly exiting = new Map<string, Promise<void>>()
   private readonly deps: Deps
 
@@ -263,13 +263,19 @@ export class SharedMcpProcesses {
       fingerprint,
       async () => {
         await this.exiting.get(key)
+        if (this.running.get(key) !== process) {
+          throw new Error('Replaced before start')
+        }
         return this.deps.prepare(server)
       },
       (stopped) => {
         if (this.running.get(key) === stopped) {
           this.running.delete(key)
         }
-        const exit = Promise.race([stopped.exited, delay(REPLACED_EXIT_MS)])
+        const exit = Promise.all([
+          this.exiting.get(key),
+          Promise.race([stopped.exited, delay(REPLACED_EXIT_MS)])
+        ]).then(() => undefined)
         this.exiting.set(key, exit)
         void exit.then(() => {
           if (this.exiting.get(key) === exit) {

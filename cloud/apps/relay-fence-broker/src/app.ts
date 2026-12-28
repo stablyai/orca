@@ -96,9 +96,7 @@ export function createApp(
   const supersede = dependencies.supersede ?? runTargetSupersession
   const fenceSource = dependencies.fenceSource ?? runSourceFence
 
-  app.get('/healthz', (context) =>
-    context.json({ ok: true, fenceCommit: config.imageCommit })
-  )
+  app.get('/healthz', (context) => context.json({ ok: true }))
   app.post('/v1/supersede-target', async (context) => {
     const parsed = supersessionRequestSchema.safeParse(
       await context.req.json().catch(() => null)

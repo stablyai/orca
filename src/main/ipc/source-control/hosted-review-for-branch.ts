@@ -85,7 +85,7 @@ export function registerHostedReviewForBranchHandler(
       ...getLocalProjectGhExecOptions(store, repo),
       admissionTier: args.admissionTier ?? ('background' as const)
     }
-    // Sidebar cards and the checks panel poll this for every provider; gh/glab in WSL boot it (E9).
+    // Sidebar cards and the checks panel poll this for every provider; gh/glab in WSL boot it.
     // Only an explicit Refresh may start a stopped distro; admissionTier is priority only, and
     // the visible scheduler sends 'interactive' for the selected card on a timer.
     const read = await guardWslUncPathAccess(

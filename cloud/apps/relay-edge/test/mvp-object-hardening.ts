@@ -10,7 +10,7 @@ import { EPOCH, ORIGIN, SHIPPED_CAPS, adminCall, assign, control, mint, newHost,
 // Local timing (mvp-object.ts): ping every 3 s, silence timeout 9 s.
 const SILENCE_MS = 9_000
 
-// F4: a control that answers no pings but keeps sending other frames stays up past the silence
+// A control that answers no pings but keeps sending other frames stays up past the silence
 // timeout; a fully silent one is closed 4408.
 export async function heartbeatCheck(key: KeyLike): Promise<void> {
   const chattyHost = newHost()
@@ -47,7 +47,7 @@ export async function heartbeatCheck(key: KeyLike): Promise<void> {
   }
 }
 
-// K1: host-sent keepalive. A host advertising client-keepalive-v1 gets the offer, then sends the
+// Host-sent keepalive. A host advertising client-keepalive-v1 gets the offer, then sends the
 // keepalive, which the runtime answers: the edge sends it no pings and it stays up. One that goes
 // silent is not watched by any alarm while idle, but is closed 4408 the moment the director needs
 // the host (export), and a live one is not. A host without the capability is pinged as before.
@@ -104,7 +104,7 @@ export async function keepaliveCheck(key: KeyLike): Promise<void> {
   }
 }
 
-// K3: a keepalive host that goes fully silent is probed when an alarm runs (here the local 3 s
+// A keepalive host that goes fully silent is probed when an alarm runs (here the local 3 s
 // sweep; in production the silence check armed while phones are attached), and closed 4408 when
 // the probe goes unanswered: silence timeout plus the 10 s probe.
 export async function keepaliveProbeCheck(key: KeyLike): Promise<void> {
@@ -128,7 +128,7 @@ export async function keepaliveProbeCheck(key: KeyLike): Promise<void> {
   }
 }
 
-// K4: a keepalive host gone silent when its authorization expires closes as a dropped host (4408),
+// A keepalive host gone silent when its authorization expires closes as a dropped host (4408),
 // not 4401, so edge drop counts stay comparable with the cells (their pings would have closed it).
 export async function keepaliveExpiredSilentCheck(key: KeyLike): Promise<void> {
   const host = newHost()
@@ -154,7 +154,7 @@ export async function keepaliveExpiredSilentCheck(key: KeyLike): Promise<void> {
   }
 }
 
-// F5: POST /__admin/drain sends the host's controls back to the director (drain frame, 4503).
+// POST /__admin/drain sends the host's controls back to the director (drain frame, 4503).
 export async function drainCheck(key: KeyLike): Promise<void> {
   const host = newHost()
   const id = host.relayHostId
@@ -183,7 +183,7 @@ export async function drainCheck(key: KeyLike): Promise<void> {
   record('F5 drain again after the control left: idle', after.json?.outcome === 'idle', JSON.stringify(after.json))
 }
 
-// H1: GET /__health/object reads the canary object's storage and answers 200 {ok:true}; it writes
+// GET /__health/object reads the canary object's storage and answers 200 {ok:true}; it writes
 // nothing, only GET is served, and it is limited per source like the other unauthenticated routes.
 export async function objectHealthCheck(stateDir: string): Promise<void> {
   const list = () => readdirSync(stateDir, { recursive: true }).map(String).filter((f) => f.endsWith('.sqlite'))

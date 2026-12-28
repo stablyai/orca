@@ -6,7 +6,7 @@ import { botGroupRemoteAskLines } from '../../../../shared/bots/bot-group-remote
 import { quietBotAnswer } from '../../../../shared/bot-quiet-result'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { NativeChatMarkdown } from '../native-chat/markdown/NativeChatMarkdown'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 
 /** A bot on another computer, asked by mail: its answer as text when it arrives, else where the
  *  question stands. No live work, tools or approvals show here; they stay on that computer. */

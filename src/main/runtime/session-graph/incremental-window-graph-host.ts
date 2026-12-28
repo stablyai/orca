@@ -116,7 +116,6 @@ export type IncrementalWindowGraphHost = {
     upsertedRecords: ReadonlyMap<string, RuntimeLeafRecord>,
     removedLeafKeySet: ReadonlySet<string>
   ) => void
-  pruneSleptLeafHandles: () => void
   followExportedPaneKeys: () => void
   reconcilePtyIncarnationHandles: () => void
   bumpGraphOnlyMobileChangedWorktrees: (

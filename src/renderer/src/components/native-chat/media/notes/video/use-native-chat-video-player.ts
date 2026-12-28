@@ -39,7 +39,11 @@ const INITIAL: PlayerState = {
 
 /** A video element's playback for the notes viewer: its time, length, size and speed, and the
  *  element's own events. `focusTime`, the time of a note being opened, moves the video there. */
-export function useNativeChatVideoPlayer(src: string | null, focusTime: number | undefined) {
+export function useNativeChatVideoPlayer(
+  src: string | null,
+  focusTime: number | undefined,
+  tabPlayer?: HTMLMediaElement
+) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   // The element whose pictures are followed, which stops being followed with the viewer.
   const followed = useRef<HTMLVideoElement | null>(null)
@@ -71,6 +75,20 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
     []
   )
 
+  useEffect(() => {
+    const player = videoRef.current
+    return () => {
+      if (!tabPlayer || !player || player.readyState < 1) {
+        return
+      }
+      player.pause()
+      tabPlayer.playbackRate = player.playbackRate
+      if (Number.isFinite(tabPlayer.duration) && tabPlayer.currentTime !== player.currentTime) {
+        tabPlayer.currentTime = player.currentTime
+      }
+    }
+  }, [tabPlayer])
+
   // Opening a note on another frame moves the video there.
   useEffect(() => {
     const video = videoRef.current
@@ -90,7 +108,16 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
     () => ({
       onLoadedMetadata: (event: React.SyntheticEvent<HTMLVideoElement>) => {
         const video = event.currentTarget
+        if (tabPlayer) {
+          video.volume = tabPlayer.volume
+          video.muted = tabPlayer.muted
+          video.playbackRate = tabPlayer.playbackRate
+          if (nativeChatVideoHasLength(video) && tabPlayer.currentTime > 0) {
+            moveNativeChatVideo(video, tabPlayer.currentTime)
+          }
+        }
         update(video, {
+          speed: video.playbackRate,
           size:
             video.videoWidth > 0 ? { width: video.videoWidth, height: video.videoHeight } : null,
           broken: video.videoWidth === 0
@@ -114,7 +141,7 @@ export function useNativeChatVideoPlayer(src: string | null, focusTime: number |
         update(event.currentTarget, { playing: false }),
       onError: () => setState((previous) => ({ ...previous, broken: true }))
     }),
-    [update]
+    [update, tabPlayer]
   )
 
   const actions = useMemo(

@@ -30,7 +30,6 @@ export function buildNewWorkspaceShortcutModalData(
         | 'activeWorkspaceKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'
-        | 'activeRepoId'
       >
     >
 ): NewWorkspaceShortcutModalData {
@@ -49,8 +48,7 @@ export function buildNewWorkspaceShortcutModalData(
         folderWorkspaces: selectFolderWorkspaces(state),
         activeWorkspaceKey: state.activeWorkspaceKey,
         activeWorktreeId: state.activeWorktreeId,
-        activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId,
-        activeRepoId: state.activeRepoId
+        activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
       },
       'shortcut'
     )
@@ -82,7 +80,6 @@ export function openNewWorkspaceFromShortcut(
         | 'activeWorkspaceKey'
         | 'activeWorktreeId'
         | 'activeWorkspaceExecutionHostId'
-        | 'activeRepoId'
       >
     >
 ): void {

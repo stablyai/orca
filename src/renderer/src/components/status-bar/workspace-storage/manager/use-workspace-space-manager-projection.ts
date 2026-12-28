@@ -188,15 +188,16 @@ export function useWorkspaceSpaceManagerProjection(args: {
     }
   }, [refreshWorkspaceGitStatus, gitStatusCandidates])
 
-  const inspectedWorktree =
-    rows.find((row) => getWorkspaceSpaceWorktreeIdentity(row) === nextInspectedWorktreeId) ??
-    rows.find((row) => row.status === 'ok') ??
-    null
   const zoomedWorktree =
     sourceRows.find(
       (row) =>
         getWorkspaceSpaceWorktreeIdentity(row) === nextTreemapZoomWorktreeId && row.status === 'ok'
     ) ?? null
+  const inspectedWorktree =
+    rows.find((row) => getWorkspaceSpaceWorktreeIdentity(row) === nextInspectedWorktreeId) ??
+    zoomedWorktree ??
+    rows.find((row) => row.status === 'ok') ??
+    null
   const selectedDeletableRows = useMemo(
     () => getSelectedDeletableWorkspaceRows(rows, nextSelectedIds, isWorktreeUnavailableForDelete),
     [isWorktreeUnavailableForDelete, nextSelectedIds, rows]

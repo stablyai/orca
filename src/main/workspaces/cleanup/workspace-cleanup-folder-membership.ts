@@ -79,9 +79,13 @@ export function buildFolderMembership(
       if (row?.isArchived) {
         return null
       }
+      // Stored lineage also holds plain worktree parents, which are climbed through parentEdges below.
+      const storedKey = folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
       const folderKey = row
         ? row.workspaceLineage?.parentWorkspaceKey
-        : folderEdges[worktreeWorkspaceKey(id)]?.parentWorkspaceKey
+        : storedKey?.startsWith('folder:')
+          ? storedKey
+          : undefined
       if (folderKey) {
         return botHomes.has(folderKey) ? null : folderKey
       }

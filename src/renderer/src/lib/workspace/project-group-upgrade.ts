@@ -4,6 +4,7 @@ import {
   buildLocalFolderUpgradeRenameState,
   hasRemoteFolderTwin
 } from '@/store/slices/worktrees/session/local-folder-upgrade-migration'
+import { withRenamedPreviewOwners } from '@/store/slices/editor/file-ids/markdown-preview-owner-rename'
 import { useAppStore } from '@/store'
 
 export type MultiRepoProjectUpgradeResult = {
@@ -34,7 +35,12 @@ export async function applyMultiRepoProjectUpgradeResult(
     const latestState = useAppStore.getState()
     if (hasRemoteFolderTwin(latestState, oldWorktreeId)) {
       useAppStore.setState((s) => {
-        const patch = buildLocalFolderUpgradeRenameState(s, oldWorktreeId, newWorktreeId)
+        const patch = withRenamedPreviewOwners(
+          s,
+          buildLocalFolderUpgradeRenameState(s, oldWorktreeId, newWorktreeId),
+          oldWorktreeId,
+          newWorktreeId
+        )
         return Object.keys(patch).length > 0 ? patch : s
       })
     } else {

@@ -244,15 +244,15 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     app.getVersion(),
     store.getSettings().telemetry?.installId ?? null
   )
+  // Resolve installed Bun AOT binary in parallel with Codex rollout before composeDesktopCore spawns helpers.
+  const bunAotReady = prepareBunAotRuntimeForBoot(store)
   // Renderers fork from zygotes that exist already, so this must land before the first window.
   if (process.platform === 'linux' && (await shouldLoadRealtimeSchedulingGuard())) {
     const { refuseRealtimeSchedulingUnderZeroRtTime } =
       await import('./linux-runtime/linux-realtime-scheduling-guard')
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
-  await codexRolloutReady
-  // Resolve installed Bun AOT binary before composeDesktopCore spawns the usage backend or daemons.
-  await prepareBunAotRuntimeForBoot(store)
+  await Promise.all([codexRolloutReady, bunAotReady])
   await composeDesktopCore(state.core, {
     store,
     paths: {

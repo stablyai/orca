@@ -13,7 +13,7 @@ export function BotLineAgentLogos({
   agent,
   ringColor
 }: {
-  agent: BotWorkspaceLineAgent
+  agent: Pick<BotWorkspaceLineAgent, 'agentTypes'>
   /** The row's surface, which the gap between logos shows, as MobileBotFaceStack does. */
   ringColor?: string
 }) {

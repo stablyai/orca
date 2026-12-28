@@ -1,12 +1,10 @@
 import { dropRenamedBufferLineEnding } from '../identity/editor-model-rename-handoff'
-import {
-  registerEditorViewStateOwnerResolver,
-  unpinEditorViewStateOwner
-} from './editor-view-state-cache'
+import { registerEditorViewStateOwnerResolver } from './editor-view-state-cache'
 import type { StoreApi } from 'zustand'
 import type { editor } from 'monaco-editor'
 import {
   liveViewOwnerKey,
+  releaseClosedFileViews,
   releaseClosedTabViews,
   type ViewStateStore
 } from './editor-view-state-owners'
@@ -21,13 +19,13 @@ import {
   type ClosedEditorTab
 } from './closed-editor-tab-disposal'
 import { disposeRegisteredGitGraphHistory } from '../../git-graph/git-graph-disposer-registry'
-import {
-  hasDiffViewerModelPaths,
-  type DisposableMonacoModel
-} from '../../diff/monaco-view/diff-monaco-model-disposal'
+import { hasDiffViewerModelPaths } from '../../diff/monaco-view/diff-monaco-model-disposal'
 import { createRetainedEditorModelTracker } from './closed-editor-tab-retained-models'
-import { toEditorModelUriWith } from '../identity/editor-model-uri-core'
-import { createEditorModelOwnerKeyCache } from '../identity/editor-model-owner-key-cache'
+import { toEditorModelUriWith as editUri } from '@/lib/editor/monaco/editor-model-uri-core'
+import {
+  createEditorModelOwnerKeyCache,
+  ownerInputsEqual
+} from '../identity/editor-model-owner-key-cache'
 import type { EditorBufferViewIndex } from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { EditorBufferKeptRecords } from '@/store/slices/editor/buffers/editor-buffer-kept'
 import type { EditorBufferRouteState } from '@/store/slices/editor/buffers/editor-buffer-identity-cache'
@@ -51,14 +49,7 @@ export function attachClosedEditorTabCleanup(
   let active = true
   let scheduled = false
   let generation = 0
-  const { ownerKeyOf, ownerKeyReaderFor, ownerInputsEqual } =
-    createEditorModelOwnerKeyCache(previousState)
-
-  const editUri = (
-    uriFactory: NonNullable<typeof registry>['Uri'],
-    filePath: string,
-    owner?: string
-  ) => toEditorModelUriWith(uriFactory, filePath, owner)
+  let ownerKeyOf = createEditorModelOwnerKeyCache()
 
   const schedule = (): void => {
     if (!active || scheduled) {
@@ -78,9 +69,10 @@ export function attachClosedEditorTabCleanup(
   const {
     retainedModels,
     release: releaseRetainedModel,
-    retain: retainModelEntry,
+    retain: retainAttachedModel,
+    retainDiffTab,
     clear: clearRetainedModels
-  } = createRetainedEditorModelTracker(ownerKey, schedule)
+  } = createRetainedEditorModelTracker(ownerKey, schedule, () => registry)
 
   const clearPending = (): void => {
     generation += 1
@@ -88,18 +80,6 @@ export function attachClosedEditorTabCleanup(
     pendingFiles.clear()
     candidateModels.clear()
     clearRetainedModels()
-  }
-
-  const retainAttachedModel = (candidate: DisposableMonacoModel, file: ClosedEditorTab): void => {
-    const currentRegistry = registry
-    if (!currentRegistry) {
-      return
-    }
-    retainModelEntry(
-      (uriString) => currentRegistry.editor.getModel(currentRegistry.Uri.parse(uriString)),
-      candidate,
-      file
-    )
   }
 
   const flush = (): void => {
@@ -195,11 +175,15 @@ export function attachClosedEditorTabCleanup(
         continue
       }
       const closedFiles = [...retained.files.values()].filter((file) => !stillOwned(file))
-      if (closedFiles.length === 0) {
+      if (closedFiles.length === 0 && !retained.canReleaseDiffTab?.(store.getState())) {
         releaseRetainedModel(model)
       } else if (!model.isAttachedToEditor()) {
         releaseRetainedModel(model)
-        disposeCaptured(closedFiles, new Set([model]))
+        if (closedFiles.length) {
+          disposeCaptured(closedFiles, new Set([model]))
+        } else if (!model.canUndo() && !model.canRedo()) {
+          model.dispose()
+        }
       }
     }
   }
@@ -220,7 +204,7 @@ export function attachClosedEditorTabCleanup(
     }
     if (!liveFile) {
       dropRenamedBufferLineEnding(descriptor.id)
-      unpinEditorViewStateOwner(descriptor.id)
+      releaseClosedFileViews(descriptor.id)
     }
     pendingFiles.set(ownerKey(descriptor), descriptor)
     if (descriptor.mode === 'edit' && registry) {
@@ -246,16 +230,18 @@ export function attachClosedEditorTabCleanup(
   const handleStateChange = (currentState: EditorStoreState): void => {
     const openFiles = currentState.openFiles
     const closedState = previousState
+    const priorOwnerOf = ownerKeyOf
+    const keptChanged = currentState.editorBufferKept !== closedState.editorBufferKept
+    const sameOwners = ownerInputsEqual(currentState, closedState)
+    if (!sameOwners) {
+      ownerKeyOf = createEditorModelOwnerKeyCache()
+    }
+    const currentOwnerOf = ownerKeyOf
     previousState = currentState
-    releaseClosedTabViews(closedState.unifiedTabsByWorktree, currentState)
-    if (
-      openFiles === closedState.openFiles &&
-      currentState.editorBufferKept === closedState.editorBufferKept &&
-      ownerInputsEqual(currentState, closedState)
-    ) {
+    releaseClosedTabViews(closedState.unifiedTabsByWorktree, currentState, retainDiffTab)
+    if (openFiles === closedState.openFiles && !keptChanged && sameOwners) {
       return
     }
-    const priorOwnerOf = ownerKeyReaderFor(closedState)
     const liveFiles = new Map(openFiles.map((file) => [file.id, file]))
     let removed = false
     let removedDiffOwner = false
@@ -265,7 +251,8 @@ export function attachClosedEditorTabCleanup(
         liveFile &&
         liveFile.mode === file.mode &&
         liveFile.filePath === file.filePath &&
-        (file.mode !== 'edit' || ownerKeyOf(liveFile, currentState) === priorOwnerOf(file))
+        (file.mode !== 'edit' ||
+          currentOwnerOf(liveFile, currentState) === priorOwnerOf(file, closedState))
       ) {
         continue
       }
@@ -274,12 +261,11 @@ export function attachClosedEditorTabCleanup(
         id: file.id,
         mode: file.mode,
         filePath: file.filePath,
-        modelOwnerKey: priorOwnerOf(file)
+        modelOwnerKey: priorOwnerOf(file, closedState)
       }
       removedDiffOwner = enqueueClosedDescriptor(desc, liveFiles) || removedDiffOwner
     }
     captureDiffModels(removedDiffOwner)
-    const keptChanged = currentState.editorBufferKept !== closedState.editorBufferKept
     if (removed || retainedModels.size > 0 || (keptChanged && pendingFiles.size > 0)) {
       schedule()
     }

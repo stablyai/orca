@@ -15,7 +15,8 @@ export function useGitLabPrimaryActions(
   itemId: string | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
-  handleRefresh: () => void
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     claimDetailsOwner,
@@ -32,7 +33,11 @@ export function useGitLabPrimaryActions(
     setActionInFlight('close')
     const ownsResult = claimDetailsOwner()
     try {
-      const res = await gitLabApiFor(repoSelector).closeMR({ ...repoSelector, iid: item.number })
+      const res = await gitLabApiFor(repoSelector).closeMR({
+        ...repoSelector,
+        iid: item.number,
+        projectRef: item.projectRef
+      })
       if (res.ok) {
         if (mountedRef.current) {
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
@@ -42,16 +47,15 @@ export function useGitLabPrimaryActions(
             })
           )
         }
-      } else {
-        if (mountedRef.current) {
-          toast.error(codeHostErrorText(res))
-        }
+      } else if (mountedRef.current) {
+        toast.error(codeHostErrorText(res))
       }
     } catch (error) {
       if (mountedRef.current) {
         showGitLabMutationError(error)
       }
     } finally {
+      onItemChanged()
       // Only while this MR is still shown: a switched-to item keeps its own read and busy state.
       if (ownsResult()) {
         setActionInFlight(null)
@@ -59,7 +63,15 @@ export function useGitLabPrimaryActions(
         handleRefresh()
       }
     }
-  }, [claimDetailsOwner, handleRefresh, item, mountedRef, repoSelector, setActionInFlight])
+  }, [
+    claimDetailsOwner,
+    handleRefresh,
+    item,
+    mountedRef,
+    onItemChanged,
+    repoSelector,
+    setActionInFlight
+  ])
 
   const handleReopen = useCallback(async (): Promise<void> => {
     if (!item || !repoSelector || item.type !== 'mr') {
@@ -68,7 +80,11 @@ export function useGitLabPrimaryActions(
     setActionInFlight('reopen')
     const ownsResult = claimDetailsOwner()
     try {
-      const res = await gitLabApiFor(repoSelector).reopenMR({ ...repoSelector, iid: item.number })
+      const res = await gitLabApiFor(repoSelector).reopenMR({
+        ...repoSelector,
+        iid: item.number,
+        projectRef: item.projectRef
+      })
       if (res.ok) {
         if (mountedRef.current) {
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
@@ -78,22 +94,29 @@ export function useGitLabPrimaryActions(
             })
           )
         }
-      } else {
-        if (mountedRef.current) {
-          toast.error(codeHostErrorText(res))
-        }
+      } else if (mountedRef.current) {
+        toast.error(codeHostErrorText(res))
       }
     } catch (error) {
       if (mountedRef.current) {
         showGitLabMutationError(error)
       }
     } finally {
+      onItemChanged()
       if (ownsResult()) {
         setActionInFlight(null)
         handleRefresh()
       }
     }
-  }, [claimDetailsOwner, handleRefresh, item, mountedRef, repoSelector, setActionInFlight])
+  }, [
+    claimDetailsOwner,
+    handleRefresh,
+    item,
+    mountedRef,
+    onItemChanged,
+    repoSelector,
+    setActionInFlight
+  ])
 
   const handleMerge = useCallback(async (): Promise<void> => {
     if (!item || !repoSelector || item.type !== 'mr') {
@@ -102,7 +125,11 @@ export function useGitLabPrimaryActions(
     setActionInFlight('merge')
     const ownsResult = claimDetailsOwner()
     try {
-      const res = await gitLabApiFor(repoSelector).mergeMR({ ...repoSelector, iid: item.number })
+      const res = await gitLabApiFor(repoSelector).mergeMR({
+        ...repoSelector,
+        iid: item.number,
+        projectRef: item.projectRef
+      })
       if (res.ok) {
         if (mountedRef.current) {
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
@@ -114,35 +141,33 @@ export function useGitLabPrimaryActions(
                 })
           )
         }
-      } else {
-        if (mountedRef.current) {
-          toast.error(codeHostErrorText(res))
-        }
+      } else if (mountedRef.current) {
+        toast.error(codeHostErrorText(res))
       }
     } catch (error) {
       if (mountedRef.current) {
         showGitLabMutationError(error)
       }
     } finally {
+      onItemChanged()
       if (ownsResult()) {
         setActionInFlight(null)
         handleRefresh()
       }
     }
-  }, [claimDetailsOwner, handleRefresh, item, mountedRef, repoSelector, setActionInFlight])
+  }, [
+    claimDetailsOwner,
+    handleRefresh,
+    item,
+    mountedRef,
+    onItemChanged,
+    repoSelector,
+    setActionInFlight
+  ])
 
   const handleSubmitComment = useCallback(async (): Promise<void> => {
     const bodyState = getCommentBodySubmitState(commentDraft)
-    if (bodyState.status === 'empty' || !item || !repoSelector) {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.GitLabItemDialog.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready' || !item || !repoSelector) {
       return
     }
     setCommentSubmitting(true)
@@ -153,12 +178,14 @@ export function useGitLabPrimaryActions(
           ? await gitLabApiFor(repoSelector).addMRComment({
               ...repoSelector,
               iid: item.number,
-              body: bodyState.body
+              body: bodyState.body,
+              projectRef: item.projectRef
             })
           : await gitLabApiFor(repoSelector).addIssueComment({
               ...repoSelector,
               number: item.number,
-              body: bodyState.body
+              body: bodyState.body,
+              projectRef: item.projectRef
             })
       if (res.ok) {
         if (mountedRef.current) {
@@ -170,10 +197,8 @@ export function useGitLabPrimaryActions(
             handleRefresh()
           }
         }
-      } else {
-        if (mountedRef.current) {
-          toast.error(codeHostErrorText(res))
-        }
+      } else if (mountedRef.current) {
+        toast.error(codeHostErrorText(res))
       }
     } catch (error) {
       if (mountedRef.current) {

@@ -6,9 +6,34 @@ import {
   isAgentTaskCompleteTrackingEnabled
 } from './agent-task-complete-settings'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+import type { AgentTaskCompleteNotify } from './agent-task-complete-notify'
 
-export function installTerminalBellCompletionArbitration(session: ConnectPanePtySession): void {
-  // BEL raises attention and OS notification; replay resets stale focus-report modes so shell clicks cannot generate false bells (shared/terminal-mode-reset-profiles.ts).
+export type TerminalBellCompletionArbitration = {
+  pendingTerminalBellNotification: boolean
+  hookOwnedIdleAbsorbsBell: boolean
+  agentTaskCompleteNotificationGeneration: number
+  wasAgentTaskCompleteTrackingEnabled: boolean
+  requiresFreshWorkingForAgentTaskCompleteNotification: boolean
+  wasAgentTaskCompleteOsNotificationEnabled: boolean
+  terminalBellNotificationTimer: ReturnType<typeof setTimeout> | null
+  onBell: () => void
+  clearTerminalBellNotificationTimer: () => void
+  scheduleTerminalBellNotification: () => void
+  hasPendingAgentTaskCompleteNotification: () => boolean
+  clearPendingAgentTaskCompleteNotification: () => void
+  syncAgentTaskCompleteTrackingEnabled: () => boolean
+}
+
+type TerminalBellCompletionArbitrationSession = PaneSessionBase &
+  TerminalBellCompletionArbitration &
+  AgentTaskCompleteNotify &
+  Pick<ConnectPanePtySession, 'agentCompletionCoordinator'>
+
+export function installTerminalBellCompletionArbitration(
+  session: TerminalBellCompletionArbitrationSession
+): void {
+  // BEL raises attention and OS notification; replay resets stale focus-report modes so shell clicks cannot generate false bells (src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts).
   session.onBell = (): void => {
     // Treat standalone restored-session BEL as authoritative output; any suppression belongs in explicit notification policy.
     session.deps.markTerminalBell({

@@ -1,10 +1,10 @@
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { waitForAiVaultScan } from '../../scan-lifecycle/ai-vault-scan-cancellation'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   isZstdTranscriptPath,
   zstdTranscriptStream
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
-import { createInterface } from 'node:readline'
 import type {
   AiVaultSession,
   AiVaultSessionTitleKind
@@ -53,10 +53,10 @@ export async function parseCodexSessionFile(
   executionHostId?: ExecutionHostId,
   messages?: TranscriptMessageSink
 ): Promise<AiVaultSession | null> {
-  // readline decodes UTF-8 across chunk boundaries, so both streams stay binary.
+  // readTranscriptLines decodes UTF-8 across chunk boundaries, so both streams stay binary.
   const raw = openTranscriptReadStream(file.path, {}, 'scan')
   const input = isZstdTranscriptPath(file.path) ? zstdTranscriptStream(raw) : raw
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     return await parseCodexSessionLines({
       file,
@@ -68,8 +68,7 @@ export async function parseCodexSessionFile(
       titleReader: (sessionId) => readCodexSessionIndexTitle(file.path, codexHome, sessionId)
     })
   } finally {
-    // readline.close() leaves its input open; an abandoned zstd decoder would keep inflating.
-    lines.close()
+    // An abandoned zstd decoder would keep inflating.
     input.destroy()
   }
 }
@@ -79,6 +78,7 @@ export type CodexSessionParseState = {
   // Non-user origin excludes worker and internal transcripts stored alongside user sessions.
   nonUserOrigin: CodexNonUserOrigin | null
   sawSessionMeta: boolean
+  inInitialContext: boolean
   historyMode: string | null
   // Metadata titles outrank raw prompts; the name index wins at finalization.
   titleSource: 'meta' | 'user' | null
@@ -97,6 +97,7 @@ export function createCodexParseState(
     previousTotals: null,
     nonUserOrigin: null,
     sawSessionMeta: false,
+    inInitialContext: false,
     historyMode: null,
     titleSource: null
   }
@@ -127,6 +128,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
       return
     }
     state.sawSessionMeta = true
+    state.inInitialContext = true
     state.historyMode = extractString(payload.history_mode)
     const sessionId = extractString(payload.id)
     if (sessionId) {
@@ -143,6 +145,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
 
   if (record.type === 'turn_context' && payload) {
+    state.inInitialContext = false
     accumulator.cwd = extractString(payload.cwd) ?? accumulator.cwd
     const model = extractModel(payload)
     if (model) {
@@ -159,13 +162,22 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
     if (state.historyMode === 'paginated') {
       return
     }
-    if (consumeCodexResponseMessage(accumulator, payload, record.timestamp)) {
+    const initialCwd = state.inInitialContext ? accumulator.cwd : null
+    if (consumeCodexResponseMessage(accumulator, payload, record.timestamp, initialCwd)) {
       state.titleSource = 'user'
     }
     return
   }
 
   if (record.type !== 'event_msg') {
+    return
+  }
+
+  if (payload.type === 'thread_settings_applied') {
+    // A resume can change folders before the next turn. Forks may carry their parent's settings.
+    if (payload.thread_id == null || payload.thread_id === accumulator.sessionId) {
+      accumulator.cwd = extractString(asRecord(payload.thread_settings)?.cwd) ?? accumulator.cwd
+    }
     return
   }
 
@@ -177,6 +189,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
 
   if (payload.type === 'user_message' || payload.type === 'agent_message') {
+    state.inInitialContext = false
     if (consumeCodexLegacyEventMessage(accumulator, payload, record.timestamp)) {
       state.titleSource = 'user'
     }

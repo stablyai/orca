@@ -10,6 +10,8 @@ export const CODEX_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   managedRuntime: () => managedAgentCli('codex').available(),
   // A resumed thread keeps the developer instructions it started with.
   instructionsEachStart: false,
+  // By default a finished subagent's result waits in the lead's mailbox without starting a turn.
+  wakesOnBackgroundExit: 'none',
   capabilities: {
     // A thread with legacy, unpaginated history narrows this to unsupported once it runs.
     rewind: true,

@@ -1,7 +1,7 @@
 import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { parseWorktreeId } from '../paths/worktree-logic'
-import { mergeWorktree } from '../metadata/worktree-metadata-merge'
+import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import {
   getRepoIdFromWorktreeId,
   getWorktreePathBasenameFromId
@@ -12,6 +12,7 @@ import type { Store } from '../../../persistence/loading-store/store'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import {
+  peekWorktreeMetaForRepo,
   readAllWorktreeMetaForRepo,
   readWorktreeMetaForRepo
 } from '../../../persistence/host-qualified-worktree-meta'
@@ -30,6 +31,7 @@ import {
 } from '../../../../shared/worktree/visibility/visibility-sources'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
+import { countRepoOwners } from './worktree-host-ownership'
 import { loggedMalformedWorktreeMetaKeys, warnOnce } from './worktree-listing-diagnostics'
 import {
   getProjectHostSetupMetaUpdates,
@@ -88,16 +90,6 @@ function hasOwnKeys(record: Readonly<Record<string, unknown>>): boolean {
   return false
 }
 
-function countRepoOwners(repos: readonly Repo[], repoId: string): number {
-  let count = 0
-  for (const candidate of repos) {
-    if (candidate.id === repoId) {
-      count += 1
-    }
-  }
-  return count
-}
-
 // Scope ID parsing to one repo; enumerating the store snapshot still costs a full pass.
 export function createSshWorktreeMetaIndexForRepo(
   allMeta: Record<string, WorktreeMeta>,
@@ -138,7 +130,7 @@ export function listDisconnectedSshWorktrees(
 ): Worktree[] {
   const byWorktreeId = new Map<string, Worktree>()
   const expectedHostId = getRepoExecutionHostId(repo)
-  const repoOwnerCount = countRepoOwners(store.getRepos(), repo.id)
+  const repoOwnerCount = countRepoOwners(store, repo.id)
   for (const candidate of metaIndex.get(repo.id) ?? []) {
     // An archived row has no checkout to show while its host is unreachable.
     if (
@@ -176,18 +168,38 @@ export function buildDetectedGitWorktrees(
   gitWorktrees: GitWorktreeInfo[],
   allMetaOverride?: Record<string, WorktreeMeta>
 ): DetectedWorktree[] {
+  return buildDetectedCatalogWorktrees(
+    store,
+    repo,
+    preserveFolderUpgradeWorktreePath(repo, gitWorktrees),
+    { allMeta: allMetaOverride, persist: true }
+  )
+}
+
+/**
+ * For rows the catalog owner already put on this project's own path, so building them reads no disk.
+ * Only a listing that checked Git may `persist` what it discovers: path adoption and metadata backfill.
+ */
+export function buildDetectedCatalogWorktrees(
+  store: Store,
+  repo: Repo,
+  gitWorktrees: GitWorktreeInfo[],
+  options: { allMeta?: Record<string, WorktreeMeta>; persist: boolean }
+): DetectedWorktree[] {
+  const allMetaOverride = options.allMeta
+  const readMeta = options.persist ? readWorktreeMetaForRepo : peekWorktreeMetaForRepo
   const settings = store.getSettings()
   const knownOrcaLayouts = buildKnownOrcaWorkspaceLayouts(settings, repo)
   const isLegacyRepoForVisibility = isLegacyRepoForExternalWorktreeVisibility(repo)
-  const adopted = adoptUnicodeVariantWorktreeMeta(store, repo, gitWorktrees)
+  const adopted = options.persist && adoptUnicodeVariantWorktreeMeta(store, repo, gitWorktrees)
   // A caller's snapshot predates the re-key.
   const allMeta =
     adopted && allMetaOverride
       ? readAllWorktreeMetaForRepo(store, repo)
       : (allMetaOverride ?? store.getAllWorktreeMeta?.())
-  const repoOwnerCount = countRepoOwners(store.getRepos(), repo.id)
+  const repoOwnerCount = countRepoOwners(store, repo.id)
   const readOwnedMeta = (worktreeId: string): WorktreeMeta | undefined => {
-    const direct = readWorktreeMetaForRepo(store, worktreeId, repo)
+    const direct = readMeta(store, worktreeId, repo)
     if (direct !== undefined) {
       return direct
     }
@@ -199,9 +211,7 @@ export function buildDetectedGitWorktrees(
   // Keep failed removals retryable; other prunable registrations stay hidden (#8389).
   const liveWorktrees = collapsePathEqualWorktreeRows(
     repo,
-    preserveFolderUpgradeWorktreePath(repo, gitWorktrees).filter(
-      (gitWorktree) => !gitWorktree.prunable || !!gitWorktree.removalError
-    ),
+    gitWorktrees.filter((gitWorktree) => !gitWorktree.prunable || !!gitWorktree.removalError),
     (worktreeId) => readOwnedMeta(worktreeId) !== undefined
   )
   const visibilityPaths: string[] = [repo.path]
@@ -226,7 +236,7 @@ export function buildDetectedGitWorktrees(
       isLegacyRepoForVisibility,
       worktreeVisibilitySourceMatcher
     })
-    if (!detected.visible) {
+    if (!detected.visible || !options.persist) {
       return detected
     }
 

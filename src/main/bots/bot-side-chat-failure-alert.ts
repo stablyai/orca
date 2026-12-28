@@ -31,9 +31,9 @@ import {
   isSenderOwnRejection,
   type ChatRequestError
 } from '../runtime/orchestration/workers/turn-stops/chat-worker-error-words'
-import { isBotBackgroundRun } from './bot-background-run-records'
+import { isBotBackgroundRun } from './automations/bot-background-run-records'
 import { runtimeBotChats } from './bot-chat-session'
-import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { botChatTakingMailNow } from '../runtime/rpc/methods/bots-chats'
 
 export type BotSideChatFailureContext = {
@@ -286,7 +286,7 @@ export async function alertBotSideChatFailure(
         'Look at the chat or send a message to retry.'
       ].join('\n')
       const to = formatOrcaSessionAddress(homeSessionId)
-      db.insertMessage({ id, from, to, type: 'status', priority: 'high', subject, body })
+      db.insertMessage({ id, from, to, type: 'status', subject, body })
       return to
     }
     const chats = runtimeBotChats(runtime)

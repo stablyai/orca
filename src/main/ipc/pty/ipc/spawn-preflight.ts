@@ -6,7 +6,7 @@ import {
   recoverFreshSpawnProviderRouting,
   routesFreshSpawnsToLocalProvider
 } from '../host-env/fresh-spawn-routing'
-import { getProvider } from '../provider/registry'
+import { getProvider } from '../../../providers/pty/registry'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import type { PtyIpcSpawnState } from './spawn-state'
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
@@ -102,7 +102,9 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
             wslPassiveRestore: true,
             sessionId: ctx.effectiveSessionId,
             isNewSession: ctx.ownsNewIncarnation,
-            attachOnly: args.attachOnlyView === true
+            attachOnly: args.attachOnlyView === true,
+            // A restored pane's fresh start reattaches nothing; its new `wsl.exe` boots the distro too.
+            ...(args.sessionId === undefined ? { wslBackgroundStart: true } : {})
           }
         }
       : {})

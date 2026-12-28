@@ -79,52 +79,6 @@ function harness(
 }
 
 describe('Claude background task rows', () => {
-  it.each([
-    ['Monitor', [], { command: 'tail -F build.log', description: 'Watch the build' }],
-    ['Bash', ['done'], { command: 'make', run_in_background: true }]
-  ])('a %s announced before its tool result leaves rows %j', (name, rows, input) => {
-    const { states, frame } = harness({ name, input })
-    frame({
-      type: 'system',
-      subtype: 'task_notification',
-      task_id: TASK,
-      tool_use_id: CALL,
-      status: 'completed'
-    })
-    expect([...states.values()]).toEqual(rows)
-  })
-
-  it('settles a Monitor row an earlier app left working when the replay reaches its call', () => {
-    const { states, frame } = harness(
-      { name: 'Monitor', input: { command: 'tail -F build.log' } },
-      [
-        {
-          block: {
-            type: 'background-task',
-            taskId: TASK,
-            kind: 'command',
-            label: 'Watch the build',
-            parentToolUseId: CALL,
-            state: 'working',
-            startedAt: 500
-          },
-          lastSerialized: null,
-          toolUseId: CALL,
-          terminalNotificationReceived: false,
-          generation: 1
-        }
-      ]
-    )
-    frame({
-      type: 'system',
-      subtype: 'task_notification',
-      task_id: TASK,
-      tool_use_id: CALL,
-      status: 'completed'
-    })
-    expect([...states.values()]).toEqual(['done'])
-  })
-
   it('drops a late historical Monitor notification after a later Bash task reuses its taskId', () => {
     const { states, frame } = harness({
       name: 'Monitor',

@@ -4,7 +4,7 @@ import {
   processReadAgent,
   type TitleDerivedPaneForeground
 } from '@/components/sidebar/workspace-card/activity/title-derived-pane-agent-identity'
-import { collectLeafIdsInReplayCreationOrder } from '@/components/terminal-pane/layout/terminal-layout-leaf-traversal'
+import { collectLeafIdsInReplayCreationOrder } from '@/lib/terminal/layout/terminal-layout-leaf-traversal'
 import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import {

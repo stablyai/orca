@@ -1,13 +1,13 @@
 // The record this host wrote beside a bot request when it admitted it.
+import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
-import type { MessagePriority } from '../../../../orchestration/db/orchestration-records'
-import { isPassive } from '../../../../orchestration/mailbox/structured-mail/structured-mail-coalesce'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotRequestActsFor } from '../../../../../bots/bot-request-asker'
+import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
+import type { BotRequestActsFor } from '../../../../../bots/access/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
-import type { ActingMail, ActingSender } from './bot-recipient'
+import type { ActingSender } from './bot-recipient'
+import type { SendBotRequestArgs } from './bot-request-send-args'
+import { selfNamedSenderName } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
@@ -21,6 +21,35 @@ export function botRequestRecord(db: OrchestrationDb, messageId: string): BotReq
   } catch {
     return null
   }
+}
+
+const NO_REQUESTS: readonly string[] = []
+const REQUEST_MAIL_SQL = `SELECT 'request' AS kind FROM bot_requests WHERE message_id = ?
+  UNION ALL SELECT 'notice' FROM messages WHERE id = ? AND from_handle = ?
+  LIMIT 1`
+
+// No caller can send as the notice's sender, so its list is Orca's own.
+const NOTICE_REQUESTS_SQL = `SELECT listed.value AS id FROM messages n
+  CROSS JOIN json_each(n.payload, '$.incomingRequestIds') listed
+  WHERE n.id = ? AND n.from_handle = ?`
+
+/** The bot requests a mail stands for: a request itself, or those a replaced Home Chat's handover
+ *  notice lists. All it lists, wherever they are now: a turn on the notice acts for their askers even
+ *  once another Chat has them. */
+export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readonly string[] {
+  const mail = db.db
+    .prepare(REQUEST_MAIL_SQL)
+    .get(messageId, messageId, BOT_SIDE_CHAT_NOTICE_SENDER)
+  if (!mail) {
+    return NO_REQUESTS
+  }
+  if (mail.kind === 'request') {
+    return [messageId]
+  }
+  return db.db
+    .prepare(NOTICE_REQUESTS_SQL)
+    .all(messageId, BOT_SIDE_CHAT_NOTICE_SENDER)
+    .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 }
 
 /** Whom a request acts for, and the event that started its chain, as this host recorded it; null
@@ -80,9 +109,16 @@ export function answersRequest(
 /** Who sent a request: this Orca's own bot, or a sender on a paired computer (either side of the
  *  pairing). That bot is no bot of this Orca's, so only its name is kept, beside its computer. */
 export function botRequestSender(
-  bot: Pick<Bot, 'id' | 'name'> | null,
-  paired: ActingMail['pairedSender']
-): Pick<BotRequestRecord, 'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'cardless'> {
+  { bot, sessionless }: Pick<ActingSender, 'bot' | 'sessionless'>,
+  {
+    from,
+    pairedSender: paired,
+    pairedDevice
+  }: Pick<SendBotRequestArgs, 'from' | 'pairedSender' | 'pairedDevice'>
+): Pick<
+  BotRequestRecord,
+  'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'cardless' | 'fromLocalCommand'
+> {
   if (paired) {
     return {
       fromBotId: null,
@@ -93,36 +129,7 @@ export function botRequestSender(
   }
   return {
     fromBotId: bot?.id ?? null,
-    fromBotName: bot?.name ?? null
-  }
-}
-
-/** Builds a bot request's mail payload, flagging same-bot question handoffs and passive plain status. */
-export function buildBotRequestMailPayload(
-  db: OrchestrationDb,
-  record: BotRequestRecord,
-  messageId: string,
-  args: {
-    from: string
-    params: { priority?: MessagePriority; threadId?: string }
-    images?: readonly string[]
-  }
-): { payload: string; questionLinked: boolean } {
-  const questionLinked =
-    record.fromBotId !== null &&
-    record.fromBotId === record.toBotId &&
-    record.purpose === 'handoff' &&
-    record.answersRequest !== undefined &&
-    db.getBotRequest(record.answersRequest)?.purpose === 'question'
-  const passive = isPassive(db, {
-    type: record.purpose,
-    priority: args.params.priority ?? 'normal',
-    thread_id: args.params.threadId ?? null,
-    reply_to: null,
-    from_handle: args.from
-  })
-  return {
-    questionLinked,
-    payload: botRequestPayload(record, messageId, args.from, args.images, questionLinked, passive)
+    fromBotName: bot?.name ?? null,
+    ...(sessionless && !pairedDevice && selfNamedSenderName(from) ? { fromLocalCommand: true } : {})
   }
 }

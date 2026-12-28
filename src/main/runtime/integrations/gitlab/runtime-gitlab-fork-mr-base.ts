@@ -7,6 +7,7 @@ import {
 import { isTransientReviewHeadFetchError } from '../../../git/remotes/fetch-error-classification'
 import { fetchGitLabMergeRequestHeadRef } from '../../../gitlab/merge-requests/mr-head-tracking-ref'
 import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 type GitExec = (args: string[]) => Promise<{ stdout: string }>
 
 export async function resolveRuntimeGitLabForkMrBase(args: {
@@ -64,7 +65,7 @@ export async function resolveRuntimeGitLabForkMrBase(args: {
       ...(compareBaseRef ? { compareBaseRef } : {})
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (isTransientReviewHeadFetchError(error)) {
       const localSha = await resolveDurableHeadSha(await resolveSoftKeepLocalRef())
       if (localSha) {

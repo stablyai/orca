@@ -2,19 +2,19 @@ import type { AutomationRunMessage } from '../../../../../../shared/automations/
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
-import { readBotConversationActsFor } from '../../../../../bots/bot-conversation-acts-for'
+import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
 import {
   readBotActingTurn,
   type BotActingTurn,
   type BotActingTurnLookups,
   type BotRequestConversation
-} from '../../../../../bots/bot-request-asker'
+} from '../../../../../bots/access/bot-request-asker'
 import { readNewestBotActingTurn } from '../../../../../bots/bot-acting-turn-read'
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
 } from '../../../../../../shared/bots/bot-acts-for'
-import { workspaceOfConversation } from '../../../../../bots/bot-stamped-askers'
+import { workspaceOfConversation } from '../../../../../bots/access/bot-stamped-askers'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -23,7 +23,7 @@ import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/ses
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { automationPlace } from './bot-automation-place'
 import { readFirstMessageActsFor } from './bot-first-message-acts-for'
-import { botRequestActsFor } from './bot-request-record'
+import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
 
 /** What a bot's chat is doing now: who its running turn is for, and the conversation it answers.
  *  With `opening`, the turn that message is about to open, read from it alone, not the journal. */
@@ -102,7 +102,7 @@ function botTurnLookups(
   people: Pick<BotActingTurnLookups, 'bot' | 'personName'>
 ): BotActingTurnLookups {
   return {
-    isBotRequest: (messageId: string) => db.getBotRequest(messageId) !== undefined,
+    requestIdsOf: (messageId: string) => requestIdsOfMail(db, messageId),
     botRequestActsFor: (messageId: string) => botRequestActsFor(db, messageId),
     conversationActsFor: actsFor,
     automationPlace: (run?: AutomationRunMessage) =>

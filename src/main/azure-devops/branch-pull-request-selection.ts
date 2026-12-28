@@ -107,7 +107,10 @@ export async function isStaleCompletedPullRequest(args: {
   userRefresh?: boolean
 }): Promise<boolean> {
   const { raw } = args
-  if (mapAzureDevOpsPullRequestState(raw) !== 'merged' || typeof args.linkedPRNumber === 'number') {
+  if (
+    mapAzureDevOpsPullRequestState(raw) !== 'merged' ||
+    (typeof args.linkedPRNumber === 'number' && raw.pullRequestId === args.linkedPRNumber)
+  ) {
     return false
   }
   if (typeof raw.pullRequestId !== 'number') {

@@ -18,8 +18,56 @@ import {
 } from './terminal-input-echo-delay'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  PaneStreamAdmission,
+  PaneSessionBase,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
 
-export function bindWritePtyOutputToXterm(session: ConnectPanePtySession): void {
+export type WritePtyOutputToXterm = {
+  synchronizedForegroundOutputActive: boolean
+  synchronizedForegroundMarkerTail: string
+  synchronizedForegroundFrameInteractive: boolean
+  synchronizedForegroundInteractivePresentPending: boolean
+  synchronizedForegroundFrameTogglesCursor: boolean
+  writePtyOutputToXterm: (
+    data: string,
+    foreground: boolean,
+    opts?: { hiddenStartupRendererQuery?: boolean; liveStartupBatch?: boolean }
+  ) => void
+}
+
+type WritePtyOutputToXtermSession = PaneSessionBase &
+  WritePtyOutputToXterm &
+  PaneStreamAdmission &
+  HiddenRestoreProgress &
+  Pick<
+    ConnectPanePtySession,
+    | 'shouldRefreshForegroundSynchronously'
+    | 'idleCursorReset'
+    | 'kittyKeyboardModes'
+    | 'inputEchoDelay'
+    | 'resetHiddenOutputRestoreIfPtyChanged'
+    | 'canUseHiddenOutputSnapshot'
+    | 'shouldSnapshotHiddenCodexOutput'
+    | 'shouldProtectNativeWindowsSynchronizedOutput'
+    | 'scheduleForegroundGridDriftCheck'
+    | 'shouldForceForegroundRenderRefresh'
+    | 'shouldApplyNativeWindowsRewriteRefresh'
+    | 'lastTerminalInputAt'
+    | 'startupTiming'
+    | 'predictiveEcho'
+    | 'isLatencySensitiveForegroundOutput'
+    | 'beforeTerminalOutputWrite'
+    | 'markHiddenOutputRestoreAfterGap'
+    | 'respondToDiscardedPixelSizeQueries'
+    | 'isForegroundRestoreBackpressureContext'
+    | 'noteHiddenOutputRestoreFloodBackpressure'
+    | 'admitRecoveryBytes'
+    | 'queueAgentIdleTerminalModeReset'
+  >
+
+export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession): void {
   const shouldRefreshForegroundSynchronously = (): boolean =>
     CLIENT_PLATFORM === 'win32' && session.shouldRefreshForegroundSynchronously()
 

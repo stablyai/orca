@@ -52,10 +52,10 @@ export const automationRepoSchema = z.object({
 
 export async function loadAutomationTargets(client: RpcClient, limit = 200) {
   const [projects, setups, catalog, repos, ssh] = await Promise.all([
-    automationProjectsRead.request(client),
+    automationProjectsRead.request(client, { deferInlineIcons: true }),
     automationSetupsRead.request(client),
     automationWorkspacesRead.request(client, { limit }),
-    newTabRepoListRead.request(client),
+    newTabRepoListRead.request(client, { deferInlineIcons: true }),
     automationSshTargetsRead.request(client)
   ])
   const workspaceReply = automationWorkspacesRead.interpret(catalog)

@@ -93,6 +93,7 @@ const KIND_CATEGORY = {
   launchPreparationFailed: 'startFailed',
   conversationOpenInTerminal: 'startFailed',
   conversationOpenElsewhere: 'startFailed',
+  conversationHeldByOrcaServer: 'startFailed',
   restartFailed: 'startFailed',
   agentSwitchFailed: 'startFailed',
   providerRejected: 'content',
@@ -107,7 +108,8 @@ const KIND_CATEGORY = {
   commandRefused: 'content',
   queueFull: 'transport',
   writeFailed: 'transport',
-  hostFault: 'transport'
+  hostFault: 'transport',
+  hostDiskFull: 'transport'
 } satisfies Record<SubmissionRejectionKind, DispatchRejectionCategory>
 
 /** Exhaustive kind placement; null means no failure verdict. */
@@ -144,6 +146,7 @@ const KIND_VERDICT = {
   launchPreparationFailed: 'failure',
   conversationOpenInTerminal: 'failure',
   conversationOpenElsewhere: 'failure',
+  conversationHeldByOrcaServer: 'failure',
   restartFailed: 'failure',
   agentSwitchFailed: 'failure',
   providerRejected: 'failure',
@@ -159,6 +162,7 @@ const KIND_VERDICT = {
   queueFull: 'failure',
   writeFailed: 'failure',
   hostFault: 'failure',
+  hostDiskFull: 'failure',
   // Orca stopped a start that hung: the agent failed.
   hostStopped: 'failure'
 } satisfies Record<SubmissionRejectionKind, 'failure' | null>
@@ -218,11 +222,19 @@ const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = ne
   'accountSwitchInProgress',
   'launchPreparationFailed',
   'conversationOpenElsewhere',
+  'conversationHeldByOrcaServer',
   'restartFailed',
   'agentSwitchFailed',
   'queueFull',
   'writeFailed',
-  'hostFault'
+  'hostFault',
+  'hostDiskFull'
+])
+
+/** Another writer holds the conversation: once handed over, not a failed start of this chat. */
+const WRITER_CONFLICT_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
+  'conversationOpenElsewhere',
+  'conversationHeldByOrcaServer'
 ])
 
 const RETRYABLE_WIRE_REFUSAL_CODES: ReadonlySet<AgentSessionWireRefusalCode> = new Set([
@@ -270,7 +282,7 @@ export function dispatchRejectedByTransientStartFailure(
   if (kind === undefined || !RETRYABLE_START_REJECTION_KINDS.has(kind)) {
     return false
   }
-  return kind !== 'conversationOpenElsewhere' || submission.handedOverAt === undefined
+  return !WRITER_CONFLICT_KINDS.has(kind) || submission.handedOverAt === undefined
 }
 
 /** Generic start kinds whose own retry the agent's final answer, bad arguments or install overrule. */
@@ -305,7 +317,7 @@ export function mailRejectionRetry(
     return { retryable: true }
   }
   // A writer conflict after handover is not the chat's start failing: later mail still goes.
-  return category === 'startFailed' && kind !== 'conversationOpenElsewhere'
+  return category === 'startFailed' && !(kind && WRITER_CONFLICT_KINDS.has(kind))
     ? { retryable: false }
     : {}
 }

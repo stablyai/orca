@@ -24,7 +24,7 @@ import {
   getAutomationProjectSelectedSource
 } from './automation-project-groups'
 import { AutomationProjectOptionRow } from './AutomationProjectOptionRow'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { AutomationBotTargetOptions } from './AutomationBotTargetOptions'
 import { botTargetLabel } from './automation-bot-target-label'
 import type { BotRef } from '@/lib/bot-hosts'
@@ -78,6 +78,7 @@ export default function AutomationProjectCombobox({
   const addRepo = appStoreActions.addRepo
   const fetchWorktrees = appStoreActions.fetchWorktrees
   const [isAdding, setIsAdding] = useState(false)
+  const selectionVersionRef = useRef(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const focusFrameRef = useRef<number | null>(null)
   const mountedRef = useMountedRef()
@@ -192,6 +193,7 @@ export default function AutomationProjectCombobox({
 
   const handleSelect = useCallback(
     (repoId: string) => {
+      selectionVersionRef.current += 1
       onValueChange(repoId)
       setOpen(false)
       setQuery('')
@@ -202,6 +204,7 @@ export default function AutomationProjectCombobox({
   )
 
   const handleSelectBot = (bot: BotRef): void => {
+    selectionVersionRef.current += 1
     onBotChange?.(bot)
     handleOpenChange(false)
   }
@@ -210,6 +213,7 @@ export default function AutomationProjectCombobox({
     if (isAdding) {
       return
     }
+    const version = selectionVersionRef.current
     setIsAdding(true)
     try {
       const repo = await addRepo()
@@ -217,10 +221,10 @@ export default function AutomationProjectCombobox({
         if (isGitRepoKind(repo)) {
           await fetchWorktrees(repo.id)
         }
-        if (!mountedRef.current) {
-          return
+        // A later pick wins even when the user picked the original project again.
+        if (mountedRef.current && selectionVersionRef.current === version) {
+          handleSelect(repo.id)
         }
-        handleSelect(repo.id)
       }
     } finally {
       if (mountedRef.current) {

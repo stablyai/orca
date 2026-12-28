@@ -79,6 +79,9 @@ export function wslOwnerRateLimits(
     claude: resolve('claude', providers.claude),
     codex: resolve('codex', providers.codex),
     antigravity: resolve('antigravity', providers.antigravity),
+    // Rows match these by account id, and a saved account belongs to one distro.
+    inactiveClaudeAccounts: local.inactiveClaudeAccounts,
+    inactiveCodexAccounts: local.inactiveCodexAccounts,
     copilot: copilotReading,
     copilotAuthConfigured,
     claudeTarget: target,

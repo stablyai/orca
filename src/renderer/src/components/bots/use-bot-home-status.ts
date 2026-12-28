@@ -8,7 +8,7 @@ import {
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { selectWorktreeTitleActivityStatus } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
-import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
+import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { readersWorktreeStatus } from '../../../../shared/bots/bot-others-work'
 import { rankBotHomeStatus } from '../../../../shared/bots/bot-row-status'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'

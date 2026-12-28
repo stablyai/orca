@@ -1,7 +1,7 @@
 import { EventEmitter, once } from 'node:events'
 import { Duplex, PassThrough, Readable, Writable } from 'node:stream'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import type { ProviderChild, ProviderOwnerProcess } from './provider-child'
+import type { ProviderChild, ProviderInputAtExit, ProviderOwnerProcess } from './provider-child'
 import { ignoreProviderTransportError, notifyProviderChild } from './provider-child'
 import type { ProviderSpawnSpec } from './provider-process-supervisor'
 import { publishProviderOwnership, providerOwnershipDirectory } from './provider-ownership-journal'
@@ -34,6 +34,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   writerPid?: number
   watcherPid?: number
   pid?: number
+  inputAtExit?: ProviderInputAtExit
   private publication?: Promise<Ownership>
   private ownership?: Ownership
   private control?: Duplex
@@ -96,10 +97,8 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     this.leaderOutcome = observeProviderLeaderOutcome(raw)
     void this.leaderOutcome.then((outcome) => {
       this.outcome = outcome
-      if (outcome !== null) {
-        // P's outcome ends input ownership even while H is still retiring adopted children.
-        this.input.release()
-      }
+      // P's outcome ends input ownership even while H is still retiring adopted children.
+      this.inputAtExit = this.input.onOutcome(outcome !== null)
       if (this.leaderExited && this.connected) {
         this.stop.leaderExited(this.released)
       } else if (this.leaderExited || this.connected) {
@@ -231,7 +230,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
         if (completion || this.stop.reaping || this.leaderExited) {
           this.forceReap(completion)
         } else if (!this.settled) {
-          this.input.end()
+          this.inputAtExit = this.input.end(!this.connected)
           this.stop.ownerLost(this.connected, () => this.startTerm(true))
         }
       },

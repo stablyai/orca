@@ -10,6 +10,7 @@ import {
   INITIAL_SETUP_SCRIPT_PROBE_STATE,
   type SetupScriptProbeState
 } from './setup-guide-progress-readiness'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 const EMPTY_HOOK_CHECK_RESULT: HookCheckResult = {
   hasHooks: false,
@@ -18,7 +19,7 @@ const EMPTY_HOOK_CHECK_RESULT: HookCheckResult = {
 }
 
 // Share bounded probe results and single-flight probe runs across mounted checklist consumers.
-const setupScriptProbeCacheListeners = new Set<() => void>()
+const setupScriptProbeCacheListeners = createListenerSet()
 let setupScriptProbeCache = INITIAL_SETUP_SCRIPT_PROBE_STATE
 let activeProbeSignature: string | null = null
 let activeProbeRunId = 0
@@ -28,12 +29,7 @@ export function readSetupScriptProbeCache(): SetupScriptProbeState {
   return setupScriptProbeCache
 }
 
-export function subscribeSetupScriptProbeCache(listener: () => void): () => void {
-  setupScriptProbeCacheListeners.add(listener)
-  return () => {
-    setupScriptProbeCacheListeners.delete(listener)
-  }
-}
+export const subscribeSetupScriptProbeCache = setupScriptProbeCacheListeners.subscribe
 
 export function setSetupScriptProbeCache(next: SetupScriptProbeState): void {
   if (
@@ -44,9 +40,7 @@ export function setSetupScriptProbeCache(next: SetupScriptProbeState): void {
     return
   }
   setupScriptProbeCache = next
-  for (const listener of setupScriptProbeCacheListeners) {
-    listener()
-  }
+  setupScriptProbeCacheListeners.notify()
 }
 
 /** Run at most one shared setup-script probe per signature across all mounted consumers in a window. */

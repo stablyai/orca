@@ -6,25 +6,24 @@ import {
   type AgentSessionQueuePause
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import {
   journalDomainAdmittedPersonal,
   type QueuedMessageRow
 } from '../../agent-session-journal/queued-messages/queued-message-table'
 import {
-  queueBatchRevision,
   queuePauseHolding,
   queuePauseLiftOnItsWay,
-  visibleResumableQueuePause,
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
-import { structuredQueuePauses } from './structured-agent-session-queued-pause'
+import { visibleResumableQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause-visible'
+import { queueBatchRevision } from '../../agent-session-journal/queued-messages/queue-batch-revision'
 import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
-import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
+import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
@@ -216,14 +215,15 @@ function publishBatchBlock(
 
 async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMemo> {
   const picksApply = isAgentSessionProviderSwitchReleased()
-  const key = `${journal.queuedMessages.revision()}:${Number(picksApply)}`
+  const queue = journal.queuedMessages
+  const key = `${queue.revision()}:${Number(picksApply)}:${queue.releasedMailTurn ?? ''}`
   const floor = JSON.stringify(journal.reopenFloor())
   const memo = listMemos.get(journal)
   if (memo && memo.key === key && memo.floor === floor) {
     return memo
   }
-  const rows = await journal.queuedMessages.list()
-  const pauses = await structuredQueuePauses(journal)
+  // Both reads capture queue facts synchronously with the memo key.
+  const [rows, pauses] = await Promise.all([queue.list(), queue.pauses()])
   const list = computePublishedQueuedMessages(rows, pauses, picksApply)
   if (list.length >= 2) {
     list[0]!.batchRevision = queueBatchRevision(journal.physicalCursor().epoch, rows, pauses)

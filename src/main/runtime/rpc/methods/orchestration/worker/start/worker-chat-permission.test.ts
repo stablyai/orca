@@ -11,7 +11,6 @@ import {
   agentSessionRecordFixture
 } from '../../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { BotRequestAsker } from '../../../../../../../shared/bots/bot-acts-for'
-import { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import type { StructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { structuredAgentRuntimeMetadata } from '../../../../../agent-session/installation/structured-agent-runtime-metadata'
@@ -444,17 +443,6 @@ it.each<Case>([
     db.close()
     vi.restoreAllMocks()
   }
-})
-
-it('takes no permission override on worker-start', () => {
-  const parsed = WorkerStartParams.safeParse({
-    from: 'term_coord',
-    spec: 'Do work',
-    agent: 'codex',
-    permission: 'full-access'
-  })
-  expect(parsed.success).toBe(true)
-  expect(parsed.success && 'permission' in parsed.data).toBe(false)
 })
 
 it.each<{

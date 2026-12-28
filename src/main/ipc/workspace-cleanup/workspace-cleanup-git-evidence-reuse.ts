@@ -18,10 +18,11 @@ import {
   createWorkspaceCleanupEvidenceReadBudget,
   type WorkspaceCleanupEvidenceReadBudget
 } from './workspace-cleanup-git-evidence-budget'
-import type {
-  WorkspaceCleanupEvidenceEntry as Entry,
-  WorkspaceCleanupEvidenceKeys as EvidenceKeys,
-  WorkspaceCleanupEvidenceRow
+import {
+  evidenceRowWorktreeId,
+  type WorkspaceCleanupEvidenceEntry as Entry,
+  type WorkspaceCleanupEvidenceKeys as EvidenceKeys,
+  type WorkspaceCleanupEvidenceRow
 } from './workspace-cleanup-evidence-entry'
 import type {
   WorkspaceCleanupGitEvidenceHalves,
@@ -126,14 +127,8 @@ export class WorkspaceCleanupGitEvidenceReuse {
       commit: (keptWorktreeIds) => {
         this.servedAt = budget.servedAt()
         this.backlog = backlog.count
-        const kept = new Map<string, Entry>()
-        for (const id of keptWorktreeIds) {
-          const entry = next.get(id)
-          if (entry) {
-            kept.set(id, entry)
-          }
-        }
-        this.entries = kept
+        const kept = new Set(keptWorktreeIds)
+        this.entries = new Map([...next].filter(([id]) => kept.has(evidenceRowWorktreeId(id))))
       }
     }
   }
@@ -157,7 +152,8 @@ function repoEvidenceReuse(args: {
     coordinatorBranch: string | null | undefined
   ): Promise<EvidenceKeys | null> => {
     // Always re-verify prunable checkouts fresh on disk rather than reusing cached absence.
-    if (worktree.prunable) {
+    // Without a listed HEAD, a moved checkout would look unchanged.
+    if (worktree.prunable || !worktree.head) {
       return null
     }
     const [indexMtime, remotes] = await Promise.all([
@@ -261,7 +257,7 @@ function repoEvidenceReuse(args: {
         return null
       }
       const refs = await parts.readRefs(local)
-      if (keys) {
+      if (keys && !local.incompleteLinkRead) {
         next.set(worktree.id, {
           keys,
           landed: isWorkspaceCleanupHeadLanded(refs.merge),

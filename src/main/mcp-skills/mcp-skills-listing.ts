@@ -14,6 +14,7 @@ import {
   type McpSkillsConnection,
   type McpSkillsServer
 } from './mcp-skills-client'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type McpSkillsListing =
   | { status: 'listed'; skills: readonly McpSkillEntry[] }
@@ -224,9 +225,10 @@ export class McpSkillsListings {
     })
       .catch((error: unknown) => {
         if (error instanceof McpSkillsUnauthorizedError) {
-          return { listing: { status: 'unauthorized' as const }, ttlMs: FAILED_TTL_MS }
+          // Same request keeps failing auth; re-probing can trip server IP bans.
+          return { listing: { status: 'unauthorized' as const }, ttlMs: Infinity }
         }
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)
         const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
         // Never respawn a failed/timed-out stdio server on a timer; re-probe only on invalidateServer.

@@ -30,7 +30,7 @@ import {
   trySyncScopedOwnSkillCopies,
   type CoalescedLinkRequest
 } from './bot-own-skills-scoped-sync'
-import { isBotHomeOwnSkillsSyncSuspended } from './bot-own-skills-suspend'
+import { resolveBotHomeForSkills } from './bot-own-skills-suspend'
 import { type ScannedSkill, scanSkillsFolder } from './bot-skill-projects'
 
 export type LinkBotOwnSkillsOptions = {
@@ -181,11 +181,8 @@ export async function linkBotOwnSkills(
   options: LinkBotOwnSkillsOptions = {}
 ): Promise<void> {
   const platform = options.platform ?? process.platform
-  if (isBotHomeOwnSkillsSyncSuspended(home, platform)) {
-    return
-  }
-  const realHome = await realpath(home)
-  if (isBotHomeOwnSkillsSyncSuspended(realHome, platform)) {
+  const realHome = await resolveBotHomeForSkills(home, platform)
+  if (!realHome) {
     return
   }
   const lockKey = `${platform}:${platform === 'win32' ? realHome.toLowerCase() : realHome}`
@@ -197,7 +194,7 @@ export async function linkBotOwnSkills(
       options.changedEntries !== undefined ? new Set(options.changedEntries) : undefined,
     onIncomplete: options.onIncomplete ? [options.onIncomplete] : []
   }
-  return coalescedLink(lockKey, realHome, platform, request, async (req) => {
+  return coalescedLink(lockKey, home, realHome, platform, request, async (req) => {
     const notifyIncomplete = () => req.onIncomplete.forEach((cb) => cb())
     const skillsPathState = await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER))
     if (skillsPathState.state === 'unreadable') {

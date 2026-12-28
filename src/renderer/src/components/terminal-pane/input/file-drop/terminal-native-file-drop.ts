@@ -8,7 +8,7 @@ import { hasControlByte } from '../../../../../../shared/shell/launch/startup-co
 import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
 import { layoutContainsLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
+import { readTerminalTypedAt, recordTerminalUntypedInput } from '../terminal-typed-input'
 import {
   reportTerminalDropUploadSkipsAndFailures,
   reportUnpastedTerminalDropUploads
@@ -44,6 +44,7 @@ export async function deliverNativeTerminalFileDrop(
     pane,
     dataPaths,
     dropTarget,
+    typedAtDrop,
     owner,
     worktreePath,
     localWslDrop
@@ -52,6 +53,7 @@ export async function deliverNativeTerminalFileDrop(
     await uploadRuntimeDropPaths({
       dataPaths,
       dropTarget,
+      typedAtDrop,
       manager,
       paneTransports,
       pane,
@@ -85,6 +87,7 @@ export async function deliverNativeTerminalFileDrop(
     await pasteLocalDropPaths({
       dataPaths,
       dropTarget,
+      typedAtDrop,
       localWslDrop,
       manager,
       paneTransports,
@@ -102,6 +105,7 @@ export async function deliverNativeTerminalFileDrop(
     connectionId,
     dataPaths,
     dropTarget,
+    typedAtDrop,
     manager,
     paneTransports,
     pane,
@@ -114,6 +118,7 @@ export async function deliverNativeTerminalFileDrop(
 export type NativeDropFlowArgs = {
   dataPaths: string[]
   dropTarget: ReturnType<typeof captureTerminalDropTarget>
+  typedAtDrop: number | undefined
   manager: PaneManager
   paneTransports: Map<number, PtyTransport>
   pane: { id: number; leafId: string }
@@ -242,6 +247,14 @@ async function uploadRemoteDropPaths(
   }
 }
 
+function reportUnpastedDropUploads(
+  { tabId, pane }: Pick<NativeDropFlowArgs, 'tabId' | 'pane'>,
+  paths: string[]
+): void {
+  const layoutRoot = useAppStore.getState().terminalLayoutsByTabId[tabId]?.root ?? null
+  reportUnpastedTerminalDropUploads(paths, layoutContainsLeafId(layoutRoot, pane.leafId))
+}
+
 async function pasteResolvedDropPaths(
   args: NativeDropFlowArgs & {
     paths: string[]
@@ -251,6 +264,16 @@ async function pasteResolvedDropPaths(
   }
 ): Promise<void> {
   args.assertCurrent?.()
+  // The cursor may have moved during the upload, so pasting now could split the draft.
+  if (
+    args.uploaded &&
+    args.paths.length > 0 &&
+    readTerminalTypedAt(args.tabId, args.pane.leafId, args.dropTarget.transport) !==
+      args.typedAtDrop
+  ) {
+    reportUnpastedDropUploads(args, args.paths)
+    return
+  }
   const writeResult = await writeTerminalDropPathsToCapturedTarget({
     dropTarget: args.dropTarget,
     manager: args.manager,
@@ -265,12 +288,11 @@ async function pasteResolvedDropPaths(
     const unpasted = stale
       ? args.paths.filter((_, index) => !written.has(index))
       : args.paths.filter(hasControlByte)
-    const layoutRoot = useAppStore.getState().terminalLayoutsByTabId[args.tabId]?.root ?? null
-    reportUnpastedTerminalDropUploads(unpasted, layoutContainsLeafId(layoutRoot, args.pane.leafId))
+    reportUnpastedDropUploads(args, unpasted)
   }
   showTerminalDropWriteFailure(writeResult)
   if (writeResult.writtenIndices.length > 0) {
-    recordTerminalUserInputForLeaf(args.tabId, args.pane.leafId)
+    recordTerminalUntypedInput(args.tabId, args.pane.leafId, args.dropTarget.transport)
     if (
       args.previewPaths &&
       getCurrentTerminalDropTransport(args.manager, args.paneTransports, args.dropTarget)

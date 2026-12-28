@@ -66,6 +66,17 @@ export async function spawnPtyFromRuntimeController(
       preAllocatedHandle: args.preAllocatedHandle,
       replacedPaneOwner: ctx.replacedPaneOwner,
       beforeProviderSpawn: () => {
+        if (args.assertManualResume) {
+          if (
+            !ctx.args.resumeProviderSession ||
+            ctx.codexResumeArgvDropped ||
+            ctx.agentResumeUnavailable ||
+            !ctx.launchCommand
+          ) {
+            throw new Error('pane_restart_resume_unavailable')
+          }
+          args.assertManualResume()
+        }
         args.onBeforeProviderSpawn?.()
         markRuntimeSpawnHiddenBeforeSpawn(ctx)
       },

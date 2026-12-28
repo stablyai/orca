@@ -90,7 +90,7 @@ function ensureAppImageStableLauncherFile(cacheRootPath: string): string | null 
   const launcherPath = resolveAppImageStableLauncherPath(cacheRootPath)
   const content = buildStableLauncherScript(cacheRootPath)
   try {
-    mkdirSync(dirname(launcherPath), { recursive: true })
+    mkdirSync(dirname(launcherPath), { recursive: true, mode: 0o700 })
     if (!installLauncher(launcherPath, content)) {
       return null
     }

@@ -8,6 +8,8 @@ import { agentJournalToolCallLifecycle } from '../journal/agent-journal-tool-cal
 import { connectorMessageShown } from '../../connector-asker-prompt'
 import { antigravityAssistantEchoDisplayText } from './messages/antigravity-task-notice-echo-display-text'
 import { antigravityUserDisplayText } from './messages/antigravity-orca-context-prefix'
+import { claudeSavedPromptBlocks } from './messages/claude-saved-prompt'
+import { withoutCodexAutomationCardBlocks } from './messages/codex-automation-cards'
 import { codexHeartbeatDisplayText } from './messages/codex-heartbeat-display-text'
 import { structuredAgentSessionStatusBlock } from './structured-agent-session-status-block'
 import {
@@ -29,11 +31,15 @@ function toolResult(
   }
 }
 
-export function itemBlocks(item: AgentJournalRenderItem): {
+export function itemBlocks(source: AgentJournalRenderItem): {
   role: NativeChatMessage['role']
   blocks: NativeChatBlock[]
   drawnMarkdown?: string
 } | null {
+  const item = withoutCodexAutomationCardBlocks(source)
+  if (!item) {
+    return null
+  }
   const body = item.body
   if (body.kind === 'message') {
     const browserTitle = codexBrowserCompletionTitle(item)
@@ -44,6 +50,10 @@ export function itemBlocks(item: AgentJournalRenderItem): {
           { type: 'text', text: browserTitle, presentation: CODEX_BROWSER_COMPLETION_PRESENTATION }
         ]
       }
+    }
+    const prompt = claudeSavedPromptBlocks(item)
+    if (prompt) {
+      return prompt.length ? { role: body.role, blocks: prompt } : null
     }
     const [first] = body.blocks
     if (body.blocks.length === 1 && first?.type === 'text') {
@@ -78,7 +88,8 @@ export function itemBlocks(item: AgentJournalRenderItem): {
               {
                 ...toolResult(item, body.output, call.callId),
                 // Interrupted output is not an error reported by the tool.
-                isError: agentJournalToolCallLifecycle(body) === 'failed'
+                isError: agentJournalToolCallLifecycle(body) === 'failed',
+                ...(body.editPatch ? { editPatch: body.editPatch } : {})
               }
             ]
           : [])

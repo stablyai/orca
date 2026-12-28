@@ -7,5 +7,11 @@ export async function cleanupRemovedWorktreePushTarget(
   // Lazy: worktree-remote holds the whole create/push-target stack, cold until a removal.
   const { cleanupUnusedWorktreePushTargetRemote } =
     await import('../../../ipc/worktrees/worktree-remote')
-  await cleanupUnusedWorktreePushTargetRemote(repo.path, target.id, pushTarget, store, options)
+  await cleanupUnusedWorktreePushTargetRemote(
+    repo.path,
+    target.id,
+    { instanceId: target.instanceId, pushTarget },
+    store,
+    options
+  )
 }

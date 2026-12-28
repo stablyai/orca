@@ -17,10 +17,7 @@ import {
   agentSessionAttachmentStoreRoot,
   withoutAgentSessionAttachmentUploads
 } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
-import {
-  withoutExpiredAttachmentReferences,
-  withoutExpiredAttachmentReferencesInText
-} from './bot-chat-attachment-references'
+import { withoutExpiredAttachmentReferences } from './bot-chat-attachment-references'
 import { ownerChatLines, type TidyUpChat } from './bot-memory-tidy-up'
 import { tidyUpFormat } from './bot-memory-tidy-up-format'
 
@@ -169,64 +166,4 @@ describe('a Tidy-up prompt from chats naming a swept upload', () => {
       expect([...claim(prompt).referenced]).toEqual([KEPT])
     }
   )
-
-  it('hands back the same chats when every upload they name is stored', async () => {
-    const { root } = store()
-    const chats: TidyUpChat[] = [
-      { title: null, lines: [{ by: 'owner', text: join(root, KEPT, 'a') }] }
-    ]
-    expect(await withoutExpiredAttachmentReferences(root, chats)).toBe(chats)
-  })
-
-  it('strips expired references directly from a formatted prompt with bounded upload checks', async () => {
-    const { root } = store()
-    const expiredIds = Array.from(
-      { length: 12 },
-      (_, index) => `8d7c2b10-4f3a-4e2c-9b61-${String(index).padStart(12, '0')}`
-    )
-    const prompt = [
-      ...expiredIds.map((id, i) => formatNativeChatFileReference(join(root, id, `old-${i}.txt`))),
-      join(root, KEPT, 'logo.png')
-    ].join('\n')
-
-    let active = 0
-    let peak = 0
-    const pending: (() => void)[] = []
-    checkHook.wrap = async (run) => {
-      active += 1
-      peak = Math.max(peak, active)
-      try {
-        if (active < 4 && pending.length < 3) {
-          await new Promise<void>((resolve) => {
-            pending.push(resolve)
-          })
-        } else {
-          for (const release of pending.splice(0)) {
-            release()
-          }
-          await Promise.resolve()
-        }
-        return await run()
-      } finally {
-        active -= 1
-        if (active === 0) {
-          for (const release of pending.splice(0)) {
-            release()
-          }
-        }
-      }
-    }
-    try {
-      const cleaned = await withoutExpiredAttachmentReferencesInText(root, prompt)
-      expect(peak).toBeLessThanOrEqual(4)
-      expect(peak).toBeGreaterThan(1)
-      for (let i = 0; i < expiredIds.length; i += 1) {
-        expect(cleaned).not.toContain(expiredIds[i]!)
-        expect(cleaned).toContain(`old-${i}.txt`)
-      }
-      expect(cleaned).toContain(join(root, KEPT, 'logo.png'))
-    } finally {
-      checkHook.wrap = null
-    }
-  })
 })

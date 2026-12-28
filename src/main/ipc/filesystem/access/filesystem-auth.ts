@@ -73,7 +73,7 @@ export async function resolveAuthorizedPath(
   options: ResolveAuthorizedPathOptions = {}
 ): Promise<string> {
   const resolvedTarget = resolve(targetPath)
-  // An offline bridge project's files aren't read or written through the bridge (slice 10).
+  // An offline bridge project's files aren't read or written through the bridge.
   assertWslBridgePathOnline(resolvedTarget)
   // Reuse store-derived roots while fully checking each candidate.
   const allowedRoots = createAllowedRootsSnapshot(store, options.extraRoots, options.exactRoots)

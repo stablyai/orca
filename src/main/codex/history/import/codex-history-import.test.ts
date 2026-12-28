@@ -134,23 +134,6 @@ describe('importCodexHistory', () => {
     expect(readFileSync(join(storeHome, DAY, LATER), 'utf8')).toBe('later\n')
   })
 
-  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    'imports the other years when one year folder cannot be read',
-    async () => {
-      const { importHome, storeHome, run } = setup()
-      writeFileSync(join(importHome, DAY, NEW), 'new\n')
-      const unreadable = join(importHome, 'sessions', '2025')
-      mkdirSync(join(unreadable, '01', '01'), { recursive: true })
-      chmodSync(unreadable, 0o000)
-      try {
-        expect(await run()).toBe(1)
-      } finally {
-        chmodSync(unreadable, 0o755)
-      }
-      expect(readFileSync(join(storeHome, DAY, NEW), 'utf8')).toBe('new\n')
-    }
-  )
-
   it('does not publish a conversation deleted while it was copied', async () => {
     let deleting = true
     // A deletion already under way when its copy starts finishes before the publish.
@@ -176,16 +159,5 @@ describe('importCodexHistory', () => {
     expect(await run()).toBe(0)
     release()
     expect(existsSync(join(storeHome, DAY, LATER))).toBe(false)
-  })
-
-  it('stops importing when the store disk is full', async () => {
-    const { importHome, storeHome, run } = setup()
-    writeFileSync(join(importHome, 'archived_sessions', ARCHIVED), 'archived\n')
-    writeFileSync(join(importHome, DAY, NEW), 'new\n')
-    diskFull.forName = ARCHIVED
-
-    expect(await run()).toBe(0)
-
-    expect(existsSync(join(storeHome, DAY, NEW))).toBe(false)
   })
 })

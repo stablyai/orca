@@ -1,10 +1,8 @@
 import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import {
-  agentModelCatalogListingKey,
-  agentModelCatalogResultFromEntry
-} from './agent-model-catalog-entry'
+import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
+import { agentModelCatalogListingKey } from './agent-model-catalog-listing-key'
 import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fingerprint'
 import { agentModelCatalogScopedRecord } from './agent-model-catalog-read-scope'
 import type {
@@ -21,7 +19,8 @@ export function seedAccountList(
     return
   }
   const entry = deps.store.observation(scope.fingerprint)
-  if (!entry || entry.discovered?.complete !== true) {
+  // A listing kept through an unavailable probe is cached display data, not a fresh discovery.
+  if (!entry || entry.discovered?.complete !== true || entry.unavailable) {
     return
   }
   const listing = entry.discovered

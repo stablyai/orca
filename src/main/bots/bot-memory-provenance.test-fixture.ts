@@ -174,7 +174,7 @@ export function bot(memory: string, turnEndWaitMs?: number, options?: { chats?: 
       HELD_BOT_RULES,
       !delivered
     )
-    const journal: AgentJournalRenderItem[] = []
+    const journal: AgentJournalRenderItem[] = delivered ? [] : (journals.get(sessionId) ?? [])
     journals.set(sessionId, journal)
     const show = (bodies: AgentJournalItemBody[]): void => {
       for (const body of bodies) {

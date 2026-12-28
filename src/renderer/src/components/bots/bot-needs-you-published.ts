@@ -4,16 +4,46 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 
-const published = new Map<string, Map<symbol, number>>()
-const listeners = new Set<() => void>()
-
-function emit(): void {
-  listeners.forEach((listener) => listener())
+// The panel includes items and asks, but can lag behind a new host prompt.
+export function botAttentionCount(
+  published: number | null,
+  items: number | null,
+  pairedServerAsk: boolean,
+  liveAsks: number
+): number {
+  return Math.max(published ?? 0, (items ?? 0) + Number(pairedServerAsk) + liveAsks)
 }
 
-function subscribe(listener: () => void): () => void {
+const published = new Map<string, Map<symbol, number>>()
+const listeners = new Set<(key: string) => void>()
+
+let pending: ReadonlySet<string> | undefined
+
+function emit(key: string): void {
+  if (pending && pending.has(key) !== Boolean(readPublishedBotNeedsYou(key))) {
+    pending = undefined
+  }
+  listeners.forEach((listener) => listener(key))
+}
+
+export function subscribeBotNeedsYou(listener: (key: string) => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+const skip = () => () => {}
+const none = () => undefined
+
+function readPending() {
+  return (pending ??= new Set(Array.from(published.keys()).filter(readPublishedBotNeedsYou)))
+}
+
+export function usePublishedPendingBots(enabled: boolean) {
+  return useSyncExternalStore<ReadonlySet<string> | undefined>(
+    enabled ? subscribeBotNeedsYou : skip,
+    enabled ? readPending : none,
+    none
+  )
 }
 
 /** The bot's published count, or null while nothing that reads it is mounted. */
@@ -38,13 +68,13 @@ export function usePublishBotNeedsYou(bot: BotRef | null, count: number): void {
     const counts = published.get(key) ?? new Map<symbol, number>()
     published.set(key, counts)
     counts.set(token, count)
-    emit()
+    emit(key)
     return () => {
       counts.delete(token)
       if (counts.size === 0) {
         published.delete(key)
       }
-      emit()
+      emit(key)
     }
   }, [key, count])
 }
@@ -59,12 +89,12 @@ export function usePublishedBotsNeedsYou(bots: readonly BotRef[]): number {
         : keys.split('\n').reduce((sum, key) => sum + (readPublishedBotNeedsYou(key) ?? 0), 0),
     [keys]
   )
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(subscribeBotNeedsYou, read, read)
 }
 
 /** The bot's published count; each row re-renders only when its own number changes. */
 export function usePublishedBotNeedsYou(bot: BotRef): number | null {
   const key = botRefKey(bot)
   const read = (): number | null => readPublishedBotNeedsYou(key)
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(subscribeBotNeedsYou, read, read)
 }

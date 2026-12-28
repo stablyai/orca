@@ -11,7 +11,7 @@ import {
   readBotOfferSource,
   reserveBotOffer,
   settleBotOffer
-} from '../../../bots/bot-remote-offer-journal'
+} from '../../../bots/requests/bot-remote-offer-journal'
 import { botTemplateCreation } from '../../../bots/bot-template-create'
 import { getPublishedHostDescriptor } from '../../hosts/platform-probe/host-descriptor'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'

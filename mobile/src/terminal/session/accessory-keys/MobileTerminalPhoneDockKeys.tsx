@@ -52,6 +52,23 @@ const PLAIN = { ctrl: false, alt: false, shift: false }
 
 type PreparedPress = ReturnType<MobileSessionController['prepareAccessoryPress']>
 
+export type MobileTerminalPhoneDockKeysController = Pick<
+  MobileSessionController,
+  | 'activeHandle'
+  | 'activeHandleRef'
+  | 'canSend'
+  | 'customKeys'
+  | 'dockKeys'
+  | 'insets'
+  | 'isAttaching'
+  | 'isAttachmentBusy'
+  | 'prepareAccessoryPress'
+  | 'cancelAccessoryRepeat'
+  | 'setDeleteKeyTarget'
+  | 'setShowCustomKeyModal'
+  | 'attachImage'
+>
+
 /**
  * The toolbar's Shortcuts panel: named Ctrl combos, the few keys the toolbar lacks, the agent's
  * keys, your own keys and attachments. Desktop width lives in the terminal's ⋯ menu. It scrolls inside a fixed height, keeps the keyboard up and
@@ -68,7 +85,7 @@ export function MobileTerminalPhoneDockKeys({
   moreRef,
   onCollapse
 }: {
-  controller: MobileSessionController
+  controller: MobileTerminalPhoneDockKeysController
   height: number
   smartKeys: AgentSmartKeySet | null
   /** A key with the held Shift, Ctrl or Alt, as the toolbar sends it. */

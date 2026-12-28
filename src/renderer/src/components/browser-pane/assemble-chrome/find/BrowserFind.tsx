@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getFindRequestQuery } from '@/lib/text-search/find-query-bounds'
 import { useGuestEscape } from '../../host-guest/input/use-guest-escape'
 import type { BrowserFindResultEvent, BrowserFindTarget } from './browser-find-target'
+import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
 import { subscribeBrowserFindFocus } from './browser-find-focus-request'
 import { BROWSER_FIND_BAR_ATTRIBUTE } from '../../annotate/palette/use-palette-top-offset'
 
@@ -53,6 +54,7 @@ export default function BrowserFind({
       if (!webview || !text) {
         return
       }
+      void resetBrowserPinchZoom(webview)
       try {
         const requestId = webview.findInPage(text, opts)
         activeFindRef.current = { query: text, guestGeneration, webview, requestId }

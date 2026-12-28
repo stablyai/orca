@@ -109,7 +109,8 @@ function isBrowserOnlyRefusal(scope: RpcCallerScope, method: string, params: unk
   const fields = SettingsFields.safeParse(params).data
   return (
     fields !== undefined &&
-    PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => fields[key] !== undefined)
+    (PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => fields[key] !== undefined) ||
+      fields.chatNaming !== undefined)
   )
 }
 

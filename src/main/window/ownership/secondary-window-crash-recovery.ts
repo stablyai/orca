@@ -33,7 +33,7 @@ export function focusRegisteredDesktopWindow(
       return false
     }
   }
-  if (win.isMinimized()) {
+  if (win.isMinimized() && mode === 'focus') {
     win.restore()
   }
   if (isBackgroundLaunch()) {
@@ -44,8 +44,9 @@ export function focusRegisteredDesktopWindow(
   if (mode === 'focus') {
     win.show()
     win.focus()
-  } else {
-    showWindowWithoutStealingFocus(win)
+  } else if (!win.isVisible() && !win.isMinimized()) {
+    // An open window stays where it is: raising it could cover what the user is working in.
+    win.showInactive()
   }
   return true
 }

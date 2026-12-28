@@ -169,6 +169,18 @@ export const TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES: TerminalFileLinkTapConfor
     windowsHost: true
   },
   {
+    name: 'RSpec rerun example id',
+    lineText: 'rspec ./spec/calc_spec.rb[1:3] # calc doubles 1',
+    tapText: 'calc_spec',
+    expected: { pathText: './spec/calc_spec.rb', line: null, column: null }
+  },
+  {
+    name: 'RSpec bisect example ids',
+    lineText: '  rspec ./spec/order_spec.rb[1:1,1:4] --order rand --seed 1',
+    tapText: 'order_spec',
+    expected: { pathText: './spec/order_spec.rb', line: null, column: null }
+  },
+  {
     name: 'surrounding punctuation',
     lineText: 'open (src/a.ts) now',
     tapText: 'a.ts',

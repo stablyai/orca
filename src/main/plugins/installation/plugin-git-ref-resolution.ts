@@ -20,6 +20,8 @@ import type {
   PluginGitResolution,
   PluginGitSourceResolution
 } from '../../../shared/plugins/installation/plugin-git-resolution'
+import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { runPluginGit } from './plugin-git-repository'
 import { PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 
@@ -153,7 +155,14 @@ export async function resolvePluginGitRefCommit(input: {
       temporaryRoot
     )
     return parsePluginGitSingleRefCommit(output, ref)
-  } catch {
+  } catch (error) {
+    // Do not fall back to a full clone against the same timed-out remote or during shutdown abort.
+    if (
+      error instanceof GitCommandTimeoutError ||
+      (error instanceof Error && error.name === 'AbortError')
+    ) {
+      throw error
+    }
     return null
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true })
@@ -197,7 +206,7 @@ export async function resolvePluginGitSource(input: {
     return {
       ok: false,
       reason: 'unreachable',
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true })

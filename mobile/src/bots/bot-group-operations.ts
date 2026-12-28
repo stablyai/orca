@@ -1,4 +1,3 @@
-import { randomV4Uuid } from '../platform/random-v4-uuid'
 import * as z from 'zod'
 import { isAdmissibleAgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-schemas'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-types'
@@ -146,7 +145,7 @@ export const botRoster = bindDeferredRpcOperation(
 
 export async function sendGroupPost(
   client: Parameters<typeof groupSend.request>[0],
-  post: Omit<Parameters<typeof groupSend.request>[1], 'messageId' | 'followUps'> & {
+  post: Omit<Parameters<typeof groupSend.request>[1], 'followUps'> & {
     queueFollowUps: boolean | null
   }
 ) {
@@ -154,7 +153,6 @@ export async function sendGroupPost(
   return groupSend.interpret(
     await groupSend.request(client, {
       ...fields,
-      messageId: randomV4Uuid(),
       ...(queueFollowUps === null
         ? {}
         : { followUps: queueFollowUps ? ('queue' as const) : ('steer' as const) }),

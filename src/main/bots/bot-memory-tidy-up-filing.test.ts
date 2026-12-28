@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyBotMemoryChange } from '../../shared/bot-memory-lines'
-import { TIDY_UP_FAILURES, TIDY_UP_MAX_FILED } from './bot-memory-tidy-up'
+import { TIDY_UP_MAX_FILED } from './bot-memory-tidy-up'
 import { checkTidyUpDraft } from './bot-memory-tidy-up-draft'
 
 const fact = (n: number): string => `- 2026-01-${String((n % 28) + 1).padStart(2, '0')} fact ${n}`
@@ -35,15 +35,6 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
     expect(after).toContain(pointer)
   })
 
-  it('archives nothing for the lines it left in MEMORY.md', () => {
-    const checked = checkTidyUpDraft(before, draft)
-    if ('refused' in checked) {
-      throw new Error(checked.refused)
-    }
-    const removed = checked.plan.change.removed.map(({ line }) => line.trimEnd())
-    expect(removed).toEqual(range(0, TIDY_UP_MAX_FILED).map(fact))
-  })
-
   it('files a line into every topic, so each new pointer has its file', () => {
     const later = '- 2026-11-22 Later facts: memory/later.md'
     const checked = checkTidyUpDraft(before, {
@@ -65,30 +56,5 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
     expect(after).toContain(later)
     expect(after).toContain(fact(19))
     expect(after).not.toContain(`${fact(20)}\n`)
-  })
-
-  it('still refuses a draft with more topics than a night may file', () => {
-    const checked = checkTidyUpDraft(before, {
-      index: lines(range(TIDY_UP_MAX_FILED + 1, 40)),
-      topics: new Map(range(0, TIDY_UP_MAX_FILED + 1).map((n) => [`topic-${n}`, [fact(n)]])),
-      replaced: []
-    })
-    expect(checked).toEqual({ refused: TIDY_UP_FAILURES.tooManyFiled })
-  })
-
-  it('takes out a line past the limit that the draft replaces', () => {
-    const corrected = '- 2026-01-25 fact 24, corrected'
-    const checked = checkTidyUpDraft(before, {
-      index: `${pointer}\n${corrected}\n${lines(range(25, 40))}`,
-      topics: new Map([['older', range(0, 25).map(fact)]]),
-      replaced: [fact(24)]
-    })
-    if ('refused' in checked) {
-      throw new Error(checked.refused)
-    }
-    const after = applyBotMemoryChange(before, checked.plan.change)
-    expect(after).toContain(corrected)
-    expect(after).not.toContain(`${fact(24)}\n`)
-    expect(after).toContain(fact(23))
   })
 })

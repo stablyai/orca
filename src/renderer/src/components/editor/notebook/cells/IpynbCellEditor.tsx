@@ -78,14 +78,18 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
     }
   }
 
-  if (!active && cell.kind === 'markdown') {
+  if (cell.kind === 'markdown' && (!active || !cell.editable)) {
     return (
       <div
-        role="button"
+        role={cell.editable ? 'button' : undefined}
+        // Protected cells stay focusable: Shift+Enter walks to the next [tabindex="0"].
         tabIndex={0}
-        className="min-h-8 cursor-text rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        onDoubleClick={() => activate(null)}
-        onKeyDown={activateOnKeyDown}
+        className={cn(
+          'min-h-8 rounded-md px-3 py-1 outline-none focus-visible:ring-1 focus-visible:ring-ring',
+          cell.editable && 'cursor-text'
+        )}
+        onDoubleClick={cell.editable ? () => activate(null) : undefined}
+        onKeyDown={cell.editable ? activateOnKeyDown : undefined}
       >
         <IpynbCellAttachments attachments={cell.attachments}>
           <IpynbMarkdownCell source={source} components={IPYNB_MARKDOWN_CELL_COMPONENTS} />
@@ -237,6 +241,7 @@ function IpynbSourceEditor({
     const editorInstance = monaco.editor.create(container, {
       dropIntoEditor: { enabled: false },
       model,
+      readOnly: !cell.editable,
       automaticLayout: true,
       // Match preview geometry; the decorations lane supplies the inset without a gutter.
       ...typographyOptions,
@@ -358,6 +363,7 @@ function IpynbSourceEditor({
     lineHeightRef.current = typographyOptions.lineHeight
     editorInstance.updateOptions({
       ...typographyOptions,
+      readOnly: !cell.editable,
       wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
     syncingSourceRef.current = true
@@ -367,7 +373,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, typographyOptions])
+  }, [source, cell.language, cell.kind, cell.editable, typographyOptions])
 
   return <div ref={containerRef} />
 }

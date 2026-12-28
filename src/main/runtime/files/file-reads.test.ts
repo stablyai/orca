@@ -15,6 +15,7 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import { RuntimeFileAccess } from './file-access'
 import { RuntimeFileMutations } from './file-mutations'
 import { RuntimeFileReads } from './file-reads'
+import { DOC_PREVIEW_PATH_AUTHORIZATION_ERROR } from '../../../shared/document-preview/doc-preview-file-access'
 import type { ResolvedRuntimeFileWorktree } from './file-target'
 import { RuntimeFileWatches } from './watch/file-watches'
 
@@ -76,6 +77,8 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
   }
 
   const store = partialRuntimeStore({
+    getProjectGroups: () => [],
+    getProjects: () => [],
     getFolderWorkspaces: () => [
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: allowed-root authorization reads only folderPath, projectGroupId, and host fields.
       { id: 'folder:bot', folderPath: botHome, projectGroupId: 'bots' } as FolderWorkspace
@@ -214,4 +217,53 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
       allowLinks
     )
   ).rejects.toThrow(PATH_OUTSIDE_ALLOWED_DIRECTORIES)
+})
+
+it('serves a linked HTML report but keeps unselected Git roots out of its assets', async () => {
+  base = await realpath(await mkdtemp(join(tmpdir(), 'orca-task-preview-')))
+  const project = join(base, 'project')
+  const task = join(base, 'task')
+  const reports = join(project, 'reports')
+  await mkdir(join(reports, 'excluded', '.git'), { recursive: true })
+  await mkdir(task)
+  await writeFile(join(reports, 'index.html'), 'report')
+  await writeFile(join(reports, 'style.css'), 'style')
+  await writeFile(join(reports, 'excluded', 'style.css'), 'other')
+  await symlink(reports, join(task, 'reports'), 'junction')
+  await writeFile(
+    join(task, '.orca-task-folder.json'),
+    JSON.stringify({ id: 'task', taskRootPath: task, linkedRootEntries: ['reports'] })
+  )
+
+  const store = partialRuntimeStore({
+    getRepoForHost: () => ({
+      kind: 'folder',
+      id: 'project',
+      path: project,
+      displayName: 'project',
+      badgeColor: '',
+      addedAt: 0
+    })
+  })
+  const reads = new RuntimeFileReads({
+    requireStore: () => store,
+    resolveRuntimeFileTarget: async () => ({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: preview resolves the task from these fields.
+      worktree: {
+        id: 'wt',
+        repoId: 'project',
+        path: task,
+        taskFolderRoot: task,
+        taskFolderId: 'task'
+      } as ResolvedRuntimeFileWorktree,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+  })
+  const preview = (file: string) =>
+    reads.readDocPreviewFile('id:wt', file, 'reports/index.html', 'reports', [])
+  await expect(preview('reports/index.html')).resolves.toMatchObject({ content: 'report' })
+  await expect(preview('reports/style.css')).resolves.toMatchObject({ content: 'style' })
+  await expect(preview('reports/excluded/style.css')).rejects.toThrow(
+    DOC_PREVIEW_PATH_AUTHORIZATION_ERROR
+  )
 })

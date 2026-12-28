@@ -12,14 +12,10 @@ import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const PINNED_DIR_FLAGS =
   constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)
-
-const isMissingCode = (error: unknown): boolean => {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
 
 function assertInsideRealRoot(realRoot: string, realTarget: string, label: string): void {
   const rel = relative(realRoot, realTarget)
@@ -53,10 +49,10 @@ async function assertDirectoryUnchanged(
 
 /** Opens and pins `segments` under `home` without traversing symlinks. On Linux each step walks
  *  through `/proc/self/fd/<fd>` so concurrent symlink swaps cannot redirect writes or unlinks. */
-async function openPinnedSubdirectory(
+export async function openPinnedSubdirectory(
   home: string,
   segments: readonly string[],
-  options: { create: boolean; unlinkLeadingSymlink?: boolean }
+  options: { create: boolean; unlinkLeadingSymlink?: boolean; rejectLinks?: boolean }
 ): Promise<{
   dirPath: string
   assertStillContained: () => Promise<void>
@@ -76,7 +72,7 @@ async function openPinnedSubdirectory(
           const isSymlink =
             code === 'ELOOP' ||
             (code === 'ENOTDIR' && (await lstat(stepPath).catch(() => null))?.isSymbolicLink())
-          if (isSymlink) {
+          if (isSymlink && !options.rejectLinks) {
             if (!options.create && !options.unlinkLeadingSymlink) {
               await currentHandle.close().catch(() => undefined)
               return null
@@ -124,7 +120,7 @@ async function openPinnedSubdirectory(
   for (const segment of segments) {
     const stepPath = join(currentPath, segment)
     const entry = await lstat(stepPath).catch((error: unknown) => {
-      if (isMissingCode(error)) {
+      if (isDefinitiveAbsence(error)) {
         return null
       }
       throw error
@@ -134,7 +130,7 @@ async function openPinnedSubdirectory(
         return null
       }
       await mkdir(stepPath, { mode: 0o700 })
-    } else if (entry.isSymbolicLink()) {
+    } else if (entry.isSymbolicLink() && !options.rejectLinks) {
       if (!options.create && !options.unlinkLeadingSymlink) {
         return null
       }
@@ -213,9 +209,12 @@ export async function removeContainedSubdirectoryFile(
 }
 
 /** Reads a bounded regular user file; returns null when missing. */
-export async function readBoundedUserFile(sourcePath: string): Promise<Buffer | null> {
+export async function readBoundedUserFile(
+  sourcePath: string,
+  expected?: { dev: bigint; ino: bigint }
+): Promise<Buffer | null> {
   const opened = await openLocalRegularFile(sourcePath).catch((error: unknown) => {
-    if (isMissingCode(error)) {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
@@ -224,6 +223,12 @@ export async function readBoundedUserFile(sourcePath: string): Promise<Buffer | 
     return null
   }
   try {
+    if (expected) {
+      const actual = await opened.handle.stat({ bigint: true })
+      if (actual.dev !== expected.dev || actual.ino !== expected.ino) {
+        throw new Error('Antigravity profile input changed')
+      }
+    }
     if (opened.stats.size > ANTIGRAVITY_SETTINGS_MAX_BYTES) {
       throw fileTooLargeError(opened.stats.size, ANTIGRAVITY_SETTINGS_MAX_BYTES)
     }

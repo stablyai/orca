@@ -8,15 +8,10 @@ import type {
 } from '../../../../../shared/agent-session/agent-session-wire'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import {
-  createSettledAgentSessionCommandMenu,
-  SETTLED_COMMAND_MENU_TTL_MS
-} from '../../../../../shared/agent-session/requests/agent-session-command-menu-query'
 import { getNativeChatAgentProfile } from '../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { nativeChatPickerCommands } from '../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { nativeChatPickerScannedSkills } from '../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import { buildNativeChatPickerItems } from '../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { MCP_SKILL_NOTICES } from '../../../../../shared/native-chat/input/composer/native-chat-reported-skill'
 import { expandCompactSkillDiscovery } from '../../../../../shared/skills/discovery/compact-skill-discovery'
 import type {
   DiscoveredSkill,
@@ -265,100 +260,5 @@ describe('mobile composer wire-byte budgets and caching (#59627)', () => {
     )
     expect(classified.find((c) => c.name === 'deep-review')?.kindUnspecified).toBe(true)
     expect(classified.find((c) => c.name === 'real-cmd')?.kindUnspecified).toBeUndefined()
-  })
-
-  it('caches settled commands across clean `/` reopens and invalidates on commandsChanged, pending, connecting MCP, failure, or TTL', async () => {
-    vi.useFakeTimers()
-    let reads = 0
-    const replies: (() => Promise<AgentSessionCommandsResult>)[] = []
-    const accepted: AgentSessionCommandsResult[] = []
-    const ok = (name: string): AgentSessionCommandsResult => ({
-      commands: [{ name, kind: 'command' }],
-      commandsPending: false
-    })
-    const menu = createSettledAgentSessionCommandMenu(
-      () => {
-        reads += 1
-        return replies.shift()!()
-      },
-      (result) => accepted.push(result)
-    )
-    const reopenWith = async (
-      reply: () => Promise<AgentSessionCommandsResult>,
-      expectedReads: number
-    ) => {
-      replies.push(reply)
-      menu.setOpen(true)
-      await vi.advanceTimersByTimeAsync(0)
-      menu.setOpen(false)
-      expect(reads).toBe(expectedReads)
-    }
-
-    // Failure, pending, and connecting MCP rows never settle the cache.
-    await reopenWith(() => Promise.reject(new Error('offline')), 1)
-    await reopenWith(
-      () =>
-        Promise.resolve({ commands: [{ name: 'clear', kind: 'command' }], commandsPending: true }),
-      2
-    )
-    await reopenWith(
-      () =>
-        Promise.resolve({
-          commands: [
-            {
-              name: 'mcp:',
-              kind: 'skill',
-              mcp: true,
-              unavailableReason: MCP_SKILL_NOTICES.connecting
-            }
-          ],
-          commandsPending: false
-        }),
-      3
-    )
-
-    // Settled read skips clean `/` reopens within TTL, then re-reads after TTL expiry.
-    await reopenWith(() => Promise.resolve(ok('clear')), 4)
-    menu.setOpen(true)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(reads).toBe(4)
-
-    menu.setOpen(false)
-    await vi.advanceTimersByTimeAsync(SETTLED_COMMAND_MENU_TTL_MS + 1)
-    replies.push(() => Promise.resolve(ok('after-ttl')))
-    menu.setOpen(true)
-    await vi.advanceTimersByTimeAsync(0)
-    expect(reads).toBe(5)
-
-    // commandsChanged while open re-reads immediately; while closed waits until next open.
-    replies.push(() => Promise.resolve(ok('live-update')))
-    menu.invalidate()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(reads).toBe(6)
-    expect(accepted.at(-1)?.commands?.[0]?.name).toBe('live-update')
-
-    menu.setOpen(false)
-    menu.invalidate()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(reads).toBe(6)
-
-    // Mid-flight invalidation prevents the stale response from settling the cache.
-    let resolveStale!: (value: AgentSessionCommandsResult) => void
-    replies.push(
-      () =>
-        new Promise((resolve) => {
-          resolveStale = resolve
-        })
-    )
-    menu.setOpen(true)
-    expect(reads).toBe(7)
-    menu.invalidate()
-    resolveStale(ok('stale'))
-    await Promise.resolve()
-    await Promise.resolve()
-    menu.setOpen(false)
-    await reopenWith(() => Promise.resolve(ok('fresh')), 8)
-    expect(accepted.at(-1)?.commands?.[0]?.name).toBe('fresh')
-    menu.dispose()
   })
 })

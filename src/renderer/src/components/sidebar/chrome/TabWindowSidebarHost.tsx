@@ -6,7 +6,8 @@ import React, {
   useState,
   useSyncExternalStore
 } from 'react'
-import { Archive, Bot as BotIcon, FolderX, Terminal } from 'lucide-react'
+import { Archive, FolderX, Terminal } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
@@ -78,7 +79,7 @@ function TabWindowFallbackSidebar({
   ) : scope.reason === 'workspace-archived' ? (
     <Archive className="size-4" aria-hidden />
   ) : scope.reason === 'bot-deleted' || scope.reason === 'bot-unavailable' ? (
-    <BotIcon className="size-4" aria-hidden />
+    <BotFaceIcon className="size-4" aria-hidden />
   ) : (
     <FolderX className="size-4" aria-hidden />
   )

@@ -96,6 +96,7 @@ export function NativeChatSubagentSheet({
     <>
       <div
         aria-hidden
+        data-native-chat-subagent-scrim=""
         className="absolute inset-0 z-40 bg-black/35 animate-in fade-in-0 duration-[220ms] motion-reduce:animate-none"
         onClick={onClose}
       />

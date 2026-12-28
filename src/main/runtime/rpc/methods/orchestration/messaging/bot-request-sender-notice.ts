@@ -3,24 +3,27 @@
 
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { BotRequestOutcome } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
+import {
+  botRequestNoticePayload,
+  type BotRequestOutcome
+} from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
   answeredOnCard,
   botRequestUnansweredText,
   type BotRequestRecord
-} from '../../../../../bots/bot-request-view'
+} from '../../../../../bots/requests/bot-request-view'
 import {
   botRequestHeldText,
   botRequestNotStartedText,
   type BotRequestNotStarted
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
 import {
   claimBotRequestHeldNotice,
   claimBotRequestPendingNotice
 } from '../../../../orchestration/db/bot-requests/bot-request-pending-notices'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
+import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { botRequestRecord } from './bot-request-record'
 import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
 import { mayNameSession } from './session-recipient'
@@ -190,7 +193,7 @@ function deliverNotice(
           notice: { requestId: request.id }
         })
       } else {
-        queuePeerMailNotice(db, conversation.conversation_id, id, { ...reply, priority: 'high' })
+        queuePeerMailNotice(db, conversation.conversation_id, id, reply)
       }
       return true
     })
@@ -213,9 +216,10 @@ function deliverNotice(
       to: sender.to,
       subject,
       body: notice.body,
-      // A word that is not the request's end names no thread, so nothing keyed on it reads it;
-      // mark it high priority so it still wakes an idle sender immediately.
-      ...(notice.ends ? { threadId, replyTo: request.id } : { priority: 'high' }),
+      // A word that is not the request's end names no thread, so nothing keyed on it reads it.
+      ...(notice.ends
+        ? { threadId, replyTo: request.id, payload: botRequestNoticePayload(request.id) }
+        : {}),
       runId: sender.runId
     })
   })

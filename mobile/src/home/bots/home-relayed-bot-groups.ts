@@ -3,8 +3,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import { hostBotsKey } from '../../bots/host-bots-read'
-import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
+import type { KeptComputerBots } from '../../bots/hosts/kept-computer-bots'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HomeComputerBots, HomeRelayedBotGroups } from './home-bots-query'
 import {

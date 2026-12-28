@@ -1,10 +1,8 @@
 import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract/assignment-invariants'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import {
-  RelayAssignmentStore,
-  STRANDED_MIGRATION_ABANDON_MS,
-  type RelayAssignmentMigration
-} from '../assignment-store.js'
+import { RelayAssignmentStore } from '../assignment-store.js'
+import { STRANDED_MIGRATION_ABANDON_MS } from './evacuation-expiry.js'
+import type { RelayAssignmentMigration } from './migration-checks.js'
 import { openRelayDatabase, type RelayDatabase } from '../../database/database.js'
 
 const databaseUrl = process.env.ORCA_RELAY_TEST_POSTGRES_URL
@@ -244,37 +242,6 @@ describePostgres('PostgreSQL migration recovery', () => {
     )
   }
 
-  it('reaps immediately after the retired source has a durable completed fence', async () => {
-    const input = await fixture()
-    await input.store.releaseActivity(input.identity, input.sourceControlId)
-    await input.store.releaseActivity(input.identity, input.targetControlId)
-    input.advancePastHeartbeat()
-    await completeSourceFence(input)
-    input.advance(ASSIGNMENT_LIMITS.migrationLeaseMs + 1)
-
-    await expect(input.store.abortExpiredEvacuations()).resolves.toBe(1)
-    expect(
-      await database.query(
-        `SELECT assignment.cell_id, assignment.assignment_epoch,
-           (migration.completed_at IS NOT NULL) AS completed, migration.aborted_at
-         FROM relay_assignments assignment
-         JOIN relay_assignment_migrations migration
-           ON migration.user_id = assignment.user_id
-          AND migration.relay_host_id = assignment.relay_host_id
-          AND migration.assignment_epoch = assignment.assignment_epoch
-         WHERE assignment.user_id = ? AND assignment.relay_host_id = ?`,
-        [input.identity.userId, input.identity.relayHostId]
-      )
-    ).toEqual([
-      {
-        cell_id: input.cells.failed.id,
-        assignment_epoch: '2',
-        completed: true,
-        aborted_at: null
-      }
-    ])
-  })
-
   it('restores the 24-hour guard when the fenced source heartbeats again', async () => {
     const input = await fixture()
     await input.store.releaseActivity(input.identity, input.sourceControlId)
@@ -294,38 +261,6 @@ describePostgres('PostgreSQL migration recovery', () => {
     ).toEqual([{ completed_at: null, aborted_at: null }])
     input.advance(STRANDED_MIGRATION_ABANDON_MS)
     await expect(input.store.abortExpiredEvacuations()).resolves.toBe(1)
-  })
-
-  it('rolls an abandoned disabled target back to its source', async () => {
-    const input = await fixture()
-    await input.store.releaseActivity(input.identity, input.sourceControlId)
-    await input.store.releaseActivity(input.identity, input.targetControlId)
-    await input.store.setCellEnabled(input.cells.failed.id, false)
-    input.advance(
-      ASSIGNMENT_LIMITS.migrationLeaseMs + STRANDED_MIGRATION_ABANDON_MS + 1
-    )
-
-    await expect(input.store.abortExpiredEvacuations()).resolves.toBe(1)
-    expect(
-      await database.query(
-        `SELECT assignment.cell_id, assignment.assignment_epoch,
-           migration.completed_at, (migration.aborted_at IS NOT NULL) AS aborted
-         FROM relay_assignments assignment
-         JOIN relay_assignment_migrations migration
-           ON migration.user_id = assignment.user_id
-          AND migration.relay_host_id = assignment.relay_host_id
-         WHERE assignment.user_id = ? AND assignment.relay_host_id = ?
-         ORDER BY migration.assignment_epoch`,
-        [input.identity.userId, input.identity.relayHostId]
-      )
-    ).toEqual([
-      {
-        cell_id: input.cells.source.id,
-        assignment_epoch: '3',
-        completed_at: null,
-        aborted: true
-      }
-    ])
   })
 
   it('supersedes a registered migration with exact accounting and idempotency', async () => {

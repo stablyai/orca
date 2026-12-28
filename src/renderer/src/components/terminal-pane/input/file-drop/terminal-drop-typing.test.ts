@@ -1,0 +1,100 @@
+// @vitest-environment happy-dom
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import type { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
+
+type Staging = Awaited<ReturnType<typeof stageClientFilesForAgent>>
+
+const mocks = vi.hoisted(() => ({ stage: vi.fn(), message: vi.fn() }))
+
+vi.mock('sonner', () => ({
+  toast: { error: vi.fn(), loading: vi.fn(), dismiss: vi.fn(), message: mocks.message }
+}))
+vi.mock('@/runtime/files/imports/agent-file-staging', () => ({
+  resolveAgentStagingWorktreePath: () => '/home/me/repo',
+  stageClientFilesForAgent: mocks.stage
+}))
+
+import { captureNativeTerminalFileDrop } from './terminal-native-file-drop-destination'
+import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
+
+const TAB_ID = 'tab-1'
+const LEAF_ID = '11111111-1111-4111-8111-111111111111'
+
+function openRemotePane() {
+  const sent: string[] = []
+  const pane = { id: 1, leafId: LEAF_ID }
+  const transport = {
+    getPtyId: () => 'pty-1',
+    isConnected: () => true,
+    getExecutionHostId: () => 'runtime:env-1',
+    sendInput: (data: string) => sent.push(data) > 0
+  }
+  const drop = (name: string) => {
+    const upload = Promise.withResolvers<Staging>()
+    mocks.stage.mockReturnValueOnce(upload.promise)
+    const fakes = {
+      manager: { getPanes: () => [pane] },
+      paneTransports: new Map([[pane.id, transport]]),
+      worktreeId: 'wt-1',
+      tabId: TAB_ID,
+      cwd: undefined,
+      pane
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drop only reads the pane and transport members faked above.
+    const delivered = captureNativeTerminalFileDrop(fakes as never)([`/Users/me/${name}`])
+    return async () => {
+      const file = { sourcePath: `/Users/me/${name}`, hostPath: `/drops/${name}` }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drop only reads hostPath from staged files.
+      upload.resolve({ staged: [file], skipped: [], failed: [] } as never)
+      await delivered
+    }
+  }
+  return { sent, drop, transport }
+}
+
+function type(): void {
+  vi.advanceTimersByTime(1)
+  recordTerminalUserInputForLeaf(TAB_ID, LEAF_ID)
+  vi.advanceTimersByTime(1)
+}
+
+// One clock for the file: the store ignores input stamps older than the last one.
+beforeAll(() => {
+  vi.useFakeTimers({ now: 1_000 })
+})
+
+beforeEach(() => {
+  mocks.message.mockClear()
+})
+
+afterAll(() => {
+  vi.useRealTimers()
+})
+
+it('pastes every overlapping upload, whichever ends first, while nothing is typed', async () => {
+  const { sent, drop } = openRemotePane()
+  type()
+  const finishFirst = drop('a.txt')
+  vi.advanceTimersByTime(1)
+  const finishSecond = drop('b.txt')
+  vi.advanceTimersByTime(1)
+  await finishSecond()
+  vi.advanceTimersByTime(1)
+  await finishFirst()
+  expect(sent).toEqual(['/drops/b.txt ', '/drops/a.txt '])
+  expect(mocks.message).not.toHaveBeenCalled()
+})
+
+it('never writes into a draft typed during the upload, even after a later drop pasted', async () => {
+  const { sent, drop } = openRemotePane()
+  const finishFirst = drop('a.txt')
+  type()
+  const finishSecond = drop('b.txt')
+  await finishSecond()
+  await finishFirst()
+  expect(sent).toEqual(['/drops/b.txt '])
+  expect(mocks.message).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ description: '/drops/a.txt' })
+  )
+})

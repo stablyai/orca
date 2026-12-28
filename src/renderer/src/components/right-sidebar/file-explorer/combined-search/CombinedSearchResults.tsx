@@ -41,14 +41,14 @@ export function CombinedSearchResults({
   rowActions,
   toNode,
   workspaceId,
-  onMenuClosed
+  onFocusLost
 }: CombinedSearchResultsState & {
   scopeLabel?: string
   query: string
   rowActions: NameMatchRowActions
   toNode: ToNode
   workspaceId: string | null
-  onMenuClosed: () => void
+  onFocusLost: () => void
 }): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const { virtualizer, totalSize, virtualRows } = useSidebarRowsVirtualizer<HTMLDivElement>({
@@ -127,7 +127,7 @@ export function CombinedSearchResults({
                   rowActions={rowActions}
                   toNode={toNode}
                   workspaceId={workspaceId}
-                  onMenuClosed={onMenuClosed}
+                  onFocusLost={onFocusLost}
                 />
               </div>
             )

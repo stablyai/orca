@@ -1,15 +1,11 @@
+import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import React, { useCallback, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
 import type { GitHubImageUploadAddress } from '@/components/github/github-image-upload'
-import {
-  getCommentBodySubmitState,
-  hasBoundedCommentBodyText
-} from '@/lib/source-control/review/comments/comment-body-submit-state'
-import { translate } from '@/i18n/i18n'
+import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function CommentReplyForm({
@@ -33,21 +29,13 @@ export function CommentReplyForm({
 
   const submit = useCallback(async () => {
     const bodyState = getCommentBodySubmitState(body)
-    if (bodyState.status === 'empty' || submitting || uploading) {
-      return
-    }
-    if (bodyState.status === 'too-large-leading-whitespace') {
-      toast.error(
-        translate(
-          'auto.components.GitHubItemDialog.commentTooLarge',
-          'Comment is too large to submit safely.'
-        )
-      )
+    if (bodyState.status !== 'ready' || submitting || uploading) {
       return
     }
     setSubmitting(true)
     try {
-      const ok = await onSubmit(bodyState.body)
+      // Raw draft: conversation replies keep leading indentation that opens a Markdown block.
+      const ok = await onSubmit(body)
       if (!mountedRef.current) {
         return
       }
@@ -60,28 +48,32 @@ export function CommentReplyForm({
       }
     }
   }, [body, mountedRef, onSubmit, submitting, uploading])
-  const canSubmitReply = hasBoundedCommentBodyText(body)
+  const field = useCommentField(body)
 
   return (
     <div className={cn('rounded-md border border-border/50 bg-background/60 p-2', className)}>
-      <GitHubMarkdownComposer
-        imageUploadAddress={imageUploadAddress}
-        onImageUploadPendingChange={setUploading}
-        value={body}
-        onChange={setBody}
-        placeholder={placeholder}
-        disabled={submitting}
-        autoFocus
-        minHeightClassName="min-h-24"
-        onSubmitShortcut={() => void submit()}
-      />
+      {field.hint}
+      <div className={cn('rounded-md', field.hint && 'ring-1 ring-destructive')}>
+        <GitHubMarkdownComposer
+          errorId={field.props['aria-describedby']}
+          imageUploadAddress={imageUploadAddress}
+          onImageUploadPendingChange={setUploading}
+          value={body}
+          onChange={setBody}
+          placeholder={placeholder}
+          disabled={submitting}
+          autoFocus
+          minHeightClassName="min-h-24"
+          onSubmitShortcut={() => void submit()}
+        />
+      </div>
       <div className="mt-2 flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onCancel}>
           {t('auto.components.GitHubItemDialog.675bc0d638', 'Cancel')}
         </Button>
         <Button
           size="sm"
-          disabled={!canSubmitReply || submitting || uploading}
+          disabled={!field.canSubmit || submitting || uploading}
           onClick={() => void submit()}
         >
           {submitting

@@ -12,7 +12,7 @@ const POOL_SOURCE = resolve(
   'src/main/ipc/filesystem/watcher-process/runtime-pool/runtime-watcher-process-pool.ts'
 )
 const FAILURE_SOURCE = resolve(
-  'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-failure.ts'
+  'src/main/filesystem/watcher-process/parcel-watcher-process-failure.ts'
 )
 const REGISTRY_SOURCE = resolve(
   'src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry.ts'

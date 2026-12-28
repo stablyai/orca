@@ -1,7 +1,9 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
 import type { AgentSessionStatusSummary } from '../../../../../src/shared/agent-session/agent-session-wire'
-import { structuredTargetSelectionsEqual } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  stagedTargetSelectionsEqual,
+  type StructuredAgentSessionStagedTargetSelection as StagedTarget
+} from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-status-feed'
 
@@ -53,13 +55,13 @@ export const useMobileStructuredSessionHostAgent = (args: HostExecutionArgs): st
 
 export function useMobileStructuredSessionStagedTargetSelection(
   args: HostExecutionArgs
-): StructuredAgentSessionTargetSelection | null | undefined {
-  const cached = useRef<StructuredAgentSessionTargetSelection | null | undefined>(undefined)
+): StagedTarget | null | undefined {
+  const cached = useRef<StagedTarget | null | undefined>(undefined)
   return useHostSummaryValue(args, (s) => {
     const next = s === undefined ? undefined : (s.stagedTargetSelection ?? null)
     const prev = cached.current
     return prev === next ||
-      (prev != null && next != null && structuredTargetSelectionsEqual(prev, next))
+      (prev != null && next != null && stagedTargetSelectionsEqual(prev, next))
       ? prev
       : (cached.current = next)
   })

@@ -2,7 +2,6 @@ import { useRendererPtyVisibilityClaims } from '../../pty-transport/delivery/use
 import { useActiveRendererPty } from '../../pty-transport/delivery/use-active-renderer-pty'
 import { syncPaneOutputCadences } from '../../pty-transport/renderer-active-pty'
 import { useTerminalPaneExpandEvent } from '../../layout/expand/use-terminal-pane-expand-event'
-import { isMenuTerminalSelection } from '../../input/focus/terminal-menu-selection'
 import { useTerminalPaneFocusEvent } from '../../input/focus/use-terminal-pane-focus-event'
 import { useTerminalProgrammaticPasteEvent } from '../../input/paste/use-terminal-programmatic-paste-event'
 import { useTerminalDictationInsertEvent } from '../../input/paste/use-terminal-dictation-insert-event'
@@ -80,6 +79,7 @@ export function useTerminalPaneGlobalEffects({
   const previousManagerRef = useRef<PaneManager | null>(null)
   const wasVisibleRef = useRef(true)
   const wasWorktreeActiveRef = useRef(isWorktreeActive)
+  const wasChatViewRef = useRef(isChatViewMode)
   const hasCompletedVisibleResumeRef = useRef(false)
   const renderingSuspendedByVisibilityRef = useRef(false)
   const hiddenReasonRef = useRef<TerminalHiddenReason | null>(null)
@@ -173,6 +173,8 @@ export function useTerminalPaneGlobalEffects({
     const container = containerRef.current
     const wasVisible = wasVisibleRef.current
     const wasWorktreeActive = wasWorktreeActiveRef.current
+    const chatViewChanged = wasChatViewRef.current !== isChatViewMode
+    wasChatViewRef.current = isChatViewMode
     isActiveRef.current = isActive
     isVisibleRef.current = rendererVisible
     if (rendererVisible) {
@@ -186,9 +188,10 @@ export function useTerminalPaneGlobalEffects({
             canLightResumePaneRendering((visit) => manager.forEachInternalPane(visit))))
       resumeTerminalVisibility({
         manager,
-        isActive: isActive && !isMenuTerminalSelection(tabId),
+        isActive,
         // Tab-wide chat covers only its chat leaf; active split terminals still need reveal focus.
         isChatViewMode: isChatViewMode && activePaneIsCoveredByNativeChat(manager),
+        chatViewChanged,
         wasVisible,
         shouldUseLightTabResume,
         captureViewportPositions,

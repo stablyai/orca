@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parse, type ParseError } from 'jsonc-parser'
 import type { HooksConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import {
   CLAUDE_AGENT_VIEW_COMMAND,
   CLAUDE_AGENT_VIEW_SHORTCUTS,
@@ -11,6 +10,7 @@ import {
 import { editJsoncPath } from '../../../shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import type { OwnedBindingRemoval } from './agent-view-binding-plan'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export function parseClaudeAgentViewBindings(text: string | null): HooksConfig | null {
   if (text === null) {
@@ -18,7 +18,7 @@ export function parseClaudeAgentViewBindings(text: string | null): HooksConfig |
   }
   const errors: ParseError[] = []
   const config: unknown = parse(withoutByteOrderMark(text), errors, { allowTrailingComma: true })
-  return errors.length === 0 && isPlainObject(config) ? config : null
+  return errors.length === 0 && isPlainRecord(config) ? config : null
 }
 
 export function claudeAgentViewChord(text: string): string | undefined {
@@ -29,7 +29,7 @@ export function claudeAgentViewChord(text: string): string | undefined {
   for (const { chord } of CLAUDE_AGENT_VIEW_SHORTCUTS) {
     let action: unknown
     for (const block of config.bindings) {
-      if (!isPlainObject(block) || !isPlainObject(block.bindings)) {
+      if (!isPlainRecord(block) || !isPlainRecord(block.bindings)) {
         continue
       }
       if (block.context !== 'Chat' && block.context !== 'Global') {

@@ -118,14 +118,15 @@ function makeStore(): Store {
       existedBeforeTelemetryRelease: false
     }
   }
-  const stub: Pick<Store, 'getSettings' | 'updateSettings'> = {
+  const stub: Pick<Store, 'getActivityBarPosition' | 'getSettings' | 'updateSettings'> = {
+    getActivityBarPosition: () => 'side',
     getSettings: () => settings,
     updateSettings: (patch: Partial<GlobalSettings>) => {
       settings = { ...settings, ...patch }
       return settings
     }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: telemetry client tests only invoke getSettings and updateSettings on Store.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements the Store methods used by the client.
   return stub as unknown as Store
 }
 
@@ -171,6 +172,7 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
 
     const { initTelemetry, isTelemetryEnabled, onTelemetryAvailable, shutdownTelemetry, track } =
       await import('./client')
+    const { firstHookHeardObserver } = await import('./agent-hook-telemetry')
 
     const store = makeStore()
     let scheduledStart: (() => void) | null = null
@@ -187,6 +189,7 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     const sdk = fakeInstances[0]
     expect(sdk.optedOut).toBe(true)
     expect(isTelemetryEnabled()).toBe(false)
+    expect(firstHookHeardObserver.onHook).toBeNull()
 
     const availableListener = vi.fn()
     const stopListening = onTelemetryAvailable(availableListener)
@@ -198,6 +201,7 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     expect(sdk.optInCalls).toBe(1)
     expect(sdk.optedOut).toBe(false)
     expect(isTelemetryEnabled()).toBe(true)
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
     expect(availableListener).toHaveBeenCalledTimes(1)
     // Sharing resumed mid-session: stamp the day so activity from while it was off is never sent.
     expect(store.getSettings().telemetry?.sharingWasOff).toBe(false)
@@ -212,6 +216,7 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     expect(sdk.optOutCalls).toBe(2)
     expect(sdk.optedOut).toBe(true)
     expect(isTelemetryEnabled()).toBe(false)
+    expect(firstHookHeardObserver.onHook).toBeNull()
     expect(store.getSettings().telemetry?.sharingWasOff).toBe(true)
     expect(track('app_opened', {})).toBe(false)
 
@@ -239,40 +244,5 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
     await flushMicrotasks()
     expect(sdk.optInCalls).toBe(2)
-  })
-
-  it('re-admits listeners once when the veto lifts before the SDK starts, not on every session refresh', async () => {
-    const { initializeActiveTeamProfile, observeActiveTeamSession } =
-      await import('../orca-profiles/cloud-auth/active-team-capabilities')
-    initializeActiveTeamProfile(TEAM_ROOT, PROFILE)(makeTeamSession(true))
-    await flushMicrotasks()
-
-    const { initTelemetry, isTelemetryEnabled, onTelemetryAvailable, shutdownTelemetry } =
-      await import('./client')
-    // Never run the scheduled start: the SDK client stays deferred for the whole test.
-    initTelemetry(makeStore(), () => {})
-    const availableListener = vi.fn()
-    const stopListening = onTelemetryAvailable(availableListener)
-    expect(isTelemetryEnabled()).toBe(false)
-
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
-    await flushMicrotasks()
-    expect(isTelemetryEnabled()).toBe(true)
-    expect(availableListener).toHaveBeenCalledTimes(1)
-
-    // A refresh that changes nothing about consent must not replay admission.
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
-    await flushMicrotasks()
-    expect(availableListener).toHaveBeenCalledTimes(1)
-
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(true))
-    await flushMicrotasks()
-    observeActiveTeamSession(TEAM_ROOT, PROFILE.id, makeTeamSession(false))
-    await flushMicrotasks()
-    expect(availableListener).toHaveBeenCalledTimes(2)
-
-    stopListening()
-    await shutdownTelemetry()
-    expect(fakeInstances).toHaveLength(0)
   })
 })

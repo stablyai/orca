@@ -50,6 +50,8 @@ export type BotChatTreeDispatch = {
   failed: boolean
   /** Settled: when; else when it started. */
   at: number
+  /** When it started, settled or not. */
+  startedAt?: number
   /** Settled with no completion time on record (an early failure writer left it out): `at` is then
    *  when it was created, which orders it but dates nothing. */
   undated?: true
@@ -64,6 +66,9 @@ export type BotChatTreeDispatch = {
   agent?: string
   /** The chat session its worker runs in, when one does. */
   workerSessionId?: string
+  /** The pane its worker runs in: all that names a terminal worker. */
+  workerPaneKey?: string
+  reassigned?: true
 }
 
 /** A row that is not a Dispatch of the bot's: a handed-over agent or a terminal-only automation run. */

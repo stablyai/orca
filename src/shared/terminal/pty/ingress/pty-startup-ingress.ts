@@ -16,8 +16,6 @@ import {
   type PtyStartupIngressOptions
 } from './pty-startup-ingress-contract'
 
-import './pty-startup-ingress-intent'
-
 // Why a default: every PTY has a startup window, because it bounds the long echo watch.
 const DEFAULT_STARTUP_WINDOW_MS = 5_000
 

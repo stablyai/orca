@@ -4,10 +4,14 @@ const LINK_SCHEME = /https?\\?:\\?\/\\?\//y
 const LINK_TITLE = /\s+"[^"]*"\)/y
 const WHITESPACE = /\s/
 
-type LinkMatch = { url: string; end: number } | { failedRunEnd: number }
+type LinkDestination = { url: string; end: number }
+type LinkMatch = LinkDestination | { failedRunEnd: number }
 
 /** Parses an HTTP(S) link destination after `](` in one pass so unclosed runs stay linear. */
 export function matchLinkDestination(line: string, destStart: number): LinkMatch | undefined {
+  if (line[destStart] === '<') {
+    return matchAngleLinkDestination(line, destStart)
+  }
   LINK_SCHEME.lastIndex = destStart
   if (!LINK_SCHEME.test(line)) {
     return undefined
@@ -70,6 +74,33 @@ export function matchLinkDestination(line: string, destStart: number): LinkMatch
     return { url: line.slice(destStart, firstClose), end: firstClose + 1 }
   }
   return { failedRunEnd: trailingBackslash ? i + 1 : i }
+}
+
+/** CommonMark's `<...>` form. A malformed one stays text without blocking later links on the line. */
+function matchAngleLinkDestination(line: string, destStart: number): LinkDestination | undefined {
+  const urlStart = destStart + 1
+  LINK_SCHEME.lastIndex = urlStart
+  if (!LINK_SCHEME.test(line)) {
+    return undefined
+  }
+  const hostStart = LINK_SCHEME.lastIndex
+  let i = hostStart
+  // Stopping at the next `<` keeps each angle scan disjoint from the others, so the line stays linear.
+  while (i < line.length && line[i] !== '>') {
+    if (line[i] === '<' || WHITESPACE.test(line[i]!)) {
+      return undefined
+    }
+    i += line[i] === '\\' && i + 1 < line.length && !WHITESPACE.test(line[i + 1]!) ? 2 : 1
+  }
+  if (i >= line.length || i === hostStart) {
+    return undefined
+  }
+  const url = line.slice(urlStart, i)
+  if (line[i + 1] === ')') {
+    return { url, end: i + 2 }
+  }
+  LINK_TITLE.lastIndex = i + 1
+  return LINK_TITLE.test(line) ? { url, end: LINK_TITLE.lastIndex } : undefined
 }
 
 /** Maps each backtick run's start to its code span's end: the next run of the same length. */

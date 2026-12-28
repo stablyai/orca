@@ -5,7 +5,6 @@ import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
 import type { SessionOutputPlane, AttachedClient } from './session-output-plane'
 import { createSessionOutputPipeline, createSessionShellReady } from './session-output-pipeline'
 import { SessionProducerPause, type StreamStallHandler } from './session-producer-pause'
-import { SessionFocusReport } from './session-focus-report'
 import type { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import type { TerminalShellRecoveryBarrier } from '../shell-readiness/terminal-shell-recovery-barrier'
 import { SessionTerminationController } from './session-termination-controller'
@@ -51,7 +50,6 @@ export class Session extends SessionProcessInspection {
   private readonly termination: SessionTerminationController
   readonly startupIngress: PtyStartupIngress
   protected readonly recoveryBarrier: TerminalShellRecoveryBarrier
-  private readonly focusReport = new SessionFocusReport()
   private readonly wslShellExit: WslShellExitMarkerScanner | null
 
   constructor(opts: SessionOptions) {
@@ -300,6 +298,7 @@ export class Session extends SessionProcessInspection {
   }
 
   private drainStartupOutput(): void {
+    this.focusReport.finishGain()
     this.shellReady.releaseDeviceAttributes()
     this.shellReady.releaseHeldBytes()
     this.startupIngress.drainAndClose()
@@ -314,6 +313,7 @@ export class Session extends SessionProcessInspection {
     exportSessionHandoverRecord(this, this.subprocess.rustPtyMeta, this._disposed, this.output)
 
   detachForHandover = (): void => {
+    this.focusReport.finishGain()
     if (this._disposed) {
       return
     }

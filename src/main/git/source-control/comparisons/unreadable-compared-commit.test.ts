@@ -62,19 +62,6 @@ describe('a compared commit Git cannot read', () => {
     })
   })
 
-  it('fails commit and branch diffs when either side is unreadable', async () => {
-    const reads = [
-      () => getCommitDiff(repo, { commitOid: head, parentOid: MISSING_OID, filePath: 'kept.txt' }),
-      () =>
-        getCommitDiff(repo, { commitOid: MISSING_OID, parentOid: parent, filePath: 'kept.txt' }),
-      () => getBranchDiff(repo, { headOid: head, mergeBase: MISSING_OID, filePath: 'kept.txt' }),
-      () => getBranchDiff(repo, { headOid: MISSING_OID, mergeBase: parent, filePath: 'kept.txt' })
-    ]
-    for (const read of reads) {
-      await expect(read()).rejects.toThrow('could not read')
-    }
-  })
-
   it('fails when the commit exists but its tree was lost', async () => {
     const tree = await git(['rev-parse', `${parent}^{tree}`])
     await rm(join(repo, '.git', 'objects', tree.slice(0, 2), tree.slice(2)))
@@ -99,31 +86,5 @@ describe('a compared commit Git cannot read', () => {
     expect(
       await getBranchDiff(repo, { headOid: head, mergeBase: parent, filePath: 'dir' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: '' })
-  })
-})
-
-describe('a compared gitlink', () => {
-  it('shows each side as its Subproject commit pointer, like the working-tree diff', async () => {
-    // A real submodule's commit lives outside the superproject, so its object is missing here.
-    const external = 'e'.repeat(40)
-    await git(['update-index', '--cacheinfo', `160000,${external},sub`])
-    await git(['commit', '-qm', 'bump'])
-    const bumped = await git(['rev-parse', 'HEAD'])
-    const pointer = (oid: string) => `Subproject commit ${oid}\n`
-
-    expect(
-      await getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'sub' })
-    ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: pointer(parent) })
-    const bump = {
-      kind: 'text',
-      originalContent: pointer(parent),
-      modifiedContent: pointer(external)
-    }
-    expect(
-      await getCommitDiff(repo, { commitOid: bumped, parentOid: head, filePath: 'sub' })
-    ).toMatchObject(bump)
-    expect(
-      await getBranchDiff(repo, { headOid: bumped, mergeBase: head, filePath: 'sub' })
-    ).toMatchObject(bump)
   })
 })

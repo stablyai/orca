@@ -83,6 +83,10 @@ export type RepoUpdate = Partial<
   ghAccount?: GhAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   browserProfileId?: string | null
+  /** The import list the write started from, so main applies only its change. */
+  importedExternalWorktreePathsBase?: string[]
+  /** Forgotten paths a rolled-back import released, forgotten again if it un-imports them. */
+  forgottenWorktreePathsRestore?: string[]
 }
 
 export type ProjectUpdate = ProjectUpdateArgs['updates']
@@ -316,7 +320,7 @@ export type RepoSlice = {
   updateRepo: (
     projectId: string,
     updates: RepoUpdate,
-    options?: { hostId?: ExecutionHostId }
+    options?: { hostId?: ExecutionHostId; expectedRepo?: Repo }
   ) => Promise<boolean>
   setActiveRepo: (projectId: string | null) => void
   reorderRepos: (orderedIds: string[]) => Promise<void>

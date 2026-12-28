@@ -27,7 +27,7 @@ import {
   AgentIdentityWorkerClient,
   type AgentIdentityClient
 } from '../identity/agent-identity-worker-client'
-import { AgentHookServerStatusQueries } from './server-status-queries'
+import { AgentHookServerPaneExit } from './server-pane-exit'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
 
 type SleepingAgentSighting = Pick<
@@ -44,7 +44,7 @@ export type TerminalAgentTranscriptSource = {
 }
 
 /** Terminal agent ids are named when a row is admitted, so walks and publications only copy them. */
-export abstract class AgentHookServerAgentIdentities extends AgentHookServerStatusQueries {
+export abstract class AgentHookServerAgentIdentities extends AgentHookServerPaneExit {
   private identityPath: { from: string | null; path: string | null } = { from: null, path: null }
   protected readonly agentIdentities = new PaneAgentIdentities(
     // Read on every admission, so derived once per status path.

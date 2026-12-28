@@ -111,7 +111,7 @@ export type GitHubProjectCommentMutationResult =
   | { ok: false; error: GitHubProjectViewError }
 
 export type ListLabelsBySlugResult =
-  | { ok: true; labels: string[] }
+  | { ok: true; labels: string[]; labelColors?: Record<string, string> }
   | { ok: false; error: GitHubProjectViewError }
 
 export type ListAssignableUsersBySlugResult =

@@ -6,7 +6,7 @@ import { runNodeSmokeProcess, type SmokeTimings } from './plain-node-smoke-proce
 import {
   INHERITED_ORCA_IDENTITY_ENV_KEYS,
   INHERITED_ORCA_TEAM_ENV_KEYS
-} from '../../src/main/ipc/pty/host-env/inherited-orca-identity-env'
+} from '../../src/main/pty/host-env/inherited-orca-identity-env'
 import {
   GLIBC_TUNABLES_ENV,
   HOST_MALLOC_TUNABLES,

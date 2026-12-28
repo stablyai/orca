@@ -1,17 +1,17 @@
 import { omitWorktreeRecordKeys, selectEvictedWorktreeKeys } from '../bounded-worktree-record'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
   branchCompareMatchesStatusHead,
   createLoadingBranchCompareSummary,
   getKnownGitHead
 } from './branch-compare-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 const MAX_GIT_BRANCH_COMPARE_WORKTREES = 32
 
 export function createGitBranchCompareActions(
-  set: EditorSet,
-  _get: EditorGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'gitBranchChangesByWorktree'
@@ -77,6 +77,7 @@ export function createGitBranchCompareActions(
           prevSummary &&
           prevSummary.status === result.summary.status &&
           prevSummary.baseOid === result.summary.baseOid &&
+          prevSummary.resolvedBaseRef === result.summary.resolvedBaseRef &&
           prevSummary.headOid === result.summary.headOid &&
           prevSummary.changedFiles === result.summary.changedFiles
         if (entriesUnchanged && summaryUnchanged) {

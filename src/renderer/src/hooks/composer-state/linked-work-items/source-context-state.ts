@@ -3,7 +3,6 @@ import type { ComposerModel } from '../composer-model'
 type ComposerSourceContextStateInput = Pick<
   ComposerModel,
   | 'folderSourceRepos'
-  | 'decisions'
   | 'initialLinkedWorkItem'
   | 'initialName'
   | 'initialPrompt'
@@ -39,11 +38,11 @@ import {
   normalizeGitHubLinkedWorkItem,
   getGitHubLinkedWorkItemIdentity
 } from './source-selection-decisions'
+import { getMatchingLinkedTaskSourceContext } from '../composer-decisions'
 
 export function useComposerSourceContextState(input: ComposerSourceContextStateInput) {
   const {
     folderSourceRepos,
-    decisions,
     initialLinkedWorkItem,
     initialName,
     initialPrompt,
@@ -64,7 +63,6 @@ export function useComposerSourceContextState(input: ComposerSourceContextStateI
     setPendingInitialWorkspaceTarget,
     selectedWorkspaceTarget
   } = input
-  const { getMatchingLinkedTaskSourceContext } = decisions
   const setRepoId = useCallback(
     (value: string) => {
       setPendingInitialWorkspaceTarget(null)

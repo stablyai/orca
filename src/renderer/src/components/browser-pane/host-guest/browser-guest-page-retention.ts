@@ -42,6 +42,17 @@ export async function requestBrowserGuestDiscard(
   }
 }
 
+const hiddenPreviews = new Map<string, () => void>()
+
+export function registerHiddenDocumentPreview(pageId: string, release: () => void): () => void {
+  hiddenPreviews.set(pageId, release)
+  return () => {
+    if (hiddenPreviews.get(pageId) === release) {
+      hiddenPreviews.delete(pageId)
+    }
+  }
+}
+
 /** Main owns deadlines; the DOM owner makes the last synchronous visibility and local veto check. */
 export function installBrowserGuestPageRetention(args: {
   isBlocked: (pageId: string) => boolean
@@ -61,15 +72,29 @@ export function installBrowserGuestPageRetention(args: {
           entry &&
           entry.visible === false &&
           entry.visibilityGeneration === request.generation &&
-          entry.webview.getWebContentsId() === request.webContentsId &&
-          !args.isBlocked(request.browserPageId)
+          entry.webview.getWebContentsId() === request.webContentsId
         ) {
-          discarded = await args.discard(
-            request.browserPageId,
-            entry.webview,
-            request.webContentsId,
-            request.policyToken
-          )
+          const release = hiddenPreviews.get(request.browserPageId)
+          if (release) {
+            if (
+              (await window.api.browser.reserveGuestDiscard(request)) &&
+              hiddenPreviews.get(request.browserPageId) === release &&
+              browserGuestActivity.get(request.browserPageId) === entry &&
+              entry.visibilityGeneration === request.generation &&
+              entry.webview.getWebContentsId() === request.webContentsId &&
+              entry.protectionReason === 'url'
+            ) {
+              release()
+              discarded = true
+            }
+          } else if (!args.isBlocked(request.browserPageId)) {
+            discarded = await args.discard(
+              request.browserPageId,
+              entry.webview,
+              request.webContentsId,
+              request.policyToken
+            )
+          }
         }
       } catch {
         // An unreadable or detached guest consumes this episode's attempt.

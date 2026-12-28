@@ -1,6 +1,7 @@
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { WslHostAddResult } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 export type WslHostOffer = {
   path: string
@@ -24,21 +25,12 @@ type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 
 // One run per distro, joined by every caller (add-project offer, chat refusals).
 const runningByDistro = new Map<string, Promise<WslHostAddRefusal | null>>()
-const runningListeners = new Set<() => void>()
+const runningListeners = createListenerSet()
 // Runs in flight share the setting: the first records it, the last restores it if none added.
 let batch: { active: number; previous: boolean; added: boolean } | null = null
 let restoring: Promise<void> = Promise.resolve()
 
-function notifyRunning(): void {
-  for (const listener of runningListeners) {
-    listener()
-  }
-}
-
-export function subscribeWslDistroHostRuns(listener: () => void): () => void {
-  runningListeners.add(listener)
-  return () => runningListeners.delete(listener)
-}
+export const subscribeWslDistroHostRuns = runningListeners.subscribe
 
 /** The distro's run in flight from any caller; undefined when none. */
 export function runningWslDistroAsHost(
@@ -63,10 +55,10 @@ export function runWslDistroAsHost(
   }
   const run = addDistroAsHost(distro, deps).finally(() => {
     runningByDistro.delete(key)
-    notifyRunning()
+    runningListeners.notify()
   })
   runningByDistro.set(key, run)
-  notifyRunning()
+  runningListeners.notify()
   return run
 }
 

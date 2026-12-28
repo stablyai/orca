@@ -1,5 +1,6 @@
 import { AGENT_SESSION_ATTENTION_RUNTIME_CAPABILITIES } from '../view/agent-session-attention-capabilities'
 import { AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY } from '../agent-session-attachment-upload-stream'
+import { AGENT_SESSION_BACKGROUND_TASK_FINISHED_RUNS_CAPABILITY } from '../background-tasks/agent-session-background-task-finished-runs-capability'
 import { AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY } from '../background-tasks/agent-session-background-task-child-views-capability'
 import {
   AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY,
@@ -75,6 +76,9 @@ export const AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY =
 // Strict update params accept skills only when advertised; omission keeps legacy editing.
 export const AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY =
   'agent-session.queued-message-skills-edit.v1' as const
+// Strict send params accept the reviewed draft's fingerprint only when advertised; otherwise Send names the card alone.
+export const AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY =
+  'agent-session.queued-message-send-fingerprint.v1' as const
 
 export const AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY =
   'agent-session.queued-message-reorder.v1' as const
@@ -135,6 +139,8 @@ export const AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY =
 // Why: hosts before this advertise attachments.v1 but refuse the upload methods from a phone.
 export const AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY =
   'agent-session.attachments.phone.v1' as const
+export const AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY =
+  'agent-session.phone-image-retry.v1' as const
 // Why: hosts before this report goals in options but refuse agentSession.threadGoal from a phone.
 export const AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY =
   'agent-session.thread-goal.phone.v1' as const
@@ -223,6 +229,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
+    AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY,
     AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY,
     AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY,
@@ -247,6 +254,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY,
     AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY,
     AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY,
     AGENT_SESSION_MCP_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
@@ -256,6 +264,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_TURN_ITEM_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_CHILD_VIEWS_CAPABILITY,
+    AGENT_SESSION_BACKGROUND_TASK_FINISHED_RUNS_CAPABILITY,
     AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_TEXT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY,

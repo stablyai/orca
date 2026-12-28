@@ -55,7 +55,7 @@ import {
   isTablessBotChatNews
 } from './structured-attention-bot-context'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export function dispatchStructuredTurnCompletionAttention(

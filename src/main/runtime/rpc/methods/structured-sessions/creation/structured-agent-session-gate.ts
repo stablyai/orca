@@ -188,3 +188,11 @@ export function structuredCallerFor(ctx: RpcContext): StructuredAgentSessionCall
         : ctx.clientId?.trim() || `trusted-local:${ctx.clientKind ?? 'runtime'}`
   }
 }
+
+/** A message picked for another agent switches the chat to it, so this client must use it too. */
+export function structuredSendCallerFor(ctx: RpcContext): StructuredAgentSessionCaller {
+  return {
+    ...structuredCallerFor(ctx),
+    readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent)
+  }
+}

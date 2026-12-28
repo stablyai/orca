@@ -4,11 +4,24 @@ import { registerUndeliverableWriteHandler } from '@/lib/pane-manager/terminal-o
 import { requestTerminalPaneRecovery } from '../../render-health/recovery/terminal-pane-recovery'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 // Bound connect grace so wedged RPCs cannot suppress input recovery forever; late reattach does not authorize killing pre-existing sessions.
 const TRANSPORT_CONNECT_SETTLE_GRACE_MS = 60_000
 
-export function installPtyInputRecovery(session: ConnectPanePtySession): void {
+export type PtyInputRecovery = {
+  requestRecoveryForUndeliverableInput: (providerRejected?: boolean) => void
+  unregisterUndeliverableWriteHandler: () => void
+}
+
+type PtyInputRecoverySession = PaneSessionBase &
+  PtyInputRecovery &
+  Pick<
+    ConnectPanePtySession,
+    'transportConnectInFlightSince' | 'terminalRecoveryGeneration' | 'terminalRecoveryInstance'
+  >
+
+export function installPtyInputRecovery(session: PtyInputRecoverySession): void {
   // Live PTYs with detached bindings can reject input while showing cached frames; remount because dead-session checks cannot detect that state (#8104).
   session.transportConnectInFlightSince = null
   session.requestRecoveryForUndeliverableInput = (providerRejected = false): void => {

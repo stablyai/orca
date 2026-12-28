@@ -13,7 +13,6 @@ import {
 } from './workspace-reference-details'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import '../activity/worktree-card-empty-inputs'
 import { checksLabel } from './workspace-review-check-label'
 const EMPTY_DETAILS: WorkspaceReferenceDetailsMap = {}
 
@@ -88,7 +87,7 @@ function priority(item: WorkspaceAttachment, details: WorkspaceReferenceDetailsM
         ? 1
         : detail.stateType === 'completed'
           ? 2
-          : detail.stateType === 'canceled'
+          : detail.stateType === 'canceled' || detail.stateType === 'duplicate'
             ? 3
             : 4
   }

@@ -9,6 +9,7 @@ import type {
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
   isOrcadUncountedTerminalsDeferral,
   isOrcadUpdateChatsDeferral
 } from '../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -150,14 +151,20 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
         result.outcome === 'already-current'
           ? `Already on ${result.activeVersion}.`
           : `Updated ${result.environment.name} to ${result.activeVersion}.`,
-      (result) =>
-        endInProcessTerminals || result.outcome !== 'deferred'
-          ? null
-          : isOrcadUpdateChatsDeferral(result.code)
-            ? 'To update anyway, re-run with --force --yes: any running chats end their current turns.'
-            : result.forceable === true && isOrcadUncountedTerminalsDeferral(result.code)
-              ? 'To update anyway, re-run with --force --yes: it goes ahead only if no terminal daemon is running, and terminals the server runs itself end.'
-              : null
+      (result) => {
+        if (endInProcessTerminals || result.outcome !== 'deferred') {
+          return null
+        }
+        if (result.code === ORCAD_UPDATE_LEGACY_CHATS_CODE) {
+          return 'On the desktop managing this host, open Settings → Updates → Servers and choose Update anyway.'
+        }
+        if (isOrcadUpdateChatsDeferral(result.code)) {
+          return 'To update anyway, re-run with --force --yes: any running chats end their current turns.'
+        }
+        return result.forceable === true && isOrcadUncountedTerminalsDeferral(result.code)
+          ? 'To update anyway, re-run with --force --yes: it goes ahead only if no terminal daemon is running, and terminals the server runs itself end.'
+          : null
+      }
     )
   },
   'environment rollback': async (context) => {

@@ -266,19 +266,3 @@ export function automationRunEventCopyText(
     ...(access ? [access] : [])
   ].join('\n')
 }
-
-/** The row's accessible name, built for the run rather than a heading. */
-export function automationRunAccessibleName(
-  input: { label: string; name: string; reason: string; time: string | null },
-  say: SayAutomationRun
-): string {
-  const { label, name, reason, time } = input
-  if (reason) {
-    return time
-      ? say('accessibleNameAt', { label, name, reason, time })
-      : say('accessibleName', { label, name, reason })
-  }
-  return time
-    ? say('accessibleNameNoReasonAt', { label, name, time })
-    : say('accessibleNameNoReason', { label, name })
-}

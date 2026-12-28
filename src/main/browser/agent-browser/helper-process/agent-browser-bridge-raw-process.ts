@@ -1,14 +1,18 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { BrowserError } from '../../browser-error'
+import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { classifyErrorCode } from './agent-browser-command-errors'
-import { parseAgentBrowserJsonOutput } from '../protocol/agent-browser-batch-command'
-import { AgentBrowserBridgeElementCalls } from '../commands/agent-browser-bridge-element-calls'
+import {
+  parseAgentBrowserJsonOutput,
+  UnreadableAgentBrowserReply
+} from '../protocol/agent-browser-batch-command'
+import { AgentBrowserBridgeExecution } from './agent-browser-bridge-execution'
 import {
   AGENT_BROWSER_EXEC_TIMEOUT_MS,
   type AgentBrowserExecOptions
 } from './agent-browser-exec-options'
 
-export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeElementCalls {
+export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeExecution {
   protected abstract destroySession(
     sessionName: string,
     options?: { closeTimeoutMs?: number }
@@ -27,6 +31,7 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
         this.agentBrowserBin,
         args,
         {
+          signal: execOptions?.signal,
           timeout: execOptions?.timeoutMs ?? AGENT_BROWSER_EXEC_TIMEOUT_MS,
           maxBuffer: 50 * 1024 * 1024,
           // Hide Windows helper consoles so they cannot take keyboard focus.
@@ -48,10 +53,20 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
             return
           }
 
+          if (execOptions?.signal?.aborted) {
+            reject(abortSignalReason(execOptions.signal))
+            return
+          }
+
           const liveSession = this.sessions.get(sessionName)
 
+          if (error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+            reject(new UnreadableAgentBrowserReply(error.message))
+            return
+          }
+
           if (error && (error as NodeJS.ErrnoException & { killed?: boolean }).killed) {
-            if (execOptions?.timeoutError) {
+            if (execOptions?.timeoutError && !execOptions.connectOnly) {
               reject(execOptions.timeoutError)
               return
             }
@@ -62,7 +77,10 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
                 this.destroySession(sessionName)
               }
             }
-            reject(new BrowserError('browser_error', 'Browser command timed out'))
+            reject(
+              execOptions?.timeoutError ??
+                new BrowserError('browser_error', 'Browser command timed out')
+            )
             return
           }
 
@@ -91,7 +109,18 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
             }
             const message = stderr || error.message
             const code = classifyErrorCode(message)
-            reject(this.createCommandError(sessionName, message, code, session?.webContentsId))
+            const failure = this.createCommandError(
+              sessionName,
+              message,
+              code,
+              session?.webContentsId
+            )
+            // Spawn errors never ran the command. An abnormal exit can lose an applied write.
+            reject(
+              typeof error.code === 'number' || error.signal
+                ? new UnreadableAgentBrowserReply(failure)
+                : failure
+            )
             return
           }
 

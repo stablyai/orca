@@ -288,7 +288,10 @@ export function createMobileFilePreviewDocument(
       text: lineText,
       oldLineNumber: lineNumber,
       newLineNumber: lineNumber,
-      segments: segmentsForLineRange(text, lineStart, lineEnd, spans),
+      segments:
+        spans === null && lineText
+          ? [{ kind: 'plain', text: lineText }]
+          : segmentsForLineRange(text, lineStart, lineEnd, spans),
       highlighted: spans !== null
     }
     setPreviewLru(cache, index, row, PREVIEW_LINE_CACHE_LIMIT)

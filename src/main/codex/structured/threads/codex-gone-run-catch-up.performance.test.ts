@@ -2,7 +2,7 @@ import * as fs from 'node:fs'
 import * as files from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { ForeignSqliteReaderClient } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-client'
@@ -80,19 +80,15 @@ function rollout(turnId: string): string {
   ].join('\n')
 }
 
-// #69049 / STA-29266: restarting chats must not revisit the account's history tree.
-it('recovers ten roots with indexed reads and zero directory listings across 5,010 dated rollouts', async ({
-  onTestFinished
-}) => {
-  const temp = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'orca-codex-gone-perf-')))
-  const state = join(temp, 'journal')
-  onTestFinished(async () => {
-    await closeTestAgentSessionDatabase(state)
-    fs.rmSync(temp, { recursive: true, force: true })
-  })
-  const [launched, selected, managed, system] = ['launched', 'selected', 'managed', 'system'].map(
-    (name) => join(temp, name)
-  )
+let temp: string
+function rolloutHomes() {
+  return ['launched', 'selected', 'managed', 'system'].map((name) => join(temp, name))
+}
+
+// Keep thousands of real Windows file creations outside the recovery operation's deadline.
+beforeAll(() => {
+  temp = fs.realpathSync.native(fs.mkdtempSync(join(tmpdir(), 'orca-codex-gone-perf-')))
+  const [launched, selected, managed, system] = rolloutHomes()
   for (const home of [launched, selected, managed, system]) {
     fs.mkdirSync(join(home, 'sessions', '2023', '11', '14'), { recursive: true })
     const db = new SyncDatabase(join(home, 'state_5.sqlite'))
@@ -118,7 +114,23 @@ it('recovers ten roots with indexed reads and zero directory listings across 5,0
       db.close()
     }
   }
+})
 
+afterAll(() => {
+  if (temp) {
+    fs.rmSync(temp, { recursive: true, force: true })
+  }
+})
+
+// #69049 / STA-29266: restarting chats must not revisit the account's history tree.
+it('recovers ten roots with indexed reads and zero directory listings across 5,010 dated rollouts', async ({
+  onTestFinished
+}) => {
+  const [launched, selected, managed, system] = rolloutHomes()
+  const state = fs.mkdtempSync(join(temp, 'journal-'))
+  tails.paths.length = 0
+  tails.bytes = 0
+  onTestFinished(() => closeTestAgentSessionDatabase(state))
   const journalDatabase = await openTestAgentSessionDatabase(state)
   const { logger } = recordingStructuredAgentSessionLogger()
   const views = new Map<string, ReturnType<typeof agentSessionConversationView>>()

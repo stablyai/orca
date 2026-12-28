@@ -6,7 +6,8 @@ import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
   describeDrainStepFailure,
   inspectNeverStarted,
-  inspectPayload
+  inspectPayload,
+  parseLegacyRuntimeInspection
 } from './legacy-wsl-runtime-auth-inspect-outcome'
 import { compareCodexAuthFreshness, codexAuthIsFresher } from '../credentials/codex-auth-identity'
 import {
@@ -20,18 +21,16 @@ import {
   MARKER_PRESENT_EXIT,
   SOURCE_AUTH_ABSENT_EXIT
 } from './legacy-wsl-runtime-auth-drain-exit-codes'
-import { decodeWslBase64Payload } from '../runtime-home/wsl/wsl-codex-auth-batch-reader'
+import {
+  noteLegacyWslAuthDrainOutcome,
+  type LegacyWslAuthDrainOutcome
+} from './legacy-wsl-auth-drain-outcomes'
 
 const DRAIN_MARKER_NAME = 'direct-home-auth-drain-v1.json'
 
 export type LegacyWslRuntimeAuthDestination = {
   authContents: string
   linuxHomePath: string
-}
-
-type LegacyWslRuntimeInspection = {
-  authContents: string
-  credentials: { kind: 'missing' } | { kind: 'present'; contents: string }
 }
 
 type LegacyWslRuntimeAuthDrainOptions = {
@@ -91,11 +90,20 @@ export function startLegacyWslRuntimeAuthDrain(
   if (inFlight) {
     return startOptions.throwOnFailure ? logInspectUnavailable(inFlight) : logDrainFailure(inFlight)
   }
-  const next = drainLegacyWslRuntimeAuth(options).then((status) => {
-    if (status === 'complete') {
-      rememberCompletedDistro(key)
+  const next = drainLegacyWslRuntimeAuth(options).then(
+    (status) => {
+      if (status === 'complete') {
+        rememberCompletedDistro(key)
+      }
+    },
+    (error: unknown) => {
+      noteLegacyWslAuthDrainOutcome(
+        key,
+        error instanceof LegacyWslAuthInspectUnavailableError ? 'deferred' : 'failed'
+      )
+      throw error
     }
-  })
+  )
   drainQueueByDistro.set(key, next)
   const clearQueue = (): void => {
     if (drainQueueByDistro.get(key) === next) {
@@ -134,16 +142,22 @@ export async function drainLegacyWslRuntimeAuth(
     timeoutMs: 5_000,
     maxOutputBytes: 2 * 1024 * 1024
   })
+  const note = (outcome: LegacyWslAuthDrainOutcome) =>
+    noteLegacyWslAuthDrainOutcome(distroKey, outcome)
   if (inspection.code === MARKER_PRESENT_EXIT) {
+    note('nothing')
     return 'complete'
   }
   if (inspection.code === LEGACY_HOME_ABSENT_EXIT) {
-    if (!options.legacyPanePresent) {
-      return finalizeAbsentLegacyAuth(options.distro, paths)
-    }
-    return 'pending'
+    // Finalizing can still fail, so the outcome is only known afterwards.
+    const status = options.legacyPanePresent
+      ? 'pending'
+      : await finalizeAbsentLegacyAuth(options.distro, paths)
+    note('nothing')
+    return status
   }
   if (inspection.code === SOURCE_AUTH_ABSENT_EXIT) {
+    note('nothing')
     return 'pending'
   }
   if (inspectNeverStarted(inspection)) {
@@ -156,10 +170,12 @@ export async function drainLegacyWslRuntimeAuth(
   const payload = inspectPayload(inspection.stdout)
   const inspected = payload === null ? null : parseLegacyRuntimeInspection(payload)
   if (!inspected) {
+    note('deferred')
     return 'pending'
   }
   const destination = await options.resolveDestination(inspected.authContents)
   if (!destination) {
+    note('deferred')
     return 'pending'
   }
   const freshness = compareCodexAuthFreshness(inspected.authContents, destination.authContents)
@@ -195,8 +211,12 @@ export async function drainLegacyWslRuntimeAuth(
   try {
     assertSuccessfulDrainStep('apply', result)
   } catch {
-    return recoverAfterFailedApply(options.distro, paths)
+    // A marker found on recovery means the apply finished despite its exit; a throw notes failed.
+    const recovered = await recoverAfterFailedApply(options.distro, paths)
+    note(recovered === 'complete' ? 'drained' : 'failed')
+    return recovered
   }
+  note('drained')
   if (!deleteSource) {
     rememberPendingRoute(distroKey, sessionBridgeRoute)
   }
@@ -228,34 +248,6 @@ async function recoverAfterFailedApply(
   }
   assertSuccessfulDrainStep('recover', recovery)
   return 'pending'
-}
-
-function parseLegacyRuntimeInspection(stdout: string): LegacyWslRuntimeInspection | null {
-  const [authBase64, credentialsKind, credentialsBase64] = stdout.split('\n')
-  const authContents = decodeWslBase64Payload(authBase64 ?? '')
-  if (authContents === null) {
-    return null
-  }
-  if (credentialsKind === 'missing') {
-    return { authContents, credentials: { kind: 'missing' } }
-  }
-  if (credentialsKind !== 'present') {
-    return null
-  }
-  const credentialsContents = decodeWslBase64Payload(credentialsBase64 ?? '')
-  if (!credentialsContents || !isJsonObject(credentialsContents)) {
-    return null
-  }
-  return { authContents, credentials: { kind: 'present', contents: credentialsContents } }
-}
-
-function isJsonObject(contents: string): boolean {
-  try {
-    const value = JSON.parse(contents) as unknown
-    return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-  } catch {
-    return false
-  }
 }
 
 function resolveLegacyRuntimePaths(guestHomeLinuxPath: string): {

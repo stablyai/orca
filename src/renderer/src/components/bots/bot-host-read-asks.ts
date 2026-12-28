@@ -40,6 +40,8 @@ export function botReadLoadAsk(
 
 /** A read that reads its value itself: the whole, the parts a notice named, or more of it. */
 export type BotHostReadOptions<T> = {
+  /** Captures what a whole read covers at its start. Called back only for a still-live result. */
+  watchWholeRead?: (key: string) => ((ok: boolean) => void) | undefined
   /** The parts a notice can have changed in the bot's value, or null when it must read whole. */
   partsOf?: (
     scope: BotChangeScope | undefined,

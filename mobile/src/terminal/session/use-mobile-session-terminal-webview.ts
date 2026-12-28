@@ -6,15 +6,14 @@ import type { MobileSessionTabSwitchingModel } from '../../session/tabs/use-mobi
 import { noteExplicitTerminalOpen } from './streaming/mobile-terminal-stream-subscribe'
 import { useReconcileVisibleTerminalSubscriptions } from './streaming/use-reconcile-visible-terminal-subscriptions'
 import { useMobileSessionTerminalInputSenders } from './use-mobile-session-terminal-input-senders'
-
-export type MobileSessionTerminalWebviewScope = MobileSessionTabSwitchingModel & {
-  terminalScrollOnUserInput: boolean
-}
+import type { MobileSessionTerminalWebviewScope } from './mobile-session-terminal-webview-scope'
 
 export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebviewScope) {
   const {
     markdownDocs,
     fileDocs,
+    orphanedMarkdownTabIds,
+    orphanedMarkdownTabIdsRef,
     terminalGestureInputBucketsRef,
     terminalGestureInputQueuesRef,
     terminalGestureInputInFlightRef,
@@ -38,6 +37,7 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
     handleTerminalTap: focusTerminalTap,
     pendingSelectionRef,
     activeSessionTab,
+    activeSessionTabTypeRef,
     unsubscribeTerminal,
     subscribeToTerminal,
     nativeChatStream,
@@ -231,14 +231,24 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
   }, [terminalResume, terminalTextScale])
 
   useEffect(() => {
-    if (activeSessionTab?.type !== 'markdown') {
+    if (activeSessionTab?.type !== 'markdown' || activeSessionTabTypeRef.current !== 'markdown') {
+      return
+    }
+    if (orphanedMarkdownTabIdsRef?.current.has(activeSessionTab.id)) {
       return
     }
     const doc = markdownDocs.get(activeSessionTab.id)
     if (!doc) {
       void readMarkdownTab(activeSessionTab)
     }
-  }, [activeSessionTab, markdownDocs, readMarkdownTab])
+  }, [
+    activeSessionTab,
+    activeSessionTabTypeRef,
+    markdownDocs,
+    orphanedMarkdownTabIds,
+    orphanedMarkdownTabIdsRef,
+    readMarkdownTab
+  ])
 
   useEffect(() => {
     if (activeSessionTab?.type !== 'file') {
@@ -266,5 +276,6 @@ export function useMobileSessionTerminalWebview(scope: MobileSessionTerminalWebv
   }
 }
 
-export type MobileSessionTerminalWebviewModel = MobileSessionTerminalWebviewScope &
-  ReturnType<typeof useMobileSessionTerminalWebview>
+export type MobileSessionTerminalWebviewModel = MobileSessionTabSwitchingModel & {
+  terminalScrollOnUserInput: boolean
+} & ReturnType<typeof useMobileSessionTerminalWebview>

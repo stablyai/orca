@@ -337,43 +337,6 @@ describe('bot own skills queued follow-up sync and crash recovery', () => {
     expect(await lstat(join(home, '.orca/bot-skill-copies.json')).catch(() => null)).toBeNull()
   })
 
-  it('preserves pending recovery when restoring a user-edited copy fails during prune', async () => {
-    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'v1'))
-    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-    await rm(join(home, 'skills/triage'), { recursive: true, force: true })
-
-    let trashName: string | null = null
-    let failRestore = true
-    hooks.rename = async (from, to, actual) => {
-      if (basename(from) === 'triage' && basename(to).includes('.orca-old-')) {
-        trashName = basename(to)
-        await actual(from, to)
-        await writeFile(join(to, 'user-note.txt'), 'do not lose', 'utf8')
-        return
-      }
-      if (trashName && basename(from) === trashName && basename(to) === 'triage' && failRestore) {
-        const error = Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
-        throw error
-      }
-      return actual(from, to)
-    }
-
-    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-
-    expect(trashName).not.toBeNull()
-    expect(await lstat(join(home, '.agents/skills/triage')).catch(() => null)).toBeNull()
-    expect((await readManifestEntries(home)).triage.pendingBackup).toBe(trashName)
-
-    // Next launch once unlocked restores the user-edited folder to `dest` and clears the manifest.
-    failRestore = false
-    await linkBotOwnSkills(home, { agent: 'antigravity', platform: 'win32' })
-    expect(await readFile(join(home, '.agents/skills/triage/user-note.txt'), 'utf8')).toBe(
-      'do not lose'
-    )
-    expect(await readdir(join(home, '.agents/skills'))).toEqual(['triage'])
-    expect(await lstat(join(home, '.orca/bot-skill-copies.json')).catch(() => null)).toBeNull()
-  })
-
   it('retries interrupted backup retirement after partial rm without blocking the published live copy', async () => {
     await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'v1'))
     await writeText(home, 'skills/triage/asset.txt', 'locked-v1')

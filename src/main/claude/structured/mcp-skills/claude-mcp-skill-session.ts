@@ -8,6 +8,7 @@ import type {
   AgentSessionMcpResult
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import * as E from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import * as L from '../../../mcp-skills/mcp-skills-listing'
@@ -48,10 +49,10 @@ export function resolveClaudeStdioServer(
   return { name: row.name, transport: 'stdio', command: cfg.command, args, env, cwd }
 }
 
-async function readSessionPlanType(session: ClaudeSession): Promise<string | undefined> {
+async function readSessionOAuthMetadata(session: ClaudeSession): Promise<S.ClaudeOAuthMetadata> {
   const { claudeConfigDir: dir, account, accountRecipe: recipe } = session.initialization ?? {}
   if (!dir) {
-    return undefined
+    return {}
   }
   const managed = account === 'managed'
   const sysDir = recipe?.route === 'system' ? (recipe.configDir ?? undefined) : undefined
@@ -60,7 +61,7 @@ async function readSessionPlanType(session: ClaudeSession): Promise<string | und
     keychainConfigDir: managed ? dir : sysDir,
     unsuffixedKeychainFallback: !managed && !sysDir
   }).catch(() => null)
-  return creds?.planType
+  return { planType: creds?.planType, mcpOAuthServers: creds?.mcpOAuthServers }
 }
 
 const verOf = (s: unknown): string | null =>
@@ -107,7 +108,7 @@ export async function refreshClaudeMcpSkills(
       status: () => claudeMcpToolIndex(mcp).refresh(),
       settings: () => conn.getSettings({ timeoutMs: SETTINGS_TIMEOUT_MS }).catch(() => null),
       account: async () => meta.account,
-      planType: () => readSessionPlanType(session),
+      oauthMetadata: () => readSessionOAuthMetadata(session),
       list: options?.list ?? L.mcpSkillsListings.list.bind(L.mcpSkillsListings),
       resolveStdio: (row) => resolveClaudeStdioServer(session, row),
       ...(options?.probeStdioServer ? { probeStdioServer: options.probeStdioServer } : {})
@@ -223,7 +224,7 @@ export async function withClaudeMcpSkill(
     if (signal?.aborted || error instanceof ClaudeDispatchContentError) {
       throw signal?.aborted ? signal.reason : error
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw skillUnavailable(
       `MCP skill ${inv.name} could not be loaded`,
       `The skill /${inv.name} couldn’t be loaded from ${offer.server.name}: ${reason}`

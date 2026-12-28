@@ -11,6 +11,8 @@ import {
   serializeAgentStatusSubject,
   type AgentStatusSubject
 } from '../contracts/agent-status-subject'
+import { isPlainRecord } from '../../validation/plain-record'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 
 const CHILD_ALIAS_KEY_PREFIX = 'agent-child-work-alias-v1:'
 const MAX_ALIAS_PART_LENGTH = 512
@@ -45,22 +47,6 @@ export type AgentChildWorkAliasRecord = AgentChildWorkAliasInput & {
   revision: number
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function hasOnlyKeys(
-  record: Record<string, unknown>,
-  required: readonly string[],
-  optional: readonly string[] = []
-): boolean {
-  const keys = Object.keys(record)
-  return (
-    required.every((key) => Object.hasOwn(record, key)) &&
-    keys.every((key) => required.includes(key) || optional.includes(key))
-  )
-}
-
 function isRevision(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
@@ -81,7 +67,7 @@ function isAliasKind(value: unknown): value is AgentChildWorkAliasKind {
 
 export function parseAgentChildWorkAliasInput(value: unknown): AgentChildWorkAliasInput | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(value, [
       'parent',
       'provider',
@@ -119,7 +105,7 @@ export function parseAgentChildWorkAliasInput(value: unknown): AgentChildWorkAli
 }
 
 export function parseAgentChildWorkAliasRecord(value: unknown): AgentChildWorkAliasRecord | null {
-  if (!isRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isRevision(value.revision)) {
     return null
   }
   const input = { ...value }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { GOOGLE_OWNER_ONLY, hostGoogleBotState } from '../../../bots/bot-google-access'
+import { GOOGLE_OWNER_ONLY } from '../../../bots/connectors/bot-google-access'
 import { googleCallerAccount } from '../google-caller-api'
 import { GOOGLE_METHODS } from './google'
 
@@ -126,46 +126,6 @@ describe('google methods from a bot run', () => {
   })
 })
 
-describe('google.bot.set from the owner', () => {
-  it('saves chosen accounts, and clears them for --on (every account) and --off', async () => {
-    const method = GOOGLE_METHODS.find((entry) => entry.name === 'google.bot.set')!
-    const ctx = { runtime: runtime({ google: false }) }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime fields.
-    const handler = method.handler as (params: unknown, ctx: unknown) => Promise<{ bot: unknown }>
-    const set = (params: Record<string, unknown>) => handler({ botId: 'scout', ...params }, ctx)
-    await expect(set({ on: true, accounts: ['me@gmail.com'] })).resolves.toMatchObject({
-      bot: { google: true, accounts: ['me@gmail.com'] }
-    })
-    expect((await set({ on: true, allAccounts: true })).bot).toEqual({
-      id: 'scout',
-      name: 'Scout',
-      google: true
-    })
-    await set({ on: true, accounts: ['me@gmail.com'] })
-    expect((await set({ on: false })).bot).toEqual({ id: 'scout', name: 'Scout', google: false })
-    expect(ctx.runtime.bots.list()[0]?.googleAccounts).toBeUndefined()
-  })
-
-  it('keeps a listed bot to its list on a plain on, and widens only for allAccounts', async () => {
-    const method = GOOGLE_METHODS.find((entry) => entry.name === 'google.bot.set')!
-    const ctx = { runtime: runtime({ google: true, googleAccounts: ['me@gmail.com'] }) }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these runtime fields.
-    const handler = method.handler as (params: unknown, ctx: unknown) => Promise<{ bot: unknown }>
-    const set = (params: Record<string, unknown>) =>
-      handler(method.params!.parse({ botId: 'scout', ...params }), ctx)
-    // A phone's or an older desktop's setup sends a plain on.
-    expect((await set({ on: true })).bot).toMatchObject({ accounts: ['me@gmail.com'] })
-    expect((await set({ on: true, allAccounts: true })).bot).toEqual({
-      id: 'scout',
-      name: 'Scout',
-      google: true
-    })
-    expect(ctx.runtime.bots.list()[0]?.googleAccounts).toBeUndefined()
-    // Saved before accounts could be chosen: no list stays every account.
-    expect((await set({ on: true })).bot).toEqual({ id: 'scout', name: 'Scout', google: true })
-  })
-})
-
 describe('a stale save', () => {
   it('is refused when the bot changed since the caller read it, and saves nothing', async () => {
     const method = GOOGLE_METHODS.find((entry) => entry.name === 'google.bot.set')!
@@ -200,81 +160,5 @@ describe('a stale save', () => {
       basedOn: { on: true, accounts: ['stray', 'me@gmail.com'] }
     })
     expect(ctx.runtime.bots.list()[0]?.googleAccounts).toEqual(['me@gmail.com'])
-  })
-})
-
-describe('Google as a bot limited to some accounts sees it', () => {
-  it('shows only its accounts and the default its own calls use', async () => {
-    await expect(
-      call(
-        'google.status',
-        { botToken: BOT_TOKEN },
-        { google: true, googleAccounts: ['me@gmail.com'] }
-      )
-    ).resolves.toMatchObject({
-      accounts: [{ email: 'Me@Gmail.com' }],
-      defaultAccount: 'me@gmail.com'
-    })
-    await expect(call('google.status', {}, { google: true })).resolves.toMatchObject({
-      accounts: [{ email: 'me@work.com' }, { email: 'Me@Gmail.com' }],
-      defaultAccount: 'me@work.com'
-    })
-  })
-
-  it('reads the host as connected only through its own accounts', async () => {
-    await expect(
-      hostGoogleBotState({ google: true, googleAccounts: ['gone@x.com'] })
-    ).resolves.toEqual({ allowed: true, host: 'signed-out' })
-    await expect(
-      hostGoogleBotState({ google: true, googleAccounts: ['me@gmail.com'] })
-    ).resolves.toEqual({ allowed: true, host: 'connected' })
-  })
-
-  it('refuses to guess among several accounts when the default is unreadable', async () => {
-    computerDefault.read = { unreadable: 'Keychain denied.', accounts: ['me@work.com'] }
-    try {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: googleCallerAccount reads only these runtime fields.
-      const several = {
-        runtime: runtime({ google: true, googleAccounts: ['a@x.com', 'b@x.com'] })
-      } as never
-      await expect(googleCallerAccount({ botToken: BOT_TOKEN }, several)).rejects.toThrow(
-        "Couldn't read this computer's default Google account. Keychain denied. Name one with --account: a@x.com, b@x.com."
-      )
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-      const one = { runtime: runtime({ google: true, googleAccounts: ['a@x.com'] }) } as never
-      await expect(googleCallerAccount({ botToken: BOT_TOKEN }, one)).resolves.toBe('a@x.com')
-    } finally {
-      computerDefault.read = { email: 'me@work.com' }
-    }
-  })
-
-  it('checks only its own accounts with --check', async () => {
-    await call(
-      'google.status',
-      { botToken: BOT_TOKEN, check: true },
-      { google: true, googleAccounts: ['me@gmail.com'] }
-    )
-    const only = checkAccounts.mock.calls.at(-1)?.[0]
-    expect(only?.('ME@gmail.com')).toBe(true)
-    expect(only?.('me@work.com')).toBe(false)
-    await call('google.status', { check: true }, { google: true })
-    expect(checkAccounts.mock.calls.at(-1)?.[0]).toBeUndefined()
-  })
-
-  it('shows and checks nothing, and reads the default once, for a bot without Google', async () => {
-    computerDefaultAccount.mockClear()
-    await expect(
-      call('google.status', { botToken: BOT_TOKEN, check: true }, { google: false })
-    ).resolves.toMatchObject({ accounts: [], defaultAccount: null })
-    const only = checkAccounts.mock.calls.at(-1)?.[0]
-    expect(only?.('me@work.com')).toBe(false)
-    expect(only?.('Me@Gmail.com')).toBe(false)
-    await call(
-      'google.status',
-      { botToken: BOT_TOKEN },
-      { google: true, googleAccounts: ['me@gmail.com'] }
-    )
-    // A bot's default comes from its own rule alone; the computer's isn't read a second time.
-    expect(computerDefaultAccount).not.toHaveBeenCalled()
   })
 })

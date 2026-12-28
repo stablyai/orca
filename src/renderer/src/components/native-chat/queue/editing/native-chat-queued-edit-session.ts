@@ -51,6 +51,7 @@ export type QueuedEditTransport = {
   imagesCapable?: boolean
   skillsCapable?: boolean
   reorderCapable?: boolean
+  sendFingerprintCapable?: boolean
   write: StructuredAgentSessionWrite
 }
 

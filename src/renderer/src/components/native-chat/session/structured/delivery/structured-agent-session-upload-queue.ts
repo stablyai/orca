@@ -4,7 +4,7 @@ import {
   findStructuredAgentSessionPendingSend,
   structuredAgentSessionSendOut,
   updateStructuredAgentSessionPendingSend
-} from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import type { StructuredAgentSessionSendInput } from './structured-agent-session-send-slot'
 import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
 
@@ -150,6 +150,7 @@ export function enqueueChainedSend(
         if (activeAbort === attemptAbort) {
           activeAbort = null
         }
+        const dispatchQueuedAt = Date.now()
         const predecessor = claimStructuredAgentSessionSendChain(
           input.sessionId,
           reservation.outcome
@@ -162,6 +163,7 @@ export function enqueueChainedSend(
           return
         }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+          dispatchQueuedAt,
           uploadState: undefined,
           uploadFailureReason: undefined
         })

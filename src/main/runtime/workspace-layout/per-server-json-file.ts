@@ -14,6 +14,8 @@ export class PerServerJsonFile<Entry> {
   private saveTimer: ReturnType<typeof setTimeout> | null = null
   private loadPromise: Promise<void> = Promise.resolve()
   private loadGeneration = 0
+  /** Whether the disk's copy is in `entries`; before that a save could drop servers it holds. */
+  private loaded = false
   private dirty = false
   private inFlightWrites = 0
 
@@ -40,7 +42,11 @@ export class PerServerJsonFile<Entry> {
     this.mutatedEnvs.clear()
     this.dirty = false
     this.inFlightWrites = 0
-    this.loadPromise = this.loadFromDisk(filePath, this.loadGeneration, onLoaded)
+    this.loaded = false
+    const generation = this.loadGeneration
+    this.loadPromise = this.loadFromDisk(filePath, generation, onLoaded).then(() => {
+      this.loaded ||= generation === this.loadGeneration
+    })
   }
 
   ready(): Promise<void> {
@@ -70,6 +76,24 @@ export class PerServerJsonFile<Entry> {
     }
     this.writer.writeSync(() => this.serialize())
     this.dirty = false
+  }
+
+  assertLoaded(): void {
+    if (!this.writer || !this.loaded) {
+      throw new Error(`${this.fileName} is not open`)
+    }
+  }
+
+  /** Writes now; throws when nothing reached the disk, and a later save still carries the change. */
+  flushOrThrow(): void {
+    this.assertLoaded()
+    this.dirty = true
+    try {
+      this.flushSync()
+    } catch (error) {
+      this.scheduleSave()
+      throw error
+    }
   }
 
   dispose(): void {

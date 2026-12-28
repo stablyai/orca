@@ -7,7 +7,7 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { JournalExecutionOutputProbe } from '../native-chat/agent-session-journal/journal-lifecycle-reads'
+import type { JournalExecutionOutputProbe } from '../native-chat/agent-session-journal/item-lifecycle/journal-lifecycle-reads'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import type { AntigravityJournalView } from './antigravity-transcript-journal-view'
 import type { CompactRootJournalItem } from './antigravity-transcript-journal-turns'
@@ -35,7 +35,8 @@ export type JournalTurnBuilder = {
   answeredSteer?: boolean
   notAnswered?: boolean
   hasProviderOutput: boolean
-  hasFailedTurn: boolean
+  /** Only the user-opened turn can settle the prompt, even after a background wakeup. */
+  hasFailedTurn: boolean | undefined
   hasErrorStatus: boolean
 }
 
@@ -99,13 +100,12 @@ export function finalizeAntigravityJournalTurn(e: JournalTurnBuilder): Antigravi
   const user = normalizeAntigravityText(e.userText)
   const agy = agyRecordedSlashCommandPrompt(user)
   const hasAssistText = assist.length > 0
-  const unrecordedFailure =
+  const failedAttempt =
     e.userItemId !== null &&
     !e.importedOnly &&
     e.answeredSteer !== true &&
-    !hasAssistText &&
-    !e.hasProviderOutput &&
-    (e.turnItemIds.size > 0 ? e.hasFailedTurn : e.hasErrorStatus)
+    (e.hasFailedTurn ?? e.hasErrorStatus)
+  const unrecordedFailure = failedAttempt && !hasAssistText && !e.hasProviderOutput
   return {
     userItemId: e.userItemId,
     userTextDigest: e.userItemId !== null ? digestAntigravityText(user) : null,
@@ -122,6 +122,7 @@ export function finalizeAntigravityJournalTurn(e: JournalTurnBuilder): Antigravi
     unansweredSteer:
       !hasAssistText &&
       (e.notAnswered === true || (e.sentMidTurn === true && e.answeredSteer !== true)),
+    ...(failedAttempt ? { failedAttempt: true } : {}),
     ...(unrecordedFailure ? { unrecordedFailure: true as const } : {})
   }
 }

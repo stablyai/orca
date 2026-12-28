@@ -18,30 +18,30 @@ import { openProfileStateDatabaseReadOnly } from '../../../src/main/persistence/
 import { PROFILE_STATE_DOCUMENT_PARTS_TABLE } from '../../../src/main/persistence/profile-state/database/profile-state-database-schema'
 import { readPersistedProfileState } from './persisted-profile-state'
 
-/** Capability advertised by servers implementing the pure-client layout contract (PR 1). */
+/** Capability advertised by servers implementing the pure-client layout contract. */
 export const LAYOUT_REMOTE_CLIENT_CAPABILITY = 'layout.remoteClient.v1' as const
 
-export type PublishedPaneWithHandle = PublishedPane & { terminalHandle?: string }
+type PublishedPaneWithHandle = PublishedPane & { terminalHandle?: string }
 
-export type PublishedWorkspaceLayoutWithHandles = Omit<PublishedWorkspaceLayout, 'tabs'> & {
+type PublishedWorkspaceLayoutWithHandles = Omit<PublishedWorkspaceLayout, 'tabs'> & {
   tabs: (Omit<PublishedTab, 'terminal'> & {
     terminal?: Omit<PublishedTerminal, 'panes'> & { panes: PublishedPaneWithHandle[] }
   })[]
 }
 
-export type RuntimePartitionWriteEvent = {
+type RuntimePartitionWriteEvent = {
   readonly op: 'session:set' | 'session:patch' | 'session:patch-entries'
   readonly hostId: string
   readonly status: string
 }
 
-export type RendererLayoutSubscribeEvent = {
+type RendererLayoutSubscribeEvent = {
   readonly senderId: number
   readonly selector: string
   readonly method: string
 }
 
-export type RuntimePartitionWriteSpyResult = {
+type RuntimePartitionWriteSpyResult = {
   readonly runtimeWrites: readonly RuntimePartitionWriteEvent[]
   readonly rendererLayoutSubscribes: readonly RendererLayoutSubscribeEvent[]
 }
@@ -91,17 +91,6 @@ async function readRawLayoutSnapshot(
   } finally {
     subscription.close()
   }
-}
-
-/** Opens a short-lived `layout.subscribe` snapshot on the server and returns its numeric sequence suffix. */
-export async function readServerLayoutSubscriptionSeq(pairingUrl: string): Promise<number> {
-  const snapshot = await readRawLayoutSnapshot(pairingUrl, [])
-  const subscriptionId = typeof snapshot?.subscriptionId === 'string' ? snapshot.subscriptionId : ''
-  const match = /-(\d+)$/.exec(subscriptionId)
-  if (!match) {
-    throw new Error(`Unexpected layout.subscribe subscriptionId: ${JSON.stringify(subscriptionId)}`)
-  }
-  return Number(match[1])
 }
 
 /** Reads the raw `layout.subscribe` snapshot for `worktreeId`, preserving additive fields like `terminalHandle`. */
@@ -238,7 +227,7 @@ export async function stopRuntimePartitionWriteSpy(
   return app.evaluate(() => globalThis.__pairedRuntimePartitionWriteSpy?.stop() ?? null)
 }
 
-export type PersistedRuntimePartitionSnapshot = {
+type PersistedRuntimePartitionSnapshot = {
   readonly sessionJson: string | null
   readonly partHashes: readonly [string, string][]
 }

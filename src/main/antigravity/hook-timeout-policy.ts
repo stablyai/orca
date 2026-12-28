@@ -1,5 +1,4 @@
 import { MANAGED_HOOK_TIMEOUT_SECONDS } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { ManagedCommandPredicate } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
   activeEntryField,
@@ -7,6 +6,7 @@ import {
   isManagedCommandEntry,
   type RawEntryActiveFields
 } from './hook-raw-json-fields'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 // Matches agy's own 30 s default; Windows AV/EDR and PowerShell startup under load routinely pass 10 s (#55439).
 export const WINDOWS_ANTIGRAVITY_HOOK_TIMEOUT_SECONDS = 30
@@ -55,7 +55,7 @@ export function resolveManagedHookTimeout(
   const validTimeouts: number[] = []
   for (let defIndex = 0; defIndex < definitions.length; defIndex++) {
     const definition = definitions[defIndex]
-    if (!isPlainObject(definition)) {
+    if (!isPlainRecord(definition)) {
       continue
     }
     const rawEntry = rawEvent?.get(defIndex)
@@ -75,7 +75,7 @@ export function resolveManagedHookTimeout(
     }
     for (let hookIndex = 0; hookIndex < activeHooks.hooks.length; hookIndex++) {
       const hook = activeHooks.hooks[hookIndex]
-      if (!isPlainObject(hook)) {
+      if (!isPlainRecord(hook)) {
         continue
       }
       const rawHook = rawEntry?.hooks.get(hookIndex)

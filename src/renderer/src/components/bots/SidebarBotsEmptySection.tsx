@@ -13,18 +13,22 @@ const noop = (): void => {}
  * case, without the list, search, drag and preview machinery a listed bot needs.
  */
 export function SidebarBotsEmptySection({
+  standalone,
   reorderable,
   newMenuOpen,
   onNewMenuOpenChange,
   onToggleFold,
   onNewBot,
+  onNewFolder,
   onImport,
   onIntent
 }: {
+  standalone?: boolean
   reorderable: boolean
   newMenuOpen: boolean
   onNewMenuOpenChange: (open: boolean) => void
   onToggleFold: () => void
+  onNewFolder?: () => void
   onNewBot: () => void
   onImport: () => void
   /** Hover or focus: load the full section before a fold or a first bot needs it. */
@@ -51,19 +55,24 @@ export function SidebarBotsEmptySection({
       onFocus={onIntent}
     >
       <SidebarSectionHeader
+        customizeSection="bots"
         title={t('bots.section.title', 'Bots')}
         sectionId="bots"
         reorderable={reorderable}
-        fold={{
-          collapsed: false,
-          label: t(
-            'bots.section.summary',
-            '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
-            { action: collapseLabel, total: 0, attention: 0, unread: 0, working: 0 }
-          ),
-          tooltip: collapseLabel,
-          onToggle: onToggleFold
-        }}
+        fold={
+          standalone
+            ? undefined
+            : {
+                collapsed: false,
+                label: t(
+                  'bots.section.summary',
+                  '{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working',
+                  { action: collapseLabel, total: 0, attention: 0, unread: 0, working: 0 }
+                ),
+                tooltip: collapseLabel,
+                onToggle: onToggleFold
+              }
+        }
         actions={
           // A group needs two bots, so its menu row stays disabled here.
           <BotSidebarNewMenu
@@ -71,6 +80,7 @@ export function SidebarBotsEmptySection({
             onOpenChange={onNewMenuOpenChange}
             canCreateGroup={false}
             onNewBot={openNewBot}
+            onNewFolder={onNewFolder}
             onImport={openImport}
             onNewGroup={noop}
           />

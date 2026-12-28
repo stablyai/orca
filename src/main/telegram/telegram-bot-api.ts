@@ -143,6 +143,7 @@ export class TelegramBotApiClient {
     parseMode?: TelegramParseMode
     messageThreadId?: number
     replyToMessageId?: number
+    explicitReply?: boolean
     replyMarkup?: TelegramInlineKeyboardMarkup
     disableWebPagePreview?: boolean
     signal?: AbortSignal

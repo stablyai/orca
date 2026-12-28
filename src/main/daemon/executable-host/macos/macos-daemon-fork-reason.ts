@@ -1,7 +1,15 @@
 import { posix } from 'node:path'
 import type { ForkFallbackValue } from '../../../../shared/terminal/daemon/daemon-tcc-denial-capture'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type MacDaemonForkReason = Exclude<ForkFallbackValue, 'none' | 'unknown'>
+
+export type MacStableLaunchFallbackReason =
+  | 'prepare-failed'
+  | 'deadline'
+  | 'bootstrap-refused'
+  | 'exited-before-ready'
+  | 'endpoint-taken'
 
 const MAC_STABLE_BUNDLE_EXEC_SUFFIX = '/orca agents.app/contents/macos/orca agents'
 const MAC_STABLE_BUNDLE_DIR_MARKER = '/daemon-host/macos/terminal-host-'
@@ -15,6 +23,24 @@ export function setLastMacDaemonForkReason(reason: MacDaemonForkReason | null): 
 
 export function getLastMacDaemonForkReason(): MacDaemonForkReason | null {
   return lastMacForkReason
+}
+
+/** Permit fork fallback only before the handoff deadline. */
+export function fallBackToFork(
+  reason: MacStableLaunchFallbackReason,
+  error: unknown,
+  deadlineMs: number
+): { kind: 'fallback'; reason: MacDaemonForkReason } {
+  if (Date.now() > deadlineMs) {
+    const base = errorMessage(error)
+    throw new Error(`macOS launchd fallback failed (${reason}): ${base}`, { cause: error })
+  }
+  setLastMacDaemonForkReason(reason)
+  console.warn(
+    `[daemon] macOS terminal host fallback reason=${reason}; forking from the app`,
+    error
+  )
+  return { kind: 'fallback', reason }
 }
 
 /** True when launchd was eligible on this Mac but declined/failed, so staged handover must not downgrade to Electron fork. */

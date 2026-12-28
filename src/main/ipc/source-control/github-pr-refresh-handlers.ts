@@ -31,7 +31,7 @@ import {
   isPRRefreshCandidateRegistered,
   readGitHubRepoUnlessWslStopped,
   validateAutomaticPRRefreshCandidate
-} from './github-repo-routing'
+} from '../../github/repositories/github-repo-routing'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 const visibilityCleanupRegistered = new Set<number>()
@@ -102,7 +102,7 @@ export function registerGitHubPRRefreshHandlers(
       const lookupOptionArgs: [] | [GitHubPRBranchLookupOptions] = lookupOptions
         ? [lookupOptions]
         : []
-      // The sidebar card fallback polls this; only a manual refresh may start the distro (E9).
+      // The sidebar card fallback polls this; only a manual refresh may start the distro.
       const { getPRForBranch } = await import('../../github/client/lookup/get-pr-for-branch')
       const pr = await readGitHubRepoUnlessWslStopped(
         store,

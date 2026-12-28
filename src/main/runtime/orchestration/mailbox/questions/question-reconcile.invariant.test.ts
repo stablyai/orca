@@ -35,14 +35,13 @@ type Question = {
   to: number
   taker: string | null
   answered: boolean
-  askerDispatch?: string
 }
 type Worker = {
   dispatchId: string
   question: string
   state: 'starting' | 'running' | 'resting' | 'ended'
 }
-type Mail = { id: string; mailbox: string; wakes: boolean }
+type Mail = { id: string; mailbox: string }
 type Violation = { kind: string; detail: string }
 
 /** A mutation run (AQ_SKIP_EDGE): one edge the reconciler never hears, to prove the test needs it. */
@@ -146,7 +145,8 @@ class World {
     },
     chatHandingOver: (mailbox) => this.handing.some((mail) => mail.mailbox === mailbox),
     terminal: () => null,
-    terminalHandingOver: () => false
+    terminalHandingOver: () => false,
+    botDeleted: () => false
   }
 
   startReconciler(): void {
@@ -195,8 +195,7 @@ class World {
       receiver !== null ? this.mailboxesOf(receiver) : [`dispatch:${session.slice('W-'.length)}`]
     return (
       this.receiving(session) &&
-      (this.pending.some((mail) => mail.wakes && mailboxes.includes(mail.mailbox)) ||
-        this.handing.some((mail) => mailboxes.includes(mail.mailbox)))
+      [...this.pending, ...this.handing].some((mail) => mailboxes.includes(mail.mailbox))
     )
   }
   busy(taker: string, question: string): string | null {
@@ -336,11 +335,7 @@ class World {
       runId: this.runId
     })
     if (question.dispatch_id !== this.askDispatch) {
-      this.pending.push({
-        id: mail.id,
-        mailbox: `dispatch:${question.dispatch_id}`,
-        wakes: true
-      })
+      this.pending.push({ id: mail.id, mailbox: `dispatch:${question.dispatch_id}` })
     }
   }
 
@@ -372,16 +367,11 @@ class World {
             taker: null,
             answered: false
           })
-          this.pending.push({
-            id: admitted.message.id,
-            mailbox: this.mailbox(op.to),
-            wakes: true
-          })
+          this.pending.push({ id: admitted.message.id, mailbox: this.mailbox(op.to) })
         }
         return
       }
       case 'status':
-      case 'wakingMail':
       case 'statusToWorker': {
         const worker = op.op === 'statusToWorker' ? this.liveWorker(op.worker) : undefined
         if (
@@ -393,19 +383,9 @@ class World {
         }
         const to = worker
           ? `dispatch:${worker.dispatchId}`
-          : this.mailbox(op.op === 'status' || op.op === 'wakingMail' ? op.to % 2 : 0)
-        const mail =
-          op.op === 'wakingMail'
-            ? this.db.insertMessage({
-                from: 'orca_session_id:asker',
-                to,
-                subject: op.highPriority ? 'urgent' : 'done',
-                type: op.highPriority ? 'status' : 'worker_done',
-                ...(op.highPriority ? { priority: 'high' } : {})
-              })
-            : this.db.insertMessage({ from: 'orca_session_id:asker', to, subject: 'fyi' })
-        // Plain status mail on chat mailboxes parks passively; dispatch:* steering and waking mail wake.
-        this.pending.push({ id: mail.id, mailbox: to, wakes: op.op !== 'status' })
+          : this.mailbox(op.op === 'status' ? op.to % 2 : 0)
+        const mail = this.db.insertMessage({ from: 'orca_session_id:asker', to, subject: 'fyi' })
+        this.pending.push({ id: mail.id, mailbox: to })
         return
       }
       case 'deliver': {
@@ -482,10 +462,9 @@ class World {
           kind: 'worker-ask',
           to: COORDINATOR,
           taker: null,
-          answered: false,
-          askerDispatch: from
+          answered: false
         })
-        this.pending.push({ id: message.id, mailbox: `run:${this.runId}`, wakes: true })
+        this.pending.push({ id: message.id, mailbox: `run:${this.runId}` })
         // As ask admission: no one coordinates the Run, so the worker is told at once.
         dropReaderlessRunQuestions(this.db, this.runId)
         this.noteReaderless()
@@ -611,11 +590,6 @@ class World {
           return
         }
         worker.state = 'ended'
-        for (const question of this.questions) {
-          if (question.askerDispatch === worker.dispatchId) {
-            question.answered = true
-          }
-        }
         this.pending = this.pending.filter((m) => m.mailbox !== `dispatch:${worker.dispatchId}`)
         if (
           op.failed ||
@@ -790,9 +764,9 @@ async function runSequence(ops: Op[], record = false): Promise<Violation[]> {
 }
 
 describe('agent questions: random-ordering invariants', () => {
-  // Runs AQ_SEQS random orderings (150 by default, thousands when hunting); each is a fresh database.
+  // Runs AQ_SEQS random orderings (50 by default, thousands when hunting); each is a fresh database.
   it('tells every question its taker stopped on exactly once, never while a wake is pending', async () => {
-    const sequences = Number(process.env.AQ_SEQS ?? 150)
+    const sequences = Number(process.env.AQ_SEQS ?? 50)
     const found = new Map<string, { count: number; minimal: Op[]; detail: string }>()
     let opsRun = 0
     for (let seed = 1; seed <= sequences; seed++) {

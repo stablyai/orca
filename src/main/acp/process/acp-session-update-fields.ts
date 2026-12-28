@@ -1,4 +1,7 @@
 import { leadingJsonEnvelope } from '../../../shared/json-stream/json-rpc-record-prefix'
+import type { AcpUpdateNormalization } from '../acp-dialects/acp-update-normalization-dialect'
+
+type MessageRowId = AcpUpdateNormalization['messageRowId']
 
 /** The methods ACP agents send session updates under: the standard one and Grok's. */
 export const ACP_SESSION_UPDATE_METHODS = new Set([
@@ -56,7 +59,7 @@ const TOOL_CALL_ID = field('toolCallId')
 
 /** The fields the floor needs, scanned from the line's ends. A call's end is read by the
  *  connection, which parses every line anyway (`AcpRelayTurns.observeSessionUpdate`). */
-function updateFields(line: string): AcpUpdateFields {
+function updateFields(line: string, rowId?: MessageRowId): AcpUpdateFields {
   const windows =
     line.length <= 2 * FIELD_WINDOW_CHARS
       ? [line]
@@ -71,17 +74,18 @@ function updateFields(line: string): AcpUpdateFields {
       toolCallId: find(TOOL_CALL_ID)
     }
   }
+  const isChunk = sessionUpdate !== undefined && ACP_MESSAGE_CHUNKS.has(sessionUpdate)
+  const messageId = isChunk ? find(MESSAGE_ID) : undefined
   return {
     sessionId: find(CHILD_SESSION_ID) ?? find(SESSION_ID),
     sessionUpdate,
-    ...(sessionUpdate && ACP_MESSAGE_CHUNKS.has(sessionUpdate)
-      ? { messageId: find(MESSAGE_ID) }
-      : {})
+    ...(isChunk ? { messageId: messageId && rowId ? rowId(messageId) : messageId } : {})
   }
 }
 
-/** A session update's fields, or null for any other line; only the envelope's start is read. */
-export function acpSessionUpdateFields(line: string): AcpUpdateFields | null {
+/** A session update's fields, or null for any other line; only the envelope's start is read.
+ *  `rowId`: the dialect's, so a message split over several ids reads as one. */
+export function acpSessionUpdateFields(line: string, rowId?: MessageRowId): AcpUpdateFields | null {
   const { properties } = leadingJsonEnvelope(line.slice(0, ENVELOPE_SCAN_CHARS), {
     stopAtContainer: true,
     maxFields: 8
@@ -90,7 +94,7 @@ export function acpSessionUpdateFields(line: string): AcpUpdateFields | null {
   if (typeof method !== 'string' || !ACP_UPDATE_METHODS.has(method)) {
     return null
   }
-  const fields = updateFields(line)
+  const fields = updateFields(line, rowId)
   return ACP_SESSION_UPDATE_METHODS.has(method)
     ? fields
     : { ...fields, child: true, sessionUpdate: fields.sessionUpdate ?? CHILD_STATUS }

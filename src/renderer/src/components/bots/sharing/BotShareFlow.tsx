@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
-import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
+import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { botShareFlagPage } from './bot-share-flags'
 import {
   botShareFlagSpot,
@@ -273,14 +273,13 @@ function ShareBody({
           compact={Boolean(link) && !done}
         />
         {read.kind === 'loading' ? (
-          <BotShareLinkBlock url={null} copied={false} meta={null} onCopy={() => {}} />
+          <BotShareLinkBlock url={null} copied={false} meta={null} />
         ) : read.kind === 'offline' ? (
           <BotShareOfflineRow error={read.error} onRetry={reread} />
         ) : link ? (
           <BotShareLinkBlock
             url={link.url}
             copied={done && phase.copied}
-            onCopy={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
             meta={
               done ? (
                 phase.updated ? (

@@ -94,7 +94,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       model,
       effort,
       terminal,
-      retryOf: getOptionalStringFlag(flags, 'retry-of'),
+      retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
       run: getPresentNonBlankStringFlag(flags, 'run'),
       from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
@@ -109,7 +109,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {
-          const recovered = await reconcileWorkerStartTimeout(client, error)
+          const recovered = await reconcileWorkerStartTimeout(client, flags, error)
           if (recovered) {
             return recovered
           }

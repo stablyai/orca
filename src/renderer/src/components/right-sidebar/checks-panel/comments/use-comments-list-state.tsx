@@ -15,6 +15,7 @@ import {
 import {
   getPRCommentGroupActionState,
   isPRCommentGroupQueueableForAI,
+  isPRCommentGroupSentWithAll,
   partitionPRCommentGroupsForTriage,
   sortPRCommentGroupsByRecency
 } from '@/lib/source-control/review/comments/pr-comment-action-state'
@@ -75,7 +76,7 @@ export type PRCommentsListProps = {
     content: GitHubReactionContent,
     reacted: boolean
   ) => Promise<boolean>
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }
 
 export function useCommentsListState({
@@ -177,6 +178,10 @@ export function useCommentsListState({
   const timelineGroups = React.useMemo(() => sortPRCommentGroupsByRecency(groups), [groups])
   const canShowResolveWithAI = Boolean(
     onResolveSelectedCommentsWithAI && selectableGroups.length > 0
+  )
+  const sendAllGroups = React.useMemo(
+    () => selectableGroups.filter(isPRCommentGroupSentWithAll),
+    [selectableGroups]
   )
   const selectedCommentQueueCount = selectedGroups.length
 
@@ -321,7 +326,7 @@ export function useCommentsListState({
     botAuthorOverrides,
     commentCounts,
     isSelectingForAI,
-    selectableGroups,
+    sendAllGroups,
     selectedGroups,
     selectedCommentQueueCount,
     clearSelection,

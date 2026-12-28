@@ -57,6 +57,7 @@ export function AccountCardPlaceholder({
 }
 
 export function AccountCard({
+  accountId,
   title,
   label,
   orderHandle,
@@ -75,6 +76,7 @@ export function AccountCard({
   selecting = false,
   selectDisabled = false
 }: {
+  accountId?: string
   title: React.ReactNode
   label?: string
   orderHandle?: React.ReactNode
@@ -123,6 +125,7 @@ export function AccountCard({
   return (
     <div
       data-account-card=""
+      data-saved-account={accountId}
       data-settings-row=""
       data-current={active || undefined}
       data-paused={paused || undefined}

@@ -1,4 +1,5 @@
 import React, { memo, useMemo, useState } from 'react'
+import { CornerDownLeft } from 'lucide-react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
@@ -32,8 +33,8 @@ import {
   BotAvatarStatusBadge,
   botAvatarBadgeCutout,
   useBotAvatarBadgeSleeping
-} from './bot-avatar-status-badge'
-import { BotAvatar } from './BotAvatar'
+} from './avatars/bot-avatar-status-badge'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
@@ -83,9 +84,9 @@ export function useBotSearchMenuActions({
 }
 
 // Find's match color; contrast on both themes: dark text on a light tint, light text on a dim one.
-const MARK_CLASS = 'rounded-[2px] bg-search-match/45 text-foreground dark:bg-search-match/25'
+export const MARK_CLASS = 'rounded-[2px] bg-search-match/45 text-foreground dark:bg-search-match/25'
 
-function Marked({
+export function BotSearchMarkedText({
   text,
   ranges
 }: {
@@ -110,12 +111,14 @@ function Marked({
 /** A search result: the bot's or group's picture and name, and the purpose words that matched. */
 export const BotSearchResultRow = memo(function BotSearchResultRow({
   match,
+  enterTarget,
   purposeLine,
   bots,
   onSelect,
   menuActions
 }: {
   match: BotSearchMatch<BotSearchEntry>
+  enterTarget: boolean
   purposeLine: string | null
   bots: readonly Bot[]
   onSelect: (entry: BotSearchEntry) => void
@@ -124,26 +127,31 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
-  const menuWindowKey = getSidebarWorkspaceMarkerWindowKey(
+  const markerWindowKey = getSidebarWorkspaceMarkerWindowKey(
     folderWorkspaceKey(entry.home.id),
     entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
     ownershipIndex
   )
-  const markerWindowKey = entry.kind === 'bot' ? menuWindowKey : null
   const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
   const paused = entry.kind === 'bot' && entry.bot.paused
   const snippet = purpose ? botPurposeSnippet(purpose.text, purpose.ranges) : null
-  const detail = snippet ? <Marked text={snippet.text} ranges={snippet.ranges} /> : purposeLine
+  const detail = snippet ? (
+    <BotSearchMarkedText text={snippet.text} ranges={snippet.ranges} />
+  ) : (
+    purposeLine
+  )
   const trigger = (
     <button
       type="button"
       data-bot-search-result={entry.id}
+      aria-keyshortcuts={enterTarget ? 'Enter' : undefined}
       data-bot-window-marker={markerWindowKey ?? undefined}
       className={cn(
         BOT_SIDEBAR_ROW_CLASS_NAME,
         // shrink-0: the results scroll rather than squash rows when the split caps their height.
         markerWindowKey ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'worktree-sidebar-card-hover',
         'w-[calc(100%-0.25rem)] shrink-0 scroll-my-0.5 text-left',
+        enterTarget && 'group-has-[input:focus]/bot-search:bg-worktree-sidebar-accent',
         // Inset: the card reaches the scroller's edges, which would clip an outer ring.
         'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset'
       )}
@@ -201,7 +209,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
               paused ? 'text-muted-foreground' : 'text-foreground'
             )}
           >
-            <Marked text={name} ranges={nameRanges} />
+            <BotSearchMarkedText text={name} ranges={nameRanges} />
           </span>
           {markerWindowKey ? (
             <span className="ml-auto flex shrink-0 items-center">
@@ -222,17 +230,23 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           </span>
         ) : null}
       </span>
+      {enterTarget ? (
+        <CornerDownLeft
+          className="invisible ml-1 size-3.5 shrink-0 text-muted-foreground group-has-[input:focus]/bot-search:visible"
+          aria-hidden
+        />
+      ) : null}
     </button>
   )
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{trigger}</ContextMenuTrigger>
-      <ContextMenuContent className={menuWindowKey ? 'w-56' : 'w-52'}>
+      <ContextMenuContent className={markerWindowKey ? 'w-56' : 'w-52'}>
         {entry.kind === 'bot' ? (
           <BotRowContextMenuBody
             bot={entry.bot}
             home={entry.home}
-            windowKey={menuWindowKey}
+            windowKey={markerWindowKey}
             onRename={() => menuActions.onRename(entry.id)}
             onShare={
               menuActions.onShareBot
@@ -244,7 +258,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           <BotGroupContextMenuBody
             group={entry.group}
             home={entry.home}
-            windowKey={menuWindowKey}
+            windowKey={markerWindowKey}
             onRename={() => menuActions.onRename(entry.id)}
             onManageMembers={() => menuActions.onManageGroupMembers(entry.group)}
           />

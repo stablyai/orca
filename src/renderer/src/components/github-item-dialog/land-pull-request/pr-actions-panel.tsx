@@ -186,7 +186,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.mergePR',
               {
@@ -257,7 +257,7 @@ export function PRActionsPanel({
     try {
       const result =
         mergeTarget.kind === 'environment'
-          ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+          ? await callRuntimeRpc(
               mergeTarget,
               'github.setPRAutoMerge',
               {

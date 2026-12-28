@@ -4,6 +4,7 @@ import {
   MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS,
   MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES
 } from '../../../../shared/orcad-migration/orcad-migration-scrollback'
+import type { WslMoveBlockingChat } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '../../../../shared/terminal/replay/terminal-scrollback-limits'
 
 export type WslMovePaneFacts = {
@@ -15,8 +16,12 @@ export type WslMovePaneFacts = {
   scrollbackBytes: number
 }
 
+/** A native chat whose agent works or starts here, or cannot be read while it runs. */
+export type WslMoveChatFacts = WslMoveBlockingChat & { state: 'working' | 'unverifiable' }
+
 export type WslMoveGateInputs = {
   panes: readonly WslMovePaneFacts[]
+  chats: readonly WslMoveChatFacts[]
   runningAutomationRunIds: readonly string[]
   activeDispatchIds: readonly string[]
 }
@@ -34,6 +39,7 @@ export type WslMoveGateBlocker = {
     | 'scrollback-too-large'
   ids: string[]
   actions: WslMoveGateAction[]
+  chats?: WslMoveBlockingChat[]
 }
 
 export type WslMoveGateVerdict =
@@ -94,9 +100,28 @@ export function assessWslMoveTerminals(inputs: WslMoveGateInputs): WslMoveGateVe
       block('scrollback-too-large', paneKey, ['clear-scrollback'])
     }
   }
-  return blockers.size > 0
-    ? { verdict: 'blocked', blockers: [...blockers.values()] }
+  const blocked = [...blockers.values(), ...wslMoveChatBlockers(inputs.chats)]
+  return blocked.length > 0
+    ? { verdict: 'blocked', blockers: blocked }
     : { verdict: 'ready', paneKeys: [...new Set(inputs.panes.map((pane) => pane.paneKey))] }
+}
+
+export function wslMoveChatBlockers(chats: readonly WslMoveChatFacts[]): WslMoveGateBlocker[] {
+  return (['working', 'unverifiable'] as const).flatMap((state) => {
+    const held = chats.filter((chat) => chat.state === state)
+    return held.length === 0
+      ? []
+      : {
+          kind: state === 'working' ? 'agent-working' : 'unverifiable',
+          ids: held.map((chat) => chat.sessionId),
+          actions: state === 'working' ? ['wait', 'end', 'skip-project'] : ['wait', 'skip-project'],
+          chats: held.map(({ sessionId, workspaceId, title }) => ({
+            sessionId,
+            workspaceId,
+            title
+          }))
+        }
+  })
 }
 
 function isByteCount(value: number): boolean {

@@ -15,7 +15,6 @@ import type {
   WslMoveUnfinished
 } from '../../../shared/wsl-move/wsl-move-driver-types'
 import { parseWslMoveRequest } from '../../../shared/wsl-move/wsl-move-request'
-import type { WslMoveUseLocallyResult } from '../../../shared/wsl-move/wsl-moved-project'
 import {
   listPendingWslMoveRendererRewrites,
   recordWslMoveRendererStoreRewritten
@@ -49,14 +48,10 @@ export const WSL_MOVE_HANDLER_CHANNELS = [
   'wslMove:cancel',
   'wslMove:listUnfinished',
   'wslMove:isRunning',
-  'wslMove:useProjectHereAgain',
   'wslMove:distroRegistrations'
 ] as const
 
 type RendererEvent = { sender?: Pick<WebContents, 'id' | 'session'> }
-
-export const WSL_MOVE_USE_HERE_RETIRED_MESSAGE =
-  'Use on this computer again is no longer available. The project stays on its WSL host; remove the host to remove it from Orca.'
 
 export function registerWslMoveHandlers(
   getUserDataPath: () => string,
@@ -99,12 +94,6 @@ export function registerWslMoveHandlers(
     }
   )
   registerWslMoveDriverHandlers(getUserDataPath, isMainWindowRenderer, driverDeps, readSettings)
-  // Kept registered so a call gets a clear refusal rather than a missing-handler error.
-  ipcMain.handle('wslMove:useProjectHereAgain', (): WslMoveUseLocallyResult => ({
-    released: false,
-    reason: 'retired',
-    detail: WSL_MOVE_USE_HERE_RETIRED_MESSAGE
-  }))
 }
 
 function registerWslMoveDriverHandlers(
@@ -154,7 +143,7 @@ function registerWslMoveDriverHandlers(
       const result = await runTrackedWslMove(driverDeps(), 'user', (deps) =>
         moveProjectsToWslHost(deps, parsed)
       )
-      // A move from a project's menu bypasses the orchestrator; R38 must still check its distro.
+      // A move from a project's menu bypasses the orchestrator, which must still watch for its distro being replaced.
       if (result.outcome === 'moved') {
         currentWslMoveOrchestrator()?.userMoveCommitted(parsed.distro)
       }

@@ -10,6 +10,7 @@ import { settlePullRequestGenerationRequest } from '../../hosted-review/creation
 import { useAppStore } from '@/store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   generateRuntimePullRequestFields,
   cancelRuntimeGeneratePullRequestFields
@@ -186,8 +187,7 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
             resolvePullRequestGenerationFailure({
               record,
               requestId,
-              error:
-                error instanceof Error ? error.message : 'Failed to generate pull request details'
+              error: readIpcErrorDetail(error) ?? 'Failed to generate pull request details'
             })
           )
         }
@@ -238,7 +238,7 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
         return {
           ...current,
           status: 'failed',
-          error: error instanceof Error ? error.message : 'Failed to stop pull request generation',
+          error: readIpcErrorDetail(error) ?? 'Failed to stop pull request generation',
           hydrated: false
         }
       })

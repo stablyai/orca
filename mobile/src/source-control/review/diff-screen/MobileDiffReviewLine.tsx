@@ -8,7 +8,6 @@ import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import {
   EXPAND_LINE_BUTTON_WIDTH,
-  MAX_MOBILE_CODE_LINE_COLUMNS,
   MAX_MOBILE_CODE_LINE_DISPLAY_CHARS,
   MAX_MOBILE_CODE_LINE_EXPANDED_CHARS,
   TRUNCATED_LINE_SUFFIX,
@@ -49,6 +48,9 @@ function accessibilityLabelForLine(
   variant: 'diff' | 'file',
   displayLimit: number
 ): string {
+  if (line.kind === 'no-final-newline') {
+    return t('sourceControl.diff.noFinalNewline', 'No newline at end of file')
+  }
   const number = mobileDiffLineNumber(line)
   if (variant === 'file') {
     const { end } = mobileCodeLinePrefixBudget(line.text, displayLimit, displayLimit)
@@ -166,8 +168,15 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
             : accessibilityLabelForLine(line, t, variant, displayLimit)
         }
       >
-        <Text style={styles.codeText} selectable={variant === 'file'}>
-          <MobileSyntaxSegments segments={displaySegments} />
+        <Text
+          style={[styles.codeText, line.kind === 'no-final-newline' && styles.diffNoteText]}
+          selectable={variant === 'file'}
+        >
+          {line.kind === 'no-final-newline' ? (
+            t('sourceControl.diff.noFinalNewline', 'No newline at end of file')
+          ) : (
+            <MobileSyntaxSegments segments={displaySegments} />
+          )}
         </Text>
       </Pressable>
       {showTrailingTruncated || comments.length > 0 ? (
@@ -272,13 +281,6 @@ export function mobileDiffReviewGutterWidth(
   variant: 'diff' | 'file' = 'diff'
 ): number {
   return numberWidth + (variant === 'diff' ? SIGN_WIDTH : 0) + StyleSheet.hairlineWidth
-}
-
-export function mobileCodeLineColumns(
-  text: string,
-  maxColumns = MAX_MOBILE_CODE_LINE_COLUMNS
-): number {
-  return mobileCodeLinePrefixBudget(text, text.length, maxColumns).columns
 }
 
 /** How wide a row must be to hold the longest line, so every row scrolls sideways together. */
@@ -386,6 +388,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...(Platform.OS === 'web' ? { whiteSpace: 'pre' as const } : {}),
     ...type.codeDense,
     color: colors.textPrimary
+  },
+  diffNoteText: {
+    color: colors.textSecondary
   },
   probe: {
     position: 'absolute',

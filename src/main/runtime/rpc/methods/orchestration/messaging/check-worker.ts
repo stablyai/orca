@@ -12,7 +12,12 @@ import {
 import { createDirectMailSnapshotRouter } from './mailbox-page-routing'
 import { routeSettledDispatchMail } from './route-settled-dispatch-mail'
 import { isPotentiallyLiveRemoteAttachment } from '../../../../orchestration/db/federation/remote-attachment-liveness'
-import { asDispatchFence, callerHoldsDispatchPane, dispatchFenced } from './dispatch-mailbox-fence'
+import {
+  asDispatchFence,
+  callerHoldsDispatchPane,
+  dispatchFenced,
+  findCheckedDispatch
+} from './dispatch-mailbox-fence'
 import { interruptedAcknowledgedCheck } from '../routing'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import { currentDispatchAssigneeRun } from './recipient-routing'
@@ -33,6 +38,8 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   // A restart-reissued caller is pinned to its recovered process at every fence, local or federated.
   const holdsDispatch = (current: Parameters<typeof callerHoldsDispatchPane>[0]) =>
     callerHoldsDispatchPane(current, paneKey) && (args.recoveredLocalProcessCurrent?.() ?? true)
+  const readCheckedDispatch = () =>
+    findCheckedDispatch(db, { handle, paneKey, named: params.dispatch })
   const workerMailbox = activeDispatch
     ? {
         dispatchId: activeDispatch.id,
@@ -61,7 +68,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal)
   const revalidateWorkerMailbox = async (): Promise<void> => {
     if (activeDispatch) {
-      const current = db.getActiveDispatchForIdentity(handle, paneKey)
+      const current = readCheckedDispatch()
       if (current?.id === activeDispatch.id) {
         // Re-attachment during awaits can retain the id while changing the pane, or the process.
         if (holdsDispatch(current)) {
@@ -184,7 +191,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
         throw dispatchFenced()
       }
       if (activeDispatch) {
-        const current = db.getActiveDispatchForIdentity(handle, paneKey)
+        const current = readCheckedDispatch()
         if (current?.id !== activeDispatch.id || !holdsDispatch(current)) {
           throw dispatchFenced()
         }
@@ -249,13 +256,16 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     }
   }
   // Binding can happen during recovery, before run-create/run-use can cancel this wait.
+  // A check that names its Dispatch keeps waiting on it: a bound helper Run is why it was named.
   const waitResult =
     activeDispatch &&
+    !params.dispatch &&
     currentDispatchAssigneeRun(runtime, db, asRecoveredAssignee(activeDispatch, args.recovered))
       ? 'cancelled'
       : await runtime.waitForMessage(address, {
           typeFilter: typeFilter as string[] | undefined,
           timeoutMs: params.timeoutMs ?? undefined,
+          named: params.dispatch !== undefined,
           signal
         })
   await revalidateWorkerMailbox()

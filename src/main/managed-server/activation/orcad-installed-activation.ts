@@ -9,7 +9,7 @@ import {
   writeOrcadActivationRecord
 } from './orcad-activation-record-store'
 import { launchAndJudgeOrcadSlot } from './orcad-candidate-launch-verdict'
-import { recountLostInProcessCount } from './orcad-update-plan'
+import { refuseIncompleteRecount } from './orcad-update-plan'
 import {
   asksCandidateForLiveDaemons,
   awaitsCandidateDaemonProbe,
@@ -19,6 +19,8 @@ import {
   type OrcadUpdatePlan
 } from './orcad-activation-census'
 import { runFencedStop } from './orcad-fenced-stop'
+import { readRemoteOrcadManagedStopTarget } from '../lifecycle/orcad-managed-remote-stop'
+import { ORCAD_UPDATE_CHATS_UNCOUNTED_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
 import {
   ORCAD_SNAPSHOT_SPACE_INSUFFICIENT_CODE,
@@ -34,6 +36,7 @@ import type { OrcadActivateTransaction } from './orcad-activation-transaction'
 import {
   createOrcadActivationTransaction,
   withOrcadActivationCandidateReady,
+  withOrcadActivationStopRequest,
   withOrcadActivationIncumbentStopped,
   withOrcadActivationSnapshot
 } from './orcad-activation-transaction-transitions'
@@ -68,10 +71,16 @@ export async function activateInstalledOrcad(
   const notActivated = (
     code: string,
     reason: string,
-    extra: { startCheckFailed?: true; forceable?: true; liveTerminals?: number } = {}
+    extra: Pick<
+      Outcome,
+      'startCheckFailed' | 'forceable' | 'liveTerminals' | 'firstBlockingChatTitle'
+    > = {}
   ): Outcome => ({ outcome: 'installed-not-activated', fullVersion, code, reason, ...extra })
   const deferred = (defer: Extract<OrcadUpdatePlan, { action: 'defer' }>): Outcome =>
     notActivated(defer.code, defer.reason, {
+      ...(defer.firstBlockingChatTitle
+        ? { firstBlockingChatTitle: defer.firstBlockingChatTitle }
+        : {}),
       ...(defer.forceable ? { forceable: true as const } : {}),
       ...(defer.liveTerminals !== undefined ? { liveTerminals: defer.liveTerminals } : {})
     })
@@ -167,27 +176,51 @@ export async function activateInstalledOrcad(
     options = withoutAbortSignal(options)
   }
   if (incumbent) {
+    const target =
+      census.updateBlockingChats === 0
+        ? await readRemoteOrcadManagedStopTarget(options, incumbent.version)
+        : null
+    if (target?.state === 'refused') {
+      return notActivated(target.code, target.reason)
+    }
+    if (target && !target.fencedManagedStop) {
+      return notActivated(
+        ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
+        'This server cannot protect chats through shutdown. Try again when the host is idle.'
+      )
+    }
     // Recount immediately before stop; the initial census may predate a long upload.
     const fenced = await runFencedStop({
-      recountCensus: () =>
+      admissionFenceId: target ? transaction.transactionId : undefined,
+      recountCensus: (admissionFenceId) =>
         countedLockedRecord(options, record)
-          ? options.recountCensus()
+          ? options.recountCensus(admissionFenceId)
           : Promise.reject(new Error('not the incumbent this update counted')),
       releaseIncumbentAdmission: options.releaseIncumbentAdmission,
       now: () => now().getTime(),
       refuse: (recounted) => {
         const plan =
-          recountLostInProcessCount(census, recounted) ?? planFor(recounted, hostDaemonProtocols)
+          refuseIncompleteRecount(census, recounted) ?? planFor(recounted, hostDaemonProtocols)
         return plan.action === 'defer' ? deferred(plan) : null
       },
-      prepare: () => writeOrcadActivationTransaction(options, transaction),
+      prepare: (admissionDeadline) => {
+        if (target && admissionDeadline !== undefined) {
+          lock.retainOnError()
+          transaction = withOrcadActivationStopRequest(
+            transaction,
+            target.context,
+            admissionDeadline
+          )
+        }
+        return writeOrcadActivationTransaction(options, transaction)
+      },
       stale: () =>
         notActivated(
           'orcad_update_terminal_census_unavailable',
           'The terminal count went stale before the current server could be stopped, so nothing ' +
             'was stopped. Orca will try the update again.'
         ),
-      stop: () => {
+      stop: (stillFenced) => {
         beginMutating()
         // A stop that signalled a live process proves the incumbent was serving after all.
         return stopTransactionIncumbent(
@@ -197,7 +230,8 @@ export async function activateInstalledOrcad(
           () => {
             leaveStopped = false
           },
-          remoteDir
+          remoteDir,
+          transaction.stopRequest ? { request: transaction.stopRequest, stillFenced } : undefined
         )
       },
       stopMayHaveBeenSent: (unstopped) => unstopped === null || unstopped.stopMayBeUnderway

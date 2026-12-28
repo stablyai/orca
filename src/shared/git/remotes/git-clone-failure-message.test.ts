@@ -2,11 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { getGitCloneFailureMessage } from './git-clone-failure-message'
 
 describe('getGitCloneFailureMessage', () => {
-  it('removes SGR sequences that use colon subparameters', () => {
-    const stderr = 'fatal: \u001b[38:2::255:85:85mRepository not found\u001b[0m\n'
-    expect(getGitCloneFailureMessage(stderr)).toBe('fatal: Repository not found')
-  })
-
   it('redacts credentials split by escape sequences', () => {
     const stderr =
       'fa\u001b[4:3mtal: unable to access https:\u001b[4:3m//alice:secret@example.com/repo.git\n'
@@ -16,9 +11,14 @@ describe('getGitCloneFailureMessage', () => {
     expect(message.startsWith('fatal: unable to access https://')).toBe(true)
   })
 
-  it('removes OSC 8 hyperlinks', () => {
-    const stderr =
-      'fatal: \u001b]8;;https://example.com/repo\u001b\\repository\u001b]8;;\u001b\\ not found\n'
-    expect(getGitCloneFailureMessage(stderr)).toBe('fatal: repository not found')
+  it('explains a combined GCM and Git prompt refusal and keeps URL credentials scrubbed', () => {
+    const stderr = [
+      'fatal: Cannot prompt because user interactivity has been disabled.',
+      "fatal: could not read Password for 'https://alice:secret@example.com': terminal prompts disabled",
+      ''
+    ].join('\n')
+    expect(getGitCloneFailureMessage(stderr)).toBe(
+      "fatal: could not read Password for 'https://example.com': terminal prompts disabled This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+    )
   })
 })

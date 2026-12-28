@@ -39,7 +39,8 @@ const EMPTY_SECTION_SEARCH_ENTRIES: SettingsSearchEntry[] = []
 
 export function useSettingsNavigationModel(
   model: SettingsStoreModel,
-  interactions: SettingsInteractionController
+  interactions: SettingsInteractionController,
+  sidebarAppearanceInSettings: boolean
 ) {
   const t = useTranslate()
   // Unrelated settings mutations must not recompute scrollback mode.
@@ -67,7 +68,8 @@ export function useSettingsNavigationModel(
   const baseNavSections = useSettingsNavigationMetadata(
     model.settingsHostScope.target,
     true,
-    model.optInOnlyExperimentRows
+    model.optInOnlyExperimentRows,
+    sidebarAppearanceInSettings
   )
   const { installed: orchestrationSkillInstalled, loading: orchestrationSkillLoading } =
     model.orchestrationSkill
@@ -289,6 +291,7 @@ export function useSettingsNavigationModel(
   })
 
   return {
+    sidebarAppearanceInSettings,
     applyTheme,
     displayedGitUsername,
     navSections,

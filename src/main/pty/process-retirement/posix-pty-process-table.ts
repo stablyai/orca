@@ -7,7 +7,8 @@ import type { ProcessResult } from '@orca/process-host/process-spec'
 
 const PROCESS_TABLE_TIMEOUT_MS = 1_000
 const PROCESS_TABLE_MAX_BYTES = 1024 * 1024
-const SELECTED_COLUMNS = 'pid=,pgid=,tty=,stat='
+// One -o per column: procps-ng 3.3.10 (CentOS 7) reads `-o pid=,pgid=` as pid titled ",pgid=".
+const SELECTED_COLUMNS = ['-o', 'pid=', '-o', 'pgid=', '-o', 'tty=', '-o', 'stat=']
 // Explicit widths prevent BusyBox from truncating device numbers into another terminal's identity.
 const ALL_PROCESS_ARGS = [
   '-e',
@@ -89,12 +90,12 @@ function readSelectionResult(result: ProcessResult, option: 'p' | 't'): string {
 function* processTableQueries(rootPid: number): Generator<string[], string, ProcessResult> {
   if (psDialect !== 'all') {
     try {
-      const root = readSelectionResult(yield ['-p', String(rootPid), '-o', SELECTED_COLUMNS], 'p')
+      const root = readSelectionResult(yield ['-p', String(rootPid), ...SELECTED_COLUMNS], 'p')
       const rootRow = parseProcessRows(root).find((row) => row.pid === rootPid)
       if (!rootRow || !hasControllingTty(rootRow.tty)) {
         return root
       }
-      const terminal = readSelectionResult(yield ['-t', rootRow.tty, '-o', SELECTED_COLUMNS], 't')
+      const terminal = readSelectionResult(yield ['-t', rootRow.tty, ...SELECTED_COLUMNS], 't')
       psDialect ??= 'selected'
       return `${root}\n${terminal}`
     } catch (error) {

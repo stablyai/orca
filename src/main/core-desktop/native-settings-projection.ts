@@ -45,9 +45,15 @@ export function createStoreNativeSettingsProjection(store: Store): NativeSetting
   }
 }
 
+export type DetachedNativeSettingsProjection = NativeSettingsProjection & {
+  applySettings(next: Readonly<GlobalSettings>): void
+}
+
 /** Store-free shell defaults used by main when the backend utility process owns the Store. */
-export function createDetachedNativeSettingsProjection(homeDir: string): NativeSettingsProjection {
-  const settings = getDefaultSettings(homeDir)
+export function createDetachedNativeSettingsProjection(
+  homeDir: string
+): DetachedNativeSettingsProjection {
+  let settings: Readonly<GlobalSettings> = getDefaultSettings(homeDir)
   let ui = getDefaultUIState()
   const settingsListeners = new Set<
     (updates: Readonly<Partial<GlobalSettings>>, current: Readonly<GlobalSettings>) => void
@@ -55,6 +61,25 @@ export function createDetachedNativeSettingsProjection(homeDir: string): NativeS
   const uiListeners = new Set<(current: Readonly<PersistedUIState>) => void>()
   return {
     getSettings: () => settings,
+    applySettings: (next: Readonly<GlobalSettings>): void => {
+      const prev = settings
+      settings = next
+      const updates: Partial<GlobalSettings> = {}
+      const prevRecord: Record<string, unknown> = prev
+      const nextRecord: Record<string, unknown> = next
+      const updatesRecord: Record<string, unknown> = updates
+      for (const key of new Set([...Object.keys(prevRecord), ...Object.keys(nextRecord)])) {
+        if (!Object.is(prevRecord[key], nextRecord[key])) {
+          updatesRecord[key] = nextRecord[key]
+        }
+      }
+      if (Object.keys(updatesRecord).length === 0) {
+        return
+      }
+      for (const listener of settingsListeners) {
+        listener(updates, settings)
+      }
+    },
     getUI: () => ui,
     getReleaseChannelOverride: () => ui.releaseChannelOverride,
     onSettingsChanged: (listener) => {

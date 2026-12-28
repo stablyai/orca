@@ -1,5 +1,6 @@
 /** Saved forwards that aren't open, why the last start failed, and when to try each again. */
 import type { UnrestoredPortForward } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { forwardKey, type ForwardMapping } from '../../ssh/port-forwarding/saved-port-forward-list'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { portForwardManager } from './ssh-ipc-context'
@@ -41,7 +42,7 @@ export function recordForwardFailure(
     previous?.startedAt !== undefined && Date.now() - previous.startedAt >= FORWARD_HEALTHY_MS
   const attempts = (recovered ? 0 : (previous?.attempts ?? 0)) + 1
   failures.set(forwardKey(forward), {
-    message: error instanceof Error ? error.message : String(error),
+    message: errorMessage(error),
     kind,
     attempts,
     retryAt:

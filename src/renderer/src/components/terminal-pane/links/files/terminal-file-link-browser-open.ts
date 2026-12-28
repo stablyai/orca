@@ -1,5 +1,5 @@
 import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
-import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { absolutePathToFileUri } from '@/lib/editor/markdown/markdown-internal-links'
 import { useAppStore } from '@/store/index'
 import { openPlannedFileBrowserLink } from '@/lib/browser/documents/file-preview-link-open'
 import type { FileBrowserLinkTarget } from '@/lib/browser/documents/file-preview-link-open'

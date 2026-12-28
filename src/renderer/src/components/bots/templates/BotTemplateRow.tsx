@@ -1,15 +1,21 @@
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Clock, Plug } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BotTemplate } from '../../../../../shared/bots/bot-templates'
-import { botTemplateWord } from '../../../../../shared/bots/bot-template-text'
+import { BOT_CONNECTOR_NAMES, type BotTemplate } from '../../../../../shared/bots/bot-templates'
+import {
+  botTemplateScheduleWords,
+  botTemplateWord
+} from '../../../../../shared/bots/bot-template-text'
+import type { BotTemplateMatch } from '../../../../../shared/bots/bot-template-view'
+import { BotAppBrandLogo, hasBotAppBrand } from '../apps/BotAppBrandLogo'
 import { BotTemplateNeedsSetupBadge } from './BotTemplateDetail'
 import { BotTemplateMascot } from './BotTemplateMascot'
 
 export function BotTemplateRow({
   id,
   template,
+  match,
   current,
   onSelect,
   onUse,
@@ -17,6 +23,7 @@ export function BotTemplateRow({
 }: {
   id: string
   template: BotTemplate
+  match?: BotTemplateMatch
   current: boolean
   onSelect: () => void
   onUse: () => void
@@ -24,6 +31,7 @@ export function BotTemplateRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const name = botTemplateWord(template, 'name', t)
+  const schedule = match?.schedule && botTemplateScheduleWords(template, match.schedule, t)
   return (
     <div
       id={id}
@@ -48,6 +56,28 @@ export function BotTemplateRow({
         <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
           {botTemplateWord(template, 'line', t)}
         </p>
+        {schedule ? (
+          <p className="mt-1.5 flex items-start gap-1.5 text-xs wrap-anywhere">
+            <Clock aria-hidden className="mt-0.5 size-3 shrink-0" />
+            <span>
+              {schedule.when} · {schedule.what}
+            </span>
+          </p>
+        ) : null}
+        {match?.showConnectors ? (
+          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+            {template.connectors.map((kind) => (
+              <span key={kind} className="inline-flex items-center gap-1.5">
+                {hasBotAppBrand(kind) ? (
+                  <BotAppBrandLogo app={{ id: kind }} size="xs" />
+                ) : (
+                  <Plug aria-hidden className="size-3.5" />
+                )}
+                {BOT_CONNECTOR_NAMES[kind]}
+              </span>
+            ))}
+          </div>
+        ) : null}
       </div>
       <ChevronRight
         aria-hidden

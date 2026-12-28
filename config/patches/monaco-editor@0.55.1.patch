@@ -109,3 +109,47 @@ diff --git a/esm/vs/editor/common/model/textModelTokens.js b/esm/vs/editor/commo
 +            this.initialState?.orcaSpliceLines?.(changes);
 +        }
      }
+diff --git a/esm/vs/editor/browser/widget/diffEditor/diffEditorWidget.js b/esm/vs/editor/browser/widget/diffEditor/diffEditorWidget.js
+--- a/esm/vs/editor/browser/widget/diffEditor/diffEditorWidget.js
++++ b/esm/vs/editor/browser/widget/diffEditor/diffEditorWidget.js
+@@ -77,6 +77,8 @@
+             ? true
+             : this._accessibleDiffViewerShouldBeVisible.read(reader));
+         this._movedBlocksLinesPart = observableValue(this, undefined);
++        // The ruler observes layout. Read its fixed width without keeping its instance alive.
++        const rulerWidth = reader => this._options.renderOverviewRuler.read(reader) ? OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH : 0;
+         this._layoutInfo = derived(this, reader => {
+             const fullWidth = this._rootSizeObserver.width.read(reader);
+             const fullHeight = this._rootSizeObserver.height.read(reader);
+@@ -89,7 +91,7 @@
+             const sash = this._sash.read(reader);
+             const gutter = this._gutter.read(reader);
+             const gutterWidth = gutter?.width.read(reader) ?? 0;
+-            const overviewRulerPartWidth = this._overviewRulerPart.read(reader)?.width ?? 0;
++            const overviewRulerPartWidth = rulerWidth(reader);
+             let originalLeft, originalWidth, modifiedLeft, modifiedWidth, gutterLeft;
+             const sideBySide = !!sash;
+             if (sideBySide) {
+@@ -154,7 +156,7 @@
+             : this._instantiationService.createInstance(readHotReloadableExport(OverviewRulerFeature), this._editors, this.elements.root, this._diffModel, this._rootSizeObserver.width, this._rootSizeObserver.height, this._layoutInfo.map(i => i.modifiedEditor))).recomputeInitiallyAndOnChange(this._store);
+         const dimensions = {
+             height: this._rootSizeObserver.height,
+-            width: this._rootSizeObserver.width.map((w, reader) => w - (this._overviewRulerPart.read(reader)?.width ?? 0)),
++            width: this._rootSizeObserver.width.map((w, reader) => w - rulerWidth(reader)),
+         };
+         this._sashLayout = new SashLayout(this._options, dimensions);
+         this._sash = derivedDisposable(this, reader => {
+@@ -299,7 +301,12 @@
+         const vm = !model ? null
+             : ('model' in model) ? RefCounted.create(model).createNewRef(this)
+                 : RefCounted.create(this.createViewModel(model), this);
+-        this.setDiffModel(vm);
++        try {
++            this.setDiffModel(vm);
++        } finally {
++            // setDiffModel takes its own reference. Release the one created above.
++            vm?.dispose();
++        }
+     }
+     setDiffModel(viewModel, tx) {
+         const currentModel = this._diffModel.get();

@@ -27,10 +27,10 @@ import {
 import {
   buildMissingGitCommonResult,
   buildMissingGitPrimaryResult,
-  isMissingPathError,
   isPathMissingOnDisk,
   MissingPathBackoff
 } from './worktree-stat-missing-backoff'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 type Checkpoint<T> = { revision: number; snapshot: T }
 type Marker = {
@@ -194,7 +194,7 @@ export class WorktreeStatQueries {
       const statGit = () =>
         stat(join(path, '.git')).then(
           (v) => (this.missingFolderMarkers.delete(path), `${v.mtimeMs}:${v.ctimeMs}:${v.ino}`),
-          (e) => (isMissingPathError(e) && this.missingFolderMarkers.recordMissing(path), null)
+          (e) => (isDefinitiveAbsence(e) && this.missingFolderMarkers.recordMissing(path), null)
         )
       const ac = new AbortController()
       const s = signal ? AbortSignal.any([signal, ac.signal]) : ac.signal
@@ -283,7 +283,7 @@ export class WorktreeStatQueries {
         this.missingDirs.delete(query.path)
         return { type: query.type, exists: v.isDirectory() }
       } catch (error) {
-        if (isMissingPathError(error)) {
+        if (isDefinitiveAbsence(error)) {
           this.missingDirs.recordMissing(query.path)
         }
         return { type: query.type, exists: false }

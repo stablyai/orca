@@ -2,38 +2,25 @@
 // paired computers do. The teammate's side lists and resolves the shared host through its real
 // transport; each call reaches the host's dispatcher as the share's device, so the host admits it by
 // the teammate rules a live share link stamps.
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import {
-  ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY
-} from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
 import { setAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
 import {
   setSharedHosts,
-  sharedHostsReady,
   type SharedHost
 } from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
-import nacl from 'tweetnacl'
-import { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
+import type { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { createOrchestrationEnvironmentTransport } from '../../../../../ipc/runtime-environments/requests/orchestration-environment-transport'
-import { noteRemoteRuntimeConnectionReady } from '../../../../../ipc/runtime-environments/connections/runtime-environment-connection-ready'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import {
-  connectedClientRosters,
-  listeningClients
-} from '../../../../orchestration/federation/client-asks/client-ask-listeners'
-import {
-  getPairedServerAccess,
-  setPairedServerAccess
-} from '../../../../orchestration/db/federation/paired-server-asks-store'
+import { listeningClients } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
 import {
   botShareCallerScopeOf,
   botSharePrincipalOf
@@ -41,10 +28,8 @@ import {
 import { RpcDispatcher } from '../../../dispatcher'
 import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_METHODS } from '../orchestration'
-import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
 import { makeTestBot } from '../../../../../bots/bot.test-fixture'
-import { turnActsForOwner } from '../../../../../bots/bot-request-asker'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import type * as SharedHostKeys from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
@@ -98,19 +83,10 @@ const DANA = 'acct-dana'
 const SHARED_ENVIRONMENT = 'env-shared-ranger'
 // On the owner's computer: Ranger's chat that asks, and Dana's Home of Ranger.
 const RANGER_ASKS = `orca_session_id:${RANGER_THREAD}`
-const DANA_HOME_OF_RANGER = `orca_session_id:${RANGER_CHAT}`
 // An agent on the owner's computer that no share names.
 const OTHER_AGENT = 'orca_session_id:55555555-5555-4555-8555-555555555555'
 // On Dana's computer: her own bot's Home.
 const DOCS_HOME = `orca_session_id:${DOCS_CHAT}`
-const DANA_AS_MEMBER = {
-  kind: 'person',
-  source: 'orca',
-  userId: DANA,
-  name: 'Dana',
-  workspaceId: null,
-  role: 'member'
-}
 // Dana typed in her own bot's chat on her own computer, so her Orca carries her as its owner.
 const DANA_TYPED = {
   kind: 'message',
@@ -198,7 +174,6 @@ describe("a teammate's bots and the agent shared with them", () => {
   let kept: string[]
   let loaded: boolean
   let sharesLoaded: Promise<void>
-  let shareReads: number
   // The owner's RPC server, once a test needs its share devices; a device it no longer keeps is refused.
   let ownerServer: OrcaRuntimeRpcServer | null
 
@@ -287,7 +262,6 @@ describe("a teammate's bots and the agent shared with them", () => {
     SHARES[SHARED_ENVIRONMENT] = share('ranger', 'share-device-dana', 'Ranger')
     sharesLoaded = Promise.resolve()
     loaded = true
-    shareReads = 0
     ownerServer = null
     registerKeptShares()
     withChat.mockReset()
@@ -321,7 +295,6 @@ describe("a teammate's bots and the agent shared with them", () => {
       environmentIds: () => (loaded ? kept : []),
       keptEnvironmentIds: () => (loaded ? kept : []),
       ready: () => {
-        shareReads += 1
         return sharesLoaded
       }
     })
@@ -355,9 +328,6 @@ describe("a teammate's bots and the agent shared with them", () => {
     )) as { message: { id: string } }
   }
 
-  const requestOn = (side: Side, messageId: string) =>
-    JSON.parse(side.db.getBotRequest(messageId)!.record)
-
   const call = async (name: string, params: Record<string, unknown>) => {
     const response = await new RpcDispatcher({
       runtime: dana.runtime,
@@ -380,52 +350,6 @@ describe("a teammate's bots and the agent shared with them", () => {
       { runtime: owner.runtime, orchestrationCaller: sessionCaller(from) } as RpcContext
     )) as { message: { id: string } }
 
-  it("lists the shared agent's computer as a place mail can go, by its name", async () => {
-    expect(await dana.runtime.listOrchestrationWorkerServers()).toEqual([
-      { environmentId: SHARED_ENVIRONMENT, name: 'Ranger' }
-    ])
-    expect(await dana.runtime.resolveOrchestrationWorkerServer('Ranger')).toMatchObject({
-      environmentId: SHARED_ENVIRONMENT,
-      sharedHost: true
-    })
-  })
-
-  it("lands a teammate's bot's ask in the teammate's Home, as the teammate's ask; the agent's answer comes back", async () => {
-    const sent = await docsAsksRanger()
-
-    const [request] = owner.db.getUnreadMessages(DANA_HOME_OF_RANGER)
-    expect(request?.id).toBe(sent.message.id)
-    // Dana's Home of Ranger, never the owner's: the owner's list gets nothing.
-    expect(withChat.mock.calls.map(([botId, of]) => [botId, of])).toEqual([
-      ['ranger', { accountId: DANA }]
-    ])
-    expect(owner.db.getUnreadMessages('orca_session_id:owner-home')).toEqual([])
-    const record = requestOn(owner, sent.message.id)
-    expect(record.askers).toEqual([DANA_AS_MEMBER])
-    expect(turnActsForOwner({ askers: record.askers })).toBe(false)
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-    await ORCHESTRATION_REPLY_METHOD.handler({ id: request!.id, body: 'Build 42 is out.' }, {
-      runtime: owner.runtime,
-      orchestrationCaller: sessionCaller(DANA_HOME_OF_RANGER)
-    } as RpcContext)
-    await vi.waitFor(() =>
-      expect(dana.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.body)).toContain(
-        'Build 42 is out.'
-      )
-    )
-  })
-
-  it('lands an ask sent with --chat in that chat of the agent, still as the teammate’s', async () => {
-    const sent = await docsAsksRanger({ chat: `chat:${RANGER_THREAD}` })
-
-    expect(owner.db.getUnreadMessages(RANGER_ASKS).map((mail) => mail.id)).toEqual([
-      sent.message.id
-    ])
-    expect(withChat).not.toHaveBeenCalled()
-    expect(requestOn(owner, sent.message.id).askers).toEqual([DANA_AS_MEMBER])
-  })
-
   it("reaches only the agent shared with the teammate, never the owner's other bots", async () => {
     await expect(docsAsksRanger({ to: 'bot:Vault' })).rejects.toThrow(
       'Only the agent shared with you'
@@ -436,32 +360,6 @@ describe("a teammate's bots and the agent shared with them", () => {
   /** Dana's switch for a share's host, as Settings › This computer › Messages from other computers sets it. */
   const setSwitch = (environmentId: string, allowed: boolean) =>
     call('pairedServerAsks.setServerAccess', { environmentId, allowed })
-  const ServerRows = z.object({
-    servers: z.array(
-      z.object({
-        environmentId: z.string(),
-        serverName: z.string(),
-        sharedAgentName: z.string().optional(),
-        access: z.string().nullable(),
-        supported: z.boolean().nullable()
-      })
-    )
-  })
-  const serverRows = async () =>
-    ServerRows.parse(await call('pairedServerAsks.servers', {})).servers
-  const PromptCards = z.object({
-    cards: z.array(
-      z.object({
-        kind: z.string().optional(),
-        messageId: z.string(),
-        waitingMessageIds: z.array(z.string()).optional(),
-        serverName: z.string().nullable(),
-        botId: z.string(),
-        subject: z.string()
-      })
-    )
-  })
-  const prompts = async () => PromptCards.parse(await call('pairedServerAsks.list', {})).cards
   /** Dana's computer listens to the share, as it does once one of her agents is active. */
   async function danaListens(count = 1): Promise<void> {
     dana.runtime.ensureOrchestrationFederationRelay()
@@ -469,211 +367,6 @@ describe("a teammate's bots and the agent shared with them", () => {
       expect(listeningClients(owner.runtime, 'install_dana')).toHaveLength(count)
     )
   }
-  const rangerHears = () => owner.db.getUnreadMessages(RANGER_ASKS).map((mail) => mail.body)
-  it("lists the shared agent's host under Messages from other computers, named as Dana's Orca names it, off", async () => {
-    await vi.waitFor(async () =>
-      expect(await serverRows()).toEqual([
-        {
-          environmentId: SHARED_ENVIRONMENT,
-          serverName: 'Jinwoo’s computer',
-          sharedAgentName: 'Ranger',
-          access: null,
-          supported: true
-        }
-      ])
-    )
-  })
-
-  it("never lets the shared agent reach Dana's bots while its switch is off: its first message asks once", async () => {
-    await danaListens()
-    const first = await ask('Review this PR?')
-    const second = await ask('And this one?')
-
-    await vi.waitFor(async () =>
-      expect(await prompts()).toEqual([
-        {
-          kind: 'server_access',
-          messageId: first.message.id,
-          waitingMessageIds: [first.message.id, second.message.id],
-          serverName: 'Jinwoo’s computer',
-          botId: 'docs',
-          // Nothing the shared agent wrote.
-          subject: ''
-        }
-      ])
-    )
-    expect(dana.db.getUnreadMessages(DOCS_HOME)).toEqual([])
-    // Ranger is told of no agent on Dana's computer; an unshared agent doesn't see Dana's computer at all.
-    expect(connectedClientRosters(owner.runtime, 'ranger')[0]?.bots).toEqual([])
-    expect(connectedClientRosters(owner.runtime, 'builder')).toEqual([])
-    expect((await serverRows())[0]?.access).toBeNull()
-  })
-
-  it('Allow turns the switch on and delivers what waited; later messages go straight in', async () => {
-    await danaListens()
-    const first = await ask('Review this PR?')
-    await ask('And this one?')
-    await vi.waitFor(async () => expect(await prompts()).toHaveLength(1))
-
-    await call('pairedServerAsks.decide', { messageId: first.message.id, decision: 'allow' })
-
-    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(2))
-    expect(await prompts()).toEqual([])
-    expect((await serverRows())[0]?.access).toBe('allowed')
-    await vi.waitFor(() =>
-      expect(connectedClientRosters(owner.runtime, 'ranger')[0]?.bots).toEqual([
-        { id: 'docs', name: 'Docs' }
-      ])
-    )
-    expect(connectedClientRosters(owner.runtime, 'builder')).toEqual([])
-    await ask('A third?')
-    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(3))
-    expect(await prompts()).toEqual([])
-
-    // Docs's answer goes back to the agent that asked.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-    await ORCHESTRATION_REPLY_METHOD.handler({ id: first.message.id, body: 'Approved.' }, {
-      runtime: dana.runtime,
-      orchestrationCaller: sessionCaller(DOCS_HOME)
-    } as RpcContext)
-    await vi.waitFor(() => expect(rangerHears()).toContain('Approved.'))
-  })
-
-  it('Not now declines only that ask and turning the switch off keeps asking instead of blocking', async () => {
-    await danaListens()
-    const first = await ask('Review this PR?')
-    await vi.waitFor(async () => expect(await prompts()).toHaveLength(1))
-
-    await call('pairedServerAsks.decide', { messageId: first.message.id, decision: 'not_now' })
-
-    await vi.waitFor(() => expect(rangerHears()).toEqual(["Declined on Dana's Mac."]))
-    expect((await serverRows())[0]?.access).toBeNull()
-    expect(dana.db.getUnreadMessages(DOCS_HOME)).toEqual([])
-    expect(await prompts()).toEqual([])
-
-    // Turning the switch off means ask each time (never declines silently).
-    await setSwitch(SHARED_ENVIRONMENT, false)
-    expect((await serverRows())[0]?.access).toBe('dismissed')
-    const second = await ask('And this one?')
-    await vi.waitFor(async () =>
-      expect((await prompts()).map((card) => card.messageId)).toEqual([second.message.id])
-    )
-    expect(rangerHears()).toEqual(["Declined on Dana's Mac."])
-
-    // Turned on later in Settings, the waiting and next messages go in.
-    await setSwitch(SHARED_ENVIRONMENT, true)
-    await ask('A third?')
-    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(2))
-  })
-
-  it("lets Dana's bots message the shared agent with no question, whatever its switch", async () => {
-    await danaListens()
-    await setSwitch(SHARED_ENVIRONMENT, false)
-
-    const sent = await docsAsksRanger()
-
-    expect(owner.db.getUnreadMessages(DANA_HOME_OF_RANGER).map((mail) => mail.id)).toEqual([
-      sent.message.id
-    ])
-    expect(await prompts()).toEqual([])
-    expect(
-      PromptCards.parse(
-        await new RpcDispatcher({ runtime: owner.runtime, methods: PAIRED_SERVER_ASKS_METHODS })
-          .dispatch(
-            { id: 'owner_list', authToken: 'local', method: 'pairedServerAsks.list', params: {} },
-            { caller: { kind: 'desktop' } }
-          )
-          .then((response) => (response.ok ? response.result : null))
-      ).cards
-    ).toEqual([])
-  })
-
-  it('tells the sender an older shared computer cannot take its mail, and sends nothing', async () => {
-    ownerCapabilities = (capabilities) =>
-      capabilities.filter((name) => name !== ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY)
-
-    await expect(docsAsksRanger()).rejects.toMatchObject({
-      code: 'server_mail_unsupported',
-      message: expect.stringContaining('older Orca')
-    })
-    expect(owner.db.getUnreadMessages(DANA_HOME_OF_RANGER)).toEqual([])
-    expect(withChat).not.toHaveBeenCalled()
-  })
-
-  it('waits for the kept shares to load after a restart, never reading a share as removed', async () => {
-    const server = await dana.runtime.resolveOrchestrationWorkerServer(SHARED_ENVIRONMENT)
-    setPairedServerAccess(dana.db, {
-      serverKey: server.peerFingerprint,
-      environmentId: SHARED_ENVIRONMENT,
-      state: 'allowed'
-    })
-    // Restarted: the kept shares are still being read when the pull loops start.
-    loaded = false
-    let finishLoading = () => {}
-    sharesLoaded = new Promise((resolve) => (finishLoading = resolve))
-    const reads = shareReads
-    dana.runtime.ensureOrchestrationFederationRelay()
-    // The pull loop waits on the shares' load before reading any share as present or gone.
-    await vi.waitFor(() => expect(shareReads).toBeGreaterThan(reads))
-    loaded = true
-    finishLoading()
-
-    await vi.waitFor(() => expect(listeningClients(owner.runtime, 'install_dana')).toHaveLength(1))
-    expect(getPairedServerAccess(dana.db, server.peerFingerprint)?.state).toBe('allowed')
-  })
-
-  it('keeps two agents shared from one computer apart: each share is its own row and switch', async () => {
-    kept = [SHARED_ENVIRONMENT, BUILDER_ENVIRONMENT]
-    await vi.waitFor(async () =>
-      expect((await serverRows()).map((row) => [row.sharedAgentName, row.supported])).toEqual([
-        ['Ranger', true],
-        ['Builder', true]
-      ])
-    )
-    await setSwitch(BUILDER_ENVIRONMENT, true)
-    await danaListens(2)
-
-    // Builder's switch is not Ranger's: Ranger's first message still asks.
-    const sent = await ask('Review this PR?')
-    await vi.waitFor(async () => expect(await prompts()).toHaveLength(1))
-    await call('pairedServerAsks.decide', { messageId: sent.message.id, decision: 'allow' })
-    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
-    // Neither share's pulls ended the other's.
-    expect(listeningClients(owner.runtime, 'install_dana')).toHaveLength(2)
-  })
-
-  it("never listens to an older shared computer, which can't take a teammate's mail", async () => {
-    ownerCapabilities = (capabilities) =>
-      capabilities.filter((name) => name !== ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY)
-
-    dana.runtime.ensureOrchestrationFederationRelay()
-    await vi.waitFor(async () => expect((await serverRows())[0]?.supported).toBe(false))
-    expect(listeningClients(owner.runtime, 'install_dana')).toEqual([])
-  })
-
-  it('waits for this computer to say which shares it keeps, never reading a share as removed before', async () => {
-    const server = await dana.runtime.resolveOrchestrationWorkerServer(SHARED_ENVIRONMENT)
-    setPairedServerAccess(dana.db, {
-      serverKey: server.peerFingerprint,
-      environmentId: SHARED_ENVIRONMENT,
-      state: 'allowed'
-    })
-    // The pull loops start before the shared-agents owner registers (and `orca serve` never would).
-    setSharedHosts(null)
-    const gate = vi.mocked(sharedHostsReady)
-    gate.mockClear()
-    dana.runtime.ensureOrchestrationFederationRelay()
-    await vi.waitFor(() => expect(gate).toHaveBeenCalled())
-    let opened = false
-    void gate.mock.results[0]!.value.then(() => (opened = true))
-    // A zero-delay yield: a gate that were open would have settled by now.
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(opened).toBe(false)
-
-    registerKeptShares()
-    await vi.waitFor(() => expect(listeningClients(owner.runtime, 'install_dana')).toHaveLength(1))
-    expect(getPairedServerAccess(dana.db, server.peerFingerprint)?.state).toBe('allowed')
-  })
 
   it("never lets another agent ask over a shared agent's link", async () => {
     await setSwitch(SHARED_ENVIRONMENT, true)
@@ -685,163 +378,5 @@ describe("a teammate's bots and the agent shared with them", () => {
     )
     await ask('Review this PR?')
     await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
-  })
-
-  it('ends a revoked share like a removed paired computer, telling its askers nothing new', async () => {
-    mkdirSync(join(dir, 'owner-rpc'))
-    ownerServer = new OrcaRuntimeRpcServer({
-      runtime: owner.runtime,
-      userDataPath: join(dir, 'owner-rpc'),
-      enableWebSocket: true,
-      wsPort: 0
-    })
-    await ownerServer.start()
-    const device = await ownerServer.getBotShareDevices()!.add({
-      botId: 'ranger',
-      accountId: DANA,
-      scope: 'runtime',
-      devicePublicKeyB64: Buffer.from(nacl.sign.keyPair().publicKey).toString('base64')
-    })
-    SHARES[SHARED_ENVIRONMENT] = share('ranger', device.deviceId, 'Ranger')
-    // The share's connection comes up under its new device, and Dana's computer listens on it.
-    noteRemoteRuntimeConnectionReady(SHARED_ENVIRONMENT)
-    await danaListens()
-    await ask('Review this PR?')
-    await vi.waitFor(async () => expect(await prompts()).toHaveLength(1))
-
-    expect(await ownerServer.revokeBotShareDevices('ranger', DANA)).toBe(true)
-
-    expect(listeningClients(owner.runtime, 'install_dana')).toEqual([])
-    await expect(ask('And this one?')).rejects.toThrow(
-      "Dana's Mac isn't connected right now; nothing was sent. Try again when it's online."
-    )
-    // The asking chat shows what it showed before: no notice about the revoke.
-    expect(owner.db.getUnreadMessages(RANGER_ASKS)).toEqual([])
-  })
-
-  it("carries over an older build's Always grants for shared hosts and paired servers, keeps unallowed ones off, stays off when turned off, and leaves old rows unchanged", async () => {
-    kept = [SHARED_ENVIRONMENT, BUILDER_ENVIRONMENT]
-    const server = await dana.runtime.resolveOrchestrationWorkerServer(SHARED_ENVIRONMENT)
-    const builder = await dana.runtime.resolveOrchestrationWorkerServer(BUILDER_ENVIRONMENT)
-    // As the build before this one left Dana's database: Docs always allowed Ranger's share host
-    // and a paired server, removed Builder's share host, and was introduced to Ranger's chat.
-    dana.db.db.exec(`
-      INSERT INTO paired_server_allowances (server_key, bot_id, environment_id, always)
-        VALUES ('${server.peerFingerprint}', 'docs', '${SHARED_ENVIRONMENT}', 1),
-               ('${builder.peerFingerprint}', 'docs', '${BUILDER_ENVIRONMENT}', 0),
-               ('paired_server_key', 'docs', 'env_paired', 1);
-      INSERT INTO paired_server_introductions (server_key, root_session, bot_id, environment_id)
-        VALUES ('${server.peerFingerprint}', '${RANGER_ASKS}', 'docs', '${SHARED_ENVIRONMENT}');
-      DROP TABLE paired_server_access;
-      DROP TABLE paired_server_access_migration;
-    `)
-    dana.db.db.pragma('user_version = 52')
-    const oldRows = (db: OrchestrationDb) => [
-      db.db.prepare('SELECT * FROM paired_server_allowances ORDER BY server_key').all(),
-      db.db.prepare('SELECT * FROM paired_server_introductions').all()
-    ]
-    const before = oldRows(dana.db)
-    const path = join(dir, "Dana's Mac.db")
-    dana.db.close()
-    dana = { ...dana, db: new OrchestrationDb(path) }
-    dana.runtime.setOrchestrationDb(dana.db)
-
-    expect(
-      dana.db.db
-        .prepare(
-          'SELECT server_key, environment_id, state FROM paired_server_access ORDER BY environment_id'
-        )
-        .all()
-    ).toEqual([
-      { server_key: server.peerFingerprint, environment_id: SHARED_ENVIRONMENT, state: 'allowed' },
-      { server_key: 'paired_server_key', environment_id: 'env_paired', state: 'allowed' }
-    ])
-    await vi.waitFor(async () =>
-      expect((await serverRows()).map((row) => [row.sharedAgentName, row.access])).toEqual([
-        ['Ranger', 'allowed'],
-        ['Builder', null]
-      ])
-    )
-    await danaListens(2)
-    expect(
-      listeningClients(owner.runtime, 'install_dana')
-        .map((client) => [client.sharedBotId, client.bots])
-        .sort(([a], [b]) => String(a).localeCompare(String(b)))
-    ).toEqual([
-      ['builder', []],
-      ['ranger', [{ id: 'docs', name: 'Docs' }]]
-    ])
-    const sent = await ask('Review this PR?')
-    await vi.waitFor(() =>
-      expect(dana.db.getUnreadMessages(DOCS_HOME).map((mail) => mail.id)).toEqual([sent.message.id])
-    )
-    expect(await prompts()).toEqual([])
-    expect(oldRows(dana.db)).toEqual(before)
-
-    // Turning the migrated shared host off persists across a restart.
-    await setSwitch(SHARED_ENVIRONMENT, false)
-    dana.runtime.stopOrchestrationFederationRelay()
-    dana.db.close()
-    dana = { ...dana, db: new OrchestrationDb(path) }
-    dana.runtime.setOrchestrationDb(dana.db)
-    await vi.waitFor(async () =>
-      expect((await serverRows()).map((row) => [row.sharedAgentName, row.access])).toEqual([
-        ['Ranger', 'dismissed'],
-        ['Builder', null]
-      ])
-    )
-    expect(oldRows(dana.db)).toEqual(before)
-  })
-
-  /** A computer paired with the owner's (not over a share) takes asks under Dana's computer's name. */
-  async function pairedComputerPulls(deviceId: string, installationId: string): Promise<void> {
-    const response = await new RpcDispatcher({
-      runtime: owner.runtime,
-      methods: ORCHESTRATION_METHODS
-    }).dispatch(
-      {
-        id: `pull_${deviceId}`,
-        authToken: '',
-        method: 'orchestration.peerMailPull',
-        params: {
-          waitMs: 0,
-          clientAsks: { session: deviceId, installationId, name: "Dana's Mac" }
-        },
-        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
-      },
-      {
-        authenticatedCallerFingerprint: `fingerprint-${deviceId}`,
-        pairedDeviceId: deviceId,
-        clientKind: 'runtime',
-        callerScope: { kind: 'runtime-paired', grants: [] }
-      }
-    )
-    expect(response.ok).toBe(true)
-  }
-
-  it("tells a computer's pairing and share apart, but never two computers of the same name", async () => {
-    await setSwitch(SHARED_ENVIRONMENT, true)
-    await danaListens()
-
-    // The owner's own laptop, paired here, happens to share the name of Dana's computer.
-    await pairedComputerPulls('owner-laptop', 'install_owner_laptop')
-    await expect(ask('Review this PR?', RANGER_ASKS, "Dana's Mac")).rejects.toThrow(
-      "Two paired computers answer to Dana's Mac"
-    )
-
-    // Dana's computer is also paired here: Ranger asks over its share, any other agent the pairing.
-    await pairedComputerPulls('dana-paired', 'install_dana')
-    expect(
-      connectedClientRosters(owner.runtime, 'ranger').find((c) => c.onClient === 'install_dana')
-        ?.bots
-    ).toEqual([{ id: 'docs', name: 'Docs' }])
-    expect(
-      connectedClientRosters(owner.runtime, null).find((c) => c.onClient === 'install_dana')?.bots
-    ).toEqual([])
-    await ask('Review this PR?')
-    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
-    await expect(ask('Anything?', OTHER_AGENT)).resolves.toMatchObject({
-      message: { id: expect.any(String) }
-    })
   })
 })

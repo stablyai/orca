@@ -7,7 +7,6 @@ type ComposerInitialTargetStateInput = Pick<
   | 'activeWorkspaceExecutionHostId'
   | 'defaultWorktreeHostId'
   | 'eligibleRepos'
-  | 'decisions'
   | 'initialProjectGroupId'
   | 'initialRepoId'
   | 'initialTaskSourceContext'
@@ -29,13 +28,13 @@ import { isWorkspaceStatusId } from '../../../../../shared/workspace/status/work
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import { findActionableFolderProjectGroup } from '@/lib/workspace/creation/new-workspace-project-options'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import { resolveInitialWorkspaceRunSeed } from '../composer-decisions'
 
 export function useComposerInitialTargetState(input: ComposerInitialTargetStateInput) {
   const {
     actionableHostIds,
     activeWorkspaceExecutionHostId,
     defaultWorktreeHostId,
-    decisions,
     eligibleRepos,
     initialProjectGroupId,
     initialRepoId,
@@ -52,7 +51,6 @@ export function useComposerInitialTargetState(input: ComposerInitialTargetStateI
     workspaceHostScope,
     workspaceStatuses
   } = input
-  const { resolveInitialWorkspaceRunSeed } = decisions
 
   const draftRepoId = persistDraft ? (newWorkspaceDraft?.repoId ?? null) : null
 

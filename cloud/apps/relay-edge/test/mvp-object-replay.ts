@@ -22,7 +22,7 @@ function device(relayHostId: string, relayDeviceId: string) {
 const deviceIds = (json: Record<string, unknown> | null) =>
   ((json?.devices ?? []) as { relay_device_id: string }[]).map((d) => d.relay_device_id).sort().join(',')
 
-// P5: a captured admin token is single use. Its replay is 409 `replay` and changes nothing (a
+// A captured admin token is single use. Its replay is 409 `replay` and changes nothing (a
 // same-epoch assign with devices would otherwise reset the host's device set).
 export async function replayCheck(): Promise<void> {
   const id = newHost().relayHostId
@@ -73,7 +73,7 @@ export async function replayCheck(): Promise<void> {
   record('P5 no jti accepted (transitional); a malformed jti is 401', legacy.json?.outcome === 'applied' && shortJti.status === 401, `${legacy.json?.outcome}/${shortJti.status}`)
 }
 
-// P6: key rotation. The edge accepts ADMIN_SIGNING_KEY_NEXT as well as the primary.
+// Key rotation. The edge accepts ADMIN_SIGNING_KEY_NEXT as well as the primary.
 export async function rotationCheck(): Promise<void> {
   const id = newHost().relayHostId
   const body = { userId: USER, relayHostId: id, cellId: 'edge', assignmentEpoch: EPOCH, devices: [] }

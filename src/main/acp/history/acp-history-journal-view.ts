@@ -14,7 +14,7 @@ import type {
   JournalAcpHistory,
   JournalAcpHistoryRow,
   JournalAcpTurnCursor
-} from '../../native-chat/agent-session-journal/journal-domain-acp-history'
+} from '../../native-chat/agent-session-journal/provider-history/journal-domain-acp-history'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {

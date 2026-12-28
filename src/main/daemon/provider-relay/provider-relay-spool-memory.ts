@@ -11,6 +11,7 @@ export type HeldRecord = ProviderRelayRecord & { bytes: number }
 
 /** Acked records are skipped by index and compacted in bulk, so per-line acks stay O(1). */
 const MEMORY_COMPACT_MIN = 1024
+const RELEASED_RECORD: HeldRecord = { seq: 0, line: '', bytes: 0 }
 
 /**
  * The spool's in-memory records in seq order; `head` skips those already released. Running byte
@@ -34,8 +35,11 @@ export class SpoolMemory {
   }
 
   /** Drops records through `seq`; released lines go by count or by size, so a few huge lines can't outlive their ack. */
-  releaseThrough(seq: number): void {
+  releaseThrough(seq: number, clearRecords: boolean): void {
     while (this.head < this.records.length && this.records[this.head].seq <= seq) {
+      if (clearRecords) {
+        this.records[this.head] = RELEASED_RECORD
+      }
       this.head++
     }
     const released = this.released()

@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionBotRequest } from '../../agent-session/requests/structured-agent-session-bot-request'
 import type { DictationTerm } from '../../speech/dictation/dictation-dictionary'
 import type { SmartTier } from '../../sidebar-list/sorting/sort-stamps'
 import type {
@@ -74,8 +75,10 @@ export type RuntimeWorktreeAgentRow = {
   hasLivePty?: true
   /** The program's own OSC 7501 report; never decides `state`. Optional: old hosts never send it. */
   programStatus?: ProgramStatusFacet
-  /** How the desktop Agents list shows this agent. Omitted with no desktop window, by old hosts, and for a turn newer than the window's last verdicts. */
+  /** How the Agents list shows this agent (from the desktop window, or the owner's host marks when headless). Omitted by old hosts and for a turn newer than a window's last verdicts. */
   activity?: AgentListVerdict
+  /** A bot chat's newest request from a person or automation; null when only Orca has written to it. Old hosts omit it. */
+  botLatestRequest?: StructuredAgentSessionBotRequest | null
 }
 
 export type RuntimeWorktreePsSummary = {
@@ -182,6 +185,7 @@ export type RuntimeSpeechModelSummary = {
   provider: 'local' | 'openai'
   sizeBytes: number | null
   recommended: boolean
+  restoring?: true
   status: 'ready' | 'not-downloaded' | 'downloading' | 'extracting' | 'error'
   progress: number | null
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState, type RefObject } from 'react'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { BOT_ITEM_BOX_NARROW_LEAD } from './bot-item-gutter'
 
 /** Whether the comment's text has its own row above the controls: from its second line, so its lines don't
@@ -26,10 +27,10 @@ export function useBotItemCommentStacked(
     if (stacked || !node) {
       return
     }
-    // One line is the editor's 32px; a second makes it 52.
-    const observer = new ResizeObserver(() => setGrown(node.offsetHeight > 40))
-    observer.observe(node)
-    return () => observer.disconnect()
+    // One line is the editor's 32px; a second makes it 52. Measure once in case another observer already watches `node`.
+    const measure = (): void => setGrown(node.offsetHeight > 40)
+    measure()
+    return observeElementResize(node, measure)
   }, [stacked, field])
   const height = 'max-h-[min(132px,25cqh)] min-h-8'
   if (stacked) {

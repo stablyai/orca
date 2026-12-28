@@ -1,5 +1,6 @@
 // How Settings › Memory › History words one change, on the desktop and the phone.
-import { type BotMemoryLine, parseBotMemoryFacts } from '../bot-memory-lines'
+import { botMemoryLineFact } from '../bot-memory-line-fact'
+import type { BotMemoryLine } from '../bot-memory-lines'
 import type { BotChatTranslate } from './bot-chat-tree'
 import type { BotMemoryHistoryView } from './bot-memory-history'
 
@@ -9,10 +10,6 @@ export type BotMemoryHistoryKind = 'tidy-up' | 'undo' | 'edit' | 'forget' | 'add
 /** The line without its bullet, for the opened change. */
 export function botMemoryHistoryLine({ line }: BotMemoryLine): string {
   return line.replace(/^\s*[-*]\s+/, '').trim()
-}
-
-function factText({ line }: BotMemoryLine): string {
-  return parseBotMemoryFacts(line)[0]?.text ?? line.trim()
 }
 
 export function botMemoryHistoryKind({ by, change }: BotMemoryHistoryView): BotMemoryHistoryKind {
@@ -49,14 +46,14 @@ export function botMemoryHistorySummary(
         })
   }
   if (added.length === 1 && removed.length <= 1) {
-    const fact = factText(added[0])
+    const fact = botMemoryLineFact(added[0].line).text
     return removed.length === 0
       ? t('settings.bots.memoryHistory.added', 'Added: {{fact}}', { fact })
       : t('settings.bots.memoryHistory.edited', 'Edited: {{fact}}', { fact })
   }
   if (added.length === 0 && removed.length === 1) {
     return t('settings.bots.memoryHistory.forgot', 'Forgot: {{fact}}', {
-      fact: factText(removed[0])
+      fact: botMemoryLineFact(removed[0].line).text
     })
   }
   if (removed.length === 0) {
@@ -100,7 +97,9 @@ function authorOf(t: BotChatTranslate, { by, chat }: BotMemoryHistoryView): stri
         chat: named
       })
     case 'owner':
-      return t('settings.bots.memoryHistory.owner', 'You, in Settings')
+      return by.via === 'cli'
+        ? t('settings.bots.memoryHistory.cli', 'From the Orca CLI')
+        : t('settings.bots.memoryHistory.owner', 'You, in Settings')
     case 'bot':
       return t('settings.bots.memoryHistory.bot', 'Forget, from {{chat}}', { chat: named })
     case 'undo':

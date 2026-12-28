@@ -9,6 +9,7 @@ import type { AgentSessionOptionChoice } from '../../../shared/agent-session/age
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { OPENCODE_DEFAULT_VARIANT, openCodeVariantLabel } from './opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from './opencode-model-config-files'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const CONFIG_JSON_LIMITS = { structuralTokens: 64 * 1024, nestingDepth: 32 } as const
 const MAX_EFFORTS_PER_MODEL = 32
@@ -19,8 +20,6 @@ type ModelEffortState = {
   reasoning?: string[]
 }
 
-const isRec = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
 const isValidEffort = (v: unknown): v is string =>
   nonEmpty(v) && v.trim().length <= MAX_EFFORT_VALUE_LENGTH
@@ -42,7 +41,7 @@ function parseJsoncObject(text: string): Record<string, unknown> | null {
     assertJsonTextStructureWithinLimits(clean, CONFIG_JSON_LIMITS)
     const errors: ParseError[] = []
     const parsed: unknown = parseJsonc(clean, errors, { allowTrailingComma: true })
-    return errors.length === 0 && isRec(parsed) ? parsed : null
+    return errors.length === 0 && isPlainRecord(parsed) ? parsed : null
   } catch {
     return null
   }
@@ -53,21 +52,21 @@ function collectProviderEfforts(
   models: Map<string, ModelEffortState>,
   customProviders: Set<string>
 ): void {
-  if (!isRec(providers)) {
+  if (!isPlainRecord(providers)) {
     return
   }
   for (const [providerId, provider] of Object.entries(providers)) {
-    if (!providerId || !isRec(provider)) {
+    if (!providerId || !isPlainRecord(provider)) {
       continue
     }
     if (nonEmpty(provider.npm) || nonEmpty(provider.package)) {
       customProviders.add(providerId)
     }
-    if (!isRec(provider.models)) {
+    if (!isPlainRecord(provider.models)) {
       continue
     }
     for (const [modelKey, raw] of Object.entries(provider.models)) {
-      if (!modelKey || !isRec(raw)) {
+      if (!modelKey || !isPlainRecord(raw)) {
         continue
       }
       const id = `${providerId}/${modelKey}`
@@ -75,36 +74,36 @@ function collectProviderEfforts(
       let touched = false
       if (Array.isArray(raw.variants)) {
         for (const item of raw.variants) {
-          if (isRec(item) && isValidEffort(item.id)) {
+          if (isPlainRecord(item) && isValidEffort(item.id)) {
             ;(state.variants ??= new Map()).set(item.id.trim(), true)
             touched = true
           }
         }
-      } else if (isRec(raw.variants)) {
+      } else if (isPlainRecord(raw.variants)) {
         for (const [variant, cfg] of Object.entries(raw.variants)) {
           if (isValidEffort(variant)) {
             ;(state.variants ??= new Map()).set(
               variant.trim(),
-              !(isRec(cfg) && cfg.disabled === true)
+              !(isPlainRecord(cfg) && cfg.disabled === true)
             )
             touched = true
           }
         }
       }
-      const caps = isRec(raw.capabilities) ? raw.capabilities : null
+      const caps = isPlainRecord(raw.capabilities) ? raw.capabilities : null
       if (caps && Object.hasOwn(caps, 'reasoning')) {
         const r = caps.reasoning
-        if (r === false || (isRec(r) && r.supported === false)) {
+        if (r === false || (isPlainRecord(r) && r.supported === false)) {
           state.reasoning = []
           touched = true
-        } else if (isRec(r) && r.supported === true && Array.isArray(r.effort)) {
+        } else if (isPlainRecord(r) && r.supported === true && Array.isArray(r.effort)) {
           const levels = r.effort
             .filter(isValidEffort)
             .map((e) => e.trim())
             .slice(0, MAX_EFFORTS_PER_MODEL)
           state.reasoning = r.toggle === true && levels.length > 0 ? ['none', ...levels] : levels
           touched = true
-        } else if (r === true || (isRec(r) && r.supported === true)) {
+        } else if (r === true || (isPlainRecord(r) && r.supported === true)) {
           delete state.reasoning
         }
       }

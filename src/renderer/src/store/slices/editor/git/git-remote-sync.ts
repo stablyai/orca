@@ -1,10 +1,9 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
 import { toast } from 'sonner'
 import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
 import { warnPullAutostashConflict } from './git-pull-autostash-warning'
-import { beginRemoteMutationUpstreamRefresh } from '@/components/right-sidebar/source-control/sync/git-status-refresh-ordering'
+import { beginRemoteMutationUpstreamRefresh } from '@/store/slices/editor/git/git-status-refresh-ordering'
 import { localizedDivergedTwinsNextStep } from '@/components/right-sidebar/source-control/review/source-control-primary-action'
 import { translate } from '@/i18n/i18n'
 import type { RebaseFromBaseResult } from '../../../../../../shared/git/status/git-status-types'
@@ -20,47 +19,69 @@ import {
   markSyncPushStageError,
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
+import { recordGitRemote, recordGitRemoteError } from '@/diagnostics/telemetry/workflow-outcomes'
 import {
   hasUpstreamPatchIdCollision,
   shouldForcePushWithLeaseForUpstream
 } from '../../../../../../shared/git/remotes/git-upstream-status'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitRemoteSync(
-  _set: EditorSet,
-  get: EditorGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'syncBranch' | 'rebaseFromBase' | 'fetchBranch'> {
   return {
     syncBranch: async (worktreeId, worktreePath, connectionId, pushTarget, options) => {
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
       const endRemoteOperation = get().beginRemoteOperation('sync', worktreeId)
+      let stage: Parameters<typeof recordGitRemote>[2] = 'fetch'
       let inPushStage = false
       let autostashConflict = false
+      let recordedOutcome = false
       try {
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
         await fetchRuntimeGit(context, pushTarget, true)
+        stage = 'upstream'
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
-        const divergedTwins = hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
+        // Under pull.ff=only, Pull refuses the twin merge with Git's own error instead.
+        const divergedTwins =
+          hasUpstreamPatchIdCollision(upstreamStatusBeforePull) &&
+          upstreamStatusBeforePull.pullFastForwardOnly !== true
         if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
           // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
           beginRemoteMutationUpstreamRefresh(worktreeId)
           get().setUpstreamStatus(worktreeId, upstreamStatusBeforePull)
+          recordedOutcome = true
+          const reason = divergedTwins ? 'diverged_twins' : 'force_push_required'
+          recordGitRemote(get().settings?.telemetry, 'sync', 'upstream', 'blocked', reason)
           throw new SyncRequiresReviewError(
             divergedTwins
               ? localizedDivergedTwinsNextStep('pull', upstreamStatusBeforePull.upstreamName)
               : undefined
           )
         }
+        stage = 'pull'
         autostashConflict =
           (await pullRuntimeGit(context, pushTarget, true)).autostashConflict === true
         // Skip a no-op push after a pure fast-forward; only ahead count is read here.
+        stage = 'upstream'
         const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget, {
           divergedProbeMode: 'fast'
         })
         if (upstreamStatus.ahead > 0) {
           inPushStage = true
-          await pushRuntimeGit(context, { pushTarget })
+          stage = 'push'
+          await (options?.reviewedPush
+            ? options.reviewedPush()
+            : pushRuntimeGit(context, { pushTarget }))
         }
+        recordedOutcome = true
+        const doneStage = inPushStage ? 'push' : 'pull'
+        recordGitRemote(get().settings?.telemetry, 'sync', doneStage, 'success', autostashConflict)
       } catch (error) {
+        if (!recordedOutcome) {
+          recordGitRemoteError(get().settings?.telemetry, 'sync', stage, error)
+        }
         toast.error(
           resolveRemoteOperationErrorMessage(error, { isSync: true, isSyncPushStage: inPushStage })
         )

@@ -194,6 +194,12 @@ export function useNativeChatTranscriptScroll({
     [clearForwardedScroll, onReturnToEnd, scrollToEndWhenMeasurable, setShowJump]
   )
 
+  const repinIfFollowing = useCallback(() => {
+    if (followingRef.current) {
+      scrollToEndWhenMeasurable()
+    }
+  }, [scrollToEndWhenMeasurable])
+
   const scrollMessageToTop = useCallback(
     (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => {
       clearForwardedScroll()
@@ -278,6 +284,7 @@ export function useNativeChatTranscriptScroll({
     onScroll,
     scrollToBottom,
     readerAtEnd: readerReturn.readerAtEnd,
+    repinIfFollowing,
     scrollMessageToTop,
     readerLeavesEnd,
     isFollowingEnd: readerReturn.isFollowingEnd,

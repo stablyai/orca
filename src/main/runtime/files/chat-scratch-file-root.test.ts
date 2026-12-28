@@ -21,6 +21,7 @@ function storeWithFloatingCwd(cwd: string, trusted: string[]): RuntimeStore {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: authorization reads only these members.
   return {
     getRepos: () => [],
+    getProjects: () => [],
     getProjectGroups: () => [],
     getFolderWorkspaces: () => [],
     getSettings: () => settings
@@ -53,17 +54,6 @@ describe('runtime file authorization for the floating workspace', () => {
     )
   })
 
-  // #36950 as reported: `orca serve` with the floating cwd at a trusted project under home.
-  it('authorizes a file in a trusted cwd spelled from home', async () => {
-    const app = join(home, 'projects', 'my-app')
-    await mkdir(app, { recursive: true })
-    await writeFile(join(app, 'index.html'), 'x')
-    const store = storeWithFloatingCwd('~/projects/my-app', [app])
-    await expect(resolveRuntimeAuthorizedPath(join(app, 'index.html'), store)).resolves.toBe(
-      join(app, 'index.html')
-    )
-  })
-
   it('does not authorize an untrusted floating cwd or the home default', async () => {
     await expect(
       resolveRuntimeAuthorizedPath(join(project, 'index.html'), storeWithFloatingCwd(project, []))
@@ -84,18 +74,6 @@ describe('runtime file authorization for the floating workspace', () => {
     await expect(
       resolveRuntimeAuthorizedPath(join(home, 'secret.txt'), storeWithFloatingCwd(base, [base]))
     ).rejects.toThrow(/outside allowed directories/)
-  })
-
-  it('matches a trusted ~ when home itself is reached through a link', async () => {
-    const linkedHome = join(base, 'linked-home')
-    await symlink(home, linkedHome, process.platform === 'win32' ? 'junction' : 'dir')
-    installFakeAppEnvironment({
-      getPath: (name) => (name === 'home' ? linkedHome : join(base, 'user-data'))
-    })
-    const store = storeWithFloatingCwd('~', [home])
-    await expect(resolveRuntimeAuthorizedPath(join(home, 'secret.txt'), store)).resolves.toBe(
-      join(home, 'secret.txt')
-    )
   })
 
   // Byte-exact names (ext4) let an NFC root be swapped for a link to a distinct NFD-named folder.

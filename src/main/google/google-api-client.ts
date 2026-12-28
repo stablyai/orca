@@ -96,7 +96,12 @@ export type GoogleWrite = {
 export type GoogleApi = {
   /** The account's address, for output that says whose mail or calendar it is. */
   email: string
-  get: <T>(service: GoogleService, url: string, read: (body: unknown) => T | null) => Promise<T>
+  get: <T>(
+    service: GoogleService,
+    url: string,
+    read: (body: unknown) => T | null,
+    headers?: Record<string, string>
+  ) => Promise<T>
   /** Like get, but null when Google says the thing doesn't exist (404). */
   find: <T>(
     service: GoogleService,
@@ -211,8 +216,8 @@ export async function googleApi(
 
   return {
     email,
-    get: async (service, url, read) => {
-      const value = await json(service, { method: 'GET', url }, read, false)
+    get: async (service, url, read, headers) => {
+      const value = await json(service, { method: 'GET', url, headers }, read, false)
       if (value === null) {
         throw new GoogleToolError('Google found nothing there.')
       }

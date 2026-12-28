@@ -130,21 +130,17 @@ export function useBotAutomationDeleteFocus({
   const onCloseAutoFocus = (dialog: number, event: Event): void => {
     const entry = closing.current.get(dialog)
     closing.current.delete(dialog)
-    if (!entry) {
-      return
+    if (entry) {
+      event.preventDefault()
+      if (
+        followed.current.get(entry.opId) === entry &&
+        ownsFocus(entry, section.current, liveDeletion.current)
+      ) {
+        entry.awaitingClose = false
+        entry.restoreRow = true
+        wake((value) => value + 1)
+      }
     }
-    const canceled = event.defaultPrevented
-    event.preventDefault()
-    if (followed.current.get(entry.opId) !== entry) {
-      return
-    }
-    if (canceled || !ownsFocus(entry, section.current, liveDeletion.current)) {
-      followed.current.delete(entry.opId)
-      return
-    }
-    entry.awaitingClose = false
-    entry.restoreRow = true
-    wake((value) => value + 1)
   }
 
   useLayoutEffect(() => {
@@ -185,10 +181,8 @@ export function useBotAutomationDeleteFocus({
     const reveal = revealing.current
     if (reveal && newShown) {
       revealing.current = null
-      if (mayHandOff(reveal)) {
-        if (!tryFocus(reveal, newButton.current)) {
-          fallback(reveal)
-        }
+      if (mayHandOff(reveal) && !tryFocus(reveal, newButton.current)) {
+        fallback(reveal)
       }
       if (document.activeElement !== newButton.current) {
         setNewShown(false)

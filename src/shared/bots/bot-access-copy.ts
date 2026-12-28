@@ -145,13 +145,3 @@ export function botAccessPlace(
       return { computer: host.name?.trim() || word('executionComputer'), there: word('there') }
   }
 }
-
-/** The English text with its {{placeholders}} filled, for a side without translation. */
-export function botAccessCopy(
-  id: BotAccessCopyId,
-  values: Record<string, string | number> = {}
-): string {
-  return BOT_ACCESS_COPY[id].replace(/\{\{(\w+)\}\}/g, (match, name: string) =>
-    name in values ? String(values[name]) : match
-  )
-}

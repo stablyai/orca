@@ -24,7 +24,7 @@ import {
   switchFloatingWorkspaceRecentTab,
   switchFloatingWorkspaceTab
 } from '../../../components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import { TOGGLE_FLOATING_TERMINAL_EVENT } from '../../../components/floating-terminal/workspace/floating-workspace-open-intent'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
 import { closeWorkspaceBrowserTab } from '../../browser/workspace/workspace-browser-tab-close'
 import { resolveBrowserWorkspaceOwner } from '../../browser/workspace/browser-workspace-source-resolution'
 import { isBotChatTab } from '@/components/bots/bot-workspace'
@@ -159,10 +159,15 @@ export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boo
   if (tabId === pinnedHomeTabId) {
     return false
   }
-  const visibleTabIds = refs.map((ref) => ref.tabId)
-  const index = visibleTabIds.indexOf(tabId)
-  const neighborId = index === -1 ? undefined : visibleTabIds[index + direction]
-  if (!neighborId || neighborId === pinnedHomeTabId || !group.tabOrder.includes(neighborId)) {
+  const index = refs.findIndex((ref) => ref.tabId === tabId)
+  const neighbor = index === -1 ? undefined : refs[index + direction]
+  const neighborId = neighbor?.tabId
+  if (
+    !neighborId ||
+    neighborId === pinnedHomeTabId ||
+    refs[index]?.isPinned !== neighbor.isPinned ||
+    !group.tabOrder.includes(neighborId)
+  ) {
     return false
   }
   const tabOrder = group.tabOrder.filter((id) => id !== tabId)

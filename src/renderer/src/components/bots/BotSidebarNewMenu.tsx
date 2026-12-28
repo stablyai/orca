@@ -1,14 +1,15 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { Download, FolderPlus, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
@@ -21,7 +22,8 @@ export function BotSidebarNewMenu({
   hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onNewFolder
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -30,12 +32,16 @@ export function BotSidebarNewMenu({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  onNewFolder?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
-  const groupLabel = t('bots.groups.newGroup', 'New group')
-  const groupReasonId = React.useId()
-  const newLabel = t('bots.section.new', 'New bot or group')
+  const groupLabel = onNewFolder
+    ? t('bots.folders.newChat', 'New group chat')
+    : t('bots.groups.newGroup', 'New group')
+  const newLabel = onNewFolder
+    ? t('bots.folders.createMenu', 'New bot, group chat or folder')
+    : t('bots.section.new', 'New bot or group')
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -46,6 +52,7 @@ export function BotSidebarNewMenu({
               variant="ghost"
               size="icon-xs"
               className="shrink-0 @max-[11rem]/bots-sidebar:-mr-1"
+              data-bot-new-menu=""
               aria-label={newLabel}
             >
               <Plus className="size-3" />
@@ -58,32 +65,31 @@ export function BotSidebarNewMenu({
       </Tooltip>
       <DropdownMenuContent side="bottom" align="start" sideOffset={6}>
         <DropdownMenuItem onSelect={onNewBot}>
-          <BotIcon />
+          <BotFaceIcon />
           {newBotLabel}
         </DropdownMenuItem>
         {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
-          <>
-            <DropdownMenuItem
-              disabled={!canCreateGroup}
-              aria-describedby={canCreateGroup ? undefined : groupReasonId}
-              onSelect={onNewGroup}
-            >
-              <Users />
-              {groupLabel}
-            </DropdownMenuItem>
-            {!canCreateGroup ? (
-              <DropdownMenuLabel
-                id={groupReasonId}
-                variant="create"
-                inset
-                className="-mt-1.5 max-w-56"
-              >
-                <span className="text-balance">
-                  {t('bots.groups.needsTwo', 'Create at least two bots to start a group.')}
-                </span>
-              </DropdownMenuLabel>
-            ) : null}
-          </>
+          <MenuItemBlockedReason
+            reason={
+              canCreateGroup
+                ? null
+                : t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+            }
+            label={groupLabel}
+            side="right"
+            render={(blocked) => (
+              <DropdownMenuItem {...blocked} onSelect={onNewGroup}>
+                <Users />
+                {groupLabel}
+              </DropdownMenuItem>
+            )}
+          />
+        )}
+        {onNewFolder && (
+          <DropdownMenuItem onSelect={onNewFolder}>
+            <FolderPlus />
+            {t('bots.folders.new', 'New folder')}
+          </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => openBotTemplates()}>

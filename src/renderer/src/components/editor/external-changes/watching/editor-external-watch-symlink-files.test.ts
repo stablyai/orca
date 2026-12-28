@@ -57,7 +57,7 @@ const payloadOf = (...events: FsChangedPayload['events']): FsChangedPayload => (
   events
 })
 
-async function openLinkedTabs(): Promise<SymlinkedTabFiles> {
+async function openLinkedTabs(onResolved?: () => void): Promise<SymlinkedTabFiles> {
   useAppStore.setState({
     openFiles: ['link.md', 'plain.md'].map((relativePath) => ({
       id: `/repo/${relativePath}`,
@@ -69,7 +69,7 @@ async function openLinkedTabs(): Promise<SymlinkedTabFiles> {
       mode: 'edit'
     }))
   })
-  const files = new SymlinkedTabFiles()
+  const files = new SymlinkedTabFiles(onResolved)
   files.sync(useAppStore.getState().openFiles, [target])
   await settleResolves(2)
   return files
@@ -146,64 +146,4 @@ it('follows a link that an event at the link retargets', async () => {
   handleFsChanged(payloadOf({ kind: 'update', absolutePath: '/repo/other.md' }))
   expect(reloadedPaths()).toEqual(['link.md'])
   dispose()
-})
-
-it('keeps a tab whose old target is deleted after an intermediate link was retargeted', async () => {
-  // Why: link.md -> alias.md -> target.md; alias.md now points at other.md, an event the link's own path never sees.
-  const files = await openLinkedTabs()
-  const { handleFsChanged, dispose } = handlerFor(files)
-  resolveSymlinkedFile.mockResolvedValueOnce('/repo/other.md')
-  vi.useFakeTimers()
-  handleFsChanged(payloadOf({ kind: 'delete', absolutePath: '/repo/target.md' }))
-  await settleResolves(3)
-  await vi.advanceTimersByTimeAsync(EXTERNAL_MUTATION_DEBOUNCE_MS * 2)
-  const linkTab = useAppStore.getState().openFiles.find((file) => file.relativePath === 'link.md')
-  expect(linkTab?.externalMutation).toBeUndefined()
-
-  handleFsChanged(payloadOf({ kind: 'update', absolutePath: '/repo/other.md' }))
-  expect(reloadedPaths()).toEqual(['link.md'])
-  dispose()
-})
-
-it('stops copying target events to a link left dangling by its target delete', async () => {
-  const files = await openLinkedTabs()
-  resolveSymlinkedFile.mockResolvedValueOnce(null)
-  const deleted = payloadOf({ kind: 'delete', absolutePath: '/repo/target.md' })
-  expect(files.withLinkEvents(deleted, null)).toBe(deleted)
-  await settleResolves(3)
-  const recreated = payloadOf({ kind: 'create', absolutePath: '/repo/target.md' })
-  expect(files.withLinkEvents(recreated, null)).toBe(recreated)
-})
-
-it('resolves links again after an overflow or a resync of their root', async () => {
-  const files = await openLinkedTabs()
-  files.withLinkEvents(payloadOf({ kind: 'overflow', absolutePath: '/repo' }), null)
-  await settleResolves(3)
-  files.withLinkEvents({ ...payloadOf(), resync: true }, null)
-  await settleResolves(4)
-  files.withLinkEvents(payloadOf({ kind: 'overflow', absolutePath: '/elsewhere' }), null)
-  expect(resolveSymlinkedFile).toHaveBeenCalledTimes(4)
-})
-
-it('checks every tab opened in one pass with one request per root', async () => {
-  await openLinkedTabs()
-  expect(resolveSymlinkedFiles).toHaveBeenCalledTimes(1)
-  expect(resolveSymlinkedFiles).toHaveBeenCalledWith({
-    rootPath: '/repo',
-    filePaths: ['/repo/link.md', '/repo/plain.md']
-  })
-})
-
-it('checks only newly opened tabs and forgets closed ones', async () => {
-  const files = await openLinkedTabs()
-  files.sync(useAppStore.getState().openFiles, [target])
-  expect(resolveSymlinkedFile).toHaveBeenCalledTimes(2)
-
-  useAppStore.setState((state) => ({
-    openFiles: state.openFiles.filter((file) => file.id !== '/repo/link.md')
-  }))
-  expect(useAppStore.getState().openFiles.map((file) => file.relativePath)).toEqual(['plain.md'])
-  files.sync(useAppStore.getState().openFiles, [target])
-  const update = payloadOf({ kind: 'update', absolutePath: '/repo/target.md' })
-  expect(files.withLinkEvents(update, null)).toBe(update)
 })

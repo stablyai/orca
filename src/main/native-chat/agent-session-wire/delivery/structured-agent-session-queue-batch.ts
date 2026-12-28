@@ -21,6 +21,7 @@ import {
   unbindLiveBatchTurn
 } from '../providers/structured-agent-session-dispatch-input'
 import { openForWrite } from '../operations/structured-agent-session-send-preparation'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   mutateStructuredAgentSession,
@@ -109,6 +110,7 @@ export function sendAllQueuedStructuredAgentMessages(
       }
       const picksApply =
         context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+      let switchesAgent = false
       if (batch.liveTurnId === undefined && picksApply && batch.messageIds.length > 0) {
         const record = context.deps.store.getRecord(ctx.sessionId)
         const first = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
@@ -117,6 +119,7 @@ export function sendAllQueuedStructuredAgentMessages(
           (first.state === 'waiting' || first.state === 'returned') &&
           queuedPick.queuedCardPicksOtherAgent(record, first, picksApply)
         ) {
+          switchesAgent = true
           const work = await contextStructuredAgentSessionCurrentWork(ctx)
           if (structuredQueueHold({ record, work }) === null) {
             const refusal = await queuedPick.queuedSendAllPickRefusal(
@@ -138,6 +141,7 @@ export function sendAllQueuedStructuredAgentMessages(
           clientMessageId,
           ctx.fence,
           (): JournalBatchAuthority => {
+            assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
             if (batch.liveTurnId === undefined) {
               return captureHostStructuredAgentSessionWork(
                 { store: context.deps.store, sessions: context.sessions },

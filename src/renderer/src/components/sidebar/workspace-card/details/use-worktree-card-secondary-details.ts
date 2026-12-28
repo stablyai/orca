@@ -15,7 +15,6 @@ import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
-import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
@@ -24,6 +23,7 @@ import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -74,9 +74,9 @@ export function useWorktreeCardSecondaryDetails({
   const metaCliProvenance = showCli ? worktree.cliProvenance : null
   const showBotOwner = useAppStoreFields(
     ['settings', 'orcaProfileAuthStatus', 'hideBotCreatedWorkspaces'],
-    ({ settings: currentSettings, orcaProfileAuthStatus, hideBotCreatedWorkspaces }) =>
-      hideBotCreatedWorkspaces === false &&
-      selectBotsEnabled({ settings: currentSettings, orcaProfileAuthStatus })
+    ({ hideBotCreatedWorkspaces, ...state }) =>
+      // Bot workspaces list under Projects when the filter is off or the Bots section is hidden.
+      selectBotsEnabled(state) && (hideBotCreatedWorkspaces === false || !selectBotsListed(state))
   )
   const metaBot = useWorktreeBot(
     worktree,
@@ -154,12 +154,10 @@ export function useWorktreeCardSecondaryDetails({
     },
     [hoverReview, openTaskPage, repo]
   )
-  const openLinkedUrlInBrowser = useCallback(
+  const handleOpenIssueInBrowser = useCallback(
     (url: string): void => void openLinkedUrlInWorkspaceBrowser(worktree.id, url),
     [worktree.id]
   )
-  const handleOpenIssueInBrowser = openLinkedUrlInBrowser
-  const handleOpenReviewInBrowser = openLinkedUrlInBrowser
   const hoverReviewProvider = hoverReview?.provider
   const canUnlinkReview =
     hoverReviewProvider === 'github' ||
@@ -274,7 +272,6 @@ export function useWorktreeCardSecondaryDetails({
     handleOpenIssueInBrowser,
     handleOpenReviewInOrca,
     canUnlinkReview,
-    handleOpenReviewInBrowser,
     hasExplicitLinkedReview,
     handleUnlinkReview,
     handleOpenLinearIssueInOrca,

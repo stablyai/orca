@@ -33,8 +33,10 @@ export function MobilePendingButton({
   numberOfLines = 1,
   icon,
   iconOnly = false,
+  labelContent,
   spinnerColor,
   disabledStyle,
+  pressLook,
   hitSlop,
   accessibilityLabel,
   accessibilityHint,
@@ -54,9 +56,13 @@ export function MobilePendingButton({
   numberOfLines?: number
   icon?: ReactNode
   iconOnly?: boolean
+  /** Drawn in place of the label's text, e.g. one that fades as its words change. */
+  labelContent?: ReactNode
   spinnerColor: string
   /** A control whose unavailable state is part of its design (an empty composer's Send). */
   disabledStyle?: StyleProp<ViewStyle>
+  /** How it answers a finger, in place of dimming. */
+  pressLook?: (pressed: boolean) => StyleProp<ViewStyle>
   hitSlop?: number | Insets
   accessibilityLabel?: string
   accessibilityHint?: string
@@ -88,7 +94,7 @@ export function MobilePendingButton({
       testID={testID}
       style={({ pressed }) => [
         style,
-        pressed && styles.pressed,
+        pressLook ? pressLook(pressed) : pressed && styles.pressed,
         disabled && !pending && (disabledStyle ?? styles.disabled)
       ]}
     >
@@ -101,7 +107,9 @@ export function MobilePendingButton({
         <>
           {/* The content keeps the button's size while it spins. */}
           {icon ? <View style={pending && styles.hidden}>{icon}</View> : null}
-          {iconOnly ? null : (
+          {iconOnly ? null : labelContent ? (
+            <View style={pending && styles.hidden}>{labelContent}</View>
+          ) : (
             <Text style={[labelStyle, pending && styles.hidden]} numberOfLines={numberOfLines}>
               {label}
             </Text>

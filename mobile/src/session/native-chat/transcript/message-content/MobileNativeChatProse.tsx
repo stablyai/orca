@@ -13,11 +13,13 @@ import {
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
+import { withoutPendingCodexAutomationCard } from '../../../../../../src/shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
 import { ImageAttachment } from './MobileNativeChatImageAttachment'
-import { scaledType, stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
+import { scaledType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import type { MobileNativeChatVisualRender } from '../../visual/mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
@@ -109,7 +111,7 @@ export function Prose({
           selectable={INLINE_TEXT_SELECTION}
           style={[
             styles.hostNotice,
-            scaledType(TEXT_SIZE, fontScale),
+            scaledType(chatReadingSize().body, fontScale),
             block.tone === 'warning' && { color: colors.statusAmber }
           ]}
         >
@@ -131,16 +133,18 @@ export function Prose({
         />
       ) : null
     }
+    const shownText = growing || revealing ? withoutPendingCodexAutomationCard(text) : text
     return (
       <MobileNativeChatMarkdownRowKeyContext.Provider value={rowKey}>
         <MobileNativeChatMarkdown
           content={
             renderVisual && (growing || revealing)
-              ? withoutPendingNativeChatVisualDirectiveTail(text)
-              : text
+              ? withoutPendingNativeChatVisualDirectiveTail(shownText)
+              : shownText
           }
           growing={growing || revealing}
           streaming={growing || revealing}
+          fadeWords
           renderVisual={renderVisual}
           tone="reply"
           // Where text selection is inline, long-press opens the message's menu instead, so it can't select.

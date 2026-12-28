@@ -40,7 +40,6 @@ export function useSourceControlActionModel({
   hostedReviewReviewLabel,
   hasSuppressedGitHubPRState,
   conflictOperation,
-  effectiveBaseRef,
   rebaseMenu,
   suppressPullAfterRebase,
   divergedTwinsNextStep
@@ -70,10 +69,9 @@ export function useSourceControlActionModel({
   hostedReviewReviewLabel: string
   hasSuppressedGitHubPRState: boolean
   conflictOperation: DropdownInput['conflictOperation']
-  effectiveBaseRef: string | null
   rebaseMenu: Pick<
     SourceControlRebaseModel,
-    'rebaseBehindCount' | 'rebaseBlockedByDirtyTree' | 'rebaseContinueState'
+    'rebaseBaseRef' | 'rebaseBehindCount' | 'rebaseBlockedByDirtyTree' | 'rebaseContinueState'
   >
   suppressPullAfterRebase: boolean
   divergedTwinsNextStep: PrimaryInput['divergedTwinsNextStep']
@@ -228,7 +226,8 @@ export function useSourceControlActionModel({
       ? createPrHeaderAction
       : null
   const visibleCreatePrHeaderAction = resolveVisibleCreatePrHeaderAction({ createPrHeaderAction })
-  const { rebaseBehindCount, rebaseBlockedByDirtyTree, rebaseContinueState } = rebaseMenu
+  const { rebaseBaseRef, rebaseBehindCount, rebaseBlockedByDirtyTree, rebaseContinueState } =
+    rebaseMenu
   const dropdownItems = useMemo(
     () =>
       resolveDropdownItems({
@@ -251,7 +250,7 @@ export function useSourceControlActionModel({
           branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
         hasCurrentBranch: Boolean(branchName),
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
-        rebaseBaseRef: effectiveBaseRef,
+        rebaseBaseRef,
         rebaseBehindCount,
         rebaseBlockedByDirtyTree,
         rebaseContinueReady: rebaseContinueState === 'ready',
@@ -287,7 +286,7 @@ export function useSourceControlActionModel({
       branchSummary?.commitsAhead,
       branchSummary?.status,
       branchName,
-      effectiveBaseRef,
+      rebaseBaseRef,
       remoteStatusForActions,
       unresolvedConflictCount
     ]

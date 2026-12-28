@@ -145,6 +145,7 @@ export class HermesHookService {
         state: 'error',
         configPath,
         managedHooksPresent: getPluginFilesState().managed,
+        failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
@@ -172,6 +173,7 @@ export class HermesHookService {
         state: 'error',
         configPath,
         managedHooksPresent: pluginFiles.managed,
+        failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }
@@ -230,6 +232,7 @@ export class HermesHookService {
         state: 'error',
         configPath,
         managedHooksPresent: getPluginFilesState().managed,
+        failureKind: parsed.failureKind,
         detail: `Could not parse Hermes config.yaml: ${parsed.detail}`
       }
     }

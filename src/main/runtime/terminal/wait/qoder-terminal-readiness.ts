@@ -11,20 +11,26 @@ const COMPOSER_CURSOR_ROWS = 6
 // composer is empty, and a pending approval unfocuses it; a draft's caret at its start rests there too.
 const EMPTY_PROMPT_BEFORE_CURSOR_RE = /^\s*[>*]\s*$/
 // Why the hint: Qoder's status row shows it only while the buffer is empty. Colors can't tell the
-// suggestion from a draft: most themes paint both in custom hex colors. Only its status row counts
-// (right-aligned, above a rule), so transcript text quoting it can't pass a draft as empty.
+// suggestion from a draft: most themes paint both in custom hex colors. The status row right-aligns it
+// with nothing before it once idle, so transcript prose ending in it isn't a match.
 const EMPTY_BUFFER_HINT_RE =
-  /(?:\? for shortcuts|press tab twice for more|\u6309 \? \u67e5\u770b\u5feb\u6377\u952e|\u8fde\u7eed\u6309\u4e24\u6b21 tab \u67e5\u770b\u66f4\u591a)\s*$/
+  /^\s+(?:\? for shortcuts|press tab twice for more|\u6309 \? \u67e5\u770b\u5feb\u6377\u952e|\u8fde\u7eed\u6309\u4e24\u6b21 tab \u67e5\u770b\u66f4\u591a)\s*$/
+
+// The status row sits on the composer's top frame, or on the rule above the mode banner (up to three rows
+// in a narrow terminal). Any rule higher up belongs to the transcript.
+function statusRowShowsEmptyBufferHint(rows: readonly string[]): boolean {
+  const topFrame = rows.length - 2
+  const bannerRule = rows.slice(0, topFrame).findLastIndex((row) => COMPOSER_FRAME_LINE.test(row))
+  return [topFrame, bannerRule].some((rule) =>
+    EMPTY_BUFFER_HINT_RE.test((rows[rule - 1] ?? '').toLowerCase())
+  )
+}
 
 function cursorRestsInEmptyFramedComposer(cursor: TerminalCursorContext | null): boolean {
   return (
     cursor !== null &&
     EMPTY_PROMPT_BEFORE_CURSOR_RE.test(cursor.beforeCursor) &&
-    cursor.rows.some(
-      (row, i) =>
-        EMPTY_BUFFER_HINT_RE.test(row.toLowerCase()) &&
-        COMPOSER_FRAME_LINE.test(cursor.rows[i + 1] ?? '')
-    ) &&
+    statusRowShowsEmptyBufferHint(cursor.rows) &&
     COMPOSER_TOP_FRAME_PREFIX.test(cursor.rows.at(-2) ?? '') &&
     cursor.rowsBelow.some((row) => COMPOSER_FRAME_LINE.test(row))
   )

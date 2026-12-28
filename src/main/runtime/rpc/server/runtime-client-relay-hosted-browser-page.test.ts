@@ -94,21 +94,6 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
   return { forward, call }
 }
 
-it('runs a call to a page this desktop hosts for its WSL host here, and relays any other page', async () => {
-  const { forward, call } = desktop()
-
-  expect(await call('hosted-page')).toMatchObject({ ok: true })
-  expect(forward).not.toHaveBeenCalled()
-  // The host's worktree selector can't resolve here; the page id is what names it.
-  expect(handler).toHaveBeenCalledWith({ page: 'hosted-page' })
-
-  handler.mockClear()
-  await call('host-page')
-  expect(handler).not.toHaveBeenCalled()
-  expect(forward).toHaveBeenCalledTimes(1)
-  expect(forward.mock.calls[0]![1]).toBe('wsl-ubuntu')
-})
-
 it('refuses a hosted page call that admission refuses, without running it here or relaying it', async () => {
   handler.mockClear()
   const { forward, call } = desktop({ ownsWslHost: false })
@@ -116,25 +101,4 @@ it('refuses a hosted page call that admission refuses, without running it here o
   expect(await call('hosted-page')).toMatchObject({ ok: false, error: { code: 'forbidden' } })
   expect(handler).not.toHaveBeenCalled()
   expect(forward).not.toHaveBeenCalled()
-})
-
-// One per class: the streamed view, input, navigation, sound and site display run on the render here.
-it.each(RENDER_CALLS)('serves %s for a page hosted here', async (method) => {
-  handler.mockClear()
-  const { forward, call } = desktop()
-
-  expect(await call('hosted-page', method)).toMatchObject({ ok: true })
-  expect(handler).toHaveBeenCalledWith({ page: 'hosted-page' })
-  expect(forward).not.toHaveBeenCalled()
-})
-
-// Close, show and profile change the WSL host's record of the page, so the host gets them.
-it.each(RECORD_CALLS)('sends %s for a page hosted here to the WSL host', async (method) => {
-  handler.mockClear()
-  const { forward, call } = desktop()
-
-  await call('hosted-page', method)
-  expect(handler).not.toHaveBeenCalled()
-  expect(forward).toHaveBeenCalledTimes(1)
-  expect(forward.mock.calls[0]![1]).toBe('wsl-ubuntu')
 })

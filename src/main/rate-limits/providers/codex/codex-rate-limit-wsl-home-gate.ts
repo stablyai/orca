@@ -26,7 +26,7 @@ const defaultDeps: WslHomeGateDeps = {
 }
 
 /**
- * A background quota poll never starts a stopped distro (E9). The distro is resolved once, gated,
+ * A background quota poll never starts a stopped distro. The distro is resolved once, gated,
  * then pinned for the home lookup, so the probe can't run in a distro it didn't read.
  */
 export async function resolveCodexRateLimitHomeUnlessStopped(

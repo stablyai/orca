@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { PRComment } from '../../../../shared/github/comments/comment-types'
 import { mapGraphQLReactionGroups } from '../../comments/comment-reactions'
+import { hiddenCommentFields } from '../../comments/hidden-comment-fields'
 import {
   tailDiffHunk,
   tailOriginalDiffHunk
@@ -23,6 +24,8 @@ const commentSchema = lazyZodSchema(() =>
     submittedAt: z.string().nullish(),
     url: z.string(),
     viewerDidAuthor: z.boolean().nullish().catch(undefined),
+    isMinimized: z.boolean().nullish().catch(undefined),
+    minimizedReason: z.string().nullish().catch(undefined),
     reactionGroups: z
       .array(
         z.object({
@@ -44,6 +47,8 @@ const threadSchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
     isResolved: z.boolean(),
+    isOutdated: z.boolean().nullish().catch(undefined),
+    subjectType: z.string().nullish().catch(undefined),
     line: z.number().nullable(),
     startLine: z.number().nullable(),
     originalLine: z.number().nullable(),
@@ -111,6 +116,7 @@ async function mapGraphQLComment(
     url: comment.url,
     isBot: comment.author?.__typename === 'Bot',
     ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {}),
+    ...hiddenCommentFields(comment),
     reactionSubjectId: comment.id,
     reactions: mapGraphQLReactionGroups(comment.reactionGroups)
   }
@@ -216,10 +222,9 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
   }
   const reviewComments: PRComment[] = []
   if (threads) {
-    for (const thread of threads.nodes) {
-      if (!thread) {
-        continue
-      }
+    for (const thread of threads.nodes.filter((node) => node !== null)) {
+      // GitHub reports line 1 for a comment on the whole file.
+      const onWholeFile = thread.subjectType === 'FILE'
       for (const c of thread.comments.nodes.filter(hasDatabaseId)) {
         reviewComments.push(
           Object.assign(await mapGraphQLComment(c), {
@@ -227,9 +232,9 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
             path: c.path,
             threadId: thread.id,
             isResolved: thread.isResolved,
-            isOutdated: thread.line == null,
+            isOutdated: onWholeFile ? thread.isOutdated === true : thread.line == null,
             side: thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
-            line: thread.line ?? thread.originalLine ?? undefined,
+            line: onWholeFile ? undefined : (thread.line ?? thread.originalLine ?? undefined),
             startLine: thread.startLine ?? thread.originalStartLine ?? undefined
           })
         )
@@ -303,12 +308,4 @@ export async function parseRestPRCommentPage(
     })
   }
   return { comments, rawIds: rows.map((row) => row.id), hasMore: rows.length >= 100 }
-}
-
-export async function parseRestPRComments(
-  stdout: string,
-  reviews: boolean,
-  viewerLogin: string | null
-): Promise<PRComment[]> {
-  return (await parseRestPRCommentPage(stdout, reviews, viewerLogin)).comments
 }

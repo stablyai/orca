@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { exitCausedByDeliveredSignal } from './daemon-child-termination'
 import { safeCallback } from './daemon-cleanup-probes'
-import { inspectGuardOwnerLiveness } from './daemon-guard-liveness'
+import { waitForDrainingOwnerExit, waitForProcessExit } from './daemon-guard-liveness'
 import { peekDaemonExitRecord, takeLastDaemonExit } from './daemon-exit-record'
 import { getDaemonPidPath } from './daemon-spawner'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
@@ -9,29 +9,13 @@ import * as probe from '../endpoint/publication/daemon-endpoint-probe'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
 import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
-import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 const KILL_WAIT_MS = 3_000
 const KILL_POLL_MS = 100
 // SIGKILL waits for uninterruptible syscalls, so signal delivery alone does not confirm exit.
 const SIGKILL_CONFIRM_WAIT_MS = 1_000
-
-/** Only ESRCH proves exit; EPERM (Windows ERROR_ACCESS_DENIED included) or any other error leaves it unconfirmed. */
-async function waitForProcessExit(pid: number, timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs
-  for (;;) {
-    try {
-      process.kill(pid, 0)
-    } catch (error) {
-      return pidIdentity.isNoSuchProcessError(error)
-    }
-    if (Date.now() >= deadline) {
-      return false
-    }
-    await new Promise((resolve) => setTimeout(resolve, KILL_POLL_MS))
-  }
-}
 
 /** Inject probe verdicts because non-socket errno differs across platforms (macOS ENOTSOCK, Linux refused). */
 export type StaleDaemonKillOptions = {
@@ -42,6 +26,8 @@ export type StaleDaemonKillOptions = {
   isCanceled?: () => boolean
   maySignal?: () => boolean
   probeEndpoint?: (socketPath: string) => Promise<probe.SocketProbeOutcome>
+  /** Override how long missing-pidPath exit-drain polling waits on a proven-dead endpoint (tests). */
+  exitDrainWaitMs?: number
   /** Invoked once the targeted PID owner is confirmed exited (by our signal or prior death). */
   onOwnerConfirmedAbsent?: () => void
 }
@@ -100,10 +86,16 @@ export async function killStaleDaemon(
   const unprovableOwnerBlocks = async (): Promise<boolean> =>
     !probe.endpointIsProvenDead(await probeEndpoint(socketPath))
   const mustPreserveMissingOrTorn = async (forceGuard: boolean, tornRecord: boolean) => {
-    // A signal-live PID may be an unrelated process, so judge the expected owner by its identity.
-    const liveness = expected
-      ? await inspectGuardOwnerLiveness(expected, socketPath, tokenPath)
-      : 'exited'
+    const liveness = await waitForDrainingOwnerExit({
+      owner: expected,
+      socketPath,
+      tokenPath,
+      probeEndpoint,
+      waitMs: options?.exitDrainWaitMs ?? KILL_WAIT_MS,
+      pollMs: KILL_POLL_MS,
+      isCanceled,
+      allowDrainWait: !forceGuard && !tornRecord
+    })
     if (expected && liveness === 'exited') {
       notifyOwnerAbsent()
     }
@@ -115,16 +107,15 @@ export async function killStaleDaemon(
     )
   }
   const inspectOwner = (owner: NonNullable<ReturnType<typeof parseDaemonPidOwner>>) =>
-    pidIdentity.inspectDaemonProcessIdentity(
-      owner.pid,
+    pidIdentity.inspectDaemonProcessIdentity(owner.pid, {
       socketPath,
       tokenPath,
-      owner,
-      owner.launchSocketPath,
-      owner.launchTokenPath,
-      options?.requiredLaunchNonce,
-      owner.launchNonce ?? undefined
-    )
+      recorded: owner,
+      launchSocketPath: owner.launchSocketPath,
+      launchTokenPath: owner.launchTokenPath,
+      requiredLaunchNonce: options?.requiredLaunchNonce,
+      expectedLaunchNonce: owner.launchNonce ?? undefined
+    })
   let killedDaemon = false
   let confirmedAbsent = false
   let liveOwnerSurvived = false
@@ -134,7 +125,7 @@ export async function killStaleDaemon(
   try {
     record = await readFile(pidPath, 'utf8')
   } catch (error) {
-    if (await mustPreserveMissingOrTorn(!hasErrorCode(error, 'ENOENT'), false)) {
+    if (await mustPreserveMissingOrTorn(!isFileMissing(error), false)) {
       return survived()
     }
   }
@@ -160,11 +151,13 @@ export async function killStaleDaemon(
       if (parsedPid && identity === 'mismatch') {
         notifyOwnerAbsent()
       }
-      if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
-        if (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid)) {
-          notifyOwnerAbsentIfExited(parsedPid?.pid)
-          return survived()
-        }
+      if (
+        options?.requiredLaunchNonce !== undefined &&
+        identity !== 'match' &&
+        (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid))
+      ) {
+        notifyOwnerAbsentIfExited(parsedPid?.pid)
+        return survived()
       }
       if (parsedPid && identity === 'unknown' && (await unprovableOwnerBlocks())) {
         // Inconclusive inspection proves nothing while the endpoint may still be served.

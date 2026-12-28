@@ -36,6 +36,16 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 75
     env:
+      ORCA_INSTALL_PATHS: |
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/
       NODE_OPTIONS: --max-old-space-size=4096
       ORCA_BACKGROUND_LAUNCH: '1'
 
@@ -50,35 +60,69 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+
+      - uses: ./.github/actions/prepare-windows-package-rust
+        id: windows-rust
+        background: true
 
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
-
-      - uses: ./.github/actions/install-mobile-dependencies
-
-      - uses: ./.github/actions/prepare-windows-agent-hook
+          persist-native-cache: 'false'
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: config/.bun-version
           no-cache: true
 
-      # Before the template exists: packaging verifies a present template for every target.
-      # Uncached: a src/**-keyed installer hit ~0.3% of runs while each 173 MB save evicted shared caches.
+      - wait: [full-source, windows-rust]
+
+      # The root install already built the shared packages.
+      - name: Build desktop inputs
+        id: windows-desktop
+        background: true
+        shell: bash
+        env:
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
+        run: |
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          node config/scripts/cli-build/build-cli.mjs
+          pnpm run prepare:cli-output
+          node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs
+          pnpm run build:web-from-renderer
+
+      - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: true
+
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Build mobile web bundle
+        run: node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+
+      # Verification reads the bundle and rebuilds into separate scratch directories.
+      - name: Verify mobile web bundle
+        id: verify-mobile
+        background: true
+        run: node config/scripts/build/mobile-web-app/verify-mobile-web-app-bundle.mjs
+
+      - wait: windows-desktop
+
+      # Build before the template exists. This disposable installer never ships or enters a cache.
       - name: Build Windows installer (unsigned)
         shell: bash
         env:
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
-          ORCA_CI_MAIN_SOURCEMAPS: '0'
-        run: |
-          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
-          pnpm run build:cli
-          pnpm run prepare:cli-output
-          pnpm run build:electron-vite:parallel
-          pnpm run build:web-from-renderer
-          pnpm run build:mobile-web
-          pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
+        run: pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+
+      - wait: verify-mobile
 
       # The win32-x64 template the harness drops into the install, which is where serve looks.
       - uses: ./.github/actions/prepare-orcad-prebuilds

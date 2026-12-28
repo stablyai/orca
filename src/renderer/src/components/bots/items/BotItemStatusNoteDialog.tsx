@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -13,9 +14,11 @@ import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   BOT_ITEM_LIMITS,
+  formatBotItemNumber,
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
+import { useBotItemOffline } from './bot-item-offline-context'
 
 /** A Waiting move asking what it waits on, the items it moves, and the line to start from (a wait being
  *  edited). */
@@ -78,6 +81,7 @@ function BotItemStatusNoteDialog({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
   // Keep the last note visible while the dialog closes.
   const [shown, setShown] = useState<BotItemNoting | null>(null)
   if (noting !== null && noting !== shown) {
@@ -85,10 +89,14 @@ function BotItemStatusNoteDialog({
   }
   const note = shown?.text ?? ''
   const count = shown?.items.length ?? 0
-  const title = shown?.items[0]?.title ?? ''
   const [attempted, setAttempted] = useSubmitAttempt(noting !== null)
   const noteError = useFieldError(attempted && !note.trim())
+  const item = count === 1 ? shown?.items[0] : undefined
+  const prompt = t('bots.items.wait.placeholder', 'Waiting on')
   const submit = (): void => {
+    if (offline) {
+      return
+    }
     setAttempted(true)
     if (noting && note.trim()) {
       onDone(noting, note.trim())
@@ -96,13 +104,23 @@ function BotItemStatusNoteDialog({
   }
   return (
     <Dialog open={noting !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
+      <DialogContent
+        size="confirm"
+        scrollable
+        className="max-w-[min(420px,calc(100%-2rem))] scroll-py-3"
+        {...(item ? {} : { 'aria-describedby': undefined })}
+      >
         <DialogHeader>
           <DialogTitle>
             {count === 1
-              ? t('bots.items.wait.titleOne', 'What is {{title}} waiting on?', { title })
+              ? t('bots.items.wait.title', 'What is this item waiting on?')
               : t('bots.items.wait.titleMany', 'What are {{count}} items waiting on?', { count })}
           </DialogTitle>
+          {item ? (
+            <DialogDescription className="[overflow-wrap:anywhere]">
+              {formatBotItemNumber(item.number)} {item.title}
+            </DialogDescription>
+          ) : null}
         </DialogHeader>
         <form
           className="space-y-1.5"
@@ -116,7 +134,8 @@ function BotItemStatusNoteDialog({
             {...noteError.props}
             value={note}
             maxLength={BOT_ITEM_LIMITS.wait}
-            placeholder={t('bots.items.wait.placeholder', 'Waiting on')}
+            aria-label={prompt}
+            placeholder={prompt}
             onChange={(event) => onChange(event.target.value)}
           />
           {noteError.hint}
@@ -125,7 +144,7 @@ function BotItemStatusNoteDialog({
           <Button variant="ghost" size="sm" onClick={onClose}>
             {t('bots.items.wait.keep', 'Cancel')}
           </Button>
-          <Button size="sm" onClick={submit}>
+          <Button size="sm" disabled={offline} onClick={submit}>
             {t('bots.items.wait.confirm', 'Set Waiting')}
           </Button>
         </DialogFooter>

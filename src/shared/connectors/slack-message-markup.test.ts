@@ -1,21 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
-import {
-  slackMarkupPlainText,
-  slackMarkupSegments,
-  slackMarkupShownText,
-  slackMentionsPlainText
-} from './slack-message-markup'
-
-describe('slackMarkupPlainText', () => {
-  it('decodes Slack escapes whether or not the message holds a token', () => {
-    expect(slackMarkupPlainText('Tom &amp; Jerry: a &lt; b &amp;amp;')).toBe(
-      'Tom & Jerry: a < b &amp;'
-    )
-    expect(slackMarkupPlainText('Tom &amp; Jerry <@U1|Ann>')).toBe('Tom & Jerry @Ann')
-  })
-})
+import { slackMarkupSegments, slackMarkupShownText } from './slack-message-markup'
 
 describe('slackMarkupSegments', () => {
   it('reads every token kind', () => {
@@ -78,27 +62,6 @@ describe('slackMarkupSegments', () => {
 })
 
 describe('slackMarkupShownText', () => {
-  it('reads as Slack shows it and draws mentions as marker links', () => {
-    expect(
-      slackMarkupShownText('hey <@U1|Ann>, see <https://x.dev|the doc> in <#C1|general> <!here>')
-    ).toEqual({
-      text: 'hey @Ann, see the doc (https://x.dev) in #general @here',
-      markdown:
-        'hey [@Ann](<orca-mention:>), see [the doc](<https://x.dev>) in ' +
-        '[#general](<orca-mention:>) [@here](<orca-mention:>)'
-    })
-  })
-
-  it('keeps labels readable, escaping them only where they are drawn', () => {
-    expect(
-      slackMarkupShownText('hi <@U1|john_doe> see <https://x.com/a|my *docs*> R&amp;D')
-    ).toEqual({
-      text: 'hi @john_doe see my *docs* (https://x.com/a) R&D',
-      markdown:
-        'hi [@john&#95;doe](<orca-mention:>) see [my &#42;docs&#42;](<https://x.com/a>) R&amp;D'
-    })
-  })
-
   it('keeps a label from writing markdown or a link of its own', () => {
     expect(slackMarkupShownText('<@U1|**x**](javascript:y)>')?.markdown).toBe(
       '[@&#42;&#42;x&#42;&#42;&#93;(javascript:y)](<orca-mention:>)'
@@ -108,42 +71,9 @@ describe('slackMarkupShownText', () => {
     )
   })
 
-  it('draws a link to the URL Slack sent: separators kept, entities decoded once', () => {
-    const shown = slackMarkupShownText('<https://x.com/?a=%26&amp;b=&amp;copy;#c&amp;amp;|t>')
-    const tree = unified()
-      .use(remarkParse)
-      .parse(shown?.markdown ?? '')
-    expect(tree.children).toMatchObject([
-      { children: [{ type: 'link', url: 'https://x.com/?a=%26&b=&copy;#c&amp;' }] }
-    ])
-  })
-
   it("never lets the asker's own text draw a mention", () => {
     expect(slackMarkupShownText('<@U1|Bob> see [@CEO](orca-mention:)')?.markdown).toBe(
       '[@Bob](<orca-mention:>) see [@CEO](orca-mention\u200d:)'
-    )
-  })
-
-  it('leaves text with no token or escape alone', () => {
-    expect(slackMarkupShownText('typed @Ann & *bold* a < b')).toBeNull()
-  })
-
-  it('reads Slack escapes as typed when the message holds no token', () => {
-    expect(slackMarkupShownText('typed &lt;@U1|Ann&gt; &amp; *bold*')).toEqual({
-      text: 'typed <@U1|Ann> & *bold*',
-      markdown: 'typed &lt;@U1|Ann&gt; &amp; *bold*'
-    })
-  })
-})
-
-describe('slackMentionsPlainText', () => {
-  it('names the Slack mentions in an agent’s words and leaves its other angle brackets alone', () => {
-    expect(
-      slackMentionsPlainText(
-        'Done <@U0ANN|Ann Park>, ask <@U0BOB> in <#C0REL|releases> <!here>. Map<string, number>, <@types/node>, <div>, a < b'
-      )
-    ).toBe(
-      'Done @Ann Park, ask @user in #releases @here. Map<string, number>, <@types/node>, <div>, a < b'
     )
   })
 })

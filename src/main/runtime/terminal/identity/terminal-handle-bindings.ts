@@ -296,7 +296,7 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
     }
 
     // An Agent-slept pane keeps its name across graph epochs and restarts.
-    const sleptHandle = this.sleptLeafHandle(leaf)
+    const sleptHandle = this.sleptLeafHandles.handleOf(leaf)
     if (sleptHandle) {
       return sleptHandle
     }

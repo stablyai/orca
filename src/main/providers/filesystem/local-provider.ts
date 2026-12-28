@@ -77,7 +77,12 @@ export function createLocalFilesystemProvider(
     windowsFsPath(
       await resolveAuthorizedPath(path, options.requireStore(), { preserveSymlink: true })
     )
-  const writeBase64 = async (filePath: string, contentBase64: string, append: boolean) => {
+  const writeBase64 = async (
+    filePath: string,
+    contentBase64: string,
+    append: boolean,
+    createMode?: number
+  ) => {
     const content = Buffer.from(contentBase64, 'base64')
     const authorizedPath = await authorize(filePath)
     await mkdir(dirname(authorizedPath), { recursive: true })
@@ -86,7 +91,8 @@ export function createLocalFilesystemProvider(
       return
     }
     // An exclusive-open failure leaves the existing file alone; only a partial this call created is removed.
-    const handle = await open(authorizedPath, 'wx')
+    const mode = createMode === undefined ? undefined : (createMode | 0o200) & 0o777
+    const handle = await open(authorizedPath, 'wx', mode)
     try {
       await handle.writeFile(content)
       await handle.close()

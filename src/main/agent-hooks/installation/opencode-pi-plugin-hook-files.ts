@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
 import {
   findActiveJsonNode,
@@ -39,10 +40,10 @@ export type PluginHookFiles = { agent: PluginHookAgent; paths: string[] }
 export type PluginHookRemoval = PluginHookFiles & { error: string | null }
 
 // Every generated OpenCode plugin reads Orca's hook endpoint variables.
-const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
+export const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
 const PI_MARKER = '@orca-managed-pi-extension'
-const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'orca-opencode2-status.js']
-const PI_EXTENSION_FILES = [
+export const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'orca-opencode2-status.js']
+export const PI_EXTENSION_FILES = [
   ORCA_PI_EXTENSION_FILE,
   ORCA_PI_PREFILL_EXTENSION_FILE,
   ORCA_PI_AGENT_STATUS_EXTENSION_FILE
@@ -222,7 +223,7 @@ export async function removePluginHookFiles(
         }
         return { ...entry, error: null }
       } catch (error) {
-        return { ...entry, error: error instanceof Error ? error.message : String(error) }
+        return { ...entry, error: errorMessage(error) }
       }
     })
   )

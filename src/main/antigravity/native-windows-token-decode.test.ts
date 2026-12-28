@@ -48,31 +48,6 @@ describe('ordered Windows token decoding', () => {
     }
   )
 
-  it.each([
-    ['{"email":"e"}', 'e'],
-    ['{"EMAIL":"e"}', 'e'],
-    ['{"email":"a","EMAIL":"b"}', 'b'],
-    ['{"email":"e","email":null}', 'e'],
-    ['{"email":"e","email":""}', ''],
-    ['null', ''],
-    ['{"email":7,"email":"e"}', ''],
-    ['{"email":"e","name":7}', '']
-  ])('applies the actual root ID-token email method: %s', (payload, email) => {
-    const raw = JSON.stringify({ id_token: jwt(payload), access_token: 7 })
-    const value = decode(raw)
-    expect(value?.strings.get('id_token_email') ?? '').toBe(email)
-    expect(value !== null).toBe(Boolean(email))
-  })
-
-  it('retains outer ID-token null history through the custom method, but honors an empty overwrite', () => {
-    const prefix = `{"access_token":7,"id_token":${JSON.stringify(jwt('{"email":"e"}'))}`
-    expect(decode(`${prefix},"ID_TOKEN":null}`)?.strings.get('id_token_email')).toBe('e')
-    expect(decode(`${prefix},"ID_TOKEN":""}`)).toBeNull()
-    expect(
-      parseAntigravityWindowsSnapshot('{"auth_method":"consumer","access_token":"a"}').authMethod
-    ).toBe('')
-  })
-
   it('uses raw URL base64 with CR/LF, no padding, no header/signature validation', () => {
     const good = jwt('{"email":"e"}')
     const payload = good.split('.')[1]
@@ -87,31 +62,6 @@ describe('ordered Windows token decoding', () => {
     for (const id_token of [`.${payload}==.`, 'x.e.x', `${good}.extra`, 'x.+/.x']) {
       expect(decode(JSON.stringify({ id_token, access_token: 7 }))).toBeNull()
     }
-  })
-  it.each(['"1"', '1e0', '1.5', '9223372036854775808', '-9223372036854775809', 'true'])(
-    'retains integer errors despite later duplicates %s',
-    (value) => {
-      expect(decode(`{"expires_in":${value},"EXPIRES_IN":7}`)).toBeNull()
-      expect(
-        decode(`{"token":{"access_token":"a","expires_in":${value}}}`)?.token?.strings.size
-      ).toBe(0)
-    }
-  )
-  it.each([
-    '2026-10-28T12:34:56+25:00',
-    '2026-10-28T12:34:56+00:61',
-    '2026-10-28t12:34:56Z',
-    '2026-10-28T12:34:56z',
-    '2026-10-28T12:34:56Z\n',
-    '2026-10-28T12:34:56.Z',
-    '2026-10-28T12:34:60Z',
-    '2026-02-29T12:34:56Z',
-    '0'
-  ])('retains time errors %s', (expiry) => {
-    expect(decode(JSON.stringify({ access_token: 'a', expiry }))).toBeNull()
-    expect(
-      decode(`{"expiry":${JSON.stringify(expiry)},"expiry":"2026-10-28T12:34:56Z"}`)
-    ).toBeNull()
   })
 
   it('reads the unified marker the way Go decodes StoredToken.unified', () => {

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   AgentSessionOwnerObservation,
   AgentSessionConversationView
@@ -12,9 +13,11 @@ import {
 } from '../../conversation-adoption/structured-conversation-key'
 
 export type StructuredProviderSessionOwnership = {
+  executionHostId?: ExecutionHostId
   wslDistro: string | null
   sessionId: string
   workspaceId: string
+  launchDirectory?: string
   provider: StructuredAgentId
   providerSessionId: string
   conversationName?: string
@@ -39,9 +42,11 @@ export function listStructuredProviderSessionOwnership(
           return key
             ? [
                 {
+                  executionHostId: record.location.executionHostId,
                   sessionId: record.sessionId,
                   wslDistro: record.location.wslDistro,
                   workspaceId: record.location.workspaceId,
+                  ...(record.launchDirectory ? { launchDirectory: record.launchDirectory } : {}),
                   provider: record.provider,
                   providerSessionId: history.rowSessionId(link),
                   conversationName: record.conversationName,

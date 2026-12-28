@@ -1,14 +1,15 @@
 import { useMemo } from 'react'
-import { isListedBotHost } from '@/lib/bot-hosts'
+import { useListedBotHost } from '@/lib/bot-host-views'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { useBotAvatarLook } from './bot-avatar-image'
-import type { BotOutfitArt } from './bot-mascot-look'
+import { useBotAvatarLook } from './avatars/bot-avatar-image'
+import type { BotOutfitArt } from './avatars/bot-mascot-look'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { useNativeChatTabOwnerWorktreeId } from '../native-chat/pane/ownership/use-native-chat-tab-owner'
 import type { NativeChatStructuredViewProps } from '../native-chat/native-chat-view-types'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store'
+import { useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsForHome } from './bot-workspace'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botOwnsChatSession } from '../../../../shared/bots/bot-chat-identity'
@@ -40,17 +41,19 @@ export function useBotChatIdentity(
   const scope = parseWorkspaceKey(workspaceId ?? '')
   const folderId = scope?.type === 'folder' ? scope.folderWorkspaceId : null
   const hostId = getRuntimeTargetHostId(target)
-  const listed = isListedBotHost(hostId)
-  const workspace = useAppStore((state) =>
-    listed && folderId ? selectFolderWorkspaceOnHost(state, folderId, hostId) : undefined
+  const listed = useListedBotHost(enabled && folderId ? hostId : null)
+  const workspace = useAppStoreFieldsWhen(
+    listed,
+    ['folderWorkspaces', 'repos', 'projectGroups'],
+    (state) => (folderId ? selectFolderWorkspaceOnHost(state, folderId, hostId) : undefined),
+    undefined
   )
-  const bots = useBots(enabled && workspace !== undefined)
+  const bots = useBotsForHome(workspace?.id ?? null)
   return (
     bots.find(
       (bot) =>
         bot.hostId === hostId &&
-        bot.folderWorkspaceId === workspace?.id &&
-        botOwnsChatSession(bot, sessionId, workspace.externalConversations)
+        botOwnsChatSession(bot, sessionId, workspace?.externalConversations)
     ) ?? null
   )
 }

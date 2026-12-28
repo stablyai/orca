@@ -30,18 +30,24 @@ type AcceptedTaskCall = {
   key: string
   call: NativeChatToolCallBlock
 }
-const acceptedTaskCalls = new WeakMap<NativeChatMessage, readonly AcceptedTaskCall[]>()
+const acceptedTaskCalls = new WeakMap<NativeChatMessage, readonly AcceptedTaskCall[] | null>()
 
-function taskCalls(message: NativeChatMessage): readonly AcceptedTaskCall[] {
+function taskCalls(message: NativeChatMessage): readonly AcceptedTaskCall[] | null {
   const cached = acceptedTaskCalls.get(message)
-  if (cached) {
+  if (cached !== undefined) {
     return cached
   }
-  const calls = pairToolBlocks(message.blocks).flatMap(({ call, result }) => {
+  let calls: AcceptedTaskCall[] | null = null
+  const pairs = pairToolBlocks(message.blocks)
+  for (let i = 0; i < pairs.length; i++) {
+    const { call, result } = pairs[i]!
     const tool = call && nativeChatTaskListTool(call.name)
     const list = call && tool && !result?.isError ? taskListFromCall(call) : null
-    return call && tool && list ? [{ tool, key: planKey(tool, list), call }] : []
-  })
+    if (call && tool && list) {
+      calls ??= []
+      calls.push({ tool, key: planKey(tool, list), call })
+    }
+  }
   acceptedTaskCalls.set(message, calls)
   return calls
 }
@@ -63,18 +69,22 @@ export function nativeChatTaskListPredecessors(
       activeByKey.delete(key)
       continue
     }
-    if (message.role === 'user') {
+    const calls = message.role === 'user' ? null : taskCalls(message)
+    if (!calls) {
       history.set(message.id, { ...previous })
       continue
     }
-    const calls = taskCalls(message)
-    const firstPlanCall = calls.find((call) => call.tool === 'update_plan')
     const rowPredecessors: NativeChatTaskListPredecessors = { ...previous }
-    if (firstPlanCall) {
-      rowPredecessors.update_plan = activeByKey.get(firstPlanCall.key)
+    for (let i = 0; i < calls.length; i++) {
+      const { tool, key } = calls[i]!
+      if (tool === 'update_plan') {
+        rowPredecessors.update_plan = activeByKey.get(key)
+        break
+      }
     }
     history.set(message.id, rowPredecessors)
-    for (const { tool, key, call } of calls) {
+    for (let i = 0; i < calls.length; i++) {
+      const { tool, key, call } = calls[i]!
       previous[tool] = call
       activeByKey.set(key, call)
     }

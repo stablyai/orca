@@ -1,5 +1,6 @@
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { noteMobileNativeChatSetupRowsTail } from '../bot-cards/mobile-native-chat-setup-run'
 import { nativeChatToolFoldKind } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
 import { isOrphanRowId } from '../../../../../../src/shared/native-chat/tools/native-chat-folded-tool-results'
 import { subagentItemBlock } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
@@ -11,7 +12,6 @@ import {
 import type { MobileNativeChatProjection } from './mobile-native-chat-projection'
 import {
   prepareMobileNativeChatSource,
-  verifiedMobileNativeChatCommands,
   withMobileNativeChatHarness
 } from './mobile-native-chat-projection-sources'
 import {
@@ -60,11 +60,7 @@ export function projectMobileNativeChatTail(
     }
   }
   const sources = new Map(previous.sources)
-  const prepared = prepareMobileNativeChatSource(
-    candidate,
-    verifiedMobileNativeChatCommands(agent),
-    before
-  )
+  const prepared = prepareMobileNativeChatSource(candidate, agent, before)
   // Set before harnessing: a message may name itself as its command parent.
   sources.set(candidate.id, prepared)
   const source = withMobileNativeChatHarness(prepared, sources, agent, before)
@@ -127,20 +123,42 @@ export function projectMobileNativeChatTail(
   const unchanged =
     rebuilt.length === dropped.length && rebuilt.every((unit, index) => unit === dropped[index])
   const keptRows = previous.rows.length - dropped.reduce((sum, unit) => sum + unit.rows.length, 0)
+  const rows = unchanged
+    ? previous.rows
+    : replaceTail(
+        previous.rows,
+        keptRows,
+        rebuilt.flatMap((unit) => unit.rows)
+      )
+  if (rows !== previous.rows) {
+    noteMobileNativeChatSetupRowsTail(rows, previous.rows, keptRows)
+  }
   return {
     input,
     agent,
     sources,
-    images: [
-      ...previous.images.slice(0, previous.images.length - (oldImage ? 1 : 0)),
-      ...(image ? [image] : [])
-    ],
+    images: replaceTail(
+      previous.images,
+      previous.images.length - (oldImage ? 1 : 0),
+      image ? [image] : []
+    ),
     kinds,
-    units: [...previous.units.slice(0, from), ...rebuilt],
-    rows: unchanged
-      ? previous.rows
-      : [...previous.rows.slice(0, keptRows), ...rebuilt.flatMap((unit) => unit.rows)]
+    units: replaceTail(previous.units, from, rebuilt),
+    rows
   }
+}
+
+// Size the dense result up front so appending rows doesn't grow a second copy of the prefix.
+function replaceTail<T>(previous: readonly T[], from: number, tail: readonly T[]): T[] {
+  const end = from + tail.length
+  const next =
+    end > previous.length
+      ? previous.concat(tail.slice(previous.length - from))
+      : previous.slice(0, end)
+  for (let index = 0; index < tail.length; index += 1) {
+    next[from + index] = tail[index]!
+  }
+  return next
 }
 
 const NO_IDS: ReadonlySet<string> = new Set()

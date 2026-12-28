@@ -1,8 +1,18 @@
 diff --git a/src/SearchEngine.ts b/src/SearchEngine.ts
-index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..5b3c5cc5e861356b87e8a15c55797f45bac20a5c 100644
+index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..28572dc9064c584f8f77617f9dcab6c1a0dd130d 100644
 --- a/src/SearchEngine.ts
 +++ b/src/SearchEngine.ts
-@@ -76,6 +76,9 @@ export class SearchEngine {
+@@ -42,6 +42,9 @@ const enum Constants {
+  * This class is responsible for the actual search algorithms and position calculations.
+  */
+ export class SearchEngine {
++  private _searchRegex: RegExp | undefined;
++  private _searchRegexTerm: string | undefined;
++
+   constructor(
+     private readonly _terminal: Terminal,
+     private readonly _lineCache: SearchLineCache
+@@ -76,6 +79,9 @@ export class SearchEngine {
      // Search from startRow + 1 to end
      if (!result) {
        for (let y = startRow + 1; y < this._terminal.buffer.active.baseY + this._terminal.rows; y++) {
@@ -12,7 +22,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..5b3c5cc5e861356b87e8a15c55797f45
          searchPosition.startRow = y;
          searchPosition.startCol = 0;
          result = this._findInLine(term, searchPosition, searchOptions);
-@@ -127,6 +130,9 @@ export class SearchEngine {
+@@ -127,6 +133,9 @@ export class SearchEngine {
      // Search from startRow + 1 to end
      if (!result) {
        for (let y = startRow + 1; y < this._terminal.buffer.active.baseY + this._terminal.rows; y++) {
@@ -22,7 +32,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..5b3c5cc5e861356b87e8a15c55797f45
          searchPosition.startRow = y;
          searchPosition.startCol = 0;
          result = this._findInLine(term, searchPosition, searchOptions);
-@@ -138,6 +144,11 @@ export class SearchEngine {
+@@ -138,6 +147,11 @@ export class SearchEngine {
      // If we hit the bottom and didn't search from the very top wrap back up
      if (!result && startRow !== 0) {
        for (let y = 0; y < startRow; y++) {
@@ -34,7 +44,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..5b3c5cc5e861356b87e8a15c55797f45
          searchPosition.startRow = y;
          searchPosition.startCol = 0;
          result = this._findInLine(term, searchPosition, searchOptions);
-@@ -237,6 +248,22 @@ export class SearchEngine {
+@@ -237,6 +251,32 @@ export class SearchEngine {
        (((searchIndex + term.length) === line.length) || (Constants.NON_WORD_CHARACTERS.includes(line[searchIndex + term.length])));
    }
  
@@ -54,10 +64,20 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..5b3c5cc5e861356b87e8a15c55797f45
 +    return this._terminal.buffer.active.getLine(row)?.isWrapped === true;
 +  }
 +
++  /** Reuses the last compiled regex: `_findInLine` runs once per row, and compiling costs O(term). */
++  private _getSearchRegex(term: string, flags: string): RegExp {
++    if (!this._searchRegex || this._searchRegexTerm !== term || this._searchRegex.flags !== flags) {
++      this._searchRegex = RegExp(term, flags);
++      this._searchRegexTerm = term;
++    }
++    this._searchRegex.lastIndex = 0;
++    return this._searchRegex;
++  }
++
    /**
     * Searches a line for a search term. Takes the provided terminal line and searches the text line,
     * which may contain subsequent terminal lines if the text is wrapped. If the provided line number
-@@ -250,23 +277,26 @@ export class SearchEngine {
+@@ -250,23 +290,26 @@ export class SearchEngine {
     * @returns The search result if it was found.
     */
    private _findInLine(term: string, searchPosition: ISearchPosition, searchOptions: ISearchOptions = {}, isReverseSearch: boolean = false): ISearchResult | undefined {
@@ -96,7 +116,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..5b3c5cc5e861356b87e8a15c55797f45
      let cache = this._lineCache.getLineFromCache(row);
      if (!cache) {
        cache = this._lineCache.translateBufferLineToStringWithWrap(row, true);
-@@ -274,7 +304,7 @@ export class SearchEngine {
+@@ -274,7 +317,7 @@ export class SearchEngine {
      }
      const [stringLine, offsets] = cache;
  
@@ -105,7 +125,13 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..5b3c5cc5e861356b87e8a15c55797f45
      let searchTerm = term;
      let searchStringLine = stringLine;
      if (!searchOptions.regex) {
-@@ -289,32 +319,46 @@ export class SearchEngine {
+@@ -284,37 +327,51 @@ export class SearchEngine {
+ 
+     let resultIndex = -1;
+     if (searchOptions.regex) {
+-      const searchRegex = RegExp(searchTerm, searchOptions.caseSensitive ? 'g' : 'gi');
++      const searchRegex = this._getSearchRegex(searchTerm, searchOptions.caseSensitive ? 'g' : 'gi');
+       let foundTerm: RegExpExecArray | null;
        if (isReverseSearch) {
          // This loop will get the resultIndex of the _last_ regex match in the range 0..offset
          while (foundTerm = searchRegex.exec(searchStringLine.slice(0, offset))) {
@@ -169,7 +195,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..5b3c5cc5e861356b87e8a15c55797f45
        // Adjust the row number and search index if needed since a "line" of text can span multiple
        // rows
        let startRowOffset = 0;
-@@ -365,12 +409,21 @@ export class SearchEngine {
+@@ -365,12 +422,21 @@ export class SearchEngine {
      return offset;
    }
  
@@ -197,7 +223,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..5b3c5cc5e861356b87e8a15c55797f45
          const cell = line.getCell(i);
          if (!cell) {
            break;
-@@ -380,12 +433,6 @@ export class SearchEngine {
+@@ -380,12 +446,6 @@ export class SearchEngine {
            offset += cell.getCode() === 0 ? 1 : cell.getChars().length;
          }
        }

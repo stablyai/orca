@@ -12,8 +12,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connect } from 'node:tls'
 import { jwksOf, loadOrCreateKeys } from '../spike/lib'
+import { freePort, writeDevVars } from './dev-server'
 
-const EDGE_PORT = 8789
+const EDGE_PORT = await freePort()
 const FRONT_PORT = 8463
 const EDGE = `https://127.0.0.1:${EDGE_PORT}`
 const FRONT = `https://localhost:${FRONT_PORT}`
@@ -85,22 +86,19 @@ function frontDoor(dir: string) {
 async function run(): Promise<void> {
   const dir = process.env.G1_LOCAL_DIR!
   const keys = await loadOrCreateKeys()
-  writeFileSync(
-    new URL('../.dev.vars', import.meta.url),
-    [
-      'EDGE_BACKEND=object',
-      `ADMIN_SIGNING_KEY=${ADMIN_KEY}`,
-      `ADMIN_ISSUER=${ADMIN_ISSUER}`,
-      `RELAY_JWKS='${jwksOf(keys)}'`,
-      `INGRESS_TOKENS=${TOKEN}`,
-      `INGRESS_ORIGINS=${FRONT}`,
-      // The emulated load balancer's egress (documentation range); direct calls come from 127.0.0.1.
-      'INGRESS_SOURCE_CIDRS=192.0.2.0/24',
-      'PING_INTERVAL_MS=3000',
-      'SILENCE_TIMEOUT_MS=9000',
-      'ORPHAN_GRACE_MS=4000'
-    ].join('\n')
-  )
+  const restoreDevVars = writeDevVars([
+    'EDGE_BACKEND=object',
+    `ADMIN_SIGNING_KEY=${ADMIN_KEY}`,
+    `ADMIN_ISSUER=${ADMIN_ISSUER}`,
+    `RELAY_JWKS='${jwksOf(keys)}'`,
+    `INGRESS_TOKENS=${TOKEN}`,
+    `INGRESS_ORIGINS=${FRONT}`,
+    // The emulated load balancer's egress (documentation range); direct calls come from 127.0.0.1.
+    'INGRESS_SOURCE_CIDRS=192.0.2.0/24',
+    'PING_INTERVAL_MS=3000',
+    'SILENCE_TIMEOUT_MS=9000',
+    'ORPHAN_GRACE_MS=4000'
+  ])
   writeFileSync(join(dir, 'admin-key'), ADMIN_KEY)
   const stateDir = mkdtempSync(join(tmpdir(), 'relay-g1-local-state-'))
   const dev = spawn('npx', ['wrangler', 'dev', '--port', String(EDGE_PORT), '--ip', '127.0.0.1', '--persist-to', stateDir, '--local-protocol', 'https',
@@ -122,6 +120,7 @@ async function run(): Promise<void> {
     })
     code = await new Promise<number>((r) => g1.on('exit', (c) => r(c ?? 1)))
   } finally {
+    restoreDevVars()
     front.close()
     dev.kill('SIGINT')
     await new Promise((r) => setTimeout(r, 500))

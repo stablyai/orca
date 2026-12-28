@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import type { PluginHostImages } from '../../../../../shared/plugins/images/plugin-image-url'
 import { useTranslate } from '@/i18n/use-translate'
 import { PluginCardArt, type PluginArtPalette } from '../list/PluginCardArt'
@@ -110,10 +109,11 @@ export function PluginScreenshots({
         <DialogContent
           scrollable
           className="sm:max-w-5xl"
-          // Why: the dialog opened from a thumbnail, so focus goes back to that one.
-          onCloseAutoFocus={(event) =>
-            restoreFocusOnClose(event, () => thumbs.current[returnTo.current ?? 0]?.focus())
-          }
+          onCloseAutoFocus={(event) => {
+            // Why: the dialog opened from a thumbnail, so focus goes back to that one.
+            event.preventDefault()
+            thumbs.current[returnTo.current ?? 0]?.focus()
+          }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowRight') {
               event.preventDefault()

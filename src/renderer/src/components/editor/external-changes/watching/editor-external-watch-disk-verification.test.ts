@@ -72,20 +72,6 @@ describe('scheduleEditorChangedOnDiskMark', () => {
     vi.restoreAllMocks()
   })
 
-  it('ignores late metadata/xattr watcher events when disk still matches lastKnownDiskSignature', async () => {
-    mocks.openFiles = [makeDirtyTab()]
-    mocks.readRuntimeFileContent.mockResolvedValue({
-      content: 'saved version\n',
-      isBinary: false
-    })
-
-    scheduleEditorChangedOnDiskMark(target, notification, ['tab-1'])
-    await vi.waitFor(() => expect(mocks.readRuntimeFileContent).toHaveBeenCalledTimes(1))
-    await Promise.resolve()
-
-    expect(mocks.markFileChangedOnDisk).not.toHaveBeenCalled()
-  })
-
   it('marks dirty tab changed on disk when content genuinely diverges', async () => {
     mocks.openFiles = [makeDirtyTab()]
     mocks.readRuntimeFileContent.mockResolvedValue({

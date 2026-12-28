@@ -1,18 +1,20 @@
 import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 
+export const PLUGIN_AUTHORING_KEYS: readonly string[] = [
+  'plugin create',
+  'plugin types',
+  'plugin validate',
+  'plugin inspect',
+  'plugin release-entry',
+  'plugin test',
+  'plugin check'
+]
+
 // Authoring runs offline; runtime commands reach the Orca host. Split so authoring never loads the RPC graph.
 export const PLUGIN_HANDLER_GROUPS: readonly HandlerGroup[] = [
   {
     name: 'plugin-authoring',
-    keys: [
-      'plugin create',
-      'plugin types',
-      'plugin validate',
-      'plugin inspect',
-      'plugin release-entry',
-      'plugin test',
-      'plugin check'
-    ],
+    keys: PLUGIN_AUTHORING_KEYS,
     load: async () => (await import('./authoring/plugin-authoring.js')).PLUGIN_AUTHORING_HANDLERS
   },
   {

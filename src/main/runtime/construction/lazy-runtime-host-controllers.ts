@@ -148,6 +148,9 @@ export class LazyRuntimeRepositoryRegistrationController {
   create: RuntimeRepositoryRegistrationController['create'] = async (...args) =>
     (await this.load()).create(...args)
 
+  findGitRepoRoot: RuntimeRepositoryRegistrationController['findGitRepoRoot'] = async (...args) =>
+    (await this.load()).findGitRepoRoot(...args)
+
   defaultCreateParent: RuntimeRepositoryRegistrationController['defaultCreateParent'] = () => {
     const store = this.deps.getStore()
     if (!store) {

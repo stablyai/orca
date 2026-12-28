@@ -27,11 +27,13 @@ type CountAnswer = { totalCount: number; totalPages: number }
 type CountRecord = {
   answer: CountAnswer
   scopes: string[]
+  counts: number[]
   query: string
   limit: number
   fetchedAt: number
   owners: CollectionOwner[]
 }
+type CountFact = Pick<CountRecord, 'answer' | 'counts' | 'query' | 'limit'>
 
 /** Collection membership and discovery reuse task bindings; accepted records own only task facts. */
 export class GitHubSourceCollections extends GitHubSourceOwnership {
@@ -132,9 +134,11 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
   private evidenceKey(attempt: Attempt, query: string) {
     return JSON.stringify([attempt.scope, query.trim()])
   }
-  private retire(scope: string, query?: string) {
+  private retire(scope: string, query?: string, keepZero = false) {
     for (const [key, value] of this.counts) {
-      if (value.scopes.includes(scope) && (query === undefined || value.query === query)) {
+      const index = value.scopes.indexOf(scope)
+      const hit = index !== -1 && !(keepZero && value.counts[index] === 0)
+      if (hit && (query === undefined || value.query === query)) {
         this.counts.delete(key)
       }
     }
@@ -218,7 +222,8 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
         fetchedAt: Date.now()
       })
       if (empty) {
-        this.retire(attempt.scope, query.trim())
+        // An empty page contradicts only a count that saw rows for this scope; zero-count repos keep the shared pages.
+        this.retire(attempt.scope, query.trim(), true)
       }
     }
     return true
@@ -255,18 +260,17 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
     }
     return value?.answer
   }
-  answer(key: string, attempts: Attempt[], answer: CountAnswer, query: string, limit: number) {
+  answer(key: string, attempts: Attempt[], fact: CountFact) {
     this.counts.set(key, {
-      answer,
+      ...fact,
+      query: fact.query.trim(),
       scopes: attempts.map((a) => a.scope),
-      query: query.trim(),
-      limit,
       fetchedAt: Date.now(),
       owners: attempts.flatMap((a) => (a.owner ? [a.owner] : []))
     })
     this.boundCounts()
     this.notify()
-    return answer
+    return fact.answer
   }
   private boundCounts() {
     this.counts = new Map(Object.entries(evictStaleEntries(Object.fromEntries(this.counts))))

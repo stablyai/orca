@@ -6,6 +6,9 @@ import {
 } from './worker-model-wait-report'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
+// A command can hang too, so its silence is still reported, only later.
+const BACKGROUND_COMMAND_WAIT_MS = 60 * 60_000
+
 export type ChatWorkerModelWaitDeps = WorkerTurnStopReportDeps & {
   isWaitingForQuestion?: (dispatchId: string) => boolean
 }
@@ -45,6 +48,13 @@ export function reportChatWorkerModelWaitElapsed(
     state.earlyWaitingReported &&
     waitedMs >= WORKER_MODEL_WAIT_FOLLOWUP_MS
   clearChatWorkerModelWaitStalls(state)
+  if (
+    !toolName &&
+    waitedMs < BACKGROUND_COMMAND_WAIT_MS &&
+    deps.chatRunsInTurnBackgroundCommand?.(sessionId)
+  ) {
+    return
+  }
   const sent = reportChatWorkerModelWait(deps, sessionId, state, {
     kind: toolName ? 'tool-quiet' : followup ? 'waiting-followup' : 'waiting',
     stretchKey: followup

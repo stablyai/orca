@@ -13,6 +13,7 @@ import {
   type ConnectorLinkDeepLink,
   type ConnectorLinkSource
 } from '../../../../../src/shared/connectors/connector-return-link-url'
+import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
 
 export const BRIDGE_CONNECTOR_RETURN_FRAME = 'connectorReturn'
 export const BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY = 'connectorReturnClaim'
@@ -34,7 +35,7 @@ export const BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS = {
 } as const
 
 const listeners = new Set<(link: ConnectorLinkDeepLink) => void>()
-const waitStartListeners = new Set<() => void>()
+const waitStartListeners = createListenerSet()
 let waitingCheck: (() => boolean) | null = null
 
 /** Page side: runs `listener` each time the shell forwards a connector return link. */
@@ -64,15 +65,10 @@ export function isPageConnectorReturnWaiting(): boolean {
 }
 
 /** Page side: fires when a phone-browser trip starts waiting or redeeming, to withdraw a safe swap hold. */
-export function onPageConnectorReturnWaitStart(listener: () => void): () => void {
-  waitStartListeners.add(listener)
-  return () => waitStartListeners.delete(listener)
-}
+export const onPageConnectorReturnWaitStart = waitStartListeners.subscribe
 
 export function emitPageConnectorReturnWaitStart(): void {
-  for (const listener of waitStartListeners) {
-    listener()
-  }
+  waitStartListeners.notify()
 }
 
 export type PageConnectorReturnClaims = {

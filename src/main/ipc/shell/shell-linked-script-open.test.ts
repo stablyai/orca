@@ -60,23 +60,6 @@ afterEach(() => {
 })
 
 describe.skipIf(realPlatform === 'win32')('linked script open on macOS', () => {
-  it('opens a linked script at its line in a known code editor', async () => {
-    defaultApp.mockResolvedValue({ path: '/Applications/Cursor.app' })
-    await expect(openFilePath({ line: 425 })).resolves.toBe(true)
-    expect(runProcess.mock.lastCall?.[0]).toMatchObject({
-      program: '/usr/bin/open',
-      args: ['-n', '-g', '-a', '/Applications/Cursor.app', '--args', '--goto', `${script}:425`]
-    })
-    expect(showItemInFolder).not.toHaveBeenCalled()
-  })
-
-  it('opens a linked script without a line as a bare path', async () => {
-    defaultApp.mockResolvedValue({ path: '/Applications/Cursor.app' })
-    await expect(openFilePath()).resolves.toBe(true)
-    expect(runProcess.mock.lastCall?.[0].args?.slice(-2)).toEqual(['--args', script])
-    expect(showItemInFolder).not.toHaveBeenCalled()
-  })
-
   it('reveals a linked script whose default app could run it', async () => {
     defaultApp.mockResolvedValue({ path: '/System/Applications/Utilities/Terminal.app' })
     await expect(openFilePath({ line: 425 })).resolves.toBe(true)

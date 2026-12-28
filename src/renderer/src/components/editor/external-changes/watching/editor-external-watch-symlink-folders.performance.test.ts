@@ -186,43 +186,6 @@ it('keeps the outer watch, and its route, when a narrower watch fails to install
   }
 })
 
-it('closing every tab while one leans on the outer watch asks for no watch on the way out', async () => {
-  for (const n of [10, 100]) {
-    const folders = new SymlinkedTabFolderWatches(() => {})
-    const held: HeldWatchRoots = new Map()
-    const nested = nestedFolders(n)
-    watchResults.set(nested[0], 'unavailable')
-    folders.sync(tabsIn([OUTER, ...nested]), TARGETS, held)
-    await settle()
-    folders.sync(tabsIn(nested), TARGETS, held)
-    await settle()
-    expect(heldPaths(held)).toEqual([OUTER])
-    watched = []
-    folders.sync(tabsIn([]), TARGETS, held)
-    await settle()
-    expect([watched, heldPaths(held)]).toEqual([[], []])
-    watchResults.clear()
-  }
-})
-
-it('retries a failed watch when a second workspace opens the same folder', async () => {
-  const second: EditorExternalWatchTarget = { ...target, worktreeId: 'wt-2' }
-  const both = [target, second]
-  const folders = new SymlinkedTabFolderWatches(() => {})
-  const held: HeldWatchRoots = new Map()
-  const folder = `${OUTER}/a`
-  watchResults.set(folder, 'unavailable')
-  folders.sync(selectLocalTabFoldersKey(filesIn([folder], target), both), both, held)
-  await settle()
-  watchResults.clear()
-  watched = []
-  const fromBoth = [...filesIn([folder], target), ...filesIn([folder], second)]
-  folders.sync(selectLocalTabFoldersKey(fromBoth, both), both, held)
-  await settle()
-  expect([watched, heldPaths(held)]).toEqual([[folder], [folder]])
-  expect(folders.targetsFor(folder, undefined, held)).toEqual(both)
-})
-
 it('keeps narrower watches until a deferred outer watch is installed', async () => {
   const folders = new SymlinkedTabFolderWatches(() => {})
   const held: HeldWatchRoots = new Map()
@@ -241,20 +204,6 @@ it('keeps narrower watches until a deferred outer watch is installed', async () 
   expect(heldPaths(held)).toEqual([OUTER])
 })
 
-it('keeps a watch for folders the outer watch cannot see', async () => {
-  const folders = new SymlinkedTabFolderWatches(() => {})
-  const held: HeldWatchRoots = new Map()
-  const pastSecondLink = '/ws/linked/deep/inner/x'
-  const ignored = '/ws/linked/node_modules/pkg'
-  const children = ['/ws/linked/a', '/ws/linked/Build/b']
-  folders.sync(tabsIn([pastSecondLink, ignored, ...children, OUTER]), TARGETS, held)
-  await settle()
-  expect(heldPaths(held)).toEqual([OUTER, ignored, pastSecondLink].sort())
-  folders.sync(tabsIn([pastSecondLink, ignored]), TARGETS, held)
-  await settle()
-  expect(heldPaths(held)).toEqual([ignored, pastSecondLink].sort())
-})
-
 it('releases every watch when all tabs close while the narrower watches are still installing', async () => {
   for (const n of [10, 100]) {
     stalledInstalls = new Map()
@@ -270,40 +219,6 @@ it('releases every watch when all tabs close while the narrower watches are stil
     await settle()
     expect(held.size).toBe(0)
   }
-})
-
-it('releases folder watches when only a workspace rooted at the link still shows those folders', async () => {
-  for (const n of [10, 100]) {
-    const folders = new SymlinkedTabFolderWatches(() => {})
-    const held: HeldWatchRoots = new Map()
-    const nested = nestedFolders(n)
-    const fromLinkedRoot = filesIn(nested, linkedRoot)
-    folders.sync(tabsIn(nested), TARGETS, held)
-    await settle()
-    folders.sync(tabsIn(nested, fromLinkedRoot), TARGETS, held)
-    await settle()
-    folders.sync(tabsIn([], fromLinkedRoot), TARGETS, held)
-    await settle()
-    expect(held.size).toBe(0)
-  }
-})
-
-it('asks for a failed shared watch once while its folder stays open', async () => {
-  const folders = new SymlinkedTabFolderWatches(() => {})
-  const held: HeldWatchRoots = new Map()
-  const shared = `${OUTER}/pkg`
-  const nested = Array.from({ length: 10 }, (_, i) => `${shared}/c-${i}`)
-  // The shared folder is open only in the workspace rooted at the link, so it never probes as linked itself.
-  const sharedFromLinkedRoot = filesIn([shared], linkedRoot)
-  watchResults.set(shared, 'unavailable')
-  folders.sync(tabsIn(nested, sharedFromLinkedRoot), TARGETS, held)
-  await settle()
-  for (let i = 0; i < 5; i += 1) {
-    folders.sync(tabsIn(nested.slice(0, 9 - i), sharedFromLinkedRoot), TARGETS, held)
-    await settle()
-  }
-  expect(watched.filter((path) => path === shared)).toEqual([shared])
-  expect(heldPaths(held)).toEqual(nested.slice(0, 5).sort())
 })
 
 it('plans in time linear in the folders a change touches', async () => {

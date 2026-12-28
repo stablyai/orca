@@ -41,6 +41,8 @@ export type TaskFolderMemberCheckout = {
   relativePath: string
   repoId?: string
   branch?: string
+  /** Ref `branch` was created from; absent on workspaces made before it was recorded. */
+  baseRef?: string
   /** Canonical Git administrative directory (`git rev-parse --git-dir`) captured when created; verified before teardown. */
   gitdirPath?: string
   /** Device+inode stamp (`dev:ino`) of the checkout's `.git` marker file captured at creation; only the inode is compared because st_dev changes across reboots/remounts. */

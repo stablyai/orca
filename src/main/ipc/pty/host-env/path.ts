@@ -2,6 +2,21 @@ import { delimiter } from 'node:path'
 import { isLegacyTerminalShimPathEntry } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { removeOwnAppImageMountFromPath } from '../../../pty/shell-startup/appimage-terminal-env'
+import { createWindowsAppPathSnapshot } from '../../../pty/environment/windows-app-path'
+
+export function createPtyHostBaseEnv(
+  env: Record<string, string> = {},
+  isWsl = false
+): Record<string, string> {
+  return createWindowsAppPathSnapshot(
+    env,
+    !isWsl &&
+      process.platform === 'win32' &&
+      !Object.keys(env).some((key) => key.toLowerCase() === 'path')
+      ? process.env
+      : {}
+  )
+}
 
 export function readInheritedPath(
   baseEnv: Record<string, string>,

@@ -28,7 +28,7 @@ import {
 } from '../../../shared/bot-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { RuntimeClientError } from './types'
+import { RuntimeClientError, RuntimeNeverConnectedError } from './types'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
@@ -78,7 +78,8 @@ export async function sendWebSocketRequest<TResult>(
   params: unknown,
   timeoutMs: number,
   envelope?: RuntimeOrchestrationEnvelope,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -91,14 +92,14 @@ export async function sendWebSocketRequest<TResult>(
       signal,
       clientCapabilitiesFor(method),
       undefined,
-      undefined
-    )
+      undefined,
+      undefined,
+      undefined,
+      responseTimeoutMs
+    ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
-    if (error instanceof RemoteRuntimeClientError) {
-      throw new RuntimeClientError(error.code, error.message, error.data)
-    }
-    throw error
+    throw cliError(error)
   }
 }
 
@@ -110,7 +111,8 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   validateStatus: (response: RuntimeRpcResponse<RuntimeStatus>) => void,
   envelope?: RuntimeOrchestrationEnvelope,
   requestSelection?: RuntimeRequestSelection,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -123,15 +125,29 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       signal,
       clientCapabilitiesFor(method),
       requestSelection,
-      undefined
-    )
+      undefined,
+      undefined,
+      undefined,
+      responseTimeoutMs
+    ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
-    if (error instanceof RemoteRuntimeClientError) {
-      throw new RuntimeClientError(error.code, error.message, error.data)
-    }
-    throw error
+    throw cliError(error)
   }
+}
+
+function cliError(error: unknown): unknown {
+  return error instanceof RemoteRuntimeClientError
+    ? new RuntimeClientError(error.code, error.message, error.data)
+    : error
+}
+
+// Only the request's own dial: a staged reply is read on later sockets, after the request ran.
+function rejectFirstDial(error: unknown): never {
+  if (error instanceof RemoteRuntimeClientError && error.pairingStage === 'connect') {
+    throw new RuntimeNeverConnectedError(error.code, error.message, error.data)
+  }
+  throw error
 }
 
 // A host that staged a reply too large for one frame hands it back in parts, one request each.

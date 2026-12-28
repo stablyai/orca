@@ -8,6 +8,7 @@ import { WorkspaceOptionsDrawer } from '../../host-screen/workspace-options/work
 import type { WorkspaceOptionsModel } from '../../host-screen/workspace-options/workspace-options-model'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { worktreeReadStateWrite } from '../../host-screen/workspace-actions/workspace-row-menu-operations'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -67,11 +68,30 @@ export function MobileHomeWorkspaces(props: {
   const openMobileSession = useOpenMobileSession()
   const { computerOf } = listed
   const computerOfRow = useCallback((row: Worktree) => computerOf.get(row), [computerOf])
+  const computerTitles = useMemo(
+    () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
+    [hosts]
+  )
+  // Only a list that really mixes computers names them; one computer on every row tells you nothing.
+  const mixesComputers = useMemo(
+    () => new Set(listed.rows.map((row) => computerOf.get(row))).size > 1,
+    [listed.rows, computerOf]
+  )
+  const computerTitle = useCallback(
+    (row: Worktree) => {
+      const hostId = mixesComputers ? computerOf.get(row) : undefined
+      return hostId ? (computerTitles.get(hostId) ?? null) : null
+    },
+    [mixesComputers, computerOf, computerTitles]
+  )
   const open = useCallback(
     (row: Worktree, paneKey?: string) => {
       const hostId = computerOf.get(row)
       if (!hostId) {
         return
+      }
+      if (row.unread) {
+        readOnArrival(data.allClients, hostId, row)
       }
       openMobileSession({
         hostId,
@@ -83,7 +103,7 @@ export function MobileHomeWorkspaces(props: {
         ...(paneKey ? { paneKey } : {})
       })
     },
-    [computerOf, openMobileSession]
+    [computerOf, openMobileSession, data.allClients]
   )
 
   const { visibleComputerIds } = listed
@@ -196,7 +216,6 @@ export function MobileHomeWorkspaces(props: {
     <>
       <MobileHomeWorkspaceList
         sections={listed.sections}
-        rawSections={listed.rawSections}
         repoById={listed.repoById}
         view={value.view}
         collapsedGroups={listed.collapsedGroups}
@@ -210,6 +229,8 @@ export function MobileHomeWorkspaces(props: {
         empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
         refreshControl={props.refreshControl}
         contentContainerStyle={props.contentContainerStyle}
+        allRows={listed.rows}
+        computerTitle={computerTitle}
       />
       {props.active ? (
         <BottomSearchBar
@@ -218,6 +239,7 @@ export function MobileHomeWorkspaces(props: {
           placeholder={t('homeWorkspaces.search', 'Search workspaces')}
           // The tab bar under it already keeps clear of the home indicator.
           bottomInset={0}
+          grouped
           leading={{
             icon: SlidersHorizontal,
             accessibilityLabel:
@@ -261,3 +283,15 @@ function WorkspacesEmpty(props: {
 const stylesSheet = themedStyleSheet(() => ({
   content: { paddingHorizontal: spacing.lg }
 }))
+
+// Opening a workspace reads its flag, as arriving at it on the desktop does; the next list read shows it.
+// A row relayed from another server needs that server's route, which Home doesn't hold, so it keeps its flag.
+function readOnArrival(clients: MobileHomeData['allClients'], hostId: string, row: Worktree): void {
+  const entry = clients.find((candidate) => candidate.hostId === hostId)
+  if (!entry || entry.state !== 'connected' || row.hostId?.startsWith('runtime:')) {
+    return
+  }
+  void worktreeReadStateWrite
+    .request(entry.client, { worktree: `id:${row.worktreeId}`, isUnread: false })
+    .catch((error: unknown) => console.warn('[home] could not read the workspace on open', error))
+}

@@ -69,10 +69,13 @@ export function findFolderWorkspaceOwner(
   state: FolderWorkspaceRuntimeOwnerState,
   folderWorkspaceId: string,
   executionHostId?: ExecutionHostId
-): Pick<
-  FolderWorkspace,
-  'id' | 'projectGroupId' | 'connectionId' | 'executionHostId' | 'diffComments'
-> | null {
+):
+  | (Pick<
+      FolderWorkspace,
+      'id' | 'projectGroupId' | 'connectionId' | 'executionHostId' | 'diffComments'
+    > &
+      Partial<Pick<FolderWorkspace, 'folderPath'>>)
+  | null {
   const preferred = getPreferredFolderExecutionHostId(state, folderWorkspaceId, executionHostId)
   const result = resolveQualifiedIndexedFolderWorkspace(state, folderWorkspaceId, preferred)
   if (result.kind === 'selected') {

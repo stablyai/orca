@@ -1123,6 +1123,23 @@ pub struct AcceptedConnection {
     pub set_read_timeout: Box<dyn Fn(Option<Duration>) + Send>,
 }
 
+/// Output already in the socket still prints after Ctrl+C, and Linux holds about 208 KB by default.
+#[cfg(target_os = "linux")]
+fn limit_unread_output(fd: std::os::fd::RawFd) {
+    // Linux doubles this.
+    let bytes: libc::c_int = 32 * 1024;
+    // SAFETY: `fd` is a live socket and `bytes` outlives the call. On failure the default stays.
+    unsafe {
+        libc::setsockopt(
+            fd,
+            libc::SOL_SOCKET,
+            libc::SO_SNDBUF,
+            (&raw const bytes).cast(),
+            std::mem::size_of_val(&bytes) as libc::socklen_t,
+        );
+    }
+}
+
 #[cfg(unix)]
 struct SharedUnixStream(Arc<std::os::unix::net::UnixStream>);
 
@@ -1258,6 +1275,8 @@ impl PlatformListener {
                         let _ = stream.shutdown(Shutdown::Both);
                         continue;
                     }
+                    #[cfg(target_os = "linux")]
+                    limit_unread_output(stream.as_raw_fd());
                     let shared = Arc::new(stream);
                     let cancel_stream = Arc::clone(&shared);
                     let timeout_stream = Arc::clone(&shared);

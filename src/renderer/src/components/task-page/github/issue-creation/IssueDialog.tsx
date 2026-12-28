@@ -241,6 +241,7 @@ export function TaskPageGitHubIssueDialog({
           <div className="grid gap-3 sm:grid-cols-2">
             <GitHubIssueLabelSelector
               labels={newIssueRepoLabels.data}
+              labelColors={newIssueRepoLabels.labelColors}
               selectedLabels={newIssueLabels}
               loading={newIssueRepoLabels.loading}
               error={newIssueRepoLabels.error}

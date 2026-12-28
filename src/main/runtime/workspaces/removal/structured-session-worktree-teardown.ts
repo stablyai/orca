@@ -1,6 +1,8 @@
 /** Structured children appear on no PTY surface, so teardown must close them separately before deleting cwd.
  * Fence membership by workspace and host; lease liveness selects children to close, while only an unproven close can refuse removal. */
 
+import { setImmediate } from 'node:timers/promises'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -17,6 +19,9 @@ import {
   closeStructuredAgentSessionChild,
   captureStructuredSessionSurface,
   retireCapturedStructuredSessionSurface,
+  structuredSessionSurfaceIsCurrent,
+  finishCapturedTabRetirement,
+  type StructuredSessionSurface,
   type StructuredSessionSurfaceRuntime
 } from '../../agent-session/lifecycle/structured-agent-session-close'
 import type { WorktreePtyHostFence } from './worktree-pty-host-fence'
@@ -174,6 +179,7 @@ export async function closeStructuredSessionsForWorktree(
     const host = getStructuredAgentSessionHost()
     const surface = host ? captureStructuredSessionSurface(host, session.sessionId, runtime) : null
     const outcome = await closeStructuredAgentSessionChild(session.sessionId, {
+      evictedBy: 'workspace-removal',
       ...(runtime ? { runtime } : {}),
       surface
     })
@@ -196,22 +202,83 @@ export async function closeStructuredSessionsForWorktree(
   }
 }
 
-/** Retire every member's durable/snapshot tabs, including chats at rest missed by close.
- * Call only after removal cannot refuse; otherwise the surviving workspace must retain its tabs.
- * Serial best-effort bookkeeping cannot refuse teardown or leave index entries to resurrect deleted workspaces. */
+const RETIRE_BATCH_SIZE = 64
+
+/** Retire detached tabs only once removal cannot refuse. */
 export async function retireStructuredSessionTabsForWorktree(
   sessions: readonly StructuredSessionInWorkspace[],
   runtime?: StructuredWorktreeSweepRuntime
 ): Promise<void> {
-  for (const session of sessions) {
-    const host = getStructuredAgentSessionHost()
-    if (host) {
-      await retireCapturedStructuredSessionSurface(
-        host,
-        session.sessionId,
-        captureStructuredSessionSurface(host, session.sessionId, runtime),
-        runtime
-      )
+  const host = getStructuredAgentSessionHost()
+  if (!host || !sessions.length) {
+    return
+  }
+  if (sessions.length === 1) {
+    const { sessionId } = sessions[0]
+    await retireCapturedStructuredSessionSurface(
+      host,
+      sessionId,
+      captureStructuredSessionSurface(host, sessionId, runtime),
+      runtime
+    )
+    return
+  }
+  for (let start = 0; start < sessions.length; start += RETIRE_BATCH_SIZE) {
+    const surfaces: CapturedWorkspaceTab[] = []
+    for (let i = start; i < Math.min(start + RETIRE_BATCH_SIZE, sessions.length); i++) {
+      // Each runtime capture scans the saved layout. Give I/O a turn between scans.
+      if (runtime && i > 0) {
+        await setImmediate()
+      }
+      if (getStructuredAgentSessionHost() !== host) {
+        return
+      }
+      const { sessionId } = sessions[i]
+      const surface = captureStructuredSessionSurface(host, sessionId, runtime)
+      if (surface) {
+        surfaces.push({ sessionId, surface })
+      }
     }
+    await retireCapturedWorkspaceTabs(host, surfaces, runtime)
+  }
+}
+
+type CapturedWorkspaceTab = { sessionId: string; surface: StructuredSessionSurface }
+
+async function retireCapturedWorkspaceTabs(
+  host: StructuredAgentSessionHost,
+  surfaces: CapturedWorkspaceTab[],
+  runtime?: StructuredSessionSurfaceRuntime
+): Promise<void> {
+  let admitted: CapturedWorkspaceTab[] = []
+  try {
+    await host.deps.store.hideSessionTabs(() => {
+      admitted = surfaces.filter(
+        ({ sessionId, surface }) =>
+          getStructuredAgentSessionHost() === host &&
+          structuredSessionSurfaceIsCurrent(host, sessionId, surface, runtime)
+      )
+      return admitted.map(({ sessionId }) => sessionId)
+    })
+  } catch {
+    for (const { sessionId, surface } of admitted) {
+      await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime, false, true)
+    }
+    return
+  }
+  if (!admitted.length || getStructuredAgentSessionHost() !== host) {
+    return
+  }
+  host.finishHiddenSessionTabs(admitted.map(({ sessionId }) => sessionId))
+  for (let i = 0; i < admitted.length; i++) {
+    // Each hidden notice can synchronously scan active dispatches.
+    if (i > 0) {
+      await setImmediate()
+    }
+    if (getStructuredAgentSessionHost() !== host) {
+      return
+    }
+    const { sessionId, surface } = admitted[i]
+    finishCapturedTabRetirement(host, sessionId, surface, runtime, true)
   }
 }

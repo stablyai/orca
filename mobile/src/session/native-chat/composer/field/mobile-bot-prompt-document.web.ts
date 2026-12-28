@@ -3,17 +3,30 @@ import { closeHistory, history, redo, undo } from '@tiptap/pm/history'
 import { Slice, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/model'
 import { EditorState, Plugin, PluginKey, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
-import { botMentionsAt } from '../../../../../../src/shared/bots/bot-mention-context'
 import * as botMention from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
 import { createPromptTextMapping } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-text'
 import { NativeChatPromptPillKeys } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
+import {
+  IMAGE_REFERENCE_NODE,
+  imageMarker,
+  imageMarkersAt,
+  indexDraftLines,
+  lineContent,
+  mobilePromptDocument,
+  promptLines,
+  promptLinesIn,
+  sameLine
+} from './mobile-bot-prompt-lines'
 
 export const DRAFT_SYNC = 'mobileDraftSync'
+export { IMAGE_REFERENCE_NODE, imageMarkersAt, mobilePromptDocument, promptLines, promptLinesIn }
 
 const leafText = (node: ProseMirrorNode): string =>
   node.type.name === botMention.BOT_MENTION_NODE
     ? botMention.botMentionText(node.attrs)
-    : (node.text ?? '')
+    : node.type.name === IMAGE_REFERENCE_NODE
+      ? imageMarker(node.attrs.number)
+      : (node.text ?? '')
 
 export const { promptText, promptTextOffset, promptTextPosition } =
   createPromptTextMapping(leafText)
@@ -23,44 +36,113 @@ export const promptSliceText = (slice: Slice): string =>
 
 type Pill = {
   key: number
+  kind: string
   dom: HTMLElement
   attrs: Readonly<Record<string, unknown>>
   selected: boolean
 }
 
+const EMPTY_PILLS: readonly Pill[] = []
+
 export function createBotPillViews() {
-  let views: readonly Pill[] = []
+  const entries = new Map<number, Pill>()
+  let snapshot: readonly Pill[] | null = EMPTY_PILLS
   const listeners = new Set<() => void>()
   let nextKey = 0
-  const set = (next: readonly Pill[]) => {
-    views = next
+  let dirty = false
+  let microtaskQueued = false
+
+  const flush = () => {
+    if (!dirty) {
+      return
+    }
+    dirty = false
     listeners.forEach((fn) => fn())
   }
+  const notify = () => {
+    snapshot = null
+    if (listeners.size === 0) {
+      dirty = false
+      return
+    }
+    dirty = true
+    if (!microtaskQueued) {
+      microtaskQueued = true
+      queueMicrotask(() => {
+        microtaskQueued = false
+        flush()
+      })
+    }
+  }
+  const read = (): readonly Pill[] =>
+    (snapshot ??= entries.size === 0 ? EMPTY_PILLS : Array.from(entries.values()))
+
   return {
-    read: () => views,
-    subscribe: (fn: () => void) => (listeners.add(fn), () => void listeners.delete(fn)),
-    nodeView: ({ node }: NodeViewRendererProps) => {
+    read,
+    flush,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn)
+      return () => {
+        listeners.delete(fn)
+        if (listeners.size === 0) {
+          dirty = false
+        }
+      }
+    },
+    nodeView: ({ node }: Pick<NodeViewRendererProps, 'node'>) => {
       const dom = Object.assign(document.createElement('span'), { contentEditable: 'false' })
-      dom.dataset.mobileBotMention = String(node.attrs.id)
+      const kind = node.type.name
+      const isImage = kind === IMAGE_REFERENCE_NODE
+      const syncDataset = (attrs: Readonly<Record<string, unknown>>) => {
+        dom.dataset[isImage ? 'mobileImageReference' : 'mobileBotMention'] = String(
+          isImage ? attrs.number : attrs.id
+        )
+      }
+      syncDataset(node.attrs)
       const key = nextKey++
-      const patch = (change: Partial<Pill>) =>
-        set(views.map((view) => (view.key === key ? { ...view, ...change } : view)))
-      set([...views, { key, dom, attrs: node.attrs, selected: false }])
+      let currentNode = node
+      const patch = (change: Partial<Pill>) => {
+        const current = entries.get(key)
+        if (
+          !current ||
+          ((change.selected === undefined || change.selected === current.selected) &&
+            (change.attrs === undefined || change.attrs === current.attrs))
+        ) {
+          return
+        }
+        entries.set(key, { ...current, ...change })
+        notify()
+      }
+      entries.set(key, { key, kind, dom, attrs: node.attrs, selected: false })
+      notify()
       return {
         dom,
-        update: (next: ProseMirrorNode) =>
-          next.type === node.type ? (patch({ attrs: next.attrs }), true) : false,
+        update: (next: ProseMirrorNode) => {
+          if (next.type !== currentNode.type) {
+            return false
+          }
+          if (
+            next.attrs !== currentNode.attrs &&
+            !(typeof next.sameMarkup === 'function' && next.sameMarkup(currentNode))
+          ) {
+            currentNode = next
+            syncDataset(next.attrs)
+            patch({ attrs: next.attrs })
+          }
+          return true
+        },
         selectNode: () => patch({ selected: true }),
         deselectNode: () => patch({ selected: false }),
         ignoreMutation: () => true,
-        destroy: () => set(views.filter((view) => view.key !== key))
+        destroy: () => void (entries.delete(key) && notify())
       }
     }
   }
 }
 
 type FieldState = { skill: string; locked: boolean }
-const fieldKey = new PluginKey<FieldState>('mobileFieldState')
+export const fieldKey = new PluginKey<FieldState>('mobileFieldState')
+const pillFlushKey = new PluginKey('mobilePillFlush')
 const SKILL_STYLE =
   'color: var(--mobile-skill-token); background-color: var(--mobile-skill-surface)'
 
@@ -111,8 +193,37 @@ const BaseExtensions = [
 ]
 
 export const mobileBotPromptExtensions = (
-  pillView: ReturnType<typeof createBotPillViews>['nodeView']
-) => [...BaseExtensions, Node.create({ ...botMention.botMentionSpec, addNodeView: () => pillView })]
+  pillView: ReturnType<typeof createBotPillViews>['nodeView'],
+  onUpdate?: () => void
+) => [
+  ...BaseExtensions,
+  ...(onUpdate
+    ? [
+        Extension.create({
+          name: 'mobilePillFlush',
+          addProseMirrorPlugins: () => [
+            new Plugin({ key: pillFlushKey, view: () => (onUpdate(), { update: onUpdate }) })
+          ]
+        })
+      ]
+    : []),
+  Node.create({ ...botMention.botMentionSpec, addNodeView: () => pillView }),
+  Node.create({
+    name: IMAGE_REFERENCE_NODE,
+    group: 'inline',
+    inline: true,
+    atom: true,
+    selectable: true,
+    addAttributes: () => ({ number: { default: 0 } }),
+    renderText: ({ node }) => imageMarker(node.attrs.number),
+    renderHTML: ({ node }) => [
+      'span',
+      { 'data-mobile-image-reference': node.attrs.number },
+      imageMarker(node.attrs.number)
+    ],
+    addNodeView: () => pillView
+  })
+]
 
 export function syncFieldState(view: EditorView, token: string | null, locked: boolean): void {
   const skill = token ?? ''
@@ -122,17 +233,8 @@ export function syncFieldState(view: EditorView, token: string | null, locked: b
   }
 }
 
-export const promptSlice = (schema: Schema, text: string): Slice =>
-  new Slice(schema.nodeFromJSON(botMention.promptDocument(text)).content, 1, 1)
-
-const sameLine = (block: ProseMirrorNode, line: string): boolean => {
-  let pills = 0
-  block.forEach((child) => void (child.isText || pills++))
-  return (
-    block.textBetween(0, block.content.size, '\n', leafText) === line &&
-    pills === botMentionsAt(line).length
-  )
-}
+export const promptSlice = (schema: Schema, text: string, imageCount = 0): Slice =>
+  new Slice(schema.nodeFromJSON(mobilePromptDocument(text, imageCount)).content, 1, 1)
 
 const commonRun = (a: number, b: number, eq: (i: number) => boolean): number => {
   let n = 0
@@ -143,13 +245,26 @@ const commonRun = (a: number, b: number, eq: (i: number) => boolean): number => 
 }
 
 /** Replace only the lines that differ in text or pills, preserving caret; null when already synced. */
-export function draftSyncTransaction(state: EditorState, text: string): Transaction | null {
+export function draftSyncTransaction(
+  state: EditorState,
+  text: string,
+  imageCount = 0
+): Transaction | null {
   const { doc, schema, selection } = state
-  const lines = text.split('\n')
+  const { lines, markers, lineStarts, markerEnds } = indexDraftLines(text, imageCount)
+  const sameLineAt = (block: ProseMirrorNode, lineIndex: number): boolean =>
+    sameLine(
+      block,
+      lines[lineIndex],
+      lineStarts ? lineStarts[lineIndex] : 0,
+      markers,
+      markerEnds && lineIndex > 0 ? markerEnds[lineIndex - 1] : 0,
+      markerEnds ? markerEnds[lineIndex] : 0
+    )
   const blocks = doc.childCount
-  const head = commonRun(blocks, lines.length, (i) => sameLine(doc.child(i), lines[i]))
+  const head = commonRun(blocks, lines.length, (i) => sameLineAt(doc.child(i), i))
   const tail = commonRun(blocks - head, lines.length - head, (i) =>
-    sameLine(doc.child(blocks - 1 - i), lines[lines.length - 1 - i])
+    sameLineAt(doc.child(blocks - 1 - i), lines.length - 1 - i)
   )
   if (head + tail === blocks && head + tail === lines.length) {
     return null
@@ -172,9 +287,21 @@ export function draftSyncTransaction(state: EditorState, text: string): Transact
     from += i < head ? c.nodeSize : 0
     to += i < blocks - tail ? c.nodeSize : 0
   })
-  const nodes = lines
-    .slice(head, lines.length - tail)
-    .map((line) => schema.nodeFromJSON(botMention.promptDocument(line)).child(0))
+  const nodes: ProseMirrorNode[] = []
+  for (let i = head; i < lines.length - tail; i++) {
+    nodes.push(
+      schema.nodeFromJSON({
+        type: 'paragraph',
+        content: lineContent(
+          lines[i],
+          lineStarts ? lineStarts[i] : 0,
+          markers,
+          markerEnds && i > 0 ? markerEnds[i - 1] : 0,
+          markerEnds ? markerEnds[i] : 0
+        )
+      })
+    )
+  }
   const tr = closeHistory(state.tr).replaceWith(from, to, nodes)
   const [a, h] = [anchor, caretHead].map((o) => promptTextPosition(tr.doc, o, 'after'))
   return tr.setSelection(TextSelection.create(tr.doc, a, h)).setMeta(DRAFT_SYNC, true)

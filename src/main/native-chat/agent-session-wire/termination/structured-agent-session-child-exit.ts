@@ -8,6 +8,7 @@ import {
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { PROVIDER_EXIT_ROW_PREFIX } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isUnansweredHandedOverSubmission } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
@@ -27,6 +28,7 @@ import {
 } from './structured-agent-session-unfinished-work'
 import type { StructuredAgentSessionChildExit } from './structured-agent-session-child-exit-record'
 import { structuredAgentSessionEndedEventExit } from './structured-agent-session-child-exit-record'
+import { isFailedClose, provenEndFailure } from './structured-agent-session-ended-child-failure'
 import { logExitFailure, logProviderChildExit } from './structured-agent-session-provider-exit-log'
 import type {
   StructuredAgentSessionChildExitContext,
@@ -81,11 +83,14 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     return
   }
   const close = child.close
-  const failedClose =
-    close?.failure?.kind === 'hostFault' || close?.failure?.kind === 'pluginInputRequired'
+  const failedClose = isFailedClose(close)
   const stoppedPlugin = exit.failure?.kind === 'pluginInputRequired' && close?.cause === 'user-stop'
   const expected = (exit.expected || stoppedPlugin) && !failedClose
-  const failure = failedClose ? close?.failure : exit.failure
+  const outcomeLost = Boolean(
+    exit.outcomeLost || child.outcomeLost || providerRelayHandedOffAtQuit(sessionId)
+  )
+  const closeFailure = provenEndFailure(close?.failure, outcomeLost)
+  const failure = failedClose ? closeFailure : provenEndFailure(exit.failure, outcomeLost)
   // Use the first death observation when settling the running turn.
   const observation = child.exitObservation?.()
   const observedAt = observation?.observedAt ?? exit.observedAt ?? context.now()
@@ -119,9 +124,6 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
         ? ('hostRestarted' as const)
         : ('chatClosed' as const)
       : undefined
-  const outcomeLost = Boolean(
-    exit.outcomeLost || child.outcomeLost || providerRelayHandedOffAtQuit(sessionId)
-  )
   // Publish death before drain/settlement so no frame shows working or answerable prompts; keep the sink to drain tail.
   recordProviderChildEnd(session, {
     generation: child.generation,
@@ -147,7 +149,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
   const endChild = (): void => {
     context.startupAttempts?.childEnded(sessionId, child, {
       byOrca: expected || !!close,
-      ...(close?.failure ? { failure: close.failure, reason: close.reason ?? exit.reason } : {})
+      ...(closeFailure ? { failure: closeFailure, reason: close?.reason ?? exit.reason } : {})
     })
     if (session.child === child) {
       session.child = null
@@ -171,6 +173,10 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
     await wakeQueuedDelivery()
     return
   }
+  const disconnected = !expected || exit.outcomeLost || child.outcomeLost
+  if (!exitedDuringStartup && disconnected) {
+    context.providerDisconnected?.(sessionId)
+  }
   let settlement: StructuredAgentSessionExitSettlement | null = null
   try {
     // Drain the child’s tail before deriving dead-generation settlement.
@@ -181,6 +187,21 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       }
     } catch (error) {
       logExitFailure(context, sessionId, 'exit-lifecycle-barrier', error)
+    }
+    // After a Stop, late dispatch says which sends never ran.
+    const takeBackContext =
+      exitedDuringStartup || disconnected ? context.unrunContext?.(sessionId) : undefined
+    if (takeBackContext) {
+      const { submissions } = await session.journal.reads.input({ kind: 'recoverable-submissions' })
+      const unacknowledged = submissions
+        .filter(isUnansweredHandedOverSubmission)
+        .map((send) => send.clientMessageId)
+      if (unacknowledged.length > 0) {
+        // Waits its turn behind this exit, so it is not awaited here.
+        void takeBackContext(unacknowledged).catch((error: unknown) =>
+          logExitFailure(context, sessionId, 'exit-unrun-context', error)
+        )
+      }
     }
     if (unrunHold && context.holdUnrunSends) {
       await context
@@ -284,7 +305,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
       context,
       sessionId,
       child.fence,
-      { ...exit, expected, ...(outcomeLost ? { outcomeLost: true as const } : {}) },
+      { ...exit, expected, failure, ...(outcomeLost ? { outcomeLost: true as const } : {}) },
       observedAt,
       exitedDuringStartup ? undefined : session.journal,
       cleanIdleEvict
