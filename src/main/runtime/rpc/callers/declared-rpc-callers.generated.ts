@@ -2164,6 +2164,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'mobileWeb.bundle.chunk': { phone: 'paired-desktop', teammate: 'refused' },
   'mobileWeb.bundle.localeCatalog': { phone: 'paired-desktop', teammate: 'refused' },
   'mobileWeb.bundle.manifest': { phone: 'paired-desktop', teammate: 'refused' },
+  'mobileWeb.bundle.packStream': { phone: 'paired-desktop', teammate: 'refused' },
+  'mobileWeb.bundle.packStream.cancel': { phone: 'paired-desktop', teammate: 'refused' },
   'mobileWeb.bundle.range': { phone: 'paired-desktop', teammate: 'refused' },
   'nativeChat.readSession': {
     phone: 'execution-host',
