@@ -2,6 +2,7 @@ import { useSourceControlDiffCommentNotes } from '../notes/use-diff-comment-note
 import { useSourceControlStoreActions } from '../listing/use-store-actions'
 import { useSourceControlWorktreeContext } from '../listing/use-worktree-context'
 import { useSourceControlBranchLineTotalGate } from '../sync/use-branch-line-total-gate'
+import { requestBranchLineTotalStatus } from '../sync/branch-line-total-request-gate'
 import { useSourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlPanelViewState } from './use-panel-view-state'
 import { useSourceControlWorktreeOperationState } from './use-worktree-operation-state'
@@ -55,9 +56,9 @@ export function useSourceControlPanelState() {
     isBranchVisible,
     isFolder,
     onMergeBaseReady: () => {
-      void statusRefresh.refreshActiveGitStatus().catch((error: unknown) => {
-        console.warn('[SourceControl] branch line total git status refresh failed', error)
-      })
+      if (activeWorktreeId) {
+        requestBranchLineTotalStatus(activeWorktreeId)
+      }
     }
   })
 

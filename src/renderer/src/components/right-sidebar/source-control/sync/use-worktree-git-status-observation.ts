@@ -10,6 +10,7 @@ import { useWorktreeById } from '@/store/workspaces/selection/use-selected-workt
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { refreshGitStatusForWorktree } from './git-status-refresh'
+import { registerBranchLineTotalStatusSignal } from './branch-line-total-request-gate'
 import {
   isWindowVisible,
   windowPollSlowdown
@@ -243,6 +244,15 @@ export function useWorktreeGitStatusObservation(
     }
     // Target changes must invalidate in-flight results captured against an old remote/branch.
   }, [activeExecutionHostId, activePushTarget, activeWorktreeId, worktreePath])
+
+  useEffect(() => {
+    if (!activeWorktreeId) {
+      return
+    }
+    return registerBranchLineTotalStatusSignal(activeWorktreeId, () => {
+      statusSchedulerRef.current?.signal()
+    })
+  }, [activeWorktreeId])
 
   useGitStatusWindowPresence(
     statusSchedulerRef,
