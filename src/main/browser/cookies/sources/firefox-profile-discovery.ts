@@ -1,8 +1,11 @@
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { applyFirefoxProfileNames, firefoxPathSpelling } from './firefox-profile-labels'
+import {
+  applyFirefoxProfileNames,
+  firefoxPathSpelling,
+  readFirefoxRegistrations
+} from './firefox-profile-labels'
 import { basename, join, resolve } from 'node:path'
 import {
-  MAX_PROFILES_INI_BYTES,
   errnoCode,
   firefoxCustomProfileId,
   firefoxCustomProfileIdFromKey,
@@ -10,9 +13,7 @@ import {
   firefoxProfileDisplayName,
   firefoxProfileFolderKey,
   firefoxProfileSortRank,
-  isFirefoxCustomProfileId,
-  parseFirefoxProfilesIni,
-  type FirefoxIniProfile
+  isFirefoxCustomProfileId
 } from './firefox-profiles-ini'
 
 const PROBE_CONCURRENCY = 8
@@ -44,41 +45,18 @@ function inodeKey(stat: FirefoxFolderStat | null): string | null {
   return stat && stat.ino !== 0n ? `${stat.dev}:${stat.ino}` : null
 }
 
-async function readProfilesIniFromDir(
-  iniDir: string,
-  fsApi: FirefoxDiscoveryFs
-): Promise<FirefoxIniProfile[]> {
-  const iniPath = join(iniDir, 'profiles.ini')
-  const stat = await fsApi.statPath(iniPath)
-  if (!stat || !stat.isFile() || stat.size > BigInt(MAX_PROFILES_INI_BYTES)) {
-    return []
-  }
-  try {
-    return parseFirefoxProfilesIni(await fsApi.readUtf8(iniPath), iniDir)
-  } catch {
-    return []
-  }
-}
-
-export async function discoverFirefoxProfilesWithFs(
-  fsApi: FirefoxDiscoveryFs
-): Promise<DiscoveredFirefoxProfile[]> {
-  const locations = firefoxInstallLocations()
-  if (locations.length === 0) {
-    return []
-  }
+async function scanFirefoxRoots(fsApi: FirefoxDiscoveryFs) {
   const isWin32 = process.platform === 'win32'
   const folders: DiscoveredFirefoxProfile[] = []
   const usedIds = new Set<string>()
   const scannedPaths = new Map<string, string>()
-  const seenInodes = new Set<string>()
   const seenRootInodes = new Set<string>()
   const scannedRootBatches: { profilesRoot: string; dirs: string[] }[] = []
   const iniDirsToRead: string[] = []
   let firstScannedRoot: string | null = null
 
-  // Pass 1: scan all installation roots before reading any profiles.ini so cross-location aliases always deduplicate.
-  for (const location of locations) {
+  // Scan all roots first so registration aliases can match across locations.
+  for (const location of firefoxInstallLocations()) {
     let rootMissing = false
     let entries: string[] = []
     try {
@@ -151,27 +129,25 @@ export async function discoverFirefoxProfilesWithFs(
     }
   }
 
-  // Pass 2: collect all profiles.ini entries across locations and deduplicate lexical hits before any FS probes.
-  const names = new Map<string, string>()
-  const pending = new Map<string, string>()
-  const registrations = new Map<string, string>()
-  const scannedCount = folders.length
-  for (const iniDir of iniDirsToRead) {
-    const registered = await readProfilesIniFromDir(iniDir, fsApi)
-    registered.sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
-    for (const profile of registered) {
-      const spelling = firefoxPathSpelling(profile.folder)
-      if (profile.name && !names.has(spelling)) {
-        names.set(spelling, profile.name)
-      }
-      const lexicalKey = firefoxProfileFolderKey(profile.folder)
-      if (scannedPaths.get(lexicalKey) !== spelling) {
-        pending.set(profile.folder, lexicalKey)
-        registrations.set(lexicalKey, registrations.get(lexicalKey) ?? profile.folder)
-      }
-    }
-  }
+  return { folders, usedIds, scannedPaths, scannedRootBatches, iniDirsToRead }
+}
 
+export async function discoverFirefoxProfilesWithFs(
+  fsApi: FirefoxDiscoveryFs
+): Promise<DiscoveredFirefoxProfile[]> {
+  const { folders, usedIds, scannedPaths, scannedRootBatches, iniDirsToRead } =
+    await scanFirefoxRoots(fsApi)
+  if (iniDirsToRead.length === 0) {
+    return folders
+  }
+  const { names, pending, registrations } = await readFirefoxRegistrations(
+    fsApi,
+    iniDirsToRead,
+    scannedPaths
+  )
+  const scannedCount = folders.length
+  const isWin32 = process.platform === 'win32'
+  const seenInodes = new Set<string>()
   const resolved = new Map<string, string>()
   const inodeByFolder = new Map<string, string | null>()
   async function indexFolder(folder: string): Promise<string | null> {

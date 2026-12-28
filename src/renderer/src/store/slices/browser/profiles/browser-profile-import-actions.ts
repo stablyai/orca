@@ -1,7 +1,7 @@
 import { browserPickerSources } from '../../../../../../shared/browser/import/firefox-profile-labels'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserDetectProfilesResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { desktopBrowserPickerSources } from '@/lib/browser/profiles/browser-picker-sources'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -117,7 +117,7 @@ export function createBrowserProfileImportActions(
       const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
       if (!runtimeEnvironmentId) {
         const pending = detections.get(hostId)
-        if (pending || get().detectedBrowsersLoaded) {
+        if (pending) {
           return pending
         }
       }
@@ -126,7 +126,7 @@ export function createBrowserProfileImportActions(
       const isCurrent = (state: AppState): boolean =>
         detections.get(hostId) === promise && getBrowserSettingsHostId(state) === hostId
       try {
-        let browsers: BrowserDetectProfilesResult['browsers']
+        let browsers: BrowserSlice['detectedBrowsers']
         let detectedBrowsersHost: BrowserSlice['detectedBrowsersHost'] = null
         if (runtimeEnvironmentId) {
           const hostLabel = selectExecutionHostDisplayLabel(get(), hostId)
@@ -137,7 +137,7 @@ export function createBrowserProfileImportActions(
           if (!isCurrent(get())) {
             return
           }
-          browsers =
+          const detected =
             clientHostBrowsers ??
             (
               await callRuntimeRpc(
@@ -147,17 +147,21 @@ export function createBrowserProfileImportActions(
                 { timeoutMs: 15_000 }
               )
             ).browsers
+          browsers = browserPickerSources(detected)
           detectedBrowsersHost = {
             machine: clientHostBrowsers ? 'client' : 'remote',
             hostLabel
           }
         } else {
-          browsers = await window.api.browser.sessionDetectBrowsers()
+          const { detectedBrowsersLoaded, detectedBrowsers } = get()
+          browsers = await desktopBrowserPickerSources(
+            detectedBrowsersLoaded ? detectedBrowsers : null
+          )
         }
         set((s) =>
           isCurrent(s)
             ? {
-                detectedBrowsers: browserPickerSources(browsers),
+                detectedBrowsers: browsers,
                 detectedBrowsersLoaded: true,
                 detectedBrowsersHost
               }
