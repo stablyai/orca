@@ -247,7 +247,7 @@ export async function announcePairedServers(
   only?: string
 ): Promise<void> {
   const paired = await pairedEnvironments(transport)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const environmentId of only ? [only] : [...(paired ?? [])]) {
     // A server that just turned verified may have restarted on a new version: read it again.
     const asks = await pairedServerAsksFor(runtime, db, environmentId, { fresh: !!only }).catch(
@@ -275,7 +275,7 @@ export function watchPairedServers(
   // Approved before a restart: admitted now, not at the server's next answer.
   void admitPairedServerAsks(runtime)
   // A prompt kept across a restart: rows read before the database opened say so now.
-  if (listPairedServerPromptBotIds(runtime.getOrchestrationDb()).length > 0) {
+  if (listPairedServerPromptBotIds(runtime.parts.orchestration.getOrchestrationDb()).length > 0) {
     notifyPairedServerCardsChanged(runtime)
   }
   void announcePairedServers(runtime, transport, ensureLoop)
@@ -303,7 +303,7 @@ async function listenOnReady(
   // The server's answer as already read: only a server that can send asks is listened to.
   const asks = await pairedServerAsksFor(
     runtime,
-    runtime.getOrchestrationDb(),
+    runtime.parts.orchestration.getOrchestrationDb(),
     environmentId
   ).catch(() => null)
   if (asks) {
@@ -346,7 +346,7 @@ export async function leavePairedServer(
   runtime: OrcaRuntimeService,
   asks: PairedServerAsks
 ): Promise<void> {
-  await runtime
+  await runtime.parts.orchestration
     .callOrchestrationWorkerServer(
       asks.environmentId,
       'orchestration.peerMailPull',

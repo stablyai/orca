@@ -5,6 +5,10 @@ import type {
   OrchestrationMessageSummary
 } from '../../orchestration/mailbox/orchestration-check-output'
 import type {
+  OrchestrationSendResult,
+  OrchestrationUnsentResult
+} from '../../orchestration/mailbox/orchestration-send-result'
+import type {
   OrchestrationCallerShowResult,
   OrchestrationPartyLocationResult,
   OrchestrationSessionActiveRunsResult,
@@ -15,7 +19,10 @@ import type {
   ResetRemovedWork,
   RunRemovedWork
 } from '../../orchestration/orchestration-removed-work'
+import type { OrchestrationSessionWorkersResult } from '../../orchestration-session-workers'
 import type { OrchestrationWorkerReadResult } from '../../orchestration/workers/orchestration-worker-output'
+import type { WorkerStartReceipt } from '../../orchestration/workers/orchestration-worker-start-result'
+import type { OrchestrationWorkerTranscriptResult } from '../../orchestration/workers/orchestration-worker-transcript'
 import type { WorkerStopReceipt } from '../../orchestration/workers/orchestration-worker-stop-receipt'
 import type {
   LegacyWorkerReadResult,
@@ -82,6 +89,7 @@ export type OrchestrationRpcResults = {
     otherMailboxes?: string[]
   }
   'orchestration.partyLocation': OrchestrationPartyLocationResult
+  'orchestration.partyOpen': OrchestrationPartyLocationResult
   'orchestration.reply': {
     message: { id: string }
     warnings?: { message: string }[]
@@ -101,8 +109,10 @@ export type OrchestrationRpcResults = {
     removedWork?: RunRemovedWork
   }
   'orchestration.runUse': { run: BoundRun; previousCoordinator?: DisplacedCoordinator }
+  'orchestration.send': OrchestrationSendResult | OrchestrationUnsentResult
   'orchestration.sessionActiveRuns': OrchestrationSessionActiveRunsResult
   'orchestration.sessionAddress': OrchestrationSessionAddressResult
+  'orchestration.sessionWorkers': OrchestrationSessionWorkersResult
   'orchestration.taskCreate': { task: { id: string; status: string } }
   'orchestration.taskList': {
     tasks: OrchestrationTask[]
@@ -110,11 +120,19 @@ export type OrchestrationRpcResults = {
     runId?: string
     legacyReadOnly?: boolean
   }
+  'orchestration.taskUpdate': {
+    task: { id: string; status: string }
+    dispatchId?: string
+    progressNote?: string
+    progressUpdatedAt?: string
+  }
   'orchestration.workerAbandon': { dispatchId: string; state: string; warning: string }
   'orchestration.workerList': WorkerListResult
   'orchestration.workerRead': OrchestrationWorkerReadResult | LegacyWorkerReadResult
   'orchestration.workerRelease': WorkerReleaseResult
   'orchestration.workerRetain': WorkerReleaseResult
   'orchestration.workerShow': WorkerShowResult
+  'orchestration.workerStart': WorkerStartReceipt
   'orchestration.workerStop': WorkerStopReceipt
+  'orchestration.workerTranscript': OrchestrationWorkerTranscriptResult
 }

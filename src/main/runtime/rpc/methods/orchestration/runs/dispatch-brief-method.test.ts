@@ -1,4 +1,9 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../../core'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -58,7 +63,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     }
   })
 
-  function setupFixture() {
+  function setupFixture(handle = 'term_worker') {
     const db = new OrchestrationDb(':memory:')
     openDbs.push(db)
     const runtime = new OrcaRuntimeService(null)
@@ -82,7 +87,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     const { task, dispatch } = started
     db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
-      handle: 'term_worker',
+      handle,
       paneKey: 'tab_w:leaf_w',
       processIncarnation: 'inc_1',
       worktreeId: 'repo_1::C:\\Users\\alice\\repo',
@@ -194,6 +199,34 @@ describe('orchestration.brief RPC and CLI command', () => {
       result.fetchedAt
     )
   })
+
+  // Debian's /etc/profile sets PATH outright, and Codex runs each command in a login shell.
+  it.skipIf(process.platform === 'win32')(
+    "gives a Codex worker a report command that survives a login profile's own PATH",
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-login-path-'))
+      try {
+        const launcher = join(root, 'orca')
+        writeFileSync(launcher, `#!/bin/sh\nprintf %s "$4 $5 $6" > '${root}/ran'\n`, {
+          mode: 0o755
+        })
+        writeFileSync(join(root, '.bash_profile'), 'export PATH=/nonexistent\n')
+        installFakeAppEnvironment({ getPath: () => root, getCliLauncherPath: () => launcher })
+        const { runtime, dispatch } = setupFixture('structworker_1')
+        vi.mocked(runtime.parts.orchestration.getTerminalOrchestrationCliTarget).mockRestore()
+
+        const { preamble } = await callBrief({ dispatch: dispatch.id }, { runtime })
+        const report = /^ +(\S+ orchestration send .*--type worker_done .*)$/m.exec(preamble)?.[1]
+        execFileSync('bash', ['-lc', report ?? ''], {
+          env: { HOME: root, PATH: `${root}:/usr/bin:/bin` }
+        })
+
+        expect(readFileSync(join(root, 'ran'), 'utf8')).toBe('structworker_1 --type worker_done')
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('enforces stamp semantics across unattributed shell, session assignee, session coordinator, and same-Run peer callers', async () => {
     const { db, runtime, dispatch } = setupFixture()
