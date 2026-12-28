@@ -22,6 +22,7 @@ import {
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { coreIpcError } from '#shared/backend/backend-document-ipc'
+import { isRepeatableRead } from './backend-repeatable-reads'
 import {
   isFullAppWindowKind,
   mainWindowWebContents,
@@ -153,7 +154,10 @@ export function createBackendCoreIpcForwarder(
           await import('../../browser/hub/browser-hub-loader')
         reverifyStartedBrowserWebRtcPolicies()
       }
-      const result = await backend.callRuntimeControl(
+      const send = isRepeatableRead(channel, args)
+        ? backend.readRuntimeControl
+        : backend.callRuntimeControl
+      const result = await send(
         isBackendRuntimeControlInvokeChannel(channel)
           ? BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
           : BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,

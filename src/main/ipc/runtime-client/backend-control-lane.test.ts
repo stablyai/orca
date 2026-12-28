@@ -138,6 +138,7 @@ function createPairedRuntimePorts(
     { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const client = {
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (
       method: string,
       params: unknown,
