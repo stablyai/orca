@@ -1,3 +1,5 @@
+import type { BackendStreamFrame } from '#shared/backend/backend-terminal-port-contract'
+import { isDocumentPushChannel } from '#shared/backend/backend-document-ipc'
 import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
 import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
@@ -8,7 +10,10 @@ const durable = new Set<string>([
 ])
 
 export class BackendDocumentSenderLifecycle {
-  private readonly live = new Map<number, { id: string; port?: BackendDocumentBinding }>()
+  private readonly live = new Map<
+    number,
+    { id: string; port?: BackendDocumentBinding; send?: (frame: BackendStreamFrame) => boolean }
+  >()
 
   constructor(
     private readonly cleanup: (senderId: number, port?: BackendDocumentBinding) => void
@@ -25,12 +30,13 @@ export class BackendDocumentSenderLifecycle {
     }
   }
 
-  admit(port: BackendDocumentBinding): boolean {
+  admit(port: BackendDocumentBinding, send?: (frame: BackendStreamFrame) => boolean): boolean {
     const owner = this.live.get(port.webContentsId)
     if (!owner || owner.id !== port.documentId) {
       return false
     }
     owner.port = port
+    owner.send = send
     return true
   }
 
@@ -38,7 +44,16 @@ export class BackendDocumentSenderLifecycle {
     const owner = this.live.get(port.webContentsId)
     if (owner?.port === port) {
       owner.port = undefined
+      owner.send = undefined
     }
+  }
+
+  push(senderId: number, channel: string, args: unknown[]): boolean {
+    if (!isDocumentPushChannel(channel)) {
+      return false
+    }
+    const owner = this.live.get(senderId)
+    return owner?.port?.trust === 'full' && !!owner.send?.({ t: 'push', c: channel, p: args })
   }
 
   authorize(params: unknown): unknown {

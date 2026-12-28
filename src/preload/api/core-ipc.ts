@@ -2,13 +2,16 @@ import { ipcRenderer, type IpcRenderer } from 'electron'
 import {
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   coreIpcError,
-  isDocumentInvokeChannel
+  isDocumentInvokeChannel,
+  isDocumentNotifyChannel,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD
 } from '#shared/backend/backend-document-ipc'
 import {
   BACKEND_PORT_REQUEST,
   backendRoleMessages
 } from '#shared/backend/backend-service-constants'
-import { callDocument, documentIpcEnabled } from '../usage/backend-port-client'
+import { subscribeToIpc } from './subscribe-to-ipc'
+import { callDocument, documentIpcEnabled, onStream } from '../usage/backend-port-client'
 
 function invokeError(channel: string, error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error)
@@ -35,7 +38,28 @@ export const coreIpc: Pick<IpcRenderer, 'invoke' | 'send' | 'on'> = documentIpcE
           }
         )
       },
-      send: ipcRenderer.send.bind(ipcRenderer),
+      send(channel, ...args) {
+        if (!isDocumentNotifyChannel(channel)) {
+          return ipcRenderer.send(channel, ...args)
+        }
+        void callDocument(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, { channel, args }).catch(() => {})
+      },
       on: ipcRenderer.on.bind(ipcRenderer)
     }
   : ipcRenderer
+
+export function subscribeCore<T>(channel: string, callback: (payload: T) => void): () => void {
+  const offMain = subscribeToIpc(channel, (_event, payload: T) => callback(payload))
+  if (!documentIpcEnabled) {
+    return offMain
+  }
+  const offPort = onStream(channel, (args) => {
+    if (Array.isArray(args)) {
+      callback(args[0])
+    }
+  })
+  return () => {
+    offPort()
+    offMain()
+  }
+}

@@ -1,3 +1,4 @@
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-document-ipc'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -61,7 +62,11 @@ const documents = new BackendDocumentPeers(
   incarnation,
   async (binding, method, params, signal) => {
     if (runtimeHost) {
-      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD && process.parentPort) {
+      if (
+        (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD ||
+          method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) &&
+        process.parentPort
+      ) {
         return runtimeHost.invokeControl(method, params, signal)
       }
       return runtimeHost.invokeDocument(binding, method, params, signal)
@@ -89,18 +94,24 @@ const bootstrapDeadline =
     : undefined
 
 const DOCUMENT_STOP_DRAIN_DEADLINE_MS = 1_500
+const TEARDOWN_RESERVE_MS = 2_000
 
-function stop(): Promise<void> {
+function stop(stopBy = Date.now() + ORCAD_SHUTDOWN_DEADLINE_MS): Promise<void> {
   stopping ??= (async () => {
     clearTimeout(bootstrapDeadline)
-    const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
+    const remaining = Math.min(ORCAD_SHUTDOWN_DEADLINE_MS, Math.max(0, stopBy - Date.now()))
+    const deadline = setTimeout(() => process.exit(1), remaining)
     try {
-      const draining = runtimeHost
-        ? documents.drainAll(DOCUMENT_STOP_DRAIN_DEADLINE_MS)
-        : documents.closeAll()
+      documents.closeAll()
+      if (runtimeHost) {
+        // Checkpoint while the writer is open, then drain before disposing lazy handlers.
+        await runtimeHost.checkpoint().catch(() => {})
+        const available = Math.max(0, stopBy - Date.now() - TEARDOWN_RESERVE_MS)
+        await documents.drainAll(Math.min(DOCUMENT_STOP_DRAIN_DEADLINE_MS, available))
+      }
       abort.abort(new Error('Backend is stopping.'))
       await startup?.catch(() => {})
-      await Promise.all([lifetime.stop(), draining])
+      await lifetime.stop()
       parent!.postMessage({ type: 'stopped', incarnation })
       clearTimeout(deadline)
       process.exit(0)
@@ -276,6 +287,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
 parent.on('message', (event) => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the owning desktop can send parent messages; every consumed field is validated below.
   const message = event.data as {
+    deadline?: unknown
     type?: unknown
     config?: unknown
     document?: unknown
@@ -287,7 +299,11 @@ parent.on('message', (event) => {
   }
   if (message?.type === 'stop') {
     port?.close()
-    void stop()
+    void stop(
+      typeof message.deadline === 'number' && Number.isFinite(message.deadline)
+        ? message.deadline
+        : undefined
+    )
     return
   }
   if (message?.type === 'bootstrap' && port && !stopping) {

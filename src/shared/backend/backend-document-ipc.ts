@@ -1,15 +1,37 @@
 import { backendRoleMessages } from './backend-service-constants'
-import { BACKEND_GIT_IPC_INVOKE_CHANNELS } from './backend-filesystem-ipc-channels'
+import {
+  BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
+  BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
+} from './backend-filesystem-ipc-channels'
+import {
+  BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS,
+  BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS,
+  BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS
+} from './backend-native-chat-ipc-channels'
 
+export const BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD = 'runtime-control.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
 
+const invokes = new Set<string>([
+  ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
+  ...BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS
+])
+const pushes = new Set<string>([
+  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
+  ...BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS
+])
+
 export function isDocumentInvokeChannel(channel: unknown): boolean {
-  // The upstream watch moves with filesystem events.
-  return (
-    channel !== 'git:setStatusUpstreamRefWatch' &&
-    BACKEND_GIT_IPC_INVOKE_CHANNELS.some((name) => name === channel)
-  )
+  return typeof channel === 'string' && invokes.has(channel)
+}
+
+export function isDocumentNotifyChannel(channel: unknown): boolean {
+  return BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS.some((name) => name === channel)
+}
+
+export function isDocumentPushChannel(channel: string): boolean {
+  return pushes.has(channel)
 }
 
 const unavailableMessages = new Set([

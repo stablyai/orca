@@ -14,7 +14,7 @@ export {
 } from './backend-control-lane-channels'
 
 export const BACKEND_RUNTIME_CONTROL_INVOKE_METHOD = 'runtime-control.invoke'
-export const BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD = 'runtime-control.notify'
+export { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from './backend-document-ipc'
 export const BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL = 'wsl:windowFocused' as const
 export const BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL = 'wsl:distroLaunched' as const
 export const BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL = 'system:suspend' as const

@@ -239,13 +239,11 @@ function installWillQuitHandler(): void {
           stopNativeObserversAndTray(updateQuitInProgress)
           const pendingCheckpoint = state.awaitPendingBackendShutdownCheckpoint
           state.awaitPendingBackendShutdownCheckpoint = null
-          const checkpointDrainMs = Math.max(
-            1_000,
-            Math.floor(quitTeardownDeadlineMs(updateQuitInProgress) / 2)
-          )
+          const budget = quitTeardownDeadlineMs(updateQuitInProgress)
+          const deadline = Date.now() + budget
           const backendStop = (async () => {
-            await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
-            await state.backend?.stop()
+            await drainBackendShutdownCheckpoint(pendingCheckpoint, Math.floor(budget / 2))
+            await state.backend?.stop(deadline)
           })()
           coreTeardowns = [
             { name: 'backend', promise: backendStop },
