@@ -13,17 +13,11 @@ export function BotChatsSkeleton({ toolbar = false }: { toolbar?: boolean }): Re
           </div>
         ) : null}
         {['w-24', 'w-32', 'w-20'].map((titleWidth) => (
-          <div key={titleWidth} className="flex min-w-0 items-start gap-2 px-2 py-1.5">
-            <div className="flex h-5 w-4 shrink-0 items-center justify-center">
-              <div className="size-3.5 rounded bg-muted/60" />
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <div className="flex h-5 items-center">
-                <div className={cn('h-3 max-w-full rounded bg-muted', titleWidth)} />
-              </div>
-              <div className="flex h-4 items-center">
-                <div className="h-2.5 w-3/4 rounded bg-muted/60" />
-              </div>
+          <div key={titleWidth} className="flex min-w-0 gap-2 py-1.5 pr-2 pl-5">
+            <div className="mt-0.5 size-3.5 shrink-0 rounded bg-muted/60" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2 py-0.5">
+              <div className={cn('h-3 max-w-full rounded bg-muted', titleWidth)} />
+              <div className="h-2.5 w-3/4 rounded bg-muted/60" />
             </div>
           </div>
         ))}
