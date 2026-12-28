@@ -33,6 +33,9 @@ import {
   type UsageLimitRestart
 } from './structured-agent-session-usage-limit-launch-budget'
 
+/** Minutes a sent move waits on its agent switch before its chat is left as it is. */
+const FALLBACK_SWITCH_RECHECKS = 10
+
 export type UsageLimitFallbackAttempt = {
   identity: string
   count: number
@@ -244,6 +247,8 @@ export class UsageLimitProviderFallbackRunner {
   /** Kept apart from usage-limit cuts, which the sweep clears for chats it reads none in. */
   private readonly unresponsiveAttempts = new Map<string, UsageLimitFallbackAttempt>()
   private readonly unresponsiveRetries = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Rechecks of each chat's sent move whose switch has not settled, so one that never does stops. */
+  private readonly switchRechecks = new Map<string, number>()
   /** Bumped by clear(), so a move still in flight then never installs a retry. */
   private generation = 0
 
@@ -292,8 +297,9 @@ export class UsageLimitProviderFallbackRunner {
 
   /** A chat whose agent could not start, ended mid-turn or lost its provider makes the same move a
    *  usage limit makes: same order, attempts, refusals and launch slots. So does one whose `target`
-   *  send its agent never took, or whose turn Orca stopped as hung. A refused move is tried again a
-   *  minute later, since the sweep never reads these cuts. */
+   *  send its agent never took, or whose turn Orca stopped as hung. A refused move, or a sent one
+   *  whose agent switch has not committed, is checked again a minute later, since the sweep never
+   *  reads these cuts. */
   async moveUnresponsive(
     id: string,
     target?: UnresponsiveCutTarget
@@ -319,9 +325,10 @@ export class UsageLimitProviderFallbackRunner {
       reread: read,
       admit: (next) => reserveUsageLimitLaunch(deps, restarts, { sent: 0 }, next, true)
     })
+    // An accepted send can still lose its agent switch, so its move stays pending until it switches.
     if (
-      outcome === 'waiting' &&
-      attempts.get(id)?.sent !== true &&
+      (outcome === 'waiting' || outcome === 'sent') &&
+      this.movePending(id, outcome) &&
       generation === this.generation
     ) {
       const move = () => this.moveUnresponsive(id, target)
@@ -329,6 +336,23 @@ export class UsageLimitProviderFallbackRunner {
       scheduleUnresponsiveRetry(this.unresponsiveRetries, id, move, current, deps.host.logger)
     }
     return outcome
+  }
+
+  /** Whether the chat's move is still to be made, or was sent and has not switched agents yet. */
+  private movePending(id: string, outcome: UsageLimitFallbackOutcome): boolean {
+    const attempt = this.unresponsiveAttempts.get(id)
+    if (attempt?.sent !== true) {
+      this.switchRechecks.delete(id)
+      return true
+    }
+    const move = attempt.sentMove
+    if (move === undefined || this.deps.host.store.getRecord(id)?.provider === move.agent) {
+      this.switchRechecks.delete(id)
+      return false
+    }
+    const rechecks = outcome === 'sent' ? 0 : (this.switchRechecks.get(id) ?? 0) + 1
+    this.switchRechecks.set(id, rechecks)
+    return rechecks < FALLBACK_SWITCH_RECHECKS
   }
 
   /** Whether Orca may stop the chat's hung turn `turnItemId`: it has an agent to move to, and no
@@ -350,6 +374,7 @@ export class UsageLimitProviderFallbackRunner {
     this.unresponsiveAttempts.clear()
     this.unresponsiveRetries.forEach((retry) => clearTimeout(retry))
     this.unresponsiveRetries.clear()
+    this.switchRechecks.clear()
   }
 
   private async moveIfLimited(

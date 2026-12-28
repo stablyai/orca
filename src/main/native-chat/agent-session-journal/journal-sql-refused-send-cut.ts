@@ -6,6 +6,7 @@ import { agentSubmissionNeverHandedOver } from '#shared/agent-session/requests/a
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import { readJournalSqlRequestStatus } from './status/journal-sql-status-requests'
 import type { HostUnresponsiveCut } from './journal-sql-unresponsive-cut'
+import { inputPickedByPerson } from './journal-sql-turn-picked-by-person'
 
 /** The chat's latest request, when it is this refused send, never handed to its agent, refused because
  *  the agent could not start. A sign-in refusal or any other refusal is not one. */
@@ -28,11 +29,7 @@ export function readJournalSqlRefusedSendCut(
   if (trigger !== 'start-failed') {
     return null
   }
-  const input = state.inputForItem(itemId)
-  const picked =
-    input?.origin === 'client' &&
-    input.targetSelection !== undefined &&
-    input.defaultTarget !== true
+  const picked = inputPickedByPerson(state.inputForItem(itemId))
   return {
     turnItemId: itemId,
     chain: 0,
