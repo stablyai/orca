@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { ArrowUp, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { useActiveEditorTransientDraft } from '@/components/diff-comments/active-diff-comment-drafts'
 import { GitHubImageTextarea } from '@/components/github/GitHubImageTextarea'
@@ -29,6 +29,7 @@ export function ReviewCommentError({ children }: { children: React.ReactNode }):
 
 /** A card's reply box, or its edit box when given the `original`. Unsent text outlives the box. */
 export function ReviewTextBox({
+  textareaRef,
   draftKey,
   original,
   imageUploadAddress,
@@ -37,6 +38,7 @@ export function ReviewTextBox({
   onSend,
   onClose
 }: {
+  textareaRef: RefObject<HTMLTextAreaElement | null>
   draftKey: string
   original?: string
   imageUploadAddress?: GitHubImageIntake['address']
@@ -51,7 +53,6 @@ export function ReviewTextBox({
     useUnsentReviewText(draftKey)
   const images = useGitHubImagePending()
   const [error, setError] = useState<string | null>(null)
-  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const editing = original !== undefined
   const text = edited ? body : (original ?? '')
   const label = editing
@@ -63,9 +64,20 @@ export function ReviewTextBox({
   const hasText = hasBoundedCommentBodyText(text)
   const off = Boolean(disabledReason)
   useActiveEditorTransientDraft(body.trim().length > 0 || images.pending, textareaRef)
+  const leaveBlank = (): void => {
+    if (!editing) {
+      discardBlank()
+      onClose()
+    }
+  }
   const onPending = (pending: boolean): void => {
+    const ended = images.pendingRef.current && !pending
     images.onPending(pending)
     setUploading(pending)
+    // A failed upload must not leave an empty box behind, nor close one being typed in.
+    if (ended && document.activeElement !== textareaRef.current) {
+      leaveBlank()
+    }
   }
   const cancel = (): void => {
     onClose()
@@ -119,11 +131,12 @@ export function ReviewTextBox({
               readOnly={sending || off}
               value={text}
               onValueChange={setBody}
-              imageUpload={imageUploadAddress && { address: imageUploadAddress, onPending }}
+              imageUpload={
+                imageUploadAddress && { address: imageUploadAddress, onPending, enabled: !sending }
+              }
               onBlur={() => {
-                if (!editing && !text.trim() && !images.pendingRef.current) {
-                  discardBlank()
-                  onClose()
+                if (!text.trim() && !images.pendingRef.current) {
+                  leaveBlank()
                 }
               }}
               onKeyDown={(event) => {
@@ -158,7 +171,11 @@ export function ReviewTextBox({
             aria-label={label}
             aria-disabled={sending || images.pending}
             className="absolute right-1 bottom-1"
-            onClick={() => void submit()}
+            onClick={() => {
+              // This button goes away once the reply is sent.
+              textareaRef.current?.focus()
+              void submit()
+            }}
           >
             {sending ? spinner : <ArrowUp className="size-4" />}
           </Button>

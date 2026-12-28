@@ -6,7 +6,6 @@ import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChat
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
@@ -159,6 +158,7 @@ export function PullRequestReviewComment({
   const { onOpenLocation, onEditComment, onDeleteComment, onSetReaction } = context
   const [pickerSlot, setPickerSlot] = useState<HTMLElement | null>(null)
   const replyChosenRef = useRef(false)
+  const editRef = useRef<HTMLTextAreaElement>(null)
   const [startedEdit, setStartedEdit] = useState(false)
   const editKey = `${context.reviewKey}::edit:${comment.id}`
   const hasUnsentEdit = useHasUnsentReviewText(editKey)
@@ -176,7 +176,7 @@ export function PullRequestReviewComment({
 
   const actions = (
     // Zero width at rest, so the name keeps the room and the buttons stay reachable from the keyboard.
-    <div className="-my-0.5 flex can-hover:w-0 can-hover:overflow-hidden group-hover/comment:-mr-1 group-hover/comment:w-auto group-hover/comment:overflow-visible group-has-focus-visible/byline:w-auto group-has-focus-visible/byline:overflow-visible group-has-aria-expanded/byline:w-auto group-has-aria-expanded/byline:overflow-visible">
+    <div className="-my-0.5 flex shrink-0 bg-secondary can-hover:w-0 can-hover:overflow-hidden group-hover/comment:-mr-1 group-hover/comment:w-auto group-hover/comment:overflow-visible group-has-focus-visible/byline:w-auto group-has-focus-visible/byline:overflow-visible group-has-aria-expanded/byline:w-auto group-has-aria-expanded/byline:overflow-visible dark:bg-card">
       {queue ? (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -210,17 +210,26 @@ export function PullRequestReviewComment({
         leadingItems={
           <>
             {onReply ? (
-              <MenuItemBlockedReason
-                reason={replyDisabledReason ?? null}
-                label={replyLabel}
-                side="left"
-                render={(blocked) => (
-                  <DropdownMenuItem {...blocked} onSelect={() => (replyChosenRef.current = true)}>
+              <Tooltip open={replyDisabledReason ? undefined : false}>
+                <TooltipTrigger asChild>
+                  <DropdownMenuItem
+                    // Not disabled: arrow keys would skip the item and its reason.
+                    aria-disabled={Boolean(replyDisabledReason)}
+                    onSelect={(event) => {
+                      replyChosenRef.current = !replyDisabledReason
+                      if (replyDisabledReason) {
+                        event.preventDefault()
+                      }
+                    }}
+                  >
                     <Reply />
                     {replyLabel}
                   </DropdownMenuItem>
-                )}
-              />
+                </TooltipTrigger>
+                <TooltipContent side="left" sideOffset={8} className="max-w-72">
+                  {replyDisabledReason}
+                </TooltipContent>
+              </Tooltip>
             ) : null}
             <DropdownMenuItem
               onSelect={() =>
@@ -249,7 +258,7 @@ export function PullRequestReviewComment({
           avatarUrl={comment.authorAvatarUrl}
           className="size-5"
         />
-        <span title={comment.author} className="min-w-[6ch] truncate font-medium">
+        <span title={comment.author} className="min-w-[6ch] shrink-[1000] truncate font-medium">
           {comment.author}
         </span>
         {isBotPRComment(comment, context.botAuthorOverrides) ? (
@@ -257,8 +266,9 @@ export function PullRequestReviewComment({
             {t('auto.components.right.sidebar.checks.panel.content.2ba0a32bdd', 'bot')}
           </Badge>
         ) : null}
-        <div className="ml-auto flex shrink-0 items-center">
-          <span className="text-xs leading-5 text-muted-foreground tabular-nums can-hover:group-hover/comment:hidden can-hover:group-has-focus-visible/byline:hidden can-hover:group-has-aria-expanded/byline:hidden">
+        {/* Without room, the actions lie over the end of the line instead of leaving the card. */}
+        <div className="ml-auto flex min-w-0 items-center justify-end">
+          <span className="shrink-0 bg-secondary text-xs leading-5 text-muted-foreground tabular-nums can-hover:group-hover/comment:not-last:hidden can-hover:group-has-focus-visible/byline:not-last:hidden can-hover:group-has-aria-expanded/byline:not-last:hidden dark:bg-card">
             {formatPrCommentRelativeTime(comment.createdAt, context.now, t)}
           </span>
           {editing ? null : actions}
@@ -270,6 +280,7 @@ export function PullRequestReviewComment({
       <div className="px-3 pt-2 pb-3 text-sm leading-[22px]">
         {editing && onEditComment ? (
           <ReviewTextBox
+            textareaRef={editRef}
             draftKey={editKey}
             original={comment.body}
             autoFocus={startedEdit}

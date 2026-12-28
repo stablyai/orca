@@ -58,6 +58,7 @@ export function PullRequestReviewThread({
   const [opened, setOpened] = useState(false)
   const [replying, setReplying] = useState(false)
   const foldRef = useRef<HTMLButtonElement>(null)
+  const replyRef = useRef<HTMLTextAreaElement>(null)
   const replyKey = `${context.reviewKey}::reply:${root.id}`
   const hasUnsentReply = useHasUnsentReviewText(replyKey)
   const busy = resolving || inFlight
@@ -84,6 +85,8 @@ export function PullRequestReviewThread({
   const startReply = (): void => {
     discardBlankReviewTexts(`${context.reviewKey}::reply:`)
     setReplying(true)
+    // A box that is already open; a new one takes the focus as it mounts.
+    replyRef.current?.focus()
   }
   const spinner = <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
   const count = comments.length
@@ -151,6 +154,7 @@ export function PullRequestReviewThread({
                   <div className="flex items-start gap-2">
                     {viewer ? <GitHubUserAvatar {...viewer} className="mt-1.5 size-5" /> : null}
                     <ReviewTextBox
+                      textareaRef={replyRef}
                       draftKey={replyKey}
                       imageUploadAddress={replyDisabledReason ? undefined : imageUploadAddress}
                       disabledReason={replyDisabledReason}

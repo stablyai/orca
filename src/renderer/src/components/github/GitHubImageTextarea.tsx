@@ -19,7 +19,7 @@ export function GitHubImageTextarea({ value, onValueChange, imageUpload, ref, ..
   const node = useRef<HTMLTextAreaElement | null>(null)
   const images = useGitHubTextareaImages(node, value, onValueChange, {
     ...imageUpload,
-    enabled: !!imageUpload && !props.disabled
+    enabled: !!imageUpload && imageUpload.enabled !== false && !props.disabled
   })
   const { attachDrop } = images
   const attach = useCallback(
