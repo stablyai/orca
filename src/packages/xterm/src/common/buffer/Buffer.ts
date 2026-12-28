@@ -10,7 +10,7 @@ import { ICharset } from '../Types';
 import { IAttributeData, IBuffer, IBufferLine, ICellData } from './Types';
 import { ExtendedAttrs } from './AttributeData';
 import { BufferLine, DEFAULT_ATTR_DATA } from './BufferLine';
-import { getWrappedLineTrimmedLength, keepGapAtWrap, reflowLargerApplyNewLayout, reflowLargerCreateNewLayout, reflowLargerGetLinesToRemove, reflowSmallerGetNewLineLengths } from './BufferReflow';
+import { getWrappedLineTrimmedLength, reflowLargerApplyNewLayout, reflowLargerCreateNewLayout, reflowLargerGetLinesToRemove, reflowSmallerGetNewLineLengths } from './BufferReflow';
 import { CellData } from './CellData';
 import { NULL_CELL_CHAR, NULL_CELL_CODE, NULL_CELL_WIDTH, WHITESPACE_CELL_CHAR, WHITESPACE_CELL_CODE, WHITESPACE_CELL_WIDTH } from './Constants';
 import { Marker } from './Marker';
@@ -406,18 +406,6 @@ export class Buffer extends Disposable implements IBuffer {
       const lastLineLength = wrappedLines[wrappedLines.length - 1].getTrimmedLength();
       const destLineLengths = reflowSmallerGetNewLineLengths(wrappedLines, this._cols, newCols);
       const linesToAdd = destLineLengths.length - wrappedLines.length;
-      // Orca: mark gaps at the new row ends while the cells are still in their old rows
-      let srcRow = 0;
-      let lastCol = -1;
-      for (let i = 0; i < destLineLengths.length - 1; i++) {
-        lastCol += destLineLengths[i];
-        let srcLength = getWrappedLineTrimmedLength(wrappedLines, srcRow, this._cols);
-        while (lastCol >= srcLength && srcRow < wrappedLines.length - 1) {
-          lastCol -= srcLength;
-          srcLength = getWrappedLineTrimmedLength(wrappedLines, ++srcRow, this._cols);
-        }
-        keepGapAtWrap(wrappedLines[srcRow], lastCol);
-      }
       let trimmedLines: number;
       if (this.ybase === 0 && this.y !== this.lines.length - 1) {
         // If the top section of the buffer is not yet filled

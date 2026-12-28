@@ -6,7 +6,7 @@
 import { BufferLine } from './BufferLine';
 import { CellData } from './CellData';
 import { CircularList } from '../CircularList';
-import { WHITESPACE_CELL_CODE, WHITESPACE_CELL_WIDTH } from './Constants';
+import { WHITESPACE_CELL_CHAR, WHITESPACE_CELL_CODE, WHITESPACE_CELL_WIDTH } from './Constants';
 import { IBufferLine, ICellData } from './Types';
 
 const $workCell = new CellData();
@@ -67,7 +67,7 @@ export function reflowLargerGetLinesToRemove(lines: CircularList<IBufferLine>, o
       const cellsToCopy = Math.min(srcRemainingCells, destRemainingCells);
       if (cellsToCopy === destRemainingCells) {
         const lastCol = srcCol + cellsToCopy - 1;
-        // A wide character cut here moves to the next row, so the row ends one cell earlier
+        // Orca: a wide character cut here moves to the next row, so the row ends one cell earlier
         keepGapAtWrap(wrappedLines[srcLineIndex], wrappedLines[srcLineIndex].getWidth(lastCol) === 2 ? lastCol - 1 : lastCol);
       }
 
@@ -180,6 +180,8 @@ export function reflowLargerApplyNewLayout(lines: CircularList<IBufferLine>, new
  * `newCols - 1` (when the line does end with a wide character), except for the last value which
  * will contain the remaining items to fill the line.
  *
+ * Orca: also marks gaps at the new row ends, see `keepGapAtWrap`.
+ *
  * Calling this with a `newCols` value of `1` will lock up.
  *
  * @param wrappedLines The wrapped lines to evaluate.
@@ -214,6 +216,7 @@ export function reflowSmallerGetNewLineLengths(wrappedLines: BufferLine[], oldCo
     if (endsWithWide) {
       srcCol--;
     }
+    keepGapAtWrap(wrappedLines[srcLine], srcCol - 1); // Orca
     const lineLength = endsWithWide ? newCols - 1 : newCols;
     newLineLengths.push(lineLength);
     cellsAvailable += lineLength;
@@ -226,8 +229,14 @@ export function reflowSmallerGetNewLineLengths(wrappedLines: BufferLine[], oldCo
  * Orca: copy and search trim empty cells at a wrap, so a tab or cursor-move gap cut there must end in a space.
  * Call before the cells move: empty cells up to the end of the old row are padding, not a gap.
  */
-export function keepGapAtWrap(line: BufferLine, lastCol: number): void {
-  if (lastCol >= 0 && lastCol < line.getTrimmedLength() && !line.hasContent(lastCol) && line.getWidth(lastCol) === 1) {
+function keepGapAtWrap(line: BufferLine, lastCol: number): void {
+  if (lastCol >= 0 && !line.hasContent(lastCol) && line.getWidth(lastCol) === 1 && lastCol < line.getTrimmedLength()) {
+    if (line._compactChars !== null) {
+      // Unpacking every cut scrollback row would slow the resize
+      line._compactChars = line._compactChars.slice(0, lastCol) + WHITESPACE_CELL_CHAR + line._compactChars.slice(lastCol + 1);
+      line._cacheValid = false;
+      return;
+    }
     line.setCellFromCodepoint(lastCol, WHITESPACE_CELL_CODE, WHITESPACE_CELL_WIDTH, line.loadCell(lastCol, $workCell));
   }
 }
