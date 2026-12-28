@@ -58,6 +58,8 @@ const MIMOCODE_CONFIG_DIR_RESTORE = `[[ -n "\${ORCA_MIMOCODE_CONFIG_DIR:-}" ]] &
 const REMOTE_CLI_BIN_DIR_RESTORE = `[[ -n "\${ORCA_REMOTE_CLI_BIN_DIR:-}" ]] && case ":$PATH:" in *:"\${ORCA_REMOTE_CLI_BIN_DIR}":*) ;; *) export PATH="\${ORCA_REMOTE_CLI_BIN_DIR}:$PATH" ;; esac`
 const CODEX_HOME_RESTORE = `# Restore the runtime CODEX_HOME after user rc files.
 [[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"`
+const KIRO_HOME_RESTORE = `# Restore the runtime KIRO_HOME after user rc files.
+[[ -n "\${ORCA_KIRO_HOME:-}" ]] && export KIRO_HOME="\${ORCA_KIRO_HOME}"`
 
 const ZSH_OSC133_FUNCTION_BLOCK = `__orca_osc133_precmd() {
   local exit_code=$?
@@ -111,7 +113,8 @@ function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
     MIMOCODE_CONFIG_DIR_RESTORE,
     spec.restores.remoteCliBinDir ? REMOTE_CLI_BIN_DIR_RESTORE : null,
     getPosixOmpShellWrapper(),
-    spec.restores.codexHome ? CODEX_HOME_RESTORE : null
+    spec.restores.codexHome ? CODEX_HOME_RESTORE : null,
+    KIRO_HOME_RESTORE
   ]
 }
 

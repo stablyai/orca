@@ -9,6 +9,10 @@ import {
   isWslCodexHomeForHost
 } from '../../pty/shell-startup/codex-home-wsl-env'
 import { addTerminalHandleToWslEnv, addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import {
+  ORCA_KIRO_HOME_ENV,
+  pinKiroHomeForShellStartup
+} from '#shared/agent-launch/environment/kiro-home-shell-pin'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { isWindowsGitBashShellPath } from '../../pty/shell-startup/git-bash'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
@@ -27,6 +31,14 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
   const { spawn, plan, env } = args
   const codexHomeWslInfo = env.CODEX_HOME ? parseWslPath(env.CODEX_HOME) : null
   if (pathWin32.basename(plan.shellPath).toLowerCase() === 'wsl.exe') {
+    // A Windows KIRO_HOME is not valid inside the guest.
+    if (env.KIRO_HOME && !env.KIRO_HOME.startsWith('/')) {
+      delete env.KIRO_HOME
+    }
+    pinKiroHomeForShellStartup(env, { isWsl: true })
+    if (env[ORCA_KIRO_HOME_ENV]) {
+      addWslEnvKeys(env, ['KIRO_HOME', ORCA_KIRO_HOME_ENV])
+    }
     if (codexHomeWslInfo) {
       if (plan.launchWslDistro && plan.launchWslDistro !== codexHomeWslInfo.distro) {
         delete env.CODEX_HOME

@@ -31,6 +31,7 @@ import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/clipboard/remote-vi
 import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import { promoteAgentTeamsShimPath } from '../../pty/environment/agent-teams-shim-path'
+import { pinKiroHomeForShellStartup } from '#shared/agent-launch/environment/kiro-home-shell-pin'
 
 const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_PANE_KEY',
@@ -203,6 +204,8 @@ export function createDaemonPtyEnvironment(
   // Mirror pane identity only after stripping, so aliases cannot retain removed ownership.
   applyScrubSafeAgentEnvAliases(env)
   env.LANG ??= 'en_US.UTF-8'
+  // WSL launches drop a host path later; a guest path already in the env is kept.
+  pinKiroHomeForShellStartup(env)
   return env
 }
 

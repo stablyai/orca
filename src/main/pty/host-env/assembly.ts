@@ -42,6 +42,7 @@ import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../shared/agent-hook-listener/
 import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/launch-environment'
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
+import { pinKiroHomeForShellStartup } from '#shared/agent-launch/environment/kiro-home-shell-pin'
 
 function ensureMuseManagedHooksForPty(
   museConfigHome: string | undefined,
@@ -361,5 +362,7 @@ export function buildPtyHostEnv(
   if (!opts.isWsl) {
     ensureOpenCodeStartupPromptForLaunch(baseEnv)
   }
+  // Startup files may re-export KIRO_HOME; wrappers restore the home chats launch with.
+  pinKiroHomeForShellStartup(baseEnv, { isWsl: opts.isWsl === true })
   return baseEnv
 }

@@ -30,7 +30,8 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
             undefined,
             {
               command: params.command,
-              shellOverride: params.shell
+              shellOverride: params.shell,
+              ...(params.forceHostRuntime ? { forceHostRuntime: true } : {})
             }
           )
         : assertLegacyAiVaultResumeCommandAllowed(params.command, () =>

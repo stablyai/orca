@@ -59,6 +59,7 @@ ${MANAGED_DATA_ACCOUNT_POSIX_RESTORE}
 ${getPosixOmpShellWrapper()}
 # Preserve the managed CODEX_HOME after user profiles.
 [[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"
+[[ -n "\${ORCA_KIRO_HOME:-}" ]] && export KIRO_HOME="\${ORCA_KIRO_HOME}"
 ${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
 if [[ -n "$__orca_want_markers" || -n "$__orca_ready_marker" ]]; then
 ${BASH_CWD_REPORT_BLOCK}

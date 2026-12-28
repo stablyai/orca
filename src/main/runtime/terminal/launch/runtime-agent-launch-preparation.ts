@@ -82,15 +82,21 @@ export class RuntimeAgentLaunchPreparation {
       ) {
         return
       }
+      const shellOverride = launch.shellOverride ?? requested?.shellOverride
+      // A host pin keeps a non-WSL shell on Windows even when the project runtime is WSL.
+      const hostPinned =
+        (launch.forceHostRuntime === true || requested?.forceHostRuntime === true) &&
+        !isWslShellName(shellOverride)
       const pty =
         launch.launchRuntime?.pty ??
         resolvePlainTerminalPtyOptions(
           this.host.getStore() ?? undefined,
           this.host.getStore()?.getSettings(),
           workspace.id,
-          launch.shellOverride,
+          shellOverride,
           workspace,
-          tabId
+          tabId,
+          hostPinned
         )
       // wsl.exe can select its default distro before Orca has discovered the name.
       if (

@@ -27,6 +27,10 @@ import { selectShellStartupFeatures } from '../../pty/shell-startup/shell-startu
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { addTerminalHandleToWslEnv, addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import {
+  ORCA_KIRO_HOME_ENV,
+  pinKiroHomeForShellStartup
+} from '#shared/agent-launch/environment/kiro-home-shell-pin'
+import {
   recognizeAgentProcessFromCommandLine,
   type RecognizedAgentProcess
 } from '../../../shared/agent-status/process/agent-process-recognition'
@@ -131,6 +135,13 @@ export function createPtyShellLaunchPlan(
     }
     const codexHomeWslInfo = env.CODEX_HOME ? parseWslPath(env.CODEX_HOME) : null
     if (pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe') {
+      if (env.KIRO_HOME && !env.KIRO_HOME.startsWith('/')) {
+        delete env.KIRO_HOME
+      }
+      pinKiroHomeForShellStartup(env, { isWsl: true })
+      if (env[ORCA_KIRO_HOME_ENV]) {
+        addWslEnvKeys(env, ['KIRO_HOME', ORCA_KIRO_HOME_ENV])
+      }
       if (codexHomeWslInfo) {
         const launchWslDistro = resolvedWslContext?.distro
         if (launchWslDistro && launchWslDistro !== codexHomeWslInfo.distro) {
