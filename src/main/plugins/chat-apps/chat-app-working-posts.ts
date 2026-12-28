@@ -117,6 +117,8 @@ export class ChatAppWorkingPosts {
 
   /** Takes away what a restart or a lost connection left behind. */
   async sweep(account: string): Promise<void> {
+    // What is being taken away right now is not left behind.
+    await Promise.all(this.steps.values())
     const journal = await this.deps.journal()
     if (journal && this.deps.state.workingPosts(account).length > 0) {
       await this.turns.sweepOrphans(account, journal, `plugin:${account}`)

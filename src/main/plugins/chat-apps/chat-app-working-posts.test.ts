@@ -122,6 +122,7 @@ const WORKING = 'Working on it…'
 
 it('shows one post for two questions, until both are answered', async () => {
   const { ask, answer } = await startOrca()
+  app = (call) => (call === 'remove' ? new Promise((resolve) => setTimeout(resolve, 5)) : undefined)
   ask('q1')(true)
   ask('q2')(true)
   await expect.poll(texts).toEqual([WORKING])
@@ -131,6 +132,8 @@ it('shows one post for two questions, until both are answered', async () => {
   expect(texts()).toEqual([WORKING, 'Answer to q1'])
   answer('q2')
   await expect.poll(texts).toEqual(['Answer to q1', 'Answer to q2'])
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(gone).toBe(1)
 })
 
 it('takes the post away also when the answer is there before it', async () => {
