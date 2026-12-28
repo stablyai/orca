@@ -24,6 +24,7 @@ const CLI_DOMAINS = new Set([
   'orchestration',
   'projectGroup',
   'repo',
+  'status',
   'terminal',
   'worktree'
 ])

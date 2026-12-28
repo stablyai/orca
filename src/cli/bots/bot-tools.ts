@@ -161,7 +161,7 @@ export async function runRemoteBotToolSignIn(
   interrupts: AuthInterruptSource = processInterrupts,
   input: NodeJS.ReadableStream = process.stdin
 ): Promise<void> {
-  const status = await ctx.client.call<{ machineName?: string }>('status.get')
+  const status = await ctx.client.call('status.get')
   const host = status.result.machineName ?? 'the server'
   await assertHostCapability(
     ctx,

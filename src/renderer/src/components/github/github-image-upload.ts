@@ -1,7 +1,7 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { GitHubAttachmentTarget } from '../../../../shared/rpc-contract/github/github-attachment-params'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   assertGitHubImage,
   GITHUB_IMAGE_ATTACHMENT_CAPABILITY
@@ -51,7 +51,7 @@ export function captureGitHubImageUpload(
     signal?.throwIfAborted()
     assertGitHubImage(file.type, file.size)
     if (!supported) {
-      const probe = call<RuntimeStatus>('status.get', undefined, signal)
+      const probe = call<RpcResultByMethod['status.get']>('status.get', undefined, signal)
         // Retry only a failed check; a host without the capability refuses the whole batch.
         .catch((error) => {
           if (supported === probe) {

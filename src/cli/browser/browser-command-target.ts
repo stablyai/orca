@@ -1,5 +1,4 @@
 import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getPresentStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -53,8 +52,7 @@ async function getEnforceableExpectUrl(
   if (expectUrl === undefined) {
     return undefined
   }
-  const capabilities =
-    runtimeCapabilities ?? (await client.call<RuntimeStatus>('status.get')).result.capabilities
+  const capabilities = runtimeCapabilities ?? (await client.call('status.get')).result.capabilities
   if (!capabilities?.includes(requiredCapability)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

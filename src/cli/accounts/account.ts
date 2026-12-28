@@ -24,7 +24,6 @@ import {
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
@@ -234,7 +233,7 @@ async function assertAccountImportSupported(
   { client }: HandlerContext,
   agent: 'claude' | 'codex'
 ): Promise<void> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   const capability =
     agent === 'claude' ? CLAUDE_SIGN_IN_RUNTIME_CAPABILITY : ACCOUNT_IMPORT_RUNTIME_CAPABILITY
   if (!status.result.capabilities?.includes(capability)) {

@@ -5,6 +5,9 @@ import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { HostStatusReply } from '#shared/rpc-contract/host-management/status-rpc-results'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { readHostMachineWithin } from '../../../hosts/platform-probe/runtime-host-machine'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../../../hosts/platform-probe/runtime-machine-name'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
@@ -18,7 +21,12 @@ import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-age
 
 export function receiptStatus(context: RpcContext) {
   const token = isConsentDesktop(context) && agentCliAutoUpdate(context.runtime).loaded?.token()
-  return token ? { agentCliReceiptToken: token } : {}
+  return token
+    ? ({ agentCliReceiptToken: token } satisfies AddedReplyField<
+        HostStatusReply,
+        'agentCliReceiptToken'
+      >)
+    : {}
 }
 
 export const STATUS_METHODS = [
@@ -29,7 +37,7 @@ export const STATUS_METHODS = [
     // A targeted status is the server's own, so a server workspace gates on what that server supports.
     callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: StatusGetParams,
-    handler: async (params, context) => {
+    handler: async (params, context): Promise<RpcResultByMethod['status.get']> => {
       const { runtime, pairedDeviceId, clientKind, clientCapabilities } = context
       // Why: a liveness probe needs only an answer; the full status is ~12 KB on every idle probe.
       if (params.probe === true) {
@@ -62,15 +70,29 @@ export const STATUS_METHODS = [
       return {
         ...runtime.getStatus(),
         ...receiptStatus(context),
-        ...(hostDescriptor ? { hostDescriptor } : {}),
-        ...(hostMachine ? { hostMachine } : {}),
-        ...(pairedDeviceId ? { pairedDeviceId } : {}),
+        ...(hostDescriptor
+          ? ({ hostDescriptor } satisfies AddedReplyField<HostStatusReply, 'hostDescriptor'>)
+          : {}),
+        ...(hostMachine
+          ? ({ hostMachine } satisfies AddedReplyField<HostStatusReply, 'hostMachine'>)
+          : {}),
+        ...(pairedDeviceId
+          ? ({ pairedDeviceId } satisfies AddedReplyField<HostStatusReply, 'pairedDeviceId'>)
+          : {}),
         // A phone holding a desktop pairing link sees no chats; this tells it why.
         ...(sessionTabsHideAllAgentSessions(clientKind, clientCapabilities)
-          ? { agentSessionsHidden: true }
+          ? ({ agentSessionsHidden: true } satisfies AddedReplyField<
+              HostStatusReply,
+              'agentSessionsHidden'
+            >)
           : {}),
         appVersion: snapshot.appVersion,
-        ...(teammate ? {} : { remoteUpdateSupport: snapshot.support })
+        ...(teammate
+          ? {}
+          : ({ remoteUpdateSupport: snapshot.support } satisfies AddedReplyField<
+              HostStatusReply,
+              'remoteUpdateSupport'
+            >))
       }
     }
   })

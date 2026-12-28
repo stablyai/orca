@@ -47,8 +47,12 @@ export type RpcSendInput<Schema> =
                   ? z.output<Schema>
                   : never
 
+/** Their schema reads missing params as `{}`, which its type cannot say. */
+type ParamsMayBeMissing = 'status.get'
+
 /** The params a client may send for `Method`; `void` for the methods that take none. */
 export type RpcSendParams<Method extends RpcMethodName> =
-  (typeof RPC_PARAMS_BY_METHOD)[Method] extends z.ZodType
-    ? RpcSendInput<(typeof RPC_PARAMS_BY_METHOD)[Method]>
-    : void
+  | ((typeof RPC_PARAMS_BY_METHOD)[Method] extends z.ZodType
+      ? RpcSendInput<(typeof RPC_PARAMS_BY_METHOD)[Method]>
+      : void)
+  | (Method extends ParamsMayBeMissing ? undefined : never)

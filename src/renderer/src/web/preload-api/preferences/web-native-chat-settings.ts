@@ -1,5 +1,5 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { runtimeChatPermissionSetting } from './web-preference-normalization'
@@ -58,7 +58,7 @@ export async function updates(
 ): Promise<Partial<GlobalSettings>> {
   const result = runtimeChatPermissionSetting(settings, false)
   if (typeof settings.nativeChatAutoContinueAfterUsageLimit === 'boolean') {
-    const status = await call<RuntimeStatus>(environment, 'status.get')
+    const status = await call<RpcResultByMethod['status.get']>(environment, 'status.get')
     if (status.capabilities?.includes(AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY)) {
       return {
         ...result,

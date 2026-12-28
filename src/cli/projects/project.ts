@@ -11,7 +11,6 @@ import type {
   ProjectHostSetupUpdateResult
 } from '../../shared/project/project-types'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -85,7 +84,7 @@ async function getOptionalSetupHostId(
   if (!flags.has('host')) {
     return undefined
   }
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

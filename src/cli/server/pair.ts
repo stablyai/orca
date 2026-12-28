@@ -3,7 +3,6 @@ import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   PAIRING_CREATE_OFFER_METHOD,
@@ -26,7 +25,7 @@ async function callerTerminal(
   if (!handle) {
     return {}
   }
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   return status.result.capabilities?.includes(PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY)
     ? { callerTerminalHandle: handle }
     : {}

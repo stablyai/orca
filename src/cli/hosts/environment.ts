@@ -41,7 +41,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     }
     if (typeof requestedName === 'string') {
       // Check name support before an older settings schema can reject the write as invalid_params.
-      const current = await client.call<RuntimeStatus>('status.get')
+      const current = await client.call('status.get')
       if (current.result.machineName === undefined) {
         throw new RuntimeClientError(
           'incompatible_runtime',
@@ -51,7 +51,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       await client.call('settings.update', { machineName: requestedName })
     }
     // A blank override restores the detected name; read it from the runtime after writing.
-    const status = await client.call<RuntimeStatus>('status.get')
+    const status = await client.call('status.get')
     printResult({ ...status, result: describeRuntimeHost(status.result) }, json, formatHostName)
   },
   'environment add': async ({ flags, json }) => {
@@ -242,7 +242,9 @@ async function listRelayedWslHostsForCli(
   })
 }
 
-function describeRuntimeHost(status: RuntimeStatus): HostNameResult {
+function describeRuntimeHost(
+  status: Pick<RuntimeStatus, 'machineName' | 'hostPlatform'>
+): HostNameResult {
   return {
     ...(status.machineName ? { machineName: status.machineName } : {}),
     ...(status.hostPlatform ? { platform: status.hostPlatform } : {})
@@ -252,7 +254,7 @@ function describeRuntimeHost(status: RuntimeStatus): HostNameResult {
 /** The local row of `host list` still prints when this machine's runtime is not running. */
 async function readLocalHostDescriptor(client: RuntimeClient): Promise<HostNameResult> {
   try {
-    return describeRuntimeHost((await client.call<RuntimeStatus>('status.get')).result)
+    return describeRuntimeHost((await client.call('status.get')).result)
   } catch {
     return {}
   }

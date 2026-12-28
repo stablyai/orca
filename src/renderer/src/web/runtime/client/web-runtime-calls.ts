@@ -288,7 +288,11 @@ export function withRuntimeWorktreeOwner<T extends Worktree>(
 }
 
 export async function getRemoteRuntimeStatus(): Promise<RuntimeStatus> {
-  return callRuntimeResult<RuntimeStatus>('status.get', undefined, 15_000)
+  return callRuntimeResult<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
+    'status.get',
+    undefined,
+    15_000
+  )
 }
 
 export function pinnedWebSubscriptionOptions(

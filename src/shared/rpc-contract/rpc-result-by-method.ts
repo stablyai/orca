@@ -6,6 +6,7 @@ import type { ComputerRpcResults } from './computer/computer-rpc-results'
 import type { FileRpcResults } from './filesystem/file-rpc-results'
 import type { GitHubRpcResults } from './github/github-rpc-results'
 import type { GoogleRpcResults } from './google-rpc-results'
+import type { StatusRpcResults } from './host-management/status-rpc-results'
 import type { JiraRpcResults } from './jira/jira-rpc-results'
 import type { LinearRpcResults } from './linear/linear-rpc-results'
 import type { OrchestrationRpcResults } from './orchestration/orchestration-rpc-results'
@@ -40,6 +41,7 @@ export type RpcResultByMethod = AccountRpcResults &
   RepoRpcResults &
   SkillRpcResults &
   SshRpcResults &
+  StatusRpcResults &
   TerminalRpcResults &
   WorkspaceCleanupRpcResults &
   WorktreeRpcResults
