@@ -1,6 +1,7 @@
 // Costly-regression tests for pendingAgentSwitch owner preservation across failed competing writes (M6)
 // and conditional token release at settlement / failed-compensation outage (L6.1).
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { journalOpenRefusal } from '../native-chat/agent-session-journal/replay/journal-open-failure'
 import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { botChatFor } from './external-conversation-bots'
@@ -109,6 +110,69 @@ describe('pendingAgentSwitch rollback ownership across failed writes and settlem
     expect(h.link()?.pendingAgentSwitch).toBeUndefined()
   })
 
+  it('preserves rollback owner when a missing-folder adoptRun or silent no-op removeLink writes nothing (M6 residual)', async () => {
+    const h = await createHarness({ initialAgent: 'claude' })
+    await settleInitialTurn(h)
+    const baseFence = h.rig.store.getRecord(SESSION)?.providerSwitchedAtFence
+    const codexMarker = {
+      agent: 'codex' as const,
+      ...(baseFence !== undefined ? { baseFence } : {})
+    }
+    h.setBot({ agent: 'codex', launch: { model: 'gpt-6.2-sol' } })
+
+    // 1) Missing destination folder in same-bot adoptRun (no mocked setter): setter silently writes nothing,
+    //    writeLink throws external_conversation_link_unwritten without revoking the original owner, and refusal rolls back.
+    vi.spyOn(h.rig.host, 'send').mockImplementationOnce(async (_caller, params) => {
+      params.beforeRun?.()
+      expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+      expect(
+        h.seam.adoptRun(
+          SLACK_THREAD,
+          {
+            worktreeId: folderWorkspaceKey('missing'),
+            sessionId: 'missing-folder-session',
+            agent: 'claude',
+            bot: { kind: 'bot', botId: BOT_ID }
+          },
+          'Missing folder adoption'
+        )
+      ).toBe(false)
+      expect(h.link()?.sessionId).toBe(SESSION)
+      expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+      return diskFullRefusal()
+    })
+
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-m6-missing-folder-adopt', {
+        text: 'Rollback survives missing-folder adoptRun'
+      })
+    ).toEqual({ outcome: 'refused', reason: 'disk_full' })
+    expect(h.link()?.sessionId).toBe(SESSION)
+    expect(h.link()?.pendingAgentSwitch).toBeUndefined()
+
+    // 2) Silent no-op removeLink (setter returns without removing the link): owner is preserved and refusal rolls back.
+    vi.spyOn(h.rig.host, 'send').mockImplementationOnce(async (_caller, params) => {
+      params.beforeRun?.()
+      expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+      const noopOnce = vi
+        .spyOn(h.linkStore, 'updateFolderWorkspace')
+        .mockImplementationOnce(() => undefined)
+      removeLink(h.linkStore, SLACK_THREAD)
+      noopOnce.mockRestore()
+      expect(h.link()?.sessionId).toBe(SESSION)
+      expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+      return diskFullRefusal()
+    })
+
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-m6-silent-noop-remove', {
+        text: 'Rollback survives silent no-op removeLink'
+      })
+    ).toEqual({ outcome: 'refused', reason: 'disk_full' })
+    expect(h.link()?.sessionId).toBe(SESSION)
+    expect(h.link()?.pendingAgentSwitch).toBeUndefined()
+  })
+
   it('releases ownership tokens conditionally on settlement and failed compensation without touching durable state (L6.1)', async () => {
     const h = await createHarness({ initialAgent: 'claude' })
     await settleInitialTurn(h)
@@ -159,9 +223,14 @@ describe('pendingAgentSwitch rollback ownership across failed writes and settlem
     // 3) Ambiguous post-beforeRun throw releases its ownership token at settlement and leaves durable state intact.
     writeLinkFact(h.linkStore, SLACK_THREAD, { pendingAgentSwitch: undefined })
     const uncertainToken = peekNextToken()
+    let sawActiveOwnerBeforeTransportThrow = false
     vi.spyOn(h.rig.host, 'send').mockImplementationOnce(async (_caller, params) => {
       params.beforeRun?.()
-      expect(isPendingSwitchOwner(h.linkStore, SLACK_THREAD, uncertainToken)).toBe(true)
+      sawActiveOwnerBeforeTransportThrow = isPendingSwitchOwner(
+        h.linkStore,
+        SLACK_THREAD,
+        uncertainToken
+      )
       throw new Error('transport_lost_after_before_run')
     })
     expect(
@@ -169,6 +238,7 @@ describe('pendingAgentSwitch rollback ownership across failed writes and settlem
         text: 'Transport error after beforeRun'
       })
     ).toEqual({ outcome: 'unknown', reason: 'writer_failed' })
+    expect(sawActiveOwnerBeforeTransportThrow).toBe(true)
     expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
     expect(isPendingSwitchOwner(h.linkStore, SLACK_THREAD, uncertainToken)).toBe(false)
 
