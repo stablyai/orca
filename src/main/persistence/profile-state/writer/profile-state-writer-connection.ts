@@ -23,8 +23,6 @@ import {
 } from './profile-state-writer-slow-warning'
 import { ProfileStateWriterThread } from './profile-state-writer-thread'
 
-export type { ProfileStateWriterConnectionOptions } from './profile-state-writer-request'
-
 /** Store coalesces snapshots; this connection admits one materialized command. */
 export class ProfileStateWriterConnection {
   readonly ready: Promise<void>

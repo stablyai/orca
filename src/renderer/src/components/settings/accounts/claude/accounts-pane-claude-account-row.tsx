@@ -11,7 +11,6 @@ import { renameTargetFor, type AccountsPaneSectionModel } from '../accounts-pane
 import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude-sign-in-link-menu'
 import { claudeAccountRowCopy } from './claude-account-row-copy'
 import { ClaudeAccountRowActions } from './claude-account-row-actions'
-import { accountResetAction } from '../account-reset-action'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountCard, AccountCardTag } from '../account-card'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
@@ -67,13 +66,6 @@ export function renderClaudeAccountRow(
   })
   const reading = account.needsSignIn ? null : observedReading
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
-  const resetAction = accountResetAction({
-    reset: usageActions?.claudeReset,
-    accountId: account.id,
-    reading,
-    isActive,
-    isWsl: accountRuntimeView.runtime === 'wsl'
-  })
   const copy = claudeAccountRowCopy({
     account,
     plan,
@@ -186,7 +178,6 @@ export function renderClaudeAccountRow(
                 ? account.id
                 : undefined
             }
-            reset={resetAction}
             t={t}
           />
         )

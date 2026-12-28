@@ -38,11 +38,7 @@ export function registerCellDrainRoutes(
   config: RelayConfig,
   operations: Pick<
     RelayAppOperations,
-    | 'drain'
-    | 'idleRehome'
-    | 'drainHost'
-    | 'regionalRehomeTrustProbeHostExists'
-    | 'cellIncarnation'
+    'drain' | 'idleRehome' | 'drainHost' | 'regionalRehomeTrustProbeHostExists' | 'cellIncarnation'
   >,
   {
     verifyRegionalRehomeToken,
@@ -63,7 +59,11 @@ export function registerCellDrainRoutes(
     const body = z
       .object({
         v: z.literal(1),
-        graceMs: z.number().int().nonnegative().max(60 * 60 * 1000),
+        graceMs: z
+          .number()
+          .int()
+          .nonnegative()
+          .max(60 * 60 * 1000),
         // Spreads the drain sends, and so the re-dials, over this window.
         paceWindowMs: z.number().int().nonnegative().max(DRAIN_PACE_WINDOW_MAX_MS).optional()
       })
@@ -117,9 +117,7 @@ export function registerCellDrainRoutes(
     if (requestTooLarge(context.req.header('content-length'))) {
       return context.json({ error: 'request_too_large' }, 413)
     }
-    const body = RegionalHostDrainSchema.safeParse(
-      await context.req.json().catch(() => null)
-    )
+    const body = RegionalHostDrainSchema.safeParse(await context.req.json().catch(() => null))
     if (!body.success) {
       return context.json({ error: 'invalid_request' }, 400)
     }

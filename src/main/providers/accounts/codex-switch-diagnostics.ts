@@ -1,7 +1,10 @@
-import { normalizeProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
+import {
+  defaultProviderAccountOrder,
+  normalizeProviderAccountOrder
+} from '#shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
 import { readPausedAccountIds } from '#shared/settings/paused-accounts'
-import type { AutomaticAccountSwitchSkip } from './automatic-switch-adapter'
+import type { AutomaticAccountSwitchSkip, AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import {
   automaticAccountSwitchReasonText,
   translateAutomaticSwitchText,
@@ -46,7 +49,10 @@ export function withCodexSwitchDiagnostics(
       ? {
           ...result,
           codexCandidateExclusions: codexCandidateExclusions(
-            normalizeProviderAccountOrder(accounts, settings.providerAccountOrder?.codex),
+            normalizeProviderAccountOrder(
+              defaultProviderAccountOrder(accounts),
+              settings.providerAccountOrder?.codex
+            ),
             excluded
           )
         }
@@ -56,11 +62,11 @@ export function withCodexSwitchDiagnostics(
 
 export function terminalAccountSwitchReasonText(
   reason: AutomaticAccountSwitchSkipReason,
-  agent: string,
+  adapter: Pick<AutomaticSwitchAdapter, 'provider' | 'label'>,
   exclusions?: readonly CodexCandidateExclusion[]
 ): string {
   return withCodexCandidateExclusions(
-    automaticAccountSwitchReasonText(reason, agent),
+    automaticAccountSwitchReasonText(reason, adapter),
     exclusions,
     translateAutomaticSwitchText
   )

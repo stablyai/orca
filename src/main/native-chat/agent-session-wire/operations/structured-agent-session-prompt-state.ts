@@ -1,5 +1,5 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionCancelResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionCancelResult } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 import { readContextStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 

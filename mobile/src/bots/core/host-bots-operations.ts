@@ -13,10 +13,10 @@ import { salvagedOptional, salvagingArray } from '../../../../src/shared/validat
 import { workspaceKeyOfRow } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
-import { normalizeBotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../src/shared/bots/bot-sidebar-view'
+import { normalizeBotFolderMirror } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import { CONNECTOR_SOURCES } from '../../../../src/shared/connectors/external-conversation-link'
-import { CONNECTOR_CLOUD_STATUSES } from '../../../../src/shared/bots/connector-cloud-status'
+import { CONNECTOR_CLOUD_STATUSES } from '../../../../src/shared/bots/connectors/connector-cloud-status'
 import { PairedServerServersResult } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 
 // The phone's one bot shape, for the list, links and sheet. `agent` and `permissionMode` follow
@@ -97,6 +97,12 @@ const botWaitsSchema = z.record(
 
 const botNeedsYouSchema = z.record(z.string(), z.number().int().nonnegative())
 
+const listedBots = salvagingArray(phoneBotSchema)
+const roster = z.custom<unknown[]>(Array.isArray).transform((rows) => {
+  const bots = listedBots.parse(rows)
+  return { kept: bots, incomplete: bots.length !== rows.length }
+})
+
 export const botsListRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.list-or-skip',
@@ -107,7 +113,7 @@ export const botsListRead = bindDeferredRpcOperation(
       'bots',
       z
         .looseObject({
-          bots: salvagingArray(phoneBotSchema),
+          bots: roster,
           botsEnabled: z.boolean(),
           hideBotCreatedWorkspaces: z.boolean(),
           // The host's Bot options; a host from before them lists in its saved order.
@@ -127,7 +133,8 @@ export const botsListRead = bindDeferredRpcOperation(
         // Off, the host's own sidebar lists its bot homes as ordinary folders, so the phone does too.
         .transform((listing) => ({
           enabled: listing.botsEnabled,
-          bots: listing.botsEnabled ? listing.bots : [],
+          bots: listing.botsEnabled ? listing.bots.kept : [],
+          ...(listing.botsEnabled && listing.bots.incomplete ? { incomplete: true as const } : {}),
           hideBotCreated: listing.hideBotCreatedWorkspaces,
           view: normalizeBotSidebarView(listing.botSidebarView),
           folders: normalizeBotFolderMirror(listing.botSidebarFolders),

@@ -1,4 +1,4 @@
-import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { CurrentRequestsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/agent-session-current-requests-params'
@@ -19,6 +19,7 @@ export const STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS = [
     name: 'agentSession.currentRequests',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CurrentRequestsParams,
     handler: async (params, ctx) => {
       if (!clientReadsCurrentRequests(ctx)) {

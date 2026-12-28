@@ -7,7 +7,8 @@ export type MetricEvent =
   | 'control_active'
   | 'control_close'
   // A control gone before activation: label = phase reached ('hello' | 'checking' | 'proof'),
-  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code.
+  // value 1, double2 = ms since the upgrade (-1 if unknown), reason = close code. A 4401 in 'proof'
+  // adds detail (blob6) = why it ended (host-relay/challenge-rejection.ts).
   | 'control_handshake_end'
   // A handshake the relay could not finish (storage or RPC failure), closed 4429: label = phase, reason = error name.
   | 'control_handshake_error'
@@ -61,7 +62,7 @@ export type MetricEvent =
   // ends that way: value = seconds past the held exp. A hold that runs out is auth_expired_close
   // 'keys_unavailable'. Reason 'keepalive' | 'legacy'.
   | 'auth_expired_held'
-  // Control closed for silence (deadControlMetric, host-relay-control.ts).
+  // Control closed for silence (host-relay/control-liveness.ts).
   | 'silence_close'
   // A host's control came back after its last control closed: value = seconds from when that
   // control was last known alive (silence closes) or closed (others) to this activation; label =
@@ -113,7 +114,7 @@ export type MetricEvent =
   // SPLICE_COLO_SAMPLE: label = the splice object's own colo, reason = the desktop's place.
   | 'splice_colo'
 
-// blobs: [event, label, version, reason, place]; doubles: [value, ...extra]. place is the
+// blobs: [event, label, version, reason, place, detail?]; doubles: [value, ...extra]. place is the
 // client's ingress '<continent>/<colo>' (e.g. 'AS/HKG'), '' where no client is involved. A verified
 // ingress hop appends the client's country (as the ingress reports it, else the hop's) and the hop's
 // name: 'AS/HKG/CN/cn' (continent/colo are then the hop's). One index per event for sampling.
@@ -123,13 +124,24 @@ export type MetricEvent =
 // is sum(_sample_interval * double2). No other event has it.
 const HEARTBEAT_FACTOR = 10
 
-export function metric(env: Env, event: MetricEvent, value = 1, label = '', extra: number[] = [], reason = '', place = ''): void {
+export function metric(
+  env: Env,
+  event: MetricEvent,
+  value = 1,
+  label = '',
+  extra: number[] = [],
+  reason = '',
+  place = '',
+  detail = ''
+): void {
   const heartbeat = event === 'alarm_lag_ms' || event === 'pong_rtt_ms'
-  if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) { return }
+  if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) {
+    return
+  }
   try {
     env.METRICS?.writeDataPoint({
       indexes: [event],
-      blobs: [event, label, env.EDGE_VERSION ?? 'dev', reason, place],
+      blobs: [event, label, env.EDGE_VERSION ?? 'dev', reason, place, ...(detail ? [detail] : [])],
       doubles: heartbeat ? [value, ...extra, HEARTBEAT_FACTOR] : [value, ...extra]
     })
   } catch {
@@ -138,9 +150,15 @@ export function metric(env: Env, event: MetricEvent, value = 1, label = '', extr
 }
 
 // From the Worker's request (cf is absent in local dev).
-export function requestPlace(request: Request, ingress?: { name: string; country?: string } | null): string {
-  const cf = (request as Request & { cf?: { colo?: string; continent?: string; country?: string } }).cf
-  if (!cf) { return ingress ? `local/${ingress.name}` : 'local' }
+export function requestPlace(
+  request: Request,
+  ingress?: { name: string; country?: string } | null
+): string {
+  const cf = (request as Request & { cf?: { colo?: string; continent?: string; country?: string } })
+    .cf
+  if (!cf) {
+    return ingress ? `local/${ingress.name}` : 'local'
+  }
   const place = `${cf.continent ?? '?'}/${cf.colo ?? '?'}`
   return ingress ? `${place}/${ingress.country ?? cf.country ?? '?'}/${ingress.name}` : place
 }

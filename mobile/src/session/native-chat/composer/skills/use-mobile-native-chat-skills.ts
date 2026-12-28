@@ -5,7 +5,7 @@ import type {
   SkillDiscoverySource
 } from '../../../../../../src/shared/skills/discovery/skills'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import { isNativeChatSkillForAgent } from '../../../../../../src/shared/native-chat/input/commands/native-chat-skill-visibility'
+import { nativeChatSkillsForAgent } from '../../../../../../src/shared/native-chat/input/commands/native-chat-skill-visibility'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { defineHostQuery, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
@@ -134,9 +134,7 @@ export function useMobileNativeChatSkills(args: {
     }
     return {
       status: 'ready',
-      skills: data.filtered
-        ? data.skills
-        : data.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, data))
+      skills: data.filtered ? data.skills : nativeChatSkillsForAgent(agent, data)
     }
   }, [agent, data, demanded, isError, supported])
 

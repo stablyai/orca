@@ -121,7 +121,7 @@ export function pruneWorktreeStateForRepo(
     )!
   }
   if (state.workspaceSessionsByHostId) {
-    let nextByHost = state.workspaceSessionsByHostId
+    let nextByHost: Partial<Record<string, WorkspaceSessionState>> = state.workspaceSessionsByHostId
     for (const [partitionHostId, session] of Object.entries(state.workspaceSessionsByHostId)) {
       if (!pruneAllHostPartitions && partitionHostId !== hostId) {
         continue

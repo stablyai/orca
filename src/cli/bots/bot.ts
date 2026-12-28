@@ -26,7 +26,7 @@ import {
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 
 export function callBots<TResult>(
   client: HandlerContext['client'],
@@ -172,6 +172,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       chatId: string
       title: string | null
       focused: boolean
+      opensRoom?: boolean
     }>(client, 'bots.chats.open', {
       ...callerChat(),
       ...(bot ? { bot } : {}),
@@ -182,7 +183,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       result,
       json,
       (value) =>
-        `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
+        `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId}${value.opensRoom ? '' : ` in ${value.bot}'s tabs`}.`
     )
   },
   'bot list': async ({ client, json }) => {

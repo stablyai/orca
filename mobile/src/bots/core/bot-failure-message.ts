@@ -1,15 +1,21 @@
 import { translate } from '../../i18n/mobile-i18n'
+import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import {
   botFailureText,
   readBotFailure,
   type BotFailure
-} from '../../../../src/shared/bots/bot-failure-copy'
+} from '../../../../src/shared/bots/core/bot-failure-copy'
 
 /** A bot failure the host sent by code, in the phone's language; null when it sent none. */
 export function botFailureMessage(error: unknown): string | null {
   const failure = refusalBotFailure(error)
   return failure ? botFailureText(failure, translate) : null
+}
+
+/** Why the host refused a bot tool or MCP server change, in the phone's language when it sent a code. */
+export function toolChangeErrorText(error: unknown): string {
+  return botFailureMessage(error) ?? hostRpcErrorText(error, translate)
 }
 
 function refusalBotFailure(error: unknown): BotFailure | null {

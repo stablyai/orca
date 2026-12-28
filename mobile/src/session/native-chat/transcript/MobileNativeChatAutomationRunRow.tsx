@@ -19,7 +19,7 @@ import {
   mergedRunFailures,
   type MergedRunFailure
 } from '../../../../../src/shared/native-chat/transcript/events/native-chat-event-plan'
-import { botAutomationWhenParts } from '../../../../../src/shared/bots/bot-automation-when'
+import { botAutomationWhenParts } from '../../../../../src/shared/bots/automations/bot-automation-when'
 import { formatAutomationScheduleDescriptor } from '../../../automations/automation-schedule-label'
 import { MobileSourceCopyButton } from '../../../components/code-presentation/MobileSourceCopyButton'
 import { automationRunMark } from '../../../../../src/shared/automations/automation-chat-row'

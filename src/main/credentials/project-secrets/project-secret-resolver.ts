@@ -1,4 +1,4 @@
-import { dedupeInFlightRun } from '../../runtime/concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import type {
   HostProjectSecretBinding,

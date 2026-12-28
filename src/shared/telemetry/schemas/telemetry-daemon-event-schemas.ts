@@ -45,17 +45,12 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export {
   daemonStartFailedSchema,
-  runtimeRpcStartErrorClassSchema,
   runtimeRpcStartFailedSchema,
   remoteOutboundBudgetCloseSchema,
   mainThreadHangDetectedSchema,
   codexTrustGrantSchema,
   settingsChangedSchema,
   profileStateAuthoritySelectedSchema,
-  hookInstallAgentSchema,
-  agentHookInstallFailedSchema,
-  agentHookUnattributedSchema,
-  agentHookTransportBlockedSchema,
   agentHookEventSchemas,
   type RuntimeRpcStartErrorClass,
   type HookInstallAgent
@@ -183,7 +178,7 @@ export const daemonLifecycleSchema = lazyZodSchema(() =>
   ])
 )
 
-export const daemonAuditEligibilityBaseSchema = lazyZodSchema(() =>
+const daemonAuditEligibilityBaseSchema = lazyZodSchema(() =>
   z.object({
     state: z.enum(DAEMON_AUDIT_STATE_VALUES),
     reason: z.enum(DAEMON_AUDIT_REASON_VALUES),

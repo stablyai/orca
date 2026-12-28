@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   MOBILE_BRIDGE_MAX_FRAME_BYTES,
   MOBILE_BRIDGE_MAX_REPLY_BYTES
-} from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+} from '#shared/mobile-bridge/mobile-bridge-frame-bytes'
 import type {
   AgentSenderAssociation,
   AgentSenderPublication
-} from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
-import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
-import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
+import { remoteRpcContentBudget } from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { SESSION_TAB_METHODS } from './session-tabs'
@@ -146,43 +146,31 @@ class BudgetTestRuntime extends OrcaRuntimeService {
   constructor(initial: RuntimeMobileSessionTabsResult[]) {
     super()
     this.currentSnapshots = initial
-    vi.spyOn(this.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
-    vi.spyOn(this.sessionTabsInventory, 'listAllWithChangeSequence').mockImplementation(
+    vi.spyOn(this.parts.tabs.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
+    vi.spyOn(this.parts.tabs.sessionTabsInventory, 'listAllWithChangeSequence').mockImplementation(
       async () => ({ snapshots: this.currentSnapshots, changeSequence: this.sequence })
     )
-    vi.spyOn(this.sessionTabsInventory, 'listAll').mockImplementation(
+    vi.spyOn(this.parts.tabs.sessionTabsInventory, 'listAll').mockImplementation(
       async () => this.currentSnapshots
     )
-  }
-
-  override async listMobileSessionTabs(): Promise<RuntimeMobileSessionTabsResult> {
-    const first = this.currentSnapshots[0]
-    if (!first) {
-      throw new Error('Missing snapshot')
+    const first = (): RuntimeMobileSessionTabsResult => {
+      const snapshot = this.currentSnapshots[0]
+      if (!snapshot) {
+        throw new Error('Missing snapshot')
+      }
+      return snapshot
     }
-    return first
-  }
-
-  override async activateMobileSessionTab(
-    _worktreeSelector: string,
-    _tabId: string,
-    _leafId?: string,
-    opts?: { includeAgentSenders?: boolean }
-  ): Promise<RuntimeMobileSessionTabsResult> {
-    this.activateIncludeAgentSendersCalls.push(opts?.includeAgentSenders)
-    const first = this.currentSnapshots[0]
-    if (!first) {
-      throw new Error('Missing snapshot')
+    const { tabs, tabEdits } = this.parts
+    tabs.listMobileSessionTabs = async () => first()
+    tabs.onMobileSessionTabsChanged = (listener) => {
+      this.listener = listener
+      return () => {
+        this.listener = undefined
+      }
     }
-    return first
-  }
-
-  override onMobileSessionTabsChanged(
-    cb: (snapshot: RuntimeMobileSessionTabsResult, seq: number) => void
-  ): () => void {
-    this.listener = cb
-    return () => {
-      this.listener = undefined
+    tabEdits.activateMobileSessionTab = async (...args) => {
+      this.activateIncludeAgentSendersCalls.push(args[3]?.includeAgentSenders)
+      return first()
     }
   }
 

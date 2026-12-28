@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { buildFolderMembership } from './workspace-cleanup-folder-membership'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
@@ -28,7 +28,7 @@ function createStubStore(): RuntimeStore {
 function createStubRuntime(): OrcaRuntimeService {
   const raw = {
     getLocalProvider: () => ({ listProcesses: async () => [] }),
-    listTerminals: async () => ({ terminals: [], truncated: false })
+    parts: { queries: { listTerminals: async () => ({ terminals: [], truncated: false }) } }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the terminal methods read by decideWorkspaceCleanups.
   return raw as unknown as OrcaRuntimeService
@@ -158,5 +158,40 @@ describe('workspace cleanup folder-group and paired-host invariants', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+
+  it('does not treat a stored worktree parent as a folder', () => {
+    // Recheck listing holds only C; B (parent A) and A exist only in stored lineage.
+    const raw = {
+      getBots: () => [],
+      getAllWorkspaceLineage: () => ({
+        'worktree:wt-b': {
+          childWorkspaceKey: 'worktree:wt-b',
+          parentWorkspaceKey: 'worktree:wt-a',
+          capturedAt: 1
+        },
+        'worktree:wt-c': {
+          childWorkspaceKey: 'worktree:wt-c',
+          parentWorkspaceKey: 'worktree:wt-b',
+          capturedAt: 1
+        }
+      }),
+      getAllWorktreeLineage: () => ({
+        'wt-b': { parentWorktreeId: 'wt-a' },
+        'wt-c': { parentWorktreeId: 'wt-b' }
+      }),
+      getAllCrossStoreWorkspaceLineage: () => ({}),
+      getWorktreeMeta: () => undefined
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the RuntimeStore methods read by buildFolderMembership.
+    const store = raw as unknown as RuntimeStore
+    const c: RuntimeWorktreePsSummary = {
+      ...summary('wt-c', 'f-1'),
+      workspaceLineage: undefined,
+      parentWorktreeId: 'wt-b'
+    }
+    const membership = buildFolderMembership(store, [c])
+    expect(membership.siblingsOf(c)).toEqual([])
+    expect(membership.localFolderKeyOf(c)).toBeNull()
   })
 })
