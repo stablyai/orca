@@ -175,7 +175,7 @@ export async function attachMainWindowServices(
       hydrateLocalPtyRegistryAtBoot(store, (ptyId, worktreeId) =>
         runtime.windowOwnership.bindPty(
           ptyId,
-          runtime.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
+          runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, LOCAL_EXECUTION_HOST_ID)
         )
       )
     )
