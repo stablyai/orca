@@ -281,6 +281,42 @@ if (PHASE === 'fault') {
   })
 }
 
+// #90531: links whose folder is written down at the checkpoint, and the other ways to spell a folder.
+if (PHASE === 'recheck') {
+  const root = PLACES.home, busy = async () => false
+  await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
+  const user = (w) => sh('cd ' + q(w) + "; mkdir data; printf 'user row\\n' > data/user.db; printf 'edited by the user\\n' > b.txt"), agentWork = (w) => sh('cd ' + q(w) + "; mv data moved; printf 'agent\\n' > a.txt; printf 'agent\\n' > agent-new.txt")
+  /** want.ok: a full rewind; otherwise nothing may change in any of the folders. */
+  const check = async (name, { cwd, distro = D, repo, work, folder, watch = [repo], move, want, saved }) => {
+    const c = chat(cwd, 'one', distro); let row = saved, cap = null
+    if (saved) await c.storage.write({ kind: 'upsert', row }); else { user(work); await sleep(2500); cap = await c.capture(); row = await c.row(); agentWork(work); if (move) move() }
+    const id = saved ? { sessionId: row.sessionId, itemId: row.itemId } : c.id, was = watch.map(manifest), pre = await c.service.preflightRestoreForRewind({ ...id, isWorkspaceBusy: busy }).catch((e) => 'THREW ' + e.message), r = await c.service.restoreForRewind({ ...id, operationId: 'op', isWorkspaceBusy: busy })
+    const now = watch.map(manifest), left = watch.flatMap((p) => sh('test -d ' + q(p) + '/.git && echo y || true').trim() ? leftovers(p) : []), get = (x) => sh('cat ' + q(work + '/' + x) + ' 2>/dev/null || printf GONE').trim()
+    const files = { tracked: get('a.txt'), userEdit: get('b.txt'), agentFile: get('agent-new.txt'), userFile: get('moved/user.db') === 'user row' ? 'KEPT' : 'DELETED' }, unchanged = was.every((x, i) => x === now[i])
+    const rewound = r.ok === true && files.tracked === 'tracked' && files.userEdit === 'edited by the user' && files.agentFile === 'GONE' && files.userFile === 'KEPT', rowOk = Boolean(saved) || (row?.status === 'ready' && (folder === undefined || (row.folderTarget ?? null) === folder) && (want.clock === undefined || typeof row.workspaceClockMs === 'number'))
+    const ok = rowOk && !left.length && (want.ok ? rewound && pre === null : unchanged && r.ok === false && r.reason === want.reason && pre === want.pre)
+    verdict('recheck: ' + name, want.info ? 'info' : ok, { preflight: pre, restore: r, unchanged, ...files, folderTarget: row?.folderTarget ?? null, clock: row?.workspaceClockMs ?? null, gitCommonDir: row?.gitCommonDir, row: row?.status, left, captureMs: cap?.ms, warnings: c.warnings })
+    if (!want.ok && !unchanged) log('before:\n' + was.join('--\n') + 'after:\n' + now.join('--\n'))
+  }
+  const good = { ok: true, clock: true }
+  for (const at of ['/sub', '']) await guarded('link ' + at, async () => { const p = root + '/k1' + (at ? 's' : 'r'), l = p + '-link'; make(p); sh('rm -f ' + q(l) + '; ln -s ' + q(p + at) + ' ' + q(l)); await check('1 link to ' + (at ? 'a subfolder' : 'the repo root') + ', not moved', { cwd: unc(l), repo: p, work: p + at, folder: p + at, want: good }) })
+  for (const at of ['', '/sub']) for (const to of ['an unrelated repo', 'a copy with its .git', 'another worktree']) await guarded('moved ' + at + to, async () => {
+    const p = root + '/k2' + (at ? 's' : 'r') + to.replace(/\W/g, ''), other = p + '-other', l = p + '-link'; make(p); sh('rm -rf ' + q(other) + ' ' + q(l) + '; ln -s ' + q(p + at) + ' ' + q(l))
+    const move = () => { if (to === 'an unrelated repo') make(other); else sh(to.startsWith('a copy') ? 'cp -a ' + q(p) + ' ' + q(other) : 'cd ' + q(p) + '; git worktree add -q ' + q(other) + ' -b other'); sh('cd ' + q(other + at) + "; mkdir -p keep; printf 'mine\\n' > a.txt; printf 'mine\\n' > only-here.txt; printf 'mine\\n' > keep/x.txt; ln -sfn " + q(other + at) + ' ' + q(l)) }
+    const why = to === 'an unrelated repo' ? 'checkpoint-unavailable' : 'folder-changed'; await check('2 link to ' + (at ? 'a subfolder' : 'the repo root') + ', then moved to ' + to, { cwd: unc(l), repo: p, work: p + at, watch: [p, other], move, want: { reason: why, pre: why } })
+  })
+  for (const at of ['', '/sub']) await guarded('old ' + at, async () => {
+    const p = '/home/u/qarw/old/k3' + (at ? 's' : 'r'), l = p + '-link', file = join(out, 'row-k3' + (at ? 's' : 'r') + '.json')
+    if (BUILD === 'main') { make(p); sh('rm -f ' + q(l) + '; ln -s ' + q(p + at) + ' ' + q(l)); user(p + at); await sleep(2500); const c = chat(unc(l)); await c.capture(); const row = await c.row(); agentWork(p + at); writeFileSync(file, JSON.stringify(row)); return log('saved ' + JSON.stringify(row)) }
+    const saved = JSON.parse(readFileSync(file, 'utf8')); await check("3 main's checkpoint through a link to " + (at ? 'a subfolder' : 'the repo root'), { cwd: saved.cwd, repo: p, work: p + at, saved, want: { reason: 'folder-changed', pre: 'folder-changed' } })
+  })
+  await guarded('C:', async () => { const p = PLACES['mnt-c'] + '/k4'; make(p); await check('4 chat folder C:\\..., Git in the distro', { cwd: 'C:\\qarw\\' + BUILD + '\\k4', repo: p, work: p, want: good }) })
+  const net = (...a) => { const r = spawnSync('net.exe', ['use', ...a], { encoding: 'utf8', env }); return 'exit ' + r.status + ' ' + (r.stdout + r.stderr).trim().replace(/\s+/g, ' ') }
+  await guarded('letter', async () => { log('map Z: ' + net('Z:', '\\\\wsl.localhost\\' + D, '/persistent:no')); try { for (const distro of [D, null]) { const n = 'k4z' + (distro ? 'd' : 'n'), p = root + '/' + n; make(p); await check('4 mapped letter to the distro, chat ' + (distro ? 'names the distro' : 'names no distro'), { cwd: 'Z:\\home\\u\\qarw\\' + BUILD + '\\' + n, distro, repo: p, work: p, want: good }) } } finally { log('remove Z: ' + net('Z:', '/delete', '/y')) } })
+  await guarded('link to C:', async () => { const p = PLACES['mnt-c'] + '/k5', l = root + '/k5-link'; make(p); sh('mkdir -p ' + q(root) + '; rm -f ' + q(l) + '; ln -s ' + q(p) + ' ' + q(l)); await check('5 link in /home to a repo on /mnt/c', { cwd: unc(l), repo: p, work: p, want: { reason: 'file-restore-failed', pre: 'checkpoint-unavailable' } }) })
+  for (const host of ['wsl.localhost', 'wsl$']) await guarded('plain ' + host, async () => { const p = root + '/k6' + host.length; make(p); await check('6 ordinary /home folder through ' + host, { cwd: unc(p, host), repo: p, work: p, folder: null, want: good }) })
+}
+
 if (PHASE === 'big') for (const [place, p, n] of [['home', '/home/u/qarw/big', 40000], ['mnt-c', '/mnt/c/qarw/big', 8000]]) await guarded(`case 3 big ${place}`, async () => {
   if (BUILD === 'main') { make(p); const t = Date.now(); sh(`cd ${q(p)}; python3 - <<'P'
 import os,random
