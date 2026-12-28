@@ -96,7 +96,15 @@ export function fallbackEffortChoices(
     ? (findCatalogModel(catalog, model)?.options ?? catalog.unknownModelOptions ?? [])
     : []
   const kind = options.find((option) => option.id === 'effort')?.kind
-  const choices = kind && kind.type !== 'boolean' ? kind.choices : []
+  const choices = kind && kind.type !== 'boolean' ? [...kind.choices] : []
+  // An unlisted model also offers the catalog's launch-only efforts (OpenCode's variants).
+  if (catalog && !findCatalogModel(catalog, model)) {
+    for (const value of catalog.unknownModelLaunchOnlyEfforts ?? []) {
+      if (!choices.some((choice) => choice.value === value)) {
+        choices.push({ value, label: value })
+      }
+    }
+  }
   return choices
     .filter((choice) => fallbackEffortOffered(agent, model, choice.value))
     .map((choice) => ({ value: choice.value, label: choice.label }))
