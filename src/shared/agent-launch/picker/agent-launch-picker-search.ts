@@ -61,7 +61,7 @@ const normalizedModels = new WeakMap<AgentPickerModel, string[]>()
 const modelTokens = (model: AgentPickerModel): string[] => {
   let words = normalizedModels.get(model)
   if (!words) {
-    words = tokens([model.id, model.label].join(' '))
+    words = indexedModelTokens([model.id, model.label].join(' '))
     normalizedModels.set(model, words)
   }
   return words
@@ -69,6 +69,10 @@ const modelTokens = (model: AgentPickerModel): string[] => {
 
 const EXTRA_HIGH_RE = /extra[\s-]*high/g
 const XHIGH_HIGHLIGHT_LENGTH = 'extra high'.length
+const CHAR_0 = 48
+const CHAR_9 = 57
+const CHAR_A = 97
+const CHAR_Z = 122
 
 const tokens = (value: string): string[] =>
   value
@@ -76,6 +80,22 @@ const tokens = (value: string): string[] =>
     .replace(EXTRA_HIGH_RE, 'xhigh')
     .split(/[\s_\-/·]+/)
     .filter(Boolean)
+
+// Why: version prefixes like `k3.2`, `v3.2`, or `qwen3.5` have no separator before the digits.
+const indexedModelTokens = (value: string): string[] => {
+  const unique = new Set<string>()
+  for (const token of tokens(value)) {
+    unique.add(token)
+    for (let i = 1; i < token.length; i += 1) {
+      const prev = token.charCodeAt(i - 1)
+      const curr = token.charCodeAt(i)
+      if (prev >= CHAR_A && prev <= CHAR_Z && curr >= CHAR_0 && curr <= CHAR_9) {
+        unique.add(token.slice(i))
+      }
+    }
+  }
+  return [...unique]
+}
 const score = (word: string, values: readonly string[]): number =>
   values.includes(word)
     ? 2
