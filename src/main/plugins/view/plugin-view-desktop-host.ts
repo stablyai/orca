@@ -1,3 +1,4 @@
+import type { WebContents } from 'electron'
 import { z } from 'zod'
 import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
 import type {
@@ -5,6 +6,7 @@ import type {
   PluginDesktopState,
   PluginDevAction
 } from '../plugin-desktop-snapshot'
+import { livePluginFrameGuests } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
 import { loadPluginViewDesktop, pluginWindowContents } from './plugin-view-desktop-binding'
 import { isPluginShotWindowShown } from './plugin-shot-policy'
 import { shootPluginReplay } from './plugin-view-replay-shot'
@@ -30,8 +32,7 @@ export async function runPluginDevTool(
       mainWindow() !== window ||
       window?.isDestroyed() ||
       window?.webContents.mainFrame !== frame ||
-      (action.method !== 'shotReplay' &&
-        (!state.chords.isRunnable(pluginKey) || state.findApprovedPlugin(pluginKey) !== plugin))
+      (action.method !== 'shotReplay' && state.findApprovedPlugin(pluginKey) !== plugin)
     ) {
       throw new Error('Plugin unavailable')
     }
@@ -47,7 +48,7 @@ export async function runPluginDevTool(
         action.params
       )
     }
-    if (!plugin || revision === undefined) {
+    if (!plugin || revision === undefined || !state.chords.isRunnable(pluginKey)) {
       throw new Error('Plugin unavailable')
     }
     const view = await loadPluginViewDesktop(() => window, {
@@ -56,15 +57,24 @@ export async function runPluginDevTool(
         if (!url) {
           return
         }
-        if (!guest || guest.isDestroyed()) {
+        // A panel can change its URL and use the window capture. Editors still require their guest.
+        const candidates = guest
+          ? [guest]
+          : action.method === 'shot'
+            ? livePluginFrameGuests(pluginKey)
+            : []
+        const matches = (each: WebContents) =>
+          !each.isDestroyed() &&
+          each.hostWebContents === window?.webContents &&
+          url.startsWith(`${each.mainFrame.origin}/`)
+        const pages = candidates
+          .filter(matches)
+          .map((contents) => ({ contents, page: contents.mainFrame }))
+        if (pages.length === 0) {
           throw new Error('Plugin guest unavailable')
         }
-        const page = guest.mainFrame
         guestCurrent = () =>
-          !guest.isDestroyed() &&
-          guest.hostWebContents === window?.webContents &&
-          guest.mainFrame === page &&
-          guest.getURL() === url
+          pages.every(({ contents, page }) => matches(contents) && contents.mainFrame === page)
         assertActive()
       },
       source: { approved: plugin, revision },
