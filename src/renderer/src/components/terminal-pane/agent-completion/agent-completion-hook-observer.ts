@@ -218,7 +218,10 @@ export function createAgentCompletionHookObserver({
       if (isFiniteNumber(turnCompletedAt)) {
         rememberHandledTurnCompletedAt(turnCompletedAt)
       }
-      observeHookStatus(unstampedPayload)
+      // A parked mirror already alerted on release. Keep the stamp without replaying a synthetic done.
+      if (!payload.switchFailure) {
+        observeHookStatus(unstampedPayload)
+      }
     }
   }
 }
