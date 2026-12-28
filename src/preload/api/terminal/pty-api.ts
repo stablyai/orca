@@ -176,8 +176,10 @@ export type PtyApi = PtyPaneAttachApi &
     ) => Promise<PtyRendererDeliveryHealthReply>
     onDeliveryReset?: (listener: () => void) => () => void
     onInputAvailability?: (
-      listener: (available: boolean, recovering: boolean) => void
+      listener: (available: boolean) => void,
+      attachedIds: () => string[]
     ) => () => void
+    awaitingInputAttach?: (id: string) => boolean
     refuseLineSuffix?: (id: string, data: string) => boolean
     refuseUnboundInput?: (id: string, data: string | { endsLine: boolean }) => boolean
     bindInterruptedLine?: (previous: string, id: string) => void

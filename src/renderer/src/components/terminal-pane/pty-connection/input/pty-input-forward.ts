@@ -1,4 +1,5 @@
 import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
+import { ptyDataHandlers } from '../../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
 import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
 import { rescalePixelMouseReport } from '../../emulation/terminal-capability-replies'
@@ -55,6 +56,7 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'runtimeEnvironmentId'
     | 'worktreeConnectionId'
     | 'legacyRelayBridgePtyId'
+    | 'syncPanePtyLayoutBinding'
     | 'restoredPtyIdForTransport'
     | 'tab'
     | 'interruptedLine'
@@ -75,12 +77,10 @@ type PtyInputForwardSession = PaneSessionBase &
 
 // One subscription per document. Refuse before a paste or a pre-ready draft can queue it.
 let inputAvailable: boolean | undefined
-let hadGap = false
 const startingPanes = new Map<PtyInputForwardSession, () => void>()
 
-function inputAvailabilityChanged(open: boolean, recovering: boolean): void {
+function inputAvailabilityChanged(open: boolean): void {
   inputAvailable = open
-  hadGap = recovering
   if (!open) {
     for (const discard of startingPanes.values()) {
       discard()
@@ -113,10 +113,18 @@ function paneInputGuard(session: PtyInputForwardSession) {
       (typed && !isXtermMouseReport(data) && session.interruptedLine.shouldDropTyped(data))
   }
   if (inputAvailable === undefined) {
-    api.onInputAvailability?.(inputAvailabilityChanged)
+    api.onInputAvailability?.(inputAvailabilityChanged, () => [...ptyDataHandlers.keys()])
   }
   let unboundId: string | undefined
-  let bound = false
+  const syncBinding = session.syncPanePtyLayoutBinding
+  session.syncPanePtyLayoutBinding = (id) => {
+    if (id && !session.disposed && session.transport.getPtyId() === id) {
+      startingPanes.delete(session)
+      api.bindInterruptedLine?.(unboundId ?? session.cacheKey, id)
+      unboundId = undefined
+    }
+    syncBinding(id)
+  }
   let ended = false
   const discard = (): void => {
     if (
@@ -125,7 +133,7 @@ function paneInputGuard(session: PtyInputForwardSession) {
       session.transport.isHoldingInput?.()
     ) {
       session.transport.abandonPreconnectInput?.()
-      unboundId = session.cacheKey
+      unboundId = previousPtyId(session) ?? session.cacheKey
       if (refuse(unboundId, { endsLine: ended })) {
         notifyTerminalInputNotSent(session.deps.tabId)
       }
@@ -135,14 +143,8 @@ function paneInputGuard(session: PtyInputForwardSession) {
     if (!typed) {
       return false
     }
-    if (id && !bound) {
-      startingPanes.delete(session)
-      // A redraw can replace an unbound pane before it learns its terminal ID.
-      const previous = unboundId ?? session.cacheKey
-      if (previous !== id) {
-        api.bindInterruptedLine?.(previous, id)
-      }
-      bound = true
+    if (id && unboundId) {
+      api.bindInterruptedLine?.(unboundId, id)
       unboundId = undefined
     }
     if (id && inputAvailable !== false) {
@@ -151,17 +153,20 @@ function paneInputGuard(session: PtyInputForwardSession) {
     if (!isPersonTypedTerminalInput(data, { excludeQueryReplies: false })) {
       return !inputAvailable
     }
-    bound = Boolean(id)
     if (!id) {
-      unboundId ??= hadGap ? previousPtyId(session) : undefined
-      if (!unboundId && inputAvailable) {
+      const previous = previousPtyId(session)
+      const key = previous ?? session.cacheKey
+      if (inputAvailable && !(previous && api.awaitingInputAttach?.(previous))) {
+        if (api.refuseLineSuffix?.(unboundId ?? key, data)) {
+          return true
+        }
         if (session.transport.isHoldingInput?.()) {
           ended = data.endsWith('\r') || data.endsWith('\n') || data.endsWith('\x03')
           startingPanes.set(session, discard)
         }
         return false
       }
-      unboundId ??= previousPtyId(session) ?? session.cacheKey
+      unboundId = key
     }
     if (refuse(id ?? unboundId ?? session.cacheKey, data)) {
       notifyTerminalInputNotSent(session.deps.tabId)

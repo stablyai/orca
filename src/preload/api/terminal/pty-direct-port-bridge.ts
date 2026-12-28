@@ -22,6 +22,8 @@ let dispatcherReadySent = false
 type InputProgress = { sent: number; settled: number; endsLine: boolean }
 const progress = new Map<string, InputProgress>()
 let portOpen = false
+let attachedInputIds: (() => string[]) | undefined
+const awaitingAttach = new Set<string>()
 
 // A gap spans port replacement and pane reattachment. No key data survives the write.
 const interrupted = new Map<string, { gap: number; until: number }>()
@@ -46,6 +48,7 @@ function interruptLine(id: string, ended: boolean): boolean {
 }
 
 function bindInterruptedLine(previous: string, id: string): void {
+  awaitingAttach.delete(id)
   const line = interrupted.get(previous)
   if (line && previous !== id) {
     interrupted.delete(previous)
@@ -118,6 +121,7 @@ function forgetInput(payload: unknown): void {
   if (payload && typeof payload === 'object' && 'id' in payload && typeof payload.id === 'string') {
     progress.delete(payload.id)
     interrupted.delete(payload.id)
+    awaitingAttach.delete(payload.id)
     droppedReconnectInputPtyIds.delete(payload.id)
   }
 }
@@ -127,6 +131,9 @@ if (direct) {
     if (!connected) {
       if (portOpen) {
         gap++
+        for (const id of attachedInputIds?.() ?? []) {
+          awaitingAttach.add(id)
+        }
       }
       portOpen = false
       for (const [id, line] of interrupted) {
@@ -277,6 +284,7 @@ export const ptyReconnectApi: Partial<
   Pick<
     PtyApi,
     | 'onInputAvailability'
+    | 'awaitingInputAttach'
     | 'refuseLineSuffix'
     | 'refuseUnboundInput'
     | 'bindInterruptedLine'
@@ -289,16 +297,19 @@ export const ptyReconnectApi: Partial<
   >
 > = direct
   ? {
-      onInputAvailability(listener) {
+      onInputAvailability(listener, attachedIds) {
+        attachedInputIds = attachedIds
         const offClose = backendUsageTransport.onConnectionChanged(() =>
-          listener(portOpen, gap > 0)
+          listener(portOpen || gap === 0)
         )
-        const offOpen = onPortOpen(() => listener(true, gap > 0))
+        const offOpen = onPortOpen(() => listener(true))
         return () => {
+          attachedInputIds = undefined
           offClose()
           offOpen()
         }
       },
+      awaitingInputAttach: (id) => awaitingAttach.has(id),
       refuseLineSuffix: (id, data) =>
         isPersonTypedTerminalInput(data) && refuseLineSuffix(id, data),
       refuseUnboundInput: (id, data) =>
