@@ -50,9 +50,7 @@ export async function updateRuntimeAutomations(
   const autosById = needsLookup
     ? new Map(store.listAutomations().map((entry) => [entry.id, entry]))
     : null
-  const botsById = needsLookup
-    ? new Map((store.getBots?.() ?? []).map((entry) => [entry.id, entry]))
-    : null
+  const botsById = needsLookup ? new Map(store.getBots().map((entry) => [entry.id, entry])) : null
   const valid: AutomationBatchUpdate[] = []
   const slots: ({ kind: 'error'; result: AutomationBatchUpdateResult } | { kind: 'ok' })[] = []
   for (const { id, updates } of entries) {

@@ -27,9 +27,13 @@ function contextOf<T>(runtime: T): HostLaunchContext {
 
 it('answers a launch into a workspace refused for a Windows-only agent with its reason', async () => {
   const runtime = {
-    callerTabLists: { holderOf: async () => null },
-    createTerminal: async () => {
-      throw new WslHostWindowsOnlyAgentError('claude is installed only on Windows')
+    parts: {
+      tabs: { callerTabLists: { holderOf: async () => null } },
+      launches: {
+        createTerminal: async () => {
+          throw new WslHostWindowsOnlyAgentError('claude is installed only on Windows')
+        }
+      }
     }
   }
   const context = contextOf(runtime)

@@ -44,6 +44,47 @@ describe('internal addresses with paths or query params', () => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
   })
 
+  it.each([
+    ['site:github.com', 'site%3Agithub.com'],
+    ['site:github.com/stablyai', 'site%3Agithub.com%2Fstablyai'],
+    ['related:foo.com', 'related%3Afoo.com'],
+    ['from:alice@example.com', 'from%3Aalice%40example.com'],
+    ['inurl:login', 'inurl%3Alogin'],
+    ['intitle:orca', 'intitle%3Aorca']
+  ])('searches the lone operator %s', (input, query) => {
+    expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(
+      `https://www.google.com/search?q=${query}`
+    )
+  })
+
+  it.each([
+    'site:',
+    'link:',
+    'link:db',
+    'site:localhost:3000',
+    'site:app.localhost',
+    'site:192.168.1.5',
+    'site:192.168.1.5:8080',
+    'site:10.0.0.0x1',
+    'site:wiki.corp.local',
+    'site:Wiki.Corp.LOCAL./runbook',
+    'site:wiki.corp.internal',
+    'site:nas.lan',
+    'site:nas.home',
+    'site:nas.home.arpa',
+    'site:wiki.corp',
+    'site:wiki.intranet',
+    'from:alice@mail.corp',
+    'link:https://intranet/doc?token=abc',
+    'site:https://user:pw@host.com',
+    'site:example.com?token=abc',
+    'site:example.com:8443',
+    'from:bob:pw@10.0.0.1',
+    'cache:pw@10.0.0.1:6379/0'
+  ])('never sends the lone operator %s to a search engine', (input) => {
+    expect(normalizeBrowserNavigationUrl(input, 'google')).toBeNull()
+  })
+
   it('only relaxes underscore hosts for typed input and keeps certificate checks strict', () => {
     expect(normalizeBrowserNavigationUrl('my_app.local:3000')).toBe('https://my_app.local:3000/')
     expect(isEligibleLocalCertificateHost('my_app.localhost')).toBe(false)

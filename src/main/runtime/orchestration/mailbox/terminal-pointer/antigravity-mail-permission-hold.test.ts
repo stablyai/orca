@@ -94,13 +94,13 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         size: { cols: 120, rows: 40 }
       })
       try {
-        await runtime.listTerminals()
+        await runtime.parts.queries.listTerminals()
         runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 1)
-        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(4_000)
 
         runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(rows), 2)
-        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(4_000)
 
         const run = createBoundRun(db, `Permission pre-write hold (${label})`)
@@ -113,7 +113,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
         runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 3)
-        await runtime.serializeMainTerminalBuffer(PTY_ID)
+        await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(10_000)
 
         expect(pointerCount(write)).toBe(1)
@@ -134,9 +134,9 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       size: { cols: 120, rows: 40 }
     })
     try {
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 1)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
       const run = createBoundRun(db, 'Prompt opens after wake staged')
@@ -169,7 +169,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         return true
       })
       runtime.parts.ingestion.onPtyData(PTY_ID, composer('agy', staged), seq)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
       expect(pointerCount(write)).toBe(1)
@@ -190,15 +190,15 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
     })
     try {
       await registerSecondPane(runtime)
-      await runtime.listTerminals()
+      await runtime.parts.queries.listTerminals()
       runtime.parts.ingestion.onPtyData(PTY_ID, composer('agy'), 1)
-      await runtime.serializeMainTerminalBuffer(PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       runtime.parts.ingestion.onPtyData(
         SECOND_PTY_ID,
         `\x1b[H\x1b[2J\x1b]0;Codex done\x07\x1b[21;1H${RULE}\r\n>\r\n${RULE}\r\n? for shortcuts`,
         1
       )
-      await runtime.serializeMainTerminalBuffer(SECOND_PTY_ID)
+      await runtime.parts.screens.serializeMainTerminalBuffer(SECOND_PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
       const run = createBoundRun(db, 'Handover while old owner Enter is deferred')

@@ -259,6 +259,24 @@ function withRustDoctestLine(
   return location.line === null ? link : { ...link, ...location }
 }
 
+// R prints a source reference as `path#line`: `traceback()` frames (`2: g() at a.R#12`), sourced errors
+// (`Error in g() (from a.R#12) : message`) and the browser (`debug at a.R#12: expr`). Why the extension check:
+// elsewhere `#12` after a path is an issue number or an anchor.
+const R_PATH_REGEX = /\.r$/i
+const R_SRCREF_LINE_SUFFIX_REGEX = /#(\d+)(?![\p{L}\p{N}_#])/uy
+
+function withRSourceReferenceLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
+  if (link.line !== null || !R_PATH_REGEX.test(link.pathText)) {
+    return link
+  }
+  R_SRCREF_LINE_SUFFIX_REGEX.lastIndex = link.endIndex
+  const location = parseLineColumn(R_SRCREF_LINE_SUFFIX_REGEX.exec(lineText)?.[1], undefined)
+  return location.line === null ? link : { ...link, ...location }
+}
+
 // NAG prints `Error: path, line 12: message`; PGI and NVIDIA HPC print `message (path: 12)`.
 const FORTRAN_LINE_SUFFIX_REGEX = /, line (\d+)(?!\w)|: (\d+)\)/y
 
@@ -376,6 +394,7 @@ export function createTerminalLineSuffixReader(
     resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
     resolved = withRustDoctestLine(resolved, lineText)
     resolved = withFortranLine(resolved, lineText)
+    resolved = withRSourceReferenceLine(resolved, lineText)
     return withTrailingColumnSuffix(resolved, lineText)
   }
 }

@@ -9,6 +9,7 @@ import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcri
 import type { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
 import type { JournalTurnAttribution } from './chat-reads/journal-domain-turn-attribution'
+import type { JournalUsageLimitedWorkflow } from './chat-reads/journal-domain-usage-limited-workflows'
 import type {
   JournalRequestFailureRead,
   JournalRequestMark
@@ -103,6 +104,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     runId: string
   ): Promise<{ items: AgentJournalRenderItem[]; sent: AgentJournalRenderItem[] }>
   turnRanSince(openedAt: number | null): Promise<boolean>
+  /** Resumable Claude workflow runs a usage limit cut short with nobody acting on it since. */
+  usageLimitedWorkflows(): Promise<JournalUsageLimitedWorkflow[]>
   /** When the agent was handed (else submitted) its newest accepted send admitted as a person's;
    *  null when none. */
   latestPersonAcceptedAt(): Promise<number | null>

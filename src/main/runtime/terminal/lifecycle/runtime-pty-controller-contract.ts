@@ -59,6 +59,7 @@ export type RuntimePtyController = {
     resumeProviderSession: AgentProviderSessionMetadata | undefined
     command: string | undefined
     launchEnv?: NodeJS.ProcessEnv
+    pinDestination?: boolean
     beforeStop?: () => void
     stop: () => Promise<void>
     hasStopResult: () => boolean

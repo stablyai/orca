@@ -1,5 +1,5 @@
 // Memory-only WeakMap tracking for cleared bot launch options awaiting idle child retirement.
-import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type {
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChild

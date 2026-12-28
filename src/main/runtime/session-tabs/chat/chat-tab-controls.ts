@@ -150,7 +150,7 @@ function createPersonChatTabs(
         .catch((error: unknown) =>
           console.warn('[session-tabs] restoring chat tabs failed:', error)
         ),
-    agents: () => host.store?.getBots?.() ?? []
+    agents: () => host.store?.getBots() ?? []
   })
 }
 

@@ -181,7 +181,7 @@ export function startDisabledPluginMcpServerReconciliation(
       )
       // Always notify/reconcile once the write landed, even if lazy init aborted the signal mid-write.
       if (result.wrote && !isDisposed()) {
-        core.runtime?.notifyMcpServersChanged()
+        core.runtime?.parts.events.notifyMcpServersChanged()
         void sharedMcpProcesses.reconcile(folder).catch(() => {})
       }
       if (!result.settled && isDisabledIdle()) {

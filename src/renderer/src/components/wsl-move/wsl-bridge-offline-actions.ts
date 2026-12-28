@@ -5,12 +5,15 @@ import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hos
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
 import type { WslBridgeOfflineNextStep } from './wsl-bridge-offline'
 import { refreshWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
+import { useWslBridgeHostSetupRunning } from './wsl-bridge-host-setup'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 import { wslMoveSeeWhyNotLabel } from './wsl-move-scope-refusal-copy'
 
 export type WslBridgeOfflineAction = {
-  id: 'copy' | 'check' | 'restart' | 'move' | 'drive'
+  id: 'copy' | 'check' | 'restart' | 'move' | 'drive' | 'add' | 'settings'
   label: string
+  /** The distro's host is being set up. */
+  disabled?: boolean
   run: () => void | Promise<unknown>
 }
 
@@ -20,6 +23,7 @@ export function useWslBridgeOfflineActions(
   { distro, only, drive }: Pick<WslBridgeOfflineProject, 'distro' | 'only' | 'drive'>
 ): WslBridgeOfflineAction[] {
   const t = useTranslate()
+  const settingUp = useWslBridgeHostSetupRunning(distro)
   switch (step) {
     case 'convert': {
       const command = wslSetVersion2Command(distro)
@@ -54,10 +58,12 @@ export function useWslBridgeOfflineActions(
       return [
         {
           id: 'move',
-          label:
-            step === 'move'
+          label: settingUp
+            ? t('auto.components.sidebar.AddWslHostFormPanel.adding', 'Setting up…')
+            : step === 'move'
               ? t('wslMove.offline.move', 'Move to {{distro}} host…', { distro })
               : wslMoveSeeWhyNotLabel(t),
+          disabled: settingUp,
           run: () => moveWslBridgeDistro(distro, only())
         }
       ]

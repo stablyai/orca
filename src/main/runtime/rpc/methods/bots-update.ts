@@ -154,7 +154,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
     await botToolRelay.revokeHostMcp(bot.id, home)
-    context.runtime.notifyMcpServersChanged()
+    context.runtime.parts.events.notifyMcpServersChanged()
   }
   if (
     params.updates.agent !== undefined ||

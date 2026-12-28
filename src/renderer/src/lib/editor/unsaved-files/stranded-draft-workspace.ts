@@ -20,6 +20,7 @@ import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-se
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import {
   currentWindowKey,
@@ -82,7 +83,9 @@ export function strandedDraftWorkspace(
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating || !startupListsConfirm(state, worktreeId) || validWorktrees().has(worktreeId)
+        : isFloating ||
+          !startupListsConfirm(state, worktreeId) ||
+          (!isKeptWorktree(state, worktreeId) && validWorktrees().has(worktreeId))
     if (mayExist) {
       return 'wait'
     }

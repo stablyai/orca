@@ -1,4 +1,4 @@
-import { BROWSER_GRAB_SELECTED_ATTRIBUTE } from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+import { BROWSER_GRAB_SELECTED_ATTRIBUTE } from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 
 /** Selection highlight tracking and additive marker management for the guest grab overlay. */
 export const GRAB_GUEST_SELECTION_TRACKING_SCRIPT = `  var selectedAttribute = ${JSON.stringify(BROWSER_GRAB_SELECTED_ATTRIBUTE)};

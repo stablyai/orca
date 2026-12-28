@@ -17,6 +17,7 @@ import { ipcMain } from 'electron'
 import { registerSessionHandlers } from '../../../ipc/session'
 import { createRendererShutdownCheckpointService } from '../../../core-desktop/renderer-shutdown-checkpoint-service'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { RemoteServerLayoutManager } from '../../../runtime/workspace-layout/remote-server-layout-client'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type {
   PersistedOpenFile,
@@ -113,7 +114,10 @@ beforeEach(async () => {
   store = await createStore()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a window save reads no other runtime part here.
   const runtime = {
-    parts: { resume: { shutdownReconnectFactsFor: (session: unknown) => session } }
+    parts: {
+      layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+      resume: { shutdownReconnectFactsFor: (session: unknown) => session }
+    }
   } as unknown as OrcaRuntimeService
   registerSessionHandlers(store, runtime, ipcMain)
   setWslMoveReloadableWindows(() => [

@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { WslMoveCutoverPhase } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WslMoveCutoverPhase } from '#shared/wsl-move/wsl-move-cutover'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   noteWslHostWorktreeListing,
   readHostWorktreeListing,

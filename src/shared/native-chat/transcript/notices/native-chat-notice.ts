@@ -21,6 +21,7 @@ import {
   readAgentPermissionNextMessageFrame,
   type AgentPermissionNextMessageNotice
 } from './agent-permission-next-message-notice'
+import { readBotOfflineSkillsFrame, type BotOfflineSkillsNotice } from './bot-offline-skills-notice'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import {
   isAgentSessionHostStatusPresentation,
@@ -98,6 +99,8 @@ export type NativeChatNoticeLook =
   | ({ kind: 'account-switch' } & AgentAccountSwitchNotice)
   /** A permission pick that couldn't apply to the running reply and waits for the next message. */
   | ({ kind: 'permission-next-message' } & AgentPermissionNextMessageNotice)
+  /** A bot's chat that started without the skills of its offline WSL projects. */
+  | ({ kind: 'bot-offline-skills' } & BotOfflineSkillsNotice)
   /** Faint, as a system row with no notice of its own is. */
   | { kind: 'aside' }
   | {
@@ -239,6 +242,13 @@ export function nativeChatNoticeLook(
       : null
   if (permissionNextMessage) {
     return { kind: 'permission-next-message', ...permissionNextMessage }
+  }
+  const offlineSkills =
+    presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION && !block.failure
+      ? readBotOfflineSkillsFrame(block.providerFrame)
+      : null
+  if (offlineSkills) {
+    return { kind: 'bot-offline-skills', ...offlineSkills }
   }
   // Declared notification kinds select disclosure; prose and nested failures do not.
   if (presentation === undefined && !block.failure && !block.orcaStop) {

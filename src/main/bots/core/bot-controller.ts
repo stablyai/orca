@@ -119,7 +119,7 @@ export class BotController {
   }
 
   list(): Bot[] {
-    return this.deps.getStore()?.getBots?.() ?? []
+    return this.deps.getStore()?.getBots() ?? []
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
@@ -193,7 +193,7 @@ export class BotController {
     origin: BotOrigin = {},
     checkpoint?: BotAllocationCheckpoint
   ): Promise<Bot> {
-    const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
+    const name = freeBotName(store.getBotsIncludingPending(), input.name)
     const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
     const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
     const reply = input.importFrom?.reply?.trim()
@@ -238,7 +238,7 @@ export class BotController {
             ? await knownBotPicture(this.deps, home)
             : home.bot
       if (updates.name !== undefined) {
-        assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
+        assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit

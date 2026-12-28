@@ -24,6 +24,7 @@ const LazyWorktreeCardHoverContent = lazyWithRetry(
 
 export function WorktreeCardDetailsHover({
   workspace,
+  repo,
   referenceDetails,
   onManageLinks,
   issue,
@@ -92,7 +93,7 @@ export function WorktreeCardDetailsHover({
     onOpenChange: handleEffectiveHoverOpenChange,
     openDelay
   })
-  const showIdentityHeader = Boolean(branchName || workspaceTitle)
+  const showIdentityHeader = Boolean(branchName || workspaceTitle || identityNotes?.length)
   const attachments = getWorkspaceAttachments(workspace ?? {})
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
@@ -163,6 +164,7 @@ export function WorktreeCardDetailsHover({
         <React.Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
             workspace={workspace}
+            repo={repo}
             referenceDetails={referenceDetails}
             onManageLinks={onManageLinks}
             issue={issue}

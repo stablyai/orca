@@ -61,7 +61,7 @@ async function setupRuntimeApprovalWorker(options: {
   const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   const database = new OrchestrationDb(':memory:')
   db = database
-  runtime.setOrchestrationDb(database)
+  runtime.parts.crew.setOrchestrationDb(database)
 
   const ptyId = 'pty-agy-sec'
   const worktreeId = 'repo::/wt-agy'
@@ -85,7 +85,7 @@ async function setupRuntimeApprovalWorker(options: {
 
   registerBoundPty(runtime, ptyId, worktreeId, null, { tabId, leafId, terminalHandle: handle })
   runtime.parts.ingestion.onPtyData(ptyId, options.promptOutput, seq)
-  await runtime.readTerminal(handle, { screen: true })
+  await runtime.parts.queries.readTerminal(handle, { screen: true })
 
   const run = database.runs.createRun({
     objective: 'agy approval security boundary',
@@ -121,7 +121,7 @@ async function setupRuntimeApprovalWorker(options: {
 
   const pushScreen = async (output: string): Promise<void> => {
     runtime.parts.ingestion.onPtyData(ptyId, `\x1b[2J\x1b[H${output}`, ++seq)
-    await runtime.readTerminal(handle, { screen: true })
+    await runtime.parts.queries.readTerminal(handle, { screen: true })
   }
 
   return {
@@ -134,7 +134,7 @@ async function setupRuntimeApprovalWorker(options: {
     pushScreen,
     cleanup: async () => {
       detach()
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
     }
   }
 }

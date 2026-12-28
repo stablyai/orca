@@ -1,4 +1,7 @@
-import type { RuntimeTerminalInteractiveWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalInteractiveWait,
+  RuntimeTerminalShow
+} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { WorkerObservationRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
@@ -26,7 +29,7 @@ export async function inspectRemoteAttachment(
   runtime: WorkerObservationRuntime,
   dispatchId: string
 ): Promise<{
-  terminal: Awaited<ReturnType<WorkerObservationRuntime['showTerminal']>> | null
+  terminal: RuntimeTerminalShow | null
   exact: boolean
   status: 'unattached' | 'missing' | 'identity_changed' | 'live' | 'exited' | 'unverifiable'
   /** Set with `unverifiable`; names what we lost contact with. */
@@ -39,7 +42,9 @@ export async function inspectRemoteAttachment(
   if (!attachment?.terminal_handle) {
     return { terminal: null, exact: false, status: 'unattached' }
   }
-  const terminal = await runtime.showTerminal(attachment.terminal_handle).catch(() => null)
+  const terminal = await runtime.parts.queries
+    .showTerminal(attachment.terminal_handle)
+    .catch(() => null)
   if (!terminal) {
     return { terminal: null, exact: false, status: 'missing' }
   }
@@ -53,7 +58,8 @@ export async function inspectRemoteAttachment(
   }
   // Transport loss clears connected on every remote PTY; only its execution host can prove exit.
   const agentWait = terminal.agentWait
-  const verdict = runtime.getTerminalLivenessVerdict?.(attachment.terminal_handle) ?? null
+  const verdict =
+    runtime.parts.registry.getTerminalLivenessVerdict(attachment.terminal_handle) ?? null
   if (verdict?.status === 'unverifiable') {
     return { terminal, exact, status: 'unverifiable', reason: verdict.reason, agentWait }
   }
@@ -117,12 +123,12 @@ export async function observeRemoteAttachmentLiveness(
     return observation
   }
   // PTY shells outlive killed agents; accept only hook-proven exits after this dispatch attached.
-  const agent = await (
-    runtime.checkTerminalAgentPresence?.(
+  const agent = await runtime.parts.agents
+    .checkTerminalAgentPresence(
       attachment.terminal_handle,
       // Why not rounded up: attach forgets earlier exits, so one in the creation second is the worker's.
       orchestrationTimestampToMs(attachment.created_at)
-    ) ?? Promise.resolve(null)
-  ).catch(() => 'unverifiable' as const)
+    )
+    .catch(() => 'unverifiable' as const)
   return agent === 'exited' ? { ...observation, status: 'exited', agentWait: null } : observation
 }

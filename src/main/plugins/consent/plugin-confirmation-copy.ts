@@ -1,6 +1,6 @@
 // @protected-copy: a plugin language pack must not reword what the person is asked to allow.
 import { translateMain } from '../../i18n/main-i18n'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { PluginActionConfirmationRequest } from './plugin-action-confirmation'
 import type {
   PluginConfirmationAutomation,

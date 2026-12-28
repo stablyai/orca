@@ -167,6 +167,7 @@ function threadResults(
     sessionId,
     agent: target.bot.agent,
     bot: { kind: 'bot', botId: target.bot.id },
+    account: event?.account,
     ...(slackPlace ? { slackPlace } : {})
   }
   return event?.conversation && threads?.adopt(event.conversation, chat, run.title)

@@ -62,3 +62,15 @@ export function launchdService(pid: number): string {
 
 export const uuidOf = (executable = ''): string =>
   run('/usr/bin/dwarfdump', ['--uuid', executable]).split(' ')[1]
+
+/** Helper bundles LaunchServices knows, by where they sit. */
+export function registeredHelpers(): string[] {
+  const dump = run('/bin/sh', [
+    '-c',
+    '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | grep "^path: .*/Orca Agents.app" || true'
+  ])
+  return dump
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => (line.includes('/daemon-host/macos/') ? 'daemon copy' : line))
+}

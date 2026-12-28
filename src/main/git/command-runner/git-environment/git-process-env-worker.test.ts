@@ -19,6 +19,7 @@ describe('worker-composed Git env recipe', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     delete process.env.ORCA_SHARE_ENV_TEST_MUTATION
     await Promise.all(workers.splice(0).map((worker) => worker.terminate()))
   })
@@ -27,7 +28,19 @@ describe('worker-composed Git env recipe', () => {
     await entry.dispose()
   })
 
+  it('keeps every entry of a Windows WSLENV override in both Git launchers', () => {
+    const base = { WslEnv: 'BUILD_DIR/p:FOO/u:FOO/wp', GIT_SSH_COMMAND: 'ssh' }
+    for (const env of [
+      nonInteractiveGitEnv(base, 'win32'),
+      applyWorkerGitEnvRecipe({ nonInteractive: true }, base, 'win32')
+    ]) {
+      expect(env.WSLENV).toBe('BUILD_DIR/p:FOO/u:FOO/wp:GIT_TERMINAL_PROMPT:GCM_INTERACTIVE')
+      expect(env).not.toHaveProperty('WslEnv')
+    }
+  })
+
   it('matches main-composed env for prompt guard, BatchMode SSH, locale pin, WSLENV, and optional locks', () => {
+    vi.stubEnv('WSLENV', 'PARENT/u')
     const baseEnvs: NodeJS.ProcessEnv[] = [
       { PATH: '/usr/bin', LANG: 'fr_FR.UTF-8' },
       {
@@ -38,6 +51,8 @@ describe('worker-composed Git env recipe', () => {
         GIT_CONFIG_VALUE_0: '*'
       },
       { PATH: '/usr/bin', GIT_CONFIG_COUNT: undefined },
+      { WSLENV: 'A/p:a:A/p:GIT_TERMINAL_PROMPT/u', wslenv: 'B/u:A/w:gcm_interactive' },
+      { WslEnv: '' },
       Object.assign(Object.create({ GIT_ASKPASS: '/proto/askpass', SSH_ASKPASS: '/proto/ssh' }), {
         PATH: '/usr/bin'
       })

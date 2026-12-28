@@ -1,8 +1,8 @@
 import {
   TERMINAL_HOST_CAP_CODE,
   terminalUsageNotice
-} from '../../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
-import type { HostTerminalUsage } from '../../../../../../../shared/terminal/runtime-policy/terminal-limit-policy'
+} from '#shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import type { HostTerminalUsage } from '#shared/terminal/runtime-policy/terminal-limit-policy'
 
 type SpawnUsageReader = { getSpawnHostTerminalUsage(handle: string): HostTerminalUsage | undefined }
 
