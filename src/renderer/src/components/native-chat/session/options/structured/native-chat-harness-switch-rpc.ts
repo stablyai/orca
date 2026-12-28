@@ -1,3 +1,9 @@
+import {
+  agentSessionRefusalFailure,
+  agentSessionThrownFailure,
+  type AgentSessionWriteFailure
+} from '#shared/agent-session/failures/agent-session-write-failure'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import type {
@@ -19,7 +25,7 @@ export async function setStructuredSessionStagedTarget(args: {
   sessionId: string
   fence: number | null | undefined
   targetSelection: StructuredAgentSessionTargetSelection | null
-}): Promise<boolean> {
+}): Promise<{ ok: true } | { ok: false; failure: AgentSessionWriteFailure }> {
   try {
     const result = await callStructuredAgentSession<
       AgentSessionMutationResult<AgentSessionTargetSelectionResult>
@@ -37,8 +43,16 @@ export async function setStructuredSessionStagedTarget(args: {
       targetSelection: args.targetSelection
     })
     return result.ok
-  } catch {
-    return false
+      ? { ok: true }
+      : { ok: false, failure: agentSessionRefusalFailure(result.refusal) }
+  } catch (error) {
+    return {
+      ok: false,
+      failure: agentSessionThrownFailure(
+        error,
+        error instanceof RuntimeRpcCallError ? error.code : undefined
+      )
+    }
   }
 }
 

@@ -341,7 +341,14 @@ function HarnessSwitcherBody({
       footer={
         <>
           <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
-          {lockReason ? (
+          {harnessSwitch.switchFailure ? (
+            <div
+              role="status"
+              className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-destructive"
+            >
+              {harnessSwitch.switchFailure}
+            </div>
+          ) : lockReason ? (
             <div
               role="status"
               className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
