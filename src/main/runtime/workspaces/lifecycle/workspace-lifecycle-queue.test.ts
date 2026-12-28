@@ -129,7 +129,12 @@ describe('WorkspaceLifecycleQueue', () => {
 
   it('does not let a second forced caller-first delete cancel an already-queued forced delete', async () => {
     const queue = new WorkspaceLifecycleQueue()
-    const runtime = { workspaceLifecycle: queue, listTerminals: async () => [] }
+    const runtime = {
+      parts: {
+        queries: { listTerminals: async () => [] },
+        workspaces: { workspaceLifecycle: queue }
+      }
+    }
     const target = { id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt' }
     const log: string[] = []
     const sleep = gated(log, 'sleep', 'sleep', 'slept')
@@ -282,7 +287,12 @@ describe('WorkspaceLifecycleQueue', () => {
       path: '/wt'
     }
     const removal = queueWorkspaceDelete(
-      { workspaceLifecycle: queue, listTerminals: async () => [] },
+      {
+        parts: {
+          queries: { listTerminals: async () => [] },
+          workspaces: { workspaceLifecycle: queue }
+        }
+      },
       'id:repo-1::/wt/',
       'local',
       {},

@@ -113,7 +113,7 @@ export function SshTargetForm({
             if (saving) {
               return
             }
-            const next = buildSshTargetSavePayload(form)
+            const next = buildSshTargetSavePayload(form, baselineRef.current)
             if (!next.ok) {
               setAttempted(true)
               return

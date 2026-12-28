@@ -1,11 +1,11 @@
 // The relayed WSL hosts each paired machine last listed as stopped idle. A window call to one is
 // sent idle-passive unless a person asked for it (`wake`), so a caller that forgot to tag its call
 // can't wake the host: the machine's relay refuses such a call instead of waking the host.
-import type { RelayedWslHostView } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   toRelayedWslHostEnvironmentId,
   type RelayedWslHostTarget
-} from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+} from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 
 // Per paired machine: the environment ids of its hosts it listed idle.
 const idleByMachine = new Map<string, Set<string>>()

@@ -1,10 +1,10 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { IpcMainInvokeEvent } from 'electron'
-import { isBrowserPageZoomDirection } from '../../../shared/browser/site-settings/browser-page-zoom'
+import { isBrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import {
   isBrowserSiteColorScheme,
   type BrowserPageSiteDisplay
-} from '../../../shared/browser/site-settings/browser-site-display'
+} from '#shared/browser/site-settings/browser-site-display'
 
 const loadController = async () =>
   (await import('../../browser/site-settings/display/browser-site-display-controller'))

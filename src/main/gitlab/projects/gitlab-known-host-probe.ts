@@ -1,5 +1,5 @@
-import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
@@ -16,7 +16,7 @@ import { projectRefCache } from './project-ref-cache'
 import { clearProjectRefProbes } from './project-ref-inflight'
 import { clearSshAliasedGlabHosts } from './ssh-aliased-glab-hosts'
 import { clearSshProjectResolutions } from './ssh-project-resolution-cache'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 
 export type LocalGitExecOptions = {
   wslDistro?: string

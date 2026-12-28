@@ -1,5 +1,5 @@
-import { mailboxAddress, namesSeveralMailboxes } from '../../shared/google/email-address-list'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { mailboxAddress, namesSeveralMailboxes } from '#shared/google/email-address-list'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { GoogleToolError } from './google-api-client'
 
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/

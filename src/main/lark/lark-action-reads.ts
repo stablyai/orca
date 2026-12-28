@@ -2,7 +2,7 @@
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import {
   getLarkMessage,

@@ -2,18 +2,18 @@ import type { WebContents } from 'electron'
 import {
   replayableShortcut,
   type BrowserPageTabShortcut
-} from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
+} from '#shared/browser/guest-lifecycle/browser-page-command-target'
 import {
   textInputOwnsComposition,
   type TextShortcutInput
-} from '../../../shared/keybindings/text-input-shortcut-policy'
-import type { KeybindingMatchOptions, KeybindingOverrides } from '../../../shared/keybindings/types'
+} from '#shared/keybindings/text-input-shortcut-policy'
+import type { KeybindingMatchOptions, KeybindingOverrides } from '#shared/keybindings/types'
 import {
   isPunctuationIndexJump,
   type WindowShortcutAction
-} from '../../../shared/keybindings/window-shortcut-policy'
-import { pluginCommandMatchesChord } from '../../../shared/plugins/contributions/plugin-command-chord-match'
-import { isWorkspaceScopedPluginContext } from '../../../shared/plugins/contributions/plugin-command-contribution'
+} from '#shared/keybindings/window-shortcut-policy'
+import { pluginCommandMatchesChord } from '#shared/plugins/contributions/plugin-command-chord-match'
+import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
 import { isPluginErrored } from '../activation/plugin-activation-policy'
 import type { PluginService } from '../plugin-service'
 import type { PluginCommandRegistration } from './plugin-command-registry'

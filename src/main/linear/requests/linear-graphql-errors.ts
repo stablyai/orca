@@ -1,5 +1,5 @@
-import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { parseRetryAfterHeaderMs } from '#shared/network/retry-after-header'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type LinearGraphQLError = {
   message: string

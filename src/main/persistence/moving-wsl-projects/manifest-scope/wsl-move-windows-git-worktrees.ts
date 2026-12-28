@@ -8,18 +8,18 @@
 import type { Stats } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { toWindowsWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { toWindowsWslUncPath, wslUncPathToLinux } from '#shared/file-access/wsl-paths'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   toWslDistroUncPath,
   wslMappedDriveOf,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { isForeignLink } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import type { WslMoveScopeRefusal } from './wsl-move-scope'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type WslMoveWindowsGitVerdict =
   | 'ok'

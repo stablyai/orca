@@ -14,6 +14,7 @@ import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source
 
 export function WorktreeCardReviewDetailSection({
   review,
+  stale,
   reviewMenuOpen,
   onReviewMenuOpenChange,
   onOpenReviewInOrca,
@@ -23,6 +24,8 @@ export function WorktreeCardReviewDetailSection({
   onManageLinks
 }: {
   review: WorktreeCardPrDisplay | null
+  /** The review's state is the last known one. */
+  stale?: boolean
   reviewMenuOpen: boolean
   onReviewMenuOpenChange: (open: boolean) => void
   onOpenReviewInOrca?: (event: MouseEvent) => void
@@ -62,6 +65,7 @@ export function WorktreeCardReviewDetailSection({
             label={`${label} ${label === 'MR' ? '!' : '#'}${review.number}`}
             provider={getProviderName(review)}
             source={source}
+            stale={stale}
             url={review.url}
             onOpen={onOpenLink}
             actions={

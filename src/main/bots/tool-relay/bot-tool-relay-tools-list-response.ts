@@ -7,7 +7,7 @@ import {
   retireSampledRpcIds,
   takeMatchedResponseIds,
   toolsListRequestIds
-} from '../../../shared/mcp-servers/mcp-tools-list-jsonrpc'
+} from '#shared/mcp-servers/mcp-tools-list-jsonrpc'
 import {
   appendSampleTail,
   createNormalizeByteBudget,

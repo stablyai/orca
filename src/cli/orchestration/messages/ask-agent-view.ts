@@ -1,25 +1,8 @@
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
-import type { LegacyCompatibilityResult } from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orchestration-ask-result'
 import type { OrchestrationAgentView } from '../agent-view'
 import { withReceiptNext } from '../receipt-next-text'
-
-export type AskResult = {
-  answer: string | null
-  messageId: string | null
-  threadId: string
-  timedOut: boolean
-  timeoutMs?: number
-  cancelled?: boolean
-  connectionLost?: boolean
-  answerMessageId?: string | null
-  pending?: boolean
-  /** Why no answer came: the question went unanswered, and what to do now. */
-  told?: 'unanswered' | 'dropped'
-  notice?: string | null
-  next?: string
-  legacyCompatibility?: LegacyCompatibilityResult
-}
 
 type AskFields = {
   answer?: string
@@ -39,10 +22,10 @@ export function askView(args: {
   from: string | undefined
   dispatchCapability: string | undefined
   timeoutMs: number
-}): OrchestrationAgentView<AskResult, AskFields> {
+}): OrchestrationAgentView<OrchestrationAskResult, AskFields> {
   // Report the server's effective budget, which may be clamped below the requested timeout.
-  const waitedMs = (value: AskResult): number => value.timeoutMs ?? args.timeoutMs
-  const resumeCommand = (value: AskResult): string | undefined =>
+  const waitedMs = (value: OrchestrationAskResult): number => value.timeoutMs ?? args.timeoutMs
+  const resumeCommand = (value: OrchestrationAskResult): string | undefined =>
     value.timedOut && value.messageId !== null
       ? renderCommand([
           resolveOrchestrationCliExecutable(),
@@ -109,7 +92,7 @@ export function askView(args: {
   }
 }
 
-function askStatusLine(value: AskResult, waitedMs: number): string {
+function askStatusLine(value: OrchestrationAskResult, waitedMs: number): string {
   if (value.pending) {
     return `Question ${value.messageId} sent.`
   }

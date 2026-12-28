@@ -52,7 +52,8 @@ type LaunchAgentSessionContinuationArgs = {
 export function detectAgentSessionContinuationAgents(worktreeId: string, signal?: AbortSignal) {
   return acquireAgentLaunchChoices(
     worktreeLaunchWorkspace(worktreeId),
-    () => ensureDetectedAgentsForWorktree(useAppStore.getState(), worktreeId),
+    () =>
+      ensureDetectedAgentsForWorktree(useAppStore.getState(), worktreeId, { wakeWslDistro: true }),
     signal
   )
 }

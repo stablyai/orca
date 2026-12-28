@@ -4,13 +4,13 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { isFolderWorkspaceInstanceId, splitWorktreeId } from '../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { readWorkspaceReviewPR } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import { getGitHubPRCacheKeyCandidates } from '../../../shared/github/cache/github-cache-key'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isFolderWorkspaceInstanceId, splitWorktreeId } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { readWorkspaceReviewPR } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import { getGitHubPRCacheKeyCandidates } from '#shared/github/cache/github-cache-key'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { ScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'

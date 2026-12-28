@@ -1,3 +1,4 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
   agentListStatusNeedsYou,
   type AgentListStatus as ActivityThreadStatusId
@@ -53,7 +54,7 @@ export function formatRelativeTime(
   now = Date.now(),
   intlLocale?: string
 ): string {
-  return formatUiRelativeTime(timestamp - now, intlLocale)
+  return formatUiRelativeTime(timestamp - now, intlLocale, now)
 }
 
 function truncatePreservingSurrogates(value: string, maxLength: number): string {
@@ -112,10 +113,14 @@ export function agentSummary(event: ActivityEvent): string {
     return prompt || 'The agent is working on the current turn.'
   }
   if (event.state === 'done') {
-    const message = event.entry.lastAssistantMessage?.trim()
+    const message = agentShownMessage(event.entry.lastAssistantMessage).trim()
     return message || prompt || 'Completed the current turn.'
   }
-  return prompt || event.entry.lastAssistantMessage?.trim() || 'The agent paused for user input.'
+  return (
+    prompt ||
+    agentShownMessage(event.entry.lastAssistantMessage).trim() ||
+    'The agent paused for user input.'
+  )
 }
 
 export function agentMeta(event: ActivityEvent): string {

@@ -4,7 +4,7 @@ import {
   SETUP_WAIT_TIMEOUT_MESSAGE
 } from '../../../../../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { stripAnsiEscapeSequences } from '../../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { TerminalOutputPart } from '../../../../../../terminal/output/terminal-output-part'
 import {
   waitWatchingForAgentExit,
   type LaunchedAgentReadinessRuntime
@@ -38,7 +38,7 @@ const AGENT_PAINT_CARRY = 4096
 const VISIBLE_CHARACTER_RE = /[^\s\u0000-\u001f\u007f-\u009f]/
 
 export function watchSetupEnd(
-  runtime: Pick<OrcaRuntimeService, 'subscribeToTerminalData' | 'readRecentTerminalOutput'>,
+  output: Pick<TerminalOutputPart, 'subscribeToTerminalData' | 'readRecentTerminalOutput'>,
   ptyId: string
 ): SetupEndWatch {
   let end: SetupEnd | null = null
@@ -88,8 +88,8 @@ export function watchSetupEnd(
       handOff()
     }
   }
-  unsubscribe = runtime.subscribeToTerminalData(ptyId, scan)
-  scan(runtime.readRecentTerminalOutput(ptyId) ?? '')
+  unsubscribe = output.subscribeToTerminalData(ptyId, scan)
+  scan(output.readRecentTerminalOutput(ptyId) ?? '')
   return {
     ended: () => end,
     onEnd: (next) => {
@@ -153,7 +153,7 @@ function holdUntilHandOff(
   signal.addEventListener('abort', () => resolve(false), { once: true, signal: stop.signal })
   // An exit is the readiness wait's to report. Why outlivesRenderer: a window closing or reloading
   // must not read as the wrapper handing over; a failed exit wait keeps the hold.
-  runtime
+  runtime.parts.input
     .waitForTerminal(terminalHandle, {
       condition: 'exit',
       signal: stop.signal,

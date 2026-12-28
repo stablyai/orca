@@ -3,7 +3,7 @@ import {
   resolvePtyShellPath,
   resolveWindowsBarrierShellPath
 } from '../../shell-readiness/shell-ready'
-import { shellReadyMarkerComesFromLineEditor } from '../../../../shared/terminal/output/shell-ready-marker-timing'
+import { shellReadyMarkerComesFromLineEditor } from '#shared/terminal/output/shell-ready-marker-timing'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 
 export type DaemonPtyStartupBarrierRequest = {

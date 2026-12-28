@@ -123,6 +123,7 @@ type RichMarkdownEditorSurfaceProps = {
   onCloseSlashMenu: () => void
   onCloseDocLinkMenu: () => void
   onOpenAnnotationPopover: () => void
+  onAnnotationBodyChange: (body: string) => void
   onCancelAnnotationPopover: () => void
   onSubmitAnnotation: (body: string) => Promise<void>
   onCopyReviewNotes: () => void
@@ -186,6 +187,7 @@ export function RichMarkdownEditorSurface({
   onCloseSlashMenu,
   onCloseDocLinkMenu,
   onOpenAnnotationPopover,
+  onAnnotationBodyChange,
   onCancelAnnotationPopover,
   onSubmitAnnotation,
   onCopyReviewNotes,
@@ -339,6 +341,7 @@ export function RichMarkdownEditorSurface({
         <RichMarkdownAnnotationOverlay
           target={annotationTarget}
           popover={annotationPopover}
+          onBodyChange={onAnnotationBodyChange}
           markdownSourceLineOffset={markdownSourceLineOffset}
           onOpenPopover={onOpenAnnotationPopover}
           onCancelPopover={onCancelAnnotationPopover}

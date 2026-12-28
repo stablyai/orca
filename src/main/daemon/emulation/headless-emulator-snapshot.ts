@@ -3,10 +3,9 @@ import type { SerializeAddon } from '@xterm/addon-serialize'
 import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
-} from '../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
-import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
+} from '#shared/terminal/replay/terminal-serialize-absolute-cursor'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
-import { collectHeadlessOscLinkRanges } from './headless-osc-link-ranges'
+import { collectHeadlessOscLinkRanges, type RestoredOscLinks } from './headless-osc-link-ranges'
 import { readTerminalModes } from './headless-emulator-modes'
 import { buildRehydrateSequences } from './terminal-mode-rehydrate-sequences'
 import { buildFrameRestoreSnapshotFields } from './terminal-frame-restore-sequences'
@@ -31,7 +30,7 @@ export function buildHeadlessTerminalSnapshot(
   serializer: SerializeAddon,
   cwd: string | null,
   lastTitle: string | null,
-  restoredOscLinks: TerminalOscLinkRange[],
+  restoredOscLinks: RestoredOscLinks | undefined,
   partialEscapeTail: string,
   opts: { scrollbackRows?: number } = {}
 ): TerminalSnapshot {

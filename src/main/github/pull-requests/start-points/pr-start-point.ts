@@ -1,18 +1,18 @@
 import { withGitHubRepoExecution } from '../../repositories/github-repository-identity'
-import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
-import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../../shared/worktree/types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import type { GitHubPrStartPoint, GitPushTarget } from '#shared/worktree/types'
 import { localCompareBase } from '../../../git/remotes/compare-base-ref-fetch'
-import { isMissingRemoteRefGitError } from '../../../../shared/git/refs/git-missing-remote-ref'
+import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
 import { gitFetchFailureReason } from '#shared/git/remotes/git-remote-error'
 import { isTransientReviewHeadFetchError } from '../../../git/remotes/fetch-error-classification'
 import { getPullRequestPushTarget } from '../../client/lookup/pull-request-push-target'
 import {
   githubPullRequestHeadLocalRef,
   reviewHeadRemoteRefComponent
-} from '../../../../shared/worktree/hosted-review/review-head-tracking-ref'
-import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/worktree/hosted-review/review-head-tracking-ref'
+import { reviewStartPointFailure } from '#shared/worktree/hosted-review/review-start-point-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 type GitExec = (args: string[]) => Promise<{ stdout: string; stderr: string }>
 
@@ -228,7 +228,11 @@ export async function resolveGitHubPrStartPoint(
       const remoteRef = `${remote}/${headRefName}`
       let headSha: string
       try {
-        const { stdout } = await args.gitExec(['rev-parse', '--verify', remoteRef])
+        const { stdout } = await args.gitExec([
+          'rev-parse',
+          '--verify',
+          `refs/remotes/${remoteRef}^{commit}`
+        ])
         headSha = stdout.trim()
       } catch {
         return reviewStartPointFailure('remoteRefMissing', { ref: remoteRef })

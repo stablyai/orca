@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalContinuedPayload } from '../journal-reads'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { hydrateJournalStoredItem } from '../items/journal-stored-output-rows'

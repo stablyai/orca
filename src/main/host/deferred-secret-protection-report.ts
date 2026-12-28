@@ -1,6 +1,7 @@
 import { isBrowserEngineSidecarLaunch } from '../runtime/rpc/callers/browser-engine-sidecar-launch'
-import { readLinuxBackend } from './electron-secret-store'
 import { runAfterFirstWindowShown } from '../startup/main-window/first-window-deferral'
+import { probeSecretServiceCollectionAsync } from '../startup/linux-runtime/linux-secret-service-probe'
+import { readLinuxBackend } from './electron-secret-store'
 import {
   markSecretProtectionReportSkipped,
   reportSecretProtectionGap
@@ -46,13 +47,21 @@ export function scheduleSecretProtectionGapReport({
     return
   }
 
-  const report = (): void => {
-    void reportSecretProtectionGap(options).catch(reportFailure)
+  const report = async (): Promise<void> => {
+    if (
+      deferUntilFirstWindow &&
+      readLinuxBackend() === 'gnome_libsecret' &&
+      (await probeSecretServiceCollectionAsync()) !== 'unlocked'
+    ) {
+      await markSecretProtectionReportSkipped(options)
+      return
+    }
+    await reportSecretProtectionGap(options)
   }
 
   if (deferUntilFirstWindow) {
-    runAfterFirstWindowShown(report, REPORT_FALLBACK_MS)
+    runAfterFirstWindowShown(() => void report().catch(reportFailure), REPORT_FALLBACK_MS)
   } else {
-    report()
+    void report().catch(reportFailure)
   }
 }

@@ -1,5 +1,5 @@
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   wslGatedLstat,
   wslGatedReaddir

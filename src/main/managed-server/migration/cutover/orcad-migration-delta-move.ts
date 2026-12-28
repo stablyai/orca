@@ -3,11 +3,11 @@ import { whileOrcadDeltaMoveRuns } from './orcad-delta-moves-running'
 import {
   ORCAD_MIGRATION_SOURCE_CUTOVER_VERSION,
   type OrcadMigrationSourceCutover
-} from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import type { OrcadDeltaMoveResult } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { recordManagedOrcadMigration } from '../../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/orcad-migration/orcad-migration-source-cutover'
+import type { OrcadDeltaMoveResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { recordManagedOrcadMigration } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   abortOrcadMigrationCutover,
@@ -46,7 +46,7 @@ import { collectOrcadMigrationSourceCatalog } from '../../../persistence/migrati
 import type { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad-claims'
 import { orcadMigrationConflictPath } from './orcad-migration-conflict-guidance'
 import { orcadMigrationRefusalReason } from './orcad-migration-refusal-reason'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type OrcadDeltaMoveArgs = {
   userDataPath: string
