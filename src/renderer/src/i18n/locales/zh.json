@@ -30453,6 +30453,7 @@
     "surfaceChat": "聊天",
     "surfaceTerminal": "终端",
     "inTerminal": "在终端中",
+    "opensInTerminal": "将在终端中打开",
     "nothingMatches": "没有与“{{query}}”匹配的项",
     "contactGroup": "Bot 群组",
     "contactBot": "Bot",

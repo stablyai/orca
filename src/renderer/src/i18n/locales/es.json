@@ -31130,6 +31130,7 @@
     "surfaceChat": "Chat",
     "surfaceTerminal": "Terminal",
     "inTerminal": "en terminal",
+    "opensInTerminal": "Se abre en terminal",
     "nothingMatches": "Nada coincide con «{{query}}»",
     "contactGroup": "Grupo de bots",
     "contactBot": "Bot",

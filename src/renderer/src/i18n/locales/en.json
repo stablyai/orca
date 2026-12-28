@@ -30999,6 +30999,7 @@
     "surfaceChat": "Chat",
     "surfaceTerminal": "Terminal",
     "inTerminal": "in terminal",
+    "opensInTerminal": "Opens in terminal",
     "nothingMatches": "Nothing matches “{{query}}”",
     "contactGroup": "Bot group",
     "contactBot": "Bot",

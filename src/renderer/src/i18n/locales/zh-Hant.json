@@ -35821,6 +35821,7 @@
     "surfaceChat": "聊天",
     "surfaceTerminal": "終端機",
     "inTerminal": "在終端機中",
+    "opensInTerminal": "將在終端機中開啟",
     "nothingMatches": "找不到符合「{{query}}」的項目",
     "contactGroup": "bot 群組",
     "contactBot": "bot",

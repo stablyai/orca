@@ -31031,6 +31031,7 @@
     "surfaceChat": "Chat",
     "surfaceTerminal": "Terminal",
     "inTerminal": "no terminal",
+    "opensInTerminal": "Abre no terminal",
     "nothingMatches": "Nada corresponde a “{{query}}”",
     "contactGroup": "Grupo de bots",
     "contactBot": "Bot",

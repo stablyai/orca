@@ -30539,6 +30539,7 @@
     "surfaceChat": "チャット",
     "surfaceTerminal": "ターミナル",
     "inTerminal": "ターミナルで",
+    "opensInTerminal": "ターミナルで開きます",
     "nothingMatches": "「{{query}}」に一致する項目はありません",
     "contactGroup": "ボットグループ",
     "contactBot": "ボット",

@@ -1,8 +1,9 @@
-import type { ReactNode, Ref } from 'react'
+import type { ReactElement, ReactNode, Ref } from 'react'
 import { ChevronDown, MessageSquare, SquareTerminal, Terminal } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -53,6 +54,18 @@ export function AgentLaunchPickerTriggerLabel({
   )
 }
 
+function OpensInTerminal({ children }: { children: ReactElement }) {
+  const t = useTranslate()
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {t('agentPicker.opensInTerminal', 'Opens in terminal')}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function AgentLaunchPickerTrigger({
   triggerRef,
   inline,
@@ -89,7 +102,6 @@ export function AgentLaunchPickerTrigger({
   onTriggerEnter?: () => void
   onTypeahead: (key: string) => void
 }) {
-  const t = useTranslate()
   return (
     <AgentDefaultContextMenu isDefault={isDefault} onSetDefault={onSetDefault}>
       <DropdownMenuTrigger asChild>
@@ -128,20 +140,23 @@ export function AgentLaunchPickerTrigger({
               optionsLabel={detail}
               badge={
                 terminalBadge ? (
-                  <Badge
-                    variant="compactOutline"
-                    className="ml-0.5 h-4 rounded bg-secondary px-1 py-0"
-                    title={agentSurfaceName('terminal', t)}
-                  >
-                    <Terminal />
-                  </Badge>
+                  <OpensInTerminal>
+                    <Badge
+                      variant="compactOutline"
+                      className="ml-0.5 h-5 rounded bg-secondary px-1.5 py-0"
+                    >
+                      <Terminal />
+                    </Badge>
+                  </OpensInTerminal>
                 ) : undefined
               }
               compactIcon={
                 terminalBadge ? (
                   <>
                     {icon}
-                    <Terminal className="size-3.5 text-chat-foreground" />
+                    <OpensInTerminal>
+                      <Terminal className="size-3.5 text-chat-foreground" />
+                    </OpensInTerminal>
                   </>
                 ) : (
                   icon

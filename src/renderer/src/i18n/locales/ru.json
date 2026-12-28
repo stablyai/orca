@@ -37069,6 +37069,7 @@
     "surfaceChat": "Чат",
     "surfaceTerminal": "Терминал",
     "inTerminal": "в терминале",
+    "opensInTerminal": "Откроется в терминале",
     "nothingMatches": "Ничего не найдено для «{{query}}»",
     "contactGroup": "Группа ботов",
     "contactBot": "Бот",

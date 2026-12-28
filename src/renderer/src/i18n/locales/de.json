@@ -35817,6 +35817,7 @@
     "surfaceChat": "Chat",
     "surfaceTerminal": "Terminal",
     "inTerminal": "im Terminal",
+    "opensInTerminal": "Wird im Terminal geöffnet",
     "nothingMatches": "Keine Treffer für „{{query}}“",
     "contactGroup": "Bot-Gruppe",
     "contactBot": "Bot",

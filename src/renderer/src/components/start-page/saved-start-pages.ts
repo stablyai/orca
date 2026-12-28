@@ -7,7 +7,7 @@ import {
   listNativeChatComposerDraftScopes
 } from '@/store/native-chat/drafts/native-chat-composer-draft-listing'
 import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
-import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
+import { deleteNativeChatComposerDraftsWhere } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import {
   currentStartPage,
   subscribeStartPageDrafts,
@@ -157,48 +157,78 @@ function savePages(prefix: string): () => void {
 
 /** Brings back the pages no other window has open. */
 async function restorePages(prefix: string, isStopped: () => boolean): Promise<void> {
-  const saved = await Promise.all(
-    entryNames(prefix).map(async (name) => {
-      const key = name.slice(prefix.length)
-      if (!(await claimStartPage(key))) {
-        return []
-      }
-      // Read once it is this window's: the one that had it may have changed it until then.
-      return readEntry(name, key) ?? []
-    })
-  )
-  if (!isStopped()) {
-    appStoreActions.restoreStartPages(saved.flat())
+  const claimed = new Set<string>()
+  try {
+    const saved = await Promise.all(
+      entryNames(prefix).map(async (name) => {
+        const key = name.slice(prefix.length)
+        if (!(await claimStartPage(key))) {
+          return []
+        }
+        claimed.add(key)
+        return readEntry(name, key) ?? []
+      })
+    )
+    if (!isStopped()) {
+      appStoreActions.restoreStartPages(saved.flat())
+    }
+  } finally {
+    releaseUnusedClaims(claimed)
   }
 }
 
-/** A task whose page is gone, such as one closed right before a crash. */
-function isOrphan(key: string): boolean {
-  return (
-    !openPages().some((page) => page.key === key) &&
-    !entryNames(ENTRIES).some((name) => name.endsWith(`:${key}`))
-  )
+function releaseUnusedClaims(claimed: Set<string>): void {
+  for (const page of openPages()) {
+    claimed.delete(page.key)
+  }
+  claimed.forEach(releaseStartPage)
 }
 
-async function deleteOrphanTasks(): Promise<void> {
+function livePageKeys(): Set<string> {
+  const keys = new Set(openPages().map((page) => page.key))
+  for (const name of entryNames(ENTRIES)) {
+    keys.add(name.slice(name.lastIndexOf(':') + 1))
+  }
+  return keys
+}
+
+async function deleteOrphanTasks(isStopped: () => boolean): Promise<void> {
   await hydrateNativeChatComposerDrafts()
-  if (!areNativeChatComposerDraftsLoaded()) {
+  if (isStopped() || !areNativeChatComposerDraftsLoaded()) {
     return
   }
-  await Promise.all(
-    listNativeChatComposerDraftScopes(START_PAGE_DRAFT_SCOPE_PREFIX).map(async (scope) => {
-      const key = scope.slice(START_PAGE_DRAFT_SCOPE_PREFIX.length)
-      if (!isOrphan(key) || !(await claimStartPage(key))) {
-        return
+  const scopes = listNativeChatComposerDraftScopes(START_PAGE_DRAFT_SCOPE_PREFIX)
+  if (!scopes.length) {
+    return
+  }
+  const live = livePageKeys()
+  const claimed = new Set<string>()
+  try {
+    await Promise.all(
+      scopes.map(async (scope) => {
+        const key = scope.slice(START_PAGE_DRAFT_SCOPE_PREFIX.length)
+        if (!live.has(key) && (await claimStartPage(key))) {
+          claimed.add(key)
+        }
+      })
+    )
+    if (!claimed.size || isStopped()) {
+      return
+    }
+    // Another window may have saved a page while we waited for its lock.
+    const current = livePageKeys()
+    const orphaned = new Set<string>()
+    for (const key of claimed) {
+      if (!current.has(key)) {
+        orphaned.add(START_PAGE_DRAFT_SCOPE_PREFIX + key)
       }
-      if (isOrphan(key)) {
-        deleteNativeChatComposerDraft(scope)
-      }
-      if (!openPages().some((page) => page.key === key)) {
-        releaseStartPage(key)
-      }
-    })
-  )
+    }
+    if (orphaned.size) {
+      deleteNativeChatComposerDraftsWhere((scope) => orphaned.has(scope))
+    }
+  } finally {
+    releaseUnusedClaims(claimed)
+  }
 }
 
 /** Off, or another profile: pages leave the screen and stay saved. */
@@ -207,6 +237,8 @@ function putPagesAway(): void {
   appStoreActions.closeStartPage('all')
 }
 
+// Let cancelled restores release their locks before a replacement tries to acquire them.
+let recovery = Promise.resolve()
 let keptProfileId: string | null = null
 
 /** Keeps drafts for the next run; the main window brings back the last run's. */
@@ -219,12 +251,19 @@ export function keepStartPages(profileId: string): () => void {
   let stopped = false
   const stopSaving = savePages(prefix)
   const restore = async (): Promise<void> => {
+    if (stopped) {
+      return
+    }
     await restorePages(prefix, () => stopped)
     if (!stopped) {
-      await deleteOrphanTasks()
+      await deleteOrphanTasks(() => stopped)
     }
   }
-  const start = isMainWindow() ? setTimeout(() => void restore(), 0) : undefined
+  const start = isMainWindow()
+    ? setTimeout(() => {
+        recovery = recovery.then(restore, restore)
+      }, 0)
+    : undefined
   return () => {
     stopped = true
     clearTimeout(start)

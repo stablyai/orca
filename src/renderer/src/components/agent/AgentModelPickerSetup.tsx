@@ -1,7 +1,17 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
+import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
@@ -51,17 +61,19 @@ export function handleModelPickerSetupEnter(event: KeyboardEvent, onDone: () => 
 }
 
 function Reasoning({
+  scope,
   descriptor,
   modelDefault,
   onSet
 }: {
+  scope: string
   descriptor: SessionOptionDescriptor
   /** The level the model runs at when none is chosen. */
   modelDefault: string | undefined
   onSet: (value: string) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [remembered, setRemembered] = useState<string>()
+  const [saved, setSaved] = useState<{ scope: string; value: string }>()
   if (descriptor.kind.type !== 'select') {
     return null
   }
@@ -69,6 +81,7 @@ function Reasoning({
   const { stops: levels, ultracode } = effortSliderLevels(choices)
   const active = currentValue ?? modelDefault
   const ultracodeOn = active === ULTRACODE_EFFORT
+  const remembered = saved?.scope === scope ? saved.value : undefined
   const underlying = effortLevelUnderUltracode(levels, remembered)
   const value = ultracodeOn ? underlying : active
   const disabled = !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
@@ -115,7 +128,9 @@ function Reasoning({
           disabled={disabled || !underlying}
           onChange={(on) => {
             if (on) {
-              setRemembered(value)
+              if (value !== undefined) {
+                setSaved({ scope, value })
+              }
               onSet(ultracode.value)
             } else if (underlying) {
               onSet(underlying)
@@ -271,7 +286,7 @@ export function AgentModelPickerSetup({
     >
       {effort ? (
         <Reasoning
-          key={JSON.stringify([entry.agent, currentModel, draft.surface])}
+          scope={JSON.stringify([entry.agent, currentModel, draft.surface])}
           descriptor={effort}
           modelDefault={model?.defaultEffort}
           onSet={(value) => set(effort, value)}
@@ -302,9 +317,52 @@ export function AgentModelPickerSetup({
   )
 }
 
+const CARD_ALIGN_OFFSET = -6
+const CARD_VIEWPORT_PADDING = 8
+const CARD_SLIDE_TRANSITION =
+  'transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 90ms ease-out'
+const CARD_FADE_TRANSITION = 'opacity 90ms ease-out'
+
+function syncSetupCardPosition(
+  card: HTMLDivElement | null,
+  root: HTMLDivElement | null,
+  anchor: HTMLDivElement | null,
+  wasVisible: RefObject<boolean>,
+  animate: boolean
+): void {
+  if (!card || !root || !anchor) {
+    wasVisible.current = false
+    return
+  }
+  const setupEl = card.querySelector<HTMLElement>('[data-agent-model-setup]')
+  if (!setupEl || setupEl.childElementCount === 0) {
+    wasVisible.current = false
+    return
+  }
+  const rootRect = root.getBoundingClientRect()
+  const parentRect = card.parentElement?.getBoundingClientRect()
+  const originTop = parentRect && parentRect.top > -100 ? parentRect.top : rootRect.top
+  const rowRect = anchor.getBoundingClientRect()
+  const listRect = root.querySelector('[cmdk-list]')?.getBoundingClientRect()
+  const rowTop = listRect
+    ? Math.max(listRect.top, Math.min(rowRect.top, listRect.bottom - rowRect.height))
+    : rowRect.top
+  const cardHeight = card.offsetHeight
+  const rawY = rowTop - originTop + CARD_ALIGN_OFFSET
+  const minY = CARD_VIEWPORT_PADDING - originTop
+  const maxY = Math.max(minY, window.innerHeight - CARD_VIEWPORT_PADDING - cardHeight - originTop)
+  const y = Math.round(Math.max(minY, Math.min(rawY, maxY)))
+  const shouldSlide =
+    animate && wasVisible.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  card.style.transition = shouldSlide ? CARD_SLIDE_TRANSITION : CARD_FADE_TRANSITION
+  card.style.transform = `translate3d(0, ${y}px, 0)`
+  wasVisible.current = true
+}
+
 /** Places the setup beside the anchor row in a popover, or stacked under the list when narrow. */
 export function AgentModelPickerSetupDock({
   beside,
+  rootRef,
   anchorRef,
   anchorKey,
   label,
@@ -313,26 +371,55 @@ export function AgentModelPickerSetupDock({
   children
 }: {
   beside: boolean
+  rootRef: RefObject<HTMLDivElement | null>
   anchorRef: RefObject<HTMLDivElement | null>
-  /** Changes whenever the anchored row changes so React Compiler re-renders PopoverAnchor. */
   anchorKey: string | undefined
   label: string | undefined
   hasQuery: boolean
   onClose: () => void
   children: ReactNode
 }): React.JSX.Element | null {
+  const cardRef = useRef<HTMLDivElement>(null)
+  const wasVisible = useRef(false)
+  const setCardNode = (node: HTMLDivElement | null): void => {
+    cardRef.current = node
+    if (node && beside) {
+      syncSetupCardPosition(node, rootRef.current, anchorRef.current, wasVisible, false)
+    } else if (!node) {
+      wasVisible.current = false
+    }
+  }
+  useLayoutEffect(() => {
+    if (!beside) {
+      wasVisible.current = false
+      return
+    }
+    syncSetupCardPosition(cardRef.current, rootRef.current, anchorRef.current, wasVisible, true)
+  }, [beside, rootRef, anchorRef, anchorKey, children])
+  useEffect(() => {
+    if (!beside) {
+      return
+    }
+    const list = rootRef.current?.querySelector('[cmdk-list]')
+    if (!list) {
+      return
+    }
+    const onScroll = (): void =>
+      syncSetupCardPosition(cardRef.current, rootRef.current, anchorRef.current, wasVisible, false)
+    list.addEventListener('scroll', onScroll, { passive: true })
+    return () => list.removeEventListener('scroll', onScroll)
+  }, [beside, rootRef, anchorRef])
   if (beside) {
     return (
-      <Popover open={children !== null}>
-        <PopoverAnchor virtualRef={anchorRef} data-anchor={anchorKey} />
+      <Popover open>
+        <PopoverAnchor virtualRef={rootRef} />
         <PopoverContent
           tone="menu"
           side="right"
           align="start"
-          alignOffset={-6}
           sideOffset={12}
           collisionPadding={8}
-          className="z-[70] w-52 has-[[data-agent-model-setup]:empty]:hidden"
+          className="pointer-events-none z-[70] w-52 animate-none overflow-visible border-0 bg-transparent p-0 shadow-none backdrop-blur-none"
           aria-label={label}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => event.preventDefault()}
@@ -345,7 +432,17 @@ export function AgentModelPickerSetupDock({
             }
           }}
         >
-          {children}
+          <div
+            ref={setCardNode}
+            data-agent-model-setup-card=""
+            className={cn(
+              'pointer-events-auto w-52 overflow-hidden will-change-transform has-[[data-agent-model-setup]:empty]:pointer-events-none has-[[data-agent-model-setup]:empty]:opacity-0',
+              MENU_SURFACE_CLASS,
+              !children && 'pointer-events-none opacity-0'
+            )}
+          >
+            {children}
+          </div>
         </PopoverContent>
       </Popover>
     )

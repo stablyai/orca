@@ -49,7 +49,11 @@ export function sourceTokenIndex(text: string, token: string): number {
 }
 
 /** The # being typed right before the caret; a space ends it, so "# Heading" and "#12 and" are text. */
-export function typedSourceQuery(before: string): { from: number; query: string } | null {
-  const match = /(?:^|\s)#([^\s#]{0,80})$/.exec(before)
-  return match ? { from: before.length - match[1].length - 1, query: match[1] } : null
+export function typedSourceQuery(
+  text: string,
+  at = text.length
+): { from: number; query: string } | null {
+  // Include the preceding boundary so slicing never makes an embedded # look standalone.
+  const match = /(?:^|\s)#([^\s#]{0,80})$/.exec(text.slice(Math.max(0, at - 82), at))
+  return match ? { from: at - match[1].length - 1, query: match[1] } : null
 }

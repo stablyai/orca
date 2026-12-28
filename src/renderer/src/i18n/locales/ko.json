@@ -30555,6 +30555,7 @@
     "surfaceChat": "채팅",
     "surfaceTerminal": "터미널",
     "inTerminal": "터미널에서",
+    "opensInTerminal": "터미널에서 열림",
     "nothingMatches": "“{{query}}”와 일치하는 항목 없음",
     "contactGroup": "봇 그룹",
     "contactBot": "봇",

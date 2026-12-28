@@ -200,6 +200,16 @@ export const agentInTerminal = defineFixture({
   ...FRAME,
   render: () => <StartPage {...IN_TERMINAL} />
 })
+export const agentInTerminalTooltip = defineFixture({
+  ...FRAME,
+  render: () => <StartPage {...IN_TERMINAL} />,
+  interact: async () => {
+    document
+      .querySelector('[data-agent-launch-picker-trigger] [data-slot="tooltip-trigger"]')
+      ?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
+    await new Promise((resolve) => setTimeout(resolve, 900))
+  }
+})
 export const agentInTerminalNarrow = defineFixture({
   ...FRAME,
   width: 332,

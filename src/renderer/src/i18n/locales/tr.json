@@ -35727,6 +35727,7 @@
     "surfaceChat": "Sohbet",
     "surfaceTerminal": "Terminal",
     "inTerminal": "terminalde",
+    "opensInTerminal": "Terminalde açılır",
     "nothingMatches": "“{{query}}” ile eşleşen yok",
     "contactGroup": "Bot grubu",
     "contactBot": "Bot",

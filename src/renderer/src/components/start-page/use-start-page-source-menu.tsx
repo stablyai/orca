@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { typedSourceQuery } from '@/lib/workspace/creation/linked-prompt-source'
 import { focusOpenStartPage } from '@/lib/workspace/creation/start-page-field-focus'
@@ -67,7 +68,7 @@ export function useStartPageSourceMenu({
   const onCaret = useLatestHandler((text: string, at: number): void => {
     const edited = caret.current.text !== text
     caret.current = { text, at }
-    const typed = typedSourceQuery(text.slice(0, at))
+    const typed = findsSources ? typedSourceQuery(text, at) : null
     if (typed?.from !== dismissedAt.current) {
       dismissedAt.current = null
     }
@@ -152,10 +153,26 @@ export function useStartPageSourceMenu({
     }),
     onCaret,
     onKeyDownCapture: (event) => {
-      if (menu?.kind === 'typed' && typedKey.current?.(event)) {
-        event.preventDefault()
-        event.stopPropagation()
+      if (menu?.kind !== 'typed') {
+        return
       }
+      // The lazy menu may still be loading when Enter or Escape arrives.
+      if (typedKey.current) {
+        if (!typedKey.current(event)) {
+          return
+        }
+      } else {
+        if (isImeOwnedKeyboardEvent(event) || event.metaKey || event.ctrlKey || event.altKey) {
+          return
+        }
+        if (event.key === 'Escape') {
+          close()
+        } else if (event.key !== 'Enter' || event.shiftKey) {
+          return
+        }
+      }
+      event.preventDefault()
+      event.stopPropagation()
     }
   }
 }

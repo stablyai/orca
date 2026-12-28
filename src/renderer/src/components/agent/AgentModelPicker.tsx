@@ -503,6 +503,7 @@ export function AgentModelPicker({
       </Command>
       <AgentModelPickerSetupDock
         beside={beside}
+        rootRef={root}
         anchorRef={shownRow}
         anchorKey={shown ? `${searching ? 's' : 'h'}:${shown.key}` : undefined}
         label={shown?.label}
