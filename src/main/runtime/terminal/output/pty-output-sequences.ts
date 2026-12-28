@@ -24,6 +24,8 @@ export class PtyOutputSequences {
   private readonly sequences = new Map<string, number>()
   private readonly reconciledPtys = new Set<string>()
   private readonly providerOffsets = new Map<string, number>()
+  private readonly numberings = new Map<string, number>()
+  private lastNumbering = 0
   /** PTYs awaiting provider-offset re-anchor after endpoint loss, oldest loss first. */
   private readonly endpointLosses = new Map<string, EndpointLoss[]>()
   /** The daemon's output count when main reattached to a running process, in the daemon's numbering. */
@@ -35,6 +37,15 @@ export class PtyOutputSequences {
 
   has(ptyId: string): boolean {
     return this.sequences.has(ptyId)
+  }
+
+  /** Changes when a position noted earlier no longer means the same output. */
+  numberingOf(ptyId: string): number {
+    return this.numberings.get(ptyId) ?? 0
+  }
+
+  private startNumbering(ptyId: string): void {
+    this.numberings.set(ptyId, ++this.lastNumbering)
   }
 
   /** Counts output just printed or lost, and returns the new position. */
@@ -159,6 +170,13 @@ export class PtyOutputSequences {
           ? currentSequence
           : providerBaseline + postSpawnSequence
     this.sequences.set(ptyId, synchronizedSequence)
+    if (
+      providerSequence.generation === 'reset' ||
+      synchronizedSequence !== currentSequence ||
+      providerOffset !== (this.providerOffsets.get(ptyId) ?? 0)
+    ) {
+      this.startNumbering(ptyId)
+    }
     // A first continued attach renumbers main's stream; pending losses move with it.
     rebaseEndpointLosses(this.endpointLosses, ptyId, synchronizedSequence - currentSequence)
     if (providerSequence.generation === 'continued' && !wasInitialized) {
@@ -183,6 +201,7 @@ export class PtyOutputSequences {
   }
 
   forget(ptyId: string): void {
+    this.numberings.delete(ptyId)
     this.sequences.delete(ptyId)
     this.reconciledPtys.delete(ptyId)
     this.providerOffsets.delete(ptyId)

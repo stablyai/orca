@@ -10,9 +10,9 @@ import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop
 import {
   markYieldedQueriesDiscardedInFrames,
   settleDeliveredYieldedQueries,
-  settleReplayedYieldedQuery,
-  takeOutputAfterRecoveryImage
+  settleReplayedYieldedQuery
 } from './terminal-multiplex-yielded-queries'
+import { takeOutputAfterRecoveryImage } from './terminal-multiplex-recovery-image'
 import {
   isMultiplexStreamAttached,
   type TerminalMultiplexConnection
