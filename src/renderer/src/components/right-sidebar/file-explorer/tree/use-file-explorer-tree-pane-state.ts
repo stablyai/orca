@@ -257,7 +257,10 @@ export function useFileExplorerTreePaneState({
     rowProjection,
     dirCache,
     loadingDirPaths,
-    loadMoreDir
+    loadMoreDir,
+    expanded: effectiveExpanded,
+    displayRootPath,
+    hasNameFilterQuery
   })
 
   const handlers = useFileExplorerHandlers({
