@@ -3387,7 +3387,7 @@
       "supportedKeys": "As chaves de nível superior aceitas incluem {{keys}}. Coloque `setup` em `scripts`.",
       "example": "Exemplo: criar uma worktree em cada repositório (somente nesta máquina)",
       "useExample": "Usar este exemplo",
-      "description": "Execute na pasta compartilhada ao criar um espaço de trabalho. Scripts locais ficam aqui. Sua equipe compartilha o `orca.yaml`.",
+      "description": "São executados na pasta compartilhada ao criar um espaço de trabalho. Scripts locais ficam aqui. Sua equipe compartilha o `orca.yaml`.",
       "supportedArchiveKeys": "As chaves de nível superior aceitas incluem {{keys}}. Coloque `setup` e `archive` em `scripts`.",
       "invalidArchive": "O arquivo existe, mas o Orca não encontrou um script de configuração ou de arquivamento válido."
     },
@@ -4049,7 +4049,7 @@
       "fileAgent": {
         "terminalsWait": "Indisponível nos terminais de {{agent}} até que o Orca possa editar o arquivo MCP do agente",
         "title": "Permitir que o Orca edite o arquivo de MCP de {{agent}}?",
-        "line": "O Orca gerencia seus servidores nas configurações de {{agent}} ({{file}}) e mantém suas entradas intactas.",
+        "line": "O Orca gerencia os próprios servidores nas configurações de {{agent}} ({{file}}) e mantém suas entradas intactas.",
         "allow": "Permitir"
       },
       "agents": {
@@ -4151,8 +4151,8 @@
       "move": {
         "title": "Mover {{name}} para o Orca?",
         "allTitle": "Mover {{count}} servidores para o Orca?",
-        "line": "Adicione ou reutilize a entrada de servidor deste host. O Orca tenta remover cópias elegíveis das configurações de {{agents}}. Antes de editar cada arquivo, o Orca faz backup dele.",
-        "allLine": "Mova um servidor por vez, parando se houver falha. O Orca adiciona ou reutiliza cada entrada de host e tenta remover cópias elegíveis das configurações de {{agents}}. Antes de editar cada arquivo, o Orca faz backup dele.",
+        "line": "Adiciona ou reutiliza a entrada de servidor deste host. O Orca tenta remover cópias elegíveis das configurações de {{agents}}. Antes de editar cada arquivo, o Orca faz backup dele.",
+        "allLine": "Move um servidor por vez, parando se houver falha. O Orca adiciona ou reutiliza cada entrada de host e tenta remover cópias elegíveis das configurações de {{agents}}. Antes de editar cada arquivo, o Orca faz backup dele.",
         "confirm": "Mover",
         "allTitle_one": "Mover {{count}} servidor para o Orca?",
         "allTitle_other": "Mover {{count}} servidores para o Orca?",
@@ -4169,7 +4169,7 @@
         "add": "Adicionar um servidor para este repositório",
         "files": "Dos arquivos deste repositório",
         "open": "Abrir {{file}}",
-        "inheritedDescription": "Herde servidores ativados para todos os espaços de trabalho em {{host}}. Personalize cada servidor abaixo.",
+        "inheritedDescription": "Herda servidores ativados para todos os espaços de trabalho em {{host}}. Para este projeto ou esta pasta, ative ou desative cada servidor abaixo.",
         "manageGlobal": "Gerenciar globais",
         "scopeInherited": "Herdado",
         "scopeOffHere": "Desativado aqui",
@@ -8165,7 +8165,7 @@
           "0c55a47480": "Nome e código de pareamento são obrigatórios.",
           "e6410d72c3": "Falha ao carregar os ambientes de execução.",
           "6ef71985da": "Nenhum endpoint",
-          "ed3e3f069d": "Isso remove o servidor salvo do Orca. Não altera o servidor ativo.",
+          "ed3e3f069d": "Isso remove o servidor salvo do Orca. Não altera o host padrão para novos projetos.",
           "d25f0688b1": "Remover",
           "4b5c6d7e8f": "Nenhuma capacidade relatada",
           "hostModelCapabilityUnknown": "Suporte de modelo do host: verificando capacidades do servidor",
@@ -8436,7 +8436,7 @@
           "793dcee97d": "Quando executar",
           "63e1783173": "Escolha o comportamento padrão quando um script de configuração está disponível.",
           "30d555acd2": "Scripts locais e compartilhados executados após a criação de uma nova worktree.",
-          "8567127a40": "Execute ao criar ou arquivar worktrees. Scripts locais ficam neste computador. Sua equipe compartilha o `orca.yaml`.",
+          "8567127a40": "São executados ao criar ou arquivar worktrees. Scripts locais ficam neste computador. Sua equipe compartilha o `orca.yaml`.",
           "5d940bde5c": "Adicionar script local",
           "8c2893fae0": "Executa como um único script de shell. Salvo nesta máquina.",
           "40a446ae16": "- somente para você, nesta máquina",
@@ -8479,8 +8479,8 @@
           "d2b3016c20": "compartilhado",
           "4611b78617": "origem do comando",
           "c5a55a2d2e": "avançado",
-          "0ce113fd7b": "Os scripts locais estão salvos, mas a Origem do Script está definida como somente orca.yaml.",
-          "7f78e5eea6": "Os scripts locais estão salvos. O Orca ainda está verificando o orca.yaml antes de poder recomendar qual origem de script usar.",
+          "0ce113fd7b": "Os scripts locais estão salvos, mas a Origem do Comando está definida como “Somente orca.yaml”.",
+          "7f78e5eea6": "Os scripts locais estão salvos. O Orca ainda está verificando o orca.yaml antes de poder recomendar uma opção em “Origem do Comando”.",
           "2b6356e744": "Salvo",
           "81057d5f71": "Salvando...",
           "da37d6f10e": "Copiar",
@@ -8600,7 +8600,7 @@
           "linearTitle": "Linear",
           "linearDescription": "Como o Linear funciona no Orca, checklist de configuração, skill de agente e exemplos de prompts.",
           "tasksDescription": "Conecte provedores, instale a skill do Linear e escolha o que aparece em Tarefas.",
-          "remoteServersDescription": "Execute o Orca em outra máquina e trabalhe nela por aqui.",
+          "remoteServersDescription": "Trabalhe em outra máquina por aqui.",
           "noSettingsFoundForQuery": "Nenhuma configuração encontrada para \"{{value0}}\"",
           "045db77e21": "Hosts SSH",
           "c0900fa64a": "Origens de Tarefas",
@@ -9659,7 +9659,7 @@
           "11bcb4507a": "bastion.example.com",
           "b2ab248ded": "Host de salto",
           "3b01ca44a0": "Opcional. Usado para tunelamento (ex.: Cloudflare Access, ProxyCommand).",
-          "f42d844544": "e.g. cloudflared access ssh --hostname %h",
+          "f42d844544": "ex.: cloudflared access ssh --hostname %h",
           "c7d0e18ecb": "Comando de Proxy",
           "cb91f6375c": "Opcional. O agente SSH é usado por padrão.",
           "d6a5f2ee5c": "~/.ssh/id_ed25519 (deixe vazio para o agente SSH)",
@@ -10623,7 +10623,7 @@
           "activeTaskSingular": "{{count}} tarefa ativa",
           "activeTaskPlural": "{{count}} tarefas ativas",
           "runtimeSessionJoin": "{{value0}} e {{value1}}",
-          "runtimeSessionWarning": "{{value0}} continuará em execução no runtime atual. Deixe as tarefas terminarem ou reinicie os terminais antes de continuar.",
+          "runtimeSessionWarning": "O runtime atual continuará com {{value0}} em execução. Deixe as tarefas terminarem ou reinicie os terminais antes de continuar.",
           "pendingRuntimeChange": "Alteração de runtime pendente. O novo trabalho do projeto usará o runtime selecionado depois que você aplicar.",
           "cancel": "Cancelar",
           "applyRuntimeChange": "Aplicar alteração de runtime",
@@ -11174,7 +11174,7 @@
               "shareComputerKeyword": "compartilhar este computador",
               "accessLinkKeyword": "link de acesso",
               "installKeyword": "instalar servidor",
-              "24cc0a2244": "Servidor Ativo"
+              "24cc0a2244": "Servidores Orca Remotos"
             }
           }
         },
@@ -11390,7 +11390,7 @@
           "4d16a0d9ac": "Verificado",
           "b900cd6282": "Nenhuma configuração MCP encontrada. Adicione uma configuração de espaço de trabalho vazia quando quiser que este repositório defina seus próprios servidores MCP.",
           "f34c152dc0": "Atualizar configurações MCP",
-          "6bac9ddfc6": "Repositórios SSH são lidos através do sistema de arquivos remoto. A criação inicial é limitada à configuração raiz do espaço de trabalho.",
+          "6bac9ddfc6": "Repositórios SSH são lidos através do sistema de arquivos remoto. Só é possível criar uma configuração inicial na raiz do espaço de trabalho.",
           "96f5609b04": "Inspecione as definições de servidor MCP que os agentes podem usar ao trabalhar neste projeto.",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "Configuração MCP criada",
@@ -11861,8 +11861,8 @@
           "ff28e99b54": "Transcrição da OpenAI"
         },
         "PrivacyPane": {
-          "36e0e2e63b": "variável de ambiente. Remova-a e reinicie para reativar.",
-          "79a0f3c16c": "A telemetria está desativada pela",
+          "36e0e2e63b": "— remova-a e reinicie para reativar.",
+          "79a0f3c16c": "A telemetria está desativada pela variável de ambiente",
           "e3970bbbf5": "A telemetria está desativada porque uma variável de ambiente de CI está definida. Remova-a e reinicie.",
           "fe904ac984": "Compartilhar dados de uso anônimos",
           "77410e0566": "Política de privacidade",
@@ -11919,7 +11919,7 @@
           "3bb0cf0ee4": "Isso vai remover o destino e encerrar quaisquer terminais remotos ativos.",
           "bulkTitleSingular": "Remover {{count}} host SSH?",
           "bulkTitlePlural": "Remover {{count}} hosts SSH?",
-          "bulkDescription": "Oculte estes hosts nos seletores do Orca. A sincronização não os restaura. Seu ~/.ssh/config é mantido.",
+          "bulkDescription": "Oculta estes hosts nos seletores do Orca. A sincronização não os restaura. Seu ~/.ssh/config não é alterado.",
           "bulkAction": "Remover {{count}}",
           "bulkProgress": "Removendo {{done}} de {{count}}…",
           "bulkConnectedSingular": "{{count}} host está conectado. Os terminais remotos dele serão fechados.",
@@ -12296,7 +12296,7 @@
           "staleUsage": "Último uso conhecido — a atualização mais recente falhou: {{reason}}"
         },
         "UnsealedCredentialNotice": {
-          "body": "{{credential}} está armazenado sem criptografia — este sistema não tem um chaveiro do sistema operacional que o Orca possa usar. Qualquer pessoa que consiga ler seu disco ou um backup dele pode ler a credencial. Instale e desbloqueie o gnome-keyring ou kwallet e salve a credencial novamente para protegê-la."
+          "body": "{{credential}} está em armazenamento sem criptografia — este sistema não tem um chaveiro do sistema operacional que o Orca possa usar. Qualquer pessoa que consiga ler seu disco ou um backup dele pode ler a credencial. Instale e desbloqueie o gnome-keyring ou kwallet e salve a credencial novamente para criptografá-la."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "O Orca está em execução em {{label}}. Em Servidores Orca remotos, abra o menu ⋯ de {{label}} e escolha Parar… para remover o Orca do host ou Esquecer… se o host não existir mais. Depois você poderá remover este host SSH.",
@@ -12380,7 +12380,7 @@
             "terminals": "Ainda há terminais em execução neste host ({{count}}). Feche-os primeiro.",
             "portForwards": "Os encaminhamentos de porta salvos permanecem no host SSH.",
             "dependents": "Estado que ainda não pode ser movido: {{kinds}}.",
-            "unverifiable": "O Orca não conseguiu ler {{sources}} salvos, então não pode determinar o que seria movido."
+            "unverifiable": "O Orca não conseguiu ler os dados salvos ({{sources}}), então não pode determinar o que seria movido."
           },
           "kind": {
             "portForward": "encaminhamentos de porta",
@@ -12577,7 +12577,7 @@
           "confirm": "Mover mesmo assim"
         },
         "NotificationHostToggles": {
-          "offCount": "{{count}} desativados",
+          "offCount": "Desativadas: {{count}}",
           "machines": "Máquinas",
           "machinesDescription": "Escolha quais máquinas podem notificar você aqui. Cada servidor pareado inclui o trabalho encaminhado por ele."
         },
@@ -12813,8 +12813,8 @@
           "sharedLinks_other": "Compartilhado · {{count}} links"
         },
         "sshBulkRemove": {
-          "removedCount": "{{count}} removidos",
-          "skippedCount": "{{count}} ignorados",
+          "removedCount": "Removidos: {{count}}",
+          "skippedCount": "Ignorados: {{count}}",
           "failedCount": "{{count}} falharam",
           "skippedManaged": "{{label}} tem um servidor Orca.",
           "skippedWorkspaces": "{{label}} tem espaços de trabalho.",
@@ -16603,7 +16603,7 @@
           "added": "Já é um host",
           "running": "Em execução",
           "stopped": "Parada",
-          "unverifiable": "Desconhecido",
+          "unverifiable": "Desconhecida",
           "title": "Adicionar distribuição WSL",
           "distro": "Distribuição",
           "loading": "Procurando distribuições WSL…",
@@ -27801,7 +27801,7 @@
         "revokeOrcaYamlApprovalAria": "Revogar a aprovação dos scripts do orca.yaml",
         "folderRunPolicyDescription": "Comportamento padrão quando um novo espaço de trabalho é criado.",
         "folderTitle": "Hooks do espaço de trabalho",
-        "folderDescription": "Execute na pasta compartilhada ao criar ou remover um espaço de trabalho. Scripts locais ficam aqui. Sua equipe compartilha o `orca.yaml`.",
+        "folderDescription": "São executados na pasta compartilhada ao criar ou remover um espaço de trabalho. Scripts locais ficam aqui. Sua equipe compartilha o `orca.yaml`.",
         "folderSetupDescription": "Scripts locais e compartilhados executados depois que um novo espaço de trabalho é criado.",
         "folderArchiveDescription": "Scripts locais e compartilhados executados antes de um espaço de trabalho ser removido.",
         "folderSetupFieldDescription": "Executado depois que um novo espaço de trabalho é criado; crie worktrees filhas, instale dependências, copie arquivos env.",
