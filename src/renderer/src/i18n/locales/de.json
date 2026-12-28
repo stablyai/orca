@@ -35528,6 +35528,16 @@
         "expired": "Diese Anmeldung ist abgelaufen. Starte sie in Orca erneut."
       }
     },
+    "workIntro": {
+      "title": "Worker-Agenten und Aufgabenverfolgung sind jetzt optional",
+      "body": "Deine Bots können die Arbeit auch selbst erledigen und Aufgaben sowie Fragen nur im Chat behalten.",
+      "openSettings": "Einstellungen öffnen",
+      "keep": "Unverändert lassen",
+      "exampleRequest": "Login-Fehler beheben",
+      "exampleTask": "Ursache finden und beheben",
+      "exampleWorker": "Login-Problem beheben",
+      "exampleQuestion": "Node 18 entfernen?"
+    },
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
       "unshared": "Dieser Agent wird nicht mehr geteilt."
