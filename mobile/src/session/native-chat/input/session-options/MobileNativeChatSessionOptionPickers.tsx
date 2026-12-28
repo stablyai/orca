@@ -8,6 +8,7 @@ import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMoreModelsShown } from './use-more-models-shown'
+import { useMobileUltracode } from './use-mobile-ultracode'
 import {
   MobileNativeChatModelSearchList,
   modelListNeedsSearch
@@ -74,6 +75,7 @@ const SESSION_OPTIONS_CONTEXT = '\u0000context'
 
 export type MobileNativeChatSessionOptionPickersProps = {
   controller: MobileNativeChatSessionOptionsController
+  scopeKey?: string | null
   // Mid-turn terminal model commands would interleave with agent output.
   isWorking: boolean
   // Block applies during composer send: the host’s body/Enter delay could submit the setting as prompt text.
@@ -138,7 +140,14 @@ function PickersBody(
   const { pendingId } = controller
   const page = presentation?.page ?? null
   const v = resolvePickerLists(controller.snapshot, harnessSwitch, pickerData, page)
-  const { permission, model, homeRows, activeDescriptor } = v
+  const { permission, model } = v
+  const { homeRows, activeDescriptor, applyOption } = useMobileUltracode(
+    v,
+    open,
+    props.scopeKey,
+    say,
+    setOption
+  )
   const canOpen = !sendInFlight && pendingId === null && v.hasControls
   useEffect(() => {
     if (open && !v.hasControls) {
@@ -211,7 +220,7 @@ function PickersBody(
 
   const closePicker = (): void => onNavigate(null)
   const goHome = (): void => onNavigate(SESSION_OPTIONS_HOME)
-  const applyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
+  function setOption(descriptor: SessionOptionDescriptor, value: SessionOptionValue): void {
     if (v.switchingTarget && descriptor !== permission) {
       void pickerData?.setTargetOption(descriptor.id, value).then((applied) => {
         if (applied) {
