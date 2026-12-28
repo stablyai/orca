@@ -53,6 +53,7 @@ function nearModels(entries: readonly AgentPickerEntry[], query: string): AgentP
     let named = false
     for (const word of typed) {
       if (
+        parts.includes(word) ||
         (word.length > 1 && tight.some((name) => name.includes(word))) ||
         (word.length > 3 && parts.some((part) => oneTypoApart(word, part)))
       ) {

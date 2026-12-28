@@ -103,8 +103,8 @@ export async function storePeerMailForAgent<R>(
   // direct peerMailDeliver calls still refuse permanently unreadable terminals before insert.
   const messageType = params.type ?? 'status'
   const takenByWaiter = params.noSenderToRefuse
-    ? runtime.hasMessageWaiterFor(mailbox.to, messageType)
-    : admitQueuedTerminalDelivery(runtime, db, mailbox.to, messageType, false)
+    ? runtime.parts.mail.hasMessageWaiterFor(mailbox.to, messageType)
+    : admitQueuedTerminalDelivery(runtime.parts.mail, db, mailbox.to, messageType, false)
   const stored = db.peerMail.insertPeerMailMessage({
     conversationId: params.conversationId,
     peerFingerprint: params.peerFingerprint,
@@ -125,7 +125,7 @@ export async function storePeerMailForAgent<R>(
     }
   })
   if (!stored.duplicate) {
-    runtime.notifyMessageArrived(stored.message.to_handle, stored.message.type)
+    runtime.parts.mail.notifyMessageArrived(stored.message.to_handle, stored.message.type)
   }
   return received ? received(mailbox.to, takenByWaiter) : null
 }

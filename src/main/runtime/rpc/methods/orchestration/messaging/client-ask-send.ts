@@ -1,3 +1,4 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { z } from 'zod'
 import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import {
@@ -51,7 +52,7 @@ export async function sendClientAsk(args: {
   attestedCaller: OrchestrationCompatibilityCallerAuthority | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult> {
   const { params, runtime } = args
   const to = params.to
   if (params.on !== undefined) {
