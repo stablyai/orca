@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import { serveRuntimeIpc, type RuntimeIpcLaunch } from './runtime-ipc-server'
+import { serveRuntimeIpc, type RuntimeIpcStart } from './runtime-ipc-server'
 import {
   serveWorkerThreadChildProcesses,
   type WorkerThreadChildPort
@@ -41,7 +41,7 @@ if (parentPort) {
 }
 if (parentPort && workerData === 'runtime-ipc') {
   const port = parentPort
-  port.once('message', (launch: RuntimeIpcLaunch) => serveRuntimeIpc(port, launch))
+  port.once('message', (start: RuntimeIpcStart) => serveRuntimeIpc(port, start))
 } else {
   serveWorkerThreadChildProcesses(parentPort ?? helperProcessPort())
 }

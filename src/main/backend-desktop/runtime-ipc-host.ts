@@ -1,6 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import { EventEmitter } from 'node:events'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { desktopAppResourcesPathEnv } from '#shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
@@ -9,10 +9,12 @@ import { createChildProcessWorker } from '../worker-thread-child-process/child-p
 import type {
   RuntimeIpcEvent,
   RuntimeIpcLaunch,
-  RuntimeIpcRequest
+  RuntimeIpcRequest,
+  RuntimeIpcStart
 } from '../worker-thread-child-process/runtime-ipc-server'
 import { workerDisabled } from '../worker-thread-child-process/worker-thread-child-process'
 import { toWorkerChildError } from '../worker-thread-child-process/worker-thread-child-stdin'
+import { currentWorkerEntryLayout } from '../worker-threads/worker-thread-entry-path'
 import { inheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 
 // Isolate a slow macOS posix_spawn from both Electron main and the shared Git spawner.
@@ -60,7 +62,19 @@ class RuntimeIpcChild extends EventEmitter {
       }
     })
     this.worker.on('error', (error) => this.emit('error', error))
-    this.worker.postMessage(launch)
+    const layout = currentWorkerEntryLayout(__dirname)
+    const nativeDir =
+      layout.isPackaged && layout.resourcesPath
+        ? layout.resourcesPath
+        : join(layout.moduleDir, '..', 'native')
+    this.worker.postMessage({
+      launch,
+      cleanupAddon: join(nativeDir, 'orca_runtime_child.node')
+    } satisfies RuntimeIpcStart)
+  }
+
+  get launchPending(): boolean {
+    return this.pid === undefined
   }
 
   send(message: object): void {
