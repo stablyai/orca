@@ -18007,7 +18007,8 @@
             "ports": "Ports",
             "vault": "AI Vault",
             "workspaces": "Workspaces",
-            "prChecks": "PR Checks"
+            "prChecks": "PR Checks",
+            "quickTasks": "Tasks"
           },
           "right": {
             "panel": {
@@ -22201,6 +22202,22 @@
             "monthsAgo_other": "{{count}}mo ago",
             "yearsAgo": "{{count}}y ago"
           }
+        },
+        "QuickTasksPanel": {
+          "createWorkspace": "Create workspace",
+          "openInBrowser": "Open in browser",
+          "loadFailed": "Could not load tasks.",
+          "empty": "No open issues.",
+          "noRepos": "Open a git workspace to see its tasks here.",
+          "refresh": "Refresh",
+          "noSource": "Sign in to GitHub, GitLab or Jira to see this project’s tasks.",
+          "emptyReviews": "No open merge requests.",
+          "emptyPullRequests": "No open pull requests.",
+          "emptyJira": "No matching issues.",
+          "issues": "Issues",
+          "mergeRequests": "MRs",
+          "pullRequests": "PRs",
+          "loading": "Loading…"
         }
       },
       "link": {
@@ -22914,6 +22931,11 @@
         "keyword-hooks": "hooks"
       },
       "task-page": {
+        "NoConnectedSource": {
+          "title": "Connect a task source",
+          "description": "Sign in to GitHub or GitLab, or connect Jira or Linear, to browse and start work from your tasks here.",
+          "action": "Open integrations"
+        },
         "checksPill": {
           "pipelinePassed": "Pipeline passed",
           "pipelineFailed": "Pipeline failed",

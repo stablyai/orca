@@ -22,6 +22,8 @@ export function getRightSidebarTabLabel(
       return t('auto.components.right.sidebar.index.workspaces', 'Workspaces')
     case 'pr-checks':
       return t('auto.components.right.sidebar.index.prChecks', 'PR Checks')
+    case 'tasks':
+      return t('auto.components.right.sidebar.index.quickTasks', 'Tasks')
     case 'bot-activity':
       return t('bots.activity.title', 'Activity')
     case 'bot-connectors':

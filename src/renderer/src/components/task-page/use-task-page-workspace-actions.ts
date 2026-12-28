@@ -3,46 +3,22 @@ import { appStoreActions } from '@/store/actions'
 import { useCallback } from 'react'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
-import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { useAppStore } from '@/store'
-import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { findGithubWorkItemWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
 import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
-  getGitHubWorkItemWorkspaceSeed,
-  getGitLabWorkItemWorkspaceSeed
-} from './task-page-source-context'
-import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
+  openComposerForGitHubWorkItem,
+  openComposerForGitLabWorkItem
+} from './work-item-workspace-composer'
+
 export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCatalog'>) {
   const { repos } = groups.repoCatalog
   const { openModal } = appStoreActions
   const openComposerForItem = useCallback(
-    (item: GitHubWorkItem): void => {
-      const linkedWorkItem: LinkedWorkItemSummary = {
-        provider: 'github',
-        type: item.type,
-        number: item.number,
-        title: item.title,
-        url: item.url,
-        ...(item.repoId
-          ? {
-              repoId: item.repoId
-            }
-          : {})
-      }
-      openModal('new-workspace-composer', {
-        linkedWorkItem,
-        initialGitHubWorkItem: item,
-        taskSourceContext: getTaskPageRepoSourceContext(getWorkItemRepo(repos, item), 'github'),
-        prefilledName: getGitHubWorkItemWorkspaceSeed(item),
-        initialRepoId: item.repoId,
-        enableIssueAutomation: item.type === 'issue',
-        telemetrySource: 'sidebar'
-      })
-    },
+    (item: GitHubWorkItem): void => openComposerForGitHubWorkItem(repos, openModal, item),
     [openModal, repos]
   )
   const handleUseWorkItem = useCallback(
@@ -87,31 +63,7 @@ export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCa
     [handleUseWorkItem]
   )
   const openComposerForGitLabItem = useCallback(
-    (item: GitLabWorkItem): void => {
-      const linkedWorkItem: LinkedWorkItemSummary = {
-        provider: 'gitlab',
-        type: item.type,
-        number: item.number,
-        title: item.title,
-        url: item.url,
-        ...(item.repoId
-          ? {
-              repoId: item.repoId
-            }
-          : {})
-      }
-      openModal('new-workspace-composer', {
-        linkedWorkItem,
-        taskSourceContext: getTaskPageRepoSourceContext(
-          getWorkItemRepo(repos, item),
-          'gitlab',
-          item.projectRef
-        ),
-        prefilledName: getGitLabWorkItemWorkspaceSeed(item),
-        initialRepoId: item.repoId,
-        telemetrySource: 'sidebar'
-      })
-    },
+    (item: GitLabWorkItem): void => openComposerForGitLabWorkItem(repos, openModal, item),
     [openModal, repos]
   )
   const handleUseGitLabItem = useCallback(
