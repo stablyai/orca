@@ -90,6 +90,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   markdownDefaultViewMode?: 'source' | 'rich'
   /** Whether local markdown review note controls and the review panel are shown. */
   markdownReviewToolsEnabled: boolean
+  /** Keep delivered Markdown and diff notes at their original anchors. */
+  keepSentReviewNotes?: boolean
   /** Selection paste preserves the normal clipboard; defaults on for Linux/macOS, off for Windows. */
   primarySelectionMiddleClickPaste?: boolean
   /** One-shot migration guard for turning the Linux default on for profiles

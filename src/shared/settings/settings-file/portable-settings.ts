@@ -172,6 +172,7 @@ const PORTABLE_SETTINGS = {
     oneOf('markdownDefaultViewMode')('source', 'rich')
   ),
   markdownReviewToolsEnabled: setting('markdown.reviewNotes', bool),
+  keepSentReviewNotes: setting('editor.keepSentReviewNotes', bool),
   diffDefaultView: setting('diff.defaultView', oneOf('diffDefaultView')('inline', 'side-by-side')),
   diffWordWrap: setting('diff.wordWrap', bool),
   diffShowWhitespace: setting('diff.showWhitespace', bool),

@@ -1184,6 +1184,9 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "Notizen gesendet, aber der Sendestatus konnte nicht gespeichert werden.",
+    "keepSentReviewNotesDescription": "Notizen in Markdown und Diffs nach dem Senden behalten. Bearbeitete Notizen werden beim nächsten Mal erneut gesendet.",
+    "keepSentReviewNotes": "Gesendete Prüfnotizen behalten",
     "sidebarSections": {
       "title": "Bereiche der Seitenleiste",
       "hide": "Diesen Bereich ausblenden",

@@ -1,5 +1,8 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
-import { getGeneralEditorSettingKeywords } from './general-editor-search'
+import {
+  getGeneralEditorSettingKeywords,
+  getKeepSentReviewNotesEntry
+} from './general-editor-search'
 import type React from 'react'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { CollapseUnchangedRegionsSetting } from './CollapseUnchangedRegionsSetting'
@@ -39,6 +42,7 @@ export function GeneralEditorSettingsSection({
   onRequestFontSuggestions
 }: GeneralEditorSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const retention = getKeepSentReviewNotesEntry()
   return (
     <div
       id="general-editor-settings"
@@ -111,6 +115,14 @@ export function GeneralEditorSettingsSection({
         <CollapseUnchangedRegionsSetting settings={settings} updateSettings={updateSettings} />
         <DiffWordWrapSetting settings={settings} updateSettings={updateSettings} />
         <DiffFileTreeSetting settings={settings} updateSettings={updateSettings} />
+        <SearchableSetting id={GENERAL_SETTING_ANCHORS.keepSentReviewNotes} {...retention}>
+          <SettingsSwitchRow
+            label={retention.title}
+            description={retention.description}
+            checked={settings.keepSentReviewNotes === true}
+            onChange={(checked) => updateSettings({ keepSentReviewNotes: checked })}
+          />
+        </SearchableSetting>
       </SettingsGroup>
       <SettingsGroup title={t('settings.general.editorGroups.markdown', 'Markdown')}>
         <MarkdownDefaultViewSetting settings={settings} />

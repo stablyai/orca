@@ -1184,6 +1184,9 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "Notlar gönderildi ancak gönderim durumu kaydedilemedi.",
+    "keepSentReviewNotesDescription": "Markdown ve fark notlarını gönderdikten sonra saklar. Gönderilmiş bir notu düzenleyerek sonraki gönderime ekleyebilirsiniz.",
+    "keepSentReviewNotes": "Gönderilen inceleme notlarını sakla",
     "pages": {
       "groups": {
         "agents": "Ajanlar",

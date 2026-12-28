@@ -1292,6 +1292,9 @@
     "refreshingDetails": "Обновление сведений о проверке…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "Заметки отправлены, но сохранить статус отправки не удалось.",
+    "keepSentReviewNotesDescription": "Сохранять заметки в Markdown и сравнениях после отправки. Изменённые заметки войдут в следующую отправку.",
+    "keepSentReviewNotes": "Сохранять отправленные заметки рецензента",
     "pages": {
       "groups": {
         "agents": "Агенты",

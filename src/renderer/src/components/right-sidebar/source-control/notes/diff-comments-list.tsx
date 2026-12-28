@@ -7,7 +7,8 @@ import {
 import { formatDiffComment } from '../../../../../../shared/file-review/diff-comments-format'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import { useCopyFeedbackState } from './copy-feedback'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
@@ -39,6 +40,31 @@ function getLocalizedDiffCommentLineLabel(
   })
 }
 
+function useNoteGroups(
+  comments: DiffComment[],
+  worktreeId: string,
+  sentOnly: boolean
+): [string, DiffComment[]][] {
+  return useMemo(() => {
+    const foldsUnicodeSpellings = lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
+    const map = new Map<string, DiffComment[]>()
+    const isGrouped = (path: string): boolean => map.has(path)
+    for (const c of comments) {
+      if (sentOnly && !c.sentAt) {
+        continue
+      }
+      const key = listedPathSpelling(c.filePath, isGrouped, foldsUnicodeSpellings)
+      const list = map.get(key) ?? []
+      list.push(c)
+      map.set(key, list)
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => a.lineNumber - b.lineNumber)
+    }
+    return Array.from(map.entries())
+  }, [comments, worktreeId, sentOnly])
+}
+
 export function DiffCommentsInlineList({
   comments,
   worktreeId,
@@ -54,21 +80,15 @@ export function DiffCommentsInlineList({
   onOpen: (comment: DiffComment) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const groups = useMemo(() => {
-    const foldsUnicodeSpellings = lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
-    const map = new Map<string, DiffComment[]>()
-    const isGrouped = (path: string): boolean => map.has(path)
-    for (const c of comments) {
-      const key = listedPathSpelling(c.filePath, isGrouped, foldsUnicodeSpellings)
-      const list = map.get(key) ?? []
-      list.push(c)
-      map.set(key, list)
-    }
-    for (const list of map.values()) {
-      list.sort((a, b) => a.lineNumber - b.lineNumber)
-    }
-    return Array.from(map.entries())
-  }, [comments, worktreeId])
+  const locale = useIntlLocale()
+  const [filterSent, setFilterSent] = React.useState(false)
+  const hasSent = comments.some((comment) => comment.sentAt)
+  const sentOnly = hasSent && filterSent
+  const time = useMemo(
+    () => (hasSent ? new Intl.DateTimeFormat(locale, { timeStyle: 'short' }) : null),
+    [locale, hasSent]
+  )
+  const groups = useNoteGroups(comments, worktreeId, sentOnly)
 
   const [copiedId, showCopiedId] = useCopyFeedbackState<string | null>(null)
 
@@ -101,6 +121,18 @@ export function DiffCommentsInlineList({
 
   return (
     <div className="bg-muted/20">
+      {hasSent ? (
+        <Button
+          type="button"
+          size="xs"
+          variant={sentOnly ? 'secondary' : 'ghost'}
+          className="ml-2 mt-1"
+          aria-pressed={sentOnly}
+          onClick={() => setFilterSent(!sentOnly)}
+        >
+          {t('auto.components.right.sidebar.SourceControl.655633c08a', 'Sent')}
+        </Button>
+      ) : null}
       {groups.map(([filePath, list]) => (
         <div key={filePath} className="px-3 py-1.5">
           <div className="group/file flex items-center gap-1">
@@ -174,13 +206,21 @@ export function DiffCommentsInlineList({
                       ? t('auto.components.right.sidebar.SourceControl.94c42b252e', 'MD')
                       : t('auto.components.right.sidebar.SourceControl.c56ba7fa06', 'Diff')}
                   </span>
-                  {c.sentAt ? (
-                    <span className="shrink-0 rounded bg-muted/70 px-1 py-0.5 text-[10px] leading-none text-muted-foreground">
-                      {t('auto.components.right.sidebar.SourceControl.655633c08a', 'Sent')}
-                    </span>
-                  ) : null}
                   <span className="block min-w-0 flex-1 whitespace-pre-wrap break-words text-[11px] leading-snug text-foreground">
-                    {c.body}
+                    {c.sentAt ? (
+                      <span className="block text-muted-foreground">
+                        <time
+                          className="block text-[10px] tabular-nums"
+                          title={new Date(c.sentAt).toLocaleString(locale)}
+                        >
+                          {t('auto.components.right.sidebar.SourceControl.655633c08a', 'Sent')}{' '}
+                          {time?.format(c.sentAt)}
+                        </time>
+                        {c.body}
+                      </span>
+                    ) : (
+                      c.body
+                    )}
                   </span>
                 </button>
                 <button

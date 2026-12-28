@@ -23,20 +23,33 @@ export function enqueueDeliveredDiffCommentCleanup(
   set: AppStoreSet,
   get: () => AppState,
   owner: DiffCommentOwner,
-  snapshots: readonly DiffCommentDeliverySnapshot[]
+  snapshots: readonly DiffCommentDeliverySnapshot[],
+  retain: boolean
 ): Promise<void> {
   return enqueueDiffCommentHostWrite(owner, async () => {
-    if (!readOwnedDiffComments(get(), owner)) {
+    const shown = readOwnedDiffComments(get(), owner)
+    if (!shown) {
       throw new Error('The workspace copy is gone; review notes were not saved.')
     }
-    // Send only the conditional command so older hosts cannot mistake it for a list replacement.
-    const saved = await writeDiffCommentsToHost(owner, { deliveredDiffCommentSnapshots: snapshots })
+    const delivered = createDeliveredDiffCommentMatcher(snapshots)
+    const sentAt = Date.now()
+    // Only the sent marker differs from the base. The host merges it into matching revisions.
+    const saved = await writeDiffCommentsToHost(
+      owner,
+      retain
+        ? {
+            diffCommentsBase: shown,
+            diffComments: shown.map((note) =>
+              !note.sentAt && delivered(note) ? { ...note, sentAt } : note
+            )
+          }
+        : { deliveredDiffCommentSnapshots: snapshots }
+    )
     if (!saved) {
       throw new Error('The workspace host did not return its review notes.')
     }
-    // Why: a host that processed the command never answers with an unchanged delivered note; one that
-    // dropped the unknown field (older host, stripped transport) answers with it, which is not success.
-    if (saved.some(createDeliveredDiffCommentMatcher(snapshots))) {
+    // A host may ignore an unsupported request. Verify the receipt before releasing the send hold.
+    if (saved.some((note) => delivered(note) && (!retain || !note.sentAt))) {
       throw new DeliveredCleanupNotAppliedError()
     }
     const expected = new Map(snapshots.map((note) => [note.id, note]))

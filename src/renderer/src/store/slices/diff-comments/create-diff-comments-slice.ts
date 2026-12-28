@@ -16,7 +16,8 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 import {
   enqueueDiffCommentPersist,
   mutateDiffComments,
-  normalizeDiffComment
+  normalizeDiffComment,
+  reconcileDiffCommentQueueFloor
 } from './diff-comment-persistence'
 import { enqueueDeliveredDiffCommentCleanup } from './diff-comment-delivery-cleanup'
 import { selectWorktreeDiffCommentsOrEmpty } from './worktree-diff-comments-selector'
@@ -36,7 +37,8 @@ export type DiffCommentsSlice = {
   updateDiffComment: (owner: DiffCommentOwner, commentId: string, body: string) => Promise<boolean>
   clearDeliveredDiffComments: (
     owner: DiffCommentOwner,
-    comments: readonly DiffCommentDeliverySnapshot[]
+    comments: readonly DiffCommentDeliverySnapshot[],
+    action?: 'remove'
   ) => Promise<boolean>
   markDiffCommentsSent: (
     owner: DiffCommentOwner,
@@ -60,11 +62,12 @@ function markDeliveredDiffCommentsSent(
   set: AppStoreSet,
   get: () => AppState,
   owner: DiffCommentOwner,
-  snapshots: readonly DiffCommentDeliverySnapshot[]
+  snapshots: readonly DiffCommentDeliverySnapshot[],
+  persist: boolean
 ): void {
   const sentAt = Date.now()
   const isDelivered = createDeliveredDiffCommentMatcher(snapshots)
-  const mutation = mutateDiffComments(set, owner, (existing) => {
+  const markSent = (existing: DiffComment[]): DiffComment[] | null => {
     let changed = false
     const next = existing.map((note) => {
       // Only the delivered revision: a note edited since keeps its new text sendable.
@@ -75,7 +78,13 @@ function markDeliveredDiffCommentsSent(
       return { ...note, sentAt }
     })
     return changed ? next : null
-  })
+  }
+  if (!persist) {
+    // The local receipt must survive rollback of an unrelated edit queued behind it.
+    reconcileDiffCommentQueueFloor(set, owner, markSent)
+    return
+  }
+  const mutation = mutateDiffComments(set, owner, markSent)
   if (mutation) {
     enqueueDiffCommentPersist(set, owner.worktreeId, get, mutation).catch((err: unknown) => {
       console.error('Failed to persist diff comments:', err)
@@ -164,8 +173,11 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
         return null
       }
       const next = current.slice()
-      // Why: editing a sent note makes the agent's copy stale, so reset sentAt to re-queue it for the next Send.
-      next[idx] = { ...current[idx], body: trimmed, sentAt: undefined }
+      // Restoring the original text is still a new revision. A stale window must not
+      // reapply an old receipt, even when both edits land in the same millisecond.
+      const previous = current[idx]
+      const updatedAt = Math.max(Date.now(), (previous.updatedAt ?? previous.createdAt) + 1)
+      next[idx] = { ...previous, body: trimmed, updatedAt, sentAt: undefined }
       return next
     })
     if (!result) {
@@ -181,16 +193,18 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
   },
 
-  clearDeliveredDiffComments: async (owner, comments) => {
+  clearDeliveredDiffComments: async (owner, comments, action) => {
     const shown = readOwnedDiffComments(get(), owner)
     if (!shown) {
       reportLostDiffCommentOwner('clear')
       return false
     }
+    // The explicit Remove action on a failed cleanup must still work after a preference change.
+    const retain = action !== 'remove' && get().settings?.keepSentReviewNotes === true
     // Why: some launch paths report one success twice; only unchanged notes not already being removed need the host.
     const pending = filterRevisionsStillListed(
       comments.filter((snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))),
-      shown
+      retain ? shown.filter((note) => !note.sentAt) : shown
     )
     if (pending.length === 0) {
       return true
@@ -199,17 +213,32 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     for (const key of keys) {
       cleanupsInFlight.add(key)
     }
-    const outcome = enqueueDeliveredDiffCommentCleanup(set, get, owner, pending).then(
+    const outcome = enqueueDeliveredDiffCommentCleanup(set, get, owner, pending, retain).then(
       () => {
-        dismissSentNotesStillListedToast()
+        if (!retain) {
+          dismissSentNotesStillListedToast()
+        }
         return true
       },
       (err: unknown) => {
+        if (retain) {
+          // The recipient already has this revision. Keep it out of the next batch even if the host is offline.
+          markDeliveredDiffCommentsSent(set, get, owner, pending, false)
+          toast.error(
+            translate(
+              'settings.sentReviewNotesSaveError',
+              'Notes sent, but the sent status could not be saved.'
+            )
+          )
+          return false
+        }
         console.error('Failed to remove delivered review notes:', err)
         // Why: the recipient already has these notes. Mark them sent before the hold releases so they never
         // return to Send; an edit clears the mark, and Remove asks the host again.
-        markDeliveredDiffCommentsSent(set, get, owner, pending)
-        showSentNotesStillListedToast(() => void get().clearDeliveredDiffComments(owner, pending))
+        markDeliveredDiffCommentsSent(set, get, owner, pending, true)
+        showSentNotesStillListedToast(
+          () => void get().clearDeliveredDiffComments(owner, pending, 'remove')
+        )
         return false
       }
     )

@@ -98,6 +98,16 @@ export function mergeDiffCommentMutation(
     if (!after) {
       return []
     }
+    // Saving a delivery receipt must never replace an edit that arrived from a different window.
+    // A prior failed receipt can already be on the local base. Carry it on the next
+    // successful write only if the host still has exactly the delivered revision.
+    if (after.sentAt && matchesDeliveredDiffComment(before, after)) {
+      return [
+        !comment.sentAt && matchesDeliveredDiffComment(comment, before)
+          ? { ...comment, sentAt: after.sentAt }
+          : comment
+      ]
+    }
     return [JSON.stringify(before) === JSON.stringify(after) ? comment : after]
   })
   const currentIds = new Set(current.map((comment) => comment.id))

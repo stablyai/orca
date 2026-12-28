@@ -40,6 +40,9 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "笔记已发送，但未能保存发送状态。",
+    "keepSentReviewNotesDescription": "发送后保留 Markdown 和差异视图中的笔记。编辑已发送的笔记后，下次会再次发送。",
+    "keepSentReviewNotes": "保留已发送的审阅笔记",
     "pages": {
       "groups": {
         "agents": "智能体",
