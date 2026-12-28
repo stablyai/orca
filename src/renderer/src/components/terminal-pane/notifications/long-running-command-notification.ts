@@ -23,13 +23,16 @@ export function notifyLongRunningCommandFinished(
     return
   }
   const hookRow = state.agentStatusByPaneKey.get(binding.paneKey)
+  // A row mirrored from a paired host carries that host's clock, like the run's start; any other row carries ours.
+  const startedAt =
+    hookRow?.mirroredEvidenceReceivedAt === undefined ? Date.now() - run.durationMs : run.startedAt
   if (
     run.alternateScreen ||
     run.agent ||
     typedAgent ||
     state.paneForegroundAgentByPaneKey[binding.paneKey]?.agent ||
     // An agent row (not an OSC 7501 program's) touched since the command started: an agent ran inside it.
-    (hookRow && !isProgramStatusRow(hookRow) && hookRow.updatedAt >= Date.now() - run.durationMs) ||
+    (hookRow && !isProgramStatusRow(hookRow) && hookRow.updatedAt >= startedAt) ||
     exitCode === SIGINT_EXIT_CODE ||
     run.durationMs < settings.longRunningCommandSeconds * 1000
   ) {

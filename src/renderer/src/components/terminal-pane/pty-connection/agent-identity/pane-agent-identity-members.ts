@@ -2,7 +2,6 @@ import type { AppState } from '@/store/types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { PaneForegroundAgentTracker } from './foreground-process/pane-foreground-agent-tracker-contract'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
-import type { TerminalCommandRun } from '#shared/notifications/long-running-command'
 import type { createTerminalCommandLifecycle } from '../../emulation/commands/terminal-command-lifecycle'
 
 export type PaneAgentIdentity = {
@@ -23,7 +22,7 @@ export type PaneAgentIdentity = {
   }) => void
   isForegroundTrackingAllowed: (id: string) => boolean
   paneForegroundAgentTracker: PaneForegroundAgentTracker
-  handleCommandFinished: (bestEffortExitCode: number | null, run?: TerminalCommandRun) => void
+  handleCommandFinished: (bestEffortExitCode: number | null) => void
   sampleVisiblePaneForegroundAgent: (forceRoutingConfirmation?: boolean) => void
   startAcceptedInferredCommand: (agent: TerminalAgent) => void
   requestKnownWindowsShiftEnterReconfirmation: (options?: { retainPending?: boolean }) => void

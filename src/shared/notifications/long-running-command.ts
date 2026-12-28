@@ -19,7 +19,7 @@ const PRIVATE_MODES_SET = /\x1b\[\?([\d;]*)h/g
 // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
 const UNFINISHED_PRIVATE_MODES = /\x1b(?:\[(?:\?[\d;]{0,29})?)?$/
 
-/** A shell command between its OSC 133;C and D; main's facts and the renderer's byte scan measure it alike. */
+/** A shell command between its OSC 133;C and D. */
 export class RunningTerminalCommand {
   private readonly startedAt = Date.now()
   private alternateScreen = false
