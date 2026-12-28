@@ -1,4 +1,4 @@
-# SCRATCH, never merged: lab/trim/RULE.md. Trial (one round of each kind, shape only), the judged run, or the check job.
+# SCRATCH, never merged: lab/trim/RULE2.md. Trial (shape only, plus starts of identical copies) or the judged run.
 name: scratch trim
 on:
   push:
@@ -11,7 +11,7 @@ env:
   ORCA_TELEMETRY_DISABLED: '1'
   DO_NOT_TRACK: '1'
   GH_TOKEN: ${{ github.token }}
-  BUILD_RUN: '52242163430'
+  BUILD_RUN: '52271348698'
   GO: ${{ github.ref_name == 'nwparker/scratch-trim-go' }}
 jobs:
   measure:
@@ -19,8 +19,8 @@ jobs:
       fail-fast: false
       max-parallel: 16
       matrix:
-        n: ${{ fromJSON(github.ref_name == 'nwparker/scratch-trim-go' && '[1,2,3,4,5,6]' || '[0]') }}
-        group: [ssh-node/x64, ssh-node/arm64, serve-node/x64, serve-node/arm64, ssh-bun/x64]
+        n: ${{ fromJSON(github.ref_name == 'nwparker/scratch-trim-go' && '["speed-1","speed-2","speed-3","speed-4","speed-5","speed-6","speed-7","speed-8","speed-9","speed-10","speed-11","speed-12","speed-13","speed-14","memory-1","memory-2","memory-3","memory-4","memory-5","memory-6","memory-7","memory-8","memory-9","memory-10"]' || '["trial-0"]') }}
+        group: [ssh-node/x64, ssh-node/arm64, serve-node/x64, serve-node/arm64]
     runs-on: ${{ endsWith(matrix.group, 'arm64') && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 200
     env: { ARCH: "${{ endsWith(matrix.group, 'arm64') && 'arm64' || 'x64' }}" }
@@ -39,9 +39,9 @@ jobs:
       - run: |
           set -euo pipefail
           cd ~/lab; G='${{ matrix.group }}'; export FAMILY=${G%/*} JOB_N="$G-${{ matrix.n }}"; O="trim-$FAMILY-$ARCH-${{ matrix.n }}.jsonl"; echo "NAME=${O%.jsonl}" >> "$GITHUB_ENV"
-          if [ "$GO" = true ]; then N='12 2 15'; else N='2 1 2'; fi
+          case '${{ matrix.n }}' in speed-*) N='40 0 0';; memory-*) N='0 3 15'; export BUSY_ROUNDS=5;; *) N='2 1 2';; esac
           taskset -c 3 node trim.mjs $N "$O" 2>&1 | tee harness.log
-          python3 -I judge.py --shape $N 1 "$O"
+          ! grep -q '"err"' "$O"
           python3 -I -c "import json,sys; [print(r['v'],r['tuned'],r['cached']) for r in map(json.loads,open(sys.argv[1])) if r['op']=='up' and r['r']<2]" "$O"
           grep roundDone "$O" | grep -o '"ms":[0-9]*' | paste -sd' '
       - if: always()
@@ -72,7 +72,8 @@ jobs:
           sudo sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null; find slots -type f -exec cat {} + > /dev/null; du -sh slots/*
       - run: |
           set -euo pipefail
-          cd ~/lab; gcc -shared -fPIC -O2 -o trimlog.so trimlog.c -ldl
-          rm -r slots/same; cp -r slots/fix slots/old
-          export CHECK=1 ARMS=rel,fix,old FAMILY=ssh-node EXTRA_ENV="{\"LD_PRELOAD\":\"$PWD/trimlog.so\",\"TRIM_LOG\":\"$PWD/trims.txt\"}"
-          taskset -c 3 node trim.mjs 60 0 0 check.jsonl; python3 -I check.py trims.txt check.jsonl
+          cd ~/lab; cp -r --reflink=never slots/rel slots/copy; rm -r slots/main slots/fix; cp launch-rel.cjs launch-copy.cjs
+          for F in ssh-node serve-node; do
+            CHECK=1 ARMS=rel,same,copy FAMILY=$F taskset -c 3 node trim.mjs 60 0 0 starts-$F.jsonl
+            python3 -I starts.py starts-$F.jsonl
+          done
