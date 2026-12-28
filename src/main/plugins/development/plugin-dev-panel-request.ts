@@ -1,3 +1,4 @@
+import type { PluginDevRequestResult } from '#shared/plugins/events/plugin-dev-replies'
 import {
   PLUGIN_INVALID_CODE,
   PLUGIN_REQUEST_FAILED_CODE,
@@ -20,8 +21,6 @@ export type PluginDevRequestService = PluginDevFolderLookup & {
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   panelBridge: { request(request: PluginPanelRequest): Promise<PluginJsonValue> }
 }
-
-export type PluginDevRequestResult = { pluginKey: string; name: string; result: PluginJsonValue }
 
 /** Panel id the handler sees when `--panel` is not passed. */
 export const PLUGIN_DEV_REQUEST_PANEL_ID = 'orca-cli'
