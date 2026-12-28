@@ -23,7 +23,7 @@ export function hermesProfileRoot(home: string): string {
 }
 
 const VALUE_FLAGS = new Set(
-  '-p --profile -m --model --provider --reasoning -t --toolsets -r --resume -s --skills --usage-file --in --cpu-profile -q --query --query-file --image --base-url -z --oneshot'.split(
+  '-p --profile -m --model --provider --reasoning -t --toolsets -r --resume -s --skills --usage-file --in --cpu-profile -q --query --query-file --image --base-url --api-key --format --max-turns --run-budget --source -z --oneshot'.split(
     ' '
   )
 )
@@ -32,7 +32,9 @@ export function hermesOptionTakesValue(args: readonly string[], index: number): 
   const option = args[index]
   return (
     VALUE_FLAGS.has(option) ||
-    ((option === '-c' || option === '--continue') && !args[index + 1]?.startsWith('-'))
+    ((option === '-c' || option === '--continue') &&
+      args[index + 1] !== undefined &&
+      !args[index + 1].startsWith('-'))
   )
 }
 

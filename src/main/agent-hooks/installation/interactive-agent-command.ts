@@ -208,20 +208,34 @@ function qwenRunsQuery(args: readonly string[], hasTrailingPrompt: boolean): boo
 
 // Only bare Hermes and its chat subcommand open an interactive session.
 function hermesStartsChat(args: readonly string[]): boolean {
+  const query = findOptionOccurrence(args, ['-q', '--query', '--query-file', '--image'], true)
+  // A query can exit after one turn. Orca's interactive prompt explicitly selects the TUI.
+  const tui = args.some((arg) => arg === '--tui' || arg === '--native' || arg === '--tui-native')
+  if (query && (!tui || args.includes('--cli'))) {
+    return false
+  }
+  if (findOptionOccurrence(args, ['--format'], true)?.value === 'stream-json') {
+    return false
+  }
+  let chat = false
   for (let index = 0; index < args.length; index++) {
-    if (!args[index].startsWith('-')) {
-      return args[index] === 'chat'
-    }
+    const arg = args[index]
     if (hermesOptionTakesValue(args, index)) {
-      if ((args[index] === '-p' || args[index] === '--profile') && !args[index + 1]) {
+      const value = args[++index]
+      if (
+        value === undefined ||
+        ((arg === '-p' || arg === '--profile') && (!value || value.startsWith('-')))
+      ) {
         return false
       }
-      index++
+    } else if (!arg.startsWith('-')) {
+      if (chat || arg !== 'chat') {
+        return false
+      }
+      chat = true
     }
   }
-  return (
-    args.includes('--tui') || !findOptionOccurrence(args, ['-q', '--query', '--query-file'], true)
-  )
+  return true
 }
 
 export function isInteractiveHookCommand(agent: TuiAgent, invocation: readonly string[]): boolean {

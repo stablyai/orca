@@ -149,6 +149,9 @@ it('distinguishes a Codex wrapper separator from a prompt or an unrelated comman
 it('recognizes a wrapped Hermes TUI without taking an unrelated shell for one', () => {
   const launch = (command: string) => terminalHookLaunch('hermes', command, {})
   expect(launch('hermes --model chat sessions list')).toBeUndefined()
+  expect(launch('hermes chat --query "summarize this"')).toBeUndefined()
+  expect(launch('hermes -p dev chat --query-file prompt.txt')).toBeUndefined()
+  expect(launch('hermes chat -q ask --format=stream-json --tui')).toBeUndefined()
   expect(launch('hermes -p dev chat --oneshot -q test')).toBeUndefined()
   expect(launch('hermes -z test')).toBeUndefined()
   expect(launch('hermes chat --query "--profile=work" -p dev --tui')?.hermesProfile).toBe('dev')
