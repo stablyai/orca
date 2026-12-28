@@ -164,9 +164,15 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     ...groups.flatMap((group) => group.workspaces),
     ...input.workspaces.filter(isActiveLine)
   ])
-  // Only these cards are mounted; a folded chat's are not.
+  const pageOf = (chatId: string, lines: readonly T[]) => {
+    const limit = chatLinesLimit(lines, liveIds, input.stepsOf(chatId))
+    return { limit, ...visibleWithOverflow(lines, limit, isActiveLine) }
+  }
+  // Only these cards are mounted; a folded chat's and those behind "Show more" are not.
   const onScreen = cardKeys([
-    ...groups.flatMap((group) => (isOpen(group.chat.chatId) ? group.workspaces : [])),
+    ...groups.flatMap(({ chat, workspaces }) =>
+      isOpen(chat.chatId) ? pageOf(chat.chatId, workspaces).visible : []
+    ),
     ...stray
   ])
   const lineKey = (worker: BotChatTreeWorker): string | undefined => {
@@ -200,15 +206,14 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     return key !== undefined && lineStartedAt.has(key) && (own.has(key) || onScreen.has(key))
   }
   const chats = groups.map(({ chat, workspaces }): BotSidebarChatView<T> => {
-    const own = cardKeys(workspaces)
+    const page = pageOf(chat.chatId, workspaces)
+    const own = cardKeys(page.visible)
     const workers = liveWork
       ? chat.running.filter((worker) => isLive(worker) && !covered(worker, own))
       : []
     const foldable = workspaces.length > 0 || workers.length > 0
     const open = foldable && input.foldOf(chat.chatId) === 'open'
     const steps = input.stepsOf(chat.chatId)
-    const limit = chatLinesLimit(workspaces, liveIds, steps)
-    const page = visibleWithOverflow(workspaces, limit, isActiveLine)
     return {
       chat,
       workers,
@@ -223,7 +228,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
       paging:
         page.hiddenCount === 0
           ? null
-          : { count: nextStepCount(workspaces, limit, page.visible.length, isActiveLine) },
+          : { count: nextStepCount(workspaces, page.limit, page.visible.length, isActiveLine) },
       steps
     }
   })

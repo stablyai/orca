@@ -325,6 +325,24 @@ describe('buildBotSidebarTree with a paired server’s workspace', () => {
     expect(unlisted.lineStartedAt.size).toBe(0)
   })
 
+  it('keeps the worker row until "Show more" reveals its card', () => {
+    const view = (steps: number) =>
+      buildBotSidebarTree({
+        chats: [{ ...chat('home', true, []), origin: 'home', running: [running('child')] }],
+        workspaces: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'parent' }],
+        workspaceChats: {},
+        foldOf: () => 'open',
+        stepsOf: () => steps,
+        activeLineId: null,
+        liveWork: {
+          isOwn: () => true,
+          childrenOf: (line) => (line.id === 'parent' ? [{ id: 'child' }] : [])
+        }
+      }).chats[0].workers
+    expect(view(0)).toHaveLength(1)
+    expect(view(1)).toHaveLength(0)
+  })
+
   it('keeps the worker row when its card is collapsed away', () => {
     const view = (worker: BotChatTreeWorker, collapsed: boolean) =>
       buildBotSidebarTree({
