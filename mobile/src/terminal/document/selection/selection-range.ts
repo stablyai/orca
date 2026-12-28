@@ -195,6 +195,33 @@ function isWideCellTail(scope: TerminalDocumentScope, col: number, row: number) 
   return line?.getCell?.(col - 1)?.getWidth?.() === 2
 }
 
+// A handle can land inside a multi-cell grapheme (such as a flag emoji split across two
+// width-1 regional indicator cells) or on either half of a width-2 cell.
+function expandEndpointToGrapheme(
+  scope: TerminalDocumentScope,
+  point: TerminalDocumentSelection['anchor'],
+  edge: 'start' | 'end'
+): TerminalDocumentSelection['anchor'] {
+  const term = scope.term
+  if (!term || point.col < 0 || point.col >= term.cols) {
+    return point
+  }
+  const line = term.buffer.active.getLine(point.row)
+  const units = line ? selectionUnits(line, term.cols) : null
+  if (units) {
+    const unit = units.find((u) => u.start <= point.col && point.col <= u.end)
+    if (unit) {
+      const col = edge === 'start' ? unit.start : unit.end
+      return col === point.col ? point : { ...point, col }
+    }
+    return point
+  }
+  if (edge === 'start') {
+    return isWideCellTail(scope, point.col, point.row) ? { ...point, col: point.col - 1 } : point
+  }
+  return isWideCellTail(scope, point.col + 1, point.row) ? { ...point, col: point.col + 1 } : point
+}
+
 export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange | null {
   if (!scope.sel) {
     return null
@@ -202,8 +229,8 @@ export function selRange(scope: TerminalDocumentScope): TerminalSelectionRange |
   const { anchor, focus } = scope.sel
   const [start, end] = isStartFirst(anchor, focus) ? [anchor, focus] : [focus, anchor]
   return {
-    start: isWideCellTail(scope, start.col, start.row) ? { ...start, col: start.col - 1 } : start,
-    end: isWideCellTail(scope, end.col + 1, end.row) ? { ...end, col: end.col + 1 } : end
+    start: expandEndpointToGrapheme(scope, start, 'start'),
+    end: expandEndpointToGrapheme(scope, end, 'end')
   }
 }
 
