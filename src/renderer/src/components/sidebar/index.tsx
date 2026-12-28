@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -27,7 +27,8 @@ import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBo
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-lazy-sections'
+import { MainSidebarBotsSection } from './sidebar-lazy-sections'
+import { SidebarBoardHosts } from './SidebarBoardHosts'
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
@@ -68,7 +69,6 @@ function Sidebar({
   const rowsMounted = useAppStoreKey('sidebarOpen')
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   useRailPageListFocusRelease(hiddenByRailPage)
-  const { setAgentDashboardDrawerOpen } = appStoreActions
   const settings = useAppStoreKey('settings')
   const projectScoped = isProjectWindow()
   const projectClaim = useCurrentWindowProjectClaim()
@@ -84,6 +84,7 @@ function Sidebar({
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
   const activityInbox = useAppStore((s) => !setScoped && selectActivityInboxEnabled(s))
   const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
+  const botDashboardDrawerOpen = useAppStoreKey('botDashboardDrawerOpen')
   const agentReadFilter = useAppStoreKey('agentsReadFilter')
   const agentGroupBy = useAppStoreKey('agentsGroupBy')
   const [agentQuery, setAgentQuery] = React.useState('')
@@ -114,16 +115,7 @@ function Sidebar({
 
   useWorktreeRefreshOnRepoCountChange()
 
-  useEffect(() => {
-    if (!showAgentDashboard && agentDashboardDrawerOpen) {
-      setAgentDashboardDrawerOpen(false)
-    }
-  }, [agentDashboardDrawerOpen, setAgentDashboardDrawerOpen, showAgentDashboard])
-
   const { containerRef, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
-
-  const drawerCoversSeam =
-    workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
   const sections = useSidebarSectionLayout({
@@ -131,6 +123,10 @@ function Sidebar({
     popoutWindow: setScoped,
     showingAgents: sidebarBody === 'agents'
   })
+  const drawerCoversSeam =
+    workspaceBoardRenderedOpen ||
+    (showAgentDashboard && agentDashboardDrawerOpen) ||
+    (sections.bots.shown && botDashboardDrawerOpen)
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
@@ -371,16 +367,15 @@ function Sidebar({
           onMenuOpenChange={setWorkspaceBoardMenuOpen}
         />
       ) : null}
-      {showAgentDashboard ? (
-        <AgentDashboardSidebarHost.WithFallback
-          fallback={null}
-          sidebarOpen={sidebarOpen}
-          workspaceBoardOpen={workspaceBoardOpen}
-          closeWorkspaceBoard={closeWorkspaceBoard}
-          leftSidebarStyle={leftSidebarStyle}
-          statusBarVisible={statusBarVisible}
-        />
-      ) : null}
+      <SidebarBoardHosts
+        showAgentDashboard={showAgentDashboard}
+        botsShown={sections.bots.shown}
+        sidebarOpen={sidebarOpen}
+        workspaceBoardOpen={workspaceBoardOpen}
+        closeWorkspaceBoard={closeWorkspaceBoard}
+        leftSidebarStyle={leftSidebarStyle}
+        statusBarVisible={statusBarVisible}
+      />
     </TooltipProvider>
   )
 }

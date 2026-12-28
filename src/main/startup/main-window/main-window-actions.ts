@@ -26,6 +26,7 @@ import { acceptUserForegroundRequest } from '../../window/activation/foreground-
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { mainProcessState as state } from '../main-process-state'
 import { appWindows, mainWindow } from '../../window/app-window-registry'
+import { closeDashboardPopout } from '../../window/dashboard-popout-owner-close'
 import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import { markUserQuitWindowClose } from '../../window/main-window/user-quit-window-close'
 import { isBlockingInstallDirAclRepairInFlight } from '../windows-install-permissions/windows-install-dir-acl-recovery'
@@ -155,6 +156,8 @@ export function openSettingsFromSystemMenu(): void {
 /** On serve, user Quit closes desktop windows while paired clients keep the server (#15537); signals/supervisor/updates still quit the process. */
 export function quitFromUserCommand(): void {
   if (state.isServeMode) {
+    // A Quit, not the user closing a pop-out: the Bots board keeps its mode.
+    closeDashboardPopout()
     // Offscreen automation windows belong to the runtime and must survive desktop-window close.
     const main = mainWindow()
     for (const { window } of appWindows()) {

@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { BrowserWindow, type WebContents } from 'electron'
 
 export type FullAppWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
-export type CompanionAppWindowKind = 'dashboard' | 'space'
+export type CompanionAppWindowKind = 'dashboard' | 'botDashboard' | 'space'
 export type AppWindowKind = FullAppWindowKind | CompanionAppWindowKind
 
-export type SingletonAppWindowKind = 'main' | 'dashboard' | 'space'
+export type SingletonAppWindowKind = 'main' | 'dashboard' | 'botDashboard' | 'space'
 
 // Full windows run the whole app renderer; companion windows get only their kind's channel allowlist.
 export type AppWindowTrust = 'full' | 'companion'
@@ -34,6 +34,7 @@ const TRUST_BY_KIND: Record<AppWindowKind, AppWindowTrust> = {
   bot: 'full',
   tab: 'full',
   dashboard: 'companion',
+  botDashboard: 'companion',
   space: 'companion'
 }
 
@@ -52,7 +53,12 @@ export function isFullAppWindowKind(kind: unknown): kind is FullAppWindowKind {
 }
 
 // Singletons key by kind so the key stays stable across launches without persistence.
-const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set(['main', 'dashboard', 'space'])
+const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set([
+  'main',
+  'dashboard',
+  'botDashboard',
+  'space'
+])
 
 export function isSingletonAppWindowKind(kind: AppWindowKind): kind is SingletonAppWindowKind {
   return SINGLETON_KINDS.has(kind)
@@ -256,6 +262,12 @@ export function senderIs(
   kind: AppWindowKind
 ): boolean {
   return windowOfSender(sender)?.kind === kind
+}
+
+/** Either board's pop-out (Agent Dashboard or Bots board), for what every board window needs. */
+export function isDashboardPopoutSender(sender: Pick<WebContents, 'id' | 'isDestroyed'>): boolean {
+  const kind = windowOfSender(sender)?.kind
+  return kind === 'dashboard' || kind === 'botDashboard'
 }
 
 export function isFullTrustWindowSender(sender: Pick<WebContents, 'id' | 'isDestroyed'>): boolean {

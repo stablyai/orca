@@ -30758,6 +30758,7 @@
     "dialog": {
       "spaceTitle": "Orca Space Beta",
       "dashboardTitle": "Orca Agent Dashboard",
+      "botDashboardTitle": "Orca Bots board",
       "importCookies": "Import Cookies",
       "cookieFiles": "Cookie Files",
       "allFiles": "All Files",
@@ -35771,6 +35772,29 @@
       "inWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}'s own skills in its settings.",
       "onDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar for how to open it, then start a new chat."
     }
+  },
+  "botDashboard": {
+    "title": "Bots",
+    "open": "Bots board",
+    "close": "Close Bots board",
+    "lane": {
+      "needsYou": "Needs you",
+      "working": "Working",
+      "waiting": "Waiting"
+    },
+    "search": {
+      "placeholder": "Search bot, computer, or group…",
+      "label": "Search bots"
+    },
+    "filters": {
+      "thisComputer": "This computer",
+      "computer": "Computer",
+      "group": "Group"
+    },
+    "settingsLabel": "Bots board settings",
+    "modeAriaLabel": "Bots board open mode",
+    "reattach": "Return to main window",
+    "reattachTooltip": "Show the board beside the sidebar again"
   },
   "plugins": {
     "catalogWindowsGitMissing": "Orca can’t find Git on Windows. Git in WSL alone won’t work. Install Git for Windows or add Git to the Windows PATH, then restart Orca and refresh.",

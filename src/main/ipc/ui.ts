@@ -15,7 +15,7 @@ import {
 } from '../../shared/ui-chrome/window-chrome-ui-state'
 import {
   fullAppWindows,
-  senderIs,
+  isDashboardPopoutSender,
   windowOfSender,
   type AppWindowKind
 } from '../window/app-window-registry'
@@ -177,7 +177,7 @@ export function registerNativeUIHandlers(): () => void {
   // A popout's native paste can reach images and files, so it may only answer a paste main requested.
   const canRunNativePaste = (sender: WebContents): boolean =>
     isFullTrustUIRenderer(sender) ||
-    (senderIs(sender, 'dashboard') && consumePendingNativePaste(sender))
+    (isDashboardPopoutSender(sender) && consumePendingNativePaste(sender))
 
   ipcMain.removeAllListeners('ui:performNativePaste')
   ipcMain.on('ui:performNativePaste', (event, payload?: { mode?: unknown }) => {
@@ -199,7 +199,7 @@ export function registerNativeUIHandlers(): () => void {
       if (
         !isAppMenuSelectionAction(action) ||
         event.sender.isDestroyed() ||
-        (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard'))
+        (!isFullTrustUIRenderer(event.sender) && !isDashboardPopoutSender(event.sender))
       ) {
         return false
       }

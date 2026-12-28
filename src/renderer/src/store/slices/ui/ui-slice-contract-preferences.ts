@@ -176,6 +176,9 @@ export type UISlicePreferences = {
   /** Transient: workspace of the agent open in the drawer's dialog, or null. */
   agentDashboardDialogWorktreeId: string | null
   setAgentDashboardDialogWorktreeId: (worktreeId: string | null) => void
+  /** Transient: the Bots board companion drawer is open. Not persisted; one board drawer at a time. */
+  botDashboardDrawerOpen: boolean
+  setBotDashboardDrawerOpen: (open: boolean) => void
   statusBarItems: StatusBarItem[]
   toggleStatusBarItem: (item: StatusBarItem) => void
   statusBarVisible: boolean
