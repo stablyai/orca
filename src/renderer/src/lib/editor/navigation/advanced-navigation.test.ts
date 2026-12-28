@@ -171,4 +171,161 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
     expect(groupUse?.importedName).toBe('PaymentService')
     expect(groupUse?.candidates).toContain('src/Services/PaymentService.php')
   })
+
+  it('resolves Rust root-level grouped use trees and use statements with comments', async () => {
+    const files: Record<string, string> = {
+      '/repo/src/billing.rs': [
+        'pub fn charge() {}',
+        '',
+        '/// Issues a refund.',
+        'pub fn refund() {}',
+        ''
+      ].join('\n'),
+      '/repo/src/auth.rs': ['/// Verifies a session.', 'pub fn verify() {}', ''].join('\n'),
+      '/repo/src/api/net.rs': ['pub struct Conn;', ''].join('\n'),
+      '/repo/src/io.rs': ['pub trait Read {}', ''].join('\n'),
+      '/repo/src/other.rs': [
+        'pub fn refund() {}',
+        'pub fn verify() {}',
+        'pub struct Conn;',
+        ''
+      ].join('\n')
+    }
+    const searchFiles = vi.fn(async () => ({
+      files: [{ filePath: '/repo/src/other.rs', relativePath: 'src/other.rs', matches: [] }],
+      totalMatches: 1,
+      truncated: false
+    }))
+    const host: DefinitionSearchHost = {
+      searchFiles,
+      readFile: async (p) => (p in files ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files),
+      listDir: async (dirPath) =>
+        Object.keys(files)
+          .filter((p) => p.slice(0, p.lastIndexOf('/')) === dirPath)
+          .map((p) => ({ name: p.slice(p.lastIndexOf('/') + 1), isDirectory: false }))
+    }
+
+    const resolveCase = async (relativePath: string, sourceText: string, symbolName: string) => {
+      const lines = sourceText.split('\n')
+      const lineNumber = lines.length
+      const lineText = lines[lineNumber - 1]
+      const request = {
+        worktreePath: '/repo',
+        filePath: `/repo/${relativePath}`,
+        relativePath,
+        languageId: 'rust',
+        sourceText,
+        lineText,
+        lineNumber,
+        column: lineText.indexOf(symbolName) + 1,
+        symbolName
+      }
+      const defs = await resolveSymbolDefinitions(request, host)
+      const hover = await resolveSymbolHoverPreview(request, host, () => 'rust')
+      return {
+        defs: defs.map((d) => `${d.relativePath}:${d.line}`),
+        hover: hover?.locationLabel ?? null
+      }
+    }
+
+    // 1. Root-level grouped `use { ... };` (rustfmt `imports_granularity = "One"`).
+    const rootGroupPrefix = [
+      'mod net;',
+      'use {',
+      '    crate::billing::{charge, refund as issue_refund},',
+      '    net::{self as net_mod, Conn},',
+      '    std::io::{self, Read},',
+      '    super::auth::verify,',
+      '};'
+    ]
+    expect(
+      await resolveCase(
+        'src/api/mod.rs',
+        [...rootGroupPrefix, 'fn run() { issue_refund(); }'].join('\n'),
+        'issue_refund'
+      )
+    ).toEqual({
+      defs: ['src/billing.rs:4'],
+      hover: 'src/billing.rs:4'
+    })
+    expect(
+      await resolveCase(
+        'src/api/mod.rs',
+        [...rootGroupPrefix, 'fn run() { verify(); }'].join('\n'),
+        'verify'
+      )
+    ).toEqual({
+      defs: ['src/auth.rs:2'],
+      hover: 'src/auth.rs:2'
+    })
+    expect(
+      await resolveCase(
+        'src/api/mod.rs',
+        [...rootGroupPrefix, 'fn run(_: Conn) {}'].join('\n'),
+        'Conn'
+      )
+    ).toEqual({
+      defs: ['src/api/net.rs:1'],
+      hover: 'src/api/net.rs:1'
+    })
+    const netModuleDefs = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/api/mod.rs',
+        relativePath: 'src/api/mod.rs',
+        languageId: 'rust',
+        sourceText: [...rootGroupPrefix, 'fn run() { let _ = net_mod::Conn; }'].join('\n'),
+        lineText: 'fn run() { let _ = net_mod::Conn; }',
+        lineNumber: rootGroupPrefix.length + 1,
+        column: 'fn run() { let _ = net_mod::Conn; }'.indexOf('net_mod') + 1,
+        symbolName: 'net_mod'
+      },
+      host
+    )
+    expect(netModuleDefs.map((d) => `${d.relativePath}:${d.line}`)).toEqual(['src/api/net.rs:1'])
+
+    // External crate `std::io::{self, Read}` inside `use { ... };` must not match local `src/io.rs`.
+    expect(
+      await resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: '/repo/src/api/mod.rs',
+          relativePath: 'src/api/mod.rs',
+          languageId: 'rust',
+          sourceText: [...rootGroupPrefix, 'fn run<T: Read>() {}'].join('\n'),
+          lineText: 'fn run<T: Read>() {}',
+          lineNumber: rootGroupPrefix.length + 1,
+          column: 'fn run<T: Read>() {}'.indexOf('Read') + 1,
+          symbolName: 'Read',
+          disableWorkspaceSearch: true
+        },
+        host
+      )
+    ).toEqual([])
+
+    // 2. Semicolon inside comment in grouped `use` and inline comment outside `{ ... }`.
+    const semicolonComment = [
+      'use crate::billing::{',
+      '    charge, // legacy; remove after v2',
+      '    refund,',
+      '};',
+      'fn run() { refund(); }'
+    ].join('\n')
+    expect(await resolveCase('src/semicolon.rs', semicolonComment, 'refund')).toEqual({
+      defs: ['src/billing.rs:4'],
+      hover: 'src/billing.rs:4'
+    })
+
+    const inlineComment = [
+      'use crate::billing::refund /* primary */;',
+      'fn run() { refund(); }'
+    ].join('\n')
+    expect(await resolveCase('src/inline.rs', inlineComment, 'refund')).toEqual({
+      defs: ['src/billing.rs:4'],
+      hover: 'src/billing.rs:4'
+    })
+
+    expect(searchFiles).not.toHaveBeenCalled()
+  })
 })
