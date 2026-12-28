@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '#shared/bots/sidebar/bot-sidebar-view'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
@@ -93,6 +94,14 @@ export const foldedHeader = defineFixture({
       </div>
     </ConfirmationDialogProvider>
   )
+})
+
+export const foldedHeader28px = defineFixture({
+  ...foldedHeader,
+  store: {
+    ...foldedHeader.store,
+    botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, collapsedAvatarSize: '28' }
+  }
 })
 
 function localizedHeader(

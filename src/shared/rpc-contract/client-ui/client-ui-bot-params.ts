@@ -1,10 +1,12 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { BOT_PREVIEW_AVATAR_SIZES } from '../../bots/sidebar/bot-sidebar-view'
 
 /** `botSidebarView` in ui.set: the Bots section's sort, display and filters. */
 export const BotSidebarViewParam = lazyZodSchema(() =>
   z.object({
     sortBy: z.enum(['manual', 'smart', 'recent', 'name']),
+    collapsedAvatarSize: z.enum(BOT_PREVIEW_AVATAR_SIZES).optional(),
     hidePausedBots: z.boolean(),
     // Optional: a client from before it sends none.
     hideSleepingBots: z.boolean().optional(),

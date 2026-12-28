@@ -14,11 +14,14 @@ export const BOT_SIDEBAR_SORT_CHOICES = [
   { id: 'name', label: 'Name' }
 ] as const satisfies readonly WorkspaceViewChoice<string>[]
 
+export const BOT_PREVIEW_AVATAR_SIZES = ['20', '24', '28', '32'] as const
+
 export type BotSidebarSortBy = (typeof BOT_SIDEBAR_SORT_CHOICES)[number]['id']
 
 /** The Bots section's "Bot options": how this computer's bots list, on desktop and on a paired phone. */
 export type BotSidebarView = {
   sortBy: BotSidebarSortBy
+  collapsedAvatarSize: (typeof BOT_PREVIEW_AVATAR_SIZES)[number]
   hidePausedBots: boolean
   /** Bots with nothing running, waiting on the owner, or unread drop off; groups stay. */
   hideSleepingBots: boolean
@@ -34,6 +37,7 @@ export type BotSidebarView = {
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   sortBy: 'manual',
+  collapsedAvatarSize: '20',
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,
@@ -67,6 +71,9 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   const sortBy = BOT_SIDEBAR_SORT_CHOICES.find((choice) => choice.id === saved.sortBy)?.id
   return {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
+    collapsedAvatarSize:
+      BOT_PREVIEW_AVATAR_SIZES.find((size) => size === saved.collapsedAvatarSize) ??
+      DEFAULT_BOT_SIDEBAR_VIEW.collapsedAvatarSize,
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,

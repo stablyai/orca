@@ -61,6 +61,7 @@ export function SidebarSectionHeader({
   const headerRef = useCombinedRefs(setNodeRef, setDropRef)
   const showChevron = fold !== undefined && !fold.disabled
   const projectHeader = sectionId === 'projects' || sectionId === 'workspaces'
+  const foldedBots = sectionId === 'bots' && fold?.collapsed
   const header = (
     <div
       ref={headerRef}
@@ -68,6 +69,7 @@ export function SidebarSectionHeader({
       data-sidebar-title-overlay={projectHeader && !fold?.collapsed ? '' : undefined}
       className={cn(
         'group/sidebar-header flex h-8 min-w-0 shrink-0 items-center justify-between px-2',
+        foldedBots && 'h-auto',
         projectHeader ? 'gap-0.5 overflow-x-clip' : 'gap-1.5',
         !flushTop && 'mt-2',
         // A folded Projects header has no list below; match the pb-2 the other sections end with.
@@ -83,7 +85,8 @@ export function SidebarSectionHeader({
           'flex min-w-0 items-center',
           !projectHeader && 'gap-1',
           // The fold button spans the free header width; group/section-header lets summaries react to it.
-          fold && 'group/section-header relative h-full flex-1'
+          fold && 'group/section-header relative h-full flex-1',
+          foldedBots && 'h-auto min-h-8'
         )}
         ref={!fold && reorderable ? setActivatorNodeRef : undefined}
         {...(!fold && reorderable ? listeners : {})}

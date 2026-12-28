@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '#shared/bots/sidebar/bot-sidebar-view'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 
-const FACE_SIZE = 20
 const FACE_GAP = 4
-const FACE_STEP = FACE_SIZE + FACE_GAP
 const TRACK_INSET = 4
 const EDGE_WIDTH = 12
-export const PREVIEW_TRACK_HEIGHT = FACE_SIZE + TRACK_INSET * 2
 
-export function botPreviewFaceStart(index: number): number {
-  return TRACK_INSET + index * FACE_STEP
+function previewTrackHeight(faceSize: number): number {
+  return faceSize + TRACK_INSET * 2
 }
+
+export const PREVIEW_TRACK_HEIGHT = previewTrackHeight(
+  Number(DEFAULT_BOT_SIDEBAR_VIEW.collapsedAvatarSize)
+)
 
 function readTrackBounds(track: HTMLElement) {
   const width = track.clientWidth
@@ -28,18 +30,24 @@ function readTrackBounds(track: HTMLElement) {
 
 export function useBotPreviewScroll(
   count: number,
+  faceSize: number,
   current: { key: string; index: number } | undefined
 ) {
+  const faceStep = faceSize + FACE_GAP
+  const faceStart = useCallback(
+    (index: number): number => TRACK_INSET + index * faceStep,
+    [faceStep]
+  )
   const previewRef = useRef<HTMLSpanElement>(null)
   const trackRef = useRef<HTMLSpanElement>(null)
   const [width, setWidth] = useState(0)
   const [range, setRange] = useState({ first: 0, end: 0, firstFull: 0, endFull: 0 })
-  const totalWidth = count > 0 ? count * FACE_STEP + TRACK_INSET : 0
+  const totalWidth = count > 0 ? count * faceStep + TRACK_INSET : 0
   const overflow = width > 0 && totalWidth > width
   const trackWidth = overflow
     ? Math.min(
         width,
-        Math.max(0, Math.floor((width - TRACK_INSET - EDGE_WIDTH) / FACE_STEP)) * FACE_STEP +
+        Math.max(0, Math.floor((width - TRACK_INSET - EDGE_WIDTH) / faceStep)) * faceStep +
           TRACK_INSET +
           EDGE_WIDTH
       )
@@ -51,10 +59,10 @@ export function useBotPreviewScroll(
       return
     }
     const { left, right, clearLeft, clearRight } = readTrackBounds(track)
-    const first = Math.floor(left / FACE_STEP)
-    const end = Math.ceil((right - TRACK_INSET) / FACE_STEP)
-    const firstFull = Math.ceil((clearLeft - TRACK_INSET) / FACE_STEP)
-    const endFull = Math.max(0, Math.floor((clearRight - TRACK_INSET) / FACE_STEP))
+    const first = Math.floor(left / faceStep)
+    const end = Math.ceil((right - TRACK_INSET) / faceStep)
+    const firstFull = Math.ceil((clearLeft - TRACK_INSET) / faceStep)
+    const endFull = Math.max(0, Math.floor((clearRight - TRACK_INSET) / faceStep))
     setRange((previous) =>
       previous.first === first &&
       previous.end === end &&
@@ -63,7 +71,7 @@ export function useBotPreviewScroll(
         ? previous
         : { first, end, firstFull, endFull }
     )
-  }, [])
+  }, [faceStep])
 
   useLayoutEffect(() => {
     const preview = previewRef.current
@@ -82,8 +90,8 @@ export function useBotPreviewScroll(
         return
       }
       const { clearLeft, clearRight } = readTrackBounds(track)
-      const start = botPreviewFaceStart(index)
-      const end = start + FACE_SIZE + TRACK_INSET
+      const start = faceStart(index)
+      const end = start + faceSize + TRACK_INSET
       if (start < clearLeft) {
         track.scrollLeft = start - EDGE_WIDTH
       } else if (end > clearRight) {
@@ -91,7 +99,7 @@ export function useBotPreviewScroll(
       }
       syncWindow()
     },
-    [syncWindow]
+    [faceSize, faceStart, syncWindow]
   )
 
   const revealCurrent = useEffectEvent(() => {
@@ -104,7 +112,7 @@ export function useBotPreviewScroll(
     if (overflow && currentKey !== undefined) {
       revealCurrent()
     }
-  }, [currentKey, overflow, trackWidth])
+  }, [currentKey, faceSize, overflow, trackWidth])
 
   useLayoutEffect(syncWindow, [syncWindow, trackWidth, totalWidth])
 
@@ -130,7 +138,7 @@ export function useBotPreviewScroll(
         destination = null
         return
       }
-      const unit = mode === WheelEvent.DOM_DELTA_LINE ? FACE_STEP : track.clientWidth
+      const unit = mode === WheelEvent.DOM_DELTA_LINE ? faceStep : track.clientWidth
       const delta =
         (horizontal ? deltaX : deltaY) * (mode === WheelEvent.DOM_DELTA_PIXEL ? 1 : unit)
       const left = track.scrollLeft
@@ -152,7 +160,7 @@ export function useBotPreviewScroll(
       track.removeEventListener('scrollend', onScrollEnd)
       header.removeEventListener('wheel', onWheel)
     }
-  }, [overflow])
+  }, [faceStep, overflow])
 
   function pageBots(direction: -1 | 1, keyboard: boolean): boolean {
     const track = trackRef.current
@@ -160,7 +168,7 @@ export function useBotPreviewScroll(
       return false
     }
     const { left, max } = readTrackBounds(track)
-    const step = Math.max(1, Math.floor(track.clientWidth / FACE_STEP) - 1) * FACE_STEP
+    const step = Math.max(1, Math.floor(track.clientWidth / faceStep) - 1) * faceStep
     const target = Math.max(0, Math.min(max, left + step * direction))
     track.scrollTo({
       left: target,
@@ -176,6 +184,8 @@ export function useBotPreviewScroll(
     previewRef,
     trackRef,
     trackWidth,
+    trackHeight: previewTrackHeight(faceSize),
+    faceStart,
     totalWidth,
     overflow,
     before: overflow ? Math.min(count, range.firstFull) : 0,
