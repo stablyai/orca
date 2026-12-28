@@ -98,6 +98,8 @@ export type GitUncommittedEntry = GitExecutableBitChange & {
   submodule?: GitSubmoduleStatus
   // Submodule-internal entries carry the parent-relative submodule root for diff routing and read-only gating; parent staging cannot modify them.
   submoduleRoot?: string
+  // An expanded row from the child's index, distinct from a staged change to the parent's gitlink.
+  stagedInSubmodule?: boolean
   // Counts describe this staging area; untracked contents are additions. Undefined means binary or unavailable.
   added?: number
   removed?: number
@@ -166,6 +168,8 @@ export type GitUpstreamStatus = {
   // Tip OIDs read for diverged branches so rebase markers and fast polls notice any tip movement.
   headOid?: string
   upstreamOid?: string
+  // Upstream tip; set only when the branch was renamed after its push, so its upstream still has the old name.
+  formerBranchTip?: string
 }
 
 export type GitBranchChangeStatus = 'modified' | 'added' | 'deleted' | 'renamed' | 'copied'

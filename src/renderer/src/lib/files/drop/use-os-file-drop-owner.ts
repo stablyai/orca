@@ -117,7 +117,7 @@ export function useOsFileDropOwner<Destination = undefined>(
         ) {
           return
         }
-        // Not stopped: the sidebar, explorer and composer count enters for their highlight.
+        // Not stopped: the sidebar and explorer count enters for their highlight.
         event.preventDefault()
         if (event.dataTransfer) {
           event.dataTransfer.dropEffect = 'copy'

@@ -12,6 +12,7 @@ import {
 } from '@/lib/editor/autosave/editor-autosave'
 import {
   flushEditorViewsForSave,
+  hasEditorFrameFlush,
   hasPendingEditorBufferChange
 } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { createAutoSaveHolds } from '../../autosave/editor-autosave-holds'
@@ -57,6 +58,7 @@ import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline
 export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
   const autoSaveTimers = new Map<string, number>()
   const autoSaveScheduledContent = new Map<string, string>()
+  let disposed = false
 
   const recordKeyOf = (fileId: string): string => editorBufferIdOfView(store.getState(), fileId)
 
@@ -112,12 +114,24 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (discarded()) {
       return nothingToWrite
     }
+    // Read before the flush: a frame view that unmounts during it answers true and unregisters.
+    const framed = hasEditorFrameFlush(store.getState(), fileId)
     if (!(await flushEditorViewsForSave(store.getState, fileId, trigger === 'autosave'))) {
       return discarded() ? nothingToWrite : 'failed'
     }
     // Earlier saves or reloads can leave a queued dirty request with nothing to write.
     const isDirty = store.getState().openFiles.find((file) => file.id === fileId)?.isDirty === true
     if (!isDirty && request.requestedDirty && trigger !== 'overwrite') {
+      return nothingToWrite
+    }
+    // Why: a frame view hands its edits over in the flush above; '' is the Save shortcut's stand-in for text it does not have, so without a hand-over there is nothing to write.
+    if (
+      framed &&
+      isDirty &&
+      request.fallbackContent === '' &&
+      store.getState().editorDrafts[fileId] === undefined &&
+      !hasEditorBytesDraft(fileId)
+    ) {
       return nothingToWrite
     }
     const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
@@ -310,10 +324,12 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     autoSaveScheduledContent,
     clearScheduledAutoSave,
     captureRequest,
-    enqueueSave
+    enqueueSave,
+    () => disposed
   )
 
   const dispose = (): void => {
+    disposed = true
     for (const timerId of autoSaveTimers.values()) {
       window.clearTimeout(timerId)
     }

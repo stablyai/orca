@@ -10,7 +10,7 @@ import {
   botChatMailReach,
   botChatTakingMail,
   botChatTakingMailNow
-} from '../../runtime/rpc/methods/bots-chats'
+} from '../../runtime/rpc/methods/bots/chats/chat-reach'
 import { runtimeBotChats } from './bot-chat-session'
 import { handOverBotChatToHome, isBotHandoverSuppressed } from '../runs/bot-side-chat-handover'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'

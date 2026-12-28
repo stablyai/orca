@@ -700,7 +700,7 @@
       "compactionTokensAfter": "現在 {{after}} トークン",
       "idleCompaction": "アイドル中にコンテキストを圧縮しました",
       "automaticSwitchMoved": "{{account}} に切り替えました",
-      "automaticSwitchOnwardMoved": "{{from}} にサインインしていません。{{to}} に切り替えました",
+      "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
       "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
       "codexModelRerouted": "Codex がモデルを切り替えました：{{from}} → {{to}}。",
@@ -2520,6 +2520,7 @@
         "permissionFullAccess": "フルアクセス",
         "permissionAskDescription": "設定で許可されていない編集やコマンドの前に確認します",
         "permissionAskSharedDescription": "まだ許可されていない編集やコマンドの前に確認します",
+        "permissionAskMiniMaxDescription": "プロジェクト内のファイルは確認なしで編集し、それ以外の編集やリスクの高いコマンドの前に確認します",
         "permissionAcceptEditsAntigravityDescription": "ファイルの編集を承認し、それ以外は確認します",
         "permissionAcceptEditsDescription": "ファイルの編集とファイル操作コマンドを承認し、それ以外は確認します",
         "permissionAutoDescription": "承認リクエストを代わりに審査します",
@@ -4374,8 +4375,13 @@
       "commandRefused": "このコマンドは実行されませんでした。",
       "commandRefusedTryAgain": "このコマンドは実行されませんでした。もう一度お試しください。",
       "commandUnavailable": "このコマンドは {{agent}} のチャットでは使用できないため、送信されませんでした。",
+      "contextFull": "コンテキストがいっぱいです。",
+      "contextFullNotFreed": "コンテキストがいっぱいで、圧縮しても十分な空きを確保できませんでした。新しいチャットを開始するか、CLAUDE.md などの大きな指示ファイルを短くしてください。",
       "compactionFailed": "圧縮に失敗しました。",
       "compactionFailedQuoted": "圧縮に失敗しました: {{detail}}。",
+      "compactionTooFewMessages": "圧縮に失敗しました: 圧縮できる以前のメッセージが少なすぎます。",
+      "compactionNotEnoughFreed": "圧縮に失敗しました: 十分な空きを確保できませんでした。",
+      "compactionMediaTooLarge": "圧縮に失敗しました: 添付された画像またはファイルが大きすぎます。",
       "compactionUnconfirmed": "圧縮の完了は確認されていません。",
       "conversationOpenInTerminal": "{{agent}} は別のターミナルですでにこの会話を実行しています。そちらの {{agent}} を終了するか、そのターミナルを閉じて、ここで続けてください。",
       "couldNotRestart": "{{agent}} を再起動できませんでした。",
@@ -4397,6 +4403,7 @@
       "interactiveAgentNotSignedIn": "このチャットを実行しているコンピューターで `{{loginCommand}}` を起動し、`{{slashCommand}}` を使って {{agent}} にサインインしてください。",
       "launchFolderMissing": "このチャットが実行されていたフォルダーは存在しなくなりました。このチャットを続けるには、フォルダーを復元してください。",
       "launchPreparationFailed": "Orca は、このチャットを実行しているコンピューターで {{agent}} の起動を準備できませんでした。",
+      "wslDriveWorkspaceOffline": "このワークスペースは {{distro}} 内にあり、Orca はこれを Windows から開かなくなりました。コンピューターで Orca から削除する（ファイルは {{distro}} に残ります）か、WSL ターミナルから開いてください。",
       "managedAccountEnvOverride": "この Claude の起動では独自の Anthropic サインイン変数が設定されています。管理対象の Claude アカウントを使用するには、それらを削除してください。",
       "managedAccountUnsupported": "WSL に Claude アカウントが追加されていますが、Claude チャットには Windows の Claude アカウントが必要です。",
       "modelUnavailable": "{{agent}} は {{detail}} を使用できませんでした。別のモデルを選択して、もう一度送信してください。",
@@ -4496,6 +4503,7 @@
     },
     "header": {
       "backToWorktrees": "ワークツリー一覧に戻る",
+      "backToChat": "チャットに戻る",
       "moreActions": "セッションのその他の操作",
       "reconnectToDesktop": "デスクトップに再接続",
       "showSidebar": "サイドバーを表示",
@@ -8465,6 +8473,7 @@
         "links": "リンク",
         "activity": "アクティビティ",
         "showEarlier": "以前のものを表示",
+        "earlierFailed": "以前のものを表示できませんでした。",
         "showLess": "表示を減らす",
         "showMore": "さらに表示",
         "placeOf": "{{total}} 件中 {{index}} 件目",
@@ -8946,6 +8955,7 @@
       "changesHeading": "変更される内容",
       "homeChatContinuesOn": "ホームチャットは {{agent}} で続行されます",
       "newChatsUse": "新しいチャットと自動化は {{agent}} を使用します",
+      "groupsSwitchToo": "グループも切り替わります",
       "staysSameHeading": "変わらない内容",
       "keptItems": "ホームチャットの履歴、メモリー、スキル、ツール",
       "otherChatsKeep": "他のチャットは現在の Agent のまま維持されます"
@@ -9166,7 +9176,13 @@
       "githubFallback": "GitHub のイベント発生時",
       "linearFallback": "Linear のイベント発生時",
       "webhookFallback": "Webhook が呼び出されたとき",
-      "anyFallback": "イベント発生時"
+      "anyFallback": "イベント発生時",
+      "lark": {
+        "message": "Feishu / Lark のメッセージ受信時"
+      },
+      "telegram": {
+        "message": "Telegram のメッセージ受信時"
+      }
     },
     "chatStartFailed": "チャットを開始できませんでした",
     "chats": {

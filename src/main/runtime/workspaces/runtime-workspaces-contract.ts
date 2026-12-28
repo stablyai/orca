@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { TerminalStops } from '../terminal/stop/terminal-stops-contract'
 import type { AgentResume } from '../agent-session/lifecycle/agent-resume-contract'
 import type { RuntimeBots } from '../agent-session/runtime-bots-contract'
 import type { RuntimeCommands } from '../construction/runtime-commands-contract'
@@ -66,6 +67,7 @@ export type RuntimeWorkspacesDeps = {
   tabs: SessionTabLists
   restoredPanes: RestoredPanes
   resume: AgentResume
+  stops: TerminalStops
   commands: RuntimeCommands
   workspaceRemoval: WorkspaceRemoval
   projects: RuntimeProjects
@@ -79,23 +81,18 @@ export const RUNTIME_WORKSPACES_API = [
   'assertNoLiveChildWorker',
   'beforeEditorSave',
   'clearOptimisticReconcileToken',
-  'countUnreadWorkspaces',
   'describeRecipeWorkspaceEnvironments',
   'finishInterruptedWorktreeRemovals',
-  'forceDeletePreservedBranch',
   'getTerminalSleepClientEventSnapshot',
   'holdWorkspaceVmOpen',
   'noteWorkspaceReopened',
   'notifyWorkspaceSleep',
-  'onUnreadStateWritten',
   'ownsRecipeWorkspaceRemoval',
   'persistManagedWorktreeSortOrder',
   'prefetchManagedWorktreeCreateBase',
-  'previewNestedManagedWorktreeRemoval',
   'probeWorktreeDrift',
   'remoteFetches',
   'removeManagedWorktree',
-  'removeManagedWorktreeWithNested',
   'removeRecipeWorkspace',
   'removeRecipeWorkspaceVm',
   'resolveManagedMrBase',

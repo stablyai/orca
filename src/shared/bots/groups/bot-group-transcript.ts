@@ -142,6 +142,18 @@ function acceptance(current: BotGroupTranscript, group: BotGroup): 'stale' | 'me
       : 'members'
 }
 
+export function acceptsEarlierBotGroupPage(
+  current: BotGroupTranscript,
+  page: BotGroupTranscript
+): boolean {
+  return (
+    page.beforeSequence === current.messages[0]?.sequence &&
+    page.group.id === current.group.id &&
+    page.group.hostId === current.group.hostId &&
+    acceptance(current, page.group) === 'same'
+  )
+}
+
 /** The one place a room's loaded transcript changes, shared by desktop and mobile. */
 export function reduceBotGroupTranscript(
   current: BotGroupTranscript | null,
@@ -152,6 +164,16 @@ export function reduceBotGroupTranscript(
   }
   if (action.kind === 'sent') {
     return { ...current, messages: upsert(current.messages, [action.message]) }
+  }
+  if (action.kind === 'earlier') {
+    return acceptsEarlierBotGroupPage(current, action.page)
+      ? {
+          ...current,
+          hasEarlier: action.page.hasEarlier,
+          messages: upsert(current.messages, action.page.messages),
+          replies: mergeReplies(current, action.page)
+        }
+      : current
   }
   const group = action.kind === 'group' ? action.group : action.page.group
   const accepted = acceptance(current, group)
@@ -175,18 +197,6 @@ export function reduceBotGroupTranscript(
           }
         : page
     }
-    case 'earlier':
-      return accepted === 'same' &&
-        action.page.beforeSequence === current.messages[0]?.sequence &&
-        group.id === current.group.id &&
-        group.hostId === current.group.hostId
-        ? {
-            ...current,
-            hasEarlier: action.page.hasEarlier,
-            messages: upsert(current.messages, action.page.messages),
-            replies: mergeReplies(current, action.page)
-          }
-        : current
     case 'group':
       // A member change waits for the next read, which brings the rows that change rewrote.
       return accepted === 'same' ? { ...current, group } : current

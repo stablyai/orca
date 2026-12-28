@@ -1,8 +1,12 @@
 import type { StructuredAgentSessionHost as Host } from './structured-agent-session-host'
+import type { StructuredAgentSessionHostSession } from './structured-agent-session-host-types'
 import type { AccountMove, Result } from './structured-agent-session-account-move-transition'
 import { isDeepStrictEqual as same } from 'node:util'
 import type { AgentSessionJournal as Journal } from '../../agent-session-journal/store/journal-store'
-import { liftStructuredQueueRestartHold } from '../delivery/structured-agent-session-queued-pause'
+import {
+  liftStructuredQueueRestartHold,
+  markStructuredQueueReopen
+} from '../delivery/structured-agent-session-queued-pause'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
@@ -65,7 +69,9 @@ async function readQueue(journal: Journal) {
     epoch: journal.cursor().epoch,
     cards: await queue.list(),
     count: (await journal.reads.input({ kind: 'input-count' })).count,
-    pending: (await journal.reads.input({ kind: 'unsettled-submissions' })).submissions.length,
+    pending: (await journal.reads.input({ kind: 'unsettled-submissions' })).submissions.some(
+      (send) => !send.recovered
+    ),
     pauses: await queue.pauses(),
     floor: journal.reopenFloor()
   }
@@ -173,4 +179,29 @@ export async function checkMoveWork(
     return { outcome: 'superseded' }
   }
   return queue
+}
+
+export async function preserveMoveQueue(
+  host: Host,
+  id: string,
+  session: StructuredAgentSessionHostSession,
+  queued: boolean
+) {
+  if (queued || session.journal.reopenFloor()) {
+    try {
+      await markStructuredQueueReopen(
+        id,
+        session.journal,
+        host.deps.store.getConversation(id)?.currentFence ?? 0,
+        host.deps.logger,
+        'restart'
+      )
+    } catch (error) {
+      host.deps.logger.warn('reading the queue fence failed', {
+        scope: 'account-move',
+        sessionId: id,
+        error
+      })
+    }
+  }
 }

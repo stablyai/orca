@@ -702,7 +702,7 @@
       "compactionTokensAfter": "agora {{after}} tokens",
       "idleCompaction": "Contexto compactado enquanto ocioso",
       "automaticSwitchMoved": "Alternado para {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} não está conectado. Alternado para {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} está desconectado. Alternado para {{to}}",
       "permissionNextMessage": "{{mode}} se aplica a partir da sua próxima mensagem. Interrompa esta resposta para aplicar agora.",
       "permissionOwnNextMessage": "As configurações de {{agent}} se aplicam a partir da sua próxima mensagem. Interrompa esta resposta para aplicá-las agora.",
       "codexModelRerouted": "O Codex trocou de modelo: {{from}} → {{to}}.",
@@ -2562,6 +2562,7 @@
         "permissionFullAccess": "Acesso total",
         "permissionAskDescription": "Pede aprovação antes de edições e comandos que suas configurações não permitem",
         "permissionAskSharedDescription": "Pede aprovação antes de edições ou comandos que ainda não tem permissão para realizar",
+        "permissionAskMiniMaxDescription": "Edita arquivos do projeto sem pedir aprovação; pede aprovação antes de outras edições e de comandos mais arriscados",
         "permissionAcceptEditsAntigravityDescription": "Aprova edições de arquivo; pede aprovação para o restante",
         "permissionAcceptEditsDescription": "Aprova edições e comandos de arquivo; pede aprovação para o restante",
         "permissionAutoDescription": "Analisa os pedidos de aprovação por você",
@@ -4499,8 +4500,13 @@
       "commandRefused": "Este comando não foi executado.",
       "commandRefusedTryAgain": "Este comando não foi executado. Tente novamente.",
       "commandUnavailable": "Este comando não está disponível em chats de {{agent}}, por isso não foi enviado.",
+      "contextFull": "O contexto está cheio.",
+      "contextFullNotFreed": "O contexto está cheio, e a compactação não conseguiu liberar espaço suficiente. Inicie um novo chat ou reduza arquivos de instruções grandes, como CLAUDE.md.",
       "compactionFailed": "Falha na compactação.",
       "compactionFailedQuoted": "Falha na compactação: {{detail}}.",
+      "compactionTooFewMessages": "Falha na compactação: há poucas mensagens anteriores para compactar.",
+      "compactionNotEnoughFreed": "Falha na compactação: não foi possível liberar espaço suficiente.",
+      "compactionMediaTooLarge": "Falha na compactação: as imagens ou os arquivos anexados são grandes demais.",
       "compactionUnconfirmed": "A conclusão da compactação não foi confirmada.",
       "conversationOpenInTerminal": "{{agent}} já está executando esta conversa em outro terminal. Saia do {{agent}} lá ou feche esse terminal para continuar aqui.",
       "couldNotRestart": "Não foi possível reiniciar {{agent}}.",
@@ -4521,6 +4527,7 @@
       "interactiveAgentNotSignedIn": "Entre na conta de {{agent}} executando `{{loginCommand}}` e usando `{{slashCommand}}` no computador que executa este chat.",
       "launchFolderMissing": "A pasta em que este chat foi executado não existe mais. Restaure-a para continuar este chat.",
       "launchPreparationFailed": "O Orca não conseguiu preparar a inicialização de {{agent}} no computador que executa este chat.",
+      "wslDriveWorkspaceOffline": "Este workspace está dentro de {{distro}}, que o Orca não abre mais pelo Windows. No computador, remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
       "managedAccountEnvOverride": "Esta inicialização do Claude define suas próprias variáveis de login da Anthropic. Remova-as para usar uma conta gerenciada do Claude.",
       "managedAccountUnsupported": "Embora uma conta do Claude tenha sido adicionada no WSL, os chats do Claude precisam de uma conta do Claude no Windows.",
       "modelUnavailable": "{{agent}} não conseguiu usar {{detail}}. Selecione outro modelo e envie novamente.",
@@ -4623,6 +4630,7 @@
     },
     "header": {
       "backToWorktrees": "Voltar às worktrees",
+      "backToChat": "Voltar ao chat",
       "moreActions": "Mais ações da sessão",
       "reconnectToDesktop": "Reconectar ao desktop",
       "showSidebar": "Mostrar barra lateral",
@@ -8666,6 +8674,7 @@
         "links": "Links",
         "activity": "Atividade",
         "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "Não foi possível mostrar os anteriores.",
         "showLess": "Mostrar menos",
         "showMore": "Mostrar mais",
         "placeOf": "{{index}} de {{total}}",
@@ -9151,6 +9160,7 @@
       "changesHeading": "Alterações",
       "homeChatContinuesOn": "O chat principal continua em {{agent}}",
       "newChatsUse": "Novos chats e automações usam {{agent}}",
+      "groupsSwitchToo": "Os grupos também mudam",
       "staysSameHeading": "Permanece igual",
       "keptItems": "Histórico do chat principal, memória, habilidades e ferramentas",
       "otherChatsKeep": "Outros chats mantêm seu agente"
@@ -9372,7 +9382,13 @@
       "githubFallback": "Em um evento do GitHub",
       "linearFallback": "Em um evento do Linear",
       "webhookFallback": "Quando seu webhook for chamado",
-      "anyFallback": "Em um evento"
+      "anyFallback": "Em um evento",
+      "lark": {
+        "message": "Em uma mensagem do Feishu / Lark"
+      },
+      "telegram": {
+        "message": "Em uma mensagem do Telegram"
+      }
     },
     "chatStartFailed": "Não foi possível iniciar o chat",
     "chats": {

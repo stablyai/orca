@@ -9,16 +9,17 @@ import { IAttributeData, IBuffer } from './buffer/Types';
 import { C0, C1 } from './data/EscapeSequences';
 import { CHARSETS, DEFAULT_CHARSET } from './data/Charsets';
 import { isFastPathOn } from './fast/FastPath';
+import { borrowParseBuffer, releaseParseBuffer } from './fast/ParseBuffer';
 import { EscapeSequenceParser } from './parser/EscapeSequenceParser';
 import { Disposable } from './Lifecycle';
 import { StringToUtf32, stringFromCodePoint, Utf8ToUtf32 } from './input/TextDecoder';
-import { BufferLine, DEFAULT_ATTR_DATA } from './buffer/BufferLine';
+import { BufferLine, DEFAULT_ATTR_DATA, writeAsciiCells } from './buffer/BufferLine';
 import { IParsingState, IEscapeSequenceParser, IParams, IFunctionIdentifier } from './parser/Types';
 import { NULL_CELL_CODE, NULL_CELL_WIDTH, Attributes, FgFlags, BgFlags, Content, UnderlineStyle } from './buffer/Constants';
 import { CellData } from './buffer/CellData';
 import { AttributeData } from './buffer/AttributeData';
-import { ICoreService, IBufferService, IOptionsService, ILogService, IMouseStateService, ICharsetService, IUnicodeService, LogLevelEnum, IOscLinkService, UnicodeCharProperties } from './services/Services';
-import { PLAIN_ASCII_PROPERTIES, UnicodeService } from './services/UnicodeService';
+import { ICoreService, IBufferService, IOptionsService, ILogService, IMouseStateService, ICharsetService, IUnicodeService, LogLevelEnum, IOscLinkService } from './services/Services';
+import { UnicodeService } from './services/UnicodeService';
 import { OscHandler } from './parser/OscParser';
 import { DcsHandler } from './parser/DcsParser';
 import { ApcHandler } from './parser/ApcParser';
@@ -418,6 +419,17 @@ export class InputHandler extends Disposable implements IInputHandler {
     return this._curAttrData.extended.urlId;
   }
 
+  private _decode(data: string | Uint8Array): number {
+    // An unpaired high surrogate from the previous chunk needs its own output slot.
+    const size = data.length + (typeof data === 'string' && this._stringDecoder.hasPendingHighSurrogate ? 1 : 0);
+    if (this._parseBuffer.length < size) {
+      this._parseBuffer = __HEADLESS_FAST_PATH__ ? borrowParseBuffer(size) : new Uint32Array(size);
+    }
+    return typeof data === 'string'
+      ? this._stringDecoder.decode(data, this._parseBuffer)
+      : this._utf8Decoder.decode(data, this._parseBuffer);
+  }
+
   /**
    * Parse call with async handler support.
    *
@@ -463,13 +475,6 @@ export class InputHandler extends Disposable implements IInputHandler {
       );
     }
 
-    // resize input buffer if needed
-    if (this._parseBuffer.length < data.length) {
-      if (this._parseBuffer.length < Constants.MAX_PARSEBUFFER_LENGTH) {
-        this._parseBuffer = new Uint32Array(Math.min(data.length, Constants.MAX_PARSEBUFFER_LENGTH));
-      }
-    }
-
     // Clear the dirty row service so we know which lines changed as a result of parsing
     // Important: do not clear between async calls, otherwise we lost pending update information.
     if (!wasPaused) {
@@ -480,9 +485,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
       for (let i = start; i < data.length; i += Constants.MAX_PARSEBUFFER_LENGTH) {
         const end = i + Constants.MAX_PARSEBUFFER_LENGTH < data.length ? i + Constants.MAX_PARSEBUFFER_LENGTH : data.length;
-        const len = (typeof data === 'string')
-          ? this._stringDecoder.decode(data.substring(i, end), this._parseBuffer)
-          : this._utf8Decoder.decode(data.subarray(i, end), this._parseBuffer);
+        const len = this._decode(typeof data === 'string' ? data.substring(i, end) : data.subarray(i, end));
         if (result = this._parser.parse(this._parseBuffer, len)) {
           this._preserveStack(cursorStartX, cursorStartY, len, i);
           this._logSlowResolvingAsync(result);
@@ -491,15 +494,18 @@ export class InputHandler extends Disposable implements IInputHandler {
       }
     } else {
       if (!wasPaused) {
-        const len = (typeof data === 'string')
-          ? this._stringDecoder.decode(data, this._parseBuffer)
-          : this._utf8Decoder.decode(data, this._parseBuffer);
+        const len = this._decode(data);
         if (result = this._parser.parse(this._parseBuffer, len)) {
           this._preserveStack(cursorStartX, cursorStartY, len, 0);
           this._logSlowResolvingAsync(result);
           return result;
         }
       }
+    }
+
+    // Orca: a paused handler still owns the decoded chunk until its final continuation.
+    if (__HEADLESS_FAST_PATH__) {
+      this._parseBuffer = releaseParseBuffer(this._parseBuffer);
     }
 
     if (this._activeBuffer.x !== cursorStartX || this._activeBuffer.y !== cursorStartY) {
@@ -547,19 +553,12 @@ export class InputHandler extends Disposable implements IInputHandler {
       curAttr.bg |= BgFlags.HAS_EXTENDED;
     }
 
-    const linkId = this._getCurrentLinkId();
-    const isPlain = !charset && !insertMode && !screenReaderMode && !linkId && (curAttr.bg & BgFlags.HAS_EXTENDED) === 0;
-
+    const version = this._unicodeService.activeVersion;
+    const batchAscii = !__HEADLESS_FAST_PATH__ && !charset && !insertMode && !screenReaderMode &&
+      !curAttr.hasExtendedAttrs() && !curAttr.extended.urlId &&
+      (version === '6' || version === '11' || version === 'orca-11-zwj');
     let precedingJoinState = this._parser.precedingJoinState;
     for (let pos = start; pos < end; ++pos) {
-      // Headless terminals have their own fast path; see "Fast path" in the package README.
-      if (!__HEADLESS_FAST_PATH__ && isPlain) {
-        pos = this._printPlain(bufferRow as BufferLine, data, pos, end, precedingJoinState);
-        precedingJoinState = this._parser.precedingJoinState;
-        if (pos === end) {
-          break;
-        }
-      }
       code = data[pos];
 
       // Soft hyphen's (U+00AD) behavior is ambiguous and differs across terminals. We opt to treat
@@ -587,6 +586,7 @@ export class InputHandler extends Disposable implements IInputHandler {
       if (screenReaderMode) {
         this._onA11yChar.fire(stringFromCodePoint(code));
       }
+      const linkId = this._getCurrentLinkId();
       if (linkId) {
         this._oscLinkService.addLineToLink(linkId, this._activeBuffer.ybase + this._activeBuffer.y);
       }
@@ -670,6 +670,16 @@ export class InputHandler extends Disposable implements IInputHandler {
       // write current char to buffer and advance cursor
       bufferRow.setCellFromCodepoint(this._activeBuffer.x++, code, chWidth, curAttr);
 
+      // Orca: after a normal ASCII cell, the rest of the run has the same width and join state.
+      if (batchAscii && chWidth === 1 && code >= 0x20 && code <= 0x7e && pos + 1 < end && bufferRow instanceof BufferLine) {
+        const x = this._activeBuffer.x;
+        const stop = Math.min(end, pos + 1 + cols - x);
+        const written = writeAsciiCells(bufferRow._data, x * 3, data, pos + 1, stop, curAttr.fg, curAttr.bg);
+        this._activeBuffer.x += written;
+        pos += written;
+        continue;
+      }
+
       // fullwidth char - also set next cell to placeholder stub and advance cursor
       // for graphemes bigger than fullwidth we can simply loop to zero
       // we already made sure above, that this._activeBuffer.x + chWidth will not overflow right
@@ -692,50 +702,6 @@ export class InputHandler extends Disposable implements IInputHandler {
     }
 
     this._dirtyRowTracker.markDirty(this._activeBuffer.y);
-  }
-
-  /**
-   * Orca: the part of print() for text that only needs its cells written. Separate so that both stay small enough to
-   * be optimized well. Stops at a character that wraps or changes the width of an earlier one, and returns its index.
-   */
-  private _printPlain(row: BufferLine, data: Uint32Array, start: number, end: number, joinState: UnicodeCharProperties): number {
-    const unicode = this._unicodeService;
-    const cols = this._bufferService.cols;
-    const fg = this._curAttrData.fg;
-    const bg = this._curAttrData.bg;
-    let x = this._activeBuffer.x;
-    let pos = start;
-    while (pos < end && x < cols) {
-      const code = data[pos];
-      if (code >= 0x20 && code <= 0x7E && unicode.hasPlainAscii && (joinState === 0 || joinState === PLAIN_ASCII_PROPERTIES)) {
-        const written = row.setAsciiRun(x, data, pos, Math.min(end, pos + cols - x), fg, bg);
-        x += written;
-        pos += written;
-        joinState = PLAIN_ASCII_PROPERTIES;
-        continue;
-      }
-      if (code === 0xAD) {
-        break;
-      }
-      const info = unicode.charProperties(code, joinState);
-      const width = UnicodeService.extractWidth(info);
-      if (UnicodeService.extractShouldJoin(info) && x > 0 && width === UnicodeService.extractWidth(joinState)) {
-        row.addCodepointToCell(x - (row.getWidth(x - 1) ? 1 : 2), code, width);
-        pos++;
-        joinState = info;
-        continue;
-      }
-      if (width === 0 || x + width > cols || UnicodeService.extractShouldJoin(info)) {
-        break;
-      }
-      row.setPlainCell(x, code, width, fg, bg);
-      x += width;
-      pos++;
-      joinState = info;
-    }
-    this._activeBuffer.x = x;
-    this._parser.precedingJoinState = joinState;
-    return pos;
   }
 
   /**
@@ -2356,10 +2322,16 @@ export class InputHandler extends Disposable implements IInputHandler {
         case 2004: // bracketed paste mode (https://cirw.in/blog/bracketed-paste)
           this._coreService.decPrivateModes.bracketedPasteMode = false;
           break;
-        case 2026: // synchronized output (https://github.com/contour-terminal/vt-extensions/blob/master/synchronized-output.md)
+        case 2026: { // synchronized output
+          const partial = !__HEADLESS_FAST_PATH__ && this._coreService.decPrivateModes.synchronizedOutput &&
+            this._activeBuffer === this._bufferService.buffers.alt;
           this._coreService.decPrivateModes.synchronizedOutput = false;
-          this._onRequestRefreshRows.fire(undefined);
+          // Orca: the renderer merges this chunk's dirty rows with all earlier chunks in the frame.
+          this._onRequestRefreshRows.fire(partial
+            ? { start: this._dirtyRowTracker.start, end: this._dirtyRowTracker.end }
+            : undefined);
           break;
+        }
         case 2031: // color scheme updates (https://contour-terminal.org/vt-extensions/color-palette-update-notifications/)
           if (this._optionsService.rawOptions.vtExtensions?.colorSchemeQuery ?? true) {
             this._coreService.decPrivateModes.colorSchemeUpdates = false;
@@ -2505,9 +2477,11 @@ export class InputHandler extends Disposable implements IInputHandler {
       accu[advance + cSpace] = params.params[pos + advance];
       if (params.hasSubParams(pos + advance)) {
         const subparams = params.getSubParams(pos + advance)!;
+        // Orca: `48:2:r:g:b` has no color space field; `48:2::r:g` has an empty one and lacks blue.
+        const omitsColorSpace = subparams.length + advance === 4 && subparams[1 - advance] !== -1;
         let i = 0;
         do {
-          if (accu[1] === 5) {
+          if (accu[1] === 5 || (accu[1] === 2 && omitsColorSpace)) {
             cSpace = 1;
           }
           accu[advance + i + 1 + cSpace] = subparams[i];
