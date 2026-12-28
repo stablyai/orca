@@ -27,7 +27,7 @@ export function createGitHubApi(): WebGitHubApi {
   const route = <Method extends WebGitHubRuntimeMethod, Reply = RpcResultByMethod[Method]>(
     method: Method,
     args?: unknown
-  ): Promise<Reply> => callRuntimeResult<Reply>(method, mapRepoPathArg(args))
+  ): Promise<NoInfer<Reply>> => callRuntimeResult<Reply>(method, mapRepoPathArg(args))
   const githubApi = {
     viewer: () => Promise.resolve(null),
     repoSlug: (args) => route(GITHUB_WEB_RPC_METHODS.repoSlug, args),
