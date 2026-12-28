@@ -1,23 +1,43 @@
 import { expect, it } from 'vitest'
+import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
+import type { HostedReviewItem } from '../mobile-tasks-project-workspace-types'
 import { itemMergeHead } from './merge-head'
 
-const github = (source: object) =>
-  ({
-    provider: 'github',
-    source: { type: 'pr', number: 7, repoId: 'r1', url: 'https://github.com/o/r/pull/7', ...source }
-  }) as never
-const gitlab = { provider: 'gitlab', source: { type: 'mr', number: 7, repoId: 'r1' } } as never
-const loaded = (detail: object) => detail as never
+const shown = { key: 'k', title: 't', subtitle: '', status: 'Open', updatedAt: '' }
+const source = { id: 's', number: 7, title: 't', url: 'u', labels: [], updatedAt: '', author: null }
+const repo = { repoId: 'r', repoName: 'r' }
+const github = (headSha?: string): HostedReviewItem => ({
+  ...shown,
+  provider: 'github',
+  source: { ...source, ...repo, type: 'pr', state: 'open', headSha }
+})
+const gitlab: HostedReviewItem = {
+  ...shown,
+  provider: 'gitlab',
+  source: { ...source, ...repo, type: 'mr', state: 'opened' }
+}
+const text = { body: '', comments: [], labels: [], assignees: [] }
+const gitlabDetail: DetailPayload = {
+  ...text,
+  provider: 'gitlab',
+  headSha: 'h1',
+  pipelineJobs: []
+}
+const otherPullRequest: DetailPayload = {
+  ...text,
+  provider: 'github',
+  targetKey: 'other',
+  headSha: 'h2',
+  reviewRequests: [],
+  latestReviews: [],
+  checks: [],
+  files: []
+}
 
 it('holds a merge back until the commit on screen is known', () => {
   expect(itemMergeHead(gitlab, null)).toBeNull()
-  expect(itemMergeHead(gitlab, loaded({ provider: 'gitlab', headSha: 'h1' }))).toEqual({
-    headSha: 'h1'
-  })
-  expect(itemMergeHead(github({}), null)).toBeNull()
-  // Details still shown for another pull request do not count.
-  expect(
-    itemMergeHead(github({}), loaded({ provider: 'github', targetKey: 'other', headSha: 'h2' }))
-  ).toBeNull()
-  expect(itemMergeHead(github({ headSha: 'listed' }), null)).toEqual({ headSha: 'listed' })
+  expect(itemMergeHead(gitlab, gitlabDetail)).toEqual({ headSha: 'h1' })
+  expect(itemMergeHead(github(), null)).toBeNull()
+  expect(itemMergeHead(github(), otherPullRequest)).toBeNull()
+  expect(itemMergeHead(github('listed'), null)).toEqual({ headSha: 'listed' })
 })
