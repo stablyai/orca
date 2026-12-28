@@ -60,7 +60,14 @@ export function agentHookTransportEnabled(
 export function localAgentHookFilter(
   settings: HookSettings
 ): ((agent: TuiAgent, paneKey?: string) => boolean) | undefined {
-  if (!pendingAgentHookBirthProof() && !localHookAdmission(settings)) {
+  const admission = localHookAdmission(settings)
+  // Saving notice history alone must not change how existing terminals are filtered.
+  const noticeOnly =
+    admission?.origin === 'notice' &&
+    admission.phase === 'settled' &&
+    !admission.selectedHookIds &&
+    isAgentStatusHooksEnabled(settings)
+  if (!pendingAgentHookBirthProof() && (!admission || noticeOnly)) {
     return undefined
   }
   const local = agentHookHostSettings(settings, false)
@@ -82,6 +89,7 @@ function serverAgentHookFilter(settings: HookSettings): HookServerStartOptions['
   const key = JSON.stringify([
     !!pendingAgentHookBirthProof(),
     !!admission,
+    admission?.origin,
     admission?.phase === 'waiting',
     localHookAdmission(settings)?.autoOff,
     admission?.selectedHookIds,

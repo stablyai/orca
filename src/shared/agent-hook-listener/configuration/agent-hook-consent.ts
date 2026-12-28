@@ -41,6 +41,8 @@ export type LocalAgentHookAdmission = {
   phase: AgentHookAdmissionPhase
   selectedHookIds?: AgentHookWriteTarget[]
   notifiedHookIds?: AgentHookWriteTarget[]
+  /** The first notice can create a record for a profile that predates onboarding. */
+  origin?: 'notice'
   autoOff?: true
 }
 
@@ -63,6 +65,9 @@ export function parseAgentHookAdmission(
     return undefined
   }
   const admission: LocalAgentHookAdmission = { version: 3, phase }
+  if (Reflect.get(value, 'origin') === 'notice') {
+    admission.origin = 'notice'
+  }
   for (const key of ['selectedHookIds', 'notifiedHookIds'] as const) {
     const selected: unknown = Reflect.get(value, key)
     if (selected === undefined) {

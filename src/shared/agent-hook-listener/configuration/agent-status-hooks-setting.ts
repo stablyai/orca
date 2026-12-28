@@ -105,6 +105,7 @@ export function agentHookMasterPatch(
     agentStatusHooksEnabled: enabled,
     agentHookAdmission: {
       version: 3,
+      ...(admission.origin && { origin: admission.origin }),
       ...(admission.notifiedHookIds && { notifiedHookIds: admission.notifiedHookIds }),
       phase: enabled && admission.phase === 'awaiting_launch' ? 'awaiting_launch' : 'settled'
     }

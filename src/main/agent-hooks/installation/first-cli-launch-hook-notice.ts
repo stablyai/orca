@@ -107,8 +107,7 @@ async function claimNotice(
         won = true
         return {
           agentHookAdmission: {
-            version: 3,
-            ...record,
+            ...(record ?? ({ version: 3, origin: 'notice' } as const)),
             phase: 'settled',
             notifiedHookIds: [...(record?.notifiedHookIds ?? []), agent]
           }

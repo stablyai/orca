@@ -1,6 +1,7 @@
 import {
   agentHookSettingsForOtherHost,
   normalizeAgentHookWriteTarget,
+  readAgentHookAdmission,
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
 } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -106,8 +107,10 @@ export function bindAgentHookTelemetrySession(
   syncFirstHookHeardListener()
 }
 
-export const agentHookProfile = (settings: AgentStatusHooksSettings) =>
-  readAgentHookAdmissionPhase(settings) !== null ? ('new' as const) : ('not_new' as const)
+export function agentHookProfile(settings: AgentStatusHooksSettings): 'new' | 'not_new' {
+  const admission = readAgentHookAdmission(settings)
+  return admission && admission.origin !== 'notice' ? 'new' : 'not_new'
+}
 
 export const agentHookSurface = (
   settings: Partial<Pick<GlobalSettings, 'agentDefaultSurface'>> | null | undefined
@@ -194,7 +197,7 @@ export function recordAgentHookSetupEnded(
     const state = agentHookState(settings, pendingBirthProof)
     const birthCheck =
       agentHookBirthCheckResult(store) ??
-      (readAgentHookAdmissionPhase(settings) !== null
+      (agentHookProfile(settings) === 'new'
         ? ({ check: 'new', check_reason: 'clean' } as const)
         : ({ check: 'pending' } as const))
     return session.track('agent_hook_setup_ended', {
