@@ -1,0 +1,116 @@
+[data-worktree-card-line-activity] {
+  .compact-agent-summary-panel {
+    padding: 0;
+  }
+
+  .compact-agent-row {
+    margin-inline: -0.25rem;
+  }
+
+  .compact-agent-row > :first-child {
+    margin-inline-end: -0.125rem;
+  }
+
+  .compact-agent-summary-button[aria-expanded='false'] {
+    margin-inline-start: 0.5rem;
+    width: calc(100% - 0.5rem);
+    translate: none;
+  }
+
+  /* The heading already carries the count. Move the same disclosure into its trailing slot. */
+  .compact-agent-summary-button-expanded {
+    position: absolute;
+    inset-block-start: -0.125rem;
+    inset-inline-end: -0.125rem;
+    width: 1.5rem;
+    justify-content: center;
+
+    > span {
+      display: none;
+    }
+  }
+
+  &:has(.compact-agent-summary-button-expanded) > [data-worktree-detail-heading] {
+    padding-inline-end: 1.5rem;
+  }
+}
+
+@media (hover: hover) {
+  /* Let metadata extend under the controls without changing its layout on hover. */
+  [data-worktree-reference-content] > div {
+    width: 100cqi;
+  }
+
+  [data-worktree-reference-content]:has(+ :not(:empty)) {
+    mask-image: linear-gradient(to left, transparent, black 0.75rem);
+
+    &:dir(rtl) {
+      mask-image: linear-gradient(to right, transparent, black 0.75rem);
+    }
+  }
+
+  /* A focused trailing label needs the same space as the overlaid menu. */
+  [data-worktree-detail-row]:not(
+    :hover,
+    :has(:focus-visible:not([data-worktree-reference-labels]), [aria-expanded='true'])
+  ) {
+    [data-worktree-detail-actions='row'] {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    [data-worktree-reference-content] {
+      mask-image: none;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: mask-image 0s 150ms allow-discrete;
+      }
+    }
+  }
+
+  [data-worktree-detail-section]:not(:hover, :has(:focus-visible))
+    [data-worktree-detail-actions='header'],
+  [data-worktree-card-line-activity]
+    .agent-disclosure-row:not(:hover, :focus-visible, :has(:focus-visible))
+    [data-agent-child-disclosure-button],
+  [data-worktree-card-line-activity]:not(:hover, :has(:focus-visible))
+    .compact-agent-summary-button-expanded,
+  [data-worktree-card-line-activity]
+    .compact-agent-summary-button[aria-expanded='false']:not(:hover, :focus-visible)
+    > svg {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  [data-worktree-detail-row]:not(:hover, :has(:focus-visible)) [data-worktree-port-address] {
+    padding-inline-end: 0;
+
+    [data-worktree-port-feedback] {
+      width: 1rem;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      /* Swap the toolbar for the full address and any copy feedback after the fade. */
+      transition: padding-inline-end 0s 150ms;
+
+      [data-worktree-port-feedback] {
+        transition: width 0s 150ms;
+      }
+    }
+  }
+
+  [data-worktree-card-line-activity]
+    .agent-disclosure-row:not(:hover, :focus-visible, :has(:focus-visible))
+    .agent-child-disclosure-time {
+    visibility: visible;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  [data-worktree-detail-actions],
+  [data-worktree-card-line-activity] [data-agent-child-disclosure-button],
+  [data-worktree-card-line-activity] .compact-agent-summary-button-expanded,
+  [data-worktree-card-line-activity] .compact-agent-summary-button[aria-expanded='false'] > svg {
+    transition: opacity 150ms ease-out;
+  }
+}

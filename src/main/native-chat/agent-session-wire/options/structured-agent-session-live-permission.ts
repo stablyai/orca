@@ -1,6 +1,6 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { structuredAgentSessionImmediatePermission } from './structured-agent-session-launch-permission'
 import {
   claimStructuredAgentSessionPermissionPick,

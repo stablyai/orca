@@ -1,0 +1,70 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, onTestFinished } from 'vitest'
+import { Store } from '../../persistence/loading-store/store'
+import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import { parseSshGOutput } from '../config/ssh-g-config-resolution'
+import { resolveEffectiveSshEndpoint } from '../connection/ssh-connect-config'
+import { SshConnectionStore } from '../targets/ssh-connection-store'
+import { buildSshArgs } from './system-ssh-args'
+
+it('keeps alias routing until the user edits the host or port', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-args-'))
+  onTestFinished(async () => {
+    await closeTestStores()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const targets = new SshConnectionStore(
+    createSqliteTestStore(Store, { dataFile: join(dir, 'data.json') })
+  )
+  const imported = targets.addTarget({
+    label: 'prod',
+    configHost: 'prod',
+    host: '10.0.0.5',
+    port: 22,
+    username: 'deploy',
+    source: 'ssh-config'
+  })
+
+  const relabeled = targets.updateTarget(imported.id, {
+    label: 'Production',
+    host: '10.0.0.5',
+    source: 'manual'
+  })
+  expect(buildSshArgs(relabeled!)).not.toContain('Hostname=10.0.0.5')
+  const resolved = parseSshGOutput('hostname 10.0.0.5\nport 2222\n')
+  expect(resolveEffectiveSshEndpoint(relabeled!, resolved).port).toBe(2222)
+
+  const moved = targets.updateTarget(imported.id, { host: '10.0.0.6', source: 'manual' })
+  const args = buildSshArgs(moved!)
+  expect(args.slice(args.indexOf('Hostname=10.0.0.6') - 1)).toEqual([
+    '-o',
+    'Hostname=10.0.0.6',
+    '--',
+    'deploy@prod'
+  ])
+
+  targets.updateTarget(imported.id, { port: 2222 })
+  const edited = targets.updateTarget(imported.id, { port: 22 })!
+  expect(buildSshArgs(edited).slice(-4)).toEqual(['-p', '22', '--', 'deploy@prod'])
+  expect(resolveEffectiveSshEndpoint(edited, resolved).port).toBe(22)
+})
+
+it('preserves agent socket paths through OpenSSH option parsing', () => {
+  const target = {
+    id: 'dev',
+    label: 'dev',
+    host: 'dev',
+    port: 22,
+    username: 'me',
+    systemSshConnectionReuse: false
+  }
+  expect(buildSshArgs({ ...target, identityAgent: '#socket' })).toContain('IdentityAgent="#socket"')
+  expect(
+    buildSshArgs({ ...target, identityAgent: '~/Library/Group Containers/1Password/agent.sock' })
+  ).toContain('IdentityAgent="~/Library/Group Containers/1Password/agent.sock"')
+  expect(buildSshArgs({ ...target, identityAgent: String.raw`\\.\pipe\agent` })).toContain(
+    String.raw`IdentityAgent=\\.\pipe\agent`
+  )
+})

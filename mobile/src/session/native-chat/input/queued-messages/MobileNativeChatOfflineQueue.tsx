@@ -8,29 +8,21 @@ import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileNativeChatOfflineQueue as Queue } from '../../composer/delivery/use-mobile-native-chat-offline-sends'
-import { HomeChatCheckStatus } from '../../status/HomeChatCheckStatus'
 import { MobileNativeChatQueuedMessages } from './MobileNativeChatQueuedMessages'
 import { MobileNativeChatNoticeContext } from '../../transcript/notices/mobile-native-chat-notice-context'
 
 const PAUSED = { reason: 'failed' } as const
 
-type Props = {
+/** Messages sent while the desktop was out, drawn as today's queued box: they go when it's back. */
+export function MobileNativeChatOfflineQueue({
+  queue,
+  agent,
+  sessionId
+}: {
   queue: Queue
   agent?: string | null
   sessionId: string | null
-}
-
-/** Messages sent while the desktop was out, drawn as today's queued box: they go when it's back. */
-export function MobileNativeChatOfflineQueue(props: Props): React.JSX.Element {
-  return (
-    <>
-      <HomeChatCheckStatus sessionId={props.sessionId} />
-      <OfflineQueueCards {...props} />
-    </>
-  )
-}
-
-function OfflineQueueCards({ queue, agent, sessionId }: Props): React.JSX.Element | null {
+}): React.JSX.Element | null {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
@@ -65,19 +57,21 @@ function OfflineQueueCards({ queue, agent, sessionId }: Props): React.JSX.Elemen
           ? t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
           : send.paused === 'closed'
             ? t('chat.offlineQueue.closed', 'Not sent before Orca closed')
-            : behindPaused
-              ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
-              : switchesTo
-                ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-                    agent: mobileTuiAgentLabel(switchesTo)
-                  })
-                : offline
-                  ? hostName
-                    ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
-                        host: hostName
-                      })
-                    : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
-                  : null
+            : send.paused
+              ? t('chat.queuedMessages.pausedState', 'Paused')
+              : behindPaused
+                ? t('chat.offlineQueue.behind', 'Waiting — a message ahead needs attention')
+                : switchesTo
+                  ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+                      agent: mobileTuiAgentLabel(switchesTo)
+                    })
+                  : offline
+                    ? hostName
+                      ? t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                          host: hostName
+                        })
+                      : t('chat.offlineQueue.waiting', 'Sends when the desktop is back')
+                    : null
       built.push({
         messageId: send.id,
         position: built.length,
@@ -91,7 +85,7 @@ function OfflineQueueCards({ queue, agent, sessionId }: Props): React.JSX.Elemen
         // Goals are commands and use a different submission path.
         ...(send.goal ? { command: true as const } : {}),
         line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
-        needsAttention: member || send.paused === 'failed',
+        needsAttention: member || send.paused === 'failed' || send.paused === 'edit',
         caption: member
           ? t('chat.offlineQueue.member', 'Send this message in the group chat.')
           : caption

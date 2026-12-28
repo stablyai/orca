@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, writeFile, rename, unlink } from 'node:fs/promises'
 import { z } from 'zod'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { AgentCliAutoRunParams } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { AgentCliAutoRunParams } from '#shared/rpc-contract/host-management/agent-cli-update-params'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const row = lazyZodSchema(() =>
   AgentCliAutoRunParams.extend({

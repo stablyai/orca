@@ -59,6 +59,7 @@ export type RuntimePtyController = {
     resumeProviderSession: AgentProviderSessionMetadata | undefined
     command: string | undefined
     launchEnv?: NodeJS.ProcessEnv
+    pinDestination?: boolean
     beforeStop?: () => void
     stop: () => Promise<void>
     hasStopResult: () => boolean
@@ -130,6 +131,8 @@ export type RuntimePtyController = {
     launcherColorQueryReplies?: { foreground?: string; background?: string }
     /** That launcher's palette and cursor, so its PTY's OSC 4/12 agree with its OSC 10/11. */
     launcherViewAttributes?: TerminalViewAttributes
+    /** The launcher's paired device id, whose current theme the PTY's owner answers with. */
+    launcherColorKey?: string
     agentSessionEnsure?: {
       claim: AgentSessionExecutionClaim
       surface: AgentSessionSurfaceBinding

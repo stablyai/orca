@@ -2,7 +2,7 @@ import { performance } from 'node:perf_hooks'
 import type { BackgroundTransientFactRelay } from '../transport/stream/daemon-background-transient-facts'
 import type { DaemonClientConnections } from './daemon-client-connections'
 import type { DaemonEndpointLifecycle } from '../endpoint/publication/daemon-endpoint-lifecycle'
-import { DAEMON_ENDPOINT_LOST_MESSAGE } from '../endpoint/publication/daemon-endpoint-ownership'
+import { DaemonConnectionError } from '../protocol/daemon-connection-error'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type {
   DaemonPtySpawnPreparations,
@@ -77,7 +77,7 @@ export class DaemonTerminalAdmission {
   async createOrAttach(clientId: string, request: CreateOrAttachRequest): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     if (!this.options.isAcceptingWork()) {
-      throw new Error('Daemon temporarily unavailable; reconnect')
+      throw new DaemonConnectionError('daemon_unavailable')
     }
     if (!client?.authenticatedPairEstablished || client.streamSocket === null) {
       throw new Error('Daemon client connection is incomplete; reconnect')
@@ -86,7 +86,7 @@ export class DaemonTerminalAdmission {
     const attachOnly = payload.attachOnly === true
     if (!attachOnly && this.options.endpoint.hasLostOwnership()) {
       this.options.requestEndpointRetirement()
-      throw new Error(DAEMON_ENDPOINT_LOST_MESSAGE)
+      throw new DaemonConnectionError('endpoint_lost')
     }
     this.createOrAttachInFlight++
     let routedSessionId = payload.sessionId

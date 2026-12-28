@@ -1,6 +1,6 @@
 // Workspace-scoped structural sharing and full-recompute oracle for buildPatchedLeaves.
 
-import { diffJsonValues } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { diffJsonValues } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
 import {

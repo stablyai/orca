@@ -114,11 +114,13 @@ export function MobileMcpServersScreen() {
           : null,
     [client, forceReconnect, hostId, workspaceServer]
   )
+  const lastConnectedAt = client?.getLastConnectedAt() ?? null
   const offlineBanner = useHostOfflineBanner({
     client,
     connState,
-    lastConnectedAt: client?.getLastConnectedAt() ?? null,
-    outage: connState === 'disconnected',
+    lastConnectedAt,
+    // Only a first connect that failed is sure: a resume or a brief drop reads as disconnected too.
+    outage: connState === 'disconnected' && lastConnectedAt === null,
     forceReconnect: reconnect,
     hasData: true,
     asOf: data.listUpdatedAt

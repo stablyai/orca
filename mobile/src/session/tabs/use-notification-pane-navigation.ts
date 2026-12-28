@@ -21,8 +21,7 @@ export function useNotificationPaneNavigation({
   switchSessionTab,
   worktreeId,
   openNativeSession,
-  awaitingInitialRouteOpenRef,
-  replacementRequest = null
+  awaitingInitialRouteOpenRef
 }: {
   sessionTabs: MobileSessionTab[]
   terminalsLoaded: boolean
@@ -34,11 +33,8 @@ export function useNotificationPaneNavigation({
     options?: OpenMobileNativeSessionOptions
   ) => Promise<void>
   awaitingInitialRouteOpenRef?: { current: boolean | string }
-  /** Stands in for the route's request: the Home Chat that replaced the one it named. */
-  replacementRequest?: { value: string; acknowledge?: () => void } | null
 }) {
-  const routeRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
-  const request = replacementRequest ?? routeRequest
+  const request = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const applied = useRef<typeof request>(null)
   const optimisticAttemptRef = useRef(0)
 

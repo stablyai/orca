@@ -52,10 +52,15 @@ export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>)
   }
 }
 
+/** What tells whether a closing chat is a bot's side chat; absent members mean no handover. */
+export type ClosingBotSideChatRuntime = Partial<
+  Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb' | 'lookAround'>
+>
+
 export function prepareClosingBotSideChatHandover(
   host: StructuredAgentSessionHost,
   sessionId: string,
-  rt?: Partial<OrcaRuntimeService>,
+  rt?: ClosingBotSideChatRuntime,
   skip?: boolean
 ): (() => Promise<unknown>) | null {
   const bot =
@@ -155,8 +160,10 @@ export async function handOverBotChatToHome(
         return false
       }
       const activeDb = db
+      const opts = isRep ? { reopenQuestionsOf: fromIds.map((id) => `session:${id}`) } : undefined
       return (
-        fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to)).length > 0
+        fromIds.filter((f) => f !== to && handOverCoordinatorChatRuns(activeDb, f, to, opts))
+          .length > 0
       )
     }
     const autosOf = () => sideChatBoundAutomations(rt.listAutomations?.() ?? [], bot.id, matchIds)
@@ -291,10 +298,12 @@ export async function handOverBotChatToHome(
           payload,
           orcaAuthored: 'side-chat-notice'
         })
-        rt.notifyMessageArrived?.(to, 'status')
+        // Requests belong to the posted notice even if waking the new Home fails.
         notified = true
+        rt.notifyMessageArrived?.(to, 'status')
       } catch (e) {
-        console.warn('[bots] could not post side-chat handover notice', e)
+        const action = notified ? 'deliver' : 'post'
+        console.warn(`[bots] could not ${action} side-chat handover notice`, e)
       }
     }
     if (matched.length) {

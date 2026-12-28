@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
+} from '#shared/worktree/host-qualified-identity'
+import { isLocalOnlyWorktreeMetaId } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
 import { pruneUnreferencedWorktreeIdentityMeta } from './worktree-identity-metadata'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
 

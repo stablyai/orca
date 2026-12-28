@@ -4,7 +4,7 @@ import {
   remoteInstallVersionDirRegex,
   ORCAD_INSTALL_MODEL
 } from '../install/remote-install-model'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const ORCAD_ACTIVATION_FILENAME = 'orcad-active.json'
 export const ORCAD_ACTIVATION_SCHEMA_VERSION = 1

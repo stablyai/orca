@@ -72,6 +72,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const verdict = createBridgeVerdictHold(readHostStatus, sendError, bypassesVerdict)
   void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
   const subscriptions = new BridgeHostSubscriptions({
+    hostId: host.id,
     client,
     holdReplay: verdict.holdReplay,
     post: sendJson,
@@ -325,7 +326,6 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     publishSafeAreaInsets: (next) => routes.publishSafeAreaInsets(next, deliverable()),
     publishKeyboardInset: (next) => routes.publishKeyboardInset(next, deliverable()),
     publishStorage: () => sendInit(true),
-    checkHomeChat: (check) => verdict.checkHomeChat(check, dispatch),
     publishHostStatus: () => verdict.publish(() => deliverable() && sendInit(), dispatch),
     publishPageGeometry: (next) => routes.publishPageGeometry(next, deliverable()),
     publishFoldDivision: (next) => routes.publishFoldDivision(next, deliverable()),

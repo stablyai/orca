@@ -1,6 +1,8 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { ownersRequestOnly } from './bots/access/owner-turn'
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
-import { ownerOnly } from './bots-caller-gates'
+import { ownerOnly } from './bots/access/caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
@@ -36,6 +38,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }
+  }
+  if (u.codeWork !== undefined || u.questions !== undefined) {
+    await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
+      botToken: params.botToken,
+      shared: context.runtime.bots.list().find(({ id }) => id === params.botId) ?? null
+    })
   }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
@@ -135,7 +143,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
-    const repos = context.runtime.listRepos()
+    const repos = context.runtime.parts.catalog.listRepos()
     const projectStore = {
       getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
       getProjects: () => context.runtime.listProjects(),
@@ -150,7 +158,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
     await botToolRelay.revokeHostMcp(bot.id, home)
-    context.runtime.notifyMcpServersChanged()
+    context.runtime.parts.events.notifyMcpServersChanged()
   }
   if (
     params.updates.agent !== undefined ||

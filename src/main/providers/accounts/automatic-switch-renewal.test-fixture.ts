@@ -1,10 +1,11 @@
+import { managedSwitchHistory } from './account-refusals'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect } from 'vitest'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { ClaudeAccountSelection } from '../../claude-accounts/selection/claude-account-selection'
@@ -26,20 +27,10 @@ import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/in
 import { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit } from './automatic-account-switch'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
-import { makeCodexAccounts, makeReading } from './automatic-switch.test-fixture'
+import { makeCodexAccounts, makeLimitFailure, makeReading } from './automatic-switch.test-fixture'
 
 export const NOW = 1_800_000_000_000
 export const HOUR = 60 * 60_000
-
-const makeLimitFailure = (provider: 'claude' | 'codex', resetsAt: number, weekly: boolean) => {
-  const blocker =
-    provider === 'claude'
-      ? { provider, scope: '7d' as const, resetsAt }
-      : { provider, scope: 'window' as const, minutes: 10080, resetsAt }
-  return agentSessionFailureFact('usageLimitReached', {
-    usageLimit: { resetsAt, ...(weekly && { window: 'weekly', blockers: [blocker] }) }
-  })
-}
 
 /** Real selection, usage and sweep code over fixture accounts, with one chat attached on A. */
 export async function createRenewalRig(
@@ -163,7 +154,7 @@ export async function createRenewalRig(
     label: provider,
     idle: () => true,
     stateKey: active,
-    after: () => automaticAccountSwitchAfter(state, provider),
+    ...managedSwitchHistory(provider, getSettings, () => rateLimits),
     targetHold,
     ...onwardAdapterMethods(provider, getSettings),
     switch: (request) =>
@@ -215,7 +206,7 @@ export async function createRenewalRig(
     await eventually(() =>
       expect(host.collaboratorsForTests().sessions.get(id)?.child?.phase).toBe('ready')
     )
-    await host.setSessionTabVisibility(id, true)
+    await host.tabs.setSessionTabVisibility(id, true)
     attachingOn = undefined
   }
   await ready(SESSION)
@@ -224,6 +215,7 @@ export async function createRenewalRig(
   const sent = (id: string) => dispatch.mock.calls.filter(([input]) => input.sessionId === id)
   return {
     host,
+    adapter,
     rateLimits,
     targetHold,
     moves,
@@ -241,12 +233,18 @@ export async function createRenewalRig(
     enable: () => void (enabled = true),
     refuse: (refuse = true) => void (refusing = refuse),
     setClock: (at: number) => void (clock = at),
-    /** A usage reading of another account. */
-    readInactive: (id: string, usedPercent: number, resetsAt: number) =>
-      void cache.set(
+    readWindows: (id: string, session?: number, weekly?: number) =>
+      cache.set(
         id,
-        makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt: NOW })
+        makeReading(provider, id, {
+          session: session === undefined ? undefined : [session, NOW + 3 * HOUR],
+          weekly: weekly === undefined ? undefined : [weekly, NOW + 60 * HOUR],
+          updatedAt: clock
+        })
       ),
+    /** A usage reading of another account. */
+    readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = clock) =>
+      void cache.set(id, makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt })),
     /** A usage reading of the selected account. */
     readLive: (usedPercent: number, resetsAt: number) =>
       readings.set(
@@ -279,7 +277,7 @@ export async function createRenewalRig(
       const { clientMessageId } = sent(sessionId).at(-1)![0]
       const [threadId, turnId] = [thread(sessionId), `turn-${clientMessageId}`]
       const providerIdentity = { provider: 'codex' as const, threadId, turnId, ordinal: 0 }
-      await host.settleLateDispatch({ sessionId, clientMessageId, providerIdentity })
+      await host.mutations.settleLateDispatch({ sessionId, clientMessageId, providerIdentity })
     },
     setOpenWork: (openWork: (id: string) => boolean) =>
       Object.assign(host.usageLimitContinue['holds'], {
@@ -287,14 +285,22 @@ export async function createRenewalRig(
       }),
     stop: async (
       id: string,
-      resetsAt: number,
+      resetsAt: number | 'signed-out' | undefined,
       at: number,
       weekly = false,
-      name = 'usage-limited'
+      name = 'usage-limited',
+      continued = false
     ) => {
       const { journal } = await host.conversation(id)
-      const turn = { fence: record(id).lease.runtimeFence, at, name }
-      await appendFailedTurn(journal, turn, makeLimitFailure(provider, resetsAt, weekly))
+      const userItemId = continued
+        ? agentJournalSubmissionKey(sent(id).at(-1)![0].clientMessageId)
+        : undefined
+      const turn = { fence: record(id).lease.runtimeFence, at, name, userItemId }
+      const failure =
+        resetsAt === 'signed-out'
+          ? agentSessionFailureFact('notSignedIn')
+          : makeLimitFailure(provider, resetsAt, weekly)
+      await appendFailedTurn(journal, turn, failure)
     },
     dispose: async () => {
       await rig.dispose()

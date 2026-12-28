@@ -22,6 +22,7 @@ import {
   shellScreenRoute,
   shellScreenRouteKey
 } from '../../../../src/mobile-web-shell/routing/shell-screen-route'
+import { withRenewal } from '../../../../src/account/screens/with-renewal'
 import { MobileWebShellScreen } from '../../../../src/mobile-web-shell/MobileWebShellScreen'
 import type { BridgeClearableRouteParam } from '../../../../src/mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { PageRouteUnavailableScreen } from '../../../../src/mobile-web-shell/presentation/PageRouteUnavailableScreen'
@@ -29,7 +30,7 @@ import { PageRouteUnavailableScreen } from '../../../../src/mobile-web-shell/pre
 // paneKey selects a tab within the current session, not a new identity; remounting on it reloads the page and loses repeated taps.
 // Deliver it as a route update via repeated init only to supporting pages, then clear the native param so later init cannot replay it.
 // The desktop serves the bundle. The web session scopes workspace calls to the execution host.
-export default function MobileSessionScreen() {
+function MobileSessionScreen() {
   // Use firstParam for every query key; encoding String(array) could create a valid segment naming a nonexistent workspace.
   const params = useLocalSearchParams<{
     hostId?: string | string[]
@@ -43,7 +44,6 @@ export default function MobileSessionScreen() {
     setup?: string | string[]
     hostWarning?: string | string[]
     homeDraft?: string | string[]
-    homeChat?: string | string[]
     paneKey?: string | string[]
     botItem?: string | string[]
     openIntent?: string | string[]
@@ -59,7 +59,6 @@ export default function MobileSessionScreen() {
   const paneIntent = firstParam(params.paneIntent)
   const botItem = firstParam(params.botItem) ?? ''
   const homeDraft = firstParam(params.homeDraft) ?? ''
-  const homeChat = firstParam(params.homeChat) ?? ''
   const expectedBotRuntimeId = firstParam(params.expectedBotRuntimeId)
   const openIntent = firstParam(params.openIntent) ?? ''
   // Clear only the consumed request; a newer tap must survive.
@@ -70,7 +69,6 @@ export default function MobileSessionScreen() {
         paneIntent,
         botItem,
         homeDraft,
-        homeChat,
         expectedBotRuntimeId,
         openIntent
       }
@@ -101,7 +99,7 @@ export default function MobileSessionScreen() {
           : { [param]: '' }
       )
     },
-    [botItem, expectedBotRuntimeId, homeChat, homeDraft, openIntent, paneIntent, paneKey, router]
+    [botItem, expectedBotRuntimeId, homeDraft, openIntent, paneIntent, paneKey, router]
   )
 
   // Omit empty params: created=1 is one-shot, warning is host text, absent name derives a label, and empty paneKey marks a spent tap.
@@ -149,3 +147,5 @@ export default function MobileSessionScreen() {
     />
   )
 }
+
+export default withRenewal(MobileSessionScreen)

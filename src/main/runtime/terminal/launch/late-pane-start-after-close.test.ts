@@ -34,7 +34,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const fixture = await setupMainOwnedWorkspace({ split: true })
     const { runtime } = fixture
     const killed: string[] = []
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: (ptyId: string) => {
         killed.push(ptyId)
@@ -74,7 +74,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const killed: string[] = []
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawn, write and kill are the controller calls a start makes.
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!
@@ -119,7 +119,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     })
 
     await expect(
-      runtime.applyLayoutCommand({
+      runtime.parts.layout.applyLayoutCommand({
         type: 'splitPane',
         workspace: WORKTREE_ID,
         tabId: TAB_ID,
@@ -130,7 +130,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     ).resolves.toMatchObject({ ok: true })
 
     // PaneStarter rejects stale start (or sees no matching live winner); the newer incarnation must NOT be killed.
-    await runtime
+    await runtime.parts.restoredPanes
       .ensureRestoredPaneStarted(
         { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: SPLIT_LEAF },
         { byLayoutCommand: true }
@@ -153,7 +153,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const killed: string[] = []
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawn, write and kill are the controller calls a start makes.
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!
@@ -198,7 +198,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
       })
     })
 
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'splitPane',
       workspace: WORKTREE_ID,
       tabId: TAB_ID,
@@ -208,7 +208,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     })
 
     await expect(
-      runtime.ensureRestoredPaneStarted(
+      runtime.parts.restoredPanes.ensureRestoredPaneStarted(
         { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: SPLIT_LEAF },
         { byLayoutCommand: true }
       )

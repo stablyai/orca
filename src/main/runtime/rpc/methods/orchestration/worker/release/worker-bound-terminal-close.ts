@@ -1,4 +1,3 @@
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { resolveWorkerLineage } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { isEquivalentPaneKey } from '../../../../../orchestration/db/pane-key-match'
@@ -8,11 +7,7 @@ import {
   unbindWorkerTerminal,
   type WorkerBoundTerminalRow
 } from '../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
-
-type BoundTerminalCloseRuntime = Pick<
-  OrcaRuntimeService,
-  'getTerminalPaneKey' | 'getTerminalHandleForPaneKey' | 'closeTerminal' | 'isSetupTerminalRunning'
->
+import type { BoundTerminalCloseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 
 /** After a worker closed: close the terminals bound to it. A failed setup stays open, and bound, to
  *  show its error until the user closes it or a retry succeeds (`closeRetriedFailedSetup`). A setup
@@ -26,7 +21,7 @@ export async function closeWorkerBoundTerminals(
   try {
     for (const bound of listWorkerBoundTerminals(db, originDispatchId)) {
       // Checked per row: earlier closes await, and Keep open or a setup failure may land meanwhile.
-      const outlives = setupBindingOutlivesWorker(db, runtime, bound)
+      const outlives = setupBindingOutlivesWorker(db, runtime.parts.workers, bound)
       if (outlives !== 'failed') {
         await closeBound(runtime, db, bound, outlives === 'running')
       }
@@ -50,7 +45,7 @@ export async function closeRetriedFailedSetup(
     const origin =
       db.workerTerminals.getWorkerTerminalResourceByOwner(attempt)?.origin_dispatch_id ?? attempt
     for (const bound of listWorkerBoundTerminals(db, origin)) {
-      if (setupBindingOutlivesWorker(db, runtime, bound) === 'failed') {
+      if (setupBindingOutlivesWorker(db, runtime.parts.workers, bound) === 'failed') {
         await closeBound(runtime, db, bound)
       }
     }
@@ -69,7 +64,7 @@ async function closeBound(
   if (!unbindWorkerTerminal(db, bound.terminal_handle) || !handle) {
     return
   }
-  await runtime.closeTerminal(handle).catch((error: unknown) => {
+  await runtime.parts.tabClose.closeTerminal(handle).catch((error: unknown) => {
     console.warn('[orchestration] bound terminal close failed', handle, error)
   })
 }

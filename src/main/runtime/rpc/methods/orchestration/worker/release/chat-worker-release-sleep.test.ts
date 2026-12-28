@@ -98,7 +98,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     autoReleaseAtSleep = []
     detachedJobs = 'none'
     mocks.host = {
-      isSessionTabVisible: () => true,
+      tabs: { isSessionTabVisible: () => true },
       deps: {
         store: {
           listConversations: () => conversations,
@@ -138,12 +138,13 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the release reads only these members.
     runtime = {
       bots: { list: () => [] },
-      sleepWorkspaces,
       forgetStructuredSessionMail: forgetMail,
       notifyMessageArrived: vi.fn(),
-      isWorkerAgentInTurn: () => false,
-      listMobileSessionTabs: async () => ({ ...snapshot, tabs }),
-      savedTabsForWorktree: () => savedTabs
+      parts: {
+        workers: { isWorkerAgentInTurn: () => false },
+        tabs: { listMobileSessionTabs: async () => ({ ...snapshot, tabs }) },
+        workspaces: { savedTabsForWorktree: () => savedTabs, sleepWorkspaces }
+      }
     } as unknown as WorkerTerminalReleaseRuntime
   })
   afterEach(() => {

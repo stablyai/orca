@@ -2,11 +2,14 @@ import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { LinearIssueMarkdownDescriptionEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownDescriptionEditor'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
@@ -15,6 +18,7 @@ import {
   getScreenSubmitShortcutLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -42,6 +46,38 @@ type LinearIssueTextEditorProps = {
   density?: 'page' | 'drawer'
   fields?: 'all' | 'title' | 'description'
   sourceContext?: TaskSourceContext | null
+}
+
+function useSaveTextOnClose(
+  fields: 'all' | LinearIssueTextField,
+  draftKey: string,
+  saveField: (field: LinearIssueTextField) => Promise<void>
+) {
+  const inFlightSaves = useRef(new Set<Promise<void>>())
+  const trackSave = useCallback((save: Promise<void>): Promise<void> => {
+    inFlightSaves.current.add(save)
+    return save.finally(() => inFlightSaves.current.delete(save))
+  }, [])
+  // The description's editor blurs when removed; a removed title field does not.
+  const titleFocused = useRef(false)
+  useSaveOnClose(() => {
+    if (titleFocused.current) {
+      void saveField('title')
+    }
+  })
+  useSaveBeforeWindowClose(draftKey, async () => {
+    if (fields !== 'description') {
+      void trackSave(saveField('title'))
+    }
+    if (fields !== 'title') {
+      void trackSave(saveField('description'))
+    }
+    await Promise.all(inFlightSaves.current)
+  })
+  const setTitleFocused = useCallback((focused: boolean): void => {
+    titleFocused.current = focused
+  }, [])
+  return { setTitleFocused, trackSave }
 }
 
 export function LinearIssueTextEditor({
@@ -134,14 +170,13 @@ export function LinearIssueTextEditor({
           }
         }
         toast.error(
-          error instanceof Error
-            ? error.message
-            : field === 'title'
+          readIpcErrorDetail(error) ??
+            (field === 'title'
               ? translate('taskProviders.linear.titleUpdateFailed', 'Failed to update title')
               : translate(
                   'taskProviders.linear.descriptionUpdateFailed',
                   'Failed to update description'
-                )
+                ))
         )
       } finally {
         endLinearIssueTextSave(save)
@@ -162,6 +197,12 @@ export function LinearIssueTextEditor({
     ]
   )
 
+  const { setTitleFocused, trackSave } = useSaveTextOnClose(
+    fields,
+    `${titleDraft}\0${descriptionDraft}`,
+    saveField
+  )
+
   const handleDescriptionKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (!isScreenSubmitShortcut(event)) {
@@ -176,9 +217,9 @@ export function LinearIssueTextEditor({
   const saveDescriptionValue = useCallback(
     (value: string) => {
       updateDescriptionDraft(value)
-      void saveField('description', value)
+      void trackSave(saveField('description', value))
     },
-    [saveField, updateDescriptionDraft]
+    [saveField, trackSave, updateDescriptionDraft]
   )
 
   const handleTitleKeyDown = useCallback(
@@ -188,9 +229,17 @@ export function LinearIssueTextEditor({
         event.currentTarget.blur()
         return
       }
+      if (event.key === 'Escape') {
+        const field = event.currentTarget
+        event.preventDefault()
+        // Blur saves the draft, so the saved title must be back before it.
+        flushSync(() => updateTitleDraft(issue.title))
+        field.blur()
+        return
+      }
       handleDescriptionKeyDown(event)
     },
-    [handleDescriptionKeyDown]
+    [handleDescriptionKeyDown, issue.title, updateTitleDraft]
   )
 
   const titleClass =
@@ -205,7 +254,11 @@ export function LinearIssueTextEditor({
             {...titleError.props}
             value={titleDraft}
             onChange={(event) => updateTitleDraft(event.target.value)}
-            onBlur={() => void saveField('title')}
+            onFocus={() => setTitleFocused(true)}
+            onBlur={() => {
+              setTitleFocused(false)
+              void trackSave(saveField('title'))
+            }}
             onKeyDown={handleTitleKeyDown}
             disabled={savingField === 'title'}
             rows={1}
@@ -235,6 +288,7 @@ export function LinearIssueTextEditor({
           <LinearIssueMarkdownDescriptionEditor
             key={draftKey}
             value={descriptionDraft}
+            savedValue={issue.description ?? ''}
             imageUrls={issue.descriptionImageUrls}
             onChange={updateDescriptionDraft}
             onSave={saveDescriptionValue}
