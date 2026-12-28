@@ -53,15 +53,20 @@ type OrcadManagedTunnelDependencies = {
 type RefusedLiveRebuild = Pick<
   ActiveOrcadTunnel,
   'connection' | 'transportGeneration' | 'pairingRevision'
->
+> & { error: Error }
 
 /** Refusals a redial must not keep probing the host for; SSH reconnecting or a request tries again. */
-function isStandingRebuildRefusal(error: unknown): boolean {
+function isStandingRebuildRefusal(error: unknown): error is Error {
   return (
     error instanceof OrcadManagedIdentityError ||
     error instanceof OrcadManagedPairingRejectedError ||
     (error instanceof Error && UNBINDABLE_LOCAL_PORT_CODES.has(error.cause))
   )
+}
+
+/** Another server answered; the paired one may still publish its port. */
+function isForeignPortRefusal(error: Error): boolean {
+  return error instanceof OrcadManagedIdentityError && error.kind === 'foreign-port'
 }
 
 export class OrcadManagedTunnelManager {
@@ -152,27 +157,38 @@ export class OrcadManagedTunnelManager {
     }
     const transportGeneration = connection.getConnectGeneration()
     const pairingRevision = environment.pairingRevision ?? environment.createdAt
-    const refused = this.refusedLiveRebuilds.get(environment.id)
+    const remembered = this.refusedLiveRebuilds.get(environment.id)
+    const refused =
+      remembered?.connection === connection &&
+      remembered.transportGeneration === transportGeneration &&
+      remembered.pairingRevision === pairingRevision
+        ? remembered.error
+        : undefined
     if (
       // A build under way may itself wait on the control socket that is asking.
       this.inFlight.has(environment.id) ||
-      (refused?.connection === connection &&
-        refused.transportGeneration === transportGeneration &&
-        refused.pairingRevision === pairingRevision)
+      (refused && !isForeignPortRefusal(refused))
     ) {
       return
     }
     try {
       await this.trackBuild(
         environment.id,
-        this.ensureManagedTunnel(environment, resolveCurrent, { liveConnection: connection })
+        this.ensureManagedTunnel(environment, resolveCurrent, {
+          liveConnection: connection,
+          refused
+        })
       )
     } catch (error) {
+      if (error === refused) {
+        return
+      }
       if (isStandingRebuildRefusal(error)) {
         this.refusedLiveRebuilds.set(environment.id, {
           connection,
           transportGeneration,
-          pairingRevision
+          pairingRevision,
+          error
         })
       }
       throw error
@@ -313,7 +329,11 @@ export class OrcadManagedTunnelManager {
   private async ensureManagedTunnel(
     environment: KnownRuntimeEnvironment,
     resolveCurrent: () => KnownRuntimeEnvironment | null | Promise<KnownRuntimeEnvironment | null>,
-    { rebound, liveConnection }: { rebound?: true; liveConnection?: SshConnection } = {}
+    {
+      rebound,
+      liveConnection,
+      refused
+    }: { rebound?: true; liveConnection?: SshConnection; refused?: Error } = {}
   ): Promise<void> {
     const { deployment, targetStore, connectionManager, target } = resolveManagedTunnelBinding(
       environment,
@@ -336,8 +356,29 @@ export class OrcadManagedTunnelManager {
     }
     const transportGeneration = connection.getConnectGeneration()
     const active = this.active.get(environment.id)
-    if (activeTunnelMatches(active, { connection, transportGeneration, target, deployment })) {
+    const matching = activeTunnelMatches(active, {
+      connection,
+      transportGeneration,
+      target,
+      deployment
+    })
+    if (matching && !liveConnection) {
       return
+    }
+    let publishedPort: number | null = null
+    if (matching || refused) {
+      publishedPort =
+        (await this.targeting.readPublishedPort?.({ environment, target, connection })) ?? null
+      if (!(await stillOwned())() || connection.getConnectGeneration() !== transportGeneration) {
+        throw supersededTunnelError()
+      }
+      const stillOpen = matching && this.active.get(environment.id) === active
+      if (stillOpen && (publishedPort === null || publishedPort === active?.remotePort)) {
+        return
+      }
+      if (refused && publishedPort === null) {
+        throw refused
+      }
     }
     const checks = await environmentForwardChecks(
       liveConnection ? { ...this.targeting, wakeStoppedServer: undefined } : this.targeting,
@@ -356,6 +397,7 @@ export class OrcadManagedTunnelManager {
       localPort: deployment.localPort,
       label: `Orca on ${environment.name}`,
       ...checks,
+      ...(publishedPort !== null ? { remotePort: publishedPort } : {}),
       stillCurrent: async () => {
         const owned = await stillOwned()
         return () => owned() && connection.getConnectGeneration() === transportGeneration

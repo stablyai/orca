@@ -4,14 +4,12 @@ import {
   runtimePairingRepairRoute
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeEnvironmentConnectionPairingKey } from '../connections/runtime-environment-capability-evidence'
-import type { RouteRecheck } from './runtime-environment-pairing-refusal-registry'
 import { errorMessage } from '#shared/errors/error-message'
 import { isRuntimeRelayEndpoint } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { managedOrcadRefusalNeedingUserCode } from '../../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import {
   managedOrcadPairingFailureStands,
-  recheckManagedOrcadTunnel,
   recoverRefusedManagedOrcadPairing
 } from '../../../managed-server/lifecycle/orcad-managed-tunnel'
 import { withRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
@@ -30,38 +28,6 @@ export async function recoverRefusedManagedPairing(
     return null
   }
   return recover(userDataPath, environmentId)
-}
-
-export function recoverManagedPairing(
-  userDataPath: string,
-  environmentId: string,
-  cause: 'refused' | 'wrong-server'
-): Promise<'built' | 'repaired' | null> {
-  return recoverRefusedManagedPairing(
-    userDataPath,
-    environmentId,
-    cause === 'wrong-server' ? recheckManagedOrcadTunnel : recoverRefusedManagedOrcadPairing
-  )
-}
-
-/** After another server answered: whether the paired one is proven behind the tunnel again. */
-export async function recheckManagedRoute(
-  userDataPath: string,
-  environmentId: string,
-  pairingKey: string
-): Promise<RouteRecheck> {
-  const expected = await resolveEnvironment(userDataPath, environmentId).catch(() => null)
-  const outcome = await recoverSocketPairing(
-    userDataPath,
-    environmentId,
-    expected,
-    pairingKey,
-    recheckManagedOrcadTunnel
-  )
-  if (outcome === 'failed') {
-    return 'lost'
-  }
-  return outcome === 'built' ? 'proven' : outcome === null ? null : 'stop'
 }
 
 /** Null preserves ordinary reconnect; a promise owns the refused socket recovery. */
@@ -89,30 +55,9 @@ export async function handleManagedSharedControlRefusal(
     )
     return 'stop'
   }
-  const outcome = await recoverSocketPairing(
-    userDataPath,
-    environmentId,
-    expected,
-    refusedPairingKey,
-    recover,
-    failureStands
-  )
-  if (outcome === 'failed') {
-    return 'retry'
-  }
-  return outcome === null ? null : outcome === 'built' ? 'retry' : 'stop'
-}
-
-async function recoverSocketPairing(
-  userDataPath: string,
-  environmentId: string,
-  expected: Awaited<ReturnType<typeof resolveEnvironment>> | null,
-  refusedPairingKey: string | null,
-  recover: typeof recoverRefusedManagedOrcadPairing,
-  failureStands: typeof managedOrcadPairingFailureStands = managedOrcadPairingFailureStands
-): Promise<'built' | 'repaired' | 'stop' | 'failed' | null> {
   try {
-    return await recoverRefusedManagedPairing(userDataPath, environmentId, recover)
+    const outcome = await recoverRefusedManagedPairing(userDataPath, environmentId, recover)
+    return outcome === null ? null : outcome === 'repaired' ? 'stop' : 'retry'
   } catch (error: unknown) {
     // A concurrent pairing has a successor owner this failure never judged.
     const code = managedOrcadRefusalNeedingUserCode(error)
@@ -133,7 +78,7 @@ async function recoverSocketPairing(
       '[runtime-environments] Could not re-pair the managed Orca server:',
       errorMessage(error)
     )
-    return 'failed'
+    return 'retry'
   }
 }
 

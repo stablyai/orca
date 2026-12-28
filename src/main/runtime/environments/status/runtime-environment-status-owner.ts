@@ -58,10 +58,9 @@ export function onRuntimeEnvironmentStatusPublished(
 /** SSH-managed servers recover pairing automatically; failed repair keeps authentication blocked. */
 async function answerRefusedPairing(
   environment: KnownRuntimeEnvironment,
-  refused: RuntimeHostStatusResponse,
-  cause: 'refused' | 'wrong-server'
+  refused: RuntimeHostStatusResponse
 ): Promise<RuntimeHostStatusResponse> {
-  const recovery = recoverRefusedPairing(environment.id, cause)
+  const recovery = recoverRefusedPairing(environment.id)
   if (!recovery) {
     return refused
   }
@@ -164,6 +163,7 @@ export function createRuntimeEnvironmentStatusOwner(
           ))
     } catch (error) {
       response = runtimeHostStatusError(error)
+      // The tunnel led to another Orca; rebuilding it tells that from a replaced server.
       wrongServer =
         environment.connectionDependency === 'ssh-tunnel' && isHostKeyMismatchError(error)
       if (!wrongServer && (response.ok || response.error.code !== 'unauthorized')) {
@@ -173,8 +173,8 @@ export function createRuntimeEnvironmentStatusOwner(
     if (!isCurrent()) {
       return runtimeEnvironmentChangedFailure(environment, 'status.get')
     }
-    return wrongServer || (!response.ok && response.error.code === 'unauthorized')
-      ? answerRefusedPairing(environment, response, wrongServer ? 'wrong-server' : 'refused')
+    return !response.ok && (wrongServer || response.error.code === 'unauthorized')
+      ? answerRefusedPairing(environment, response)
       : response
   }
   const isSharedHost =

@@ -1,7 +1,4 @@
-import {
-  getOrcadSshDeployment,
-  type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
@@ -13,13 +10,11 @@ import {
 } from './orcad-managed-loaded-state'
 import { OrcadManagedTunnelManager } from './orcad-managed-tunnel-manager'
 import { buildOnBindableLocalPort } from './orcad-managed-tunnel-local-port'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { getRemoteRuntimeSharedControlAnsweredAt } from '../../runtime/environments/connections/runtime-environment-shared-control-answers'
 import {
   getSshConnectionManager,
   getSshTargetRegistryStore
 } from '../../ssh/targets/ssh-target-registry'
-import { verifyManagedOrcadTunnelIdentity } from './orcad-managed-tunnel-identity'
 import {
   MANAGED_ORCAD_TUNNEL_TARGETING,
   type OrcadTunnelStartChecks
@@ -112,38 +107,6 @@ export function recoverRefusedManagedOrcadPairing(
   environmentId: string
 ): Promise<'built' | 'repaired'> {
   return rebuildOrcadManagedTunnel(userDataPath, environmentId)
-}
-
-const tunnelRechecks = new Map<string, Promise<'built' | 'repaired'>>()
-
-/** Another server answered: find the paired one's current port, keeping a tunnel that reaches it. */
-export function recheckManagedOrcadTunnel(
-  userDataPath: string,
-  environmentId: string
-): Promise<'built' | 'repaired'> {
-  const pending = tunnelRechecks.get(environmentId)
-  if (pending) {
-    return pending
-  }
-  const recheck = (async () => {
-    const environment = await resolveEnvironment(userDataPath, environmentId)
-    const identity = await verifyManagedOrcadTunnelIdentity(environment)
-    if (identity.verdict === 'verified') {
-      return 'built'
-    }
-    // A rebuild would open SSH again, also after the user disconnected during the check above.
-    const targetId = getOrcadSshDeployment(environment)?.sshTargetId
-    if (
-      !targetId ||
-      isRuntimeEnvironmentManuallyDisconnected(environmentId) ||
-      getSshConnectionManager()?.getState(targetId)?.status !== 'connected'
-    ) {
-      throw new Error('This host is not connected, so its Orca server was not looked for.')
-    }
-    return rebuildOrcadManagedTunnel(userDataPath, environmentId)
-  })().finally(() => tunnelRechecks.delete(environmentId))
-  tunnelRechecks.set(environmentId, recheck)
-  return recheck
 }
 
 /** Ignore failures belonging to older pairing revisions. */

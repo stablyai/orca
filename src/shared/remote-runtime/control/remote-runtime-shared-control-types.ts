@@ -191,8 +191,6 @@ export type RemoteRuntimeSharedControlConnectionOptions = {
   appHeartbeat?: SharedControlAppHeartbeatOptions
   /** Null uses normal retry; a promise owns token recovery and decides whether this connection retries. */
   onAuthenticationRejected?: () => Promise<'retry' | 'stop' | null> | null
-  /** As above, for a dial that may have reached another server than the paired one. */
-  recheckRoute?: (refused: RemoteRuntimeClientError) => Promise<'retry' | 'stop' | null> | null
   /**
    * Opens the authenticated channel declaring these capabilities, e.g. over Relay; absent opens a
    * direct socket to the endpoint.

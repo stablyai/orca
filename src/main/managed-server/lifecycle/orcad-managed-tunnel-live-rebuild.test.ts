@@ -49,13 +49,17 @@ function setup() {
   const store: SshConnectionStore = Object.create(SshConnectionStore.prototype)
   vi.spyOn(store, 'getTarget').mockReturnValue(target)
   const opened: number[] = []
+  const unexpectedCloses: (() => void)[] = []
   const forwards = new SshPortForwardManager({}, [
     {
       canHandle: () => true,
-      start: async (_, { id, connectionId, localPort, remoteHost, remotePort }) => {
+      start: async (_, spec) => {
+        const { id, connectionId, localPort, remoteHost, remotePort, onUnexpectedClose } = spec
+        const entry = { id, connectionId, localPort, remoteHost, remotePort }
         opened.push(remotePort)
+        unexpectedCloses.push(() => onUnexpectedClose?.(entry, { kind: 'unexpected-exit' }))
         return {
-          entry: { id, connectionId, localPort, remoteHost, remotePort },
+          entry,
           close: async () => {},
           dispose: () => {}
         }
@@ -65,13 +69,16 @@ function setup() {
   const startServer = vi.fn(async () => {})
   const ensureServing = vi.fn(async () => ({ state: 'serving' as const }))
   const verifyIdentity = vi.fn(async (): Promise<OrcadTunnelIdentity> => ({ verdict: 'verified' }))
+  const resolveRemotePort = vi.fn(async () => 6768)
+  const readPublishedPort = vi.fn<() => Promise<number | null>>(async () => null)
   const tunnels = new OrcadManagedTunnelManager({
     getConnectionManager: () => connections,
     getTargetStore: () => store,
     forwardManager: forwards,
     ensureServing,
     targeting: {
-      resolveRemotePort: async () => 6768,
+      resolveRemotePort,
+      readPublishedPort,
       verifyIdentity,
       wakeStoppedServer: startServer
     }
@@ -86,7 +93,9 @@ function setup() {
     live,
     getClient,
     generation,
-    verifyIdentity
+    verifyIdentity,
+    readPublishedPort,
+    closeForwards: () => unexpectedCloses.splice(0).forEach((close) => close())
   }
 }
 
@@ -148,4 +157,39 @@ it('does not wait on a build whose own identity check may be waiting on the redi
   identity.resolve({ verdict: 'verified' })
   await requested
   expect(opened).toEqual([6768])
+})
+
+it('follows the server to the port it moved to over the same live SSH connection', async () => {
+  const { rebuild, opened, signIn, startServer, readPublishedPort } = setup()
+  await rebuild()
+  readPublishedPort.mockResolvedValue(6801)
+  await rebuild()
+  await rebuild()
+  readPublishedPort.mockResolvedValue(null)
+  await rebuild()
+  expect(opened).toEqual([6768, 6801])
+  expect(signIn).not.toHaveBeenCalled()
+  expect(startServer).not.toHaveBeenCalled()
+})
+
+it('reopens a tunnel that closed while the published port was being read', async () => {
+  const { rebuild, opened, closeForwards, readPublishedPort } = setup()
+  await rebuild()
+  readPublishedPort.mockImplementationOnce(async () => {
+    closeForwards()
+    return 6768
+  })
+  await rebuild()
+  expect(opened).toEqual([6768, 6768])
+})
+
+it('looks again once the port is readable after another Orca answered on the guessed one (#88425)', async () => {
+  const { rebuild, opened, verifyIdentity, readPublishedPort } = setup()
+  verifyIdentity.mockResolvedValueOnce({ verdict: 'foreign', detail: 'another Orca' })
+  await expect(rebuild()).rejects.toThrow('orcad_identity_mismatch')
+  await rebuild()
+  expect(opened).toEqual([6768])
+  readPublishedPort.mockResolvedValue(6801)
+  await rebuild()
+  expect(opened).toEqual([6768, 6801])
 })
