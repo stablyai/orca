@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FileLinkTarget } from '../files/terminal-file-link-target'
 import { loadTerminalFilePeek } from './terminal-file-peek-content'
 
 const localRead = vi.fn(async () => {
   throw new Error('read this computer')
 })
-const rpcCall = vi.fn(async (_request: { method: string; params?: unknown }) => {
+const rpcCall = vi.fn(async (_request: { method: string; params?: unknown }): Promise<unknown> => {
   throw new Error('offline')
 })
+const pairHost = (pairingRevision: number) =>
+  replaceRuntimeEnvironmentRevisions([{ id: 'peek-env', createdAt: 1, pairingRevision }])
 
 function remoteTarget(
   absolutePath: string,
@@ -32,6 +36,7 @@ function remoteTarget(
 
 beforeEach(() => {
   vi.clearAllMocks()
+  pairHost(1)
   vi.stubGlobal('window', {
     api: {
       fs: { stat: localRead, readFileChunk: localRead, readDir: localRead, readFile: localRead },
@@ -40,7 +45,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  replaceRuntimeEnvironmentRevisions([])
+})
 
 // Why: the same path can exist on this computer, and showing it would pass off the wrong file.
 it.each([
@@ -69,4 +77,30 @@ it('never falls back to this computer when a Windows host cannot answer', async 
   })
   expect(rpcCall).toHaveBeenCalled()
   expect(localRead).not.toHaveBeenCalled()
+})
+
+it('never reads on from a host paired again after the preview started', async () => {
+  const asked: string[] = []
+  rpcCall.mockImplementation(async ({ method }) => {
+    asked.push(method)
+    if (method === 'status.get') {
+      return createCompatibleRuntimeStatusResponse('runtime-1')
+    }
+    if (method === 'files.stat') {
+      pairHost(2)
+      return { id: method, ok: true, result: { size: 3, isDirectory: false, mtime: 1 } }
+    }
+    return {
+      id: method,
+      ok: true,
+      result: { contentBase64: btoa('new'), bytesRead: 3, eof: true }
+    }
+  })
+  const target = remoteTarget('/workspace/file.ts')
+  expect(await loadTerminalFilePeek(target, new AbortController().signal)).toMatchObject({
+    kind: 'notice',
+    reason: 'unreadable'
+  })
+  expect(asked).toContain('files.stat')
+  expect(asked).not.toContain('files.readChunk')
 })

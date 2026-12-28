@@ -3,7 +3,6 @@ import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFilePeekContent } from './terminal-file-peek-content-types'
 import { TERMINAL_FILE_PEEK_MARKDOWN_EXTENSION } from './terminal-file-peek-markdown'
 import { TerminalFilePeekBodyImage } from './TerminalFilePeekBodyImage'
@@ -114,13 +113,7 @@ function DirectoryEntries({
   )
 }
 
-function PeekedContent({
-  content,
-  fileContext
-}: {
-  content: TerminalFilePeekContent
-  fileContext: TerminalFileContext
-}): React.JSX.Element {
+function PeekedContent({ content }: { content: TerminalFilePeekContent }): React.JSX.Element {
   switch (content.kind) {
     case 'text':
       return <TerminalFilePeekBodyText content={content} />
@@ -128,7 +121,6 @@ function PeekedContent({
       return (
         <TerminalFilePeekBodyImage
           content={content}
-          fileContext={fileContext}
           unreadableNotice={<PeekNotice reason="unreadable" />}
         />
       )
@@ -157,22 +149,16 @@ function PeekedContent({
  * rows: the rows sit at the end nearest the link, so they stay put while this section loads.
  */
 export function TerminalFilePeekBody({
-  content,
-  fileContext
+  content
 }: {
   content: TerminalFilePeekContent | 'loading'
-  fileContext: TerminalFileContext
 }): React.JSX.Element {
   return (
     <div
       data-slot="terminal-file-peek-body"
       className="mb-0.5 w-lg max-w-full border-b border-border px-1.5 pt-1 pb-1.5 text-xs"
     >
-      {content === 'loading' ? (
-        <LoadingSkeleton />
-      ) : (
-        <PeekedContent content={content} fileContext={fileContext} />
-      )}
+      {content === 'loading' ? <LoadingSkeleton /> : <PeekedContent content={content} />}
     </div>
   )
 }

@@ -141,7 +141,7 @@ function popoverFixture(content: TerminalFilePeekContent | 'loading') {
     width: 560,
     render: () => (
       <LinkActionPopoverMock path={content === 'loading' ? PEEK_PATH : content.path}>
-        <TerminalFilePeekBody content={content} fileContext={FILE_CONTEXT} />
+        <TerminalFilePeekBody content={content} />
       </LinkActionPopoverMock>
     )
   })
@@ -202,8 +202,12 @@ export const image = defineFixture({
   render: () => (
     <LinkActionPopoverMock path={ARCHITECTURE_IMAGE_PATH}>
       <TerminalFilePeekBody
-        content={{ kind: 'image', path: ARCHITECTURE_IMAGE_PATH, sizeBytes: 482_113 }}
-        fileContext={FILE_CONTEXT}
+        content={{
+          kind: 'image',
+          path: ARCHITECTURE_IMAGE_PATH,
+          sizeBytes: 482_113,
+          fileContext: FILE_CONTEXT
+        }}
       />
     </LinkActionPopoverMock>
   )

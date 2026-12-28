@@ -10,7 +10,7 @@ export function TerminalLinkFilePreview({
 }: {
   target: FileLinkTarget
   /** Nothing can be shown, so the menu drops this section and the width it takes. */
-  onNoPreview: (target: FileLinkTarget) => void
+  onNoPreview: () => void
 }): React.JSX.Element {
   const [result, setResult] = useState<{
     target: FileLinkTarget
@@ -29,7 +29,7 @@ export function TerminalLinkFilePreview({
         if (loaded) {
           setResult({ target, content: loaded })
         } else {
-          reportNoPreview(target)
+          reportNoPreview()
         }
       })
       .catch(() => {
@@ -43,5 +43,5 @@ export function TerminalLinkFilePreview({
     return () => controller.abort()
   }, [target])
 
-  return <TerminalFilePeekBody content={content} fileContext={target.fileContext} />
+  return <TerminalFilePeekBody content={content} />
 }

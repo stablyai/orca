@@ -1,4 +1,5 @@
 import type { DirEntry } from '#shared/file-listing/directory-entry'
+import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 
 export type TerminalFilePeekContent =
   | {
@@ -11,7 +12,7 @@ export type TerminalFilePeekContent =
       truncatedLines: boolean
     }
   | { kind: 'markdown'; path: string; source: string }
-  | { kind: 'image'; path: string; sizeBytes: number }
+  | { kind: 'image'; path: string; sizeBytes: number; fileContext: TerminalFileContext }
   | { kind: 'directory'; path: string; entries: DirEntry[]; hasMore: boolean }
   | {
       kind: 'notice'

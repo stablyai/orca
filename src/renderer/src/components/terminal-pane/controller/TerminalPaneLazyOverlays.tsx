@@ -6,7 +6,6 @@ import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
 import { canPeekTerminalFileTarget } from '../links/file-peek/terminal-file-peek-target'
-import type { FileLinkTarget } from '../links/files/terminal-file-link-target'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -103,11 +102,13 @@ export function TerminalPaneLazyOverlays({
     (settings) => settings?.terminalLinkMenuFilePreview !== false
   )
   const linkedFile = terminalLinkActionRequest?.filePreviewTarget
-  const [fileWithoutPreview, setFileWithoutPreview] = useState<FileLinkTarget | null>(null)
+  // Why the request, not its file: xterm reuses the link, and each click should try again.
+  const [requestWithoutPreview, setRequestWithoutPreview] =
+    useState<typeof terminalLinkActionRequest>(null)
   const filePreviewTarget =
     filePreviewEnabled &&
     linkedFile &&
-    linkedFile !== fileWithoutPreview &&
+    terminalLinkActionRequest !== requestWithoutPreview &&
     canPeekTerminalFileTarget(linkedFile)
       ? linkedFile
       : null
@@ -275,7 +276,7 @@ export function TerminalPaneLazyOverlays({
                 <Suspense fallback={null}>
                   <TerminalLinkFilePreview
                     target={filePreviewTarget}
-                    onNoPreview={setFileWithoutPreview}
+                    onNoPreview={() => setRequestWithoutPreview(terminalLinkActionRequest)}
                   />
                 </Suspense>
               )

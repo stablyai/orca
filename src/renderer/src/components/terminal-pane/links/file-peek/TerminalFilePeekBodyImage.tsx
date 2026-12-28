@@ -4,7 +4,6 @@ import { useLocalImageSrcResult } from '@/components/editor/document-images/useL
 import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { formatFileSize } from '#shared/text/format-bytes'
-import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFilePeekContent } from './terminal-file-peek-content-types'
 import { terminalFilePeekAccess } from './terminal-file-peek-target'
 
@@ -13,14 +12,13 @@ type ImageContent = Extract<TerminalFilePeekContent, { kind: 'image' }>
 /** A thumbnail read through the owner-aware image cache. */
 export function TerminalFilePeekBodyImage({
   content,
-  fileContext,
   unreadableNotice
 }: {
   content: ImageContent
-  fileContext: TerminalFileContext
   unreadableNotice: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const { fileContext } = content
   const { src, status } = useLocalImageSrcResult(
     localImagePathToSrc(content.path),
     content.path,

@@ -6,11 +6,13 @@ import {
   statRuntimeReadTarget
 } from '@/runtime/files/reads/runtime-file-range-client'
 import { readRuntimeDirectoryPage } from '@/runtime/files/reads/runtime-directory-page-client'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { isPathOutsideAllowedDirectoriesError } from '#shared/file-access/local-file-access'
 import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
 import { BINARY_PROBE_BYTES } from '#shared/file-preview/binary-buffer'
+import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
 import type { TerminalFilePeekContent } from './terminal-file-peek-content-types'
 import { TerminalFilePeekLineWindow } from './terminal-file-peek-line-window'
 import { canPeekTerminalFileTarget, terminalFilePeekAccess } from './terminal-file-peek-target'
@@ -26,7 +28,11 @@ export async function loadTerminalFilePeek(
   if (!canPeekTerminalFileTarget(target)) {
     return null
   }
-  const context = target.fileContext
+  // Why: a host re-paired under the same id mid-load must not answer for this link's file.
+  const context: TerminalFileContext = {
+    ...target.fileContext,
+    target: captureRuntimeTargetPairing(target.fileContext.target).target
+  }
   const relativePath = getRelativePathInsideWorktree(context.worktreePath, target.absolutePath)
   const args: RuntimeFileReadArgs = {
     target: context.target,
@@ -55,7 +61,12 @@ export async function loadTerminalFilePeek(
     const preview = filePreviewForPath(target.absolutePath)
     if (preview?.kind === 'image') {
       return snapshot.size <= 10 * 1024 * 1024
-        ? { kind: 'image', path: target.absolutePath, sizeBytes: snapshot.size }
+        ? {
+            kind: 'image',
+            path: target.absolutePath,
+            sizeBytes: snapshot.size,
+            fileContext: context
+          }
         : { kind: 'notice', path: target.absolutePath, reason: 'too-large' }
     }
     if (preview) {
