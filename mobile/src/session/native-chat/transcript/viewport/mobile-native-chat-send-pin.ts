@@ -31,7 +31,7 @@ type Expected = {
   count: number
   at: number
   scope: string
-  settledIds?: Set<string>
+  settledIds?: Map<string, number>
 }
 type Ease =
   | { kind: 'row'; key: string; from: number; to: number; start: number; ms: number }
@@ -320,10 +320,19 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   return {
     expect: () => {
       const cur = deps.latest()
+      const at = performance.now()
+      const settledIds = expected?.scope === cur.rowKeys.scope ? expected.settledIds : undefined
+      // A second send can start before the first echo draws. Carry only overlapping replies.
+      settledIds?.forEach((startedAt, id) => {
+        if (at - startedAt > EXPECT_MS) {
+          settledIds.delete(id)
+        }
+      })
       expected = {
         after: newestUserRow(cur),
         count: userRowCount(cur),
-        at: performance.now(),
+        at,
+        settledIds,
         scope: cur.rowKeys.scope
       }
     },
@@ -334,8 +343,8 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       // A card and a typed send can settle out of order before the jump draws either row.
       expireExpectation()
       if (expected && messageId) {
-        expected.settledIds ??= new Set()
-        expected.settledIds.add(messageId)
+        expected.settledIds ??= new Map()
+        expected.settledIds.set(messageId, expected.at)
       }
       if (!room || room.answered || (messageId !== undefined && messageId !== room.messageId)) {
         return false
