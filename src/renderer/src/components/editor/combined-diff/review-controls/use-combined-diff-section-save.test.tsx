@@ -177,6 +177,7 @@ it('lets Stage read the undone text when an earlier save is still writing', asyn
   const undone = { getValue: () => 'on disk\n', getModel: () => null }
   result.current.modifiedEditorsRef.current.set(
     0,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the save calls only getValue and getModel.
     undone as unknown as editor.IStandaloneCodeEditor
   )
   act(() =>
