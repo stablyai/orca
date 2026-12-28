@@ -69,22 +69,23 @@ export function handleVibeNotification(
       const snapshot = vibeObject(params.state)
       const previous = owner.sessionEntries(sessionId)
       const previousTurn = owner.activeTurns.get(sessionId)
+      let history: VibeObject[]
       if (sessionId === owner.session.id) {
-        owner.adopt(snapshot)
+        history = owner.adopt(snapshot)
       } else {
         const child = vibeObject(snapshot.session)
         owner.childSessions.set(sessionId, child)
         owner.child(child)
-        owner.seedSnapshot(snapshot, child)
+        history = owner.seedSnapshot(snapshot, child)
       }
       const activeTurn = owner.activeTurns.get(sessionId)
-      for (const [id, entry] of owner.sessionEntries(sessionId)) {
+      for (const entry of history) {
         if (
           typeof entry.turnId === 'string' &&
           (entry.turnId === activeTurn || entry.turnId === previousTurn) &&
           (entry.type === 'reasoning' || (entry.type === 'message' && entry.role === 'assistant'))
         ) {
-          for (const update of vibeEntryUpdates(entry, previous.get(id))) {
+          for (const update of vibeEntryUpdates(entry, previous.get(vibeString(entry.id)))) {
             owner.update(update, sessionId)
           }
         }
@@ -111,27 +112,22 @@ export function handleVibeNotification(
       }
     } else if (method === 'turn/started') {
       const turn = vibeObject(params.turn)
-      owner.activeTurns.set(sessionId, vibeString(turn.id))
-      owner.lastTurns.set(sessionId, vibeString(turn.id))
+      const turnId = vibeString(turn.id)
+      owner.activeTurns.set(sessionId, turnId)
+      owner.lastTurns.set(sessionId, turnId)
       if (
         sessionId === owner.session.id &&
         owner.pendingTurn &&
         turn.inputEntryId === owner.pendingPromptId
       ) {
-        owner.pendingTurn.turnId = vibeString(turn.id)
-      }
-      if (!owner.turnIdentities.has(vibeString(turn.id))) {
-        owner.turnIdentities.set(
-          vibeString(turn.id),
-          sessionId === owner.session.id && owner.pendingPromptId
-            ? owner.pendingPromptId
-            : vibeString(turn.id)
-        )
+        owner.pendingTurn.turnId = turnId
       }
       if (sessionId === owner.session.id) {
+        const identity = owner.turnIdentities.get(turnId) ?? owner.pendingPromptId ?? turnId
+        owner.turnIdentities.set(turnId, identity)
         owner.emit('_vibe/turn', {
           sessionId,
-          turn: owner.turnIdentities.get(vibeString(turn.id)),
+          turn: identity,
           started: true
         })
       } else {
@@ -150,7 +146,7 @@ export function handleVibeNotification(
       if (active && active !== turnId) {
         return
       }
-      owner.activeTurns.delete(sessionId)
+      owner.finishTurn(sessionId)
       if (sessionId === owner.session.id) {
         const current = owner.pendingTurn
         const pending =
@@ -175,7 +171,7 @@ export function handleVibeNotification(
         } else {
           owner.emit('_vibe/turn', {
             sessionId,
-            turn: owner.turnIdentities.get(vibeString(turn.id)) ?? turn.id,
+            turn: owner.turnIdentities.get(turnId) ?? turnId,
             end: true,
             stopReason: turn.status === 'failed' ? 'error' : vibeStopReason(turn),
             ...(turn.error ? { failureDetail: vibeObject(turn.error).message } : {})

@@ -1,3 +1,4 @@
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type {
   PromptResponse,
   SessionUpdate,
@@ -29,10 +30,18 @@ export class VibeAppServerState {
   private readonly entries = new Map<string, Map<string, VibeObject>>()
   readonly activeTurns = new Map<string, string>()
   readonly lastTurns = new Map<string, string>()
-  readonly turnIdentities = new Map<string, string>()
+  readonly turnIdentities = new BoundedMap<string, string>({ maxEntries: 512 })
   readonly childSessions = new Map<string, VibeObject>()
   readonly childSummaries = new Map<string, VibeObject>()
-  readonly endedChildren = new Map<string, string>()
+  // Late stats and idle notifications still need the most recent child metadata.
+  readonly endedChildren = new BoundedMap<string, string>({
+    maxEntries: 128,
+    onEvict: (_, id) => {
+      this.childSessions.delete(id)
+      this.childSummaries.delete(id)
+      this.lastTurns.delete(id)
+    }
+  })
   pendingTurn?: PendingTurn
   pendingPromptId?: string
   opening = false
@@ -84,30 +93,18 @@ export class VibeAppServerState {
     }
     return entries
   }
-  seedSnapshot(state: VibeObject, session: VibeObject): void {
+  finishTurn(id: string): void {
+    this.activeTurns.delete(id)
+    this.entries.delete(id)
+  }
+  seedSnapshot(state: VibeObject, session: VibeObject): VibeObject[] {
     const id = vibeString(session.id)
     this.seedUsage(session)
-    this.activeTurns.delete(id)
+    this.finishTurn(id)
     this.lastTurns.delete(id)
-    const entries = new Map<string, VibeObject>()
-    this.entries.set(id, entries)
-    const openers = new Map<string, string>()
-    for (const entry of vibeObjects(state.history)) {
-      entries.set(vibeString(entry.id), entry)
-      if (
-        typeof entry.turnId === 'string' &&
-        entry.type === 'message' &&
-        entry.role === 'user' &&
-        !openers.has(entry.turnId)
-      ) {
-        openers.set(entry.turnId, vibeString(entry.id))
-      }
-    }
-    for (const turn of vibeObjects(state.turns)) {
+    const turns = vibeObjects(state.turns)
+    for (const turn of turns) {
       const turnId = vibeString(turn.id)
-      if (!this.turnIdentities.has(turnId)) {
-        this.turnIdentities.set(turnId, String(openers.get(turnId) ?? turn.inputEntryId ?? turnId))
-      }
       this.lastTurns.set(id, turnId)
       if (turn.status === 'in_progress') {
         this.activeTurns.set(id, turnId)
@@ -118,14 +115,36 @@ export class VibeAppServerState {
       this.activeTurns.set(id, active)
       this.lastTurns.set(id, active)
     }
+    const history = vibeObjects(state.history)
+    const activeTurn = this.activeTurns.get(id)
+    if (activeTurn) {
+      this.endedChildren.delete(id)
+    }
+    const last = this.lastTurns.get(id)
+    let opener: string | undefined
+    for (const entry of history) {
+      const entryId = vibeString(entry.id)
+      if (activeTurn && entry.turnId === activeTurn) {
+        this.sessionEntries(id).set(entryId, entry)
+      }
+      if (entry.turnId === last && entry.type === 'message' && entry.role === 'user') {
+        opener ??= entryId
+      }
+    }
+    if (id === this.session.id && last && !this.turnIdentities.has(last)) {
+      const turn = turns.find((entry) => entry.id === last)
+      this.turnIdentities.set(last, String(opener ?? turn?.inputEntryId ?? last))
+    }
+    return history
   }
-  adopt(state: VibeObject): void {
+  adopt(state: VibeObject): VibeObject[] {
     this.session = vibeObject(state.session)
-    this.seedSnapshot(state, this.session)
+    const history = this.seedSnapshot(state, this.session)
     for (const child of vibeObjects(state.childSessions)) {
       this.child(child)
     }
     this.emitGoal(this.session.goal ?? null)
+    return history
   }
   update(update: SessionUpdate, sessionId = vibeString(this.session.id)): void {
     if (sessionId !== this.session.id) {
@@ -180,7 +199,8 @@ export class VibeAppServerState {
       this.activeTurns.set(id, status.activeTurnId)
       this.lastTurns.set(id, status.activeTurnId)
     } else if (status.type === 'idle') {
-      this.activeTurns.delete(id)
+      this.finishTurn(id)
+      this.endedChildren.set(id, this.endedChildren.get(id) ?? 'idle')
     }
     this.emit('_vibe/child', {
       rootSessionId: this.session.id,
