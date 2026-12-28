@@ -25,11 +25,16 @@ export type BrowserRouteElectronSession = {
   resolveProxy(url: string): Promise<string>
 }
 
-export type BrowserRouteProxyEndpoint = Readonly<{ host: '127.0.0.1'; port: number }>
+export type BrowserRouteProxyEndpoint = Readonly<{
+  host: '127.0.0.1'
+  port: number
+  bindSession?: (session: Electron.Session) => () => void
+}>
 
 type BrowserRouteSessionPolicyDependencies = {
   getSession(partition: string): BrowserRouteElectronSession
   setupPolicies(input: {
+    bindSession?: BrowserRouteProxyEndpoint['bindSession']
     profileMetadata?: BrowserClientProfileMetadata
     partition: string
     browserProfileId: string
@@ -37,6 +42,18 @@ type BrowserRouteSessionPolicyDependencies = {
     viewer: BrowserRouteViewer
   }): void | Promise<void>
   clearPolicies(input: { partition: string; session: BrowserRouteElectronSession }): void
+}
+
+export function setBrowserRouteProxy(
+  session: BrowserRouteElectronSession,
+  port: number,
+  viewer: BrowserRouteViewer
+): Promise<void> {
+  return session.setProxy({
+    mode: 'fixed_servers',
+    proxyRules: `socks5://127.0.0.1:${port}`,
+    proxyBypassRules: browserRouteProxyBypassRules(viewer)
+  })
 }
 
 export async function prepareBrowserRouteSessionPolicy(input: {
@@ -52,12 +69,9 @@ export async function prepareBrowserRouteSessionPolicy(input: {
   const viewer = input.viewer ?? 'own-computer'
   let proxySetup: Promise<void> | null = null
   try {
-    proxySetup = session.setProxy({
-      mode: 'fixed_servers',
-      proxyRules: `socks5://${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`,
-      proxyBypassRules: browserRouteProxyBypassRules(viewer)
-    })
+    proxySetup = setBrowserRouteProxy(session, input.proxyEndpoint.port, viewer)
     await input.dependencies.setupPolicies({
+      ...(input.proxyEndpoint.bindSession && { bindSession: input.proxyEndpoint.bindSession }),
       ...(input.profileMetadata ? { profileMetadata: input.profileMetadata } : {}),
       partition: input.partition,
       browserProfileId: input.browserProfileId,

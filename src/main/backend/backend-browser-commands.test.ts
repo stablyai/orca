@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { mockBrowserManager } from '../browser/agent-browser/testing/agent-browser-bridge-test-harness'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { expect, it } from 'vitest'
@@ -227,5 +228,100 @@ it('stops a capture that finishes starting after its viewer cancelled', async ()
     finish.resolve()
     backend.close()
     main.close()
+  }
+})
+
+it('ignores a stale close after a hosted page reclaims its port on a replacement core', async () => {
+  const { hostedLease, hostedRoute } = await import('../backend-desktop/backend-hosted-browser')
+  const { hostedBrowserReady, hostedBrowserEvent, hostedBrowserDisconnected } =
+    await import('../backend-desktop/backend-hosted-browser-control')
+  const { createServer } = await import('node:net')
+  const listener = createServer()
+  let id = ''
+  function boot() {
+    const { port1, port2 } = new MessageChannel()
+    const desktop = new BackendPortRpc(wrap(port1), 'desktop', async () => null)
+    const core = new BackendPortRpc(wrap(port2), 'core', async (_, params) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the hosted adapters below send to this test port.
+      const call = params as { id: string; op: string; port?: number }
+      if (call.op === 'route') {
+        id = call.id
+        listener.listen(call.port ?? 0, '127.0.0.1')
+        await once(listener, 'listening')
+      }
+      if (call.id !== id || !listener.listening) {
+        throw new Error('Missing tunnel')
+      }
+      if (call.op === 'close') {
+        listener.close()
+        return null
+      }
+      const address = listener.address()
+      if (!address || typeof address === 'string') {
+        throw new Error('Missing address')
+      }
+      return { host: address.address, port: address.port }
+    })
+    hostedBrowserReady(desktop)
+    return {
+      desktop,
+      stop() {
+        hostedBrowserDisconnected(desktop)
+        desktop.close()
+        core.close()
+        if (listener.listening) {
+          listener.close()
+        }
+      }
+    }
+  }
+  const first = boot()
+  const server = { environmentId: 'server', pairingRevision: 1 }
+  const route = hostedRoute(
+    server,
+    {
+      authorityRuntimeId: 'runtime',
+      authorityEpoch: 'epoch',
+      browserHostClientId: 'client',
+      browserHostGeneration: 1
+    },
+    { kind: 'native', runtimeId: 'runtime', revision: 1 },
+    () => void route.close()
+  )
+  try {
+    let staleLeaseClosed = false
+    await expect(
+      hostedLease(server)(
+        'browser.clientHost.attach',
+        {},
+        1000,
+        {
+          onResponse() {},
+          onError() {},
+          onClose: () => {
+            staleLeaseClosed = true
+          }
+        },
+        {}
+      )
+    ).rejects.toThrow('Missing tunnel')
+    const address = await route.start()
+    const previous = id
+    first.stop()
+    expect(staleLeaseClosed).toBe(false)
+    const next = boot()
+    try {
+      expect(await route.reconnect()).toEqual(address)
+      expect(id).not.toBe(previous)
+      hostedBrowserEvent(first.desktop, { op: 'closed', id: previous })
+      hostedBrowserDisconnected(first.desktop)
+      expect(await route.reconnect()).toEqual(address)
+      await route.close()
+      expect(listener.listening).toBe(false)
+    } finally {
+      next.stop()
+    }
+  } finally {
+    first.stop()
   }
 })

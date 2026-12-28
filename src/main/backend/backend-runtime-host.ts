@@ -5,12 +5,16 @@ import {
   type PluginDesktopRequest
 } from '../plugins/plugin-desktop-snapshot'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
+import { HOSTED_BROWSER } from '#shared/backend/backend-hosted-browser'
+import { createHostedBrowserSockets } from './backend-hosted-browser'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import * as desktopPairing from './backend-desktop-pairing'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
-import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
+import {
+  dispatchBackendCoreInvoke,
+  dispatchDesktopRuntime
+} from './backend-desktop-runtime-dispatch'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { registerBackendSharedBotHosts } from './backend-shared-bot-hosts-ipc-registration'
@@ -45,7 +49,6 @@ import {
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   DesktopMetricsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
   type BackendRuntimeCoreIpcHostParams,
@@ -387,12 +390,17 @@ export async function startDesktopBackendRuntimeHost(args: {
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   setTeammateViewHost({ runtime, dispatcher })
   registerCleanup(() => setTeammateViewHost(null))
+  const hostedBrowser = createHostedBrowserSockets(config.paths.userData, control)
+  registerCleanup(hostedBrowser.dispose)
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
     terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store, callHost),
     async invokeControl(method, params, signal, binding) {
+      if (method === HOSTED_BROWSER) {
+        return hostedBrowser.invoke(params, signal)
+      }
       if (method === BACKEND_BROWSER_VIEWER) {
         return receiveBrowserViewerMessage(params)
       }
@@ -422,26 +430,14 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       params = documentLifecycle.authorize(params)
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
-        const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
-        if (
-          process.parentPort &&
-          BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel)
-        ) {
-          const owner = binding && documentLifecycle.deviceSender(binding)
-          if (!owner) {
-            throw new Error('The document has ended.')
-          }
-          return coreIpcHost.invoke(invoke, signal, owner)
-        }
-        // Settings sends no owner. Quit Completely must never sweep a replacement backend.
-        if (
-          invoke.channel === 'pty:management:killAll' &&
-          invoke.args.length &&
-          invoke.args[0] !== args.incarnation
-        ) {
-          throw new Error('Backend changed during Quit Completely.')
-        }
-        return coreIpcHost.invoke(invoke, signal)
+        return dispatchBackendCoreInvoke(
+          coreIpcHost,
+          documentLifecycle,
+          args.incarnation,
+          params,
+          signal,
+          binding
+        )
       }
       if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
         const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)

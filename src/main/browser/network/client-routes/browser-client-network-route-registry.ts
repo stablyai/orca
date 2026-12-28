@@ -15,7 +15,8 @@ import { createRouteRetirement, waitForRoute } from './browser-client-network-ro
 import { resolveBrowserHostReconnectDelay } from '../../client-hosts/leases/browser-host-lease-reconnect-delay'
 import { parseBrowserNetworkExecutionHostKey } from '#shared/browser/client-hosting/browser-network-execution-host'
 
-type BrowserClientNetworkRoute = {
+export type BrowserClientNetworkRoute = {
+  bindSession?: BrowserClientPageNetworkRoute['proxyEndpoint']['bindSession']
   start(): Promise<{ host: string; port: number }>
   reconnect(): Promise<{ host: string; port: number }>
   suspend(error?: Error): void
@@ -104,7 +105,11 @@ export class BrowserClientNetworkRouteRegistry {
         ),
         legacyExecutionHostIdentity:
           legacyBrowserNetworkExecutionHostStorageIdentity(executionHost),
-        proxyEndpoint: { host: '127.0.0.1', port: address.port },
+        proxyEndpoint: {
+          host: '127.0.0.1',
+          port: address.port,
+          ...(retained.route.bindSession && { bindSession: retained.route.bindSession })
+        },
         viewer: this.options.viewer,
         release: async () => {
           if (released) {

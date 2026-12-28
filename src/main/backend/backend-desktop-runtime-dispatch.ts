@@ -1,3 +1,8 @@
+import type { BackendCoreIpcHost } from './backend-core-ipc-host'
+import type { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
+import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
+import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
+import { BackendRuntimeCoreIpcInvokeParamsSchema } from '#shared/backend/backend-runtime-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { desktopRuntimeDispatchOptions } from '../runtime/client/desktop-renderer-runtime-capabilities'
@@ -123,4 +128,34 @@ export async function dispatchDesktopRuntime(
     )
   }
   return null
+}
+
+export async function dispatchBackendCoreInvoke(
+  coreIpcHost: BackendCoreIpcHost,
+  documentLifecycle: BackendDocumentSenderLifecycle,
+  incarnation: string,
+  params: unknown,
+  signal: AbortSignal,
+  binding?: BackendDocumentBinding
+): Promise<unknown> {
+  const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+  if (
+    process.parentPort &&
+    BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel)
+  ) {
+    const owner = binding && documentLifecycle.deviceSender(binding)
+    if (!owner) {
+      throw new Error('The document has ended.')
+    }
+    return coreIpcHost.invoke(invoke, signal, owner)
+  }
+  // Settings sends no owner. Quit Completely must never sweep a replacement backend.
+  if (
+    invoke.channel === 'pty:management:killAll' &&
+    invoke.args.length &&
+    invoke.args[0] !== incarnation
+  ) {
+    throw new Error('Backend changed during Quit Completely.')
+  }
+  return coreIpcHost.invoke(invoke, signal)
 }

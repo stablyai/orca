@@ -6,6 +6,7 @@ import type {
 } from '../partitions/browser-route-identity'
 import type { BrowserRoutePageAuthorityRetirement } from '../guest-authority/browser-route-page-authority'
 import type {
+  BrowserRouteProxyEndpoint,
   BrowserRouteElectronSession,
   BrowserRouteViewer
 } from './browser-route-session-policy'
@@ -30,6 +31,7 @@ export type BrowserRouteSessionRegistryDependencies = {
   validateProfile(browserProfileId: string, metadata?: BrowserClientProfileMetadata): void
   getSession(partition: string): BrowserRouteElectronSession
   setupPolicies(input: {
+    bindSession?: BrowserRouteProxyEndpoint['bindSession']
     profileMetadata?: BrowserClientProfileMetadata
     partition: string
     browserProfileId: string

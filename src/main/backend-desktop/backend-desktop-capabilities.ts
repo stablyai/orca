@@ -1,3 +1,5 @@
+import { HOSTED_BROWSER_EVENT } from '#shared/backend/backend-hosted-browser'
+import { hostedBrowserEvent } from './backend-hosted-browser-control'
 import { SERVER_EVENT } from '#shared/backend/backend-server-calls'
 import {
   BrowserWindow,
@@ -100,6 +102,9 @@ export function createBackendDesktopCapabilities(
     beginSavedProxyWaitForBackendRun()
   }
   return async (method, params, signal, connection) => {
+    if (method === HOSTED_BROWSER_EVENT && browserControl) {
+      return hostedBrowserEvent(browserControl(), params)
+    }
     if (method === BACKEND_HEAVY_WORKER_METHOD && heavyWorkers) {
       return heavyWorkers.handle(params)
     }
