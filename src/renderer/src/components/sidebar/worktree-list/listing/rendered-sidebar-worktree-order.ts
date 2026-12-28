@@ -82,6 +82,32 @@ import {
 import { sweepsSleepingMainWorktrees } from '#shared/workspace-view/workspace-row-filters'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 
+function selectProjectStatusRows(
+  state: AppState,
+  listedWorktrees: readonly Worktree[],
+  projectWindowScope?: ProjectWindowScope,
+  forcedVisibleWorktreeIds?: readonly string[]
+) {
+  const projection = getProjectHostSetupProjectionFromState(state)
+  const repoMap = getIndexedRepoMap(state.repos)
+  const projectGrouping = {
+    projects: projection.projects,
+    projectHostSetups: projection.setups,
+    groupingSettings: getProjectGroupingSettings(state.settings)
+  }
+  const projectStatusFilter =
+    !projectWindowScope || projectWindowScope.kind === 'project'
+      ? createProjectStatusFilter(repoMap, projectGrouping, state.groupBy, (worktree) =>
+          selectWorkspaceStatusesForHost(state, worktree)
+        )
+      : undefined
+  return {
+    repoMap,
+    projectGrouping,
+    ...applyProjectStatusFilter(listedWorktrees, projectStatusFilter, forcedVisibleWorktreeIds)
+  }
+}
+
 export function computeRenderedSidebarRows(
   state: AppState,
   statuses: RuntimeStatuses,
@@ -105,7 +131,6 @@ export function computeRenderedSidebarRows(
   }
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
   const pinnedDisplayPolicy = getPinnedWorktreeDisplayPolicy(state.settings)
-  const projection = getProjectHostSetupProjectionFromState(state)
   const visibleHostIdSet = projectWindowScope
     ? null
     : getVisibleSidebarHostIdSet(state.visibleWorkspaceHostIds, state.workspaceHostScope)
@@ -126,23 +151,13 @@ export function computeRenderedSidebarRows(
     state.worktreeCardProperties
   )
 
-  const repoMap = getIndexedRepoMap(state.repos)
-  const projectGrouping = {
-    projects: projection.projects,
-    projectHostSetups: projection.setups,
-    groupingSettings: getProjectGroupingSettings(state.settings)
-  }
-  const projectStatusFilter =
-    !projectWindowScope || projectWindowScope.kind === 'project'
-      ? createProjectStatusFilter(repoMap, projectGrouping, state.groupBy, (worktree) =>
-          selectWorkspaceStatusesForHost(state, worktree)
-        )
-      : undefined
-  const { visibleWorktrees, statusFilteredRepoIds } = applyProjectStatusFilter(
-    listedWorktrees,
-    projectStatusFilter,
-    visibility?.forcedVisibleWorktreeIds
-  )
+  const { repoMap, projectGrouping, visibleWorktrees, statusFilteredRepoIds } =
+    selectProjectStatusRows(
+      state,
+      listedWorktrees,
+      projectWindowScope,
+      visibility?.forcedVisibleWorktreeIds
+    )
   const worktreesByRepo = selectWorktreesByRepo(state)
   const hiddenProjects =
     projectWindowScope?.kind === 'tab'
