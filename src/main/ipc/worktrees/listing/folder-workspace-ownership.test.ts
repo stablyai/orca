@@ -42,11 +42,22 @@ it('preserves local and SSH twins across restart and refuses an unqualified stat
     )
   ).toBeNull()
   expect(
-    store.updateFolderWorkspace('same', { workspaceStatus: 'todo' }, { statusOwner })
-      ?.workspaceStatus
+    store.updateFolderWorkspace(
+      'same',
+      { workspaceStatus: 'todo' },
+      { statusOwner, requireUniqueId: true }
+    )?.workspaceStatus
   ).toBe('todo')
   const ssh = store.createFolderWorkspace({ ...input, connectionId: 'box' })
   ssh.workspaceStatus = 'qa'
+  expect(
+    store.updateFolderWorkspace(
+      'same',
+      { workspaceStatus: 'completed' },
+      { statusOwner, requireUniqueId: true }
+    )
+  ).toBeNull()
+  expect(local.workspaceStatus).toBe('todo')
   expect(store.updateFolderWorkspace('same', { workspaceStatus: 'completed' })).toBeNull()
   expect(
     store.updateFolderWorkspace(

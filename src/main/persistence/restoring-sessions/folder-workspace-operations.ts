@@ -165,7 +165,11 @@ export class FolderWorkspacePersistenceOperations {
     > &
       WorkspaceAttachmentMutation &
       DiffCommentBaseMutation,
-    options?: { statusOwner?: FolderWorkspaceStatusOwner; operationId?: string }
+    options?: {
+      statusOwner?: FolderWorkspaceStatusOwner
+      operationId?: string
+      requireUniqueId?: boolean
+    }
   ): FolderWorkspace | null {
     const owner = options?.statusOwner
     const workspace = owner
@@ -175,7 +179,11 @@ export class FolderWorkspacePersistenceOperations {
       return null
     }
     const statusOnly = updates.workspaceStatus !== undefined && Object.keys(updates).length === 1
-    if (owner && !statusOnly && !findFolderWorkspace(this.state.folderWorkspaces ?? [], id, true)) {
+    if (
+      owner &&
+      (!statusOnly || options?.requireUniqueId) &&
+      !findFolderWorkspace(this.state.folderWorkspaces ?? [], id, true)
+    ) {
       return null
     }
     const { isUnread, isArchived, folderPath } = workspace

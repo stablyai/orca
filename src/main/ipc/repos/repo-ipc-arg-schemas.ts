@@ -63,6 +63,7 @@ export const FolderWorkspaceUpdateArgs = lazyZodSchema(() =>
   z.object({
     folderWorkspaceId: z.string().min(1),
     statusOwner: FolderWorkspaceStatusOwnerSchema.optional(),
+    requireUniqueId: z.boolean().optional(),
     updates: z
       .object({
         name: z.string().optional(),

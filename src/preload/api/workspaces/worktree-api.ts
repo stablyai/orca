@@ -232,6 +232,7 @@ export type FolderWorkspacesApi = {
   update: (args: {
     folderWorkspaceId: string
     statusOwner?: FolderWorkspaceStatusOwner
+    requireUniqueId?: boolean
     updates: Partial<
       Pick<
         FolderWorkspace,

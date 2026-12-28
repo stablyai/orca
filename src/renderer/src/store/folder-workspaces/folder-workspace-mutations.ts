@@ -239,6 +239,11 @@ export function createFolderWorkspaceMutationActions(
           updates.workspaceStatus === undefined
             ? undefined
             : { hostId: route.at, createdAt: sourceWorkspace.createdAt }
+        // An inferred owner may be the only row in a stale window, but no longer on the host.
+        const requireUniqueId =
+          statusOwner && (!options?.executionHostId || Object.keys(updates).length > 1)
+            ? true
+            : undefined
         const relocateStatus = folderRelocation(
           sourceWorkspace,
           options?.previousStatus,
@@ -248,7 +253,12 @@ export function createFolderWorkspaceMutationActions(
         )
         const updated =
           endpoint.kind === 'local' && !relocateStatus
-            ? await window.api.folderWorkspaces.update({ folderWorkspaceId, updates, statusOwner })
+            ? await window.api.folderWorkspaces.update({
+                folderWorkspaceId,
+                updates,
+                statusOwner,
+                requireUniqueId
+              })
             : (
                 await callRuntimeRpc(
                   endpoint,
@@ -258,8 +268,7 @@ export function createFolderWorkspaceMutationActions(
                     updates: relocateStatus ? {} : updates,
                     relocateStatus,
                     statusOwner,
-                    requireUniqueId:
-                      statusOwner && Object.keys(updates).length > 1 ? true : undefined
+                    requireUniqueId
                   },
                   { timeoutMs: 15_000, expectedEnvironmentRuntimeId }
                 )
