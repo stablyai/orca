@@ -6,6 +6,7 @@ import { issueCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-ident
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
 import { inflightIssueRequests } from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
+import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
@@ -17,12 +18,19 @@ export const createIssueActions = (
   get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchIssue'> => ({
   fetchIssue: async (repoPath, number, options) => {
-    const repo = findRepoForGitHubOwner(
-      get(),
-      options?.repoId,
-      repoPath,
-      options?.repoOwnerExecutionHostId
-    )
+    let repo: ReturnType<typeof findRepoForGitHubOwner>
+    try {
+      repo = findRepoForGitHubOwner(
+        get(),
+        options?.repoId,
+        repoPath,
+        options?.repoOwnerExecutionHostId
+      )
+    } catch (err) {
+      // The owning host's registration can go away under a mounted card; its callers do not await.
+      console.warn('Failed to fetch issue:', err)
+      return null
+    }
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
     const cacheKey = sourceScopedRepoCacheKey(
@@ -70,6 +78,7 @@ export const createIssueActions = (
                 repoPath,
                 repoId,
                 number,
+                ...hostedReviewOwnerIpcArgs(options),
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })
