@@ -28,6 +28,7 @@ type ItemClick = {
   deliveredTo?: number
 }
 let nextItemOrder = 0
+const resolvingItemByHome = new Map<WorkspaceIdentity, number>()
 const lastItemClick = new Map<number, ItemClick>()
 const readyWebContentsIds = new Set<number>()
 const pendingByWebContentsId = new Map<
@@ -69,6 +70,7 @@ export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | nul
 
 /** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
 export function resetBotOpenRoutingState(): void {
+  resolvingItemByHome.clear()
   lastItemClick.clear()
   readyWebContentsIds.clear()
   pendingByWebContentsId.clear()
@@ -107,17 +109,40 @@ async function deliverBotOpenToOwner(
     readonly beforeOpen?: (window: BrowserWindow) => void
   }
 ): Promise<boolean> {
-  const resolved = await resolveOwnerWindow(ownerKey)
+  // A main-window reopen can outlast both a newer click on this Home and its destination.
+  // Only the latest lookup may finish. Removing its entry also invalidates older lookups.
+  const { click } = options
+  if (click) {
+    if ((resolvingItemByHome.get(click.home) ?? 0) >= click.order) {
+      return true
+    }
+    resolvingItemByHome.set(click.home, click.order)
+  }
+  let resolved
+  try {
+    resolved = await resolveOwnerWindow(ownerKey)
+    if (click && resolvingItemByHome.get(click.home) !== click.order) {
+      return true
+    }
+  } finally {
+    if (click && resolvingItemByHome.get(click.home) === click.order) {
+      resolvingItemByHome.delete(click.home)
+    }
+  }
   if (!resolved) {
     return false
   }
   const { window, created } = resolved
-  const { click } = options
   if (click) {
     // Check before buffering or sending. Both paths could displace a newer click.
     const id = window.webContents.id
-    if ((lastItemClick.get(id)?.order ?? 0) > click.order || click.deliveredTo === id) {
+    if (click.deliveredTo === id) {
       return true
+    }
+    const selected = lastItemClick.get(id)
+    if (selected && selected.order > click.order) {
+      // A different Home still owns the selection. Let the sender offer a retry.
+      return selected.home === click.home
     }
     // Home can move back before an old read finishes, even after its newer window closes.
     for (const previous of lastItemClick.values()) {
