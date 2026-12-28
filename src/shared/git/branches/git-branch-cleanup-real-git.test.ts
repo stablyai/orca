@@ -256,6 +256,32 @@ describe('branch cleanup with real Git', () => {
     ).resolves.toBe(squashed)
   })
 
+  it.each([
+    ['keeps a branch whose removed line merge=union puts back', false],
+    ['still finds a squashed branch when merge=union kept entries from both sides', true]
+  ])('%s', async (_label, squashed) => {
+    await writeFile(join(remote, '.gitattributes'), 'lines.txt merge=union')
+    await git(remote, ['add', '.gitattributes'])
+    await commitLines(['# Changelog', 'login'], 'changelog')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(squashed ? ['# Changelog', 'login', 'search'] : ['# Changelog'], 'feature')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commitLines(['# Changelog', 'login', 'logout'], 'main entry')
+    if (squashed) {
+      await git(remote, ['merge', '-q', '--squash', 'feature'])
+      await git(remote, ['commit', '-qm', 'squash feature'])
+    }
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(squashed)
+  })
+
   // Lines 3 and 10 start equal and their hunks have the same shape, so only context tells their diffs apart.
   it.each([
     [
