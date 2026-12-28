@@ -27,16 +27,25 @@ import { isForeignLink, readWorktreeLinks } from '../git/worktrees/removal/workt
 import { currentWslMoveOrchestrator } from '../ipc/wsl/wsl-move-orchestrator-start'
 import { isTelemetryEnabled, track } from './client'
 import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { wslBridgeHoldReasons } from '../wsl/host-lifecycle/wsl-host-setup-failures'
-import { wslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
+import {
+  wslBridgeOfflineState,
+  wslBridgeStaysOnReason
+} from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   buildWslUsageSnapshot,
   classifyLocalWslProject,
   isOnUnknownDrive,
   type WslUsageSnapshotInput
 } from './wsl-usage-snapshot'
+import { wasProfileServedByOrcaServe } from '../wsl/host-lifecycle/orca-serve-profile-marker'
 import { collectWslProjects, type WslUsageStore } from './wsl-usage-projects'
-import { countUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
+import { wasDefaultWslCliUsedLately } from '../git/command-runner/hosted-cli/default-wsl-cli-use'
+import {
+  countUnmovableBridgeProjects,
+  isFloatingFolderInDistro
+} from './wsl-usage-unmovable-projects'
 import { gatherWslUsageMoveState } from './wsl-usage-move-state'
 import { countDistrosWithUnprovenLegacyAuth } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
 import { legacyWslAuthDrainOutcomeCounts } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
@@ -172,12 +181,18 @@ export async function gatherWslUsageSnapshotInput(
     windowsDriveReposWithWslWorktrees: await countWindowsDriveReposWithWslWorktrees(store),
     wslHostsGateOpen: gateOpen,
     wslHostsGateState: wslHostsGateState(),
+    wslHostsSettingOn: isWslHostsSettingOn(store.getSettings()),
     wslHostsPolicy: wslHostsAppliedPolicyState(),
     wslHostsMovedProjects: wslHostsAppliedMovedProjects(),
     moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
     bridgeOfflineState: wslBridgeOfflineState(),
-    bridgeHoldReasons: wslBridgeHoldReasons(),
+    bridgeStaysOnReason: wslBridgeStaysOnReason(),
+    bridgeHoldReasons: await wslBridgeHoldReasons(),
+    ghFromDefaultDistro: await wasDefaultWslCliUsedLately('gh'),
+    glabFromDefaultDistro: await wasDefaultWslCliUsedLately('glab'),
+    floatingFolderInDistro: isFloatingFolderInDistro(store),
+    servedByOrcaServe: await wasProfileServedByOrcaServe(userDataPath),
     codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
     unprovenCodexAuth: await countDistrosWithUnprovenLegacyAuth(registrations),
     moveState: await gatherWslUsageMoveState(

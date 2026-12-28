@@ -101,6 +101,9 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       return
     }
+    if (ev.op === 'loadFinished') {
+      return
+    }
     if (ev.op === 'rendererFailed') {
       activeReloadFences.delete(ev.windowId)
       graphPart.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
@@ -193,11 +196,11 @@ export function registerBackendWindowGraphIpcHandlers({
   )
 
   registrar.handle('runtime:getBrowserRemoteViewerPages', () =>
-    runtime.getBrowserRemoteViewerPages()
+    runtime.parts.browser.getBrowserRemoteViewerPages()
   )
 
   registrar.handle('runtime:getClientHostedBrowserRows', () =>
-    runtime.listClientHostedBrowserRows()
+    runtime.parts.browser.listClientHostedBrowserRows()
   )
 
   registrar.handle(

@@ -54,6 +54,8 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   worktreePath: string
   /** Identical copies here are recoverable; null counts every ignored file and skips hidden tracked edits. */
   mainCheckoutPath: string | null
+  /** Cleanup keeps every tracked edit, even if the main checkout has an identical copy. */
+  protectTrackedEdits?: boolean
   gitOptions?: GitRuntimeOptions
   deadlineMs?: number
 }): Promise<WorktreeAtRiskLocalFiles> {
@@ -70,19 +72,29 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     () =>
       Promise.all([
         listIgnoredPaths(args.worktreePath, args.gitOptions, deadlineMs),
-        // Submodule removal passes null and refuses on any result; hidden edits only warn.
+        // Submodule removal checks hidden edits separately.
         args.mainCheckoutPath === null
-          ? []
-          : listHiddenTrackedEdits(args.worktreePath, args.gitOptions, deadlineMs),
+          ? { paths: [], complete: true }
+          : listHiddenTrackedEdits(
+              args.worktreePath,
+              args.gitOptions,
+              deadlineMs,
+              args.protectTrackedEdits ? 'cleanup' : 'best-effort'
+            ),
         listAutostashedEdits(args.worktreePath, args.gitOptions, deadlineMs, MAX_LISTED_PATHS)
       ])
   )
+  const unsavedEdits = new Set(hiddenEdits.paths)
   // Autostashed edits are absent from disk, even when both checkouts have identical files.
-  const summarize = (paths: string[], complete: boolean) =>
-    summarizeAtRiskPaths(
+  const summarize = (paths: string[], complete: boolean) => ({
+    ...summarizeAtRiskPaths(
       autostash.paths.size ? [...new Set([...autostash.paths, ...paths])] : paths,
-      complete && autostash.complete
-    )
+      complete && hiddenEdits.complete && autostash.complete
+    ),
+    ...(unsavedEdits.size || autostash.paths.size || !hiddenEdits.complete || !autostash.complete
+      ? { trackedEdits: true as const }
+      : {})
+  })
   const signal = abortSignalWithTimeout(parentSignal, deadlineMs)
   // File reads cannot all take a signal; racing the deadline keeps a stalled mount from hanging the scan.
   const deadline = new Promise<'unknown'>((resolve) => {
@@ -115,9 +127,10 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     signal,
     worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath
   }
-  const atRiskPaths: string[] = []
+  const atRiskPaths = args.protectTrackedEdits ? [...hiddenEdits.paths] : []
+  const compare = args.protectTrackedEdits ? listedPaths : [...hiddenEdits.paths, ...listedPaths]
   let unverified = false
-  for (const relativePath of [...listedPaths, ...hiddenEdits]) {
+  for (const relativePath of compare) {
     if (!hasBudgetLeft(budget)) {
       unverified = true
       break
@@ -134,6 +147,8 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       atRiskPaths.push(relativePath)
     } else if (verdict === 'unknown') {
       unverified = true
+    } else {
+      unsavedEdits.delete(relativePath)
     }
   }
   if (parentSignal?.aborted) {
