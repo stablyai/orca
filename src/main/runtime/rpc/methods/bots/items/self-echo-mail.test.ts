@@ -407,6 +407,23 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(siblingReviews).toEqual([])
   })
 
+  it('finds the receipt even when deleting the new owner cleared the lead review before replay', async () => {
+    const rig = await queueReviews(['Release', 'Review'])
+    const batch = rig.items.owedMail(0).mails[0]
+    await sendBotItemMail(rig.runtime, batch)
+    rig.items.reassign(
+      batch.changes[0].item.uid,
+      { kind: 'bot', botId: OTHER_BOT_ID, name: 'Review Bot', chatId: OTHER_BOT_CHAT },
+      OWNER_ACTOR
+    )
+    rig.items.forgetBot(OTHER_BOT_ID)
+    await rig.restart()
+    for (const mail of rig.items.owedMail(0).mails) {
+      await sendBotItemMail(rig.runtime, mail)
+    }
+    expect(deliveredItems(rig).map((numbers) => numbers.toSorted())).toEqual([[1, 2]])
+  })
+
   it('recovers the younger question when a longer review window split the batch before a crash', async () => {
     const rig = await queueReviews(['Release', 'Review'])
     vi.useFakeTimers({ toFake: ['Date'], now: 432000101 })

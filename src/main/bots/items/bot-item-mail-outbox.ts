@@ -1,7 +1,10 @@
 // Mail item events still owe their chats: what to send, what was sent, and the uploads it needs meanwhile.
 import type SyncDatabase from '../../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
-import { isQuestionCheckBack } from './bot-item-waiting-check-back'
+import {
+  BOT_ITEM_QUESTION_CHECK_BACK_WHY,
+  isQuestionCheckBack
+} from './bot-item-waiting-check-back'
 import { askingSiblingChat } from './bot-item-chat-questions'
 import { commentUploads, type CommentUpload } from './bot-item-comment-attachment-body'
 import { eventRecordOf } from './bot-items-rows'
@@ -74,6 +77,21 @@ export class BotItemMailOutbox {
             changes,
             ...(ids && { reviewIds: ids })
           })
+        }
+      }
+    }
+    // A deleted bot can clear the lead's debt while its inbox receipt still covers later siblings.
+    for (const [action, ids] of reviewIds) {
+      const last = ids.at(-1)
+      if (last !== undefined && last - action + 1 > ids.length) {
+        const cleared = this.db
+          .prepare(
+            `SELECT id FROM item_events WHERE id BETWEEN ? AND ? AND action = ?
+             AND mail IS NULL AND json_extract(actor, '$.why') = ?`
+          )
+          .all(action, last, action, BOT_ITEM_QUESTION_CHECK_BACK_WHY)
+        for (const row of cleared) {
+          ids.push(Number(row.id))
         }
       }
     }
