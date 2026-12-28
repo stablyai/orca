@@ -29,11 +29,18 @@ const MAX_PROGRESS_LINE = 300
 // What changes between two frames: numbers with their units, rates, times, bars, spinners and padding.
 const FRAME_PROGRESS =
   /\d[\d.]*(?:,\d[\d.]*)*(?:[kKMGT]?i?B(?:\/s)?|[kKMGT])?|B\/s|s\/it|it\/s|[\s.:?#*/\\-]|\p{S}/gu
+// Plain numbers can be results. `curl` draws its meter with numbers alone, but in seven columns or more.
+const ONLY_NUMBERS =
+  /^\s*[-+\p{Sc}\p{Ps}"']*\d[\d.,:;\p{Pd}\p{Pe}"']*(?:\s+[-+\p{Sc}\p{Ps}"']*\d[\d.,:;\p{Pd}\p{Pe}"']*){0,5}\s*$/u
 
 /** `next` says the same as `frame` but for its progress, so a terminal would only show `next`. */
 function isRedrawnBy(frame: string, next: string): boolean {
   // Longer by more than a few digits: other text was printed right after the frame.
-  if (frame.length > MAX_PROGRESS_LINE || frame.length > next.length + 3) {
+  if (
+    frame.length > MAX_PROGRESS_LINE ||
+    frame.length > next.length + 3 ||
+    ONLY_NUMBERS.test(frame)
+  ) {
     return false
   }
   const label = frame.replace(FRAME_PROGRESS, '')

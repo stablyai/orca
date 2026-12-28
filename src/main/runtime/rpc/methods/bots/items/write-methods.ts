@@ -1,4 +1,5 @@
 // `bots.items.*` writes: only from a bot's own chat on this host, authored by that bot.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -44,7 +45,13 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
-import { parseWritableItemLink, resolveItem, writeResult, writerOf } from './write-support'
+import {
+  lostItemOf,
+  parseWritableItemLink,
+  resolveItem,
+  writeResult,
+  writerOf
+} from './write-support'
 
 const ADD = defineMethod({
   name: 'bots.items.add',
@@ -64,7 +71,7 @@ const SET = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
     let { comment, ask } = params
     if (params.files?.length && !comment?.trim() && !ask) {
@@ -156,9 +163,14 @@ const SET = defineMethod({
     }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
     const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
+    const { needsYouTip: tip } = botWorkChoiceTexts(
+      context.runtime.bots.workChoices(writer.bot)
+    ).questions
     const advice =
       status === 'needs_you' && result.eventId !== null && !result.advice && wrote
-        ? botItemAskAdvice({ comment, ask })
+        ? tip
+          ? { codes: [], tip }
+          : botItemAskAdvice({ comment, ask })
         : null
     return advice ? { ...result, advice } : result
   }
@@ -173,7 +185,7 @@ const COMMENT = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
     if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
       assertBotItemOwnerWrite(item, writer.actor)
@@ -208,7 +220,7 @@ async function closeBotItem(
 ) {
   const writer = writerOf(params, context)
   const store = context.runtime.botItems.store()
-  const item = await resolveItem(store, params.item)
+  const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
   const { note, reason, force } = params
   const guard = await checkBotItemCloseGuard({ context, writer, item, to, note, reason, force })
   const actsFor = await closingChatActsFor(context, writer, item.uid)
@@ -262,7 +274,7 @@ const LINK = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
     const db = context.runtime.getOrchestrationDb()
     const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
     const startedBy: Record<string, string | null> =

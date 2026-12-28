@@ -56,9 +56,19 @@ export function openLinkedFileInEditor(
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
   // Why on shown: a new view is drawn only with main's frame.
-  const reveal = (shown: EditorOpenResult | null): void => {
+  const reveal = (shown: EditorOpenResult | null, fileIdElsewhere?: string): void => {
     if (!shown) {
       pdfReaderIntent?.dispose()
+      if (fileIdElsewhere && position.line !== null && isCurrentRequest()) {
+        scheduleEditorLineReveal(
+          useAppStore.getState,
+          file.filePath,
+          position.line,
+          position.column ?? 1,
+          fileIdElsewhere,
+          { canApply: isCurrentRequest }
+        )
+      }
       return
     }
     // Why: a link to an already-active tab otherwise changes nothing on screen.

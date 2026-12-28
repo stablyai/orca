@@ -84,8 +84,13 @@ function selectExistingLinks(
   )
 }
 
-const SAFE_LEADING_BOUNDARY_PATTERN = /[\s([{'",;=]/
-const SAFE_TRAILING_BOUNDARY_PATTERN = /[\s)\]}>'",;.:。！？，、；：]/
+// Why quotes on both sides: which one opens differs by language (`“a”`, `„a“`, `»a«`).
+const SAFE_LEADING_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}\p{Pf}'",;=。！？，、；：｡､＂＇＜]/u
+const SAFE_TRAILING_BOUNDARY_PATTERN =
+  /[\s)\]}>'",;.:。！？，、；：｡､＂＇＞…]|(?![([{])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}]/u
+// `src/a.ts（旧）.md` and `v1.0（旧）/a.md` name another file, which the detector cuts at the bracket.
+const LONGER_NAME_PATTERN =
+  /(?:…|[\p{Ps}\p{Pi}][^\r\n]{0,64}?[\p{Pe}\p{Pf}])(?:[\\/]|\.[\p{L}\p{N}])/uy
 const SENTENCE_PATH_PUNCTUATION_PATTERN =
   /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*([!?—。！？，、；：])/gu
 const QUOTED_TEXT_PATTERN = /"([^"\r\n]+)"|'([^"'\r\n]+)'/gu
@@ -107,6 +112,10 @@ function hasBoundedProseAfterDash(value: string, startIndex: number): boolean {
 
 function isSafeTrailingBoundary(value: string, endIndex: number): boolean {
   const boundary = value[endIndex]
+  LONGER_NAME_PATTERN.lastIndex = endIndex
+  if (LONGER_NAME_PATTERN.test(value)) {
+    return false
+  }
   if (boundary === undefined || SAFE_TRAILING_BOUNDARY_PATTERN.test(boundary)) {
     return true
   }
