@@ -3,6 +3,7 @@ import type {
   AgentSkillShareRequest
 } from '../../../../shared/skills/sharing/agent-skill-sharing-contract'
 import type { DiscoveredSkill } from '../../../../shared/skills/discovery/skills'
+import type { WslHostsSetting } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   SkillBundleInstallPreview,
@@ -155,7 +156,7 @@ export type RuntimeSkillCommandHost = {
   getRuntimeId(): string
   getUserDataPath(): string
   isPackaged(): boolean
-  getSettings(): { agentSkillSharingEnabled?: boolean }
+  getSettings(): { agentSkillSharingEnabled?: boolean } & WslHostsSetting
   listRepos(): {
     id: string
     path: string

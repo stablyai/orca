@@ -138,8 +138,14 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
       return { cancelled: false }
     }
     const turnId = (await input.resolveLiveTurnId?.()) ?? session.liveTurnId ?? input.turnId
-    const cancelled = await session.interruptTurn(turnId ?? undefined)
-    return { cancelled, ...(turnId ? { turnId } : {}) }
+    if (!turnId) {
+      return {
+        cancelled: false,
+        refusal: session.heldSends.size > 0 ? { turnMayOpen: true } : { turnNotRunning: true }
+      }
+    }
+    const cancelled = await session.interruptTurn(turnId)
+    return cancelled ? { cancelled: true, turnId } : { cancelled: false, refusal: {} }
   }
 
   supportsTurnInterrupt = (): boolean => true
@@ -147,7 +153,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   interruptTurn: NonNullable<StructuredAgentSessionAdapter['interruptTurn']> = async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
     const cancelled = await session.interruptTurn(input.turnId)
-    return { cancelled, turnId: input.turnId }
+    return cancelled ? { cancelled: true, turnId: input.turnId } : { cancelled: false, refusal: {} }
   }
 
   routePromptCancel = (): { kind: 'dismiss' } => ({ kind: 'dismiss' })
@@ -206,7 +212,6 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
       connection: session.connection,
       sessionId: session.mspSessionId,
       change: input.change,
-      replacesGoal: input.replacesGoal,
       signal: input.signal
     })
   }
@@ -252,6 +257,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (
     input
   ) => {
+    input.signal?.throwIfAborted()
     const accountDir =
       isAgentSessionAccountHome(input.accountHome) && 'path' in input.accountHome
         ? input.accountHome.path
@@ -260,7 +266,13 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     const connection =
       live && !live.connection.closed
         ? live.connection
-        : await this.openEphemeralConnection(accountDir, homedir(), true)
+        : await this.openEphemeralConnection(
+            accountDir,
+            homedir(),
+            true,
+            {},
+            { persistSessionLog: true }
+          )
     const ephemeral = !live || live.connection !== connection
     try {
       const lastTurnId = input.checkpoint?.turnId
@@ -274,6 +286,9 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
         { timeoutMs: FORK_TIMEOUT_MS, signal: input.signal }
       )
       const parsed = mspSessionResumeResultSchema.parse(result)
+      await connection
+        .command('session/leave', { sessionId: parsed.session.sessionId }, { timeoutMs: 2_000 })
+        .catch(() => undefined)
       return {
         agent: 'muse',
         sessionId: parsed.session.sessionId,
@@ -437,7 +452,8 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     accountDir: string,
     cwd: string,
     experimentalApi: boolean,
-    handlers: Partial<Parameters<NonNullable<MuseMspSessionDeps['openConnection']>>[1]> = {}
+    handlers: Partial<Parameters<NonNullable<MuseMspSessionDeps['openConnection']>>[1]> = {},
+    options: { persistSessionLog?: boolean } = {}
   ): Promise<MspConnection> {
     const invocation = await resolveMuseMspInvocation({
       accountDir,
@@ -448,7 +464,11 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     })
     const launch: ProviderProcessLaunch = {
       command: invocation.command,
-      args: [...invocation.prefixArgs, 'serve', '--no-session-log'],
+      args: [
+        ...invocation.prefixArgs,
+        'serve',
+        ...(options.persistSessionLog ? [] : ['--no-session-log'])
+      ],
       cwd,
       env: invocation.env
     }
