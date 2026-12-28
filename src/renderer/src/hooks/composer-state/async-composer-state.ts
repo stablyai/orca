@@ -11,6 +11,8 @@ import {
   getInitialAutoManagedWorkspaceName,
   getInitialGitHubPrStartPointSelection
 } from './composer-decisions'
+import { keptSetupChoiceFor, type KeptSetupChoice } from './workspace-setup/kept-setup-choice'
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 
 export function useComposerAsyncState(
   groups: Pick<
@@ -25,27 +27,36 @@ export function useComposerAsyncState(
     initialNote,
     initialProjectGroupId,
     initialRepoId,
-    keepsSetupChoice
+    initialWorkspaceTarget,
+    keepsSetupChoice,
+    repos
   } = groups.composerTargetStore
   const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
   const { initialLinkedWorkItemSeed, name, note, setName } = groups.sourceContextState
 
   const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
   const { repoId } = groups.runtimeTargetSelection
-  const [keptSetupChoice, setKeptSetupChoice] = useState(
+  const [lastKeptSetupChoice, setKeptSetupChoice] = useState<KeptSetupChoice | null>(
     // A project group keeps its own answer.
     initialRepoId && !initialProjectGroupId && initialChoices?.setupDecision
-      ? { repoId: initialRepoId, decision: initialChoices.setupDecision }
+      ? {
+          repoId: initialRepoId,
+          decision: initialChoices.setupDecision,
+          rowKey: initialChoices.setupDecisionRow,
+          hostId: initialWorkspaceTarget?.hostId
+        }
       : null
   )
+  const keptSetupChoice = keptSetupChoiceFor(lastKeptSetupChoice, repoId, selectedRepo, repos)
+  const selectedRowKey = selectedRepo && getRepoRowIdentity(selectedRepo)
   const chooseSetupDecision = useCallback(
     (decision: 'run' | 'skip'): void => {
       setSetupDecision(decision)
       if (keepsSetupChoice) {
-        setKeptSetupChoice({ repoId, decision })
+        setKeptSetupChoice({ repoId, decision, rowKey: selectedRowKey })
       }
     },
-    [keepsSetupChoice, repoId]
+    [keepsSetupChoice, repoId, selectedRowKey]
   )
 
   const [creating, setCreating] = useState(false)

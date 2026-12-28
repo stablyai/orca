@@ -70,7 +70,7 @@ export function useSourcePrefetchEffects(
     selectedRepoIsGit
   ])
 
-  const keptDecision = keptSetupChoice?.repoId === repoId ? keptSetupChoice.decision : undefined
+  const keptDecision = keptSetupChoice?.decision
   useEffect(() => {
     setSetupDecision(
       keptDecision ??

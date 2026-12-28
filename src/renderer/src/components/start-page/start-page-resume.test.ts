@@ -5,20 +5,24 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectHostSetup } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
 
 type Card = ComponentProps<typeof NewWorkspaceComposerCard>
 type PrBase = { baseBranch: string; compareBaseRef?: string }
 
-const project = (id: string): Repo => ({
+const project = (id: string, over: Partial<Repo> = {}): Repo => ({
   id,
   path: `/work/${id}`,
   displayName: id,
   badgeColor: '#000',
   addedAt: 0,
-  kind: 'git'
+  kind: 'git',
+  ...over
 })
 const pullRequest: GitHubWorkItem = {
   id: 'pr:7',
@@ -69,7 +73,6 @@ function openForm(): { card: () => Card; close: () => void } {
 
 /** Presses Create, lets the form close, fails the create and opens the form its error offers. */
 async function reopenAfterFailedCreate(form: ReturnType<typeof openForm>, beforeReopen = () => {}) {
-  act(() => form.card().onQuickAgentChange(null))
   act(() => form.card().onCreate())
   await pass(2000)
   form.close()
@@ -111,14 +114,17 @@ beforeEach(() => {
       {},
       {
         get: (_known, key) =>
-          key === 'worktrees'
-            ? new Proxy(
-                {},
-                {
-                  get: (_api, method) => (method === 'resolvePrBase' ? resolvePrBase : silentHost())
-                }
-              )
-            : silentHost()
+          key === 'preflight'
+            ? new Proxy({}, { get: () => async () => ['claude', 'codex'] })
+            : key === 'worktrees'
+              ? new Proxy(
+                  {},
+                  {
+                    get: (_api, method) =>
+                      method === 'resolvePrBase' ? resolvePrBase : silentHost()
+                  }
+                )
+              : silentHost()
       }
     )
   })
@@ -135,6 +141,7 @@ afterEach(() => {
 it('creates from the pull request, with its note, after Reopen', async () => {
   const form = openForm()
   await pass(10)
+  act(() => form.card().onQuickAgentChange(null))
   act(() => form.card().onSmartGitHubItemSelect(pullRequest))
   act(() => form.card().onNoteChange('mind the totals'))
   const reopened = await reopenAfterFailedCreate(form)
@@ -154,6 +161,7 @@ it('creates from the pull request, with its note, after Reopen', async () => {
 it('takes no branch along when its project is gone by the time of Reopen', async () => {
   const form = openForm()
   await pass(10)
+  act(() => form.card().onQuickAgentChange(null))
   act(() => form.card().onSmartGitHubItemSelect(pullRequest))
   await pass(10)
   act(() => form.card().onNoteChange('mind the totals'))
@@ -166,4 +174,135 @@ it('takes no branch along when its project is gone by the time of Reopen', async
     linkedWorkItem: null
   })
   expect(reopened.card().baseBranch).toBeUndefined()
+})
+
+it('keeps a Run answer for the copy it was given on, not for the same project elsewhere', async () => {
+  const askEachTime: Partial<Repo> = {
+    hookSettings: {
+      mode: 'override',
+      setupRunPolicy: 'ask',
+      scripts: { setup: 'make', archive: '' }
+    }
+  }
+  const here = project('shop', { ...askEachTime, executionHostId: 'local' })
+  const box = project('shop', { ...askEachTime, executionHostId: 'ssh:box', connectionId: 'box' })
+  const setup = (repo: Repo): ProjectHostSetup => ({
+    id: `setup-${repo.executionHostId}`,
+    projectId: 'p',
+    repoId: 'shop',
+    hostId: getRepoExecutionHostId(repo),
+    path: repo.path,
+    displayName: 'shop',
+    setupState: 'ready',
+    setupMethod: 'legacy-repo',
+    createdAt: 0,
+    updatedAt: 0
+  })
+  useAppStore.setState({
+    repos: [here, box],
+    projects: [
+      {
+        id: 'p',
+        displayName: 'shop',
+        badgeColor: '#000',
+        sourceRepoIds: ['shop'],
+        createdAt: 0,
+        updatedAt: 0
+      }
+    ],
+    projectHostSetups: [setup(here), setup(box)],
+    sshTargetLabels: new Map([['box', 'box']])
+  })
+  const target = { projectId: 'p', hostId: 'local', projectHostSetupId: 'setup-local' } as const
+  const opening = { initialRepoId: 'shop', initialWorkspaceTarget: target }
+  store().openModal('new-workspace-composer', opening)
+  const form = openForm()
+  await pass(10)
+  act(() => form.card().onQuickAgentChange(null))
+  act(() => form.card().onSmartGitHubItemSelect(pullRequest))
+  act(() => form.card().onSetupDecisionChange('run'))
+  const reopened = await reopenAfterFailedCreate(form)
+  expect(reopened.card().setupDecision).toBe('run')
+
+  act(() => reopened.card().onProjectHostSetupChange?.('setup-ssh:box'))
+  await pass(10)
+  expect(reopened.card()).toMatchObject({
+    selectedRepoExecutionHostId: 'ssh:box',
+    setupDecision: null
+  })
+  reopened.close()
+
+  // A draft from before answers knew their copy: its own host has to be the selected one.
+  for (const [hostId, decision] of [
+    ['local', 'run'],
+    ['ssh:box', null]
+  ] as const) {
+    store().openModal('new-workspace-composer', {
+      ...opening,
+      resumed: { places: {}, command: '', projectless: false, choices: { setupDecision: 'run' } }
+    })
+    const draft = openForm()
+    await pass(10)
+    if (hostId !== 'local') {
+      act(() => draft.card().onProjectHostSetupChange?.(`setup-${hostId}`))
+      await pass(10)
+    }
+    expect(draft.card()).toMatchObject({
+      selectedRepoExecutionHostId: hostId,
+      setupDecision: decision
+    })
+    draft.close()
+  }
+})
+
+it('takes typed text as a branch name after Reopen only until another mode is chosen', async () => {
+  const form = openForm()
+  await pass(10)
+  act(() => form.card().onQuickAgentChange(null))
+  act(() => form.card().onSmartGitHubItemSelect(pullRequest))
+  act(() => form.card().onSmartNameModeChange?.('branches'))
+  const reopened = await reopenAfterFailedCreate(form)
+  expect(reopened.card().smartNameMode).toBe('branches')
+  act(() => reopened.card().onClearSmartNameSelection())
+  act(() => reopened.card().onNameValueChange('UI/UX polish'))
+  act(() => reopened.card().onSmartNameModeChange?.('text'))
+  act(() => reopened.card().onCreate())
+  await pass(100)
+  const [created] = Object.values(store().pendingWorktreeCreations)
+  expect(created?.request.name).toBe('UI/UX polish')
+  expect(created?.request.branchNameOverride).toBeUndefined()
+})
+
+it("starts a fallback agent after Reopen without the disabled agent's arguments", async () => {
+  useAppStore.setState({ settings: { ...getDefaultSettings('/home'), defaultTuiAgent: 'codex' } })
+  const form = openForm()
+  await pass(50)
+  act(() => form.card().onSmartGitHubItemSelect(pullRequest))
+  act(() =>
+    form.card().onQuickAgentChange('claude', 'terminal', {
+      agent: 'claude',
+      surface: 'terminal',
+      choices: { options: {} },
+      arguments: '--for-claude-only'
+    })
+  )
+  await pass(50)
+  expect(form.card().quickAgent).toBe('claude')
+  useAppStore.setState({
+    settings: {
+      ...getDefaultSettings('/home'),
+      defaultTuiAgent: 'codex',
+      disabledTuiAgents: ['claude']
+    }
+  })
+  await pass(50)
+  const reopened = await reopenAfterFailedCreate(form)
+  await pass(50)
+  act(() => reopened.card().onCreate())
+  await pass(10)
+  lookups.shift()!.answer({ baseBranch: 'refs/pull/7/head' })
+  await pass(100)
+  const [created] = Object.values(store().pendingWorktreeCreations)
+  expect(created?.request.agent).toBe('codex')
+  expect(JSON.stringify(created?.request)).not.toContain('--for-claude-only')
 })
