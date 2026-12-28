@@ -94,7 +94,7 @@ it('bounds webhook reads across a silent stream, a notice and a late reply', asy
   }
 })
 
-// #79956: every bot refresher (route bot, Slack mirror, card and store watches) took its own
+// #90427: every bot refresher (route bot, Slack mirror, card and store watches) took its own
 // runtime.clientEvents slot of the page's 32 instead of joining the connection's shared stream.
 it('opens one client events stream for every bot refresher on a connection', async () => {
   const io = countIo()
