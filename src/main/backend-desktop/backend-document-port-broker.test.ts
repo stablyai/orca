@@ -531,6 +531,7 @@ it('keeps gap input across restarts only for the same confirmed shell and drops 
     ptyApi.write('c', 'second', 'driving')
     ipc.emit('backend:connectionChanged', {}, { connected: true })
     await vi.advanceTimersByTimeAsync(0)
+    expect(ptyApi.holdReconnectInput?.('c', 'waiting')).toBe(true)
     await attach('b')
     await attach('d', 'other')
     await attach('c')
@@ -540,7 +541,11 @@ it('keeps gap input across restarts only for the same confirmed shell and drops 
     expect(replay).toEqual([
       expect.objectContaining({
         c: 'pty:write',
-        p: expect.objectContaining({ id: 'c', data: 'firstsecond', expectedIncarnationId: 'shell' })
+        p: expect.objectContaining({
+          id: 'c',
+          data: 'firstsecondwaiting',
+          expectedIncarnationId: 'shell'
+        })
       })
     ])
     current.backendSide.postMessage({

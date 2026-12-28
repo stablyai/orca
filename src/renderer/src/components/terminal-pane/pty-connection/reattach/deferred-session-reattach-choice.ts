@@ -71,6 +71,7 @@ export type DeferredSessionReattachChoiceSession = HiddenAgentResumeDeferralSess
   MainPaneAttachSession &
   Pick<
     ConnectPanePtySession,
+    | 'waitingForLocalPtyId'
     | 'hadExistingPaneTransportAtConnect'
     | 'syncPanePtyLayoutBinding'
     | 'mountFollowsTerminalPark'
@@ -181,6 +182,13 @@ export function runDeferredSessionReattachChoice(
     return
   }
   if (deferredReattachSessionId) {
+    if (
+      !session.runtimeEnvironmentId &&
+      !session.unservedSshTargetId &&
+      window.api.pty.holdReconnectInput
+    ) {
+      session.waitingForLocalPtyId = deferredReattachSessionId
+    }
     startDeferredSessionReattachUnlessHiddenAgentResume(session, deferredReattachSessionId)
   } else if (detachedPtyId) {
     // Attach the exact mirrored-leaf PTY; it should not spawn a replacement host tab.

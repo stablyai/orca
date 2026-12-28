@@ -50,6 +50,7 @@ type PtyInputForwardSession = PaneSessionBase &
   StaleMouseTrackingSession &
   Pick<
     ConnectPanePtySession,
+    | 'waitingForLocalPtyId'
     | 'interruptedLine'
     | 'sendDesktopQueryReplyImmediate'
     | 'isNativeWindowsConpty'
@@ -93,7 +94,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       isCodexPaneStale({
         tabId: session.deps.tabId,
         worktreeId: session.deps.worktreeId,
-        panePtyId: currentPtyId
+        panePtyId: currentPtyId ?? session.waitingForLocalPtyId ?? null
       })
     ) {
       session.clearPendingTerminalInputIntent()
@@ -130,6 +131,20 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       return
     }
     if (session.captureAgentPreReadyInput?.(data, wasUserInput)) {
+      session.clearPendingTerminalInputIntent()
+      return
+    }
+    // A pane drawn during the outage can still be waiting for its first attach on this port.
+    const waitingId = session.waitingForLocalPtyId
+    if (
+      wasUserInput &&
+      !currentPtyId &&
+      waitingId &&
+      !session.disposed &&
+      (isPtyLocked(waitingId) ||
+        session.deps.isPtyShutdownPending(waitingId) ||
+        window.api.pty.holdReconnectInput?.(waitingId, data) !== undefined)
+    ) {
       session.clearPendingTerminalInputIntent()
       return
     }

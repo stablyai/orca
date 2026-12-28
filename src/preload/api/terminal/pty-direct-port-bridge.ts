@@ -246,6 +246,7 @@ export const ptyReconnectApi: Partial<
     | 'writeAccepted'
     | 'onReconnected'
     | 'onShellRestored'
+    | 'holdReconnectInput'
     | 'onDeliveryReset'
     | 'onDroppedReconnectInput'
     | 'reportLostPreviewInput'
@@ -256,6 +257,7 @@ export const ptyReconnectApi: Partial<
       writeAccepted,
       onReconnected,
       onShellRestored: reconnect.onRestored,
+      holdReconnectInput: reconnect.tryHold,
       onDeliveryReset,
       onDroppedReconnectInput,
       ...(readWindowKindArgument(process.argv) === 'dashboard'

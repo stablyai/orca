@@ -13,6 +13,7 @@ import type { PaneSessionBase } from '../pane-session-field-groups'
 
 export type ActivePanePtyBinding = {
   remotePtyIncarnationId?: string | null
+  waitingForLocalPtyId?: string
   activePanePtyBinding: string | null
   activePanePtyBindingBoundAt: number | null
   spawnedFreshPtyId: string | null
@@ -119,6 +120,7 @@ export function installActivePanePtyBinding(session: ActivePanePtyBindingSession
     if (session.handledExitPtyId === ptyId) {
       session.handledExitPtyId = null
     }
+    session.waitingForLocalPtyId = undefined
     session.activePanePtyBinding = ptyId
     session.reportPanePtyVisibility(ptyId, session.deps.isVisibleRef.current)
     // Why: record bind time on the spawn/attach chokepoint so the reconcile
