@@ -101,7 +101,7 @@ describe('warm-catalog explicit id selector performance contract', () => {
           setWorktreeMeta: (_id, patch) => makeWorktreeMeta(patch)
         })
       )
-      runtime.setAgentBrowserBridge(makeBridge())
+      runtime.parts.browser.setAgentBrowserBridge(makeBridge())
       try {
         // Warm the real RuntimeResolvedWorktreeCache through a public catalog consumer.
         await runtime.readAgentWorkspaceSet('nonexistent-bot')
@@ -131,7 +131,7 @@ describe('warm-catalog explicit id selector performance contract', () => {
           idNorms.mockRestore()
         }
       } finally {
-        runtime.setAgentBrowserBridge(null)
+        runtime.parts.browser.setAgentBrowserBridge(null)
       }
     }
   )
