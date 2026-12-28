@@ -20,8 +20,6 @@ export type BridgeSessionBack = {
   readonly workspacePeerRoutes?: true
   /** The page's `ready` said it reads `connectorReturn` frames. */
   readonly connectorReturnFrames?: true
-  /** The page's `ready` said it filters relayed hosts by per-relay runtimeId. */
-  readonly directPairingRuntimeIds?: true
   /** Connector sources the live document claimed before a client-driven host rebuild. */
   readonly connectorReturnSources?: readonly ConnectorLinkSource[]
   readonly terminalKeyRailClaim?: { readonly inputOwner?: string }

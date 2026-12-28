@@ -53,7 +53,6 @@ export function createPageReadyFrame(): Extract<BridgeClientMessage, { type: 're
     botItemLinks: true,
     relayedGroupRooms: true,
     workspacePeerRoutes: true,
-    connectorReturnFrames: true,
-    directPairingRuntimeIds: true
+    connectorReturnFrames: true
   }
 }

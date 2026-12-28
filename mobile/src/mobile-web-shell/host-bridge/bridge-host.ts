@@ -73,7 +73,6 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
   const subscriptions = new BridgeHostSubscriptions({
     hostId: host.id,
-    canRefreshDirectPairings: () => pageReaders.directPairingRuntimeIds,
     client,
     holdReplay: verdict.holdReplay,
     post: sendJson,
@@ -277,7 +276,6 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
         // Close is not host disposal; the next document sends ready over this same view.
         settleAll(false)
         serving = false
-        pageReaders.directPairingRuntimeIds = false
         back.drop()
         connectorReturn.drop()
         terminalKeyRail.readClaim(false)

@@ -22,10 +22,7 @@ import { createNativeMediaVerbServer } from './media-picking/native-media'
 import { discardStagedMedia, nativeMediaDeviceDeps } from './media-picking/native-media-device'
 import { recomputeOn } from '../hooks/recompute-on'
 import { BRIDGE_DIRECT_PAIRINGS_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-direct-pairings-verb'
-import {
-  directPairingIdentities,
-  directPairingInstallationIds
-} from '../host-descriptors/direct-pairing-installations'
+import { directPairingInstallationIds } from '../host-descriptors/direct-pairing-installations'
 
 export type NativeDeviceVerb = Exclude<
   BridgeNativeVerb,
@@ -80,17 +77,7 @@ export function useNativeDeviceVerbs(
         return serveNativeLinkOpenVerb(params)
       }
       if (verb === BRIDGE_DIRECT_PAIRINGS_VERB) {
-        const includeRuntimeIds =
-          typeof params === 'object' &&
-          params !== null &&
-          'includeRuntimeIds' in params &&
-          params.includeRuntimeIds === true
-        const installationIds = directPairingInstallationIds(hostId)
-        return Promise.resolve(
-          includeRuntimeIds
-            ? { installationIds, pairings: directPairingIdentities(hostId) }
-            : { installationIds }
-        )
+        return Promise.resolve({ installationIds: directPairingInstallationIds(hostId) })
       }
       if (verb === 'native.audio.start') {
         return speech.mayCapture().then((may) =>

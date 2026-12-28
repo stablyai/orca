@@ -251,20 +251,20 @@ export function readDirectPairingInstallations(): ReadonlyMap<string, DirectPair
   return acceptedPairings()
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeDirectPairingInstallations(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
   }
 }
 
-export function subscribeDirectPairingInstallations(listener: () => void): () => void {
-  return subscribe(listener)
-}
-
 /** Each directly paired host's installation, less pairings the host refused; re-read as they change. */
 export function useDirectPairingInstallations(): ReadonlyMap<string, DirectPairing> {
-  return useSyncExternalStore(subscribe, acceptedPairings, acceptedPairings)
+  return useSyncExternalStore(
+    subscribeDirectPairingInstallations,
+    acceptedPairings,
+    acceptedPairings
+  )
 }
 
 /** Direct pairings that reach their server at least as far as `viaHostId` (the relaying desktop)
@@ -278,27 +278,4 @@ export function directPairingInstallationIds(viaHostId: string | null): string[]
       )
     )
   ]
-}
-
-/** Direct pairing identities (including runtimeId and staleRuntimeIds) reachable at least as far as `viaHostId`. */
-export function directPairingIdentities(viaHostId: string | null): {
-  installationId: string
-  runtimeId?: string
-  staleRuntimeIds?: string[]
-}[] {
-  const viaOffLan = viaHostId !== null && offLanHosts.has(viaHostId)
-  return [...acceptedPairings()].flatMap(([hostId, pairing]) => {
-    if (!pairing.installationId || (viaOffLan && !offLanHosts.has(hostId))) {
-      return []
-    }
-    return [
-      {
-        installationId: pairing.installationId,
-        ...(pairing.runtimeId !== undefined ? { runtimeId: pairing.runtimeId } : {}),
-        ...(pairing.staleRuntimeIds && pairing.staleRuntimeIds.size > 0
-          ? { staleRuntimeIds: [...pairing.staleRuntimeIds].toSorted() }
-          : {})
-      }
-    ]
-  })
 }

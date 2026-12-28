@@ -11,46 +11,7 @@ import {
   type SharedClientEvent
 } from '../../transport/connection/shared-client-events'
 import { relayHostsListRead } from './server-workspace-operations'
-import {
-  readDirectPairingInstallations,
-  type DirectPairingFilter
-} from './direct-pairing-installations-read'
-
-const NO_DIRECT_PAIRINGS: DirectPairingFilter = { installationIds: new Set() }
-
-function matchesDirectPairingHost(
-  filter: DirectPairingFilter,
-  host: Pick<MobileRelayHost, 'installationId' | 'runtimeId'>
-): boolean {
-  const installationId = host.installationId
-  if (installationId === undefined) {
-    return false
-  }
-  if (filter.pairings === undefined) {
-    return filter.installationIds.has(installationId)
-  }
-  return filter.pairings.some(
-    (pairing) =>
-      pairing.installationId === installationId &&
-      (pairing.runtimeId === undefined ||
-        host.runtimeId === undefined ||
-        pairing.runtimeId === host.runtimeId ||
-        (pairing.staleRuntimeIds?.includes(host.runtimeId) ?? false))
-  )
-}
-
-function sameDirectPairingFilter(a: DirectPairingFilter, b: DirectPairingFilter): boolean {
-  if (
-    a.installationIds.size !== b.installationIds.size ||
-    ![...a.installationIds].every((id) => b.installationIds.has(id))
-  ) {
-    return false
-  }
-  if (a.pairings === undefined || b.pairings === undefined) {
-    return a.pairings === b.pairings
-  }
-  return JSON.stringify(a.pairings) === JSON.stringify(b.pairings)
-}
+import { readDirectPairingInstallations } from './direct-pairing-installations-read'
 import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 // Count polling cadence from the last completed read.
@@ -81,8 +42,8 @@ const feeds = new WeakMap<RpcClient, RelayHostsFeed>()
 
 function createFeed(client: RpcClient): RelayHostsFeed {
   let snapshot: readonly MobileRelayHost[] | null = null
-  // Installations (and runtime identities when available) this phone pairs with directly; `listed` is `snapshot` without matches.
-  let direct: DirectPairingFilter = NO_DIRECT_PAIRINGS
+  // Installations this phone pairs with directly; `listed` is `snapshot` without them.
+  let direct: ReadonlySet<string> = new Set()
   let listed: readonly MobileRelayHost[] | null = null
   let lastRead: readonly MobileRelayHost[] | null = null
   const returns = new Map<string, { count: number; at: number }>()
@@ -112,10 +73,11 @@ function createFeed(client: RpcClient): RelayHostsFeed {
 
   const publish = (
     next: readonly MobileRelayHost[] | null,
-    nextDirect: DirectPairingFilter = direct
+    nextDirect: ReadonlySet<string> = direct
   ): void => {
     // Why: an unchanged poll keeps its identity, so readers do not re-render every tick.
-    const sameDirect = sameDirectPairingFilter(nextDirect, direct)
+    const sameDirect =
+      nextDirect.size === direct.size && [...nextDirect].every((id) => direct.has(id))
     if (sameDirect && JSON.stringify(next) === JSON.stringify(snapshot)) {
       return
     }
@@ -129,7 +91,10 @@ function createFeed(client: RpcClient): RelayHostsFeed {
     lastRead = next ?? lastRead
     snapshot = next
     direct = nextDirect
-    listed = next?.filter((host) => !matchesDirectPairingHost(nextDirect, host)) ?? null
+    listed =
+      next?.filter(
+        (host) => host.installationId === undefined || !nextDirect.has(host.installationId)
+      ) ?? null
     for (const listener of listeners.keys()) {
       listener()
     }

@@ -2,7 +2,7 @@ import type { BrowserScreencastFrame } from '../../browser/screencast/browser-sc
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
 import {
-  directPairingIdentities,
+  directPairingInstallationIds,
   subscribeDirectPairingInstallations
 } from '../../host-descriptors/direct-pairing-installations'
 import {
@@ -10,20 +10,9 @@ import {
   type SharedClientEvent
 } from '../../transport/connection/shared-client-events'
 
-function directPairingsKey(hostId: string): string {
-  return directPairingIdentities(hostId)
-    .map(
-      (p) =>
-        `${p.installationId}\u0001${p.runtimeId ?? ''}\u0001${(p.staleRuntimeIds ?? []).join('\u0002')}`
-    )
-    .toSorted()
-    .join('\0')
-}
-
 export function openBridgeHostSubscription(args: {
   id: string
-  hostId?: string
-  canRefreshDirectPairings?: () => boolean
+  hostId: string
   method: string
   params: unknown
   client: RpcClient
@@ -36,7 +25,6 @@ export function openBridgeHostSubscription(args: {
   const {
     id,
     hostId,
-    canRefreshDirectPairings,
     method,
     params,
     client,
@@ -52,15 +40,7 @@ export function openBridgeHostSubscription(args: {
     onBinaryFrame === undefined &&
     envelope === undefined
   ) {
-    return subscribeBridgeSharedClientEvents({
-      id,
-      hostId,
-      canRefreshDirectPairings,
-      client,
-      isOpen,
-      deliver,
-      holdReplay
-    })
+    return subscribeBridgeSharedClientEvents({ id, hostId, client, isOpen, deliver, holdReplay })
   }
   return client.subscribe(
     method,
@@ -94,14 +74,13 @@ function toPageClientEvent(event: SharedClientEvent): unknown {
 // Share the native host's single runtime.clientEvents wire stream while matching per-stream holdReplay and terminal end/error semantics.
 export function subscribeBridgeSharedClientEvents(args: {
   id: string
-  hostId?: string
-  canRefreshDirectPairings?: () => boolean
+  hostId: string
   client: RpcClient
   isOpen: () => boolean
   deliver: (payload: unknown) => void
   holdReplay?: (id: string, resend: () => void) => boolean
 }): () => void {
-  const { id, hostId, canRefreshDirectPairings, client, isOpen, deliver, holdReplay } = args
+  const { id, hostId, client, isOpen, deliver, holdReplay } = args
   let finished = false
   let held = false
   let sawLiveWhileHeld = false
@@ -122,9 +101,8 @@ export function subscribeBridgeSharedClientEvents(args: {
     const stop = stopShared
     stopShared = null
     stop?.()
-    const stopPairingWatch = stopPairings
+    stopPairings?.()
     stopPairings = null
-    stopPairingWatch?.()
   }
 
   const recordHeldEvent = (event: SharedClientEvent, terminal: boolean): void => {
@@ -162,7 +140,7 @@ export function subscribeBridgeSharedClientEvents(args: {
     }
   }
 
-  const forwardEvent = (event: SharedClientEvent): void => {
+  const stop = subscribeSharedClientEvents(client, (event) => {
     if (finished || !isOpen()) {
       return
     }
@@ -180,33 +158,27 @@ export function subscribeBridgeSharedClientEvents(args: {
       finish()
     }
     deliver(toPageClientEvent(event))
-  }
-
-  const stop = subscribeSharedClientEvents(client, forwardEvent)
+  })
 
   if (finished) {
     stop()
     return () => undefined
   }
   stopShared = stop
-  if (hostId !== undefined) {
-    let lastKey = directPairingsKey(hostId)
-    stopPairings = subscribeDirectPairingInstallations(() => {
-      // Fail closed for pages that have not opted into per-relay runtime identities.
-      if (canRefreshDirectPairings?.() !== true) {
-        return
-      }
-      const nextKey = directPairingsKey(hostId)
-      if (nextKey === lastKey) {
-        return
-      }
-      lastKey = nextKey
-      // Never let a local invalidation overwrite a pending terminal frame while held.
-      if (held && heldTerminalEvent !== null) {
-        return
-      }
-      forwardEvent({ type: 'relayHostsChanged' })
-    })
-  }
+  const pairedInstallations = (): string =>
+    directPairingInstallationIds(hostId).toSorted().join('\0')
+  let lastPaired = pairedInstallations()
+  // The page hides relayed copies of servers this phone pairs with, which the desktop cannot announce.
+  stopPairings = subscribeDirectPairingInstallations(() => {
+    const paired = pairedInstallations()
+    if (paired === lastPaired || !isOpen()) {
+      return
+    }
+    lastPaired = paired
+    // A held stream releases a ready, which re-reads the list, or its own end/error.
+    if (!held) {
+      deliver({ type: 'relayHostsChanged' })
+    }
+  })
   return finish
 }
