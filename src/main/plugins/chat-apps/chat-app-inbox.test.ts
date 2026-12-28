@@ -595,9 +595,12 @@ it.each([
   ['a number for an approval', APPROVAL, '1', undefined],
   ['a number for what Orca itself asks', { ...DRINK, raisedBy: 'orca' }, '1', undefined],
   ['other words while the assistant works on', { ...DRINK, outlivesTurn: true }, 'milk', undefined]
-])('reads %s in a thread', async (_what, prompt, text, choice) => {
-  const message = { thread: 't1', text, sentAt: ASKED_AT + 1 }
-  const { isDone, answers, said } = await answerIn('room%3A1:thread/t1', prompt, message)
+])('reads %s in a thread or a direct chat', async (_what, prompt, text, choice) => {
+  // In a group nobody sees what Orca itself asks.
+  const isDirect = 'raisedBy' in prompt
+  const place = isDirect ? 'dm:direct' : 'room%3A1:thread/t1'
+  const message = { ...(isDirect ? IN_DIRECT : { thread: 't1' }), text, sentAt: ASKED_AT + 1 }
+  const { isDone, answers, said } = await answerIn(place, prompt, message)
   expect(isDone).toBe(choice !== undefined)
   expect(answers.map((call: unknown[]) => call[3])).toEqual(choice ? [{ optionId: choice }] : [])
   expect(said.slice(2)).toEqual(
