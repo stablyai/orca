@@ -42,6 +42,8 @@ type ArchiveMethod =
   | 'ownerMessages.owner.archiveBody'
   | 'ownerMessages.owner.deleteArchived'
 
+type ArchiveDeletion = { deleted: number; kept: string[] }
+
 const archiveRpc = <T>(method: ArchiveMethod, params: unknown): Promise<T> =>
   callRuntimeRpc<T, ArchiveMethod>(ownBotHost().target, method, params, { background: true })
 
@@ -55,6 +57,8 @@ export function useOwnerMessageArchive(): OwnerMessageArchiveView {
   // Deleted here: a read that started earlier must not bring them back.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
   const [goneSources, setGoneSources] = useState<readonly OwnerMessageArchiveSource[]>([])
+  // Answers their agents have not read yet: the delete kept them.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   const [bodies, setBodies] = useState<ReadonlyMap<string, string>>(new Map())
   // Only the newest first-page read counts.
   const reads = useRef(0)
@@ -131,14 +135,33 @@ export function useOwnerMessageArchive(): OwnerMessageArchiveView {
     [t]
   )
 
+  const keep = useCallback(
+    (ids: readonly string[]) => {
+      if (ids.length === 0) {
+        return
+      }
+      setKept((held) => new Set([...held, ...ids]))
+      toast.info(
+        t(
+          'activityInbox.archiveAnswerKept',
+          'An answer its agent has not read yet stays until it does.'
+        )
+      )
+    },
+    [t]
+  )
+
   const remove = useCallback(
     (ids: readonly string[]) => {
       setDeleting((held) => new Set([...held, ...ids]))
       const done = (): void =>
         setDeleting((held) => new Set([...held].filter((id) => !ids.includes(id))))
-      void archiveRpc('ownerMessages.owner.deleteArchived', { ids: [...ids] }).then(
-        () => {
-          setGone((held) => new Set([...held, ...ids]))
+      void archiveRpc<ArchiveDeletion>('ownerMessages.owner.deleteArchived', {
+        ids: [...ids]
+      }).then(
+        (result) => {
+          setGone((held) => new Set([...held, ...ids.filter((id) => !result.kept.includes(id))]))
+          keep(result.kept)
           done()
         },
         (error: unknown) => {
@@ -147,17 +170,20 @@ export function useOwnerMessageArchive(): OwnerMessageArchiveView {
         }
       )
     },
-    [failDelete]
+    [failDelete, keep]
   )
 
   const removeSource = useCallback(
     (source: OwnerMessageArchiveSource) => {
-      void archiveRpc('ownerMessages.owner.deleteArchived', {
+      void archiveRpc<ArchiveDeletion>('ownerMessages.owner.deleteArchived', {
         worktreeId: source.worktreeId,
         closedAtMost: source.newestClosedAt
-      }).then(() => setGoneSources((held) => [...held, source]), failDelete)
+      }).then((result) => {
+        setGoneSources((held) => [...held, source])
+        keep(result.kept)
+      }, failDelete)
     },
-    [failDelete]
+    [failDelete, keep]
   )
 
   const readBody = useCallback((id: string) => {
@@ -175,13 +201,15 @@ export function useOwnerMessageArchive(): OwnerMessageArchiveView {
     () =>
       loaded?.messages.filter(
         (message) =>
-          !gone.has(message.id) &&
-          !goneSources.some(
-            (source) =>
-              source.worktreeId === message.worktreeId && message.closedAt <= source.newestClosedAt
-          )
+          kept.has(message.id) ||
+          (!gone.has(message.id) &&
+            !goneSources.some(
+              (source) =>
+                source.worktreeId === message.worktreeId &&
+                message.closedAt <= source.newestClosedAt
+            ))
       ) ?? null,
-    [loaded, gone, goneSources]
+    [loaded, gone, goneSources, kept]
   )
   return {
     messages,

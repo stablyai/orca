@@ -60,8 +60,8 @@ export const OWNER_MESSAGE_METHODS = [
           { effectsApplied: false }
         )
       }
-      // An answer goes only to a launch Orca can confirm again: not to an agent typed into a shell, nor one
-      // on a computer Orca reaches through a bridge.
+      // An answer goes only to an asker Orca can confirm again, by its launch or its agent process: never
+      // to one on a computer Orca reaches through a bridge.
       if (
         kind === 'question' &&
         author.processIncarnation !== null &&
@@ -222,12 +222,13 @@ export const OWNER_MESSAGE_METHODS = [
     params: OwnerMessagesOwnerDeleteArchived,
     handler: (which, context) => {
       ownerOnly(context, OWNER_ONLY)
-      const deleted =
-        context.runtime.getExistingOrchestrationDb()?.ownerMessages.deleteArchived(which) ?? 0
-      if (deleted > 0) {
-        context.runtime.parts.mail.notifyOwnerMessagesChanged()
+      const result = context.runtime
+        .getExistingOrchestrationDb()
+        ?.ownerMessages.deleteArchived(which) ?? { deleted: 0, kept: [] }
+      if (result.deleted > 0) {
+        changed(context)
       }
-      return { deleted }
+      return result
     }
   }),
   ...OWNER_QUESTION_ANSWER_METHODS

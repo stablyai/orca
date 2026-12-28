@@ -62,6 +62,8 @@ export type OwnerMessageArchiveDeletion =
   | { worktreeId: string | null; closedAtMost: number }
   | { closedBefore: number }
 
+const ANSWER_UNREAD_SQL = `EXISTS (SELECT 1 FROM messages m WHERE m.id = answer_mail_id AND m.read = 0)`
+
 function deletionFilter(which: OwnerMessageArchiveDeletion): [string, (string | number | null)[]] {
   if ('ids' in which) {
     return ['id IN (SELECT value FROM json_each(?))', [JSON.stringify(which.ids)]]
@@ -155,14 +157,20 @@ export class OwnerMessageStore extends OrchestrationStore {
       .map(toOwnerMessage)
   }
 
-  /** Deletes archived messages, never an open one; returns how many went. The archive's reads run on the reader thread. */
-  deleteArchived(which: OwnerMessageArchiveDeletion): number {
+  /** Deletes archived messages, never an open one, nor an answer its agent has not read yet: that agent
+   *  reads it from this row, and its question reopens from it if the agent ends first. Returns how many
+   *  went and the ids kept. The archive's reads run on the reader thread. */
+  deleteArchived(which: OwnerMessageArchiveDeletion): { deleted: number; kept: string[] } {
     const [filter, args] = deletionFilter(which)
-    return Number(
-      this.db
-        .prepare(`DELETE FROM owner_messages WHERE closed_at IS NOT NULL AND ${filter}`)
-        .run(...args).changes
-    )
+    const where = `closed_at IS NOT NULL AND ${filter}`
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: selects only id.
+    const kept = this.db
+      .prepare(`SELECT id FROM owner_messages WHERE ${where} AND ${ANSWER_UNREAD_SQL}`)
+      .all(...args) as { id: string }[]
+    const deleted = this.db
+      .prepare(`DELETE FROM owner_messages WHERE ${where} AND NOT ${ANSWER_UNREAD_SQL}`)
+      .run(...args).changes
+    return { deleted: Number(deleted), kept: kept.map((row) => row.id) }
   }
 
   /** New words for the author's own message while its owner has not dealt with it. */

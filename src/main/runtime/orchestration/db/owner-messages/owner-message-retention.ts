@@ -21,7 +21,10 @@ export function createOwnerMessageRetentionPrune(
     prunedAt = Date.now()
     try {
       const days = retention.days()
-      if (days !== null && messages.deleteArchived({ closedBefore: Date.now() - days * DAY }) > 0) {
+      if (
+        days !== null &&
+        messages.deleteArchived({ closedBefore: Date.now() - days * DAY }).deleted > 0
+      ) {
         retention.deleted()
       }
     } catch (error) {

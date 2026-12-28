@@ -83,11 +83,43 @@ it('pages newest closed first, then by id, and never deletes an open message', (
     ids[0]
   ])
 
-  expect(db.ownerMessages.deleteArchived({ ids: [open, ids[1]!] })).toBe(1)
-  expect(db.ownerMessages.deleteArchived({ closedBefore: 200 })).toBe(1)
+  const one = { deleted: 1, kept: [] }
+  expect(db.ownerMessages.deleteArchived({ ids: [open, ids[1]!] })).toEqual(one)
+  expect(db.ownerMessages.deleteArchived({ closedBefore: 200 })).toEqual(one)
   // A source's delete stops at the newest message its confirm counted.
-  expect(db.ownerMessages.deleteArchived({ worktreeId: 'wt_1', closedAtMost: 300 })).toBe(1)
+  expect(db.ownerMessages.deleteArchived({ worktreeId: 'wt_1', closedAtMost: 300 })).toEqual(one)
   expect(page(db, 10).messages.map((message) => message.id)).toEqual([ids[4], ids[3]])
   expect(db.ownerMessages.listOpen().map((message) => message.id)).toEqual([open])
+  db.close()
+})
+
+it('keeps an answered question in the archive until its agent reads the answer', () => {
+  const db = new OrchestrationDb(':memory:')
+  const id = db.ownerMessages.add(author, {
+    kind: 'question',
+    title: 'Ship it?',
+    body: '',
+    agent: null,
+    model: null
+  }).id
+  const mailId = `msg_question_answer_${id}`
+  db.ownerQuestionAnswers.answer(id, 'Yes', 1, mailId)
+  db.messages.insertMessage({
+    id: mailId,
+    from: 'owner',
+    to: 'term_asker',
+    type: 'status',
+    subject: 'Answer: Ship it?',
+    body: 'notice'
+  })
+
+  // The asker reads the answer from this row, and the question reopens from it if the asker ends first.
+  expect(db.ownerMessages.deleteArchived({ ids: [id] })).toEqual({ deleted: 0, kept: [id] })
+  expect(db.ownerMessages.deleteArchived({ closedBefore: Number.MAX_SAFE_INTEGER })).toEqual({
+    deleted: 0,
+    kept: [id]
+  })
+  db.db.prepare('UPDATE messages SET read = 1 WHERE id = ?').run(mailId)
+  expect(db.ownerMessages.deleteArchived({ ids: [id] })).toEqual({ deleted: 1, kept: [] })
   db.close()
 })
