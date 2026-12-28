@@ -124,9 +124,7 @@ export async function resolveOpenNewWindowClaim(params: {
       hostTarget?.kind === 'runtime'
         ? new RuntimeClient(client.userDataPath, undefined, null, hostTarget.environmentId)
         : client
-    const { bots, botsEnabled } = (
-      await botsClient.call<{ bots: Bot[]; botsEnabled?: boolean }>('bots.list')
-    ).result
+    const { bots, botsEnabled } = (await botsClient.call('bots.list')).result
     if (botsEnabled === false) {
       throw new RuntimeClientError('invalid_argument', 'Bots are turned off in Settings.')
     }
