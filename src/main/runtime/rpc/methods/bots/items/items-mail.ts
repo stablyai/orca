@@ -192,7 +192,7 @@ function recordReviewReceipt(mail: BotItemMail): void {
 }
 
 function pendingItemMail(runtime: OrcaRuntimeService, batch: BotItemMail): BotItemMail | null {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const ids = batch.reviewIds
   if (!ids) {
     return db.inbox.getMessageById(botItemMailId(batch.id)) ? null : batch
@@ -278,7 +278,7 @@ export async function sendBotItemMail(
   if (!owed) {
     return true
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (notedSelfEchoes.get(db)?.has(owed.id)) {
     return true
   }

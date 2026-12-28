@@ -132,8 +132,12 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const routeIdleItem = createBotIdleItemChatRouter()
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
-      getOrchestrationDb: () => runtime.getOrchestrationDb(),
-      getExistingOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => runtime.parts.orchestration.getOrchestrationDb(),
+          getExistingOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb()
+        }
+      },
       listAutomationRuns: () => runtime.listAutomationRuns(),
       showAutomation: (id) => runtime.showAutomation(id),
       lookAround: {
@@ -164,7 +168,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         ? routeIdleItem(bot, records, sessionId, candidates, runtime.bots.list())
         : undefined
     },
-    mailItemUids: (from) => mailItemUids(runtime.getOrchestrationDb(), from),
+    mailItemUids: (from) => mailItemUids(runtime.parts.orchestration.getOrchestrationDb(), from),
     isLookOpening: (botId, sessionId, clientMessageId) =>
       isRegisteredLookOpening(runtime, botId, sessionId, clientMessageId)
   })
