@@ -54,7 +54,7 @@ import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { TaskPageGitHubUpdatedLabel } from './task-page-github-updated-label'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
 
 type GitHubRowGroups = Pick<
   TaskPageGroups,
@@ -334,7 +334,7 @@ function GitHubTaskRow({
       <Tooltip>
         <TooltipTrigger asChild>
           <div className="flex items-center text-[11px] text-muted-foreground">
-            <TaskPageGitHubUpdatedLabel updatedAt={item.updatedAt} />
+            <RelativeTimeLabel at={item.updatedAt} />
           </div>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
