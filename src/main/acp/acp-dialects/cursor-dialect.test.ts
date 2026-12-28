@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { selectStructuredAgentContextUsage } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
 import { structuredAgentSessionCurrentOptions } from '../../native-chat/agent-session-wire/options/structured-agent-session-current-options'
@@ -7,6 +9,8 @@ import {
   readStructuredAgentSessionOptionsAtRest
 } from '../../native-chat/agent-session-wire/options/structured-agent-session-resting-options'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
+import { AcpHistoryJournalOverlay } from '../history/acp-history-journal-overlay'
+import { acpUsedEstimate } from '../timeline/acp-context-usage'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { acpChildConfirmIdle } from '../session/acp-child-relay-open-work'
 import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-definitions'
@@ -21,6 +25,50 @@ import { CURSOR_ACP_DIALECT } from './cursor-dialect'
 afterEach(async () => {
   vi.useRealTimers()
   await removeScriptedAcpRunFolders()
+})
+
+it('stops a previous agent’s usage from resurfacing after a silent Cursor handoff', async () => {
+  const { session, agent, steps } = await acquireScriptedAcpRun({
+    toolFree: false,
+    spec: CURSOR_LAUNCH_SPEC,
+    handoffFrom: 'grok'
+  })
+  if (!isAcpReadySession(session)) {
+    throw new Error('expected ready Cursor session')
+  }
+  const journal = new AcpHistoryJournalOverlay()
+  const turn = async (clientMessageId: string, size?: number) => {
+    agent.on('session/prompt', (frame) => {
+      if (size) {
+        agent.notify('session/update', {
+          sessionId: 'agent-1',
+          update: { sessionUpdate: 'usage_update', used: 26_100, size }
+        })
+      }
+      agent.reply(frame, { stopReason: 'end_turn', _meta: { totalTokens: 42 } })
+    })
+    const prompt = [{ type: 'text' as const, text: 'hello' }]
+    session.turns.dispatch({ clientMessageId, prompt, requestedAt: 1 }, 'steer')
+    await tick()
+    journal.sink.tryAppendTransition({ steps: steps.splice(0), lifecycle: true, publish: true })
+    return selectStructuredAgentContextUsage(
+      journal.created().map(({ identity, body }, index) => ({
+        itemId: agentJournalItemKey(identity),
+        body,
+        sequence: index + 1,
+        revision: 1,
+        observedAt: 1
+      })),
+      { window: { tokens: 272_000, capturedAt: 1 }, used: acpUsedEstimate(26_100, 1) }
+    )
+  }
+  expect(await turn('first')).toBeNull()
+  expect(await turn('reported', 1_000_000)).toMatchObject({
+    windowTokens: 1_000_000,
+    percentage: 3
+  })
+  expect(await turn('quiet')).toMatchObject({ windowTokens: 1_000_000, percentage: 3 })
+  expect(await turn('smaller', 272_000)).toMatchObject({ windowTokens: 272_000, percentage: 10 })
 })
 
 // Cursor can send its own notices as reply chunks and then end the prompt normally.
