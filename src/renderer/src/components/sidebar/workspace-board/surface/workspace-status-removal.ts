@@ -16,7 +16,10 @@ import {
   isRuntimeEnvironmentContinuationPending,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import {
+  resolveQualifiedIndexedFolderWorkspace,
+  selectFolderWorkspaceOnHost
+} from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
@@ -207,7 +210,13 @@ function sameOwner(state: AppState, card: Card) {
     return false
   }
   const current = owner(state, row)
-  if (current.pairedFolderHostId !== card.pairedFolderHostId) {
+  const scope = parseWorkspaceKey(card.id)
+  if (
+    current.pairedFolderHostId !== card.pairedFolderHostId ||
+    (scope?.type === 'folder' &&
+      selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, host)?.connectionResolved ===
+        false)
+  ) {
     throw new Error('Cannot confirm the original folder workspace host')
   }
   return current.environmentId === card.environmentId && matchesPairing(card)

@@ -180,10 +180,16 @@ it.each([null, 'box'])(
     const host = 'runtime:env-remote'
     const original = makeGroup({ connectionId })
     const other = makeGroup({ connectionId: connectionId ? null : 'box' })
-    const source = makeFolderWorkspace({ workspaceStatus: 'qa', connectionId: null })
+    const source = makeFolderWorkspace({
+      workspaceStatus: 'qa',
+      connectionId,
+      connectionResolved: true
+    })
     const replacement = {
       ...source,
       name: 'Other',
+      connectionId: null,
+      connectionResolved: undefined,
       workspaceStatus: 'todo',
       workspaceStatusRevision: 1
     }
@@ -236,6 +242,8 @@ it.each([null, 'box'])(
         held.resolve({ folderWorkspaces: [replacement] })
         await pending
         group = original
+        expect(await finishRemoval(removal, before.updateWorktreeMeta, true)).toBe('retry')
+        expect(localStorage.getItem(removal.key)).not.toBeNull()
         listing = { folderWorkspaces: [source] }
         expect(await finishRemoval(removal, before.updateWorktreeMeta, true)).toBe('done')
         expect(stored.workspaceStatus).toBe('completed')
@@ -379,7 +387,11 @@ it.each([true, false])(
     const api = window.api
     const before = useAppStore.getState()
     const host = 'runtime:env-remote'
-    const source = makeFolderWorkspace({ executionHostId: host, workspaceStatus: 'qa' })
+    const source = makeFolderWorkspace({
+      executionHostId: host,
+      workspaceStatus: 'qa',
+      connectionResolved: true
+    })
     const moved: FolderWorkspace = {
       ...source,
       workspaceStatus: 'completed',

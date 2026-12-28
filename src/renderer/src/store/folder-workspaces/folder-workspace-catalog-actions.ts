@@ -33,6 +33,7 @@ import {
 import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
 import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-update-coordinator'
 import { beginHostFoldersLoad } from './host-folder-load-timing'
+import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 type GroupsReadOutcome = { ok: true } | { ok: false; error: unknown }
 
@@ -101,7 +102,7 @@ async function publishPairedFolders(
   const current = get()
   // Initial folders can render before their groups. Refreshes and twins need the new owners first.
   if (
-    current.folderWorkspaces.some((row) => row.executionHostId === hostId) ||
+    selectFolderWorkspaces(current).some((row) => row.executionHostId === hostId) ||
     current.projectGroups.some((group) => group.executionHostId === hostId) ||
     new Set(folderWorkspaces.map((row) => row.id)).size !== folderWorkspaces.length
   ) {
@@ -111,8 +112,9 @@ async function publishPairedFolders(
   if (applied && (await groups).ok && isHostCatalogFenceCurrent(get, fence)) {
     // Include creations that landed while the groups were loading.
     set((s) => {
-      const rows = qualifyPairedFolders(s.folderWorkspaces, s.projectGroups, hostId)
-      return arrayElementsUnchanged(rows, s.folderWorkspaces) ? s : { folderWorkspaces: rows }
+      const currentRows = selectFolderWorkspaces(s)
+      const rows = qualifyPairedFolders(currentRows, s.projectGroups, hostId)
+      return arrayElementsUnchanged(rows, currentRows) ? s : { folderWorkspaces: rows }
     })
   }
   return applied
@@ -137,16 +139,13 @@ export function createFolderWorkspaceCatalogActions(
       }
       applied = true
       continueFolderLaunchDrafts(catalog)
+      const previous = selectFolderWorkspaces(current)
       getFolderWorkspaceUpdateCoordinator(get).recordCatalogReplacement(
-        getFolderWorkspaceCatalogReplacementIdentities(
-          catalog,
-          current.folderWorkspaces,
-          current.projectGroups
-        )
+        getFolderWorkspaceCatalogReplacementIdentities(catalog, previous, current.projectGroups)
       )
       const { folderWorkspaces, removedFolderWorkspaces } = mergeFetchedFolderWorkspaceCatalog(
         catalog,
-        current.folderWorkspaces,
+        previous,
         current.projectGroups
       )
       const folderWorkspaceCatalogByHost = withHostCatalogIdentity(
@@ -158,7 +157,7 @@ export function createFolderWorkspaceCatalogActions(
         folderWorkspaceCatalogByHost === current.folderWorkspaceCatalogByHost
           ? null
           : { folderWorkspaceCatalogByHost }
-      const workspacePatch = arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)
+      const workspacePatch = arrayElementsUnchanged(folderWorkspaces, previous)
         ? null
         : {
             folderWorkspaces,
@@ -211,7 +210,7 @@ export function createFolderWorkspaceCatalogActions(
       applied =
         groups &&
         target.kind === 'environment' &&
-        catalog.folderWorkspaces.some((row) => !row.connectionId)
+        selectFolderWorkspaces(catalog).some((row) => !row.connectionId)
           ? await publishPairedFolders(catalog, groups, fence, get, set, applyCatalog)
           : applyCatalog(catalog, fence)
     } finally {

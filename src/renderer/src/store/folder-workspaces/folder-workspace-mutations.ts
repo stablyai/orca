@@ -169,7 +169,10 @@ export function createFolderWorkspaceMutationActions(
       const ownerHostId =
         executionHostId ?? getExecutionHostIdForFolderWorkspace(state, folderWorkspaceId)
       const sourceWorkspace = selectFolderWorkspaceOnHost(state, folderWorkspaceId, ownerHostId)
-      if (!sourceWorkspace) {
+      if (
+        !sourceWorkspace ||
+        (updates.workspaceStatus !== undefined && sourceWorkspace.connectionResolved === false)
+      ) {
         return false
       }
       const fence = captureHostIdentityFence(route)

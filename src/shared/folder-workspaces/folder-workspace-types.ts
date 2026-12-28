@@ -30,8 +30,8 @@ export type FolderWorkspace = {
   folderPath: string
   /** SSH target ID for folder workspaces whose folder path lives remotely. */
   connectionId?: string | null
-  /** Catalog snapshot only. A resolved null belongs to the listing host, even if its group changes. */
-  connectionResolved?: true
+  /** Catalog only. True pins even a local null. False is a display-only guess for an older host. */
+  connectionResolved?: boolean
   /** Renderer-owned host stamp for host-qualified folder catalogs. */
   executionHostId?: ExecutionHostId | null
   /** Authenticated client that created this workspace. Missing means unknown legacy origin. */

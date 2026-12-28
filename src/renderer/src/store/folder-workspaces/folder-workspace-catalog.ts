@@ -144,6 +144,7 @@ function mergeFetchedFolderWorkspacesForHost({
     const index = fetchedIndices.get(getFolderWorkspaceHostIdentity(workspace, resolveHostId))
     if (
       index !== undefined &&
+      (workspace.connectionResolved !== false || fetched[index].connectionResolved === false) &&
       workspace.createdAt === fetched[index].createdAt &&
       (workspace.workspaceStatusRevision ?? 0) > (fetched[index].workspaceStatusRevision ?? 0)
     ) {
@@ -226,7 +227,7 @@ export function clearRestoredFolderWorkspaceSessionOwners(
       next[key] = hostId
       continue
     }
-    const ownCopy = state.folderWorkspaces.find(
+    const ownCopy = selectFolderWorkspaces(state).find(
       (entry) => entry.id === scope.folderWorkspaceId && resolveHostId(entry) === hostId
     )
     if (ownCopy) {
@@ -365,11 +366,12 @@ export async function reconcileFailedFolderWorkspaceUpdate(args: {
       return
     }
     const current = source.value.workspace
+    const fetched = selectFolderWorkspaces(catalog)
     // An older endpoint's raw row cannot be paired with cached groups after a refused write.
     if (
       args.fence.route.target.kind === 'environment' &&
       latestFields.includes('workspaceStatus') &&
-      catalog.folderWorkspaces.some(
+      fetched.some(
         (row) => row.id === args.folderWorkspaceId && !row.connectionId && !row.connectionResolved
       )
     ) {
@@ -377,7 +379,7 @@ export async function reconcileFailedFolderWorkspaceUpdate(args: {
     }
     const result = resolveFolderUpdateRow(
       {
-        folderWorkspaces: catalog.folderWorkspaces,
+        folderWorkspaces: fetched,
         projectGroups: state.projectGroups,
         repos: state.repos
       },

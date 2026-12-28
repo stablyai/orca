@@ -46,6 +46,7 @@ export function migrateFolderWorkspaceToWorktreeMeta(args: {
     name,
     folderPath,
     connectionId: _connectionId,
+    connectionResolved: _connectionResolved,
     executionHostId: _executionHostId,
     linkedTask,
     updatedAt: _updatedAt,

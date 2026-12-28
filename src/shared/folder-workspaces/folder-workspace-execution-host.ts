@@ -42,7 +42,7 @@ export type FolderHostRepo = {
 export type FolderHostWorkspace = Pick<FolderWorkspace, 'id' | 'projectGroupId'> & {
   folderPath?: string
   connectionId?: string | null
-  connectionResolved?: true
+  connectionResolved?: boolean
   executionHostId?: string | null
 }
 
@@ -118,7 +118,7 @@ function folderScopeConnectionId(
   workspace: FolderHostWorkspace,
   groups: readonly FolderHostGroup[]
 ): string | null {
-  if (workspace.connectionResolved) {
+  if (workspace.connectionResolved !== undefined) {
     return normalizeHostPart(workspace.connectionId)
   }
   const host = parseExecutionHostId(workspace.executionHostId)

@@ -3,7 +3,7 @@ import type { FolderWorkspace } from './folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import {
   getRepoExecutionHostId,
-  getRepoSshConnectionId,
+  getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toSshExecutionHostId,
@@ -12,10 +12,12 @@ import {
 
 /** Resolve inheritance in the same read as the folders, without changing the stored rows. */
 export function snapshotFolderConnections(
-  rows: FolderWorkspace[],
+  rows: readonly FolderWorkspace[],
   groups: readonly ProjectGroup[]
 ): FolderWorkspace[] {
-  const connections = new Map(groups.map((group) => [group.id, getRepoSshConnectionId(group)]))
+  const connections = new Map(
+    groups.map((group) => [group.id, getSshTargetIdForExecutionHost(getRepoExecutionHostId(group))])
+  )
   return rows.map((row) =>
     row.connectionId
       ? row
@@ -27,17 +29,22 @@ export function snapshotFolderConnections(
   )
 }
 
-/** Older paired hosts send raw rows. Pin their first known group, including a local one. */
+/** An older listing can borrow its group for display, never as proof of ownership. */
 export function withPairedFolderConnection(
   row: FolderWorkspace,
   group: ProjectGroup | null
 ): FolderWorkspace {
-  return !row.connectionResolved &&
-    !row.connectionId &&
-    group &&
-    parseExecutionHostId(row.executionHostId)?.kind === 'runtime'
-    ? { ...row, connectionId: group.connectionId ?? null, connectionResolved: true }
-    : row
+  if (
+    row.connectionResolved ||
+    row.connectionId ||
+    parseExecutionHostId(row.executionHostId)?.kind !== 'runtime'
+  ) {
+    return row
+  }
+  const connectionId = group ? (group.connectionId ?? null) : undefined
+  return row.connectionResolved === false && (row.connectionId !== undefined || !group)
+    ? row
+    : { ...row, connectionId, connectionResolved: false }
 }
 
 export function getFolderWorkspaceHostId(
