@@ -2,6 +2,7 @@ import type {
   AgentSessionAcceptedInputSources,
   AgentSessionOptionsResult
 } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import { listedModelDescribing } from '#shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
 import {
@@ -37,21 +38,22 @@ export function structuredAgentSessionCurrentOptions({
   const { effort: storedEffort, ...choices } = listed ?? stored
   const model =
     choices.model ?? (reported.current.model || selected.current.model || displayDefault)
-  const effort =
-    savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions) ??
-    (restingRules?.chatModelSplitsVariant && listed
-      ? liveVariantEffort(reported.models, model, storedEffort)
-      : undefined)
+  const split = restingRules?.chatModelSplitsVariant && listed
+  const override = model === reported.current.model ? undefined : stored.effort
+  const effort = currentEffort(
+    agent,
+    model,
+    storedEffort,
+    restingOptions,
+    split ? { models: reported.models, override } : undefined
+  )
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const current = {
     ...selected.current,
     ...reported.current,
     // Only the catalog can distinguish a split selector from a literal model ID containing '#'.
-    ...(restingRules?.chatModelSplitsVariant &&
-    listed?.model &&
-    effort &&
-    stored.model?.startsWith(`${listed.model}#`)
+    ...(split && listed.model && effort && stored.model?.startsWith(`${listed.model}#`)
       ? { savedModelSelector: stored.model }
       : {}),
     ...(model !== undefined ? { model } : {}),
@@ -104,14 +106,31 @@ export function structuredAgentSessionCurrentOptions({
   }
 }
 
-// A variant on the live menu can be newer than the saved catalog.
-function liveVariantEffort(
-  models: AgentSessionOptionsResult['models'],
+// A live menu and the saved catalog can disagree while a model is changing.
+function currentEffort(
+  agent: string,
   model: string | undefined,
-  effort: string | undefined
+  effort: string | undefined,
+  resting: StructuredAgentSessionRestingOptions,
+  variant: { models: AgentSessionOptionsResult['models']; override: string | undefined } | undefined
 ): string | undefined {
-  return effort &&
-    models.find((row) => row.id === model)?.efforts.some(({ value }) => value === effort)
-    ? effort
-    : undefined
+  const override = variant?.override
+  if (
+    override &&
+    override !== effort &&
+    model &&
+    resting.listedModelIds &&
+    resting.inventory.origin !== 'unknown'
+  ) {
+    const row = listedModelDescribing(resting.inventory.models, resting.listedModelIds, model)
+    if (row?.efforts.some((level) => level.value === override)) {
+      return override
+    }
+  }
+  const saved = savedEffectiveEffort({ model, effort }, agent, resting)
+  if (saved || !variant || !effort) {
+    return saved
+  }
+  const live = variant.models.find((row) => row.id === model)
+  return live?.efforts.some((level) => level.value === effort) ? effort : undefined
 }

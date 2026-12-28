@@ -69,6 +69,7 @@ export async function completeAcpHandshakeLink(
     child: Parameters<typeof assertAcpOpenModelList>[3]
     acquire: {
       fence: number
+      startedFor?: string | undefined
       options?: Readonly<Record<string, string>>
     }
     deps: Pick<

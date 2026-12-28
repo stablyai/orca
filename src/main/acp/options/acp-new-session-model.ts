@@ -26,7 +26,7 @@ type AcpNewSessionModelInput = {
   launch: AcpStructuredLaunch
   connection: AcpStructuredConnection
   options: AcpStructuredOptions
-  acquire?: { options?: Readonly<Record<string, string>> }
+  acquire?: { startedFor?: string | undefined; options?: Readonly<Record<string, string>> }
   deps: Pick<AcpStructuredSessionAdapterDeps, 'logger'>
   signal: AbortSignal
 }
@@ -158,13 +158,19 @@ export async function restoreReplacementModel(
   } else if (target.pinModel || options.currentModel() !== targetModel) {
     await apply('model', targetModel)
   }
-  if (variant && !options.offersEffort(variant)) {
-    throw unavailable()
-  }
   if (targetEffort !== undefined) {
     // The switched model's live menu decides; the listed efforts only stand in without one.
     const offered = options.offersEffort(targetEffort)
-    // OpenCode drops a retired explicit override at send time. The variant itself was checked above.
+    // A turn can start on its own effort even if the saved variant has disappeared.
+    const turnChoice = !backend && input.acquire?.startedFor && offered
+    if (
+      variant &&
+      !turnChoice &&
+      !(variant === targetEffort ? offered : options.offersEffort(variant))
+    ) {
+      options.invalidateInput('model')
+      throw unavailable()
+    }
     if (
       backend &&
       (options.refusesEffort(targetEffort) || (!offered && target.listedRefusesEffort))
