@@ -241,15 +241,16 @@ export default function AiVaultSessionDropLayer({
       })
       void preparation
         .then((result) => {
+          const prepared = buildAiVaultPreparedDropStartup({
+            state: useAppStore.getState(),
+            payload,
+            prepared: result,
+            worktreeId
+          })
           const startup = result.useRealCodexHome
             ? payload.realHomeStartup
             : result.substituteCodexHome || result.installedAgentCommand
-              ? buildAiVaultPreparedDropStartup({
-                  state: useAppStore.getState(),
-                  payload,
-                  prepared: result,
-                  worktreeId
-                })
+              ? prepared
               : payload
           if (!startup) {
             // Refuse old payloads that cannot repin the startup command; silently using another account’s home is unsafe.
@@ -279,6 +280,7 @@ export default function AiVaultSessionDropLayer({
             ...(startup.envToDelete ? { envToDelete: startup.envToDelete } : {}),
             ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
             ...(providerSession ? { providerSession } : {}),
+            ...(prepared ? { hostStartup: prepared.hostStartup } : {}),
             ...(payload.sessionTitle
               ? { aiVaultTitle: { title: payload.sessionTitle, kind: payload.sessionTitleKind } }
               : {}),

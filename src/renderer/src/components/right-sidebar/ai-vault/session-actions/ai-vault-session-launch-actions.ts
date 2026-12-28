@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   buildAiVaultResumeCopyCommandForWorktree,
+  buildAiVaultResumeLaunchForWorktree,
   buildAiVaultResumeStartupForWorktree
 } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
@@ -43,7 +44,7 @@ import type { AiVaultSessionResumeTargetState } from '@/lib/agent-session/resume
 import type { AgentSessionContinuationRequest } from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
 
 type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &
-  Pick<Parameters<typeof launchAiVaultSessionAndReveal>[0], 'aiVaultTitle'>
+  Pick<Parameters<typeof launchAiVaultSessionAndReveal>[0], 'aiVaultTitle' | 'hostStartup'>
 
 export function useAiVaultSessionLaunchActions({
   activeWorktree,
@@ -181,7 +182,12 @@ export function useAiVaultSessionLaunchActions({
           prepareAiVaultSessionForTerminalResume(session)
             .then(dropDeletedRemoteResumeCwd)
             .then((preparedSession): AiVaultTerminalLaunchStartup => ({
-              ...buildResumeStartup(preparedSession, worktreeId),
+              ...buildAiVaultResumeLaunchForWorktree({
+                state: useAppStore.getState(),
+                worktreeId,
+                session: preparedSession,
+                commandOverride: agentCmdOverrides?.[preparedSession.agent]
+              }),
               aiVaultTitle: {
                 title: session.title,
                 ...(session.titleKind ? { kind: session.titleKind } : {})
@@ -190,7 +196,7 @@ export function useAiVaultSessionLaunchActions({
         (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
       )
     },
-    [buildResumeStartup, launchInTerminal]
+    [agentCmdOverrides, launchInTerminal]
   )
 
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).

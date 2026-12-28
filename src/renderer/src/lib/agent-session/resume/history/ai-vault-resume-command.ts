@@ -9,6 +9,7 @@ import {
   buildAiVaultLocalResumeStartup,
   type AiVaultResumeCommandSession,
   type AiVaultResumeHostShell,
+  type AiVaultResumeLaunchSettings,
   type AiVaultResumeStartup
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import {
@@ -19,6 +20,10 @@ import {
   buildAiVaultRemoteResumeStartup,
   resolveAiVaultResumeHostShell
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-host-startup'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { readHostAgentStartupSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
+import { captureWebSessionIntentOwner } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 
 export type AiVaultResumeWorktreeArgs = {
   state: AiVaultResumePlatformState
@@ -43,6 +48,31 @@ export function buildAiVaultResumeStartupForWorktree(
   return buildAiVaultResumeForWorktree(args, false)
 }
 
+export type AiVaultResumeLaunch = AiVaultResumeStartup & {
+  /** For paired hosts that cannot build the resume themselves (before v1.4.151, or for some agents later). */
+  hostStartup: (environmentId: string) => Promise<AiVaultResumeStartup>
+}
+
+export function buildAiVaultResumeLaunchForWorktree(
+  args: AiVaultResumeWorktreeArgs
+): AiVaultResumeLaunch {
+  return {
+    ...buildAiVaultResumeStartupForWorktree(args),
+    hostStartup: async (environmentId) => {
+      const settings = await readHostAgentStartupSettings(
+        captureWebSessionIntentOwner(environmentId)
+      )
+      return settings
+        ? buildAiVaultResumeFromSettings(
+            { ...args, commandOverride: settings.agentCmdOverrides?.[args.session.agent] },
+            settings,
+            false
+          )
+        : buildAiVaultResumeForWorktree(args, false)
+    }
+  }
+}
+
 /** Rebuild with the host's prepared home or command; the prebuilt drag command has neither. null cwd means no cd; absent cwd is an older payload whose original directory cannot be recovered. */
 export function buildAiVaultPreparedDropStartup(args: {
   state: AiVaultResumeWorktreeArgs['state']
@@ -57,11 +87,11 @@ export function buildAiVaultPreparedDropStartup(args: {
   >
   prepared: AiVaultPrepareSessionResumeResult
   worktreeId: string
-}): AiVaultResumeStartup | null {
+}): AiVaultResumeLaunch | null {
   if (args.payload.sessionCwd === undefined || !args.payload.sessionFilePath) {
     return null
   }
-  return buildAiVaultResumeStartupForWorktree({
+  return buildAiVaultResumeLaunchForWorktree({
     state: args.state,
     worktreeId: args.worktreeId,
     session: aiVaultSessionAfterResumePreparation(
@@ -86,15 +116,43 @@ function buildAiVaultResumeForWorktree(
   clearEnvNames?: readonly string[]
 ): AiVaultResumeStartup {
   assertAntigravityReferenceTarget(args)
-  const remote = buildAiVaultRemoteResumeStartup(args.session, args.commandOverride)
+  const pairedHost = runsOnPairedHost(args, embedCwd)
+  const commandOverride = pairedHost ? undefined : args.commandOverride
+  const remote = buildAiVaultRemoteResumeStartup(args.session, commandOverride)
   if (remote) {
     return remote
   }
-  const host = resolveAiVaultResumeHost(args)
+  return buildAiVaultResumeFromSettings(
+    { ...args, commandOverride },
+    pairedHost ? NO_LAUNCH_SETTINGS : args.state.settings,
+    embedCwd,
+    clearEnvNames
+  )
+}
+
+/** This client's launch settings never apply on a paired host. */
+const NO_LAUNCH_SETTINGS: AiVaultResumeLaunchSettings = { agentPermissionDefault: 'own' }
+
+function runsOnPairedHost(args: AiVaultResumeWorktreeArgs, copied: boolean): boolean {
+  // A copied line runs wherever the session lives; a launch runs where its workspace does.
+  return copied
+    ? parseExecutionHostId(args.session.executionHostId)?.kind === 'runtime'
+    : runtimeEnvironmentIdOrLocalUnlessTwin(
+        args.state,
+        args.worktreeId ?? args.state.activeWorktreeId
+      ) !== null
+}
+
+function buildAiVaultResumeFromSettings(
+  args: AiVaultResumeWorktreeArgs,
+  settings: AiVaultResumeLaunchSettings | null | undefined,
+  embedCwd: boolean,
+  clearEnvNames?: readonly string[]
+): AiVaultResumeStartup {
   return buildAiVaultLocalResumeStartup({
     session: args.session,
-    host,
-    settings: args.state.settings,
+    host: resolveAiVaultResumeHost(args),
+    settings,
     commandOverride: args.commandOverride,
     agentArgs: args.agentArgs,
     embedCwd,
