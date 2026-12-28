@@ -19,7 +19,7 @@ import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-i
 import { summarizeAgentStates } from './worktree-card-agent-summary'
 import { SUMMARY_STATE_ORDER } from '@/lib/agent-status/presentation/agent-summary-state-order'
 
-type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
+type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | 'unread' | null
 
 type AgentMarkEntry = {
   paneKey: string
@@ -46,7 +46,8 @@ const MARK_BADGE_PRIORITY: Record<Exclude<MarkBadgeKind, null>, number> = {
   needs: 0,
   failed: 1,
   working: 2,
-  monitoring: 3
+  monitoring: 3,
+  unread: 4
 }
 
 function moreUrgentBadge(a: MarkBadgeKind, b: MarkBadgeKind): MarkBadgeKind {
@@ -71,6 +72,9 @@ function signalToMarkBadge(signal: SlotLineSignal | undefined): MarkBadgeKind {
   }
   if (signal.kind === 'working') {
     return signal.monitoring ? 'monitoring' : 'working'
+  }
+  if (signal.kind === 'unread') {
+    return 'unread'
   }
   return null
 }
@@ -154,7 +158,8 @@ const BADGE_MIN_DOT_STATE: Record<Exclude<MarkBadgeKind, null>, AgentDotState> =
   needs: 'permission',
   failed: 'failed',
   working: 'working',
-  monitoring: 'monitoring'
+  monitoring: 'monitoring',
+  unread: 'done'
 }
 
 const DOT_STATE_RANK = new Map(SUMMARY_STATE_ORDER.map((state, index) => [state, index]))
@@ -259,7 +264,8 @@ function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): Rea
         'pointer-events-none absolute -right-0.5 -bottom-0.5 block size-1.5 rounded-full',
         badge === 'working' && 'bg-agent-working',
         badge === 'needs' && 'bg-agent-question',
-        badge === 'failed' && 'bg-destructive'
+        badge === 'failed' && 'bg-destructive',
+        badge === 'unread' && 'bg-unread'
       )}
     />
   )
@@ -296,6 +302,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     () => buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
     [rootRows, sharedSignals, childrenByParentPaneKey]
   )
+  const showsUnread = overflowBadge === 'unread' || marks.some((mark) => mark.badge === 'unread')
   const accessibleSummary = useMemo(() => {
     if (rootRows.length === 0) {
       return ''
@@ -304,13 +311,16 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
     ].join(', ')
     const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
-    return hasMultipleDotStates(rootDotStates)
+    const summary = hasMultipleDotStates(rootDotStates)
       ? statusSummary
       : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
           agents: agentTypes,
           status: statusSummary
         })
-  }, [rootDotStates, rootRows, t])
+    return showsUnread
+      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: summary })
+      : summary
+  }, [rootDotStates, rootRows, showsUnread, t])
 
   const hover = useMemo(
     () =>

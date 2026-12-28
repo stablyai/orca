@@ -51,12 +51,10 @@ export function WorktreeCardTitleStatus({
   const hasLoudPill =
     status.ownAttention !== null ||
     status.exceptions.some((e) => e.kind === 'needs' || e.kind === 'failed')
-  const showLiveWorkInTimeSlot =
-    status.showStatus &&
-    !status.vmState &&
-    !status.offline &&
-    !hasLoudPill &&
-    status.liveWork !== null
+  const quietStatus = status.showStatus && !status.vmState && !status.offline && !hasLoudPill
+  const showLiveWorkInTimeSlot = quietStatus && status.liveWork !== null
+  // The title already says "Unread" to screen readers.
+  const showUnreadDot = quietStatus && status.unreadDot && !moved
   const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
   const workingLabel = t('sidebar.cardSlot.working', 'Working')
   const monitoringLabel = t('sidebar.cardSlot.monitoring', 'Monitoring')
@@ -107,6 +105,13 @@ export function WorktreeCardTitleStatus({
       ) : status.offline ? (
         // Why: a disconnected bot line hides live status but must still say it is offline.
         <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
+      ) : null}
+      {showUnreadDot ? (
+        <span
+          aria-hidden="true"
+          data-worktree-card-unread-dot=""
+          className="size-1.5 shrink-0 rounded-full bg-unread"
+        />
       ) : null}
       {showLiveWorkInTimeSlot ? (
         <span
