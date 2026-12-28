@@ -69,3 +69,7 @@ PUBLISHED Added 2026-12-28 before any of these runs. NEW = published v1.4.325 (t
           Harness fault, run 52323244693, Intel `switchoff`: the opt-out was written to orca-data.json, which the app reads only on its first
           start, so the app was still opted in and its 4 failures say nothing. Fixed: set in the running app, as the setting's own switch
           does, then quit. The rest of the bar is unchanged; `switchoff` is rerun on Intel, and both runs are reported.
+M4 AIR    Added before the run. The release that is published when it runs, in its own home and profile, on the live policy, no override. Function
+          only. Pass: opted in through the setting, the app fetches policy and helper itself, "Restart terminals" gives a Bun daemon under
+          launchd with Orca's identity, terminals keep their shells over two reopens, no failure marker, and the installed Orca, its daemon,
+          ~/.orca settings, link handler and launch agents are the same before and after.

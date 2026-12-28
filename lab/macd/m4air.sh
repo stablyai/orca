@@ -16,7 +16,7 @@ setup) mkdir -p "$W/assets/good" "$W/home"; cd "$W" || exit 9; N=${NEW:?}
   for x in "old stablyai/orca 1.4.324" "new ${REPO:-stablyai/orca} $N"; do set -- $x; mkdir -p "$W/r.noindex/app-$1"
     curl -fsSL -o app.zip "https://github.com/$2/releases/download/v$3/Orca-$3-arm64-mac.zip" && ditto -x -k app.zip "$W/r.noindex/app-$1" && rm app.zip
     codesign --verify --deep --strict "$W/r.noindex/app-$1/Orca.app" && echo "app $1 ok"; done
-  for f in proof.cjs probe.swift; do curl -fsSL -o $f "$RAW/m4/$f"; done; swiftc -O -o probe probe.swift; ls -l "$W" ;;
+  for f in proof.cjs probe.swift real-app.mjs profile.json; do curl -fsSL -o $f "$RAW/m4/$f"; done; swiftc -O -o probe probe.swift; ls -l "$W" ;;
 labels) for n in "$REAL/Library/Application Support/orca" "$W/r.noindex/orca-proof-privacy-node-000000"; do echo "com.stablyai.orca.terminal.$(key "$n").v75  <- $n"; done ;;
 run) cd "$W" || exit 9; H=${2:-}
   cat > extra.sh <<X
@@ -46,6 +46,6 @@ who) LSD() { "$LS" -dump Bundle | grep '^path:.*Orca' | sed 's/  */ /g; s/ (0x.*
   LSD > k; for p in "$N" "$N/Contents/Helpers/Orca Agents.app" "$W/r.noindex/bun/Orca Agents.app"; do [ -d "$p" ] || { echo "no $p"; continue; }; for c in "codesign -dvvv" "codesign --verify --deep --strict" "codesign --verify --strict --check-notarization -R=notarized" "spctl -a -vv -t exec" "xcrun stapler validate"; do $c "$p" >/dev/null 2>&1; sleep 2; LSD > n; echo "[who] $c ${p#$W/}: $(comm -13 k n | tr '\n' ';')"; mv n k; done; done ;;
 clean) for l in $(launchctl list | awk '{print $3}' | grep '^com.stablyai.orca.terminal.'); do for d in "$W"/r.noindex/orca-proof-*; do [ -d "$d" ] && case $l in com.stablyai.orca.terminal.$(key "$d").*) echo "removing my job $l"; launchctl bootout "gui/$(id -u)/$l";; esac; done; done
   ps axww -o pid=,args= | grep "$W/" | grep -v -e grep -e m4air.sh | cut -c1-150
-  find "$W" -name '*.app' -maxdepth 6 -prune -print 2>/dev/null | while read -r b; do "$LS" -u "$b" 2>/dev/null; done
+  find "$W" -name '*.app' -maxdepth 9 -prune -print 2>/dev/null | while read -r b; do "$LS" -u "$b" 2>/dev/null; done
   [ "$W" = "$REAL/orca-macd-check" ] && rm -rf "$W"; ls -d "$W" 2>&1 ;;
 esac
