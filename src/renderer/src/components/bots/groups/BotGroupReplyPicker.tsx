@@ -1,6 +1,7 @@
 import { botErrorText } from '../core/bot-presentation'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
+import { useNativeChatPickerFocusReturn } from '@/components/native-chat/composer/focus/native-chat-picker-focus-return'
 import { useState } from 'react'
 import { AtSign, ChevronDown, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -27,18 +28,24 @@ export function BotGroupReplyPicker({
   group,
   bots,
   label,
-  onChange
+  onChange,
+  focusComposer
 }: {
   group: BotGroup
   bots: readonly Bot[]
   label: string
   onChange: (group: BotGroup) => void
+  /** Where focus lands after a pick; see `useNativeChatPickerFocusReturn`. */
+  focusComposer?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const { triggerRef, notePick, onInteractOutside, onCloseAutoFocus } =
+    useNativeChatPickerFocusReturn(focusComposer)
   const mode = group.replyMode
   const choose = async (replyMode: BotGroupReplyMode) => {
+    notePick()
     if (saving || replyModeValue(replyMode) === replyModeValue(mode)) {
       return
     }
@@ -60,6 +67,7 @@ export function BotGroupReplyPicker({
     <DropdownMenu open={open} onOpenChange={(next) => setOpen(next && !saving)}>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={triggerRef}
           variant="ghost"
           size="xs"
           aria-disabled={saving}
@@ -89,6 +97,8 @@ export function BotGroupReplyPicker({
         side="top"
         collisionPadding={8}
         className="w-64 max-w-[calc(100vw-1rem)]"
+        onInteractOutside={onInteractOutside}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DropdownMenuLabel>
           {t('bots.groups.whoAnswers', 'Who replies by default')}
