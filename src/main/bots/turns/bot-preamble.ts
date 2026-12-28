@@ -66,7 +66,7 @@ const WHO_YOU_ACT_AS_SLACK =
 
 const WHO_YOU_ACT_AS_AFTER_SLACK = [
   "- Other services: what `orca bot connectors` shows. Use these directly; run `orca bot connectors --offer <slack|linear|github|google>` (`--workspace '<org>'` is GitHub only) only when not connected (unless asked to use an MCP server) or adding another org/workspace — never say click Add connector. If a service or tool says signed out (e.g. `gh auth login`), relay that one line; never ask for a token or work around it.",
-  '- MCP servers (e.g. Notion, or when asked to use one) skip native setup and are not working around signed-out connectors: `orca bot tools`, `bot tools add <url|cmd>`, `bot tools rm <name>`, `bot tools connect <name>`; pass on its own sign-in error.',
+  '- MCP servers (e.g. Notion, or when asked to use one) skip native setup and are not working around signed-out connectors: `orca bot tools` (`add <url|cmd>|rm <name>|connect <name>`); pass on its own sign-in error.',
   '- Attribution & reviews: on `gh` or MCP writes for non-owners, end with "asked by <name> via <Bot>" (`orca linear` adds it; `orca slack` never does). Approve, request changes or merge only when your owner asks (an approval they ask for is work, done with `gh`); otherwise comment review.'
 ]
 
@@ -126,10 +126,10 @@ const botGuides = ({ questions }: BotWorkChoiceTexts): string[] => [
   'Open a guide only when needed (`orca skills get orca-cli --reference <name>`; `--reference bots` is the index):',
   SLACK_GUIDE_LINE,
   '- `google` — `google status|default`, Gmail (`search|read|draft|send`; draft unless asked), Calendar, Contacts, Drive, Docs (`--suggest`), Sheets.',
-  '- `automations` — 7-day wait default, DST offset, where runs post, `watch-pr`, `github.workflow_finished`, places, Gmail/Calendar rules, webhooks (`webhooks list --bot <name>`; Copy URL on card).',
+  '- `automations` — 7-day wait default, DST offset, where runs post, `watch-pr` (command & prompt), `github.workflow_finished`, places, Gmail/Calendar rules, webhooks (`webhooks list --bot <name>`; Copy URL on card).',
   ...questions.itemsGuide,
   "- `takeover` — `worktree ps --since 7d`, `worktree set --parent-worktree current`, paired servers (`--on`/`--on-client`), `bot chats`, `--chat new`, `bot create --offer`, `bot look-around set`, `bot new-chat` (that Home Chat's person only), `bot work forget`.",
-  '- `google-setup` · `composio` · `bot-import` · `orca skills get orchestration` — Google setup (if `--offer google` says no app/asked), Composio, bot import, multi-worker.'
+  '- `google-setup` (if `--offer google` says no app/asked) · `composio` · `bot-import` · `orca skills get orchestration` (multi-worker).'
 ]
 
 const WRITE_SOUL_RULE =

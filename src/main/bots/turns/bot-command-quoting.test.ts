@@ -78,6 +78,30 @@ const EVERY_WAY = BOT_CODE_WORK.flatMap((codeWork) =>
 )
 
 describe('commands shown to a bot', () => {
+  it.each(BOT_CODE_WORK)(
+    'points %s bots to the on-demand automations guide instead of inlining watch-pr prompts',
+    (codeWork) => {
+      const choices = { codeWork, questions: 'needs-you' } as const
+      const preamble = botRulesBlock('claude', { name: 'Scout', slack: null, choices })
+      const guide = readFileSync(
+        join(__dirname, '../../../cli/skills/guides/orca-cli/references/automations.md'),
+        'utf8'
+      )
+
+      expect(preamble).toContain(
+        'Before watching a PR, open `orca skills get orca-cli --reference automations` for the `watch-pr` command and signed-off 2-attempt prompt.'
+      )
+      expect(preamble).not.toContain('Pull request <owner/repo#n>')
+      expect(guide).toContain('worker dispatch:<id>')
+      expect(guide).toContain('worked on in <its full folder path>')
+      if (codeWork === 'self') {
+        expect(botGuideNote(choices, ['orca-cli', 'orca-cli/automations'])).toContain(
+          'self-owned `watch-pr` command and prompt'
+        )
+      }
+    }
+  )
+
   it.each(EVERY_WAY)('put the text the agent fills in inside single quotes: %j', (choices) => {
     const { codeWork, questions } = botWorkChoiceTexts(choices)
     const followUps: ReportFollowUpAction[] = [
