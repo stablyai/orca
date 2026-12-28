@@ -40,6 +40,7 @@ export class PaneLaunch {
   private readonly terminalRequest: ReturnType<typeof terminalCreateRequest>
   private readonly freshLaunch: FreshWorkspaceAgentLaunch | undefined
   private promptPlan: LaunchAgentStartupPromptPlan | undefined
+  private freshInputs: Awaited<ReturnType<typeof pairedAgentLaunchInputs>> | undefined
 
   constructor(
     private readonly inputs: LaunchInputs,
@@ -95,14 +96,17 @@ export class PaneLaunch {
     const { freshLaunch } = this
     const agent = asked.launchAgent!
     const terminalOptions = await this.tools.agentTerminalOptions(environmentId)
-    const freshInputs = freshLaunch
-      ? await pairedAgentLaunchInputs({
-          ...freshLaunch,
-          ...(await agentSessionCreateCapabilities(environmentId)),
-          environmentId,
-          agent
-        })
-      : undefined
+    if (freshLaunch && !this.freshInputs) {
+      const inputs = await pairedAgentLaunchInputs({
+        ...freshLaunch,
+        ...(await agentSessionCreateCapabilities(environmentId)),
+        environmentId,
+        agent
+      })
+      // The first answer stays: another one could ask the host for a second agent.
+      this.freshInputs ??= inputs
+    }
+    const { freshInputs } = this
     const prepared = freshInputs && 'preparedAgentCommand' in freshInputs
     if (prepared && freshLaunch?.recovery) {
       return this.inShell(isCurrent)

@@ -81,7 +81,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     viewportWidth: options.viewportWidth,
     viewportHeight: options.viewportHeight,
     deviceScaleFactor: options.deviceScaleFactor,
-    mobile: options.mobile
+    mobile: options.mobile,
+    fitMobileViewport: options.fitMobileViewport
   }
   let requestedViewport: BrowserScreencastViewport = { ...initialViewport }
   let appliedViewport: BrowserScreencastViewport = { ...UNAPPLIED_VIEWPORT }
@@ -228,7 +229,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           viewportWidth: options.viewportWidth,
           viewportHeight: options.viewportHeight,
           deviceScaleFactor: options.deviceScaleFactor,
-          mobile: options.mobile
+          mobile: options.mobile,
+          fitMobileViewport: options.fitMobileViewport
         }
         const clearHost = nextHostSize === null && hostViewportTouched && needsClear()
         const applied = await deviceMetrics.apply({
@@ -278,7 +280,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     request: (viewport) => {
       requestVersion += 1
       pendingHostRollback = false
-      requestedViewport = { ...viewport }
+      requestedViewport = { fitMobileViewport: undefined, ...viewport }
       if (!sameHostViewportSize(failedHostViewportSize, hostViewportSizeFor(viewport))) {
         failedHostViewportSize = null
       }
