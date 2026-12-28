@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
@@ -188,6 +188,20 @@ it('moves a replaced Home Chat its open requests once, telling no sender', async
   expect(db.inbox.getMessageById(otherChat)?.to_handle).not.toBe(formatOrcaSessionAddress(NEW_HOME))
   // The answer still ends it for its sender, from the Chat that has it now.
   expect(db.botRequestOutcomes.recordBotAnswer(read)).toEqual({ posted: false })
+})
+
+it('keeps a read handoff open when waking the new Home fails after the notice was posted', async () => {
+  const id = request('msg_read', OLD_HOME, 'handoff')
+  db.inbox.markAsReadAndDelivered([id], { kind: 'session', sessionId: OLD_HOME })
+  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementationOnce(() => {
+    throw new Error('wake failed')
+  })
+
+  await replaceHome(NEW_HOME)
+
+  expect(db.botRequestOutcomes.getBotRequestOutcome(id)).toBeNull()
+  expect(db.inbox.getMessageById(id)?.to_handle).toBe(formatOrcaSessionAddress(NEW_HOME))
+  expect(askerTold()).toEqual([])
 })
 
 it('hands the new Home Chat a request still waiting as a card in the old one, once', async () => {
