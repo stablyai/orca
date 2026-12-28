@@ -79,7 +79,12 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       })
     )
   }
-  const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal)
+  // A new holder of this Dispatch during a paging yield must not get the rest of this worker's mail.
+  const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal, () => {
+    if (readCurrentGeneration() !== workerMailbox.generation) {
+      throw dispatchFenced()
+    }
+  })
   const revalidateWorkerMailbox = async (): Promise<void> => {
     if (activeDispatch) {
       const current = readCheckedDispatch()
