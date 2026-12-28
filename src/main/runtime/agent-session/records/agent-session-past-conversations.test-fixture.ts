@@ -77,8 +77,8 @@ export const deleteRuntime = {
   reconcileStructuredQuestionAttention: () => {},
   bots: { list: () => [] },
   parts: {
+    orchestration: { getExistingOrchestrationDb: () => null },
     chatHost: { ensureStructuredAgentSessionHost: async () => {} },
     chats: { chatTabPeople: () => [] }
-  },
-  getExistingOrchestrationDb: () => null
+  }
 } as unknown as OrcaRuntimeService

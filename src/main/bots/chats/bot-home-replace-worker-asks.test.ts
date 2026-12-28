@@ -46,10 +46,14 @@ function setup() {
   const runtime = {
     bots: { list: () => [bot] },
     botItems: { existingStore: async () => null },
-    getExistingOrchestrationDb: () => db,
-    getOrchestrationDb: () => db,
     listAutomations: () => [],
     parts: {
+      orchestration: {
+        getExistingOrchestrationDb: () => db,
+        getOrchestrationDb: () => db,
+        ensureOrchestrationFederationRelay: () => {},
+        getTerminalOrchestrationCliTarget: () => null
+      },
       mail: {
         get structuredSessionMail() {
           return structuredSessionMail
@@ -63,9 +67,7 @@ function setup() {
         waitForMailHoldVerdict: async () => null
       }
     },
-    notifyMessageWaiters: () => {},
-    ensureOrchestrationFederationRelay: () => {},
-    getTerminalOrchestrationCliTarget: () => null
+    notifyMessageWaiters: () => {}
   } as unknown as OrcaRuntimeService
   const holds = new QuestionTakerHolds()
   const { reconciler, stop } = startRestingQuestionReconciler(
