@@ -97,7 +97,7 @@ export function createRunTempDirectory({ base: requested = tmpdir(), pid = proce
   sweepStaleRunDirectories(base, { ownPid: pid })
   const path = join(base, name)
   try {
-    mkdirSync(path)
+    mkdirSync(path, { mode: 0o700 })
     writeFileSync(join(path, MARKER), readPidNamespace())
   } catch {
     return null
