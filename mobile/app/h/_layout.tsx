@@ -4,7 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
-import { StackSideArea } from '../../src/layout/screen-side-area'
+import { StackSideArea, useStackSideInsets } from '../../src/layout/screen-side-area'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
 import {
   HOST_SIDEBAR_DEFAULT_WIDTH,
@@ -94,12 +94,13 @@ export default function HostGroupLayout() {
   // Book posture: the sidebar takes the half before the fold and the detail the half after it, so
   // the terminal never runs across the crease.
   const foldSplit = useFoldSplit()
+  const side = useStackSideInsets(showSidebar)
   const foldSidebarWidth =
     showSidebar &&
     foldSplit?.axis === 'vertical' &&
-    foldSplit.start >= HOST_SIDEBAR_MIN_WIDTH &&
-    foldSplit.size - foldSplit.end >= MIN_DETAIL_WIDTH
-      ? foldSplit.start
+    foldSplit.start - side.left >= HOST_SIDEBAR_MIN_WIDTH &&
+    foldSplit.size - side.right - foldSplit.end >= MIN_DETAIL_WIDTH
+      ? foldSplit.start - side.left
       : null
   const foldGap = foldSidebarWidth === null || !foldSplit ? 0 : foldSplit.end - foldSplit.start
   const canCollapseSidebar = showSidebar && detailHasContent && foldSidebarWidth === null

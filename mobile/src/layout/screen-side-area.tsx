@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSideRailStrip } from './side-rail'
 import { SideSafeArea } from './side-safe-area'
 
@@ -44,6 +45,13 @@ export const screenSideAreaLayout = ({
   children: ReactNode
 }): React.JSX.Element =>
   route.name === 'h' ? <>{children}</> : <ScreenSideArea>{children}</ScreenSideArea>
+
+/** What `StackSideArea` takes from each side of the window, for a caller measuring outside it. */
+export function useStackSideInsets(panel: boolean): { left: number; right: number } {
+  const strip = useSideRailStrip()
+  const { left, right } = useSafeAreaInsets()
+  return strip !== null && panel ? { left, right } : { left: 0, right: 0 }
+}
 
 /** Around a stack that draws a panel of its own beside its screens: inset as one while `panel` is up. */
 export function StackSideArea({ children, panel }: { children: ReactNode; panel: boolean }) {
