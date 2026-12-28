@@ -86,6 +86,8 @@ describe('parseTabQueryUrlPatterns', () => {
     expect(matchUrl('https://ex.com/%E1*', 'https://ex.com/%E1')).toBe(true)
     expect(matchUrl('https://ex.com/日*', 'https://ex.com/%ED%A0%80')).toBe(false)
     expect(matchUrl('https://ex.com/a/b', 'https://ex.com/a%2Fb')).toBe(false)
+    expect(matchUrl('https://ex.com/path?', 'https://ex.com/path?#top')).toBe(true)
+    expect(matchUrl('https://ex.com/path', 'https://ex.com/path?')).toBe(false)
   })
 
   it('rejects malformed url patterns', () => {

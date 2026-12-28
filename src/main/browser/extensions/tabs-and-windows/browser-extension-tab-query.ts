@@ -122,7 +122,9 @@ function parseTabUrlTarget(rawUrl: string): TabUrlTarget | null {
   if (!url) {
     return null
   }
-  const path = `${url.pathname || '/'}${url.search}`
+  // URL.search is '' for a bare `?`, which Chromium's PathForRequest keeps.
+  const search = url.search || (url.href.split('#', 1)[0].endsWith('?') ? '?' : '')
+  const path = `${url.pathname || '/'}${search}`
   let decodedPath: string | undefined
   return { url, path, decodedPath: () => (decodedPath ??= decodePathEscapes(path)) }
 }
