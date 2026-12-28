@@ -36105,7 +36105,14 @@
       "removeConfirm": "Retirer",
       "removeFailed": "Impossible de retirer {{app}}.",
       "through": "Via le plugin {{plugin}}",
-      "removeAction": "Retirer {{app}}…"
+      "removeAction": "Retirer {{app}}…",
+      "notRunning": "Le plugin {{plugin}} n’est pas en cours d’exécution.",
+      "loginRejected": "{{service}} n’a pas accepté ces identifiants.",
+      "otherAccount": "Ces identifiants appartiennent à un autre compte.",
+      "signedOut": "{{app}} a déconnecté {{name}}. Reconnectez-vous pour continuer.",
+      "blocked": "{{app}} refuse l’accès à {{name}}.",
+      "loginLost": "Les identifiants enregistrés ont disparu. Reconnectez-vous pour continuer.",
+      "credentialsUnreadable": "Impossible de lire les identifiants enregistrés des applications de chat des plugins sur {{host}}. Ils ont peut-être été enregistrés par une autre copie d’Orca. Une nouvelle configuration les remplace pour tous les agents ici."
     },
     "lark": {
       "setup": {

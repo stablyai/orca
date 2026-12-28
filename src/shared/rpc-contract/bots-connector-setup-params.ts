@@ -22,11 +22,23 @@ const Id = lazyZodSchema(() => z.string().min(1).max(256))
 const Query = lazyZodSchema(() => z.string().max(200))
 
 /** `accountId`: `pluginAccountId`, whose parts are 512 characters at most and may be escaped. */
-export const BotPluginDisconnect = lazyZodSchema(() =>
+export const BotPluginAccountRef = lazyZodSchema(() =>
   z.object({ botId: Id, accountId: z.string().min(1).max(4096) })
 )
+/** The login goes only to the plugin and this host's own store. `accountId`: Reconnect. */
+export const BotPluginConnect = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    pluginKey: Id,
+    app: Id,
+    login: z
+      .record(z.string().max(64), z.string().max(8_192))
+      .refine((login) => Object.keys(login).length <= 16),
+    accountId: z.string().min(1).max(4096).optional()
+  })
+)
 
-export const BotPluginPeople = lazyZodSchema(() => BotPluginDisconnect.extend({ query: Query }))
+export const BotPluginPeople = lazyZodSchema(() => BotPluginAccountRef.extend({ query: Query }))
 
 export const BotSlackGrant = lazyZodSchema(() =>
   z.object({

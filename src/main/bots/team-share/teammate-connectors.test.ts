@@ -38,6 +38,9 @@ import { startTelegramPairing } from '../../telegram/telegram-setup-service'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
+vi.hoisted(() => {
+  process.env.ORCA_CHAT_APP_PLUGINS = '1'
+})
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 // Setup Homes kept in a folder of the test's own, as a restart reads them back.
@@ -479,10 +482,8 @@ it('shows a teammate every connector the shared agent has, so a new one can’t 
   for (const field of BOT_WAKE_CONNECTION_FIELDS) {
     expect([field, bots[0]?.[field]]).toEqual([field, expect.anything()])
   }
-  // iMessage answers only the owner's own phone number, so it has no teammate view; the accounts of
-  // plugins have no state that anybody can read yet.
-  const unread = ['imessage', 'plugin']
-  for (const source of CONNECTOR_SOURCES.filter((entry) => !unread.includes(entry))) {
+  // iMessage answers only the owner's own phone number, so it has no teammate view.
+  for (const source of CONNECTOR_SOURCES.filter((entry) => entry !== 'imessage')) {
     const method = `bots.${source}.state`
     const params = ['slack', 'teams'].includes(source) ? { botId: LINKED.id } : null
     expect([method, await refusalOf(method, params)]).toEqual([method, null])
@@ -521,6 +522,57 @@ it('reads the shared agent’s Telegram and Lark links alone, with no key or err
   expect(seen).not.toContain('SECRET')
   // Quoted, as a clock reading may hold the same digits.
   expect(seen).not.toMatch(/7002\\?"|cli_other|owners-other-agent/)
+})
+
+it('gives a teammate the plugin accounts of the shared agent alone, without the plugin’s words', async () => {
+  twoLinkedAgents()
+  const account = (id: string, botId: string) => ({
+    id,
+    botId,
+    state: 'blocked',
+    text: 'SECRET words of the plugin',
+    owner: { id: '9', name: 'Maya' }
+  })
+  const connectListed = vi.fn(async () => ({
+    status: 'refused',
+    reason: 'signed-out',
+    message: 'SECRET words of the plugin'
+  }))
+  const disconnect = vi.fn(async () => undefined)
+  const host = {
+    accounts: () => [account('shared', LINKED.id), account('other', OTHER.id)],
+    connectListed
+  }
+  runtime.parts.bots.chatAppHostLifecycle = fake({
+    ensureStarted: async () => ({ status: 'ready', host }),
+    disconnect
+  })
+  onTestFinished(() => void (runtime.parts.bots.chatAppHostLifecycle = null))
+  expect(await call(TEAMMATE, 'bots.plugin.state', null)).toEqual({
+    ok: true,
+    value: {
+      apps: [],
+      accounts: [
+        { id: 'shared', botId: LINKED.id, state: 'blocked', owner: { id: '9', name: 'Maya' } }
+      ]
+    }
+  })
+  const login = { pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
+  expect(await call(TEAMMATE, 'bots.plugin.connect', { botId: LINKED.id, ...login })).toEqual({
+    ok: true,
+    value: { status: 'refused', reason: 'signed-out' }
+  })
+  const theirs = { botId: OTHER.id, accountId: 'other' }
+  for (const [method, params] of [
+    ['bots.plugin.connect', { botId: OTHER.id, ...login }],
+    ['bots.plugin.claimState', theirs],
+    ['bots.plugin.retry', theirs],
+    ['bots.plugin.disconnect', theirs]
+  ] as const) {
+    expect([method, await refusalOf(method, params)]).toEqual([method, 'refused'])
+  }
+  expect(connectListed).toHaveBeenCalledTimes(1)
+  expect(disconnect).not.toHaveBeenCalled()
 })
 
 it('answers a teammate’s Check again without Lark’s own words when Lark fails', async () => {

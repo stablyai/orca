@@ -35,6 +35,12 @@ type FakeConnection = { input: PluginChatConnectInput; closed: boolean; started?
 
 export const SCOUT = { id: 'scout', name: 'Scout' }
 export const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
+const INSTALLED = {
+  pluginKey: APP.pluginKey,
+  manifest: {
+    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields: [] }] }
+  }
+}
 
 /** The chat app and its plugin; it knows how many connections of a login are open at a time. */
 export class FakePlugin {
@@ -50,18 +56,16 @@ export class FakePlugin {
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot calls only these four members.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot calls only these members.
   service = {
     onChanged: (listener: (event: { contentPacksChanged: boolean }) => void) => {
       this.listeners.add(listener)
       return () => this.listeners.delete(listener)
     },
     runningWorker: () => (this.chat ? { chat: this.chat } : null),
-    findApprovedPlugin: () => ({
-      manifest: {
-        contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields: [] }] }
-      }
-    }),
+    getDiscovered: () => [INSTALLED],
+    isApprovedPlugin: () => true,
+    findApprovedPlugin: () => INSTALLED,
     captureLog: () => () => undefined
   } as unknown as PluginService
 

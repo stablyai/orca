@@ -13,6 +13,7 @@ import type { ExternalConversationSeam } from '../../external-conversations/exte
 import type { ConnectorStartInput } from '../../external-conversations/external-conversation-types'
 import { deliverLocalMessage } from '../../external-conversations/local-connector-admission'
 import { localReplyAccount } from '../../external-conversations/local-connector-replies'
+import { claimedGreeting } from '../../local-connectors/claim-codes'
 import {
   localConnectorContextItem,
   LocalConnectorAdmission
@@ -42,6 +43,8 @@ export type ChatAppInboxAccount = {
   botId: string
   appName: string
   me: string
+  /** Null until somebody proved to be the owner. */
+  owner: string | null
 }
 
 export type ChatAppInboxDeps = {
@@ -79,7 +82,12 @@ export class ChatAppInbox {
     this.admission = new LocalConnectorAdmission('plugin', { now: deps.now })
   }
 
-  async received(account: ChatAppInboxAccount, message: ChatIncoming): Promise<void> {
+  /** `claim`: looks whether a direct message holds the pair code. */
+  async received(
+    account: ChatAppInboxAccount,
+    message: ChatIncoming,
+    claim: () => Promise<boolean>
+  ): Promise<void> {
     const { state, now = Date.now } = this.deps
     const { chat, sender, thread, addressed, replyTo } = message
     const bot = this.deps.bot(account.botId)
@@ -107,12 +115,21 @@ export class ChatAppInbox {
       state.take(account.id, chat.id, message.id, null, now())
       return state.saved()
     }
+    if (account.owner === null) {
+      if (!isGroup && (await claim())) {
+        const { externalId } = this.conversationOf(account.id, message, isGroup)
+        const greeting = claimedGreeting(sender.name ?? sender.id, bot.name)
+        void this.deps.outbox.say(account.id, externalId, greeting)
+      }
+      state.take(account.id, chat.id, message.id, null, now())
+      return state.saved()
+    }
     state.met(account.id, sender)
     const inChain = isGroup && thread === undefined
     const { externalId, known } = this.conversationOf(account.id, message, isGroup)
     const key = { source: 'plugin' as const, externalId }
     const ongoing = isGroup && seam.linkedChat(key, bot.id) !== null
-    const decision = await this.admission.evaluateThread(bot, null, {
+    const decision = await this.admission.evaluateThread(bot, account.owner, {
       accountId: account.id,
       place: {
         kind: isGroup ? 'group' : 'dm',
@@ -150,7 +167,7 @@ export class ChatAppInbox {
       key
     )
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
-    const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, null, sender.id)
+    const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, account.owner, sender.id)
     const answered =
       !seam.receipts.known(key, delivery) &&
       (await this.deps.questions.answered(seam, key, delivery, input, message, mayAnswer))
@@ -280,7 +297,7 @@ export class ChatAppInbox {
     const access = (author: ChatIncoming['sender'] | undefined) =>
       author?.id === account.me
         ? {}
-        : quotedAuthorAccess(bot, 'plugin', account.id, null, chat.id, {
+        : quotedAuthorAccess(bot, 'plugin', account.id, account.owner, chat.id, {
             id: author?.id,
             fromBot: author?.bot ?? false
           })

@@ -9,7 +9,7 @@ import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 /** Who can ask in a plugin's chat app, shared by its connector card and Who can ask. */
 export function usePluginWhoCanAsk(bot: Bot, account: BotPluginAccount): BotWhoCanAskService {
   const t = useTranslate()
-  const { id, appName, name } = account
+  const { id, appName, name, owner } = account
   return useMemo((): BotWhoCanAskService => {
     const notYet = t(
       'bots.pluginChat.whoCanAsk.notYet',
@@ -39,13 +39,13 @@ export function usePluginWhoCanAsk(bot: Bot, account: BotPluginAccount): BotWhoC
         }),
         detail: notYet
       }),
-      ownerId: null,
-      ownerName: null,
+      ownerId: owner?.id ?? null,
+      ownerName: owner?.name ?? null,
       kind: 'plugin',
       connector: appName,
       workspace: name ?? null,
       outsiders: null,
       notYet
     }
-  }, [appName, bot.hostId, bot.id, bot.name, id, name, t])
+  }, [appName, bot.hostId, bot.id, bot.name, id, name, owner?.id, owner?.name, t])
 }

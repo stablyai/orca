@@ -35514,7 +35514,14 @@
       "removeConfirm": "削除",
       "removeFailed": "{{app}} を削除できませんでした。",
       "through": "プラグイン {{plugin}} 経由",
-      "removeAction": "{{app}} を削除…"
+      "removeAction": "{{app}} を削除…",
+      "notRunning": "プラグイン {{plugin}} は実行されていません。",
+      "loginRejected": "{{service}} がそのログイン情報を受け付けませんでした。",
+      "otherAccount": "そのログイン情報は別のアカウントのものです。",
+      "signedOut": "{{app}} が {{name}} をログアウトさせました。続けるには再接続してください。",
+      "blocked": "{{app}} が {{name}} のアクセスを許可していません。",
+      "loginLost": "保存されたログイン情報がありません。続けるには再接続してください。",
+      "credentialsUnreadable": "{{host}} に保存されたプラグインのチャットアプリのログイン情報を読み取れませんでした。別の Orca が保存した可能性があります。もう一度設定すると、ここのすべてのエージェントの情報が置き換えられます。"
     },
     "lark": {
       "setup": {

@@ -35473,7 +35473,14 @@
       "removeConfirm": "제거",
       "removeFailed": "{{app}}을(를) 제거할 수 없습니다.",
       "through": "{{plugin}} 플러그인을 통해 연결됨",
-      "removeAction": "{{app}} 제거…"
+      "removeAction": "{{app}} 제거…",
+      "notRunning": "{{plugin}} 플러그인이 실행 중이 아닙니다.",
+      "loginRejected": "{{service}}에서 해당 로그인 정보를 받아들이지 않았습니다.",
+      "otherAccount": "다른 계정의 로그인 정보입니다.",
+      "signedOut": "{{app}}에서 {{name}}을(를) 로그아웃했습니다. 계속하려면 다시 연결하세요.",
+      "blocked": "{{app}}에서 {{name}}의 접근을 허용하지 않습니다.",
+      "loginLost": "저장된 로그인 정보가 없습니다. 계속하려면 다시 연결하세요.",
+      "credentialsUnreadable": "{{host}}에 저장된 플러그인 채팅 앱의 로그인 정보를 읽을 수 없습니다. 다른 Orca에서 저장했을 수 있습니다. 다시 설정하면 이곳의 모든 에이전트에 대해 교체됩니다."
     },
     "lark": {
       "setup": {

@@ -138,7 +138,8 @@ const BotPluginAccountSchema = lazyZodSchema(() =>
     /** The app's own name, also for when the plugin is gone. */
     appName: z.string().min(1),
     /** What the account is called there. */
-    name: z.string().optional()
+    name: z.string().optional(),
+    owner: z.object({ id: z.string().min(1), name: z.string().optional() }).optional()
   })
 )
 

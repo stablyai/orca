@@ -27,6 +27,7 @@ import {
   type ConnectorLarkAppStatus,
   type ConnectorLarkState
 } from '#shared/connector-bot-lark-contract'
+import { BOT_PLUGIN_OFF, type ConnectorPluginState } from '#shared/connector-bot-plugin-contract'
 import {
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED
@@ -191,6 +192,18 @@ export function botShareTelegramState(
   }
 }
 
+/** Never the plugin's words. */
+export const botSharePluginState = (
+  { apps, accounts, failure }: ConnectorPluginState,
+  sharedBotId: string
+): ConnectorPluginState => ({
+  apps,
+  ...(failure ? { failure } : {}),
+  accounts: accounts
+    .filter(({ botId }) => botId === sharedBotId)
+    .map(({ id, botId, state, owner }) => ({ id, botId, state, ...(owner ? { owner } : {}) }))
+})
+
 /** With the pairing code: a teammate may finish a setup as the owner does. */
 const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
   appId: app.appId,
@@ -223,6 +236,7 @@ export function botShareLarkState(
 const ERROR_CODES: ReadonlySet<string> = new Set([
   ...Object.values(LARK_CONNECT_ERRORS),
   BOT_LARK_OFF,
+  BOT_PLUGIN_OFF,
   BOT_TELEGRAM_OFF,
   BOT_TELEGRAM_LINK_LIMIT,
   BOT_TELEGRAM_NOT_CONNECTED,
@@ -246,7 +260,7 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
 /** Only a code Orca knows passes; other words are the host's, a service's or the SDK's own. */
 const errorCode = (error: string): string => (ERROR_CODES.has(error) ? error : 'connect_failed')
 
-/** A Telegram, Lark or Teams call's answer, with its Lark app seen as in the state and no raw error text. */
+/** A Telegram, Lark, Teams or plugin call's answer, with its Lark app seen as in the state and no raw error text. */
 export function botShareLocalConnectorAnswer<T>(
   answer: { ok: true; value: T } | { ok: false; error: string }
 ): { ok: true; value: T } | { ok: false; error: string } {

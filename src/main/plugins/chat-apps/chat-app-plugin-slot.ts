@@ -1,4 +1,6 @@
+import type { ConnectorPluginApp } from '#shared/connector-bot-plugin-contract'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
+import { isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
 
@@ -35,6 +37,20 @@ function notify(): void {
 export function onChatAppPluginsChanged(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
+}
+
+/** The chat apps of every plugin that is turned on, also while it starts. */
+export function listChatApps(): ConnectorPluginApp[] {
+  return (service?.getDiscovered() ?? []).flatMap((plugin) =>
+    !isInvalidDiscoveredPlugin(plugin) && service?.isApprovedPlugin(plugin, true)
+      ? (plugin.manifest.contributes.chatApps ?? []).map(({ id, name, fields = [] }) => ({
+          pluginKey: plugin.pluginKey,
+          app: id,
+          name,
+          fields
+        }))
+      : []
+  )
 }
 
 export function runningChatApp(pluginKey: string, app: string): RunningChatApp | null {

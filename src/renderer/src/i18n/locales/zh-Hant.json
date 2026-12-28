@@ -35375,7 +35375,14 @@
       "removeConfirm": "移除",
       "removeFailed": "無法移除 {{app}}。",
       "through": "透過外掛程式 {{plugin}}",
-      "removeAction": "移除 {{app}}…"
+      "removeAction": "移除 {{app}}…",
+      "notRunning": "外掛 {{plugin}} 未在執行。",
+      "loginRejected": "{{service}} 未接受該登入資訊。",
+      "otherAccount": "該登入資訊屬於另一個帳號。",
+      "signedOut": "{{app}} 已將 {{name}} 登出。請重新連線以繼續。",
+      "blocked": "{{app}} 不允許 {{name}} 存取。",
+      "loginLost": "儲存的登入資訊已不存在。請重新連線以繼續。",
+      "credentialsUnreadable": "無法讀取 {{host}} 上儲存的外掛聊天應用程式登入資訊。它們可能由另一個 Orca 副本儲存。重新設定會取代此處所有代理的登入資訊。"
     },
     "lark": {
       "setup": {

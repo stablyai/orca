@@ -35371,7 +35371,14 @@
       "removeConfirm": "移除",
       "removeFailed": "无法移除 {{app}}。",
       "through": "通过插件 {{plugin}}",
-      "removeAction": "移除 {{app}}…"
+      "removeAction": "移除 {{app}}…",
+      "notRunning": "插件 {{plugin}} 未在运行。",
+      "loginRejected": "{{service}} 未接受该登录信息。",
+      "otherAccount": "该登录信息属于另一个账户。",
+      "signedOut": "{{app}} 已让 {{name}} 退出登录。请重新连接以继续。",
+      "blocked": "{{app}} 不允许 {{name}} 访问。",
+      "loginLost": "保存的登录信息已不存在。请重新连接以继续。",
+      "credentialsUnreadable": "无法读取 {{host}} 上保存的插件聊天应用登录信息。它们可能由另一个 Orca 副本保存。重新设置会替换此处所有智能体的登录信息。"
     },
     "lark": {
       "setup": {

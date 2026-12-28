@@ -1,13 +1,18 @@
-import React from 'react'
-import { Plug } from 'lucide-react'
+import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { botPluginCalls } from '@/lib/bot-connector-host-calls'
+import { isAccountOfPluginApp, refreshBotPlugins, useBotPlugins } from '@/lib/bot-plugin-state'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import type { Bot, BotPluginAccount } from '#shared/bot-types'
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
+import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import { runCardAction } from '../connectors/connector-card-actions'
+import { useBotComputerLabel } from '../hosts/use-bot-host-label'
+import { pluginCardFace, pluginNotRunning } from './bot-plugin-card-face'
+import { PLUGIN_BRAND, pluginSetup } from './plugin-setup-request'
 import { usePluginWhoCanAsk } from './use-plugin-who-can-ask'
 
 /** An account of a chat app that a plugin connects. */
@@ -23,7 +28,14 @@ export function BotPluginChatCard({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const people = usePluginWhoCanAsk(bot, account)
+  const view = useBotPlugins(bot.hostId)
+  const { kind, status, live } = pluginCardFace(account, bot.id, view)
+  const [busy, setBusy] = useState(false)
   const { appName, id, name, pluginKey } = account
+  const calls = botPluginCalls(bot.hostId)
+  const ref = { botId: bot.id, accountId: id }
+  const host =
+    useBotComputerLabel(bot.hostId) ?? t('bots.telegram.card.thisComputer', 'this computer')
   const label = name ? `${appName} · ${name}` : appName
   const remove = async (): Promise<void> => {
     const confirmed = await confirm({
@@ -39,31 +51,130 @@ export function BotPluginChatCard({
     if (!confirmed) {
       return
     }
-    const removed = await botPluginCalls(bot.hostId).disconnect({ botId: bot.id, accountId: id })
-    if (!removed.ok) {
-      toast.error(t('bots.pluginChat.removeFailed', 'Could not remove {{app}}.', { app: label }))
-    }
+    await runCardAction(setBusy, async () => {
+      const removed = await calls.disconnect(ref)
+      if (!removed.ok) {
+        toast.error(t('bots.pluginChat.removeFailed', 'Could not remove {{app}}.', { app: label }))
+      }
+      void refreshBotPlugins(bot.hostId)
+    })
   }
+
+  const app =
+    view.status === 'ready' ? view.apps.find((entry) => isAccountOfPluginApp(account, entry)) : null
+  const finishSetup = (): void =>
+    void runCardAction(setBusy, async () => {
+      const claim = await calls.claimState(ref)
+      if (app && claim.ok && claim.value?.status === 'pending') {
+        pluginSetup.open(bot, { app, claim: claim.value })
+      } else {
+        void refreshBotPlugins(bot.hostId)
+      }
+    })
+  const retry = (): void =>
+    void runCardAction(setBusy, async () => {
+      await calls.retry(ref)
+      void refreshBotPlugins(bot.hostId)
+    })
+  const reconnect = app && {
+    label: t('bots.telegram.card.reconnect', 'Reconnect'),
+    onAction: () => void pluginSetup.open(bot, { app, accountId: id })
+  }
+  const notices: Partial<
+    Record<
+      typeof kind,
+      { text: string; action?: { label: string; onAction: () => void } | null; said?: boolean }
+    >
+  > = {
+    'plugin-stopped': { text: pluginNotRunning(pluginKey, t) },
+    'signed-out': {
+      text: t('bots.pluginChat.signedOut', '{{app}} signed {{name}} out. Reconnect to continue.', {
+        app: appName,
+        name: name ?? bot.name
+      }),
+      action: reconnect,
+      said: true
+    },
+    'other-bot': {
+      text: t('bots.pluginChat.otherAccount', 'That login belongs to another account.'),
+      action: reconnect
+    },
+    lost: {
+      text: t('bots.pluginChat.loginLost', 'Its saved login is gone. Reconnect to continue.'),
+      action: reconnect
+    },
+    blocked: {
+      text: t('bots.pluginChat.blocked', '{{app}} doesn’t let {{name}} in.', {
+        app: appName,
+        name: name ?? bot.name
+      }),
+      action: { label: t('bots.telegram.card.retry', 'Retry'), onAction: retry },
+      said: true
+    },
+    unclaimed: {
+      text: t('bots.telegram.card.waitingForPairCode', 'Waiting for the pair code'),
+      action: {
+        label: t('bots.telegram.card.finishSetup', 'Finish setup'),
+        onAction: finishSetup
+      }
+    },
+    'host-start-failed': {
+      text: t(
+        'bots.lark.connection.hostStartFailedDetail',
+        'Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.',
+        { service: appName, host }
+      )
+    },
+    'credentials-unreadable': bot.shareViewer
+      ? {
+          text: t(
+            'bots.connector.credentialsUnreadableOwner',
+            'Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.',
+            { host }
+          )
+        }
+      : {
+          text: t(
+            'bots.pluginChat.credentialsUnreadable',
+            'Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces them for all agents here.',
+            { host }
+          ),
+          action: reconnect && {
+            ...reconnect,
+            label: t('bots.telegram.card.setUpAgain', 'Set up again')
+          }
+        }
+  }
+  const notice = notices[kind]
   return (
     <BotConnectorRow
-      connector={{ id: 'plugin', Icon: Plug }}
+      connector={PLUGIN_BRAND}
       name={title}
       description={t('bots.pluginChat.through', 'Through the plugin {{plugin}}', {
         plugin: pluginKey
       })}
-      status={null}
+      status={status}
+      checking={view.status === 'loading' || busy}
+      lead={
+        notice ? (
+          <BotConnectorNotice
+            actionLabel={notice.action?.label}
+            disabled={busy}
+            onAction={notice.action?.onAction}
+          >
+            {notice.text}
+            {notice.said && live?.text ? <p>{live.text}</p> : null}
+          </BotConnectorNotice>
+        ) : null
+      }
       bot={bot}
       howToAsk={name ?? appName}
       people={people}
-      remove={
-        bot.shareViewer
-          ? undefined
-          : {
-              label: t('bots.pluginChat.removeAction', 'Remove {{app}}…', { app: label }),
-              onSelect: () => void remove()
-            }
-      }
-      body={<BotWhoCanAskInsetList bot={bot} service={people} />}
+      remove={{
+        label: t('bots.pluginChat.removeAction', 'Remove {{app}}…', { app: label }),
+        onSelect: () => void remove()
+      }}
+      body={kind === 'unclaimed' ? <></> : <BotWhoCanAskInsetList bot={bot} service={people} />}
     />
   )
 }

@@ -9,7 +9,14 @@ import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
 import { ChatAppStateStore } from './chat-app-state-store'
 
 const ID = 'acme.my-app/my-app/chat.example.com/scout'
-const ACCOUNT = { id: ID, binding: 'binding-1', botId: 'bot-1', appName: 'My App', me: 'scout' }
+const ACCOUNT = {
+  id: ID,
+  binding: 'binding-1',
+  botId: 'bot-1',
+  appName: 'My App',
+  me: 'scout',
+  owner: 'maya'
+}
 const HOUR = 60 * 60_000
 
 let folder: string

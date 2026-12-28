@@ -35463,7 +35463,14 @@
       "removeConfirm": "Remove",
       "removeFailed": "Could not remove {{app}}.",
       "through": "Through the plugin {{plugin}}",
-      "removeAction": "Remove {{app}}…"
+      "removeAction": "Remove {{app}}…",
+      "notRunning": "The plugin {{plugin}} isn’t running.",
+      "loginRejected": "{{service}} didn’t accept that login.",
+      "otherAccount": "That login belongs to another account.",
+      "signedOut": "{{app}} signed {{name}} out. Reconnect to continue.",
+      "blocked": "{{app}} doesn’t let {{name}} in.",
+      "loginLost": "Its saved login is gone. Reconnect to continue.",
+      "credentialsUnreadable": "Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces them for all agents here."
     },
     "lark": {
       "setup": {

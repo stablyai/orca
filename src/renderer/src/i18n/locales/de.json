@@ -35343,7 +35343,14 @@
       "removeConfirm": "Entfernen",
       "removeFailed": "{{app}} konnte nicht entfernt werden.",
       "through": "Über das Plugin {{plugin}}",
-      "removeAction": "{{app}} entfernen…"
+      "removeAction": "{{app}} entfernen…",
+      "notRunning": "Das Plugin {{plugin}} läuft nicht.",
+      "loginRejected": "{{service}} hat diese Anmeldung nicht akzeptiert.",
+      "otherAccount": "Diese Anmeldung gehört zu einem anderen Konto.",
+      "signedOut": "{{app}} hat {{name}} abgemeldet. Verbinde es erneut, um fortzufahren.",
+      "blocked": "{{app}} lässt {{name}} nicht zu.",
+      "loginLost": "Die gespeicherte Anmeldung fehlt. Verbinde es erneut, um fortzufahren.",
+      "credentialsUnreadable": "Die gespeicherten Anmeldungen der Chat-Apps von Plugins auf {{host}} konnten nicht gelesen werden. Möglicherweise wurden sie von einer anderen Orca-Kopie gespeichert. Eine erneute Einrichtung ersetzt sie für alle Agenten hier."
     },
     "lark": {
       "setup": {

@@ -33,6 +33,7 @@ const FOLDER = 'folder-scout'
 const ACCOUNT = 'acme.my-app/my-app/chat.example.com/scout'
 const MAYA = { id: 'maya', name: 'Maya' }
 const BEN = { id: 'ben', name: 'Ben' }
+const OWNER = { id: 'noor', name: 'Noor' }
 
 type Folder = ReturnType<NonNullable<ExternalConversationLinkStore['getFolderWorkspaces']>>[number]
 type Sent = { session: string; text: string; delivery: { account: string; deliveryId: string } }
@@ -122,7 +123,8 @@ function answerAll() {
   expect(readJournalConnectorReplies(chats)).toEqual([])
 }
 
-async function startOrca() {
+/** `claimedBy`: who sends the pair code after the first connect. */
+async function startOrca(claimedBy: typeof OWNER | null = OWNER) {
   await world.setTestSecrets()
   const { bindChatAppPlugins } = await import('./chat-app-plugin-slot')
   const { installChatAppHost } = await import('./chat-app-host-install')
@@ -215,7 +217,12 @@ async function startOrca() {
   }
   const saved = started.host.list().length > 0
   if (!saved) {
-    await started.host.connect({ ...APP, botId: 'bot-1', login: { token: 'first' } })
+    const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
+    const claim = await started.host.connectListed(input)
+    if (claim.status === 'pending' && claimedBy) {
+      await dm({ id: 'claim', sender: claimedBy, text: claim.code })
+      world.plugin.posts = []
+    }
   }
   const tries = saved ? world.plugin.tries.length : 0
   await world.passed(0)
@@ -241,6 +248,43 @@ const write = (message: Partial<ChatIncoming> = {}) =>
   })
 const dm = (message: Partial<ChatIncoming> = {}) =>
   write({ chat: { id: 'dm', kind: 'direct' }, addressed: 'nobody', ...message })
+
+// Else whoever finds the assistant first could ask it to work on the owner's computer.
+it('answers nobody until the pair code comes in a direct message, and then its sender', async () => {
+  const { host } = await startOrca(null)
+  const started = await host.ensureStarted()
+  if (started.status !== 'ready') {
+    throw new Error(started.status)
+  }
+  const keeper = started.host
+  const claim = () => keeper.claimState('bot-1', ACCOUNT)
+  const pending = claim()
+  if (pending?.status !== 'pending') {
+    throw new Error('it has an owner already')
+  }
+  const { code } = pending
+  await dm({ text: 'what broke?' })
+  await dm({ text: code === 'pair 000000' ? 'pair 000001' : 'pair 000000', sender: BEN })
+  await write({ text: code, sender: BEN })
+  await dm({ text: code, sender: { ...BEN, bot: true } })
+  expect(claim()).toEqual(pending)
+  await dm({ text: code, sender: OWNER })
+  expect(claim()).toEqual({ status: 'claimed', accountId: ACCOUNT, owner: OWNER })
+  expect(taken).toEqual([])
+  expect(world.plugin.posts).toMatchObject([{ text: expect.stringContaining('Hi Noor!') }])
+  bot = { ...bot, members: [] }
+  await dm({ text: 'hello', sender: BEN })
+  await dm({ text: 'hello', sender: OWNER })
+  expect(taken).toHaveLength(1)
+
+  // A new login of the same account keeps its owner, and so does a restart.
+  const input = { ...APP, botId: 'bot-1', login: { token: 'second' } }
+  expect(await keeper.connectListed(input, ACCOUNT)).toMatchObject({ status: 'claimed' })
+  await world.quitOrca()
+  await startOrca()
+  await dm({ text: 'again', sender: OWNER })
+  expect(taken).toHaveLength(2)
+})
 
 it('answers a message once, also when it comes again after a restart', async () => {
   await startOrca()

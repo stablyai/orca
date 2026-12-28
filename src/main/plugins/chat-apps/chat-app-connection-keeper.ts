@@ -1,11 +1,17 @@
 import { randomUUID } from 'node:crypto'
+import type { BotPluginAccount } from '#shared/bot-types'
+import type {
+  ConnectorPluginAccount,
+  ConnectorPluginClaim,
+  ConnectorPluginRefusal
+} from '#shared/connector-bot-plugin-contract'
+import { pluginAccountId } from '#shared/connectors/plugin-chat-accounts'
 import { errorMessage } from '#shared/errors/error-message'
 import type { ChatIncoming, ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { LocalConnectorHostService } from '../../connector-cloud/local-connector-host-lifecycle'
+import { ClaimCodes } from '../../local-connectors/claim-codes'
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
-import type { BotPluginAccount } from '#shared/bot-types'
-import { pluginAccountId } from '#shared/connectors/plugin-chat-accounts'
 import type { ChatAppAccount } from './chat-app-account-store'
 import type { ChatAppInbox, ChatAppInboxAccount } from './chat-app-inbox'
 import type { ChatAppOutbox } from './chat-app-outbox'
@@ -36,9 +42,9 @@ const listedId = ({ me, ...row }: ChatAppAccount): string | null =>
   me ? pluginAccountId({ ...row, me }) : null
 
 function talker(record: ChatAppAccount): ChatAppInboxAccount | null {
-  const { account: binding, botId, app, appName = app, me } = record
+  const { account: binding, botId, app, appName = app, me, owner } = record
   const id = listedId(record)
-  return id && me ? { id, binding, botId, appName, me: me.id } : null
+  return id && me ? { id, binding, botId, appName, me: me.id, owner: owner?.id ?? null } : null
 }
 
 /** Beside another one of the same name, also what the app itself tells them apart by. */
@@ -63,6 +69,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   private readonly lines = new Map<string, ChatAppLine>()
   private stops: (() => void)[] = []
   private stopped = false
+  private readonly claimCodes = new ClaimCodes()
 
   constructor(private readonly deps: ChatAppConnectionKeeperDeps) {}
 
@@ -95,10 +102,12 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       await this.deps.listAccounts(
         botId,
         rows.flatMap((row) => {
-          const { pluginKey, app, appName = app } = row
+          const { pluginKey, app, appName = app, owner } = row
           const id = listedId(row)
           const name = listedName(row, rows)
-          return id ? [{ id, pluginKey, appName, ...(name ? { name } : {}) }] : []
+          return id
+            ? [{ id, pluginKey, appName, ...(name ? { name } : {}), ...(owner ? { owner } : {}) }]
+            : []
         })
       )
     }
@@ -123,14 +132,73 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     })
   }
 
+  accounts(): ConnectorPluginAccount[] {
+    return this.list().map(({ listedId: id, botId, state, text, owner }) => ({
+      id,
+      botId,
+      state,
+      ...(text ? { text } : {}),
+      ...(owner ? { owner } : {})
+    }))
+  }
+
+  private listed(botId: string, id: string): ChatAppAccountStatus | undefined {
+    return this.list().find((row) => row.botId === botId && row.listedId === id)
+  }
+
+  /** Whether an account has its owner yet, with the code to send while it does not. */
+  claimState(botId: string, id: string): ConnectorPluginClaim | null {
+    const row = this.listed(botId, id)
+    return !row
+      ? null
+      : row.owner
+        ? { status: 'claimed', accountId: id, owner: row.owner }
+        : { status: 'pending', accountId: id, code: this.claimCodes.current(row.account) }
+  }
+
+  /** `id`: a new login for that account; when its login is lost it connects as a new one. */
+  async connectListed(
+    input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'botId' | 'login'>,
+    id?: string
+  ): Promise<ConnectorPluginClaim | ConnectorPluginRefusal> {
+    const known = id === undefined ? undefined : this.listed(input.botId, id)
+    const result = known
+      ? await this.signInAgain(known.account, input.login)
+      : await this.connect(input)
+    if (!result.ok) {
+      const { reason, text: message } = result
+      return { status: 'refused', reason, ...(message ? { message } : {}) }
+    }
+    const row = this.list().find(({ account }) => account === result.account)
+    const claim = row && this.claimState(input.botId, row.listedId)
+    return claim ?? { status: 'refused', reason: 'gone' }
+  }
+
+  async retryListed(botId: string, id: string): Promise<void> {
+    const row = this.listed(botId, id)
+    if (row) {
+      await this.retry(row.account)
+    }
+  }
+
+  private async claim(record: ChatAppAccount, { sender, text }: ChatIncoming): Promise<boolean> {
+    if (sender.bot || this.claimCodes.check(record.account, text) !== 'match') {
+      return false
+    }
+    const { id, name } = sender
+    await this.deps.store.update(record.account, { owner: { id, ...(name ? { name } : {}) } })
+    await this.updateBot(record.botId)
+    this.deps.onStateChanged?.()
+    return true
+  }
+
   repliesFilled(): void {
     this.deps.outbox.repliesFilled()
   }
 
   /** Who wrote to the bot in an account of its record. */
   async people(botId: string, id: string): Promise<ChatIncoming['sender'][]> {
-    const listed = this.list().some((row) => row.botId === botId && row.listedId === id)
-    return listed ? this.deps.inbox.people(id) : []
+    return this.listed(botId, id) ? this.deps.inbox.people(id) : []
   }
 
   /** The account's open connection, or null while there is none. */
@@ -282,7 +350,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         if (!account) {
           throw new Error('it is not known yet whose message this is')
         }
-        await this.deps.inbox.received(account, message)
+        await this.deps.inbox.received(account, message, () => this.claim(record, message))
       },
       onLive: (record, connection) => {
         const account = talker(record)

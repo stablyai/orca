@@ -35234,7 +35234,14 @@
       "removeConfirm": "Kaldır",
       "removeFailed": "{{app}} kaldırılamadı.",
       "through": "{{plugin}} eklentisi üzerinden",
-      "removeAction": "{{app}} uygulamasını kaldır…"
+      "removeAction": "{{app}} uygulamasını kaldır…",
+      "notRunning": "{{plugin}} eklentisi çalışmıyor.",
+      "loginRejected": "{{service}} bu oturum bilgilerini kabul etmedi.",
+      "otherAccount": "Bu oturum bilgileri başka bir hesaba ait.",
+      "signedOut": "{{app}}, {{name}} oturumunu kapattı. Devam etmek için yeniden bağlan.",
+      "blocked": "{{app}}, {{name}} erişimine izin vermiyor.",
+      "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
+      "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurmak, buradaki tüm ajanlar için bunları değiştirir."
     },
     "lark": {
       "setup": {

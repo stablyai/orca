@@ -208,14 +208,14 @@ describe('Removing the accounts of a chat app', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleting a bot calls only these members.
     const controller: BotController = new Controller(deps as never)
     world.quitOrca = async () => host().stop()
-    const [remove] = BOT_PLUGIN_METHODS
+    const remove = BOT_PLUGIN_METHODS.find((method) => method.name === 'bots.plugin.disconnect')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reads only the runtime.
     const context = { runtime } as never
     return {
       bots,
       store,
       disconnect: (id: string) =>
-        remove!.handler({ botId: 'bot-1', accountId: id, query: '' }, context),
+        remove!.handler({ botId: 'bot-1', accountId: id }, context),
       update: runtime.bots.update,
       host,
       start,
