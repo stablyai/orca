@@ -23,7 +23,7 @@ describe('search case folding', () => {
     for (const systemLocale of ['en-US', 'tr-TR']) {
       vi.spyOn(String.prototype, 'toLocaleLowerCase').mockImplementation(function (
         this: string,
-        locales?: string | string[]
+        locales?: Intl.LocalesArgument
       ) {
         return lower.call(this, locales ?? systemLocale)
       })
