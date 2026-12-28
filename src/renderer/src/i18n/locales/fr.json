@@ -6782,7 +6782,7 @@
             "connectFailed": "Échec de la connexion SSH",
             "title": "Connexion SSH requise",
             "removedTitle": "Hôte SSH supprimé",
-            "removedBody": "L’hôte SSH de cet espace de travail a été supprimé ; la reconnexion est donc impossible. Supprimez cet espace de travail d’Orca — les fichiers distants restent intacts.",
+            "removedBody": "L'hôte SSH de cet espace de travail a été supprimé ; il ne peut plus se connecter. Supprimez l'espace de travail pour l'effacer — les fichiers distants restent intacts.",
             "removeWorkspaceButton": "Supprimer l'espace de travail"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
