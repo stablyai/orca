@@ -3,6 +3,7 @@
 import { hostname } from 'node:os'
 import type { BotOwnTool, BotToolServer } from '../../../shared/bot-tools'
 import {
+  BotToolAddressError,
   botToolSignInFailureWords,
   type BotToolSignInFailed,
   type BotToolSignInProgress
@@ -32,9 +33,7 @@ export async function classifyAddedBotTool(
 ): Promise<{ server: BotToolServer; signIn?: ReadonlyMap<string, BotToolNewCredential> }> {
   const sorted = await sortAddedBotTool(server, signal)
   if ('failure' in sorted) {
-    throw new Error(
-      botToolSignInMessage({ code: sorted.failure, privateOrigin: sorted.privateOrigin })
-    )
+    throw new BotToolAddressError({ code: sorted.failure, privateOrigin: sorted.privateOrigin })
   }
   return sorted
 }
