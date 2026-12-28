@@ -1,6 +1,6 @@
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
-import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { providerResetWaitMs } from '../../../acp/acp-dialects/provider-reset-wait'
 import type { AutomaticSwitchTerminalLimit } from '../../../providers/accounts/automatic-switch-adapter'
 

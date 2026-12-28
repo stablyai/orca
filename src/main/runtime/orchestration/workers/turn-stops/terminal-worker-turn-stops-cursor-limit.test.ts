@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
 import type { HeadlessTerminalRow } from '../../../../daemon/emulation/headless-terminal-rows'
 import { projectTerminalRows } from '../../../../daemon/emulation/terminal-screen-projection'
@@ -19,19 +19,19 @@ afterEach(() => {
 })
 
 function createRunWithDispatch(database: OrchestrationDb) {
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'run a Cursor worker',
     coordinatorHandle: 'coordinator',
     coordinatorPaneKey: 'coordinator-tab:coordinator-leaf'
   })
-  const task = database.createTask({ spec: 'inspect a file', runId: run.id })
-  const { dispatch } = database.createStartingWorkerDispatch({
+  const task = database.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+  const { dispatch } = database.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
     startOptions: { topology: 'current', agent: 'cursor' }
   })
-  database.prepareStartingWorkerAuthority({
+  database.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: PTY_ID,
     paneKey: PANE_KEY,
@@ -41,7 +41,7 @@ function createRunWithDispatch(database: OrchestrationDb) {
     effects: [],
     setupState: 'not_applicable'
   })
-  database.markWorkerDispatchReady(dispatch.id)
+  database.workerDispatches.markWorkerDispatchReady(dispatch.id)
   return run
 }
 
@@ -107,7 +107,7 @@ describe('Cursor terminal worker quota stops', () => {
       notify: () => {}
     })
     stops.observe(erroredChange)
-    const reports = () => database.getUnreadRunMailbox(run.id, 20, ['escalation'])
+    const reports = () => database.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
     for (let turn = 0; turn < 20 && reports().length === 0; turn += 1) {
       await new Promise((resolve) => setImmediate(resolve))
     }
@@ -193,7 +193,7 @@ describe('Cursor terminal worker quota stops', () => {
 
     currentRow = latestRow
     timers[0]()
-    const reports = () => database.getUnreadRunMailbox(run.id, 20, ['escalation'])
+    const reports = () => database.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])
     for (let turn = 0; turn < 20 && reports().length === 0; turn += 1) {
       await new Promise((resolve) => setImmediate(resolve))
     }

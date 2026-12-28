@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { HeadlessTerminalRow } from '../../../daemon/emulation/headless-terminal-rows'
 import { projectTerminalRows } from '../../../daemon/emulation/terminal-screen-projection'
 import { terminalRequestError } from '../../orchestration/workers/turn-stops/terminal-request-error'
