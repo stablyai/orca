@@ -244,6 +244,46 @@ function fencesOnOwnLines(markdown: string): string {
   return drawn.join('') + text
 }
 
+// Slack's `*bold*` where Markdown would draw italics (never inside a word, as in `2*3*4`), or text whose
+// stars stay: code blocks, indented code, inline code, link destinations and formulas.
+const BOLD_OR_KEPT = new RegExp(
+  [
+    /```[^]*?(?:```(?:[ \t]*(?:\n(?: {4}| {0,3}\t).*)+)?|$)/,
+    /(?<=^|\n)(?= {4}| {0,3}\t)(?<=^|(?:^|\n)[ \t]*\n|(?:^|\n) {0,3}#{1,6}[ \t].*\n).*(?:\n(?: {4}| {0,3}\t).*)*/,
+    // Ends with its paragraph, list item or heading.
+    /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n(?:[ \t]*(?:\n|(?:[-*+]|#{1,6}|\d{1,9}[.)])[ \t])|(?<=(?:^|\n) {0,3}#{1,6}[ \t].*\n)))[^])*?(?<!`)\k<ticks>(?!`)/,
+    /<[^<>]*>/,
+    /\$\$[^$]+\$\$|\\\((?:(?!\\[()]).)*\\\)|\\\[(?:(?!\\[[\]])[^])*\\\]/,
+    // `$5 *each* or $6` is no formula.
+    /(?<![\\$])\$(?![\s$])[^$`]*(?<![\s$])\$(?!\d)/,
+    /(?<![\p{Lu}\p{Ll}\p{N}\\^*])\*(?![\s*])(?<bold>(?:`[^`\n]+`|<[^<>]*>|[^`<*|\n])+)(?<![\s\\^])\*(?![\p{Lu}\p{Ll}\p{N}*])/u
+  ]
+    .map((part) => part.source)
+    .join('|'),
+  'gu'
+)
+// Longer messages keep their marks: drawing them must not hold up the chat.
+const MAX_STYLED_LENGTH = 20_000
+const FENCE_LINE = /^[ \t]*```/
+
+/** Slack's bold as Markdown writes it. */
+function slackBoldAsMarkdown(markdown: string): string {
+  if (
+    markdown.length > MAX_STYLED_LENGTH ||
+    !markdown.includes('*') ||
+    /~~~|````/.test(markdown) ||
+    // Markdown pairs a fence inside a line differently.
+    markdown
+      .split('\n')
+      .some((line) => line.split('```').length % 2 === 0 && !FENCE_LINE.test(line))
+  ) {
+    return markdown
+  }
+  return markdown.replace(BOLD_OR_KEPT, (kept: string, _ticks?: string, bold?: string) =>
+    bold ? `**${bold}**` : kept
+  )
+}
+
 // A drawn mention or link, or an escape: Slack's own, or a label's punctuation.
 const DRAWN_LINK_OR_ESCAPE = /\[([^[\]]*)\]\(<[^<>]*>\)|&(?:lt|gt|amp|#(\d+));/g
 
@@ -272,10 +312,10 @@ export function showSlackCodeEscapes(node: MarkdownNode): void {
 
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
  *  links as `text (url)`; `markdown` is what the chat draws, its mentions as `SLACK_MENTION_HREF`
- *  links, every label escaped, glued code fences on their own lines, and code left to
- *  `showSlackCodeEscapes`. Null when both would equal the message. */
+ *  links, every label escaped, glued code fences on their own lines, Slack's bold as Markdown's,
+ *  and code left to `showSlackCodeEscapes`. Null when both would equal the message. */
 export function slackMarkupShownText(text: string): { text: string; markdown: string } | null {
-  if (!/[<&]|```/.test(text)) {
+  if (!/[<&*]|```/.test(text)) {
     return null
   }
   const segments = slackMarkupSegments(text)
@@ -305,6 +345,6 @@ export function slackMarkupShownText(text: string): { text: string; markdown: st
     typed = ''
   }
   drawn.push(breakTypedMarker(typed))
-  const markdown = fencesOnOwnLines(drawn.join(''))
+  const markdown = slackBoldAsMarkdown(fencesOnOwnLines(drawn.join('')))
   return readable === text && markdown === text ? null : { text: readable, markdown }
 }
