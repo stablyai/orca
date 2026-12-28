@@ -124,10 +124,12 @@ const laterQuestions = Array.from({ length: 25 }, (_, i): NativeChatMessage => (
 
 function Chat({
   after = 5,
-  longHistory = false
+  longHistory = false,
+  newestVisible = false
 }: {
   after?: number
   longHistory?: boolean
+  newestVisible?: boolean
 }): React.JSX.Element {
   const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
   return (
@@ -150,7 +152,10 @@ function Chat({
               ...talk(0, 12),
               ask,
               ...(longHistory ? laterQuestions : []),
-              ...talk(60, after)
+              ...talk(60, after),
+              ...(newestVisible
+                ? [{ ...laterQuestions[0]!, timestamp: Date.parse('2026-12-04T10:00:00Z') }]
+                : [])
             ]
           }}
           isWorking={false}
@@ -234,4 +239,9 @@ export const olderQuestion = defineFixture({
 export const partiallyAnswered = defineFixture({
   ...olderQuestion,
   setup: setup('e9', false, true)
+})
+
+export const newestOnScreen = defineFixture({
+  ...multiple,
+  render: () => <Chat newestVisible after={9} />
 })

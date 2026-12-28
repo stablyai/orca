@@ -8,23 +8,21 @@ import { useBotForChat, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bo
 import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { useNow } from '@/lib/window-activity/use-now'
 import { botItemHostWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
-import { isBotItemSnoozed } from '#shared/bots/items/bot-items'
+import { isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
 import type { NativeChatBotAskedItem } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { NativeChatTranscriptSlot } from '../conversation/slots/native-chat-transcript-slots'
 
 export type NativeChatWaitingAsk = {
-  id: string
   slotIndex: number
   rowIndex: number
   item: NativeChatBotAskedItem
-  count: number
   open: () => void
 }
 
 /** Match the host's open questions to their newest occurrence in this transcript. */
-export function useNativeChatWaitingAsk(
+export function useNativeChatWaitingAsks(
   slots: readonly NativeChatTranscriptSlot[]
-): NativeChatWaitingAsk | null {
+): NativeChatWaitingAsk[] {
   const owner = useNativeChatVisualOwner()
   const bot = useBotForChat(owner)
   const group = useBotGroupForWorkspace(bot ? null : (owner?.worktreeId ?? null))
@@ -43,7 +41,7 @@ export function useNativeChatWaitingAsk(
       const ownerBotId = slot.message.botItemNote?.owner?.botId
       const botId = ownerBotId ?? bot?.id
       if (botId) {
-        rows.push({ botId, ownerBotId, id: slot.message.id, slotIndex, items: slot.needsYou })
+        rows.push({ botId, ownerBotId, slotIndex, items: slot.needsYou })
       }
     }
     return rows
@@ -65,21 +63,24 @@ export function useNativeChatWaitingAsk(
       )
     }, [questions, hostId])
   )
-  const ambiguous = useMemo(() => {
+  const candidates = useMemo(() => {
     const noted = new Set(notedKeys)
     return owners.flatMap((owner, index) =>
       (lists[index]?.items ?? []).flatMap((item) => {
-        if (botItemHostWaitingAsk(item) || isBotItemSnoozed(item, now)) {
+        if (botItemHostWaitingAsk(item)) {
           return []
         }
         const key = liveItemKey(owner, item.uid)
-        return noted.has(key) ? [{ owner, key, uid: item.uid, lastEventId: item.lastEventId }] : []
+        return noted.has(key) ? [{ owner, key, item }] : []
       })
     )
-  }, [notedKeys, owners, lists, now])
+  }, [notedKeys, owners, lists])
+  const ambiguous = useReusedArrayIdentity(
+    candidates.filter(({ item }) => !isBotItemSnoozed(item, now))
+  )
   const subscribe = useCallback(
     (notify: () => void) => {
-      const stops = ambiguous.map(({ owner, uid }) => subscribeLiveItem(owner, uid, notify))
+      const stops = ambiguous.map(({ owner, item }) => subscribeLiveItem(owner, item.uid, notify))
       return () => stops.forEach((stop) => stop())
     },
     [ambiguous]
@@ -90,56 +91,67 @@ export function useNativeChatWaitingAsk(
   const live = useSyncExternalStore(subscribe, () => snapshot(ambiguous))
   return useMemo(() => {
     if (!home) {
-      return null
+      return []
     }
-    const byBot = new Map<string, Map<string, string | null>>()
+    const byBot = new Map<string, Map<string, BotItem>>()
     for (const [index, owner] of owners.entries()) {
-      const pending = new Map<string, string | null>()
+      const pending = new Map<string, BotItem>()
       for (const item of lists[index]?.items ?? []) {
         if (!isBotItemSnoozed(item, now)) {
-          pending.set(item.uid, botItemHostWaitingAsk(item))
+          pending.set(item.uid, item)
         }
       }
       byBot.set(owner.id, pending)
     }
     for (const [index, entry] of ambiguous.entries()) {
-      const { owner, uid } = entry
+      const { owner } = entry
       const item = live[index]
       if (
         item?.status === 'needs_you' &&
-        item.lastEventId === entry.lastEventId &&
+        item.lastEventId === entry.item.lastEventId &&
         !isBotItemSnoozed(item, now)
       ) {
-        byBot.get(owner.id)?.set(uid, botItemHostWaitingAsk(item))
+        byBot.get(owner.id)?.set(entry.item.uid, item)
       }
     }
-    let newest: Omit<NativeChatWaitingAsk, 'count'> | undefined
-    let count = 0
-    for (const { botId, ownerBotId, id, slotIndex, items } of questions) {
+    const matches = new Map<string, NativeChatWaitingAsk>()
+    for (const { botId, ownerBotId, slotIndex, items } of questions) {
       const pending = byBot.get(botId)
       if (!pending?.size) {
         continue
       }
       for (let rowIndex = items.length - 1; rowIndex >= 0; rowIndex--) {
         const item = items[rowIndex]!
-        if (item.questionId && pending.get(item.uid) !== item.questionId) {
+        const current = pending.get(item.uid)
+        if (!current) {
           continue
         }
-        // Repeated notes for the same pending item count once.
-        if (pending.delete(item.uid)) {
-          count++
-          if (!newest) {
-            newest = {
-              id,
-              slotIndex,
-              rowIndex,
-              item,
-              open: () => openBotItem(home, item.uid, ownerBotId)
-            }
+        const waiting = botItemHostWaitingAsk(current)
+        const key = liveItemKey({ hostId: home.hostId, id: botId }, item.uid)
+        // Legacy notes lack an event ID. Match their text only until an exact note is found.
+        if (item.questionId) {
+          if (item.questionId !== waiting) {
+            continue
           }
+          pending.delete(item.uid)
+        } else if (
+          matches.has(key) ||
+          !waiting ||
+          current.question?.eventId !== waiting ||
+          current.question.text !== item.question
+        ) {
+          continue
         }
+        matches.set(key, {
+          slotIndex,
+          rowIndex,
+          item,
+          open: () => openBotItem(home, item.uid, ownerBotId)
+        })
       }
     }
-    return newest ? { ...newest, count } : null
+    return [...matches.values()].sort(
+      (a, b) => b.slotIndex - a.slotIndex || b.rowIndex - a.rowIndex
+    )
   }, [home, owners, lists, now, questions, ambiguous, live])
 }

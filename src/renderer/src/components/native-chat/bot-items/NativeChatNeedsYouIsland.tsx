@@ -10,7 +10,7 @@ import {
   keepFocusOnPress,
   NATIVE_CHAT_FLOATING_BUTTON_CLASS
 } from '../viewport/scroll/native-chat-floating-button'
-import { useNativeChatWaitingAsk, type NativeChatWaitingAsk } from './use-native-chat-waiting-ask'
+import { useNativeChatWaitingAsks, type NativeChatWaitingAsk } from './use-native-chat-waiting-ask'
 
 type Props = {
   slots: readonly NativeChatTranscriptSlot[]
@@ -18,52 +18,78 @@ type Props = {
   scrollRef: React.RefObject<HTMLDivElement | null>
 }
 
-export function NativeChatNeedsYouIsland({ slots, ...props }: Props): React.JSX.Element | null {
-  const ask = useNativeChatWaitingAsk(slots)
-  return ask ? <QuestionButton key={ask.id} ask={ask} {...props} /> : null
-}
-
-function QuestionButton({
-  ask,
+export function NativeChatNeedsYouIsland({
+  slots,
   range,
   scrollRef
-}: Omit<Props, 'slots'> & { ask: NativeChatWaitingAsk }): React.JSX.Element {
+}: Props): React.JSX.Element | null {
   const t = useTranslate()
-  const { slotIndex, rowIndex, item } = ask
-  // Only a slot at the edge can have some of its questions outside the viewport.
-  const atEdge = slotIndex === range?.startIndex || slotIndex === range?.endIndex
-  const [outside, setOutside] = useState(false)
+  const asks = useNativeChatWaitingAsks(slots)
+  const [outside, setOutside] = useState<ReadonlySet<NativeChatWaitingAsk>>(() => new Set())
+  const start = range?.startIndex
+  const end = range?.endIndex
   useEffect(() => {
     const root = scrollRef.current
-    if (!root || !atEdge) {
+    if (!root || !asks.length) {
       return
     }
-    const row = nativeChatTranscriptSlotRow(root, slotIndex)?.querySelectorAll(
-      '[data-bot-needs-you]'
-    )[rowIndex]
-    if (!row) {
+    // Only edge slots can contain both visible and offscreen questions.
+    const rows = new Map<Element, NativeChatWaitingAsk>()
+    for (const candidate of asks) {
+      const { slotIndex, rowIndex } = candidate
+      if (slotIndex === start || slotIndex === end) {
+        const row = nativeChatTranscriptSlotRow(root, slotIndex)?.querySelectorAll(
+          '[data-bot-needs-you]'
+        )[rowIndex]
+        if (row) {
+          rows.set(row, candidate)
+        }
+      }
+    }
+    if (!rows.size) {
       return
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        setOutside(!entries.at(-1)!.isIntersecting)
+        setOutside((previous) => {
+          const next = new Set(previous)
+          for (const entry of entries) {
+            const key = rows.get(entry.target)!
+            if (entry.isIntersecting) {
+              next.delete(key)
+            } else {
+              next.add(key)
+            }
+          }
+          return next
+        })
       },
       { root }
     )
-    observer.observe(row)
+    rows.forEach((_, row) => observer.observe(row))
     return () => {
       observer.disconnect()
-      setOutside(false)
+      setOutside(new Set())
     }
-  }, [atEdge, scrollRef, slotIndex, rowIndex, item.questionId, item.uid])
-
-  const shown = atEdge
-    ? outside
-    : !!range && (slotIndex < range.startIndex || slotIndex > range.endIndex)
+  }, [asks, scrollRef, start, end])
+  const offscreen =
+    range &&
+    asks.find(
+      (candidate) =>
+        candidate.slotIndex < range.startIndex ||
+        candidate.slotIndex > range.endIndex ||
+        ((candidate.slotIndex === start || candidate.slotIndex === end) && outside.has(candidate))
+    )
+  const ask = offscreen ?? asks[0]
+  if (!ask) {
+    return null
+  }
+  const shown = Boolean(offscreen)
+  const { item } = ask
   const question = botItemQuestionLine(item.question) || item.question
   const tag =
-    ask.count > 1
-      ? t('components.native-chat.needsYou.count', 'Needs you · {{count}}', { count: ask.count })
+    asks.length > 1
+      ? t('components.native-chat.needsYou.count', 'Needs you · {{count}}', { count: asks.length })
       : t('components.native-chat.needsYou.tag', 'Needs you')
   return (
     <button
