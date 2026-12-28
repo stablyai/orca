@@ -66,9 +66,14 @@ export function useNativeChatTabMarkdownImageOwner(
   )
 }
 
-/** Its host is no longer registered, or lists the project without the old folder. */
+/** Its host is no longer registered, deleted the project, or lists it without the old folder. */
 function isWslMovedChatPlaceSettled(moved: NativeChatFileLinkContext): boolean {
-  return moved.runtimeEnvironmentId === null || moved.wslMove?.isProjectListed === true
+  const { runtimeEnvironmentId, wslMove } = moved
+  return (
+    runtimeEnvironmentId === null ||
+    wslMove?.isProjectListed === true ||
+    wslMove?.isProjectDeleted === true
+  )
 }
 
 function useMovedFilesContext(
