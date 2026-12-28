@@ -24018,7 +24018,7 @@
         "questionNotSentDetail": "質問はこのチャットに残っています。再試行するには、もう一度 /btw を送信してください。",
         "questionUnconfirmed": "{{agent}} は、サイドチャットに質問が届いたか確認できませんでした",
         "questionUnconfirmedDetail": "もう一度質問する前に、サイドチャットを確認してください。質問はこのチャットに残っています。",
-        "pendingSwitch": "サイドチャットは {{target}} を使用しています。元に戻すか、先に通常のメッセージを送信してからエージェントを切り替えてください。"
+        "pendingSwitch": "サイドチャットは {{target}} を使用しています。元に戻すか、先に通常のメッセージを送信して Agent を切り替えてください。"
       },
       "urlRequest": {
         "title": "サインインのリクエスト",
