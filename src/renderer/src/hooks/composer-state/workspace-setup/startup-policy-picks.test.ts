@@ -6,10 +6,12 @@ import { useAppStore } from '@/store/index'
 // updateRepo loads this on first use, which can outlast waitFor on a busy CI machine.
 import '@/store/repos/repo-deferred-actions'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
+import { markRuntimeEnvironmentCompatible } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { RepoUpdate } from '@/store/repos/repo-state'
 import { StartupPolicyPicks } from './startup-policy-picks'
 
-type HostAnswer = 'saves' | 'refuses' | 'has-no-row' | 'is-older'
+type HostAnswer = 'saves' | 'refuses' | 'has-no-row'
 
 const row = (executionHostId: Repo['executionHostId'], setup: string): Repo => ({
   id: 'r',
@@ -51,7 +53,7 @@ beforeEach(() => {
         const { hookSettings = saved[hostId]!, setupAgentStartupPolicy } = updates
         saved[hostId] = {
           ...hookSettings,
-          ...(reply === 'saves' && setupAgentStartupPolicy ? { setupAgentStartupPolicy } : {})
+          ...(setupAgentStartupPolicy ? { setupAgentStartupPolicy } : {})
         }
         return { ...(hostId === 'local' ? local : ssh), hookSettings: saved[hostId] }
       }
@@ -94,7 +96,7 @@ it.each([
     await vi.waitFor(() => expect(waiting).toHaveLength(1))
     const flippedAway = picks.pick(localKey, 'start-immediately')
     const flippedBack = picks.pick(localKey, 'wait-for-setup')
-    const create = picks.settle(localKey, picks.get(localKey))
+    const create = picks.settle(localKey)
     await answer(hostAnswer)
     expect(await Promise.all([first, flippedBack, create])).toEqual([outcome, outcome, outcome])
     expect(await flippedAway).toBe(true)
@@ -107,18 +109,16 @@ it.each(['refuses', 'has-no-row'] as const)(
   async (failure) => {
     const picks = new StartupPolicyPicks()
     const refused = picks.pick(sshKey, 'wait-for-setup')
-    const pressedWith = picks.get(sshKey)
+    const create = picks.settle(sshKey)
     await answer(failure)
     expect(await refused).toBe(false)
-    expect(picks.get(sshKey)).toBeUndefined()
-    expect(await picks.settle(sshKey, pressedWith)).toBe(false)
-    expect(await picks.settle(sshKey, undefined)).toBe(true)
+    expect(await create).toBe(false)
+    expect(picks.settle(sshKey)).toBeNull()
     expect(waiting).toEqual([])
 
     const again = picks.pick(sshKey, 'wait-for-setup')
     await answer('saves')
     expect(await again).toBe(true)
-    expect(await picks.settle(sshKey, pressedWith)).toBe(true)
     expect(saved['ssh:box']?.setupAgentStartupPolicy).toBe('wait-for-setup')
     expect(saved.local?.setupAgentStartupPolicy).toBeUndefined()
   }
@@ -127,9 +127,8 @@ it.each(['refuses', 'has-no-row'] as const)(
 it('makes a Create wait for a newer pick of its project', async () => {
   const picks = new StartupPolicyPicks()
   void picks.pick(localKey, 'wait-for-setup')
-  const pressedWith = picks.get(localKey)
+  const create = picks.settle(localKey)
   void picks.pick(localKey, 'start-immediately')
-  const create = picks.settle(localKey, pressedWith)
   await answer('saves')
   await answer('refuses')
   expect(await create).toBe(false)
@@ -141,21 +140,62 @@ it('counts a save that throws as refused, with no unhandled rejection', async ()
   useAppStore.setState({ updateRepo: () => Promise.reject(new Error('chunk not loaded')) })
   const picks = new StartupPolicyPicks()
   void picks.pick(localKey, 'wait-for-setup')
-  const pressedWith = picks.get(localKey)
+  const create = picks.settle(localKey)
   await vi.waitFor(() => expect(picks.get(localKey)).toBeUndefined())
   await new Promise((resolve) => setTimeout(resolve))
   process.off('unhandledRejection', unhandled)
   expect(unhandled).not.toHaveBeenCalled()
-  expect(await picks.settle(localKey, pressedWith)).toBe(false)
+  expect(await create).toBe(false)
 })
 
-it('keeps a setup script saved elsewhere on an older host that drops the policy-only field', async () => {
+it('stops a Create whose save fails although the project is gone by then', async () => {
   const picks = new StartupPolicyPicks()
-  saved.local = { mode: 'auto', scripts: { setup: 'newer setup', archive: '' } }
-  const picked = picks.pick(localKey, 'wait-for-setup')
-  await answer('is-older')
-  await answer('is-older')
-  expect(await picked).toBe(true)
-  expect(saved.local?.scripts.setup).toBe('newer setup')
-  expect(saved.local?.setupAgentStartupPolicy).toBe('wait-for-setup')
+  void picks.pick(localKey, 'wait-for-setup')
+  const create = picks.settle(localKey)
+  await vi.waitFor(() => expect(waiting).toHaveLength(1))
+  useAppStore.setState({ repos: [ssh] })
+  await answer('refuses')
+  expect(await create).toBe(false)
 })
+
+const policyOnly = { setupAgentStartupPolicy: 'wait-for-setup' }
+const whole = { hookSettings: { ...policyOnly, scripts: { setup: 'server setup' } } }
+
+it.each([
+  ['git', 'older', true, whole],
+  ['git', 'current', true, policyOnly],
+  ['folder', 'older', false, policyOnly]
+] as const)(
+  'saves a pick for a %s project on an %s server with one write',
+  async (kind, age, outcome, sent) => {
+    const server = { ...row('runtime:env', 'server setup'), kind }
+    const updates: RepoUpdate[] = []
+    const status = createCompatibleRuntimeStatusResponse().result
+    markRuntimeEnvironmentCompatible('env', {
+      ...status,
+      capabilities: status.capabilities?.filter(
+        (name) => age === 'current' || name !== 'worktree.create.host-owned-settings.v1'
+      )
+    })
+    vi.stubGlobal('api', {
+      runtimeEnvironments: {
+        call: async ({ params }: { params: { updates: RepoUpdate } }) => {
+          updates.push(params.updates)
+          // An older server drops the policy-only field and answers with its row as saved.
+          const { hookSettings = server.hookSettings, setupAgentStartupPolicy } = params.updates
+          const known = age === 'current' ? { setupAgentStartupPolicy } : {}
+          return {
+            ok: true,
+            result: { repo: { ...server, hookSettings: { ...hookSettings, ...known } } }
+          }
+        }
+      }
+    })
+    useAppStore.setState({ repos: [server] })
+    const picked = new StartupPolicyPicks().pick(getRepoRowIdentity(server), 'wait-for-setup')
+    expect(await picked).toBe(outcome)
+    expect(updates).toMatchObject([sent])
+    // Whole settings would replace what another client changed meanwhile.
+    expect('hookSettings' in updates[0]!).toBe('hookSettings' in sent)
+  }
+)

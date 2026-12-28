@@ -55,7 +55,7 @@ export function useQuickCreationExecution(
   const { agentPrompt, taskSourceContext } = groups.sourceContextState
   const { linkedGitLabIssue, linkedGitLabMR, parentWorktreeId } = groups.workspaceIdentityState
   const { createMultiple } = groups.asyncComposerState
-  const { savePolicy: saveSetupAgentStartupPolicy } = groups.setupAgentStartupPolicy
+  const { settlePolicy: settleSetupAgentStartupPolicy } = groups.setupAgentStartupPolicy
   const { request: sparseCheckout } = groups.sparseCheckout
   const { resetForNextCreate } = groups.multipleCreateReset
   const { prepareQuickSubmit } = groups.quickSubmitPreparation
@@ -119,7 +119,8 @@ export function useQuickCreationExecution(
         resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote, typedPrompt)
 
       const startupPolicySettlement = await settleComposerSubmit(
-        saveSetupAgentStartupPolicy(),
+        // Only a pick made after the press; the press waited for its own.
+        settleSetupAgentStartupPolicy() ?? Promise.resolve(true),
         isSubmissionCancelled
       )
 
@@ -296,7 +297,7 @@ export function useQuickCreationExecution(
       prepareQuickSubmit,
       resetForNextCreate,
       resolvedInitialWorkspaceStatus,
-      saveSetupAgentStartupPolicy,
+      settleSetupAgentStartupPolicy,
       selectedEphemeralVmRecipeId,
       selectedRepoAgentLaunchFact,
       selectedRepoExecutionHostId,

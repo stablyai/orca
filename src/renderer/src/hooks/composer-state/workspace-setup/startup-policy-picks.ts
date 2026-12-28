@@ -13,15 +13,10 @@ function findRow(rowKey: string): Repo | undefined {
   return useAppStore.getState().repos.find((repo) => getRepoRowIdentity(repo) === rowKey)
 }
 
-function isSettled(rowKey: string, policy: SetupAgentStartupPolicy): boolean {
-  const row = findRow(rowKey)
-  return !row || getRepoSetupAgentStartupPolicy(row) === policy
-}
-
 async function savePolicyToRow(rowKey: string, policy: SetupAgentStartupPolicy): Promise<boolean> {
   const row = findRow(rowKey)
-  if (!row || isSettled(rowKey, policy)) {
-    return true
+  if (!row || getRepoSetupAgentStartupPolicy(row) === policy) {
+    return row !== undefined
   }
   return appStoreActions.updateRepo(
     row.id,
@@ -49,10 +44,10 @@ export class StartupPolicyPicks {
     return saved
   }
 
-  /** For Create: whether the row's newest pick is saved, else the one Create was pressed with. */
-  async settle(rowKey: string, pressedWith: Pick | undefined): Promise<boolean> {
-    const pick = this.get(rowKey) ?? pressedWith
-    return !pick || (await pick.saved) || isSettled(rowKey, pick.policy)
+  /** For Create: whether the row's newest pick gets saved; null while no save runs. */
+  settle(rowKey: string): Promise<boolean> | null {
+    const saved = this.get(rowKey)?.saved
+    return saved ? saved.then((result) => this.settle(rowKey) ?? result) : null
   }
 
   /** One save per row at a time: the same value shares its result, another value waits for its end. */

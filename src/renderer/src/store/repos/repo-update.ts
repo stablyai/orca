@@ -18,6 +18,10 @@ import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
 import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
   buildSetupAgentStartupHookSettings,
   getRepoSetupAgentStartupPolicy
@@ -98,21 +102,25 @@ export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
   return sanitized
 }
 
-/** A host from before the policy-only field drops it and answers with its row as saved: change that row's whole settings. */
-function wholeHookSettingsForOlderHost(
-  { setupAgentStartupPolicy }: RepoUpdate,
-  hostRow: Repo | null
-): RepoUpdate | null {
+/** Servers from before this capability can lack the policy-only field: a Git row then gets all its settings, a folder row none. */
+function repoUpdateForOwner(
+  updates: RepoUpdate,
+  row: Repo,
+  target: RuntimeClientTarget
+): RepoUpdate {
+  const { setupAgentStartupPolicy, ...others } = updates
   return setupAgentStartupPolicy &&
-    hostRow &&
-    getRepoSetupAgentStartupPolicy(hostRow) !== setupAgentStartupPolicy
+    target.kind === 'environment' &&
+    isGitRepoKind(row) &&
+    !readCachedRuntimeEnvironmentCapability(
+      target.environmentId,
+      WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
+    )
     ? {
-        hookSettings: buildSetupAgentStartupHookSettings(
-          hostRow.hookSettings,
-          setupAgentStartupPolicy
-        )
+        ...others,
+        hookSettings: buildSetupAgentStartupHookSettings(row.hookSettings, setupAgentStartupPolicy)
       }
-    : null
+    : updates
 }
 
 export const updateRepoChainsByStore = new WeakMap<() => AppState, Map<string, Promise<boolean>>>()
@@ -166,27 +174,30 @@ export function createRepoUpdateActions(
         try {
           const sanitizedUpdates = sanitizeRepoUpdate(updates)
           const target = ownerTarget
-          const writeToOwner = async (rowUpdates: RepoUpdate): Promise<Repo> =>
+          const row =
+            get().repos.find((r) => repoMatchesHostIdentity(r, projectId, ownerHostId)) ?? ownerRepo
+          const ownerUpdates = repoUpdateForOwner(sanitizedUpdates, row, target)
+          const updatedRepo =
             target.kind === 'local'
               ? await window.api.repos.update({
                   repoId: projectId,
-                  updates: rowUpdates,
+                  updates: ownerUpdates,
                   ...(ownerHasExplicitHost ? { hostId: ownerHostId } : {})
                 })
               : (
                   await callRuntimeRpc(
                     target,
                     'repo.update',
-                    { repo: `id:${projectId}`, updates: repoUpdateForRuntimeRpc(rowUpdates) },
+                    { repo: `id:${projectId}`, updates: repoUpdateForRuntimeRpc(ownerUpdates) },
                     { timeoutMs: 15_000 }
                   )
                 ).repo
-          let updatedRepo = await writeToOwner(sanitizedUpdates)
-          const olderHostUpdate = wholeHookSettingsForOlderHost(sanitizedUpdates, updatedRepo)
-          if (olderHostUpdate) {
-            updatedRepo = await writeToOwner(olderHostUpdate)
-          }
-          if (sanitizedUpdates.setupAgentStartupPolicy && !updatedRepo) {
+          const { setupAgentStartupPolicy } = sanitizedUpdates
+          if (
+            setupAgentStartupPolicy &&
+            (!updatedRepo ||
+              getRepoSetupAgentStartupPolicy(updatedRepo) !== setupAgentStartupPolicy)
+          ) {
             return false
           }
           if (

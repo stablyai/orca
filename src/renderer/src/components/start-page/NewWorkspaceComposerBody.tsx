@@ -79,6 +79,7 @@ function useComposerLaunch(
     composerRef,
     submitQuick,
     createDisabled: formDisabled,
+    settleSetupAgentStartupPolicy,
     parentBranchPrefill,
     snapshotSource,
     readFilled,
@@ -225,6 +226,7 @@ function useComposerLaunch(
     cardProps,
     createDisabled,
     startsThread ? page.start : createNow,
+    startsThread ? null : settleSetupAgentStartupPolicy,
     modalData.prefilledNameShortcodes
   )
   const busy = cardProps.creating || page.handingOver || submission.waiting

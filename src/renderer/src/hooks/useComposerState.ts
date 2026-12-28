@@ -24,6 +24,7 @@ export type UseComposerStateResult = {
   nameInputRef: RefObject<HTMLInputElement | null>
   submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
   createDisabled: boolean
+  settleSetupAgentStartupPolicy: () => Promise<boolean> | null
   prompt: { value: string; onChange: (value: string) => void }
   parentBranchPrefill?: ParentBranchPrefill
   snapshotSource: ComposerSnapshotSource
@@ -42,6 +43,7 @@ export function useComposerState(options: ComposerStateInput): UseComposerStateR
     nameInputRef: groups.asyncComposerState.nameInputRef,
     submitQuick: groups.quickSubmitAction.submitQuick,
     createDisabled,
+    settleSetupAgentStartupPolicy: groups.setupAgentStartupPolicy.settlePolicy,
     prompt: {
       value: groups.sourceContextState.agentPrompt,
       onChange: groups.sourceContextState.setAgentPrompt

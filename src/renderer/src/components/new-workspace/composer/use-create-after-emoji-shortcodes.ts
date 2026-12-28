@@ -6,11 +6,13 @@ import {
 } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
-/** Holds a create while a typed shortcode waits for its dataset, then creates with the emoji name. */
+/** Holds a create while a picked setting saves or a typed shortcode waits for its dataset, then creates from the form as it is by then. */
 export function useCreateAfterEmojiShortcodes(
   { name, onNameValueChange }: Pick<NewWorkspaceComposerCardProps, 'name' | 'onNameValueChange'>,
   createDisabled: boolean,
   createNow: () => Promise<void>,
+  /** Whether the picks Create was pressed with get saved, else it stops; null when none is being saved. */
+  settlePicks: (() => Promise<boolean> | null) | null,
   prefilled?: PendingWorkspaceEmojiShortcodes
 ): {
   createBlocked: boolean
@@ -32,7 +34,7 @@ export function useCreateAfterEmojiShortcodes(
     setPhase('named')
   })
 
-  // Create from an effect: `createNow` reads the name from the render that follows onNameValueChange.
+  // Create from an effect: `createNow` reads the form from the render that follows the wait.
   const createWithSettledName = useEffectEvent(() => void createNow())
   useEffect(() => {
     if (phase === 'named') {
@@ -42,13 +44,24 @@ export function useCreateAfterEmojiShortcodes(
   }, [phase])
 
   const handleCreate = useCallback((): void => {
-    if (pendingEmojiShortcodes.isAwaited(name)) {
+    const saving = settlePicks?.()
+    const loading = pendingEmojiShortcodes.isAwaited(name)
+      ? waitForWorkspaceEmojiShortcodes()
+      : undefined
+    if (saving || loading) {
       setPhase('waiting')
-      void waitForWorkspaceEmojiShortcodes().then(finishWaiting)
+      void (async () => {
+        if ((await saving) === false) {
+          setPhase('idle')
+          return
+        }
+        await loading
+        finishWaiting()
+      })()
       return
     }
     void createNow()
-  }, [createNow, finishWaiting, name, pendingEmojiShortcodes])
+  }, [createNow, finishWaiting, name, pendingEmojiShortcodes, settlePicks])
 
   const waiting = phase !== 'idle'
   return {

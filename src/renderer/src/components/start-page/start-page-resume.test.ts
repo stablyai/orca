@@ -118,14 +118,23 @@ function clickReopen(): void {
 }
 
 /** Presses Create, lets the form close, fails the create and opens the form its error offers. */
-async function reopenAfterFailedCreate(form: ReturnType<typeof openForm>, beforeReopen = () => {}) {
-  act(() => form.card().onCreate())
+async function reopenAfterFailedCreate(
+  form: ReturnType<typeof openForm>,
+  { savePick = false, beforeReopen = () => {} } = {}
+) {
+  act(() => {
+    form.card().onCreate()
+    if (savePick) {
+      // Create waits for a pick made after the press, whose save then fails.
+      form.card().onSetupAgentStartupPolicyChange('wait-for-setup')
+    }
+  })
   await pass(2000)
   form.close()
   vi.mocked(toast.error).mockClear()
   // A failed merge request lookup lets Create go on to the save.
   while (lookups.length > 0) {
-    lookups.splice(0).forEach(({ fail }) => fail())
+    lookups.shift()!.fail()
     await pass(10)
   }
   beforeReopen()
@@ -330,7 +339,6 @@ it('leaves a form alone that is already open when Reopen is clicked', async () =
     card.onSmartNameModeChange?.('branches')
     card.onNameValueChange('fix/totals')
     card.onBaseBranchChange?.('release')
-    card.onSetupAgentStartupPolicyChange('wait-for-setup')
   }
   // With a setup script Create waits for the silent host before it saves.
   for (const [fill, setup] of [
@@ -347,7 +355,10 @@ it('leaves a form alone that is already open when Reopen is clicked', async () =
     act(() => failed.card().onQuickAgentChange(null))
     act(() => fill(failed.card()))
     act(() => failed.card().onNoteChange('mind the totals'))
-    act(() => failed.card().onCreate())
+    act(() => {
+      failed.card().onCreate()
+      failed.card().onSetupAgentStartupPolicyChange('wait-for-setup')
+    })
     await pass(2000)
     failed.close()
 
@@ -391,13 +402,14 @@ it('takes no branch to the copy that is left when its own is gone by the time of
   act(() => form.card().onNameValueChange('totals'))
   act(() => form.card().onNoteChange('mind the totals'))
   act(() => form.card().onBaseBranchChange?.('release'))
-  act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
-  const reopened = await reopenAfterFailedCreate(form, () =>
-    useAppStore.setState({
-      repos: store().repos.filter((repo) => repo.connectionId),
-      projectHostSetups: store().projectHostSetups.filter(({ hostId }) => hostId !== 'local')
-    })
-  )
+  const reopened = await reopenAfterFailedCreate(form, {
+    savePick: true,
+    beforeReopen: () =>
+      useAppStore.setState({
+        repos: store().repos.filter((repo) => repo.connectionId),
+        projectHostSetups: store().projectHostSetups.filter(({ hostId }) => hostId !== 'local')
+      })
+  })
   expect(reopened.card()).toMatchObject({
     selectedRepoExecutionHostId: 'ssh:box',
     note: 'mind the totals'
@@ -450,6 +462,44 @@ it('keeps a Run answer for the copy it was given on, not for the same project el
   expect(ambiguous.card().setupDecision).toBeNull()
 })
 
+it('waits for the save Create was pressed with before it reads the form', async () => {
+  for (const [saved, typesShortcode] of [
+    [true, false],
+    [false, false],
+    // The save ends while the emoji names are still loading.
+    [false, true]
+  ] as const) {
+    useAppStore.setState({ pendingWorktreeCreations: {}, repos: [project('shop')] })
+    store().openModal('new-workspace-composer', { initialRepoId: 'shop' })
+    const form = openForm()
+    await pass(10)
+    act(() => form.card().onQuickAgentChange(null))
+    act(() => form.card().onNameValueChange('totals'))
+    if (typesShortcode) {
+      vi.spyOn(form.card().pendingEmojiShortcodes!, 'isAwaited').mockReturnValue(true)
+    }
+    act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
+    act(() => form.card().onCreate())
+    expect(form.card().createDisabled).toBe(true)
+    act(() => form.card().onNoteChange('typed meanwhile'))
+    await pass(10)
+    expect(requests()).toEqual([])
+    const [save] = lookups.splice(0)
+    if (saved) {
+      const hookSettings = { setupAgentStartupPolicy: 'wait-for-setup' as const }
+      save!.answer({ ...project('shop'), hookSettings } as never)
+    } else {
+      save!.fail()
+    }
+    await pass(5000)
+    expect(requests()).toMatchObject(saved ? [{ note: 'typed meanwhile' }] : [])
+    if (!saved) {
+      expect(form.card()).toMatchObject({ name: 'totals', createDisabled: false })
+    }
+    form.close()
+  }
+})
+
 it('looks a merge request up again after Reopen and sends nothing the first lookup resolved', async () => {
   const form = openForm()
   await pass(10)
@@ -463,8 +513,7 @@ it('looks a merge request up again after Reopen and sends nothing the first look
   })
   await pass(10)
   // The save that fails after the dialog closed.
-  act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
-  const reopened = await reopenAfterFailedCreate(form)
+  const reopened = await reopenAfterFailedCreate(form, { savePick: true })
   act(() => reopened.card().onCreate())
   await pass(10)
   lookups.shift()!.fail()
@@ -494,8 +543,7 @@ it('keeps a base picked by hand beside a merge request after Reopen', async () =
     lookups.shift()!.answer({ baseBranch: 'upstream/topic' })
     await pass(10)
     act(() => pick(form.card()))
-    act(() => form.card().onSetupAgentStartupPolicyChange('wait-for-setup'))
-    const reopened = await reopenAfterFailedCreate(form)
+    const reopened = await reopenAfterFailedCreate(form, { savePick: true })
     expect(reopened.card().baseBranch).toBe('release')
     reopened.close()
   }

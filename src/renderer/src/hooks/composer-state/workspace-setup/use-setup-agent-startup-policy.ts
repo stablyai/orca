@@ -28,12 +28,11 @@ export function useSetupAgentStartupPolicy(selectedRepo: Repo | undefined) {
     [rowKey]
   )
 
-  // Bound to this row and pick: a running Create keeps those it was pressed with.
-  const savePolicy = useCallback(() => picks.settle(rowKey, pick), [rowKey, pick])
+  const settlePolicy = useCallback(() => picks.settle(rowKey), [rowKey])
 
   return {
     policy: pick?.policy ?? getRepoSetupAgentStartupPolicy(selectedRepo),
     changePolicy,
-    savePolicy
+    settlePolicy
   }
 }
