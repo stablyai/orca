@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check Codex usage accounting and parser CPU on generated transcripts
+run-name: Verify pinned CSS startup and fallback routing on three platforms
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare Codex metadata, checkpoints and parser performance
+    name: Measure the full renderer restyle CLI on Linux
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,8 +25,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: b9b8625fec4b53b96ca0f30529e8473e9cf18ac0
-          fetch-depth: 2
+          ref: 7de54f5cfbc464409054a3fa3add58878ee3d9eb
+          fetch-depth: 4
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
@@ -34,263 +34,528 @@ jobs:
           defer-workspace-build: 'true'
           node-version: '24'
 
-      - name: Verify incremental and compressed inputs and measure synthetic rollouts
+      - name: Check both plans, compiled CSS hashes and unsafe style diagnostics
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = b9b8625fec4b53b96ca0f30529e8473e9cf18ac0
-          test "$(git rev-parse HEAD^)" = 04a93730b7ab4273d3c7b64b961cf1947fd531c0
-          export RUNDIR="$RUNNER_TEMP/codex-usage"
+          test "$(git rev-parse HEAD)" = 7de54f5cfbc464409054a3fa3add58878ee3d9eb
+          test "$(git rev-parse HEAD~1^2)" = ed5b36d9bd602ea446095f6db36f6cf76ffe64a8
+          export RUNDIR="$RUNNER_TEMP/style-check"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
-          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          cat > "$CANDIDATES/demo.cjs" <<'PROBE'
-          const path=require('node:path'),fs=require('node:fs'),zlib=require('node:zlib')
-          const work=path.resolve(process.env.RUNDIR)
-          const ascii='  modified src/main/work.ts    24 results "text" passed\n'
-          const wide='  ✓ 测试通过 🐋 Résultat /src/main/work.ts  24 results passed\n'
-          const cwd='/projects/demo/workspace',sessionId='74b22fdf-2cf7-4b95-a20a-566228f553dc'
-          const when=i=>new Date(Date.UTC(2026,11,25,0,0,i)).toISOString()
-          function fixture(name,n,loop){
-           const file=path.join(work,name+'.jsonl')
-           const fd=fs.openSync(file,'w',0o600)
-           let bytes=0,lines=0
-           function write(obj,sep='\n'){bytes+=fs.writeSync(fd,(typeof obj==='string'?obj:JSON.stringify(obj))+sep);lines++}
-           for(let i=0;i<n;i++)loop(i,write)
-           fs.closeSync(fd)
-           console.log(name,lines,bytes)
+
+          cat > "$CANDIDATES/proof.mjs" <<'PROBE'
+          import {readFileSync,writeFileSync,mkdtempSync,rmSync}from 'node:fs'
+          import {createHash}from 'node:crypto'
+          import {join,resolve,dirname}from 'node:path'
+          import {pathToFileURL}from 'node:url'
+          import {strictEqual,ok}from 'node:assert'
+          const {compileTailwind,findHasRestyleProblems,main}=await import(pathToFileURL(resolve('config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs')).href)
+          const style=resolve('src/renderer/src/assets/main.css')
+          const scanBase=resolve('src/renderer')
+          const css=await compileTailwind(readFileSync(style,'utf8'),{base:dirname(style),scanBase})
+          const hash=s=>createHash('sha256').update(s).digest('hex')
+          const check=css=>findHasRestyleProblems(css).sort()
+          const result={size:css.length,digest:hash(css),baseline:check(css),cases:[]}
+          ok(result.size>500000&&result.baseline.length>0)
+          for(const selector of ['body:has(.editor)',':root:has(.child) .popup','.tab:has(.dot) *','* + *','.other ~ *','[data-editor] *','::highlight(match)','.marker:has(.x) .named','.safe:has(+ .item)','.view + .row','.tab:has(> .item) { & * { opacity: 0.2 } }']){
+           const findings=check(selector.includes('{')?selector:selector+' { color: red }')
+           result.cases.push([selector,findings])
           }
-          fixture('codex',416,(i,w)=>{
-           const timestamp=when(i)
-           const row=(type,payload)=>w({timestamp,type,payload},i%7===0?'\r\n':'\n')
-           if(i===0)row('session_meta',{id:sessionId,session_id:sessionId,cwd})
-           if(i%14===0)row('turn_context',{turn_id:String(i),cwd,model:'gpt-5.1'})
-           if(i%27===0)row('event_msg',{type:'thread_settings_applied',thread_settings:{service_tier:'standard'}})
-           row('response_item',{type:'function_call_output',call_id:'call-'+i,output:(i%2===0?wide:ascii).repeat(393)})
-           row('event_msg',{type:'agent_message',message:ascii.repeat(9)})
-           row('response_item',{type:'message',content:[{type:'output_text',text:ascii.repeat(85)}]})
-           row('response_item',{type:'function_call',arguments:JSON.stringify({cmd:'rg -n fake | cut -c1-200 '+i}).repeat(7)})
-           row('response_item',{type:'reasoning',encrypted_content:'aBcdefG4_9f7uJz6f+nDG'.repeat(284)})
-           row('event_msg',{type:'agent_message',message:(i%7?'x':'\x1b[1;31m')+ascii.repeat(34)})
-           row('response_item',{type:'custom_tool_call',input:ascii.repeat(12)})
-           row('event_msg',{type:'token_count',info:{last_token_usage:{input_tokens:1243,cached_input_tokens:77,output_tokens:281},total_token_usage:{input_tokens:(1+i)*1243,output_tokens:(1+i)*281},model_context_window:133000},rate_limits:{detail:'x'.repeat(525)}})
-          })
-          fixture('wide',1,(i,w)=>{
-           w({timestamp:when(1),type:'response_item',payload:{output:wide.repeat(113000)}})
-           w({timestamp:when(2),type:'event_msg',payload:{type:'token_count',info:{last_token_usage:{input_tokens:12,output_tokens:4}}}})
-          })
-          fixture('events',2000,(i,w)=>{
-           w({timestamp:when(i),type:'event_msg',payload:{type:'token_count',info:{last_token_usage:{input_tokens:12,output_tokens:4},total_token_usage:{input_tokens:12*(i+1),output_tokens:4*(i+1)}}}})
-          })
-          PROBE
-          cat > "$CANDIDATES/build.mjs" <<'PROBE'
-          import {build,stop} from 'esbuild'
-          import {join}from'node:path'
-          import {mkdirSync,statSync} from 'node:fs'
-          const root=process.cwd()
-          const dir=process.env.RUNDIR
-          mkdirSync(dir,{recursive:true,mode:0o700})
-          const source=[
-            "export {parseCodexUsageFile} from './src/main/codex-usage/codex-rollout-file-parse'",
-            "export {readClaudeUsageScanFile} from './src/main/claude-usage/transcript-record-parser'",
-            "export {visitJsonlLinesFromOffset} from './src/main/usage/source-input/jsonl/jsonl-line-offsets'",
-            "export {parseCodexUsageRecord} from './src/main/codex-usage/codex-usage-record-parser'",
-          ].join('\n')
+          console.log('CSS',result.size,result.digest,'baseline',result.baseline.length,'fixtures',result.cases.map(x=>x[1].length).join(','))
+          const temp=mkdtempSync(join(scanBase,'src','style-probe-'))
+          async function capture(){
+           const errors=[]
+           const original=console.error
+           console.error=(...args)=>errors.push(args.join(' ').replaceAll(/style-probe-[\w-]+/g,'style-probe'))
+           let status
+           try{status=await main()}finally{console.error=original}
+           strictEqual(status,1,JSON.stringify(errors))
+           return errors.join('\n')
+          }
           try{
-           for(const mode of process.argv.slice(2)){
-            const dest=join(dir,mode+'.cjs')
-            await build({
-             stdin:{contents:source,resolveDir:root,loader:'ts'},
-             bundle:true,platform:'node',format:'cjs',target:'node24',outfile:dest,
-             external:['electron'],minify:false,sourcemap:false,
-             define:{'import.meta.env.MODE':'"test"','process.env.NODE_ENV':'"production"'},
-             logLevel:'error'
-            })
-            console.log(mode,statSync(dest).size)
-           }
-          }finally{await stop()}
+           const src=join(temp,'example.ts')
+           writeFileSync(src,"import 'unlisted-embedded-check.css'\n")
+           result.vendor=await capture()
+           ok(result.vendor.includes('unlisted-embedded-check.css'))
+           writeFileSync(src,"export const token = '[&:has(.example-probe)_*]:text-red-500'\n")
+           writeFileSync(join(temp,'scope.css'),'body:has(.untracked-probe) { display: block }\n')
+           result.untracked=await capture()
+           console.log('DIAG',result.untracked.split('\n').slice(0,3).join(' ').slice(0,240))
+           ok(result.untracked.includes('untracked-probe'))
+           ok(result.untracked.includes('example-probe'))
+          }finally{rmSync(temp,{recursive:true,force:true})}
+          writeFileSync(process.argv[2],JSON.stringify(result))
+          console.log('PASS',hash(JSON.stringify(result)))
           PROBE
-          cat > "$CANDIDATES/compare.cjs" <<'PROBE'
-          const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
-          const {hash}=require('node:crypto')
-          const base=process.env.RUNDIR
-          const tags=['before','after']
-          const builds=tags.map(v=>require(path.join(base,v+'.cjs')))
-          function round(value){return Math.round(value*100)/100}
-          async function run(name){
-           const f=path.join(base,name+'.jsonl'),size=fs.statSync(f).size
-           const samples=[[],[]]
-           let digest,count
-           for(const [i,tag]of [0,1,1,0,0,1].entries()){
-            if(global.gc)global.gc()
-            const b=builds[tag]
-            const a=performance.now(),t=process.cpuUsage()
-            const result=await b.parseCodexUsageFile(f,()=>null)
-            const cpu=process.cpuUsage(t),elapsed=performance.now()-a
-            const fingerprint=hash('sha256',JSON.stringify(result))
-            if(digest)assert.equal(fingerprint,digest)
-            else{
-             digest=fingerprint
-             count=result.ownedEventKeys.length
-             assert.equal(count,name==='codex'?416:name==='wide'?1:name==='events'?2000:0)
-            }
-            samples[tag].push([elapsed,(cpu.user+cpu.system)/1000])
-           }
-           const median=(a,col)=>a.map(x=>x[col]).sort((l,r)=>l-r)[1]
-           const summary=samples.map((rows,i)=>[tags[i],round(median(rows,0)),round(median(rows,1))])
-           console.log('PARITY',name,'events',count,'bytes',size,'digest',digest.slice(0,16),'median ms wall/cpu',JSON.stringify(summary))
+          cat > "$CANDIDATES/route.mjs" <<'PROBE'
+          import{resolve}from 'node:path'
+          import{pathToFileURL}from 'node:url'
+          import{deepStrictEqual,strictEqual,ok}from 'node:assert'
+          const load=name=>import(pathToFileURL(resolve('config/scripts/preflight/changed-checks/'+name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const args=['config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs']
+          for(const [file,shouldRun]of [['src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx',1],['src/renderer/src/assets/main.css',1],['src/shared/styles/scrollbar-sleek.css',1],['electron.vite.config.ts',1],['src/main/index.ts',0]]){
+           const files=[file]
+           const checks=planChangedChecks(files,{scriptsDir:resolve('config/scripts')}).checks.filter(c=>c.args?.[0]===args[0])
+           strictEqual(checks.length,shouldRun,file)
+           if(!shouldRun)continue
+           const plan={staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks}
+           const selected=buildTasks(process.cwd(),plan,{files,mergeBase:'HEAD',maxWorkers:2,bun:()=>'/pinned-bun',transitive:false,treeEnv:{}}).find(task=>task.name===checks[0].name)
+           ok(selected)
+           deepStrictEqual(selected.steps[0].args,args)
+           strictEqual(selected.steps[0].program,process.env.VARIANT==='old'?process.execPath:'/pinned-bun')
           }
-          async function main(){for(const name of ['codex','wide','events'])await run(name)}
-          main().catch(e=>{console.error(e);process.exitCode=1})
+          console.log('PASS same check, 5 change scenarios',process.env.VARIANT)
+          const collector='config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs'
+          const ratchets=planChangedChecks([collector],{scriptsDir:resolve('config/scripts')}).checks.map(c=>c.args?.[0]?.split('/').at(-1)).filter(c=>c?.endsWith('-ratchet.mjs')).sort()
+          const {writeFileSync,readFileSync}=await import('node:fs')
+          const control=resolve(process.env.RUNDIR,'gate-list.json')
+          if(process.env.VARIANT==='old')writeFileSync(control,JSON.stringify(ratchets))
+          else deepStrictEqual(ratchets,JSON.parse(readFileSync(control,'utf8')))
+          for(const name of ['main-blocking-api','main-blocking-helper','main-sync-fs','daemon-blocking-call','main-sync-spawn','recurring-timer'])ok(ratchets.includes('check-'+name+'-ratchet.mjs'),name)
+          console.log('PASS collector selection',process.env.VARIANT,ratchets.length)
           PROBE
-          cat > "$CANDIDATES/edge.cjs" <<'PROBE'
-          const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict'),zlib=require('node:zlib')
-          const root=path.resolve(process.env.RUNDIR)
-          const [name]=process.argv.slice(2)
-          const a=require(path.join(root,'before.cjs')),b=require(path.join(root,name+'.cjs'))
-          const file=path.join(root,'edge.jsonl')
-          const cwd='/projects/demo/🐳한국',when=i=>new Date(Date.UTC(2026,11,25,0,0,i)).toISOString()
-          const id='74b22fdf-2cf7-4b95-a20a-566228f553dc',display='🔎résultat🙂', BIG=256*1024
-          function split(line,marker,left){
-           const idx=line.indexOf(marker)
-           assert(idx>=0)
-           const pad=BIG-left-Buffer.byteLength(line.slice(0,idx))
-           return line.replace('"pad":""','"pad":"'+'x'.repeat(pad)+'"')
+          cat > "$CANDIDATES/fallback.mjs" <<'PROBE'
+          import{resolve,join}from 'node:path'
+          import{pathToFileURL}from 'node:url'
+          import{strictEqual,ok,notStrictEqual,deepStrictEqual}from 'node:assert'
+          import{readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync,unlinkSync}from 'node:fs'
+          import{spawnSync}from 'node:child_process'
+          import{tmpdir}from 'node:os'
+          const dir=resolve('config/scripts/preflight/changed-checks')
+          const load=name=>import(pathToFileURL(resolve(dir,name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const {computePassHash}=await load('check-changed-pass-cache')
+          const {resolvePinnedBunExecutable,readPinnedBunVersion}=await load('../../tool-invocation/pinned-bun-executable')
+          const root=process.cwd()
+          const text=readFileSync(join(dir,'check-changed.mjs'),'utf8')
+          const start=text.indexOf('  let resolvedBun'),stop=text.indexOf('  const ratchetCount',start)
+          ok(start>0&&stop>start)
+          const launcher=new Function('root','resolvePinnedBunExecutable','runProcessSync',text.slice(start,stop)+'\nreturn bun')
+          const files=['package.json']
+          const {checks}=planChangedChecks(files,{scriptsDir:resolve('config/scripts')})
+          const plan={staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks}
+          const target='compiled :has() restyle scope'
+          function routes(bun){
+           return new Map(buildTasks(root,plan,{files,mergeBase:'HEAD',maxWorkers:2,bun,transitive:false,treeEnv:{}}).map(c=>[c.name,c.steps[0].program]))
           }
-          function codex(i,type){
-           const meta=type==='session_meta',turn=type==='turn_context'
-           const payload=meta?{cwd,id,session_id:id}:turn?{cwd,model:'demo-model',turn_id:'turn-'+i}:type==='thread_settings_applied'?{type,thread_settings:{service_tier:'priority'}}:{type,info:{last_token_usage:{input_tokens:100+i,output_tokens:10+i},total_token_usage:{input_tokens:900+200*i,output_tokens:45*(i+1)}}}
-           return JSON.stringify({pad:'',text:display,timestamp:when(i),type:meta||turn?type:'event_msg',payload})
+          const pin=resolvePinnedBunExecutable(root)
+          ok(pin&&pin!=='bun'&&pin!==process.execPath)
+          const expected=routes(()=>pin)
+          const fallback=routes(()=>'bun')
+          fallback.set(target,process.execPath)
+          const variants=['match','wrong','absent','timeout','exit','throws']
+          for(const variant of variants){
+           let resolutions=0
+           const choose=launcher(root, (...args)=>{resolutions++;return variant==='absent'?null:resolvePinnedBunExecutable(...args)},variant==='match'?undefined:()=>{
+             if(variant==='throws')throw Error('missing executable')
+             return {code:variant==='exit'?1:0,timedOut:variant==='timeout',stdout:variant==='wrong'?'0.0.1':readPinnedBunVersion(root)}
+           })
+           const out=routes(choose)
+           deepStrictEqual(out,variant==='match'?expected:fallback,variant)
+           strictEqual(out.get(target),variant==='match'?pin:process.execPath)
+           strictEqual(resolutions,1)
           }
-          function claude(i){
-           return JSON.stringify({pad:'',text:display,type:'assistant',timestamp:when(i),sessionId:id,cwd,requestId:String(i),message:{id:'c-'+i,usage:{input_tokens:1,output_tokens:i+1}}})
-          }
-          async function check(){
-           let checked=0
-           const read=(m,f=file,resume)=>m.parseCodexUsageFile(f,()=>null,resume)
-           const readC=(m,x)=>m.readClaudeUsageScanFile(file,x)
-           async function pair(fn,label){
-            const prev=await fn(a),next=await fn(b)
-            assert.deepStrictEqual(next,prev,label)
-            checked++
-            return next
-           }
-           const labels=['session_meta','turn_context','thread_settings_applied','token_count']
-           for(const [i,type] of labels.entries()){
-            let text=split(codex(i,type),'"'+type+'"',i+1)+'\r\n'
-            if(type!=='token_count')text+=codex(i+20,'token_count')+'\n'
-            fs.writeFileSync(file,text)
-            const next=await pair(m=>read(m),'split '+type)
-            assert.equal(next.ownedEventKeys.length,1)
-            assert.equal(next.parseResumeState.parsedBytes,Buffer.byteLength(text))
-            let row=codex(i,type).replace(type,'\\u00'+type.charCodeAt(0).toString(16)+type.substring(1))
-            text=split(row,'\\u00',2)+'\n'
-            fs.writeFileSync(file,text)
-            await pair(m=>read(m),'escaped split '+type)
-           }
-           const prefix=[...labels.map((n,i)=>codex(i,n)),codex(24,'token_count').replace('token_count','token\\u005fcount').replace('"pad":""','"pad":"'+'y'.repeat(4300)+'"'),
-            '{"type":"other","payload":{"type":"token_count"}}','bad line','\r','',
-            JSON.stringify({type:'response_item',payload:{output:'z'.repeat(BIG+319)}}),
-           ].join('\n')+'\n'
-           const unclosed=JSON.stringify({type:'response_item',payload:{output:display.repeat(3200)}})
-           fs.writeFileSync(file,prefix+unclosed)
-           let data=await pair(m=>read(m),'metadata and final irrelevant')
-           assert.equal(data.ownedEventKeys.length,2)
-           assert.equal(data.parseResumeState.currentCwd,cwd)
-           assert.equal(data.parseResumeState.currentServiceTier,'priority')
-           assert.equal(data.parseResumeState.parsedBytes,Buffer.byteLength(prefix))
-           fs.appendFileSync(file,'\r\n'+codex(27,'token_count')+'\r\n')
-           data=await pair(m=>read(m,file,{resume:{previous:data,state:data.parseResumeState}}),'codex resumed')
-           assert.equal(data.ownedEventKeys.length,3)
-           fs.appendFileSync(file,codex(29,'token_count'))
-           assert.equal((await pair(m=>read(m),'counted tail')).parseResumeState,null)
-           if(typeof zlib.zstdCompressSync==='function'){
-            fs.writeFileSync(file+'.zst',zlib.zstdCompressSync(fs.readFileSync(file)))
-            const z=await pair(m=>read(m,file+'.zst'),'zstd')
-            assert.equal(z.ownedEventKeys.length,4)
-           }
-           fs.writeFileSync(file,split(claude(1),'assistant',8)+'\r\n'+unclosed+'\r\n\n'+claude(2)+'\n'+unclosed)
-           let d=await pair(m=>readC(m),'claude before')
-           assert.equal(d.processedFile.lineCount,5);assert.equal(d.committedLineCount,4);assert.equal(d.turns.length,2)
-           fs.appendFileSync(file,'\n'+claude(3)+'\r\n')
-           const r=await pair(m=>readC(m,{...d.checkpoint,lineCount:d.committedLineCount}),'claude resumed')
-           assert(r.resumed);assert.equal(r.processedFile.lineCount,6);assert.equal(r.turns.length,1)
-           fs.appendFileSync(file,claude(4))
-           assert.equal((await pair(m=>readC(m),'claude counted tail')).checkpoint,null)
-           for(const limit of [64*1024,256*1024]){
-            const row=JSON.stringify({pad:'x'.repeat(limit-9),text:display})+'\r\n'+JSON.stringify({foo:'z'.repeat(533000)})+'\n'+unclosed
-            fs.writeFileSync(file,row)
-            await pair(async m=>{
-             const lines=[]
-             await m.visitJsonlLinesFromOffset(file,0,(text,offset,term)=>{lines.push([text,offset,term])})
-             return lines
-            },'unfiltered '+limit)
-           }
-           console.log('equal cases',checked,'runtime',process.versions.bun||process.version)
-          }
-          check().catch(e=>{console.error(String(e.message).slice(0,153),e.stack.split('\n').filter(s=>s.includes('usage20-edge')).slice(-3));process.exitCode=1})
+          const fake=mkdtempSync(join(tmpdir(),'fallback-'))
+          try{
+           mkdirSync(join(fake,'config'))
+           const pinfile=join(fake,'config','.bun-version')
+           const hash=()=>computePassHash(fake,'HEAD',[])
+           const empty=hash()
+           writeFileSync(pinfile,'0.0.1')
+           const wrong=hash()
+           notStrictEqual(wrong,empty)
+           writeFileSync(pinfile,readPinnedBunVersion(root))
+           notStrictEqual(hash(),wrong)
+           unlinkSync(pinfile)
+           strictEqual(empty,hash())
+          }finally{rmSync(fake,{recursive:true,force:true})}
+          console.log('PASS',expected.size,'routed tasks',variants.join(','),'one probe, pin hash changed')
           PROBE
-          cat > "$CANDIDATES/perf.cjs" <<'PROBE'
-          const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict'),{hash}=require('node:crypto')
-          const [name,tag]=process.argv.slice(2)
-          const work=path.resolve(process.env.RUNDIR),m=require(path.join(work,tag+'.cjs'))
-          const sample=path.join(work,name+'.jsonl')
-          const bench=async()=>{
-           const u=process.cpuUsage(),t=performance.now(),m0=process.memoryUsage()
-           const data=name==='claude'?await m.readClaudeUsageScanFile(sample):await m.parseCodexUsageFile(sample,()=>null)
-           const ms=performance.now()-t,cpu=process.cpuUsage(u),m1=process.memoryUsage(),peak=process.resourceUsage().maxRSS/1024
-           const digest=hash('sha256',JSON.stringify(data)).slice(0,20)
-           console.log(name,tag,'digest',digest,'count',data.turns?.length??data.ownedEventKeys.length,'ms',Math.round(ms),'cpu',((cpu.system+cpu.user)/1000).toFixed(1),'heap',Math.round((m1.heapUsed-m0.heapUsed)/1048576),'external',Math.round((m1.external-m0.external)/1048576),'rss',peak.toFixed(1))
-           if(name==='claude')assert.equal(data.turns.length,510)
-           if(name==='codex')assert.equal(data.ownedEventKeys.length,416)
-          }
-          bench().catch(e=>{console.error(e);process.exitCode=1})
-          PROBE
-          cat > "$CANDIDATES/check.py" <<'PROBE'
+          cat > "$CANDIDATES/report.py" <<'PROBE'
           import json,os
           from pathlib import Path
+          from statistics import mean
           d=Path(os.environ['RUNDIR'])
-          rows={}
-          for row in (d/'cold').read_text().splitlines():
-           fields=row.split()
-           assert fields[2]=='digest' and fields[-2]=='rss'
-           rows[tuple(fields[:2])]=(fields[3],fields[-1])
-          lines=['### Synthetic Codex usage files',
-                 'Median of three paired parses per revision in one Node process. Peak RSS measured separately in fresh Node processes. Identical output digests required.', '',
-                 '| Workload | Events | MiB | Wall ms before / after | CPU ms before / after | Peak RSS MiB before / after |',
-                 '|---|---:|---:|---:|---:|---:|']
-          for row in (d/'paired').read_text().splitlines():
-           if not row.startswith('PARITY '):continue
-           fields=row.split()
-           name=fields[1]
-           a,b=json.loads(row.split('wall/cpu ')[1])
-           old,new=rows[name,'before'],rows[name,'after']
-           assert old[0]==new[0] and old[0].startswith(fields[7])
-           lines.append(f'| {name} | {fields[3]} | {int(fields[5])/2**20:.2f} | {a[1]} / {b[1]} | {a[2]} / {b[2]} | {old[1]} / {new[1]} |')
-          assert len(lines)==8
-          print(*lines,sep='\n')
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*lines,sep='\n',file=out)
+          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
+          summary=['### Renderer restyle checks',
+          'Identical CLI. Two CPUs. Same checkout and source inputs, alternating the order. Tree PSS includes anonymous, shared and swapped memory.','',
+          '| Check | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for label in ['full']:
+           for v in ('node','bun'):
+            rr=[r for r in rows if r['kind']==v ]
+            assert len(rr)==(2)
+            summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          print(*summary,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
+          PROBE
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              peak=max(peak,sample)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
           cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          f=src/main/codex-usage/codex-usage-record-parser.ts
-          test "$(git diff --name-only HEAD^ HEAD)" = "$f"
-          git restore --source=HEAD^ --worktree -- "$f"
-          node --input-type=module - before < "$RUNDIR/build.mjs"
-          git restore --source=HEAD --worktree -- "$f"
-          node --input-type=module - after < "$RUNDIR/build.mjs"
-          test -z "$(git status --porcelain)"
+          e=config/scripts/preflight/changed-checks/check-changed-selection.mjs
+          h=config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs
+          cdp=${e%/*}
+          files=("$e" "$cdp/check-changed.mjs" "$cdp/check-changed-pass-cache.mjs")
+          test "$(git diff --name-only HEAD~1^2 HEAD|sort)" = "$(printf '%s\n' "${files[@]}"|sort)"
+          git restore --source=HEAD~1^2 --worktree -- "${files[@]}"
+          VARIANT=old node "$RUNDIR/route.mjs"
+          git restore --source=HEAD --worktree -- "${files[@]}"
+          VARIANT=new node "$RUNDIR/route.mjs"
+          node "$RUNDIR/fallback.mjs"
           for rt in node node_modules/.bin/bun;do
-           timeout 60s "$rt" "$RUNDIR/edge.cjs" after
+           label=${rt##*/}
+           "$rt" "$RUNDIR/proof.mjs" "$RUNDIR/$label.json"
           done
-          node "$RUNDIR/demo.cjs"
-          timeout 70s node --expose-gc "$RUNDIR/compare.cjs" |tee "$RUNDIR/paired"
-          for kind in codex wide events;do
-           for v in before after;do
-            timeout 26s node "$RUNDIR/perf.cjs" "$kind" "$v" |tee -a "$RUNDIR/cold"
+          cmp "$RUNDIR/node.json" "$RUNDIR/bun.json"
+          test -z "$(git status --porcelain)"
+          if [ "$RUNNER_OS" != Linux ];then
+           for rt in node node_modules/.bin/bun;do
+            "$rt" "$h" |tee "$RUNDIR/${rt##*/}.out"
+            grep -Fq 'Renderer restyle-scope check passed' "$RUNDIR/${rt##*/}.out"
            done
+           cmp "$RUNDIR/node.out" "$RUNDIR/bun.out"
+           exit 0
+          fi
+          for row in node:one bun:one bun:two node:two;do
+           rt=${row%:*};phase=${row#*:}
+           program=node
+           if [ "$rt" = bun ];then program=node_modules/.bin/bun;fi
+           o="$RUNDIR/$rt-$phase.log"
+           timeout 65s python3 "$RUNDIR/meter.py" "$rt" "$phase" "$program" "$h" >"$o" 2>&1 || { tail -13 "$o";exit 1; }
+           tail -2 "$o"
+           grep -Fq 'Renderer restyle-scope check passed' "$o"
+           head -n -1 "$o" >"$RUNDIR/$rt-$phase.out"
+           cmp "$RUNDIR/node-one.out" "$RUNDIR/$rt-$phase.out"
           done
-          python3 "$RUNDIR/check.py"
+          python3 "$RUNDIR/report.py"
           PROBE
 
+          cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Compare CSS compilation and diagnostics on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      RAYON_NUM_THREADS: '2'
+      GOMAXPROCS: '2'
+      UV_THREADPOOL_SIZE: '2'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: 7de54f5cfbc464409054a3fa3add58878ee3d9eb
+          fetch-depth: 4
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+          native-runtime: none
+          defer-workspace-build: 'true'
+          node-version: '24'
+
+      - name: Check both plans, compiled CSS hashes and unsafe style diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 7de54f5cfbc464409054a3fa3add58878ee3d9eb
+          test "$(git rev-parse HEAD~1^2)" = ed5b36d9bd602ea446095f6db36f6cf76ffe64a8
+          export RUNDIR="$RUNNER_TEMP/style-check"
+          export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
+          mkdir -p "$RUNDIR"
+
+          cat > "$CANDIDATES/proof.mjs" <<'PROBE'
+          import {readFileSync,writeFileSync,mkdtempSync,rmSync}from 'node:fs'
+          import {createHash}from 'node:crypto'
+          import {join,resolve,dirname}from 'node:path'
+          import {pathToFileURL}from 'node:url'
+          import {strictEqual,ok}from 'node:assert'
+          const {compileTailwind,findHasRestyleProblems,main}=await import(pathToFileURL(resolve('config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs')).href)
+          const style=resolve('src/renderer/src/assets/main.css')
+          const scanBase=resolve('src/renderer')
+          const css=await compileTailwind(readFileSync(style,'utf8'),{base:dirname(style),scanBase})
+          const hash=s=>createHash('sha256').update(s).digest('hex')
+          const check=css=>findHasRestyleProblems(css).sort()
+          const result={size:css.length,digest:hash(css),baseline:check(css),cases:[]}
+          ok(result.size>500000&&result.baseline.length>0)
+          for(const selector of ['body:has(.editor)',':root:has(.child) .popup','.tab:has(.dot) *','* + *','.other ~ *','[data-editor] *','::highlight(match)','.marker:has(.x) .named','.safe:has(+ .item)','.view + .row','.tab:has(> .item) { & * { opacity: 0.2 } }']){
+           const findings=check(selector.includes('{')?selector:selector+' { color: red }')
+           result.cases.push([selector,findings])
+          }
+          console.log('CSS',result.size,result.digest,'baseline',result.baseline.length,'fixtures',result.cases.map(x=>x[1].length).join(','))
+          const temp=mkdtempSync(join(scanBase,'src','style-probe-'))
+          async function capture(){
+           const errors=[]
+           const original=console.error
+           console.error=(...args)=>errors.push(args.join(' ').replaceAll(/style-probe-[\w-]+/g,'style-probe'))
+           let status
+           try{status=await main()}finally{console.error=original}
+           strictEqual(status,1,JSON.stringify(errors))
+           return errors.join('\n')
+          }
+          try{
+           const src=join(temp,'example.ts')
+           writeFileSync(src,"import 'unlisted-embedded-check.css'\n")
+           result.vendor=await capture()
+           ok(result.vendor.includes('unlisted-embedded-check.css'))
+           writeFileSync(src,"export const token = '[&:has(.example-probe)_*]:text-red-500'\n")
+           writeFileSync(join(temp,'scope.css'),'body:has(.untracked-probe) { display: block }\n')
+           result.untracked=await capture()
+           console.log('DIAG',result.untracked.split('\n').slice(0,3).join(' ').slice(0,240))
+           ok(result.untracked.includes('untracked-probe'))
+           ok(result.untracked.includes('example-probe'))
+          }finally{rmSync(temp,{recursive:true,force:true})}
+          writeFileSync(process.argv[2],JSON.stringify(result))
+          console.log('PASS',hash(JSON.stringify(result)))
+          PROBE
+          cat > "$CANDIDATES/route.mjs" <<'PROBE'
+          import{resolve}from 'node:path'
+          import{pathToFileURL}from 'node:url'
+          import{deepStrictEqual,strictEqual,ok}from 'node:assert'
+          const load=name=>import(pathToFileURL(resolve('config/scripts/preflight/changed-checks/'+name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const args=['config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs']
+          for(const [file,shouldRun]of [['src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx',1],['src/renderer/src/assets/main.css',1],['src/shared/styles/scrollbar-sleek.css',1],['electron.vite.config.ts',1],['src/main/index.ts',0]]){
+           const files=[file]
+           const checks=planChangedChecks(files,{scriptsDir:resolve('config/scripts')}).checks.filter(c=>c.args?.[0]===args[0])
+           strictEqual(checks.length,shouldRun,file)
+           if(!shouldRun)continue
+           const plan={staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks}
+           const selected=buildTasks(process.cwd(),plan,{files,mergeBase:'HEAD',maxWorkers:2,bun:()=>'/pinned-bun',transitive:false,treeEnv:{}}).find(task=>task.name===checks[0].name)
+           ok(selected)
+           deepStrictEqual(selected.steps[0].args,args)
+           strictEqual(selected.steps[0].program,process.env.VARIANT==='old'?process.execPath:'/pinned-bun')
+          }
+          console.log('PASS same check, 5 change scenarios',process.env.VARIANT)
+          const collector='config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs'
+          const ratchets=planChangedChecks([collector],{scriptsDir:resolve('config/scripts')}).checks.map(c=>c.args?.[0]?.split('/').at(-1)).filter(c=>c?.endsWith('-ratchet.mjs')).sort()
+          const {writeFileSync,readFileSync}=await import('node:fs')
+          const control=resolve(process.env.RUNDIR,'gate-list.json')
+          if(process.env.VARIANT==='old')writeFileSync(control,JSON.stringify(ratchets))
+          else deepStrictEqual(ratchets,JSON.parse(readFileSync(control,'utf8')))
+          for(const name of ['main-blocking-api','main-blocking-helper','main-sync-fs','daemon-blocking-call','main-sync-spawn','recurring-timer'])ok(ratchets.includes('check-'+name+'-ratchet.mjs'),name)
+          console.log('PASS collector selection',process.env.VARIANT,ratchets.length)
+          PROBE
+          cat > "$CANDIDATES/fallback.mjs" <<'PROBE'
+          import{resolve,join}from 'node:path'
+          import{pathToFileURL}from 'node:url'
+          import{strictEqual,ok,notStrictEqual,deepStrictEqual}from 'node:assert'
+          import{readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync,unlinkSync}from 'node:fs'
+          import{spawnSync}from 'node:child_process'
+          import{tmpdir}from 'node:os'
+          const dir=resolve('config/scripts/preflight/changed-checks')
+          const load=name=>import(pathToFileURL(resolve(dir,name+'.mjs')).href)
+          const {planChangedChecks}=await load('check-changed-selection')
+          const {buildTasks}=await load('check-changed')
+          const {computePassHash}=await load('check-changed-pass-cache')
+          const {resolvePinnedBunExecutable,readPinnedBunVersion}=await load('../../tool-invocation/pinned-bun-executable')
+          const root=process.cwd()
+          const text=readFileSync(join(dir,'check-changed.mjs'),'utf8')
+          const start=text.indexOf('  let resolvedBun'),stop=text.indexOf('  const ratchetCount',start)
+          ok(start>0&&stop>start)
+          const launcher=new Function('root','resolvePinnedBunExecutable','runProcessSync',text.slice(start,stop)+'\nreturn bun')
+          const files=['package.json']
+          const {checks}=planChangedChecks(files,{scriptsDir:resolve('config/scripts')})
+          const plan={staticAnalysis:false,typecheckProjects:[],unitTests:{related:[],colocated:[]},checks}
+          const target='compiled :has() restyle scope'
+          function routes(bun){
+           return new Map(buildTasks(root,plan,{files,mergeBase:'HEAD',maxWorkers:2,bun,transitive:false,treeEnv:{}}).map(c=>[c.name,c.steps[0].program]))
+          }
+          const pin=resolvePinnedBunExecutable(root)
+          ok(pin&&pin!=='bun'&&pin!==process.execPath)
+          const expected=routes(()=>pin)
+          const fallback=routes(()=>'bun')
+          fallback.set(target,process.execPath)
+          const variants=['match','wrong','absent','timeout','exit','throws']
+          for(const variant of variants){
+           let resolutions=0
+           const choose=launcher(root, (...args)=>{resolutions++;return variant==='absent'?null:resolvePinnedBunExecutable(...args)},variant==='match'?undefined:()=>{
+             if(variant==='throws')throw Error('missing executable')
+             return {code:variant==='exit'?1:0,timedOut:variant==='timeout',stdout:variant==='wrong'?'0.0.1':readPinnedBunVersion(root)}
+           })
+           const out=routes(choose)
+           deepStrictEqual(out,variant==='match'?expected:fallback,variant)
+           strictEqual(out.get(target),variant==='match'?pin:process.execPath)
+           strictEqual(resolutions,1)
+          }
+          const fake=mkdtempSync(join(tmpdir(),'fallback-'))
+          try{
+           mkdirSync(join(fake,'config'))
+           const pinfile=join(fake,'config','.bun-version')
+           const hash=()=>computePassHash(fake,'HEAD',[])
+           const empty=hash()
+           writeFileSync(pinfile,'0.0.1')
+           const wrong=hash()
+           notStrictEqual(wrong,empty)
+           writeFileSync(pinfile,readPinnedBunVersion(root))
+           notStrictEqual(hash(),wrong)
+           unlinkSync(pinfile)
+           strictEqual(empty,hash())
+          }finally{rmSync(fake,{recursive:true,force:true})}
+          console.log('PASS',expected.size,'routed tasks',variants.join(','),'one probe, pin hash changed')
+          PROBE
+          cat > "$CANDIDATES/report.py" <<'PROBE'
+          import json,os
+          from pathlib import Path
+          from statistics import mean
+          d=Path(os.environ['RUNDIR'])
+          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
+          summary=['### Renderer restyle checks',
+          'Identical CLI. Two CPUs. Same checkout and source inputs, alternating the order. Tree PSS includes anonymous, shared and swapped memory.','',
+          '| Check | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
+          for label in ['full']:
+           for v in ('node','bun'):
+            rr=[r for r in rows if r['kind']==v ]
+            assert len(rr)==(2)
+            summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          print(*summary,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
+          PROBE
+          cat > "$CANDIDATES/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      result+=sum(int(l.split()[1]) for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024
+
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              lastTime=stamp; lastPss=sample
+              peak=max(peak,sample)
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.024)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(kind=kind,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$CANDIDATES/bench.sh" <<'PROBE'
+          set -euo pipefail
+          e=config/scripts/preflight/changed-checks/check-changed-selection.mjs
+          h=config/scripts/static-analysis/renderer-styles/check-has-restyle-scope.mjs
+          cdp=${e%/*}
+          files=("$e" "$cdp/check-changed.mjs" "$cdp/check-changed-pass-cache.mjs")
+          test "$(git diff --name-only HEAD~1^2 HEAD|sort)" = "$(printf '%s\n' "${files[@]}"|sort)"
+          git restore --source=HEAD~1^2 --worktree -- "${files[@]}"
+          VARIANT=old node "$RUNDIR/route.mjs"
+          git restore --source=HEAD --worktree -- "${files[@]}"
+          VARIANT=new node "$RUNDIR/route.mjs"
+          node "$RUNDIR/fallback.mjs"
+          for rt in node node_modules/.bin/bun;do
+           label=${rt##*/}
+           "$rt" "$RUNDIR/proof.mjs" "$RUNDIR/$label.json"
+          done
+          cmp "$RUNDIR/node.json" "$RUNDIR/bun.json"
+          test -z "$(git status --porcelain)"
+          if [ "$RUNNER_OS" != Linux ];then
+           for rt in node node_modules/.bin/bun;do
+            "$rt" "$h" |tee "$RUNDIR/${rt##*/}.out"
+            grep -Fq 'Renderer restyle-scope check passed' "$RUNDIR/${rt##*/}.out"
+           done
+           cmp "$RUNDIR/node.out" "$RUNDIR/bun.out"
+           exit 0
+          fi
+          for row in node:one bun:one bun:two node:two;do
+           rt=${row%:*};phase=${row#*:}
+           program=node
+           if [ "$rt" = bun ];then program=node_modules/.bin/bun;fi
+           o="$RUNDIR/$rt-$phase.log"
+           timeout 65s python3 "$RUNDIR/meter.py" "$rt" "$phase" "$program" "$h" >"$o" 2>&1 || { tail -13 "$o";exit 1; }
+           tail -2 "$o"
+           grep -Fq 'Renderer restyle-scope check passed' "$o"
+           head -n -1 "$o" >"$RUNDIR/$rt-$phase.out"
+           cmp "$RUNDIR/node-one.out" "$RUNDIR/$rt-$phase.out"
+          done
+          python3 "$RUNDIR/report.py"
+          PROBE
+          bash "$RUNDIR/bench.sh"
