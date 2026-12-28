@@ -104,22 +104,30 @@ function markLinkLines(html: string, env: MathEnv): string {
 const TABLE = /<(?:table|t(?:head|body|foot|r|d|h))\b[\s\S]*?(?:<\/table\s*>|(?![\s\S]))/gi
 /** Markdown code and literal elements: a table that holds one is left as it is. */
 const LITERAL = /`|<(?:pre|script|style|textarea|xmp|samp)\b/i
-/** In a table, in this order: a list, a link, a tag before text that Markdown would take for a mark
- *  (`-`, `# 5`, `> 9`), and a line's indentation. */
+/** Code on its own lines: a table next to it, or in it, may be the code. */
+const FENCE = /^[ \t]*(?:`{3}|~{3})/m
+/** In a table, in this order: a list, a link, inline code, a tag before text that Markdown would
+ *  take for a mark (`-`, `# 5`, `> 9`), and a line's indentation. */
 const TABLE_LAYOUT =
-  /^([ \t]*)(?:[-+*]|\d{1,9}[.)])[ \t].*(?:\n[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t].*|\n[ \t]+[^\s<].*)*|(<a\s(?:(?!<\/?a\b)[\s\S])*)(?=<\/a\s*>)|(<(?!code\b|kbd\b|tt\b)[^<>]*>(?:\s|&nbsp;)*)(?=[-=*_+#~]+(?:\s|&nbsp;)*<|[-+*#]+[ \t][^\n<]*<|&gt;|>)|^[ \t]+/gim
+  /^([ \t]*)(?:[-+*]|\d{1,9}[.)])[ \t].*(?:\n[ \t]*(?:[-+*]|\d{1,9}[.)])[ \t].*|\n[ \t]+[^\s<].*)*|(<a\s(?:(?!<\/?a\b)[\s\S])*)(?=<\/a\s*>)|<(code|kbd|tt)\b(?:(?!<\/?\3\b)[^\n])*<\/\3\s*>|(<(?!code\b|kbd\b|tt\b)[^<>]*>(?:\s|&nbsp;)*)(?=[-=*_+#~]+(?:\s|&nbsp;)*<|[-+*#]+[ \t][^\n<]*<|&gt;|>)|^[ \t]+/gim
 
 function withoutTableLayout(table: string): string {
-  return table.replace(TABLE_LAYOUT, (match, indent?: string, link?: string, mark?: string) => {
-    if (indent !== undefined) {
-      return match.replace(new RegExp(`^[ \\t]{0,${indent.length}}`, 'gm'), '')
+  return table.replace(
+    TABLE_LAYOUT,
+    (match, indent?: string, link?: string, code?: string, mark?: string) => {
+      if (indent !== undefined) {
+        return match.replace(new RegExp(`^[ \\t]{0,${indent.length}}`, 'gm'), '')
+      }
+      if (link) {
+        // A line break in a link's HTML is a space; as Markdown, a blank line would end the link.
+        return link.replace(/\s+/g, (space) => (space.includes('\n') ? ' ' : space))
+      }
+      if (code) {
+        return match
+      }
+      return mark ? `${mark.replace(/^[ \t]+/gm, '')}\\` : ''
     }
-    if (link) {
-      // A line break in a link's HTML is a space; as Markdown, a blank line would end the link.
-      return link.replace(/\s+/g, (space) => (space.includes('\n') ? ' ' : space))
-    }
-    return mark ? `${mark.replace(/^[ \t]+/gm, '')}\\` : ''
-  })
+  )
 }
 
 /** Longer HTML is read once, as before: a second read could take over a frame. */
@@ -132,7 +140,7 @@ export function normalizeHtmlPiece(
   markdown: MarkdownIt,
   env: MathEnv
 ): string {
-  if (!reflow || html.length > MAX_TABLE_CHARS) {
+  if (!reflow || html.length > MAX_TABLE_CHARS || FENCE.test(html)) {
     return normalizeLinkLines(html, reflow, markdown, env)
   }
   const flat = html.replace(TABLE, (table) => {

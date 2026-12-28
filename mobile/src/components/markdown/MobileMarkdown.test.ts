@@ -223,3 +223,12 @@ it('reads an indented HTML table as text and links, not code, and keeps a cell t
     { type: 'paragraph', children: [{ type: 'text', value: '-' }] }
   ])
 })
+
+it('leaves an indented table in a fenced HTML example as written', () => {
+  const table =
+    '<table>\n  <tr>\n    <td>A</td>\n  </tr>\n  <tr>\n    <td>-</td>\n  </tr>\n</table>'
+  const source = `<div>\n\`\`\`html\n${table}\n\`\`\`\n</div>`
+  expect(parseMobileMarkdownTree(source, false).children).toMatchObject([
+    { type: 'code', value: table }
+  ])
+})
