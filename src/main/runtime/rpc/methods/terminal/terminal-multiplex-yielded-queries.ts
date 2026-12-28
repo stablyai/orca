@@ -42,7 +42,7 @@ export function recordYieldedTerminalQueries(
   if (
     stream.isMobile ||
     typeof meta?.seq !== 'number' ||
-    !runtime.isSoleRemoteTerminalQueryOwner(stream.ptyId)
+    !runtime.parts.views.isSoleRemoteTerminalQueryOwner(stream.ptyId)
   ) {
     stream.yieldedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
     return false
@@ -264,6 +264,6 @@ export function answerUndeliveredYieldedQueries(
   stream.yieldedQueries = []
   stream.yieldedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   if (data) {
-    runtime.answerYieldedTerminalQueries(stream.ptyId, data)
+    runtime.parts.views.answerYieldedTerminalQueries(stream.ptyId, data)
   }
 }

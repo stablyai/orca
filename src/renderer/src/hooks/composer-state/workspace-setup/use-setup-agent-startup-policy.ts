@@ -10,6 +10,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
+import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 
 type RepoPolicy = { repoId: string; policy: SetupAgentStartupPolicy }
 
@@ -22,10 +23,12 @@ export function useSetupAgentStartupPolicy({
   selectedRepo: Repo | undefined
 }) {
   const savedPolicy = getRepoSetupAgentStartupPolicy(selectedRepo)
+  const rowKey = selectedRepo ? getRepoRowIdentity(selectedRepo) : repoId
   const [policy, setPolicy] = useState(savedPolicy)
   const policyRef = useRef(policy)
   const pendingSaveRef = useRef<(RepoPolicy & { promise: Promise<boolean> }) | null>(null)
   const unsavedPickRef = useRef<RepoPolicy | null>(null)
+  const latestPicksRef = useRef(new Map<string, SetupAgentStartupPolicy>())
 
   useEffect(() => {
     policyRef.current = policy
@@ -70,6 +73,10 @@ export function useSetupAgentStartupPolicy({
           forgetUnsavedPick()
           return true
         }
+        // A newer pick for this project, made while this one waited, has its own save.
+        if (pick && latestPicksRef.current.get(rowKey) !== pick) {
+          return true
+        }
         const promise = appStoreActions
           .updateRepo(repoId, {
             hookSettings: buildSetupAgentStartupHookSettings(currentRepo.hookSettings, next)
@@ -87,7 +94,7 @@ export function useSetupAgentStartupPolicy({
         return saved
       }
     },
-    [repoId]
+    [repoId, rowKey]
   )
 
   const changePolicy = useCallback(
@@ -96,6 +103,7 @@ export function useSetupAgentStartupPolicy({
       if (repoId) {
         unsavedPickRef.current = { repoId, policy: next }
       }
+      latestPicksRef.current.set(rowKey, next)
       setPolicy(next)
       void savePolicy(next).then((saved) => {
         if (!saved) {
@@ -108,7 +116,7 @@ export function useSetupAgentStartupPolicy({
         }
       })
     },
-    [repoId, savePolicy]
+    [repoId, rowKey, savePolicy]
   )
 
   return { policy, changePolicy, savePolicy }

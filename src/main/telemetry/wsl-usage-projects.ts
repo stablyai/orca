@@ -28,7 +28,11 @@ export type WslUsageStore = Pick<
     getSettings: () => Partial<
       Pick<
         GlobalSettings,
-        'localWindowsRuntimeDefault' | 'telemetry' | 'workspaceDir' | 'experimentalWslHosts'
+        | 'localWindowsRuntimeDefault'
+        | 'telemetry'
+        | 'workspaceDir'
+        | 'experimentalWslHosts'
+        | 'floatingTerminalCwd'
       >
     >
   }

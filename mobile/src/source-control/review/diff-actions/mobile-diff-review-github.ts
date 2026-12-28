@@ -91,26 +91,30 @@ export function applyMobileDiffReviewGitHubViewed(
   })
 }
 
-/** Whether GitHub takes a review comment on every line of the range: only lines inside the file's diff hunks. */
-export function canCommentOnGitHub(
+/** The range in GitHub's line numbers, or null unless every line is inside the file's diff hunks. */
+export function gitHubCommentRange(
   github: MobileDiffReviewGitHub | null,
   item: MobileDiffReviewQueueItem | null,
   range: { startLine: number; line: number }
-): boolean {
+): { startLine: number; line: number } | null {
   if (!github?.linesMatch || !github.headSha || !item || item.scope !== 'branch') {
-    return false
+    return null
   }
   const commentable = github.filesByPath?.get(item.filePath)?.reviewCommentLineNumbers
   if (!commentable) {
-    return false
+    return null
+  }
+  // Hunks carry 3 context lines, so line 1 alone is the whole file: the phone split it at lone CRs, GitHub doesn't.
+  if (commentable.length === 1 && commentable[0] === 1) {
+    return { startLine: 1, line: 1 }
   }
   const lines = new Set(commentable)
   for (let line = range.startLine; line <= range.line; line += 1) {
     if (!lines.has(line)) {
-      return false
+      return null
     }
   }
-  return true
+  return range
 }
 
 const NO_THREADS: ReadonlyMap<number, readonly MobileDiffReviewThread[]> = new Map()

@@ -12,7 +12,8 @@ import {
   isGssapiSystemSshFallbackCandidate,
   isPassphraseError,
   isSsh2AlgorithmNegotiationError,
-  isSystemSshFallbackError
+  isSystemSshFallbackError,
+  isUnansweredAgentSignatureError
 } from '../connection/reconnect/ssh-reconnect-error-classification'
 import { isHostKeyVerificationError } from '../host-keys/ssh-host-key-decision'
 import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
@@ -179,8 +180,8 @@ export async function recoverFailedSsh2Attempt(
     throw err
   }
 
-  // Cancellation must stop the credential and transport fallback chain.
-  if (host.isKeyboardInteractiveCancelled()) {
+  // Cancellation, or a user who is away, must stop the credential and transport fallback chain.
+  if (host.isKeyboardInteractiveCancelled() || isUnansweredAgentSignatureError(err)) {
     host.killProxyIfCurrent()
     throw err
   }

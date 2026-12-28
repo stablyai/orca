@@ -5,7 +5,12 @@ import { WorkspaceAttachmentsSchema } from '../../workspace-attachments/workspac
 import { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../workspace-attachments/workspace-linked-item-source-context'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  ClientWriteId,
+  OptionalFiniteNumber,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 import {
   DiffCommentDeliverySnapshotSchema,
   DiffCommentSchema
@@ -68,6 +73,7 @@ export const FolderWorkspaceCreate = lazyZodSchema(() =>
     .object({
       ...FolderWorkspaceHookCreateShape,
       projectGroupId: requiredString('Missing project group id'),
+      clientWriteId: ClientWriteId.optional(),
       name: OptionalString,
       folderPath: OptionalString.nullable().optional(),
       connectionId: OptionalString.nullable().optional(),

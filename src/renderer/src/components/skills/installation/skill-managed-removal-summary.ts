@@ -25,6 +25,13 @@ export function managedRemovalKeptForHost(
   kept: Extract<SkillRemoveOperation, { status: 'kept-for-host' }>,
   t: Translate = translate
 ): string {
+  if (kept.unreadableRecord) {
+    return t(
+      'auto.components.skills.managedRemoval.recordUnreadable',
+      'Orca can’t read this install record: {{path}}. Close the program that is using it, or repair its permissions. If that doesn’t help, delete this file. Orca then no longer lists the skill it belongs to, but keeps that skill’s files.',
+      { path: kept.unreadableRecord }
+    )
+  }
   return kept.reason === 'host-owns'
     ? t(
         'auto.components.skills.managedRemoval.hostOwns',

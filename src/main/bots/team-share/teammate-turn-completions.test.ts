@@ -268,15 +268,19 @@ function setupHost() {
   const runtime = {
     bots: { list: () => [BOT_ALPHA, BOT_BETA] },
     getExistingOrchestrationDb: () => db,
-    readAgentWorkspaceSet: async (botId: string) =>
-      botId === BOT_ALPHA.id
-        ? readAlphaWorkspaces()
-        : {
-            homeKey: BOT_BETA_HOME,
-            keys: new Set([BOT_BETA_HOME]),
-            repoIds: new Set<string>(),
-            groupIds: new Set(['group-bots'])
-          },
+    parts: {
+      catalog: {
+        readAgentWorkspaceSet: async (botId: string) =>
+          botId === BOT_ALPHA.id
+            ? readAlphaWorkspaces()
+            : {
+                homeKey: BOT_BETA_HOME,
+                keys: new Set([BOT_BETA_HOME]),
+                repoIds: new Set<string>(),
+                groupIds: new Set(['group-bots'])
+              }
+      }
+    },
     onClientEvent: (listener: (event: { type: string; repoId?: string }) => void) => {
       clientEventListeners.add(listener)
       return () => {

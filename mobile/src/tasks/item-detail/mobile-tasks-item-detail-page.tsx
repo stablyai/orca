@@ -301,8 +301,8 @@ function StartWorkspaceBar({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { insets, workspaceRepos } = model
-  const { creatingKey, openWorkspaceCreate, setWorkspaceRepoPickerItem } = workspaceCreation
+  const { insets } = model
+  const { creatingKey, startWorkspaceFor } = workspaceCreation
   const workspace = model.workspaceFor(item)
   const inset = { paddingBottom: Math.max(insets.bottom, spacing.md) }
   const send = () => sendToBot.open(taskItemSendTarget(item))
@@ -319,21 +319,7 @@ function StartWorkspaceBar({
         disabled={!workspace && !model.workspacesRead}
         testID="mobile-tasks-start-workspace"
         attachedEnd={sendToBot.offered}
-        onPress={() => {
-          if (workspace) {
-            model.openTaskWorkspace(workspace)
-            return
-          }
-          // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
-          if (
-            (item.provider === 'linear' || item.provider === 'jira') &&
-            workspaceRepos.length > 1
-          ) {
-            setWorkspaceRepoPickerItem(item)
-            return
-          }
-          openWorkspaceCreate(item)
-        }}
+        onPress={() => (workspace ? model.openTaskWorkspace(workspace) : startWorkspaceFor(item))}
       />
       {sendToBot.offered ? <SendToBotMenuButton attachedTo="button" onSend={send} /> : null}
     </View>
