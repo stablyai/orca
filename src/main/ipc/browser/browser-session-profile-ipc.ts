@@ -15,7 +15,7 @@ import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker
 import {
   detectAvailableFirefox,
   detectInstalledBrowsers
-} from '../../browser/cookies/sources/browser-cookie-detection'
+} from '../../browser/cookies/sources/installed-browser-detection'
 import { cookieFileImportSource } from '../../browser/cookies/route-partition/browser-route-partition-cookie-import'
 import { importCookieFileIntoSshRoutePartition } from '../../browser/cookies/route-partition/browser-ssh-route-cookie-import'
 import type {

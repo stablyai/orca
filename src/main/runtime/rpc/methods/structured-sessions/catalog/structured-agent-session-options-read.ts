@@ -42,6 +42,8 @@ import {
 } from '../../../../../../shared/native-chat/input/composer/bound-picker-text'
 import { structuredAgentSessionOptionModels } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { readPickedAgentCommands } from './structured-agent-session-picked-commands'
+import { refreshModelRequirementsInBackground } from '../../../../../agent-cli-update/agent-cli-model-requirements'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 
 function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
@@ -112,7 +114,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const reply =
         pickedAgent === undefined
           ? await host.reads.readCommands(sessionId, clientRequestsCommands(ctx))
-          : await readPickedAgentCommands(host, ctx.runtime, sessionId, pickedAgent)
+          : await readPickedAgentCommands(host, ctx.runtime.parts.chatHost, sessionId, pickedAgent)
       return ctx.clientKind === 'mobile' ? projectCommandsReplyForMobile(reply) : reply
     }
   }),
@@ -150,6 +152,9 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     // Session reads may build the host; session-less terminal reads must not open unused structured journals.
     handler: async ({ worktree, ...params }, ctx) => {
       requireStructuredAgentAudience(ctx, params.agent)
+      if (!params.savedOnly && independentAgentModelCatalog(optionCatalogAgent(params.agent))) {
+        refreshModelRequirementsInBackground()
+      }
       const host =
         params.sessionId === undefined
           ? null
@@ -163,7 +168,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const read = async (): Promise<AgentSessionModelCatalogResult> => {
         const catalog = host
           ? host.deps.modelCatalog
-          : await ctx.runtime.structuredAgentModelCatalog()
+          : await ctx.runtime.parts.chatHost.structuredAgentModelCatalog()
         if (!catalog) {
           return { origin: 'unknown' }
         }

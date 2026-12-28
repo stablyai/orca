@@ -10,6 +10,9 @@ export class AgentConversationCopyError extends Error {}
 
 export class AgentConversationCopyStartError extends AgentConversationCopyError {}
 
+/** This account home cannot supply the chat, and nothing was copied: another home may be tried. */
+export class AgentConversationCopySourceMissingError extends AgentConversationCopyError {}
+
 export function agentConversationCopyRefusal<C extends AgentSessionWireRefusalCode>(
   code: C,
   details: NoInfer<AgentSessionRefusalDetailsByCode[C]>,

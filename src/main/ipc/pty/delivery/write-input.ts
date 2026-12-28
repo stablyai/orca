@@ -67,7 +67,7 @@ export function createPtyWriteInput(deps: {
     }
     if (
       args.requireStartupDialog !== undefined &&
-      !runtime?.claimStartupDialogChoice(id, args.requireStartupDialog)
+      !runtime?.parts.agents.claimStartupDialogChoice(id, args.requireStartupDialog)
     ) {
       return false
     }

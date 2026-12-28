@@ -1,4 +1,4 @@
-import { Pressable, type HostInstance } from 'react-native'
+import { TouchableOpacity, type HostInstance } from 'react-native'
 import { useContext, type RefObject } from 'react'
 import { MobileDictationLiveContext } from '../../../../dictation/mobile-dictation-live-context'
 import { dictationControlsCopy } from '../../../../dictation/mobile-dictation-controls-copy'
@@ -8,7 +8,11 @@ import {
 } from '../../../../dictation/MobileDictationLiveControls'
 import { useMobileDictationCancelDrop } from '../../../../dictation/use-mobile-dictation-cancel-drop'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { keepHeldPressThroughLongPress } from '../../../../platform/held-press-long-press'
+import {
+  heldPressStyle,
+  keepHeldPressThroughLongPress,
+  useHeldPressMenu
+} from '../../../../platform/held-press-long-press'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
@@ -16,6 +20,7 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import { MobileNativeChatControlSwap } from '../../input/mobile-native-chat-control-swap'
 import { focusMobileNativeChatTextDestination } from '../drafts/mobile-native-chat-draft-inputs'
+import { feedback } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export type MobileNativeChatMicProps = {
@@ -58,6 +63,13 @@ export function MobileNativeChatComposerMic({
   const release = useMobileDictationCancelDrop(cancelRef, live?.cancel, onMicPressOut)
   // Focus taken from the field closes the keyboard, and the mic's blur ends a held press.
   const keepsField = useKeyboardPersistingTaps('always')
+  const unavailable = disabled && !micActive
+  const { menuKey, capture, ref, releaseEvent } = useHeldPressMenu(
+    dictationMode === 'hold' && !unavailable,
+    keepsField
+  )
+  // RN Web forwards both props to the view. Safari needs an explicit tab stop.
+  const webProps = { tabIndex: unavailable ? -1 : 0, onStartShouldSetResponderCapture: capture }
   const start = (run: (() => void) | undefined) =>
     run &&
     (() => {
@@ -70,8 +82,9 @@ export function MobileNativeChatComposerMic({
     return <MobileDictationRetryButton onRetry={live.retry} labelled />
   }
   return (
-    <Pressable
-      ref={keepsField}
+    <TouchableOpacity
+      key={menuKey}
+      ref={ref}
       accessibilityRole="button"
       aria-busy={micStarting || micProcessing}
       accessibilityLabel={dictationControlsCopy.mic(
@@ -82,16 +95,20 @@ export function MobileNativeChatComposerMic({
         },
         t
       )}
-      style={({ pressed }) => [
+      activeOpacity={feedback.pressedOpacity}
+      style={[
         filled ? inputStyles.controlButton : inputStyles.ghostButton,
-        pressed && inputStyles.pressed
+        dictationMode === 'hold' && heldPressStyle
       ]}
       // Hold mode is walkie-talkie (press-in/out); toggle mode taps.
       onPress={dictationMode === 'hold' ? undefined : start(onMicPress)}
       onPressIn={dictationMode === 'hold' ? start(onMicPressIn) : undefined}
-      onPressOut={dictationMode === 'hold' ? release : undefined}
+      onPressOut={dictationMode === 'hold' ? (event) => release(releaseEvent(event)) : undefined}
       onLongPress={dictationMode === 'hold' ? keepHeldPressThroughLongPress : undefined}
-      disabled={disabled && !micActive}
+      // An answer card scrolls its recording controls into view under the finger.
+      rejectResponderTermination={dictationMode === 'hold'}
+      disabled={unavailable}
+      {...webProps}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >
       {/* The icon swaps on press; as the page's touch target, its removal would send
@@ -107,6 +124,6 @@ export function MobileNativeChatComposerMic({
           micStroke={2}
         />
       </MobileNativeChatControlSwap>
-    </Pressable>
+    </TouchableOpacity>
   )
 }

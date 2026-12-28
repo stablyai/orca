@@ -74,7 +74,7 @@ export async function sendBotGroupMessage(
     const requestedImages = input.images ?? []
     const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
-      await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await groups.runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
     const images = await admitBotGroupMessageAttachments(
       {

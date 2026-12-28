@@ -58,7 +58,10 @@ export async function sendPositionedMouseButtonRpc(args: {
     },
     MOUSE_RPC_OPTIONS
   )
-  positionedButtonSupportByHost.set(cacheKey, isPositionedResult(result))
+  // An off-page cancellation reports cancelled instead of positioned.
+  if (method === 'browser.mouseDown') {
+    positionedButtonSupportByHost.set(cacheKey, isPositionedResult(result))
+  }
   if (captureClipboard && args.shouldWriteClipboard?.()) {
     await writeRemoteStreamedClipboardText(result, args.onCopied)
   }

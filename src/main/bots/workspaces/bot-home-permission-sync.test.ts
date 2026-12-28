@@ -99,7 +99,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
               : saved
           }
         },
-        ensureStructuredAgentSessionHost: async () => undefined,
+        parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
         requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
@@ -154,7 +154,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
           })
         }
       },
-      ensureStructuredAgentSessionHost: async () => undefined,
+      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
       requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
     }
     const pass = () =>
@@ -250,7 +250,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
             : saved
         }
       },
-      ensureStructuredAgentSessionHost: async () => undefined,
+      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
       requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
       getExistingOrchestrationDbForReceipts: () => db
     }

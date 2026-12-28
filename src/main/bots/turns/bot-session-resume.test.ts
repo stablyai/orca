@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { basename, dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -65,7 +66,15 @@ function bot(
   const launch = async (chain: unknown[]) => {
     const prompt = await botSessionInstructions(
       context,
-      [{ id: 'b1', name: 'Scout', agent: 'claude', folderWorkspaceId: 'home' }],
+      [
+        {
+          id: 'b1',
+          name: 'Scout',
+          agent: 'claude',
+          folderWorkspaceId: 'home',
+          choices: BOT_WORK_CHOICE_DEFAULTS
+        }
+      ],
       {
         sessionId: 's1',
         provider: 'claude',
@@ -214,6 +223,7 @@ it('keeps owner chats private and scopes even identical work to the current audi
     agent: () => 'claude',
     recentChats: async () => ({ key: 'a', text: 'Owner chat' }),
     activeWork: async () => ({ key: '1', text: 'Build' }),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => null,
     routeIdleItems: () => undefined
   })

@@ -100,7 +100,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
 
         const run = createBoundRun(db, `Typing race ${agent}`)
         const message = insertDirectRunMessage(db, run.id, 'Incoming update')
-        runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+        runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
 
         // Pointer is staged immediately into the empty composer; Enter is scheduled 500 ms later.
         await vi.advanceTimersByTimeAsync(150)
@@ -132,7 +132,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
           delivered_at: null,
           pointer_enter_pending: 0
         })
-        expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
+        expect(runtime.parts.mail.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
 
         // Once the user clears or submits their prompt, unread mail stages fresh and submits cleanly.
         runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)

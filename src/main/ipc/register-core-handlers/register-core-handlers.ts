@@ -223,7 +223,7 @@ export async function registerCoreHandlers(
     )
     registerLazyWorkspacePortHandlers(store, ipcMain)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
-      runtime.beforeEditorSave(path)
+      runtime.parts.workspaces.beforeEditorSave(path)
     )
     registerFilesystemWatcherHandlers()
     registerRuntimeHandlers(runtime)
@@ -267,7 +267,7 @@ export async function registerCoreHandlers(
       const { ensurePersistedStructuredAgentSessionHostUnlessRefused } =
         await import('../../runtime/agent-session/installation/structured-agent-session-host-refusal')
       return ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-        runtime.ensureStructuredAgentSessionHost()
+        runtime.parts.chatHost.ensureStructuredAgentSessionHost()
       )
     }
     registerLazyAiVaultHandlers({
@@ -289,7 +289,7 @@ export async function registerCoreHandlers(
           import('../../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
         ])
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.ensureStructuredAgentSessionHost()
+          runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         )
         return getAgentSessionAttachmentStore()
       }

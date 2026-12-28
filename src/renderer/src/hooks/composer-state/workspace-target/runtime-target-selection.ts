@@ -4,7 +4,7 @@ import {
   useComposerProjectHostSetupOptions,
   useNewWorkspaceCreateTargetOptions
 } from './use-composer-project-options'
-import { useEffect, useMemo, useRef } from 'react'
+import { useMemo } from 'react'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
 import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -19,7 +19,7 @@ import { resolveNewTabWindowsShell } from '@/lib/agent-session/launch/new-tab/la
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 // oxfmt-ignore
 import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useRuntimeStatusesView } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { repoIsRemote } from '../../../../../shared/agent-launch/startup/agent-launch-remote'
 import { getRuntimeEnvironmentIdForRepo } from '@/lib/workspace/ownership/repo-runtime-owner'
@@ -34,7 +34,6 @@ export function useComposerRuntimeTargetSelection(
 ) {
   const {
     actionableHostIds,
-    activeRepoId,
     defaultWorktreeHostId,
     eligibleRepos,
     hostOptions,
@@ -45,8 +44,7 @@ export function useComposerRuntimeTargetSelection(
     repos,
     settings,
     sshConnectionStates,
-    workspaceHostScope,
-    worktreesByRepo
+    workspaceHostScope
   } = groups.composerTargetStore
   const {
     pendingInitialWorkspaceTarget,
@@ -160,20 +158,16 @@ export function useComposerRuntimeTargetSelection(
 
   const selectedRepoExecutionHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
 
-  const selectedRepoHookContextKey = selectedRepo
-    ? JSON.stringify([selectedRepoExecutionHostId ?? 'local', resolvedRepoId])
-    : null
-
   const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const runtimeStatusByEnvironmentId = useRuntimeStatusesView()
   const selectedRepoProjectRuntime = useMemo(
     () =>
       getLocalRepoProjectExecutionRuntimeContext(
-        { activeRepoId, activeWorktreeId: null, projects, repos, settings, worktreesByRepo },
+        { projects, repos, settings },
         selectedRepo?.id,
         CLIENT_PLATFORM
       ),
-    [activeRepoId, projects, repos, selectedRepo?.id, settings, worktreesByRepo]
+    [projects, repos, selectedRepo?.id, settings]
   )
   const selectedRepoTabWindowsShell = resolveNewTabWindowsShell(
     settings?.terminalWindowsShell,
@@ -259,15 +253,19 @@ export function useComposerRuntimeTargetSelection(
     recipes: ephemeralVmRecipes,
     selectedRecipeId: selectedEphemeralVmRecipeId,
     setSelectedRecipeId: setSelectedEphemeralVmRecipeId,
+    unlistedRecipeId: unlistedEphemeralVmRecipeId,
+    restoringRecipe: restoringEphemeralVmRecipe,
     error: ephemeralVmRecipeError
   } = useEphemeralVmRecipeOptions({
+    // Placement must not gate this: turning it off drops the user's pick.
     enabled: ephemeralVmsEnabled,
     repoId: selectedRecipeRepoId,
     repoIsGit: selectedRepoIsGit,
     repoConnectionId: selectedRecipeRepoConnectionId,
     repoExecutionHostId: selectedRepo ? getRepoExecutionHostId(selectedRepo) : null,
     projectGroupTarget: isProjectGroupTarget,
-    initialRecipeId: initialEphemeralVmRecipeId
+    initialRecipeId: initialEphemeralVmRecipeId,
+    restoresInitialRecipeOnce: groups.composerTargetStore.keepsSetupChoice
   })
 
   // Why the shared gate: a paired server's own SSH target is read from that server (#25887).
@@ -285,12 +283,6 @@ export function useComposerRuntimeTargetSelection(
       connectionId: selectedRepoConnectionId,
       status: selectedRepoSshGateInput?.status ?? null
     })
-
-  const repoIdRef = useRef(resolvedRepoId)
-
-  useEffect(() => {
-    repoIdRef.current = resolvedRepoId
-  }, [resolvedRepoId])
 
   // Keep the active project selected; Create waits for a visible host (#38669).
   const selectedTargetNeedsVisibleHost =
@@ -315,7 +307,6 @@ export function useComposerRuntimeTargetSelection(
     selectedRepo,
     selectedRepoIsGit,
     selectedRepoExecutionHostId,
-    selectedRepoHookContextKey,
     selectedRepoAgentLaunchFact,
     selectedRepoTabWindowsShell,
     selectedRepoIsRemote,
@@ -329,13 +320,14 @@ export function useComposerRuntimeTargetSelection(
     ephemeralVmsEnabled,
     ephemeralVmRecipes,
     selectedEphemeralVmRecipeId,
+    unlistedEphemeralVmRecipeId,
+    restoringEphemeralVmRecipe,
     setSelectedEphemeralVmRecipeId,
     ephemeralVmRecipeError,
     selectedRepoConnectionId,
     selectedRepoSshStatus,
     selectedRepoRequiresConnection,
     selectedTargetNeedsVisibleHost,
-    selectedRepoConnectInProgress,
-    repoIdRef
+    selectedRepoConnectInProgress
   }
 }

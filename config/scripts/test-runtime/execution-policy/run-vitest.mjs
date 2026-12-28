@@ -1,6 +1,7 @@
 import os from 'node:os'
 import { resolve } from 'node:path'
 import { runProcess, runProcessSync, spawnProcess } from '@orca/process-host'
+import { stop as stopEsbuild } from 'esbuild'
 import { hasNoChangedFiles } from './vitest-changed-precheck.mjs'
 import { localModuleCacheEnv } from '../module-cache/vitest-local-module-cache.mjs'
 import { createRunTempDirectory } from './vitest-run-temp-directory.mjs'
@@ -67,6 +68,8 @@ async function runVitest() {
   try {
     const zodBundle = createVitestZodBundle(root)
     const moduleCacheEnv = await localModuleCacheEnv(root)
+    // Only the launcher uses these esbuild services. The test child starts its own tooling.
+    await stopEsbuild()
     runTemp = createRunTempDirectory()
     return await waitForVitest({
       program: pinnedBun ?? 'bun',
