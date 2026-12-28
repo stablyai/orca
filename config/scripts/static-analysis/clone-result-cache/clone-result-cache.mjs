@@ -48,10 +48,12 @@ function readEntries(file) {
 }
 
 function writeEntries(file, entries) {
-  const body = JSON.stringify([...entries])
+  // Joining the checksum to a large Unicode string can create a second UTF-16 copy.
+  const body = Buffer.from(JSON.stringify(entries))
+  const header = Buffer.from(`${hash('sha256', body)}\n`)
   const staging = `${file}.${randomUUID()}`
   try {
-    fs.writeFileSync(staging, `${hash('sha256', body)}\n${body}`, { flag: 'wx', mode: 0o600 })
+    fs.writeFileSync(staging, Buffer.concat([header, body]), { flag: 'wx', mode: 0o600 })
     fs.renameSync(staging, file)
   } finally {
     fs.rmSync(staging, { force: true })
