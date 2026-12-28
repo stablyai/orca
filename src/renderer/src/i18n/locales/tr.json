@@ -31529,7 +31529,8 @@
       "addAnotherServer": "Başka bir sunucu ekle",
       "telegram": "Telegram gruplarından, forum konularından ve doğrudan mesajlardan botla sohbet edin.",
       "lark": "Feishu veya Lark gruplarından ve doğrudan mesajlardan botla sohbet edin.",
-      "title": "Bağlayıcılar"
+      "title": "Bağlayıcılar",
+      "teams": "Microsoft Teams kanallarında, yazışmalarında ve doğrudan mesajlarda asistanla sohbet edin."
     },
     "files": {
       "tab": "Dosyalar"
@@ -35640,13 +35641,65 @@
         "notTheMakerUnnamed": "Şirketinizde {{name}} kurulumunu başka biri başlattı.",
         "notTheMakerNext": "Microsoft yalnızca o kişinin bitirmesine izin veriyor. Ondan isteyin veya başladığınız hesapla oturum açın.",
         "anotherAccount": "Başka hesap kullan",
-        "signIn": "Microsoft oturumu açma işlemi tamamlanmadı."
+        "signIn": "Microsoft oturumu açma işlemi tamamlanmadı.",
+        "blocked": "{{name}}, {{company}} içinde Teams’te engellendi veya kaldırıldı.",
+        "blockedUnnamed": "{{name}}, Teams’te engellendi veya kaldırıldı.",
+        "blockedNext": "Buna yalnızca Teams yöneticiniz yeniden izin verebilir.",
+        "blockedMessage": "Lütfen {{name}} asistanına Teams yönetim merkezinde, Uygulamaları yönet bölümünde yeniden izin verin.",
+        "broken": "{{name}} için {{company}} içindeki kimlik silinmiş veya artık Orca’ya güvenmiyor.",
+        "brokenUnnamed": "{{name}} için Microsoft’taki kimlik silinmiş veya artık Orca’ya güvenmiyor.",
+        "brokenNext": "Biri bunu Microsoft Entra’da değiştirdi. Düzeltmek için {{name}} kurulumunu yeniden yapın.",
+        "setUpAgain": "Yeniden kur",
+        "failed": "{{name}} oluşturulurken Microsoft yanıt vermedi.",
+        "failedNext": "Hiçbir şey kaybolmadı. Kaldığı yerden devam etmek için yeniden deneyin. Sorun sürerse bağlantıyı kesip {{name}} kurulumunu yeniden yapın."
       },
       "prepare": {
         "seen": "İnsanlar onu Teams’te böyle görür.",
         "check": "Önce adı ve resmi kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
       },
+      "done": {
+        "title": "{{name}} artık Teams’te",
+        "at": "{{company}}",
+        "tryIt": "Bulunduğu herhangi bir kanalda @{{name}} yazarak ondan bahsedin",
+        "example": "@{{name}} bu ileti dizisini özetle",
+        "direct": "Doğrudan mesajda ondan bahsetmeniz gerekmez.",
+        "open": "Teams’i aç",
+        "finish": "Tamam"
+      },
+      "admin": {
+        "comeBack": "Bu pencereyi kapatabilir, işlem tamamlanınca buraya dönebilirsiniz.",
+        "message": "Yöneticiniz için mesaj",
+        "copy": "Mesajı kopyala"
+      },
+      "consent": {
+        "ask": "{{company}} içindeki bir Microsoft yöneticisinin, herkes için Orca’ya bir kez izin vermesi gerekiyor.",
+        "askUnnamed": "Şirketinizdeki bir Microsoft yöneticisinin, herkes için Orca’ya bir kez izin vermesi gerekiyor.",
+        "message": "Orca, yapay zekâ asistanları için bir uygulama. Kendi asistanımı, {{name}}, Teams’imizde kullanmak istiyorum.\nLütfen şirketimiz için Orca’ya bir kez izin verin: {{link}}\nBundan sonra Orca, asistanları onaya hazırlayabilir ama mesajları okuyamaz."
+      },
+      "allowed": {
+        "signIn": "Orca’ya {{company}} içinde izin verildi. {{name}} oluşturmak için bir kez daha oturum açın.",
+        "signInUnnamed": "Şirketiniz Orca’ya izin veriyor. {{name}} oluşturmak için bir kez daha oturum açın."
+      },
+      "making": "{{name}} Teams’te oluşturuluyor…",
+      "review": {
+        "waiting": "Teams yöneticiniz bekleniyor…",
+        "message": "Lütfen {{name}} asistanını Microsoft Teams için yayımlayın: {{link}}\nŞirketimiz yeni uygulamaları engelliyorsa lütfen kişilerin kullanımına da açın.\nYalnızca eklendiği ekiplerdeki ve sohbetlerdeki mesajları okur."
+      },
+      "upload": {
+        "send": "{{company}}, uygulamaları doğrudan kişilerden kabul etmiyor. Bu dosyayı Teams yöneticinize gönderin; o da Uygulamaları yönet bölümünde yükler.",
+        "sendUnnamed": "Şirketiniz uygulamaları doğrudan kişilerden kabul etmiyor. Bu dosyayı Teams yöneticinize gönderin; o da Uygulamaları yönet bölümünde yükler.",
+        "message": "Lütfen ekteki uygulamayı, {{name}} asistanını, Teams yönetim merkezinde Uygulamaları yönet bölümünden yükleyin.\nArdından kişilerin ekleyebilmesi için yayımlayın.\nYalnızca eklendiği ekiplerdeki ve sohbetlerdeki mesajları okur."
+      },
+      "published": {
+        "add": "{{name}} yayımlandı. Bir ekibe ekleyin veya doğrudan ona yazın.",
+        "cantAdd": "Bulamıyor veya ekleyemiyor musunuz? Teams yöneticinizin {{name}} asistanını kişilerin kullanımına açması gerekir; bazı şirketlerde yalnızca ekip sahibi uygulama ekleyebilir."
+      },
+      "openInTeams": "Teams’te aç",
       "unknown": "Orca, {{name}} asistanını Teams’te kontrol edemiyor.",
+      "file": {
+        "failed": "Dosya kaydedilemedi. Yeniden deneyin.",
+        "save": "Dosyayı kaydet"
+      },
       "errors": {
         "off": "Microsoft Teams bu Orca hesabı için kullanılamıyor.",
         "unanswered": "Microsoft yanıt vermedi. Yeniden deneyin.",

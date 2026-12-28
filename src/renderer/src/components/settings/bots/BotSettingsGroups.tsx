@@ -136,7 +136,7 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
 function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): React.JSX.Element {
   const t = useTranslate()
   const bots = useHostBots(computer.hostId)
-  const available = useBotConnectorAvailable(computer.hostId)
+  const available = useBotConnectorAvailable(computer.hostId, false, bots[0] ?? null)
   const discord = useBotDiscordRead(computer.hostId)
   const signedOut = useOrcaCloudSignedOut(computer.hostId)
   const google = useGoogleHost(botHostTarget(computer.hostId))
@@ -158,7 +158,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
       )}
       <ul className={SETTINGS_GROUP_LIST_CLASS}>
         {ACCOUNT_CONNECTORS.filter(
-          (c) => (c.id !== 'telegram' && c.id !== 'lark') || available(c)
+          (c) => (c.id !== 'telegram' && c.id !== 'lark' && c.id !== 'teams') || available(c)
         ).map((connector) => (
           <li
             key={connector.id}

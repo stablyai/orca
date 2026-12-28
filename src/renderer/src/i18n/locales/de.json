@@ -31661,7 +31661,8 @@
       "addAnotherServer": "Weiteren Server hinzufügen",
       "telegram": "Chatte mit dem Bot in Telegram-Gruppen, Foren-Themen und Direktnachrichten.",
       "lark": "Chatte mit dem Bot in Feishu- oder Lark-Gruppen und Direktnachrichten.",
-      "title": "Konnektoren"
+      "title": "Konnektoren",
+      "teams": "Chatte mit dem Assistenten in Microsoft Teams-Kanälen, -Threads und Direktnachrichten."
     },
     "files": {
       "tab": "Dateien"
@@ -35766,13 +35767,65 @@
         "notTheMakerUnnamed": "Jemand anderes in deiner Firma hat begonnen, {{name}} einzurichten.",
         "notTheMakerNext": "Microsoft lässt nur diese Person weitermachen. Frag sie, oder melde dich mit dem Konto an, mit dem du begonnen hast.",
         "anotherAccount": "Anderes Konto verwenden",
-        "signIn": "Die Anmeldung bei Microsoft wurde nicht abgeschlossen."
+        "signIn": "Die Anmeldung bei Microsoft wurde nicht abgeschlossen.",
+        "blocked": "{{name}} wurde bei {{company}} in Teams blockiert oder entfernt.",
+        "blockedUnnamed": "{{name}} wurde in Teams blockiert oder entfernt.",
+        "blockedNext": "Nur dein Teams-Admin kann das wieder zulassen.",
+        "blockedMessage": "Bitte lass den Assistenten {{name}} im Teams Admin Center unter „Apps verwalten“ wieder zu.",
+        "broken": "Die Identität von {{name}} bei {{company}} ist weg oder vertraut Orca nicht mehr.",
+        "brokenUnnamed": "Die Identität von {{name}} bei Microsoft ist weg oder vertraut Orca nicht mehr.",
+        "brokenNext": "Jemand hat sie in Microsoft Entra geändert. Richte {{name}} neu ein, um das zu beheben.",
+        "setUpAgain": "Neu einrichten",
+        "failed": "Microsoft hat nicht geantwortet, während {{name}} erstellt wurde.",
+        "failedNext": "Es ist nichts verloren. Versuche es erneut, um dort weiterzumachen. Wenn es weiter fehlschlägt, trenne die Verbindung und richte {{name}} neu ein."
       },
       "prepare": {
         "seen": "So sehen ihn andere in Teams.",
         "check": "Prüfe zuerst Name und Bild. Spätere Änderungen brauchen wieder deinen Teams-Admin."
       },
+      "done": {
+        "title": "{{name}} ist in Teams",
+        "at": "bei {{company}}",
+        "tryIt": "Erwähne @{{name}} in einem Kanal, in dem er ist",
+        "example": "@{{name}} fass diesen Thread zusammen",
+        "direct": "In einer Direktnachricht musst du ihn nicht erwähnen.",
+        "open": "Teams öffnen",
+        "finish": "Fertig"
+      },
+      "admin": {
+        "comeBack": "Du kannst dieses Fenster schließen und danach hierher zurückkommen.",
+        "message": "Nachricht für deinen Admin",
+        "copy": "Nachricht kopieren"
+      },
+      "consent": {
+        "ask": "Ein Microsoft-Admin bei {{company}} muss Orca einmal für alle dort zulassen.",
+        "askUnnamed": "Ein Microsoft-Admin deiner Firma muss Orca einmal für alle dort zulassen.",
+        "message": "Orca ist eine App für KI-Assistenten. Ich hätte meinen, {{name}}, gern in unserem Teams.\nBitte lass Orca einmal für unsere Firma zu: {{link}}\nOrca kann dann Assistenten zur Genehmigung einreichen, aber keine Nachrichten lesen."
+      },
+      "allowed": {
+        "signIn": "Orca ist bei {{company}} zugelassen. Melde dich noch einmal an, um {{name}} zu erstellen.",
+        "signInUnnamed": "Deine Firma lässt Orca zu. Melde dich noch einmal an, um {{name}} zu erstellen."
+      },
+      "making": "{{name}} wird in Teams erstellt…",
+      "review": {
+        "waiting": "Warten auf deinen Teams-Admin…",
+        "message": "Bitte veröffentliche den Assistenten {{name}} für Microsoft Teams: {{link}}\nFalls unsere Firma neue Apps blockiert, stelle ihn bitte auch für andere bereit.\nEr liest Nachrichten nur in Teams und Chats, denen er hinzugefügt wurde."
+      },
+      "upload": {
+        "send": "{{company}} nimmt keine Apps direkt von Personen an. Schick diese Datei deinem Teams-Admin, der sie unter „Apps verwalten“ hochlädt.",
+        "sendUnnamed": "Deine Firma nimmt keine Apps direkt von Personen an. Schick diese Datei deinem Teams-Admin, der sie unter „Apps verwalten“ hochlädt.",
+        "message": "Bitte lade die angehängte App, den Assistenten {{name}}, im Teams Admin Center unter „Apps verwalten“ hoch.\nVeröffentliche sie dann, damit andere sie hinzufügen können.\nEr liest Nachrichten nur in Teams und Chats, denen er hinzugefügt wurde."
+      },
+      "published": {
+        "add": "{{name}} ist veröffentlicht. Füge ihn einem Team hinzu oder schreib ihm direkt.",
+        "cantAdd": "Du findest ihn nicht oder kannst ihn nicht hinzufügen? Dein Teams-Admin muss {{name}} für andere bereitstellen, und in manchen Firmen dürfen nur Teambesitzer Apps hinzufügen."
+      },
+      "openInTeams": "In Teams öffnen",
       "unknown": "Orca kann {{name}} in Teams nicht prüfen.",
+      "file": {
+        "failed": "Die Datei konnte nicht gespeichert werden. Versuche es erneut.",
+        "save": "Datei speichern"
+      },
       "errors": {
         "off": "Microsoft Teams ist für dieses Orca-Konto nicht verfügbar.",
         "unanswered": "Microsoft hat nicht geantwortet. Versuche es erneut.",
