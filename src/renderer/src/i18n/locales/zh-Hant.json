@@ -3585,6 +3585,22 @@
           "terminal": "終端機"
         }
       },
+      "animationOffload": {
+        "copy": "載入圓圈與脈動會持續移動，不必為每一幀喚醒整個視窗。代理程式運作時可減少 CPU 與電池消耗。重新啟動後套用。",
+        "killSwitched": "因已知問題，Orca 已為所有使用者暫停此功能。",
+        "paused": "此版本因圖形當機而暫停。關閉後再開啟以重試。",
+        "active": "已在目前工作階段啟用。",
+        "restartBanner": "重新啟動 Orca 以套用變更。",
+        "restartNow": "立即重新啟動",
+        "title": "原生動畫",
+        "description": "為載入圓圈與其他載入動畫減少 CPU 與電池消耗。",
+        "kw": {
+          "spinner": "載入圓圈",
+          "animation": "動畫",
+          "battery": "電池",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "統一側邊欄",
         "description": "討論串和工作區共用同一個側邊欄清單，「新增」會開啟起始頁而非建立對話框。取代「討論串」區段。討論串歷史記錄會保留在這台電腦上。",
@@ -30087,6 +30103,11 @@
       "title": "要以安全圖形模式重新啟動 Orca 嗎？",
       "message": "Orca 的圖形行程已多次當機。",
       "detail": "安全圖形模式會停用此 Orca 版本的硬體加速與 WebGL。終端機與 3D 內容的繪製速度可能變慢。選擇「繼續執行」不會變更圖形設定。"
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "重新啟動",
+      "title": "要停用原生動畫並重新啟動 Orca 嗎？",
+      "detail": "原生動畫屬於實驗功能，可能是問題原因。從下次啟動起它們會保持關閉，直到 Orca 更新，或你在設定中再次開啟。"
     }
   },
   "localBuild": {
