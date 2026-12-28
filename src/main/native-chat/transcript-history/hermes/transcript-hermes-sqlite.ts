@@ -67,8 +67,8 @@ function toolCallBlocks(toolCalls: string | null): NativeChatBlock[] {
 }
 
 /** One Hermes display row as chat messages: its reasoning, then its text and tool calls or its tool result. */
-function hermesChatMessages(row: MessageRow): NativeChatMessage[] {
-  const base = { id: `${row.session_id}:${row.id}`, timestamp: row.timestamp * 1000 }
+function hermesChatMessages(row: MessageRow, stableId?: string): NativeChatMessage[] {
+  const base = { id: stableId ?? `${row.session_id}:${row.id}`, timestamp: row.timestamp * 1000 }
   const content = decodedContent(row)
   if (row.role === 'tool') {
     const output = bounded(
@@ -139,6 +139,9 @@ export function readHermesChatTranscript(args: {
       const newestFirst = displayedMessages(
         readMessageIdentities(db, schema, conversation)
       ).toReversed()
+      const stableIdByRowId = new Map(
+        newestFirst.flatMap((row) => (row.stableId ? [[row.id, row.stableId] as const] : []))
+      )
       const rows: NativeChatMessage[][] = []
       let size = 0
       for (const row of readMessageBodies(db, schema, newestFirst, {
@@ -146,7 +149,7 @@ export function readHermesChatTranscript(args: {
         tools: true,
         textChars: BLOCK_TEXT_LIMIT
       })) {
-        const messages = hermesChatMessages(row)
+        const messages = hermesChatMessages(row, stableIdByRowId.get(row.id))
         size += messages.reduce(
           (total, message) => total + Buffer.byteLength(JSON.stringify(message)),
           0

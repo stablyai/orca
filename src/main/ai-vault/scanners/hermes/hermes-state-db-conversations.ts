@@ -22,17 +22,37 @@ export type HermesConversation = {
   segments: HermesSessionRow[]
 }
 
-type SessionMarkers = { branchedFrom: boolean; resetFrom: boolean; delegateFrom: boolean }
+type SessionMarker = string | true | null
+type SessionMarkers = {
+  branchedFrom: SessionMarker
+  resetFrom: SessionMarker
+  delegateFrom: SessionMarker
+}
+
+function markerValue(config: Record<string, unknown> | null, key: string): SessionMarker {
+  const value = config?.[key]
+  return value === undefined || value === null
+    ? null
+    : typeof value === 'string' && value.length > 0
+      ? value
+      : true
+}
 
 function markersOf(row: HermesSessionRow): SessionMarkers {
   const config = row.model_config ? parseJsonObject(row.model_config) : null
-  const present = (key: string) => config?.[key] !== undefined && config[key] !== null
   return {
-    branchedFrom: present('_branched_from'),
-    resetFrom: present('_reset_from'),
-    delegateFrom: present('_delegate_from')
+    branchedFrom: markerValue(config, '_branched_from'),
+    resetFrom: markerValue(config, '_reset_from'),
+    delegateFrom: markerValue(config, '_delegate_from')
   }
 }
+
+/** Compression continuations inherit model_config verbatim; a marker names a fork only when it targets parent. */
+const markerTargetsParent = (marker: SessionMarker, parent: HermesSessionRow | undefined) =>
+  marker !== null && (parent === undefined || typeof marker !== 'string' || marker === parent.id)
+
+const matchesForkMarker = (marker: SessionMarker, parent: HermesSessionRow | undefined) =>
+  parent?.end_reason === 'compression' ? markerTargetsParent(marker, parent) : marker !== null
 
 function isResetChild(
   row: HermesSessionRow,
@@ -40,7 +60,7 @@ function isResetChild(
   parent: HermesSessionRow | undefined
 ): boolean {
   return (
-    markers.resetFrom ||
+    matchesForkMarker(markers.resetFrom, parent) ||
     (parent !== undefined &&
       RESET_END_REASONS.has(parent.end_reason ?? '') &&
       Boolean(row.session_key) &&
@@ -54,7 +74,7 @@ function isBranchChild(
   parent: HermesSessionRow | undefined
 ): boolean {
   return (
-    markers.branchedFrom ||
+    matchesForkMarker(markers.branchedFrom, parent) ||
     (parent !== undefined &&
       parent.end_reason === 'branched' &&
       parent.ended_at !== null &&
@@ -66,8 +86,8 @@ function isContinuation(child: HermesSessionRow, parent: HermesSessionRow): bool
   const markers = markersOf(child)
   return (
     parent.end_reason === 'compression' &&
-    !markers.branchedFrom &&
-    !markers.delegateFrom &&
+    !markerTargetsParent(markers.branchedFrom, parent) &&
+    !markerTargetsParent(markers.delegateFrom, parent) &&
     !isResetChild(child, markers, parent) &&
     child.source !== 'tool'
   )
@@ -217,7 +237,7 @@ export function listHermesConversations(
       isResetChild(row, markers, parent)
     // `hermes sessions list` also hides third-party tool sessions by default.
     return listable &&
-      !markers.delegateFrom &&
+      markers.delegateFrom === null &&
       row.source !== 'tool' &&
       Number(row.hidden ?? 0) === 0 &&
       Number(row.archived ?? 0) === 0 &&

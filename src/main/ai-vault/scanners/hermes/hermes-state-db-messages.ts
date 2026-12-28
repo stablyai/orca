@@ -23,6 +23,8 @@ const MULTIMODAL_ARRAY = `CASE WHEN ${MULTIMODAL} AND json_valid(${PARTS}) THEN 
 /** What the display projection needs of a row: no bodies, so a long store costs no payload memory. */
 export type MessageIdentity = {
   id: number
+  /** Earliest row identity folded into this display slot, stable across compaction carries. */
+  stableId?: string
   role: string
   timestamp: number
   active: number
@@ -92,7 +94,11 @@ function shownCopy(current: MessageIdentity | null, next: MessageIdentity): Mess
  *  per display slot or message_uid, painted as its live copy, and hidden when its newest copy was
  *  rewound, so a rewind in a compression continuation never brings back the parent's copy. */
 export function displayedMessages(identities: readonly MessageIdentity[]): MessageIdentity[] {
-  const groups: { shown: MessageIdentity | null; newestRemoved: boolean }[] = []
+  const groups: {
+    first: MessageIdentity
+    shown: MessageIdentity | null
+    newestRemoved: boolean
+  }[] = []
   const groupOf = new Map<string, number>()
   for (const row of identities) {
     const removed = row.active === 0 && row.compacted === 0
@@ -107,7 +113,7 @@ export function displayedMessages(identities: readonly MessageIdentity[]): Messa
     let index = keys.map((key) => groupOf.get(key)).find((found) => found !== undefined)
     if (index === undefined) {
       index = groups.length
-      groups.push({ shown: null, newestRemoved: false })
+      groups.push({ first: row, shown: null, newestRemoved: false })
     }
     keys.forEach((key) => groupOf.set(key, index))
     const group = groups[index]
@@ -116,7 +122,17 @@ export function displayedMessages(identities: readonly MessageIdentity[]): Messa
       group.shown = shownCopy(group.shown, row)
     }
   }
-  return groups.flatMap((group) => (group.shown && !group.newestRemoved ? [group.shown] : []))
+  return groups.flatMap((group) => {
+    if (!group.shown || group.newestRemoved) {
+      return []
+    }
+    const stableId = `${group.first.session_id}:${group.first.id}`
+    return [
+      group.first.id === group.shown.id && group.first.session_id === group.shown.session_id
+        ? group.shown
+        : { ...group.shown, stableId }
+    ]
+  })
 }
 
 function bodyColumns(
