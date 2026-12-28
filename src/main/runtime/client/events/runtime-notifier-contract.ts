@@ -210,7 +210,7 @@ export type RuntimeNotifier = {
   /** Closes the whole tab. */
   closeTerminal(tabId: string, worktreeId: string): void
   /** Drops one split pane main already closed; never closes its tab. */
-  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string): void
+  closeTerminalPane?(tabId: string, leafId: string, worktreeId: string, equalize?: boolean): void
   closeTerminalTab?(
     tabId: string,
     worktreeId: string,

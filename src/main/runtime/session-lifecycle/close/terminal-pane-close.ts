@@ -62,7 +62,7 @@ export class TerminalPaneClose {
     host.inputs.reconcileAgentStatusForEndedProcess?.([`${target.tabId}:${target.leafId}`])
     window
       .windowNotifierFor(worktreeId)
-      ?.closeTerminalPane?.(target.tabId, target.leafId, worktreeId)
+      ?.closeTerminalPane?.(target.tabId, target.leafId, worktreeId, equalize)
   }
 
   /** A paired client's close of one pane: stops only that pane's process, commits only that pane. */

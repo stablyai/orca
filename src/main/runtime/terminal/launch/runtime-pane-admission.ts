@@ -10,8 +10,11 @@ import {
   normalizeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import {
+  trackSplitRatios,
+  type SplitRollback
+} from '../../../persistence/terminal-topology/pane-admission/pending-split-ratios'
 import type {
-  SplitRollback,
   TerminalPaneAdmission,
   TerminalPaneAdmissionOutcome
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
@@ -155,6 +158,10 @@ export async function startInAdmittedPane<T>(
   keepOnFailure = false
 ): Promise<{ outcome: TerminalPaneAdmissionOutcome | undefined; result: T }> {
   const outcome = await admitRuntimePane(store, admission, hostId)
+  const finish =
+    outcome === 'admitted' && store && admission.type === 'splitPane' && admission.splitRollback
+      ? trackSplitRatios(store, hostId, admission, admission.splitRollback)
+      : undefined
   try {
     return { outcome, result: await start(outcome) }
   } catch (error) {
@@ -162,6 +169,8 @@ export async function startInAdmittedPane<T>(
       await withdrawAdmittedPane(store, admission, hostId)
     }
     throw error
+  } finally {
+    finish?.()
   }
 }
 

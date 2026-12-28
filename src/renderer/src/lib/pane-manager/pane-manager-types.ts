@@ -24,6 +24,12 @@ export type PaneSpawnHints = {
   placement?: TerminalPanePlacement
 }
 
+export type PaneCloseOptions = {
+  /** The user's own close can start at a button elsewhere, yet moves the keyboard on. */
+  closedByUser?: boolean
+  equalize?: boolean
+}
+
 export type PaneSplitOptions = Omit<PaneSpawnHints, 'placement'> & {
   equalize?: boolean
   ratio?: number

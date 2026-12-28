@@ -236,8 +236,8 @@ export function ensureProcessRuntimeNotifier(
       targets.sendToTabOwner(tabId, 'ui:setPaneTitle', { tabId, leafId, title }),
     closeTerminal: (tabId) =>
       targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'tab', tabId }),
-    closeTerminalPane: (tabId, leafId) =>
-      targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'pane', tabId, leafId }),
+    closeTerminalPane: (tabId, leafId, _worktreeId, equalize) =>
+      targets.sendToTabOwner(tabId, 'ui:closeTerminal', { kind: 'pane', tabId, leafId, equalize }),
     closeTerminalTab: (tabId, _worktreeId, options) => {
       const ownerWindow = targets.resolveWindowForTab(tabId)
       return ownerWindow

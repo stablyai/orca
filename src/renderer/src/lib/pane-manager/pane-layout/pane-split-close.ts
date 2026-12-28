@@ -1,6 +1,7 @@
 import type {
   ManagedPane,
   ManagedPaneInternal,
+  PaneCloseOptions,
   PaneManagerOptions,
   PaneSplitOptions,
   PaneStyleOptions
@@ -217,10 +218,8 @@ function openSplitPane(
   args.managerOptions.onLayoutChanged?.()
 }
 
-type CloseManagedPaneArgs = {
+type CloseManagedPaneArgs = PaneCloseOptions & {
   paneId: number
-  /** The user's own close can start at a button elsewhere, yet moves the keyboard on. */
-  closedByUser?: boolean
   activePaneId: number | null
   panes: Map<number, ManagedPaneInternal>
   root: HTMLElement
@@ -261,7 +260,7 @@ function teardownManagedPane(
     removePaneContainer(
       args,
       pane,
-      reason === 'close' && args.managerOptions.equalizeOnPaneClose?.()
+      reason === 'close' && (args.equalize ?? args.managerOptions.equalizeOnPaneClose?.())
     )
   const wrapRestructure = args.managerOptions.restructureWhileUnzoomed
   if (wrapRestructure) {

@@ -1,7 +1,7 @@
 // Persist runtime pane membership before spawning through the same layout model used by client commands.
 
 import { randomUUID } from 'node:crypto'
-import { isDeepStrictEqual } from 'node:util'
+import { planSplitWithdrawal, type SplitRollback } from './pending-split-ratios'
 import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 import { setPaneRatios } from '#shared/workspace-layout/commands/workspace-layout-pane-commands'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
@@ -51,12 +51,6 @@ import {
   runWithSlicedOracle,
   shouldStartSlicedOracle
 } from './sliced-command-load-oracle'
-
-/** Held by the pending spawn only. Never restore over a resize or another pane change. */
-export type SplitRollback = {
-  before?: TerminalPaneLayoutNode
-  admitted?: TerminalPaneLayoutNode
-}
 
 export type TerminalPaneAdmission =
   | (CommandOf<'createTerminalTab'> & { tabId: string; leafId: string })
@@ -162,27 +156,31 @@ export function withdrawPaneFromSession(
   session: WorkspaceSessionState,
   pane: CommandOf<'closePane'> & { splitRollback?: SplitRollback }
 ): PaneLayoutChange<LayoutRefusalCode | null> {
-  if (
+  const restore = pane.splitRollback
+    ? planSplitWithdrawal(
+        pane.splitRollback,
+        pane.leafId,
+        session.terminalLayoutsByTabId?.[pane.tabId]?.root
+      )
+    : undefined
+  const withdraw = (): PaneLayoutChange<LayoutRefusalCode | null> => {
+    const { loaded, sliced, write } = loadPaneChange(hostId, session, {
+      workspace: pane.workspace,
+      tabIds: [pane.tabId],
+      leafIds: [pane.leafId]
+    })
+    const change = applyPaneMutation(hostId, loaded, sliced, pane, write, restore?.root)
+    return { ...change, value: change.value.ok ? null : change.value.code }
+  }
+  const change =
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     shouldStartSlicedOracle(session)
-  ) {
-    return runWithSlicedOracle('sliced-pane-withdraw', `${pane.type}@${pane.workspace}`, () =>
-      withdrawPaneFromSession(hostId, session, pane)
-    )
+      ? runWithSlicedOracle('sliced-pane-withdraw', `${pane.type}@${pane.workspace}`, withdraw)
+      : withdraw()
+  if (change.session) {
+    restore?.commit()
   }
-  const { loaded, sliced, write } = loadPaneChange(hostId, session, {
-    workspace: pane.workspace,
-    tabIds: [pane.tabId],
-    leafIds: [pane.leafId]
-  })
-  const rollback = pane.splitRollback
-  const restoreRatios =
-    rollback?.admitted &&
-    isDeepStrictEqual(rollback.admitted, session.terminalLayoutsByTabId?.[pane.tabId]?.root)
-      ? rollback.before
-      : undefined
-  const change = applyPaneMutation(hostId, loaded, sliced, pane, write, restoreRatios)
-  return { ...change, value: change.value.ok ? null : change.value.code }
+  return change
 }
 
 /** Mint IDs in main and rewrite only changed records, preserving unnormalized untouched rows. */

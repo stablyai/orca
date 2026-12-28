@@ -10,13 +10,18 @@ import { releaseTerminalScrollIntentKey } from '../../../../lib/pane-manager/ter
 import { parkedWatchersByTabId } from './terminal-parked-watcher-registry'
 
 /** Removes one leaf from a parked tab's stored layout; a no-op once the leaf is gone. */
-export function collapseParkedTerminalLeaf(tabId: string, leafId: string, ptyId?: string): boolean {
+export function collapseParkedTerminalLeaf(
+  tabId: string,
+  leafId: string,
+  ptyId?: string,
+  equalize?: boolean
+): boolean {
   const state = useAppStore.getState()
   const layout = state.terminalLayoutsByTabId[tabId]
   const detached = detachTerminalLayoutLeaf(
     layout,
     leafId,
-    state.settings?.terminalEqualizeSplits !== false
+    equalize ?? state.settings?.terminalEqualizeSplits !== false
   )
   if (!detached) {
     return false
