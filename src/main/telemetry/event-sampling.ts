@@ -194,7 +194,8 @@ export function telemetryEventSampleRate(
   }
   if (name === 'claude_added_model_refused') {
     const saved = savedTelemetry()
-    return isHealthSampled(saved?.installId) && saved?.addedModelRefusedDay !== utcDayNumber(now)
+    return isHealthSampled(saved?.installId) &&
+      (saved?.addedModelRefusedDay ?? -1) < utcDayNumber(now)
       ? 1
       : 0
   }

@@ -58,7 +58,7 @@ function withModels(listed: AgentSessionModelOption[], models: PublishedModel[])
   ]
 }
 
-/** Whether this Claude runs the model but is too old to list it, so only Orca's list offers it. */
+/** Whether Orca's list names the model and this Claude is new enough to run it but older than the first to list it. */
 export function isAddedClaudeModel(id: string, version: string | null): boolean {
   const row = knownModelRequirements().models.find((model) => model.id === baseModelId(id))
   return (

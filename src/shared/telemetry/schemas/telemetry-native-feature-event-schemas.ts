@@ -83,7 +83,7 @@ export const nativeChatSwitchOutcomeSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-/** Claude refused a model only Orca's list offered; at most once a day on a fixed 5% of installs. */
+/** A Claude older than the first to list a model on Orca's list refused it; at most once a day on a fixed 5% of installs. */
 export const claudeAddedModelRefusedSchema = lazyZodSchema(() =>
   z.object({ sample_rate: z.literal(0.05) }).strict()
 )
