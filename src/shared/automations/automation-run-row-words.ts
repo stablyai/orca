@@ -114,7 +114,7 @@ function eventPhrase(
 
 // Acronyms ("CI", "PR") and words next to a caseless script ("Issue 作成") keep their capitals.
 export function lowerFirst(text: string): string {
-  return /^\p{Lu}{2}|\p{Lo}/u.test(text) ? text : text.charAt(0).toLocaleLowerCase() + text.slice(1)
+  return /^\p{Lu}{2}|\p{Lo}/u.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1)
 }
 
 // A run later than its spread and one tick (the computer slept) says when it was due.
