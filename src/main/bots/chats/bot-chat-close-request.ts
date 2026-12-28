@@ -1,5 +1,6 @@
 // `orca bot chats close`: closes one of a bot's side chats on request, the way a finished one closes on
-// its own: its agent stops, its history stays and `orca bot chats open` brings it back.
+// its own: its agent stops, its history stays and `orca bot chats open` brings it back. One that
+// answers a conversation in another app only loses its tab, as the tab's own close does.
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { Bot } from '#shared/bot-types'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
@@ -7,7 +8,11 @@ import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import type { BotChatCloseOutcome } from '#shared/bots/chats/bot-chat-row'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  captureStructuredSessionSurface,
+  closeStructuredAgentSessionChild,
+  retireCapturedStructuredSessionSurface
+} from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   canonicalOrcaSessionId,
@@ -90,9 +95,6 @@ export async function closeBotChatOnRequest(
     if (runtime.parts.chats.chatTabPeople(sessionId).some((person) => person !== 'owner')) {
       return 'A teammate has it open.'
     }
-    if (isThreadLinkedChat(runtime, chatIds)) {
-      return 'It answers a conversation in another app, such as Slack.'
-    }
     if (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, matchIds).length > 0) {
       return 'An automation runs in it.'
     }
@@ -104,6 +106,20 @@ export async function closeBotChatOnRequest(
       return WORKING
     }
     return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
+  }
+
+  /** Closed fully, a thread chat takes no mail, so its next message could not hear back from workers. */
+  const closeThreadChatTab = async (): Promise<BotChatCloseOutcome> => {
+    const work = await host.currentWork(sessionId)
+    const reason = work?.working() || work?.hasActionablePrompt() ? WORKING : keptOpenBecause()
+    if (reason) {
+      return refused(reason)
+    }
+    if (place(sessionId) === 'tab') {
+      const surface = captureStructuredSessionSurface(host, sessionId, runtime)
+      await retireCapturedStructuredSessionSurface(host, sessionId, surface, runtime, true)
+    }
+    return place(sessionId) === 'tab' ? refused(CHANGED) : { chatId, title, status: 'tab-closed' }
   }
 
   if (
@@ -133,6 +149,9 @@ export async function closeBotChatOnRequest(
   if (await hasQueuedRecoverableSubmission(host, sessionId)) {
     return refused(WORKING)
   }
+  if (isThreadLinkedChat(runtime, chatIds)) {
+    return closeThreadChatTab()
+  }
   const late: { reason: string | null } = { reason: UNKNOWN }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
@@ -146,7 +165,9 @@ export async function closeBotChatOnRequest(
           ? work.state === 'busy'
             ? WORKING
             : UNKNOWN
-          : !same || runtime.botItems?.itemWrites?.value !== itemsRev
+          : !same ||
+              runtime.botItems?.itemWrites?.value !== itemsRev ||
+              isThreadLinkedChat(runtime, chatIds)
             ? CHANGED
             : keptOpenBecause()
       return late.reason === null

@@ -151,15 +151,9 @@ describe('orca bot chats close', () => {
   }
 
   it('leaves every chat that is still needed open, and says why', async () => {
-    const { r, d, store, automations, linked, tabPeople, close, place } = await setup()
+    const { r, d, store, automations, tabPeople, close, place } = await setup()
     expect(await close([HOME])).toEqual(['It is a Home Chat.'])
     expect(await close([TASK_CHAT], TASK_CHAT)).toEqual(['It is the chat you are asking from.'])
-
-    linked.add(TASK_CHAT)
-    expect(await close([TASK_CHAT])).toEqual([
-      'It answers a conversation in another app, such as Slack.'
-    ])
-    linked.clear()
 
     automations.push(makeAuto('auto', 'bot-2100', TASK_CHAT, false))
     expect(await close([TASK_CHAT])).toEqual(['An automation runs in it.'])
@@ -200,6 +194,22 @@ describe('orca bot chats close', () => {
       'already-closed'
     ])
     expect(place(TASK_CHAT)).toBe('closed')
+  })
+
+  it('only closes the tab of a chat that answers another app, which still takes mail', async () => {
+    const { r, linked, close, place } = await setup()
+    linked.add(TASK_CHAT)
+    const turn = await r.workingSend()
+    expect(await close([TASK_CHAT])).toEqual([
+      'It is working, has a message waiting, or waits for an answer.'
+    ])
+    expect(place(TASK_CHAT)).toBe('tab')
+    await r.settleAccepted(turn, 'done')
+
+    expect(await close([TASK_CHAT, TASK_CHAT])).toEqual(['tab-closed', 'tab-closed'])
+    // Not 'closed': mail to a closed chat waits, so results for its next message would not arrive.
+    expect(place(TASK_CHAT)).toBe('background')
+    expect(r.host.hasSession(TASK_CHAT)).toBe(true)
   })
 
   it('leaves a loaded chat open when an owner claims it during the close read', async () => {

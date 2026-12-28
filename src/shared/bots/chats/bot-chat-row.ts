@@ -23,13 +23,16 @@ export type BotChatRow = {
   closed: boolean
   /** Why a closed chat takes no mail; absent while it takes mail, and from an older host. */
   reason?: BotChatUnreachable
+  /** Answers a conversation in another app, such as Slack; absent otherwise, and from an older host. */
+  answersApp?: true
 }
 
 /** Why one of a bot's chats takes no mail, from the delivery check's own refusal. */
 export type BotChatUnreachable = 'ended' | 'other-host' | 'unverifiable'
 
-/** What `orca bot chats close` did with one chat; `reason` says in words why it stayed open. */
+/** What `orca bot chats close` did with one chat; `reason` says in words why it stayed open.
+ *  `tab-closed`: it answers a conversation in another app, so only its tab went. */
 export type BotChatCloseOutcome = { chatId: string; title: string | null } & (
-  | { status: 'closed' | 'already-closed' }
+  | { status: 'closed' | 'already-closed' | 'tab-closed' }
   | { status: 'refused'; reason: string }
 )

@@ -4,6 +4,7 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-meth
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/chats/bot-chat-row'
+import { isThreadLinkedChat } from '../../../bots/chats/bot-finished-chat-close'
 import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -30,14 +31,17 @@ const BOT_CHATS_METHOD = defineMethod({
     const asking = botShareScopeOf(context)
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
+    const chats = await readBotChats(
+      runtime,
+      bot,
+      asking ?? null,
+      params.all ?? false,
+      params.excludeWorkers ? 'chats' : 'sessions'
+    )
     return {
       bot: bot.name,
-      chats: await readBotChats(
-        runtime,
-        bot,
-        asking ?? null,
-        params.all ?? false,
-        params.excludeWorkers ? 'chats' : 'sessions'
+      chats: chats.map((chat) =>
+        isThreadLinkedChat(runtime, [chat.id]) ? { ...chat, answersApp: true as const } : chat
       )
     }
   }
