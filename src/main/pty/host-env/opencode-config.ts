@@ -1,12 +1,15 @@
 import {
   captureAgentHookLaunch,
-  ensureOpenCodeHookRefresh
+  ensureOpenCodeHookRefresh,
+  hasPendingOpenCodeHookRefresh
 } from '../../agent-hooks/installation/agent-hook-launch-state'
+import { OPENCODE_PLUGIN_FILES } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import {
   OPENCODE_CONFIG_DIR_ENV_KEYS,
   isOpenCodeLegacySharedConfigDir
 } from '../../opencode/status-hooks/legacy-shared-config-dir'
 import { openCode2HookService, openCodeHookService } from '../../opencode/status-hooks/hook-service'
+import { readInstalledStatusPlugin } from '../../opencode/status-hooks/installed-status-plugin'
 import { resolveOpenCodeSourceConfigDir } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '#shared/agent-launch/startup/agent-overlay-env'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
@@ -56,9 +59,20 @@ export async function existingOpenCodeOverlay(
     { ...env },
     getAppEnvironment().getPath('userData')
   )
-  if (!directory && agents.length === 2) {
+  if (!directory && agents.length === 2 && hasPendingOpenCodeHookRefresh()) {
+    const config = resolveOpenCodeConfigDirectory({ ...process.env, ...env })
+    if (config !== resolveOpenCodeConfigDirectory()) {
+      return undefined
+    }
     // Older plugins in the shared directory both report until their startup refresh runs.
-    await ensureOpenCodeHookRefresh()
+    const installed = await Promise.all(
+      OPENCODE_PLUGIN_FILES.map((file) =>
+        readInstalledStatusPlugin(config, file, false).catch(() => undefined)
+      )
+    )
+    if (installed.every(Boolean) && agents.every(reuse)) {
+      await ensureOpenCodeHookRefresh()
+    }
   } else if (directory) {
     for (const agent of agents) {
       const current = captureAgentHookLaunch(agent)
