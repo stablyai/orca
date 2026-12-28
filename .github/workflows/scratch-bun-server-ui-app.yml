@@ -35,11 +35,11 @@ jobs:
         run: |
           { echo "COMMIT=$(jq -r --arg s "$SIDE" '.commits[$s]' scratch/lab/sides.json)"; echo "VERSION=$(jq -r .version scratch/lab/sides.json)"; } | tee lab.env >> "$GITHUB_OUTPUT"; . ./lab.env
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"; echo "ORCA_HOURLY_BUILD_VERSION=$VERSION" >> "$GITHUB_ENV"
-          cp scratch/lab/sides.patch scratch/lab/fresh.patch ../
+          cp scratch/lab/sides.patch scratch/lab/fresh.patch scratch/lab/late.py ../
       - uses: actions/checkout@v6
         with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
       - run: |
-          if [ "$SIDE" = patched ]; then git apply -v ../sides.patch; fi; if [ "$SIDE" = fresh ]; then git apply -v ../fresh.patch; fi; if [[ "$SIDE" == *slow ]]; then f=src/main/daemon/transport/stream/daemon-stream-data-batch.ts; sed -i "s/ ? 4 : 2$/ ? 4 : 40/" $f; grep -c " ? 4 : 40$" $f; fi; git rev-parse HEAD; echo "side $SIDE"; git diff --stat
+          if [ "$SIDE" = patched ]; then git apply -v ../sides.patch; fi; if [ "$SIDE" = fresh ]; then git apply -v ../fresh.patch; fi; if [[ "$SIDE" == *slow ]]; then python3 -I ../late.py .; fi; git rev-parse HEAD; echo "side $SIDE"; git diff --stat
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm
       - uses: pnpm/setup@v2
         with: { install: false }

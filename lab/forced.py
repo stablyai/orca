@@ -20,18 +20,26 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
             size = len(n['starts'])
             assert (TRIAL or size == 45) and size == len(n['lines']) == len(n['pos']) and len(n['asked']) == size // 3, f'void: {d}'
             t[arm, 'floods'] += size
-            for q in n['lines']:
-                for k, v in zip(('repeats', 'missing', 'changed'), q[1:4]):
+            assert n['checks']['repeats']['repeats'] == n['checks']['missing']['missing'] == 1, f'void: {d}'
+            for q, w in zip(n['lines'], n['pos']):
+                for k, v in zip(('repeats', 'missing', 'changed'), (q[1] + w[6], q[2] + w[7], q[3])):
                     t[arm, k] += v > 0
-            for q in n['pos']:
-                for k, v in zip(('pictures', 'across', 'shown', 'gaps'), q):
+                    t[arm, mode, k] += v > 0
+                t[arm, 'of these at the end'] += sum(q[1:4]) > 0
+                for k, v in zip(('pictures', 'across', 'shown', 'gaps', 'blocks', 'joints read'), w):
+                    t[arm, k] += v
+                t[arm, mode, 'pictures'] += w[0]
+                t[arm, mode, 'across'] += w[1]
+            for q in n['queries']:
+                for k, v in zip(('reached the app: status', 'attributes', 'answered by its terminal: status', 'attributes ', 'held and already in a picture: status', 'attributes  '), q):
                     t[arm, k] += v
             t[arm, 'unfinished'] += sum(b['froze'] for b in n['bad'])
             for a in n['asked']:
-                w = a.split(' ', 3)
+                w = a.split(' ', 4)
                 t[arm, 'queries'] += 11
                 t[arm, 'answers'] += int(w[1]) if len(w) > 1 else 0
-                bad = len(w) < 4 or w[0] != '11' or w[1] != '11' or w[3] != "b''"
+                t[arm, 'answers: status'] += int(w[3]) if len(w) > 3 else 0
+                bad = len(w) < 5 or w[0] != '11' or w[1] != '11' or w[4] != "b''"
                 t[arm, 'floods with a wrong count of answers'] += bad
                 if bad: print('  ANSWERS', os.path.basename(job), os.path.basename(d), a)
             for o in n['odd']:
@@ -43,7 +51,8 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
                 events[arm, x['step'].split(': ')[1]].append(x['ok'])
                 if not x['ok']: print('  EVENT', os.path.basename(job), os.path.basename(d), x['step'], json.dumps(x['notes'])[:900], x.get('error'))
 for a in ARMS:
-    print(a, {k: v for (x, k), v in t.items() if x == a}, {e: f'{sum(v)}/{len(v)}' for (x, e), v in events.items() if x == a})
+    for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'): print(a, mode, {k[2]: v for k, v in t.items() if k[:2] == (a, mode) and len(k) == 3})
+    print(a, {k[1]: v for k, v in t.items() if k[0] == a and len(k) == 2}, {e: f'{sum(v)}/{len(v)}' for (x, e), v in events.items() if x == a})
 checks = {'repeats are common on main (at least 20 floods)': t['main', 'repeats'] >= 20}
 for a in FIXED:
     for k in ('repeats', 'missing', 'changed', 'across', 'floods with a wrong count of answers', 'unfinished'):

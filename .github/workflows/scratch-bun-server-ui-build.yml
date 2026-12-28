@@ -33,7 +33,7 @@ jobs:
       - id: env
         env: { SIDE: '${{ matrix.side }}' }
         run: "{ echo \"COMMIT=$(jq -r --arg s \"$SIDE\" '.commits[$s]' scratch/lab/sides.json)\"; echo \"VERSION=$(jq -r .version scratch/lab/sides.json)\"; } >> \"$GITHUB_OUTPUT\""
-      - run: cp scratch/lab/sides.patch scratch/lab/fresh.patch ../
+      - run: cp scratch/lab/sides.patch scratch/lab/fresh.patch scratch/lab/late.py ../
       - uses: actions/checkout@v6
         with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
       - uses: ./.github/actions/install-node-dependencies
@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           npm pkg set version="$VERSION"; git rev-parse HEAD; echo "side $SIDE"
           if [ "$SIDE" = patched ]; then git apply -v ../sides.patch; fi; if [ "$SIDE" = fresh ]; then git apply -v ../fresh.patch; fi
-          if [[ "$SIDE" == *slow ]]; then f=src/main/daemon/transport/stream/daemon-stream-data-batch.ts; sed -i "s/ ? 4 : 2$/ ? 4 : 40/" $f; grep -c " ? 4 : 40$" $f; fi
+          if [[ "$SIDE" == *slow ]]; then python3 -I ../late.py .; fi
           git diff --stat
       - name: Build the native helpers
         run: |

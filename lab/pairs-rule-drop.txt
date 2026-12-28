@@ -38,3 +38,14 @@ floods on the real server code. Left for a separate PR: a terminal opened during
 CORRECTED AFTER THE FIRST TRIAL (52391099917), in which no flood was measured. Two faults of the lab, none of the builds: v1.4.326 came out today, so
 the app's "Update Available" card lay over the Bun switch (the driver now closes the cards, as a user would), and the position recorder looked
 for an object that it can't always find (it now reads the pane's own entry points). Limits and sizes are unchanged. The trial runs again.
+
+CORRECTED AFTER THE SECOND TRIAL (52393482064). All servers were set up and every pair proven, but it could not have judged part 1. Three faults of the lab:
+1. The delay throttled the daemon, so the Node server and the Bun server with Bun daemon got no picture at all. mainslow and fixslow now leave the
+   daemon alone: the server gets its output 40 ms late, in order and at full speed (lab/late.py), while the picture is not delayed.
+2. Three blocks went across a picture on main and no line check saw a repeat: in a flood the next block pushes those rows out of the history within
+   a moment. The rows are now also read right at the joint, between the first 1200 characters after a picture and the rest. Repeated or missing
+   numbers there count for the flood, in both builds alike. How many still stood at the end is shown beside it.
+3. Nothing in the app had shown that the line check can fail. Each session now begins with a host program that repeats eleven numbers and one
+   that leaves nine out; a session whose check does not report exactly that is void.
+Answers to queries were missing in every arm, main and v1.4.324 included. That is no fault of the lab, so the limit of part 1 is NOT changed. To show where
+they are lost, the program now asks two kinds in turn, ESC[5n and ESC[c, and the app side counts what reached it and what its terminal answered.

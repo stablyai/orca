@@ -367,16 +367,42 @@ const METER = `function () {
     return { ...r, top }
   }
   // Positions of all that reaches the pane, in the order it gets it. Output held back during a repaint comes a second time from finish().
-  const w = (m.at = { blocks: 0, pictures: 0, across: 0, shown: 0, gaps: 0, log: [] })
+  const w = (m.at = { blocks: 0, pictures: 0, across: 0, shown: 0, gaps: 0, near: 0, nearRepeats: 0, nearMissing: 0, status: 0, attributes: 0, statusOut: 0, attributesOut: 0, statusCovered: 0, attributesCovered: 0, log: [] })
+  // Right after a picture the first new output is given to the terminal in two parts, and between them its rows are read:
+  // in a flood they are gone from the history a moment later.
+  let after = 0
+  const joint = () => {
+    const b = t.buffer.active, end = b.baseY + b.cursorY, rows = []
+    for (let i = Math.max(0, end - 260); i < end; i++) rows.push(b.getLine(i).translateToString(true))
+    w.near++
+    // A joint inside a number spoils one row, so the row after it tells a repeat from a gap.
+    const n = (i) => (/^\\d+$/.test(rows[i] ?? '') ? +rows[i] : null)
+    for (let i = 1; i < rows.length; i++) {
+      if (n(i - 1) === null || n(i) === null || n(i) === n(i - 1) + 1) continue
+      const k = (n(i + 1) ?? n(i) + 1) <= n(i - 1) + 1 ? 'nearRepeats' : 'nearMissing'
+      w[k]++; note(k, rows.slice(Math.max(0, i - 2), i + 3))
+      return
+    }
+  }
+  const write = t.write
+  t.write = function (d, done) {
+    if (!after || typeof d !== 'string' || !d) return write.apply(this, arguments)
+    after--
+    write.call(this, d.slice(0, 1200), joint)
+    return write.call(this, d.slice(1200) || new Uint8Array(0), done)
+  }
+  t.onData((d) => { w.statusOut += d.split('\\x1b[0n').length - 1; w.attributesOut += (d.match(/\\x1b\\[\\?[\\d;]*c/g) ?? []).length })
+  const asks = (d, to) => { w['status' + to] += d.split('\\x1b[5n').length - 1; w['attributes' + to] += d.split('\\x1b[c').length - 1 }
   let at = null, again = false
   const note = (...a) => { w.log.push([Math.round(performance.now()), ...a]); if (w.log.length > 400) w.log.splice(0, 200) }
   const over = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
   const hold = s.reattachDeferral, finish = hold.finish
-  hold.finish = function (...a) { const was = again; again = true; try { return finish.apply(this, a) } finally { again = was } }
+  hold.finish = function (...a) { after = 3; const was = again; again = true; try { return finish.apply(this, a) } finally { again = was } }
   over(s, 'replayDataCallback', (d, x) => { w.pictures++; note('picture', x?.snapshotSeq ?? null, d.length); if (typeof x?.snapshotSeq === 'number') at = x.snapshotSeq })
   over(s, 'applyMainBufferSnapshot', (x) => note('asked picture', x?.seq ?? null))
   over(s, 'dataCallback', (d, x) => {
-    if (again) { note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); return }
+    if (again) { note('held, now drawn', x?.seq ?? null, x?.coveredThroughSeq ?? null); if (x?.seq <= x?.coveredThroughSeq) asks(d, 'Covered'); return }
+    asks(d, '')
     w.blocks++
     if (typeof x?.seq !== 'number') { note('no position', d.length, d.slice(0, 20)); return }
     const from = x.seq - (x.rawLength ?? d.length)

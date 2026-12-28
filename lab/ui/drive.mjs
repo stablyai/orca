@@ -1188,8 +1188,22 @@ if (MODE.endsWith('-ab')) {
     n.pos = []
     n.odd = []
     n.asked = []
+    n.queries = []
     const count = (r) => r.repeats + r.missing + r.changed
     if (FORCED) execFileSync('docker', ['cp', 'ask.py', 'h1:/usr/local/bin/ask.py'])
+    if (FORCED) {
+      // The checks themselves: a host program repeats eleven numbers, then leaves nine out.
+      n.checks = {}
+      for (const [k, from] of [['repeats', 999490], ['missing', 999510]]) {
+        const id = `c${k}${Date.now().toString(36)}`
+        await ui.type(`seq 1 999500; seq ${from} 1000000; echo done-${id}-$((40+2))`)
+        await ui.see(new RegExp(`done-${id}-42`), 25000)
+        await sleep(600)
+        const r = await p().evaluate((id) => __meter.lines(id), id)
+        n.checks[k] = r
+        must(r[k] === 1 && r.repeats + r.missing + r.changed === 1, `the line check: ${JSON.stringify(r)}`)
+      }
+    }
     n.starts = []
     for (let i = 0; i < REPEATS; i++) {
       const id = `f${i}x${Date.now().toString(36)}`
@@ -1211,12 +1225,16 @@ if (MODE.endsWith('-ab')) {
       const wrong = await look(id)
       const r = await p().evaluate((id) => __meter.lines(id), id)
       n.lines.push([r.rows, r.repeats, r.missing, r.changed, r.top])
-      n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps', 'blocks'].map((k) => __meter.at[k] - a[k]), at0))
+      n.pos.push(await p().evaluate((a) => ['pictures', 'across', 'shown', 'gaps', 'blocks', 'near', 'nearRepeats', 'nearMissing'].map((k) => __meter.at[k] - a[k]), at0))
       must(n.pos.at(-1)[4] > 0, 'positions are not recorded')
-      if (ask) n.asked.push(hx('h1', `cat /tmp/${id}.ask`, { ok: false }))
-      if (count(r) || wrong) {
+      if (ask) {
+        n.asked.push(hx('h1', `cat /tmp/${id}.ask`, { ok: false }))
+        n.queries.push(await p().evaluate((a) => ['status', 'attributes', 'statusOut', 'attributesOut', 'statusCovered', 'attributesCovered'].map((k) => __meter.at[k] - a[k]), at0))
+      }
+      const near = n.pos.at(-1)[6] + n.pos.at(-1)[7]
+      if (count(r) || wrong || near) {
         const log = await p().evaluate(() => __meter.at.log)
-        if (!(froze || wrong)) await sleep(5000)
+        if (!(froze || wrong) && count(r)) await sleep(5000)
         const later = await p().evaluate((id) => __meter.lines(id), id)
         n.odd.push({ at: i, ask, r, pos: n.pos.at(-1), later: froze || wrong ? null : { repeats: later.repeats, missing: later.missing, changed: later.changed } })
         if (n.odd.length <= 12) fs.writeFileSync(`${OUT}/odd-${i}.json`, JSON.stringify({ id, r, later, log }))
