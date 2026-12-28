@@ -10,7 +10,12 @@ import {
   hostChoosesClaudePluginUpdates
 } from '../../../claude/configuration/claude-plugin-update-choice'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
+
+function setsDisableAutoupdater(env: Readonly<Record<string, string>>): boolean {
+  return Object.keys(env).some((key) => key.toUpperCase() === 'DISABLE_AUTOUPDATER')
+}
 
 // These assignments, or a settings file named on the line, can set what the host files do not show.
 const COMMAND_SETS_OWN_ENVIRONMENT =
@@ -25,7 +30,7 @@ export async function keepClaudePluginUpdates(
     PtySpawnLaunchOptionsInput,
     'args' | 'cwd' | 'codexRuntime' | 'expectedWslDistro' | 'preAdoptedStablePane'
   >,
-  { env, command }: Pick<PtySpawnOptions, 'env' | 'command'>,
+  { env, command, shellOverride }: Pick<PtySpawnOptions, 'env' | 'command' | 'shellOverride'>,
   projectEnv: Readonly<Record<string, string>>,
   shell: AgentStartupShell
 ): Promise<void> {
@@ -34,12 +39,28 @@ export async function keepClaudePluginUpdates(
   if (
     env?.DISABLE_AUTOUPDATER !== '1' ||
     !userEnv ||
-    !input.cwd ||
     input.preAdoptedStablePane ||
-    input.args.connectionId ||
-    input.codexRuntime === 'wsl' ||
-    input.expectedWslDistro !== null
+    input.args.connectionId
   ) {
+    return
+  }
+  if (
+    input.codexRuntime === 'wsl' ||
+    input.expectedWslDistro !== null ||
+    (process.platform === 'win32' && isWslTerminalSpawn(shellOverride, input.cwd))
+  ) {
+    // Cannot read distro settings to add FORCE_AUTOUPDATE_PLUGINS safely, so drop Orca's override.
+    if (
+      process.platform === 'win32' &&
+      (input.args.launchAgent === 'claude' || input.args.launchAgent === 'claude-agent-teams') &&
+      !setsDisableAutoupdater(userEnv) &&
+      !setsDisableAutoupdater(projectEnv)
+    ) {
+      delete env.DISABLE_AUTOUPDATER
+    }
+    return
+  }
+  if (!input.cwd) {
     return
   }
   const line = resolveSetupAgentSequenceLaunchCommand(env, command) ?? ''
