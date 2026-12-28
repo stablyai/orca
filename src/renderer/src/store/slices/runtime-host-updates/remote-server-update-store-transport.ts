@@ -58,6 +58,7 @@ export function createTransport(
           ...(pinRuntimeId ? { expectedEnvironmentRuntimeId: pinRuntimeId } : {})
         })
         .then((response) =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge answers `unknown`; the host replies to this method with its RpcResultByMethod row.
           unwrapRuntimeRpcResult(response as RuntimeRpcResponse<RpcResultByMethod[Method]>)
         )
     } catch (error) {
