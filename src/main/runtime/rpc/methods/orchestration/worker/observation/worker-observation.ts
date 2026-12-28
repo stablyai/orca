@@ -345,6 +345,7 @@ export async function callFederatedWorkerShow(
   }
 }> {
   const server = await resolvePinnedFederatedServer(runtime, federated)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationShow answers this shape; fields older hosts lack are optional.
   return (await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'orchestration.federationShow',

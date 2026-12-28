@@ -30,6 +30,7 @@ export async function readLegacyFederatedTerminal(args: {
       { reason: 'remote_capability_unavailable' }
     )
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federationRead answers this shape.
   const remote = (await args.runtime.parts.orchestration.callOrchestrationWorkerServer(
     args.server.environmentId,
     'orchestration.federationRead',

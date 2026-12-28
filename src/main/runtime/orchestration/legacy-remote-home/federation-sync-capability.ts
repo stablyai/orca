@@ -39,6 +39,7 @@ function resolveFederatedHostCapability(
     expectedRuntimeEpoch: federated.remote_runtime_epoch,
     capability,
     probe: () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus.
       runtime.parts.orchestration.callOrchestrationWorkerServer(
         federated.environment_id,
         'status.get',

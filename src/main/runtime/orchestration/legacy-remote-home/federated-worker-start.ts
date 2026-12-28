@@ -79,6 +79,7 @@ export async function startFederatedWorker(
   )
   const pairingFence = { expectedEnvironmentPairingRevision: server.pairingRevision }
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus.
   const status = (await runtime.parts.orchestration.callOrchestrationWorkerServer(
     server.environmentId,
     'status.get',

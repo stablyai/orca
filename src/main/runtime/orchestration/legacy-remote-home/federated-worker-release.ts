@@ -61,6 +61,7 @@ export async function resolveExecutionHostCapability(
     expectedRuntimeEpoch: args.federated.remote_runtime_epoch,
     capability,
     probe: () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get answers RuntimeStatus.
       args.runtime.parts.orchestration.callOrchestrationWorkerServer(
         args.server.environmentId,
         'status.get',
