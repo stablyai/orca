@@ -23,7 +23,7 @@ import { useMobilePairingGeneration } from './use-mobile-pairing-generation'
 import { useMobilePairingQrInvalidation } from './use-mobile-pairing-qr-invalidation'
 import { useMobileInstallActions } from './use-mobile-install-actions'
 import { useMobilePagePairedDevices } from './use-mobile-page-paired-devices'
-import { usePairingOfferExpiry, useRestoreMobilePairing } from './use-pairing-offer-expiry'
+import { usePairingOfferExpiry } from './use-pairing-offer-expiry'
 import { useMobileRelayMintRecovery } from './use-mobile-relay-status'
 import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import {
@@ -291,8 +291,12 @@ export default function MobilePage(): React.JSX.Element {
 
   // Refresh only a code on screen; the old one stays valid for a phone mid-scan.
   const pairingCodeShown = stage === 'flow' && stepIdx === 1 && pairingUrl != null
-  useRestoreMobilePairing(pairingCodeShown, () => void generatePairing(false))
-  usePairingOfferExpiry(pairingCodeShown ? pairExpiresAt : null, () => void generatePairing(false))
+  usePairingOfferExpiry(
+    pairingCodeShown ? pairExpiresAt : null,
+    () => void generatePairing(false),
+    undefined,
+    pairingCodeShown
+  )
 
   // Clear prior QR state on entry so expired codes cannot flash during the fresh visit.
   const beginPairingVisit = (): void => {

@@ -209,10 +209,11 @@ export function registerMobileDriverIpcBridge(
     const current = ++generation
     pendingMobileStateEvents.length = 0
     pendingFloatingBrowserDriverEvents.length = 0
-    mobileStateHydrated = startedInRemoteRuntime
-    floatingBrowserDriversHydrated = !startedInRemoteRuntime
+    const floatingOnly = current === 1 && startedInRemoteRuntime
+    mobileStateHydrated = floatingOnly
+    floatingBrowserDriversHydrated = !floatingOnly
     // Subscribe before snapshots; queued pushes replay in arrival order after all three hydrate.
-    if (startedInRemoteRuntime) {
+    if (floatingOnly) {
       // Reconcile local floating browser drivers only when floating pages exist (zero IPC on empty floating workspace).
       if (getLocalFloatingBrowserPageIds().size === 0) {
         floatingBrowserDriversHydrated = true
