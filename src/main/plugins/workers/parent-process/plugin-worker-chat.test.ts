@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pluginError, pluginFailure } from '#shared/plugins/frames/plugin-protocol'
 import { createPluginWorkerRuntime } from '../child-runtime/plugin-host-runtime'
 import { startPluginWorker } from './plugin-host-process'
 import type { PluginChatListener } from './plugin-worker-chat-connections'
@@ -27,8 +28,10 @@ class FakeWorkerProcess extends EventEmitter {
     setTimeout(() => this.leave(null), EXIT_DELAY_MS)
     return true
   })
-  send(message: unknown): boolean {
+  sent: { kind: string; id: number }[] = []
+  send(message: { kind: string; id: number }): boolean {
     const copy = structuredClone(message)
+    this.sent.push(copy)
     queueMicrotask(() => void this.runtime.handleMessage(copy))
     return true
   }
@@ -47,7 +50,7 @@ type WorkerApi = {
 
 const worker = vi.hoisted(() => {
   const state: {
-    process: { kill: unknown; connected: boolean } | null
+    process: FakeWorkerProcess | null
     activate: (orca: WorkerApi) => void
     deactivate: () => unknown
   } = { process: null, activate: () => undefined, deactivate: () => undefined }
@@ -102,7 +105,7 @@ async function startWorker(activate: (orca: WorkerApi) => void, holdsConnection:
   return { handle, hostCalls, lines }
 }
 
-async function start(connect: PluginConnect) {
+async function start(connect: PluginConnect, token = 'xoxo-secret') {
   const { handle, lines } = await startWorker(
     (orca) => orca.chat.register('my-app', { connect }),
     true
@@ -123,7 +126,7 @@ async function start(connect: PluginConnect) {
       handle.chat!.connect({
         app: 'my-app',
         account: 'account-1',
-        login: { token: 'xoxo-secret' },
+        login: { token },
         secretKeys: ['token'],
         signal,
         listener
@@ -243,9 +246,14 @@ describe('orca.chat between Orca and a plugin', () => {
     ).rejects.toThrow('text')
     expect(events).toEqual(['refused unreadable in ops', 'refused too-long in ops'])
     // A plugin that does not look at the refusal; an unhandled one would end its process.
-    void chat.received({})
+    void chat.received({
+      ...message('m0'),
+      get text() {
+        throw new Error('the message was let go')
+      }
+    })
     await settle()
-    expect(events.at(-1)).toBe('refused unreadable in undefined')
+    expect(events.slice(2)).toEqual(['refused unreadable in undefined'])
     await chat.received({
       ...message('m3'),
       chat: { id: 'ops', kind: 'channel', leave: () => undefined },
@@ -256,6 +264,46 @@ describe('orca.chat between Orca and a plugin', () => {
       { ...message('m3'), chat: { id: 'ops', kind: 'group' }, addressed: 'nobody' },
       { state: 'blocked', text: `${'x'.repeat(995)}[hidd` }
     ])
+  })
+
+  // A log is pasted into a bug report, and the owner's card may be on a shared screen.
+  it('keeps a secret out of an error that comes after the connection was closed', async () => {
+    const { connect, lines } = await start(() => {
+      const sending = Promise.withResolvers<void>()
+      return {
+        ...ME,
+        send: async () => {
+          await sending.promise
+          throw new Error('aborted https://chat.example.com/a%2Fb-secret/send with a/b-secret')
+        },
+        close: async () => sending.resolve()
+      }
+    }, 'a/b-secret')
+    const connection = await connect()
+    const sent = connection.send(POST)
+    await settle()
+    await connection.close()
+    expect(await sent).toEqual({ kind: 'unknown' })
+    expect(lines).toEqual([
+      'my-app: send failed: aborted https://chat.example.com/[hidden]/send with [hidden]'
+    ])
+  })
+
+  it.each([
+    ['hidden', 'token hidden failed', 'token [hidden] failed'],
+    ['  ', 'connection refused', 'connection refused'],
+    [
+      'de',
+      'denied',
+      'The plugin reported a problem. Its text is left out, because it may contain a secret.'
+    ]
+  ])('takes the secret %j out of a text once', async (token, text, shown) => {
+    const refusal = { kind: 'never', why: 'refused', text }
+    const { connect } = await start(
+      () => ({ ...ME, send: () => refusal, close: () => null }),
+      token
+    )
+    expect(await (await connect()).send(POST)).toEqual({ ...refusal, text: shown })
   })
 
   // Two connections of one login answer twice, or the app throws one of them out for good.
@@ -281,11 +329,18 @@ describe('orca.chat between Orca and a plugin', () => {
 
   const never = () => new Promise(() => undefined)
   const send = () => undefined
+  /** The answer a process gives that is ending, from one that runs on. */
+  const answerUnavailable = () => {
+    const closing = worker.process!.sent.findLast(({ kind }) => kind === 'req')!
+    worker.process!.emit('message', pluginFailure(closing.id, pluginError('unavailable', 'busy')))
+    return never()
+  }
   it.each<[string, PluginConnect, number]>([
     ['connect hangs', never, 65_000],
     ['close hangs', () => ({ ...ME, send, close: never }), 5_000],
     ['close fails', () => ({ ...ME, send, close: () => Promise.reject(new Error('busy')) }), 0],
-    ['connection has no close', () => ({ ...ME, send }), 0]
+    ['connection has no close', () => ({ ...ME, send }), 0],
+    ['close says it is unavailable', () => ({ ...ME, send, close: answerUnavailable }), 0]
   ])('lets go of an account only once the process has ended: its %s', async (_what, open, ms) => {
     const { connect, handle } = await start(open)
     let goneBeforeExit = false
@@ -307,6 +362,14 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(goneBeforeExit).toBe(false)
     expect(nextTry).toBe('refused, running: false')
     await handle.dispose()
+  })
+
+  it('sends nothing for a connect that was stopped before it began', async () => {
+    const { connect } = await start(() => ({ ...ME, send, close: () => undefined }))
+    await connect()
+    const sent = worker.process!.sent.length
+    await expect(connect(AbortSignal.abort())).rejects.toThrow('cancelled')
+    expect(worker.process!.sent).toHaveLength(sent)
   })
 
   it('counts a close during the stopping only once the plugin is gone', async () => {
