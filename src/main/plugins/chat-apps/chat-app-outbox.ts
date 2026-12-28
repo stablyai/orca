@@ -34,6 +34,7 @@ import {
   type ChatAppOwnerNotice,
   type ChatAppSayOptions,
   newPost,
+  stopButton,
   questionOf,
   type Row
 } from './chat-app-answer-rows'
@@ -148,11 +149,15 @@ export class ChatAppOutbox {
   }
 
   /** The post that is changed while the assistant works; undefined when there is nothing to change. */
-  async working(account: string, externalId: string, text: string, replyTo: string) {
+  async working(account: string, externalId: string, text: string, replyTo: string, stop?: string) {
     const open = this.open.get(account)
-    const post = { ...newPost(text), working: true as const }
+    const plain = { ...newPost(text), working: true as const }
     const options = { replyTo, joins: true as const }
-    const result = open && (await this.send(open, externalId, post, options))
+    const post = { ...plain, ...(stop ? { buttons: [stopButton(stop)] } : {}) }
+    let result = open && (await this.send(open, externalId, post, options))
+    if (open && stop && result?.kind === 'never' && result.why === 'refused') {
+      result = await this.send(open, externalId, plain, options)
+    }
     if (result?.kind !== 'done' || !result.id) {
       return undefined
     }

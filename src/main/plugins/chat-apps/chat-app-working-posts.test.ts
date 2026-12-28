@@ -30,10 +30,13 @@ let signs: Set<string>
 /** How many posts were taken away. */
 let gone: number
 let can: string[]
+/** Whether the app shows buttons; and the last one that it was given. */
+let hasButtons: boolean
+let button: string | undefined
 /** Before the app takes a post, a change or a removal. */
 let app: (call: 'send' | 'edit' | 'remove' | 'busy') => Promise<ChatSendResult | void> | void
 /** The same for a "working" post alone. */
-let asWorking: (message: ChatOutgoing) => Promise<ChatSendResult | void> | void
+let asWorking: (message: ChatOutgoing) => Promise<ChatSendResult | void> | ChatSendResult | void
 let quit: () => void
 
 beforeEach(() => {
@@ -43,6 +46,8 @@ beforeEach(() => {
   signs = new Set()
   gone = 0
   can = ['edit', 'remove']
+  hasButtons = false
+  button = undefined
   app = () => undefined
   asWorking = () => undefined
   quit = () => undefined
@@ -70,7 +75,10 @@ async function startOrca() {
   const connection: PluginChatConnection = {
     me: { id: 'scout' },
     can,
-    limits: { text: { max: 4_000, countIn: 'characters' } },
+    limits: {
+      text: { max: 4_000, countIn: 'characters' },
+      ...(hasButtons ? { buttons: { max: 5 } } : {})
+    },
     start: () => undefined,
     gone: new AbortController().signal,
     close: async () => undefined,
@@ -78,6 +86,7 @@ async function startOrca() {
       const { id, text } = message
       const said = (await app('send')) ?? (message.working ? await asWorking(message) : undefined)
       if (!said) {
+        button = message.buttons?.[0]?.id
         shown.set(id, text)
       }
       return said ?? { kind: 'done', id }
@@ -424,4 +433,71 @@ it('takes off a sign that is just being put on when the account goes', async () 
   slow.resolve()
   await left
   expect([...signs]).toEqual([])
+})
+
+/** A press on the "working" post, and the turns that were stopped by it. */
+async function stopping({ working }: Awaited<ReturnType<typeof startOrca>>) {
+  const stopped: unknown[] = []
+  let said: object = { outcome: 'accepted' }
+  const seam = {
+    cancel: async (
+      ...[, { externalId }, , turn]: [unknown, { externalId: string }, string, number]
+    ) => {
+      stopped.push([externalId, turn])
+      return said
+    }
+  }
+  const [post = ''] = shown.keys()
+  const press = (more: object = {}, account = ID) =>
+    working.stop(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a stop uses only this member.
+      seam as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only handed on.
+      {} as never,
+      account,
+      { id: 'k1', at: { chat: 'room', message: post }, button: button!, sender: ACCOUNT, ...more }
+    )
+  return { stopped, press, answers: (next: object) => (said = next) }
+}
+const turn = (kind: 'turn-started' | 'turn-ended', at: number) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of the event.
+  ({ kind, at, conversation: { source: 'plugin', externalId: ROOM } }) as ConversationEvent
+
+it('stops only the work that its post shows, and only from there', async () => {
+  hasButtons = true
+  const orca = await startOrca()
+  orca.ask('q1')()
+  await expect.poll(texts).toEqual([WORKING])
+  const { press, stopped, answers } = await stopping(orca)
+  orca.working.handle(turn('turn-started', 7))
+  expect(await press({}, `${ID}2`)).toEqual({ note: 'No active turn to stop.' })
+  await press({ at: { chat: 'other', message: 'm' } })
+  await press({ at: { chat: 'room', message: 'older' } })
+  await press({ button: 'stop-abc' })
+  expect(stopped).toEqual([])
+  expect(await press()).toEqual({ note: 'Stopping…' })
+  orca.working.handle(turn('turn-ended', 8))
+  orca.working.handle(turn('turn-started', 9))
+  answers({ outcome: 'refused', reason: 'turn_not_running' })
+  expect(await press()).toEqual({ note: 'No active turn to stop.' })
+  answers({ outcome: 'unknown', reason: 'writer_failed' })
+  expect(await press()).toEqual({ note: expect.stringContaining("Couldn't") })
+  expect(stopped).toEqual([7, 9, 9].map((at) => [ROOM, at]))
+  orca.answer('q1')
+  await expect.poll(texts).toEqual(['Answer to q1'])
+  expect(await press()).toEqual({ note: 'No active turn to stop.' })
+  expect(stopped).toHaveLength(3)
+})
+
+it('shows the post without a button when the app has none or refuses it', async () => {
+  const plain = await startOrca()
+  plain.ask('q1')()
+  await expect.poll(texts).toEqual([WORKING])
+  expect(button).toBeUndefined()
+  shown.clear()
+  hasButtons = true
+  asWorking = ({ buttons }) => (buttons ? { kind: 'never', why: 'refused' } : undefined)
+  const { ask } = await startOrca()
+  ask('q2')()
+  await expect.poll(texts).toEqual([WORKING])
 })

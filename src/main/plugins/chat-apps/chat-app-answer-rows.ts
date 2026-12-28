@@ -13,6 +13,8 @@ export const answerKey = (externalId: string, answerDeliveryId: string): string 
 
 export const newPost = (text: string): ChatAppPlan['posts'][number] => ({ id: randomUUID(), text })
 
+export const stopButton = (id: string): ChatButton => ({ id, label: 'Stop', style: 'bad' })
+
 /** The message that an answer is for; a report has none. */
 export function questionOf({ fill }: Row): string | undefined {
   const [, message] = fill.answerDeliveryId.split('/')

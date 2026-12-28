@@ -92,7 +92,8 @@ async function ask(
     id: 'bot-1',
     members: [{ id: 'maya', name: 'Maya', source: 'plugin', workspaceId: ACCOUNT }]
   })
-  const working = { handle: () => undefined }
+  const stop = vi.fn<() => Promise<object>>(async () => ({ note: 'Stopping…' }))
+  const working = { handle: () => undefined, stop }
   const base = { seam: () => seam, host: () => ({}), outbox, state, working, bot: () => bot }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question and a press use only these members.
   const questions = new ChatAppQuestions(base as never)
@@ -116,7 +117,7 @@ async function ask(
       sender: NOOR,
       ...more
     })
-  return { answer, say, edit, seam, news, press }
+  return { answer, say, edit, seam, news, press, stop }
 }
 
 it('answers with the pressed choice once, and shows whose it was', async () => {
@@ -265,4 +266,22 @@ it.each([
   expect(formatConnectorApprovalSummary(approval, 'Run a command?', options)).toMatch(
     /```\nrm \*\.log \*\n```$/
   )
+})
+
+it('lets nobody stop the work who may not ask, and waits for no slow stop', async () => {
+  const { press, stop, answer } = await ask()
+  const button = 'stop-abc'
+  expect(await press({ button, sender: { id: 'ben' } })).toEqual({
+    note: expect.stringContaining('can stop this')
+  })
+  expect(stop).not.toHaveBeenCalled()
+  stop.mockReturnValueOnce(new Promise(() => {}))
+  const slow = press({ button, id: 'k2' })
+  await vi.advanceTimersByTimeAsync(2_000)
+  expect(await slow).toEqual({ note: 'Stopping…' })
+  stop.mockRejectedValueOnce(new Error('gone'))
+  expect(await press({ button, id: 'k3' })).toEqual({
+    note: expect.stringContaining("Couldn't stop")
+  })
+  expect(answer).not.toHaveBeenCalled()
 })
