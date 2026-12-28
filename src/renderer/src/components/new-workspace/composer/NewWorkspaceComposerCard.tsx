@@ -113,6 +113,10 @@ export default function NewWorkspaceComposerCard(
     draft: SparsePresetDraft
   } | null>(null)
   const sparseDraft = heldSparseDraft?.key === sparseDraftKey ? heldSparseDraft.draft : null
+  const ownsSparseSave = useLatestHandler(
+    (draft: SparsePresetDraft, selected: string | null) =>
+      sparseDraft === draft && props.sparseSelectedPresetId === selected
+  )
   const handleSparseDraftChange = React.useCallback(
     (draft: SparsePresetDraft | null) =>
       setHeldSparseDraft((current) =>
@@ -340,6 +344,7 @@ export default function NewWorkspaceComposerCard(
       {...props}
       onSparseDraftStateChange={handleSparseDraftStateChange}
       sparseDraftState={sparseDraftState}
+      ownsSparseSave={ownsSparseSave}
       sparseDraft={sparseDraft}
       onSparseDraftChange={handleSparseDraftChange}
       branchNameInputId={branchNameInputId}

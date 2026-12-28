@@ -93,8 +93,11 @@ export function useComposerQuickAgent(
   const [quickAgentPick, setQuickAgentPick] = useState<QuickAgentPick>(
     resumed?.agent ? savedPick(resumed.agent) : (recovery ?? { agent: null })
   )
+  const [originalProject] = useState(cardProps.selectedProjectId)
   const { saved } = quickAgentPick
-  if (saved && !saved.settled && agentRows && observation.model.state === 'settled') {
+  if (saved && !saved.settled && originalProject !== cardProps.selectedProjectId) {
+    setQuickAgentPick({ agent: quickAgentPick.agent })
+  } else if (saved && !saved.settled && agentRows && observation.model.state === 'settled') {
     // The form reopens on the project it was left on, so this is the menu the pick belongs to.
     setQuickAgentPick({
       ...quickAgentPick,

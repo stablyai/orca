@@ -36,6 +36,7 @@ type SparseCheckoutPresetSelectProps = {
   disabledReason?: string
   onEditingChange?: (editing: boolean) => void
   /** Held by the form, so an unsaved draft outlives the popover this is in. */
+  ownsSparseSave?: (draft: SparsePresetDraft, selected: string | null) => boolean
   draft: SparsePresetDraft | null
   onDraftChange: (draft: SparsePresetDraft | null) => void
   onDraftStateChange?: (state: SparsePresetDraftState) => void
@@ -53,6 +54,7 @@ export default function SparseCheckoutPresetSelect({
   disabledReason,
   onEditingChange,
   draft,
+  ownsSparseSave,
   onDraftChange: setDraft,
   onDraftStateChange,
   compact = false,
@@ -223,6 +225,9 @@ export default function SparseCheckoutPresetSelect({
         directories: parsedDirectories.directories
       })
       // Closing the popover meanwhile must not leave the saved draft behind.
+      if (ownsSparseSave && !ownsSparseSave(draft, selectedPresetId)) {
+        return
+      }
       if (saved) {
         if (draft.mode === 'new' || selectedPresetId === saved.id) {
           onSelectPreset(saved)
@@ -251,6 +256,7 @@ export default function SparseCheckoutPresetSelect({
     finishDraft,
     hostId,
     mountedRef,
+    ownsSparseSave,
     onSelectPreset,
     parsedDirectories,
     repoId,
