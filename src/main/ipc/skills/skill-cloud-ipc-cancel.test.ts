@@ -14,7 +14,7 @@ it.each([
   ['skills:installBundlePackageVersion', { packageId: 'pkg', selectedSkillIds: ['demo'] }]
 ] as const)('cancel during %s authorization prevents replacement', async (channel, source) => {
   const pending = Promise.withResolvers<AbortSignal>()
-  const grant = Promise.withResolvers<{ status: 'reconnect-required' }>()
+  const grant = Promise.withResolvers<unknown>()
   const hold = ({ signal }: { signal: AbortSignal }) => {
     pending.resolve(signal)
     return grant.promise
@@ -47,7 +47,7 @@ it.each([
   })
   const signal = await pending.promise
   await handlers.get('skills:cancelInstall')!(event, { operationId })
-  grant.resolve({ status: 'reconnect-required' })
+  grant.resolve({ status: 'ok', value: { version: { versionId: 'v2' } } })
   expect(await result).toEqual({ status: 'cancelled' })
   expect(signal.aborted).toBe(true)
 })

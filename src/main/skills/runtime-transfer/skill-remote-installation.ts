@@ -37,6 +37,13 @@ const DEVELOPMENT_DOWNLOAD_POLICY_FAILURES = new Set([
   'skill-download-origin-rejected'
 ])
 
+function canCancelInstall(
+  environmentId: string,
+  capabilities: readonly RuntimeCapability[]
+): boolean {
+  return !environmentId.startsWith('ssh:') && capabilities.includes(SKILL_INSTALL_CANCEL_CAPABILITY)
+}
+
 async function install(
   userDataPath: string,
   environmentId: string,
@@ -46,6 +53,10 @@ async function install(
 ): Promise<RuntimeRpcResponse<unknown>> {
   throwIfSkillTransferCancelled(signal)
   const method = 'selectedSkillIds' in request ? 'skills.installBundle' : 'skills.install'
+  const args = [userDataPath, environmentId, method, request, 5 * 60_000] as const
+  if (!canCancelInstall(environmentId, capabilities)) {
+    return callRuntimeEnvironment(...args)
+  }
   const cancel = () => {
     void callRuntimeEnvironment(
       userDataPath,
@@ -55,10 +66,7 @@ async function install(
       15_000
     ).catch(() => undefined)
   }
-  if (capabilities.includes(SKILL_INSTALL_CANCEL_CAPABILITY) && !environmentId.startsWith('ssh:')) {
-    signal?.addEventListener('abort', cancel, { once: true })
-  }
-  const args = [userDataPath, environmentId, method, request, 5 * 60_000] as const
+  signal?.addEventListener('abort', cancel, { once: true })
   try {
     return await callRuntimeEnvironment(...args, undefined, undefined, { signal })
   } finally {
@@ -115,8 +123,18 @@ function remoteFailure(response: RuntimeRpcResponse<unknown>): Error {
     : new Error('skill-install-remote-failed')
 }
 
-function retryableRemoteInstallTransportError(error: unknown): boolean {
-  return isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
+function installRetryOptions(input: {
+  environmentId: string
+  capabilities: readonly RuntimeCapability[]
+  signal?: AbortSignal
+}) {
+  // An uncancellable host can still commit after Cancel. Preserve its reply and stop retries.
+  return {
+    signal: canCancelInstall(input.environmentId, input.capabilities) ? input.signal : undefined,
+    retryable: (error: unknown) =>
+      !input.signal?.aborted &&
+      isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
+  }
 }
 
 export async function installSkillOnRemoteRuntime(input: {
@@ -139,8 +157,7 @@ export async function installSkillOnRemoteRuntime(input: {
   }
   const grant = request.ingress
   const direct = await retrySkillTransferRpc({
-    signal: input.signal,
-    retryable: retryableRemoteInstallTransportError,
+    ...installRetryOptions(input),
     call: () =>
       install(input.userDataPath, input.environmentId, request, input.capabilities, input.signal)
   })
@@ -159,8 +176,7 @@ export async function installSkillOnRemoteRuntime(input: {
   }
 
   return retrySkillTransferRpc({
-    signal: input.signal,
-    retryable: retryableRemoteInstallTransportError,
+    ...installRetryOptions(input),
     call: async () => {
       const transfer = await transferSkillPackageToRuntime({
         userDataPath: input.userDataPath,
@@ -230,8 +246,7 @@ export async function installSkillBundleOnRemoteRuntime(input: {
   try {
     const grant = request.ingress
     const direct = await retrySkillTransferRpc({
-      signal: input.signal,
-      retryable: retryableRemoteInstallTransportError,
+      ...installRetryOptions(input),
       call: () =>
         install(input.userDataPath, input.environmentId, request, input.capabilities, input.signal)
     })
@@ -249,8 +264,7 @@ export async function installSkillBundleOnRemoteRuntime(input: {
       throw new Error('skill-bundle-remote-download-unavailable')
     }
     return await retrySkillTransferRpc({
-      signal: input.signal,
-      retryable: retryableRemoteInstallTransportError,
+      ...installRetryOptions(input),
       call: async () => {
         const transfer = await transferSkillPackageToRuntime({
           userDataPath: input.userDataPath,

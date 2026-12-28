@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { app, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
+import { isAbortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE } from '#shared/skills/capabilities/skill-install-capability'
 import type {
   SkillDiscoveryResult,
@@ -107,12 +108,11 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
       try {
         const result = await run(event, input, signal)
         if (result.status !== 'ok') {
-          signal.throwIfAborted()
           return result
         }
         return { ...result, value: { ...result.value, operationId: input.operationId } }
       } catch (error) {
-        if (!signal.aborted) {
+        if (!isAbortSignalReason(signal, error)) {
           throw error
         }
         return { status: 'cancelled' as const }
@@ -141,8 +141,8 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
       installTarget,
       signal
     })
-    signal.throwIfAborted()
     if (grant.status === 'ok') {
+      signal.throwIfAborted()
       assertSkillCloudGrantVersion(grant.value, input.versionId)
       sendSkillInstallProgress(event, { operationId: input.operationId, phase: 'installing' })
     }
@@ -172,8 +172,8 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
       installTarget,
       signal
     })
-    signal.throwIfAborted()
     if (grant.status === 'ok') {
+      signal.throwIfAborted()
       assertSkillCloudGrantVersion(grant.value, input.versionId)
       sendSkillInstallProgress(event, { operationId: input.operationId, phase: 'installing' })
     }
@@ -201,8 +201,8 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
       input.versionId,
       { installTarget, signal }
     )
-    signal.throwIfAborted()
     if (grant.status === 'ok') {
+      signal.throwIfAborted()
       assertSkillCloudGrantVersion(grant.value, input.versionId)
       sendSkillInstallProgress(event, { operationId: input.operationId, phase: 'installing' })
     }
@@ -232,8 +232,8 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
       input.versionId,
       { installTarget, signal }
     )
-    signal.throwIfAborted()
     if (grant.status === 'ok') {
+      signal.throwIfAborted()
       assertSkillCloudGrantVersion(grant.value, input.versionId)
       sendSkillInstallProgress(event, { operationId: input.operationId, phase: 'installing' })
     }
