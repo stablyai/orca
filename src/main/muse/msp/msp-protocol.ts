@@ -103,8 +103,7 @@ export const mspModelEffortVariantSchema = lazyZodSchema(() =>
       return {
         ...rest,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refine() above guarantees tier is a string whenever effort is absent.
-        effort: effort ?? (tier as string),
-        ...(variant.description !== undefined ? { description: variant.description } : {})
+        effort: effort ?? (tier as string)
       }
     })
 )
