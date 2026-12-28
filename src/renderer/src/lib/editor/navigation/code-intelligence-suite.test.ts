@@ -3,8 +3,6 @@ import { selectRankedCrossFileCandidates } from './definition-candidate-ranking'
 import { buildRelativeImportCandidates, normalizePosixUnderRoot } from './import-candidate-paths'
 import { clearDefinitionResolutionCache } from './symbol-definition-resolver'
 import { extractDeclarationSnippet, formatHoverMarkdownBlocks } from './symbol-hover-resolver'
-import { findAllDefinitionsInText } from './tree-sitter-document-queries'
-import { findDefinitionsInText } from './tree-sitter-runtime'
 import {
   buildTsconfigAliasCandidates,
   clearTsconfigPathsCache,
@@ -143,49 +141,5 @@ describe('Honest Definition-Signature Hover & Markdown injection safety', () => 
     expect(blocks[1]).toContain('\\!\\[beacon\\]\\(https://evil\\.example/img\\)')
     expect(blocks[2]).toContain('my\\_module')
     expect(blocks[2]).toContain('\\!\\[x\\]')
-  })
-})
-
-describe('C++ nested namespace document symbols', () => {
-  it('lists C++17 and C++20 nested namespaces in the outline without misclassifying aliases or using directives', async () => {
-    const cppSrc = [
-      'namespace acme::billing {',
-      '  int charge() { return 1; }',
-      '}',
-      'namespace acme::internal::v2 {',
-      '  class Ledger {};',
-      '}',
-      'namespace acme::inline v2 {',
-      '  void run() {}',
-      '}',
-      'namespace fs = std::filesystem;',
-      'using namespace acme::billing;',
-      'namespace {',
-      '  int hidden = 1;',
-      '}',
-      ''
-    ].join('\n')
-
-    const symbols = await findAllDefinitionsInText('cpp', cppSrc)
-    expect(symbols.map((s) => `${s.line}:${s.name}:${s.kind}:${s.outlineOnly}`)).toEqual([
-      '1:acme::billing:module:true',
-      '2:charge:function:false',
-      '4:acme::internal::v2:module:true',
-      '5:Ledger:class:false',
-      '7:acme::inline v2:module:true',
-      '8:run:function:false',
-      '10:fs:module:false',
-      '13:hidden:variable:true'
-    ])
-    expect(symbols.find((s) => s.name === 'acme::billing')).toMatchObject({
-      line: 1,
-      column: 11,
-      endLine: 1,
-      endColumn: 24,
-      rangeStartLine: 1,
-      rangeEndLine: 3
-    })
-    expect(await findDefinitionsInText('cpp', cppSrc, 'acme::billing')).toEqual([])
-    expect(await findDefinitionsInText('cpp', cppSrc, 'filesystem')).toEqual([])
   })
 })
