@@ -53,7 +53,7 @@ async function reopen(v) {
     const l = await count(); n.lines = sum(l); n.shown = l.join(' ')
     n.mbAfter = mb(); n.disk = sum(disk())
     n.log = [...new Set(d.appLog().split('\n').filter((x) => /\[history\]/.test(x)).map((x) => x.replace(/:? [\w-]+::.*/, '').slice(0, 120)))]
-    d.log('overlay', v, d.appLog().split('\n').filter((x) => /\[overlay\]/.test(x)).slice(0, 60).map((x) => x.replace('[overlay] ', '')).join(' | '))
+    d.log('overlay', v, d.appLog().split('\n').filter((x) => /\[overlay\]/.test(x)).map((x) => x.replace('[overlay] ', '')).join(' | '))
     if (v !== 'before') must(n.lines.short === 0, `${n.lines.short} short`)
   })
 }
