@@ -139,6 +139,10 @@ function TimeDigitInput({
   const commit = (raw: string): void => {
     const hour24 = period ? parseTypedHour24(raw) : null
     if (hour24 === null) {
+      if (raw === '') {
+        // Nothing is left to correct, so the AM or PM on the button counts.
+        replacedPeriodRef.current = undefined
+      }
       commitValue(resolveDigitCommit(raw, value, min, max))
       return
     }
@@ -183,6 +187,9 @@ function TimeDigitInput({
           const delta = event.key === 'ArrowUp' ? 1 : -1
           const hour24 = period ? parseTypedHour24(text) : null
           if (hour24 === null) {
+            if (text === '') {
+              replacedPeriodRef.current = undefined
+            }
             commitValue(resolveDigitStep(text, value, min, max, delta))
           } else {
             const stepped = (hour24 + delta + 24) % 24
