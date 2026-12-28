@@ -19,7 +19,7 @@ export type NativeChatMarkdownImageOwner = {
   wslMovedFileLinkContext?: NativeChatFileLinkContext | null
   /** Where the chat's own files are read; null for a moved chat, whose project files are `movedFiles`. */
   runtimeContext: NativeChatImageRuntimeContext
-  /** No place still loading can supply the files `runtimeContext` or `movedFiles` lack. */
+  /** No place still loading can supply the files these contexts lack; absent where not tracked. */
   filesUnreachable?: boolean
   /** Absent while the moved project's host does not list it. */
   movedFiles?: RuntimeFileOperationArgs

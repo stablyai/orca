@@ -70,7 +70,6 @@ type BotGroupTurnProps = {
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
     : never
-  filesUnreachable: boolean
   roomLinks: BotGroupRoomLinks
   roomRows: BotGroupTranscriptRows
   tabId: string
@@ -126,7 +125,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   onReply,
   scrollMessageToTop,
   files,
-  filesUnreachable,
   roomLinks,
   roomRows,
   tabId,
@@ -344,7 +342,6 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   return (
     <BotGroupTranscriptOwner
       context={files}
-      filesUnreachable={filesUnreachable}
       sessionId={turn.sessionId}
       tabId={tabId}
       isVisible={isVisible}

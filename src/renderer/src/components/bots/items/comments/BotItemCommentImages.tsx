@@ -48,8 +48,7 @@ export function BotItemCommentImages({
   stagedScope?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const owner = useContext(NativeChatMarkdownImageOwnerContext)
-  const runtimeContext = owner?.runtimeContext ?? null
+  const runtimeContext = useContext(NativeChatMarkdownImageOwnerContext)?.runtimeContext ?? null
   const [all, setAll] = useState(false)
   const blocks = useMemo(
     () =>
@@ -90,7 +89,6 @@ export function BotItemCommentImages({
               block={block}
               preview={{ key, register }}
               runtimeContext={runtimeContext}
-              unreachable={owner?.filesUnreachable}
               stagedScope={stagedScope}
               onOpen={() => setViewing(index)}
               className={layout.tile}

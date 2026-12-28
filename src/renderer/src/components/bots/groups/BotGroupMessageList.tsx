@@ -61,7 +61,6 @@ export function BotGroupMessageList({
   ownerRows,
   roomContext,
   fileContexts,
-  filesUnreachable,
   roomLinks,
   roomRows,
   sessions,
@@ -88,7 +87,6 @@ export function BotGroupMessageList({
   ownerRows: ReadonlyMap<string, NativeChatMessage>
   roomContext: BotGroupFileContext | null
   fileContexts: ReadonlyMap<string, BotGroupFileContext>
-  filesUnreachable: (ownerId: string) => boolean
   roomLinks: BotGroupRoomLinks
   roomRows: BotGroupTranscriptRows
   sessions: ReadonlyMap<string, BotGroupSession>
@@ -334,7 +332,6 @@ export function BotGroupMessageList({
                     tabId={tabId}
                     isVisible={isVisible}
                     files={fileContexts.get(turn.botId) ?? null}
-                    filesUnreachable={filesUnreachable(turn.botId)}
                     roomLinks={roomLinks}
                     roomRows={roomRows}
                     session={sessions.get(turn.sessionId)}

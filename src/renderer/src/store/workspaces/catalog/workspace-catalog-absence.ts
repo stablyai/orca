@@ -22,16 +22,6 @@ export function workspaceCatalogConfirmsAbsence(
   return folderWorkspaceCatalogConfirmsAbsence(state, scope.folderWorkspaceId, hostId)
 }
 
-/** Whether the host's own folder list is in, from the connection it has now. */
-export function hasCurrentFolderWorkspaceCatalog(
-  state: Pick<AppState, 'folderWorkspaceCatalogByHost' | 'removedRuntimeEnvironmentIds'>,
-  hostId: ExecutionHostId
-): boolean {
-  const target = ipcOrRuntimeTargetForHostId(hostId)
-  const catalog = target && state.folderWorkspaceCatalogByHost[getRuntimeTargetHostId(target)]
-  return Boolean(catalog && isHostCatalogIdentityCurrent(state, catalog))
-}
-
 export function folderWorkspaceCatalogConfirmsAbsence(
   state: Pick<
     AppState,
@@ -43,8 +33,11 @@ export function folderWorkspaceCatalogConfirmsAbsence(
   folderWorkspaceId: string,
   hostId: ExecutionHostId
 ): boolean {
-  return (
-    hasCurrentFolderWorkspaceCatalog(state, hostId) &&
+  const target = ipcOrRuntimeTargetForHostId(hostId)
+  const catalog = target && state.folderWorkspaceCatalogByHost[getRuntimeTargetHostId(target)]
+  return Boolean(
+    catalog &&
+    isHostCatalogIdentityCurrent(state, catalog) &&
     !selectFolderWorkspaces(state).some(
       (folder) =>
         folder.id === folderWorkspaceId &&

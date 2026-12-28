@@ -21,6 +21,7 @@ import {
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import {
+  ImageLabelChip,
   LOCAL_STAGED_IMAGE_CONTEXT,
   useTranscriptImageSrc,
   type ImageRef
@@ -60,7 +61,7 @@ export function NativeChatImageTile({
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
   viewed?: boolean
-  /** A missing `runtimeContext` is settled, not still loading. */
+  /** Whether a missing `runtimeContext` is settled; absent where that is not tracked. */
   unreachable?: boolean
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
@@ -195,7 +196,7 @@ function NativeChatImageTileContent({
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
   viewed?: boolean
-  /** A missing `runtimeContext` is settled, not still loading. */
+  /** Whether a missing `runtimeContext` is settled; absent where that is not tracked. */
   unreachable?: boolean
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
@@ -309,8 +310,7 @@ function NativeChatImageTileContent({
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
   const failedForGood = useStickyFailure(failed, Boolean(showPreview))
   // Not sticky: a place found later loads again.
-  const gone =
-    failedForGood || (!source && (unreachable === true || !(block.url?.trim() || block.path)))
+  const gone = failedForGood || (!source && (unreachable || !(block.url?.trim() || block.path)))
   useLayoutEffect(() => {
     if (register && key && verdict !== undefined) {
       return register(key, verdict)
@@ -318,10 +318,13 @@ function NativeChatImageTileContent({
     return undefined
   }, [key, register, verdict])
 
-  if (unavailable && !showPreview && (gone || !source)) {
+  // Where nobody tracks whether the place is still loading, the picture shows its name.
+  const instead =
+    unavailable ?? (!source && unreachable === undefined ? <ImageLabelChip label={label} /> : null)
+  if (instead && !showPreview && (gone || !source)) {
     return (
       <div ref={ref} className="min-w-0 max-w-full">
-        {unavailable}
+        {instead}
       </div>
     )
   }

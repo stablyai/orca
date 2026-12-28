@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotFoldersListed } from '../groups/BotGroupTranscriptOwner'
 import { useBotItemViewFileContext, useBotItemWebLinkSource } from './links/bot-item-link-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -210,16 +209,13 @@ export function BotItemBody(
     jumpToLatest()
   }) satisfies Parameters<typeof useBotItemQuestionSteps>[3])
   const fileLinkContext = fileContext?.fileLinkContext ?? null
-  const foldersListed = useBotFoldersListed(bot.hostId)
-  const filesUnreachable = !fileContext && foldersListed
   const imageOwner = useMemo(
     (): NativeChatMarkdownImageOwner => ({
       fileLinkContext,
       runtimeContext: runtimeContext ?? null,
-      filesUnreachable,
       isVisible: true
     }),
-    [fileLinkContext, runtimeContext, filesUnreachable]
+    [fileLinkContext, runtimeContext]
   )
   const events = early ?? view.events
   // `waitingLine`: the question the comment box names, until a reply is on its way.

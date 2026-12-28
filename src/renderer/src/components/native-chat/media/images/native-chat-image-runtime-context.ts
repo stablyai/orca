@@ -161,18 +161,7 @@ function resolveNativeChatImageRouteContext(
 }
 
 /** Whether an unresolved place is settled: its own computer has listed the project, or is gone. */
-function isNativeChatImageRouteUnreachable(
-  state: Parameters<typeof resolveNativeChatImageRouteContext>[0] &
-    Pick<
-      AppState,
-      | 'workspaceSessionReady'
-      | 'repoCatalogByHost'
-      | 'folderWorkspaceCatalogByHost'
-      | 'worktreeCatalogAuthorityByRepoHost'
-      | 'sshConnectionStates'
-    >,
-  owner: string | null
-): boolean {
+function isNativeChatImageRouteUnreachable(state: OwnerState, owner: string | null): boolean {
   if (
     !owner ||
     // Always here; only its folder can still be loading.
@@ -218,13 +207,10 @@ function isNativeChatImageRouteUnreachable(
 
 function withSshExpectation(
   state: Pick<OwnerState, 'sshConnectionStates' | 'sshStateByEnvironment'>,
-  context: NativeChatImageRoute
-): NativeChatImageRoute {
-  if (context === null || context === 'unreachable') {
-    return context
-  }
-  const host = parseExecutionHostId(context.expectedExecutionHostId)
-  if (host?.kind === 'ssh') {
+  context: NativeChatImageRuntimeContext
+): NativeChatImageRuntimeContext {
+  const host = parseExecutionHostId(context?.expectedExecutionHostId)
+  if (context && host?.kind === 'ssh') {
     try {
       const expectation = captureDirectSshMutationExpectation(
         state,
@@ -271,22 +257,20 @@ function createNativeChatImageRouteSelector(tabId: string) {
         ownerState.owner && ownerState.floatingTab
           ? { [ownerState.owner]: [ownerState.floatingTab] }
           : {}
-      const routeState = {
-        ...ownerState,
-        unifiedTabsByWorktree,
-        structuredSessionLaunchDirectoryByTabId: ownerState.pin ? { [tabId]: ownerState.pin } : {}
-      }
-      const { owner } = ownerState
       baseRoute =
-        resolveNativeChatImageRouteContext(routeState, tabId, owner) ??
-        (isNativeChatImageRouteUnreachable(
-          { ...routeState, sshConnectionStates: state.sshConnectionStates },
-          owner
-        )
-          ? 'unreachable'
-          : null)
+        resolveNativeChatImageRouteContext(
+          {
+            ...ownerState,
+            unifiedTabsByWorktree,
+            structuredSessionLaunchDirectoryByTabId: ownerState.pin
+              ? { [tabId]: ownerState.pin }
+              : {}
+          },
+          tabId,
+          ownerState.owner
+        ) ?? (isNativeChatImageRouteUnreachable(state, ownerState.owner) ? 'unreachable' : null)
     }
-    const resolved = withSshExpectation(state, baseRoute)
+    const resolved = baseRoute === 'unreachable' ? baseRoute : withSshExpectation(state, baseRoute)
     context = shallow(context, resolved) ? context : resolved
     return context
   }
