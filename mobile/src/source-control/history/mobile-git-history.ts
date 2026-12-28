@@ -85,10 +85,11 @@ export async function fetchMobileGitHistory(
 export type MobileGitHistoryPages = {
   items: MobileGitHistoryItem[]
   branch: MobileGitHistoryBranchRange | undefined
+  headRevision: string | undefined
   hasMore: boolean
   // Older hosts ignore skip and would repeat page one.
   canPage: boolean
-  // The host offset after the pages read so far; a HEAD that moved can repeat rows, so it is not items.length.
+  // Use the host offset even when some rows were deduplicated.
   nextSkip: number
 }
 
@@ -97,16 +98,35 @@ export function appendMobileGitHistoryPage(
   result: MobileGitHistoryResult
 ): MobileGitHistoryPages {
   const seen = new Set(previous?.items.map((item) => item.id))
-  // HEAD can move between pages; drop repeats rather than show a commit twice.
+  // Older hosts may omit revisions, so keep deduplicating overlapping pages.
   const fresh = result.items.filter((item) => !seen.has(item.id))
   const canPage = result.skip !== undefined
   return {
     items: previous ? [...previous.items, ...fresh] : result.items,
     branch: result.branch ?? previous?.branch,
+    headRevision: result.currentRef?.revision,
     hasMore: canPage && result.hasMore === true,
     canPage,
     nextSkip: (result.skip ?? 0) + result.items.length
   }
+}
+
+/** An offset belongs to the HEAD and base revisions that produced the loaded rows. */
+export async function readNextMobileGitHistoryPage(
+  pages: MobileGitHistoryPages,
+  readPage: (skip: number) => Promise<MobileGitHistoryResult>,
+  isCurrent: () => boolean
+): Promise<MobileGitHistoryPages | null> {
+  const result = await readPage(pages.nextSkip)
+  if (!isCurrent()) {
+    return null
+  }
+  const rangeChanged =
+    pages.headRevision !== result.currentRef?.revision ||
+    pages.branch?.baseRef.revision !== result.branch?.baseRef.revision
+  return rangeChanged
+    ? appendMobileGitHistoryPage(null, await readPage(0))
+    : appendMobileGitHistoryPage(pages, result)
 }
 
 export type MobileCommitListRow = MobileCommitRow & {
