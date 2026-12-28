@@ -948,7 +948,7 @@ describe('worker fallback agents when the agent stops answering', () => {
     const end = (dispatchId: string) =>
       observeWorkerEnd(
         fixture.db,
-        fixture.runtime.getRuntimeId(),
+        fixture.runtime.parts.host.getRuntimeId(),
         fixture.db.dispatches.getDispatchContextById(dispatchId)!,
         {
           fence: `pty:${dispatchId}`,
