@@ -11,7 +11,7 @@ import { CODE_UNITS, cutPromptText } from '../external-conversations/cut-prompt-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { isPrivateTelegramChatId, type TelegramConversationTarget } from './telegram-addressing'
-import type { TelegramInlineKeyboardMarkup } from './telegram-api-types'
+import { TelegramApiError, type TelegramInlineKeyboardMarkup } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { escapeTelegramHtml, TELEGRAM_MAX_MESSAGE_CHARS } from './telegram-format'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -159,8 +159,18 @@ export async function putTelegramItemCard(
         )
   }
   if (ref) {
-    await client.editMessageText({ ...message, messageId: Number(ref) })
-    return ref
+    try {
+      await client.editMessageText({ ...message, messageId: Number(ref) })
+      return ref
+    } catch (error) {
+      if (!(error instanceof TelegramApiError) || error.httpStatus !== 400) {
+        throw error
+      }
+      // Refused for good. Unless the message already reads so, an open question is posted anew.
+      if (closed || /not modified/i.test(error.description)) {
+        return ref
+      }
+    }
   }
   const sent = await client.sendMessage({
     ...message,

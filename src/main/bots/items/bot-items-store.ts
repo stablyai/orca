@@ -132,9 +132,9 @@ export class BotItemsStore {
   reportFact: BotItemsReads['reportFact'] = (...args) => this.reads.reportFact(...args)
   itemSlackOrigin: BotItemsReads['itemSlackOrigin'] = (...args) =>
     this.reads.itemSlackOrigin(...args)
-  itemChatCard = (uid: string) => readItemChatCard(this.db, uid)
-  setItemChatCard = (uid: string, card: BotItemPostedCard) =>
-    this.readOnly ? undefined : writeItemChatCard(this.db, uid, card)
+  /** None in a read-only file: a card whose message can't be kept would be posted again. */
+  itemChatCard = (uid: string) => (this.readOnly ? null : readItemChatCard(this.db, uid))
+  setItemChatCard = (uid: string, card: BotItemPostedCard) => writeItemChatCard(this.db, uid, card)
   chatCardUids = (externalId?: string) => readChatCardUids(this.db, externalId)
   madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
   linkedDispatchRefs: BotItemsReads['linkedDispatchRefs'] = (...args) =>

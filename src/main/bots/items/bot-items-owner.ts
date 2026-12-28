@@ -75,7 +75,9 @@ export class BotItemsOwner {
     /** The answered ask's lines, by index, this answer skips: they close unanswered. */
     skipped: readonly number[] = [],
     /** Strict Slack card answer guard enforced atomically inside this transaction. */
-    slackAnswer?: BotItemSlackAnswerGuard
+    slackAnswer?: BotItemSlackAnswerGuard,
+    /** The chat whose card brought the answer: refused once the item has moved on from it. */
+    fromCard?: { botId: string; rootChatId: string }
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
@@ -86,6 +88,14 @@ export class BotItemsOwner {
       const made = requestId === undefined ? null : this.ownerCommentByRequest(uid, requestId)
       if (made !== null) {
         return { uid, eventId: made, unchanged: true }
+      }
+      if (
+        fromCard &&
+        (item.ownerBotId !== fromCard.botId ||
+          item.chatId !== fromCard.rootChatId ||
+          item.assigneeKind !== null)
+      ) {
+        throw new BotItemError('item_changed', `Item ${item.number} has moved on.`)
       }
       const question =
         item.status === 'needs_you' && item.questionEvent !== null

@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import { buildPromptKeyboard } from '../../telegram/telegram-prompt-format'
+import { LarkApiError } from '../../lark/lark-http-transport'
+import type { LarkDeliveryTarget } from '../../lark/lark-bridge-delivery'
+import { putLarkItemCard } from '../../lark/lark-prompt-delivery'
+import type { LarkRestClient } from '../../lark/lark-rest-client'
+import { TelegramApiError } from '../../telegram/telegram-api-types'
+import type { TelegramBotApiClient } from '../../telegram/telegram-bot-api'
+import { buildPromptKeyboard, putTelegramItemCard } from '../../telegram/telegram-prompt-format'
+import type { TelegramStateStore } from '../../telegram/telegram-state-store'
 import type { BotItemChatOrigin } from './bot-item-chat-card-sql'
 import {
   BotItemChatCards,
@@ -321,17 +328,91 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
     await vi.waitFor(() => expect(chat[0]!.closed).toEqual({ how: 'orca', label: 'Tuesday' }))
   })
 
-  it('posts a new question when the old message can no longer be edited', async () => {
-    const { chat, state, start, add, ask } = setUp()
-    const cards = start()
+  it('posts an open card anew only when the app refuses the edit for good', async () => {
+    const card = { key: 'k', title: 'Notes', body: 'Which week?', options: [] }
+    const closed = { ...card, closed: { how: 'orca' } } as const
+    const lark = (code: number, httpStatus: number) =>
+      new LarkApiError({ httpStatus, code, apiMessage: 'refused', path: '/' })
+    const telegram = (description: string) =>
+      new TelegramApiError({ method: 'editMessageText', httpStatus: 400, description })
+    const put = async (error: Error, shown: BotItemChatCard) => {
+      const refuse = async () => {
+        throw error
+      }
+      const larkClient = {
+        patchCardMessage: refuse,
+        sendMessage: async () => ({ messageId: 'new' })
+      }
+      const telegramClient = {
+        editMessageText: refuse,
+        sendMessage: async () => ({ message_id: 9 })
+      }
+      /* oxlint-disable typescript/consistent-type-assertions -- SAFETY: only the calls above are made. */
+      return error instanceof LarkApiError
+        ? putLarkItemCard(
+            larkClient as unknown as LarkRestClient,
+            { chatId: 'oc_1' } as LarkDeliveryTarget,
+            'x',
+            shown,
+            'old',
+            new Set()
+          )
+        : putTelegramItemCard(
+            telegramClient as unknown as TelegramBotApiClient,
+            { addMessageToThread: async () => {} } as unknown as TelegramStateStore,
+            { kind: 'dm', telegramBotId: '900', chatId: 7001 },
+            'x',
+            shown,
+            '5'
+          )
+      /* oxlint-enable typescript/consistent-type-assertions */
+    }
+    expect(await put(lark(230031, 400), card)).toBe('new')
+    expect(await put(lark(230031, 400), closed)).toBe('old')
+    await expect(put(lark(1, 503), card)).rejects.toThrow('refused')
+    expect(await put(telegram('Bad Request: message to edit not found'), card)).toBe('9')
+    expect(await put(telegram('Bad Request: message is not modified'), card)).toBe('5')
+    await expect(put(new Error('offline'), card)).rejects.toThrow('offline')
+  })
+
+  it('refuses an answer whose item moved between the check and the write', async () => {
+    const { store, add, ask, answers } = setUp()
     const uid = add('Release notes', CHAT)
     ask(uid, 'Which day?', 'Tuesday', 'Thursday')
+    const asked = store.get(uid)!.questionEvent!
+    store.reassign(uid, { kind: 'bot', botId: 'other', name: 'Other' }, ASSISTANT)
+    expect(() =>
+      store.ownerComment(
+        uid,
+        'Tuesday',
+        { kind: 'owner' },
+        [],
+        1,
+        'r1',
+        asked,
+        false,
+        [],
+        [],
+        undefined,
+        CHAT
+      )
+    ).toThrow('moved on')
+    expect(answers(uid)).toEqual([])
+  })
+
+  it('names the answer on the card after a long talk', async () => {
+    const { store, chat, start, add, ask } = setUp()
+    const uid = add('Release notes', CHAT)
+    ask(uid, 'Which day?', 'Tuesday', 'Thursday')
+    const cards = start()
     cards.sync([uid])
     await vi.waitFor(() => expect(chat).toHaveLength(1))
-    state.editable = false
-    ask(uid, 'Which week?', 'First', 'Second')
+    for (let i = 0; i < 101; i += 1) {
+      store.comment(uid, `Note ${i}`, ASSISTANT)
+    }
+    store.ownerComment(uid, 'Tuesday', { kind: 'owner' })
     cards.sync([uid])
-    await vi.waitFor(() => expect(chat[1]?.body).toBe('Which week?'))
+    await vi.waitFor(() => expect(chat[0]!.closed).toEqual({ how: 'orca', label: 'Tuesday' }))
   })
 
   it('waits until the running reply has gone out', async () => {

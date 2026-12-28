@@ -4,7 +4,7 @@
 import { redactPostStrings, redactPostText } from '#shared/connectors/connector-post-redaction'
 import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import { botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
-import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
+import { parseBotItemEventId } from '#shared/bots/items/bot-items'
 import type { Bot } from '#shared/bot-types'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import {
@@ -12,7 +12,7 @@ import {
   optionMeanings
 } from '../../external-conversations/external-conversation-option-meanings'
 import { BotItemError } from './bot-item-error'
-import type { BotItemChatOrigin } from './bot-item-chat-card-sql'
+import type { BotItemCardAnswer, BotItemChatOrigin } from './bot-item-chat-card-sql'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
@@ -51,7 +51,8 @@ export type BotItemChatCardsDeps = {
   linkOfChat: (botId: string, chatId: string) => Promise<Link | null | 'unavailable'>
   replyPending: (link: Link) => Promise<boolean>
   accountOf: (origin: BotItemChatOrigin) => string | null
-  /** Posts the card, or rewrites the message `ref`; its message, or null when not connected. */
+  /** Posts the card, or rewrites the message `ref`, posting an open card anew when the app refuses
+   *  that edit; its message, or null when not connected. */
   put: (origin: BotItemChatOrigin, card: BotItemChatCard, ref?: string) => Promise<string | null>
   changed: (items: readonly BotItemRecord[]) => void
   sendOwedMail: () => void
@@ -70,12 +71,16 @@ function questionCard(item: BotItemRecord, ask: BotItemEventRecord): BotItemChat
   const options = decisions.length === 1 && !decisions[0]!.multi ? decisions[0]!.replies : []
   const listed =
     options.length === 0 || options.some(({ label }) => label.length > BUTTON_CLIP_CHARS)
+  // Buttons that would read alike once cut say their number first, as the list does.
+  const alike = new Set(options.map(({ label }) => label.slice(0, BUTTON_CLIP_CHARS)))
+  const numbered = alike.size < options.length
   const text = fitOptionMeanings((room) =>
     decisions
       .map(({ question, replies }) => {
         const meanings = optionMeanings(
           replies.map(({ label, detail }) => ({ label, description: detail })),
-          room
+          room,
+          numbered
         )
         const names = listed ? replies.map(({ label }) => `• ${label}`) : []
         return [question, ...(meanings.length > 0 ? meanings : names)].join('\n')
@@ -86,7 +91,7 @@ function questionCard(item: BotItemRecord, ask: BotItemEventRecord): BotItemChat
     key: cardKey(item.uid, ask.id),
     title: redactPostText(item.title),
     body: unwrapLocalLinks(text || body),
-    options
+    options: numbered ? options.map((o, i) => ({ ...o, label: `${i + 1}. ${o.label}` })) : options
   }
 }
 
@@ -135,20 +140,15 @@ export class BotItemChatCards {
       }
       const card = questionCard(item, ask)
       const ref = posted?.open || posted?.ask === ask.id ? posted.ref : undefined
-      const shown = await this.deps.put(origin, card, ref).catch((error: unknown) => {
-        if (!ref || posted?.ask === ask.id) {
-          throw error
-        }
-        // Lark refuses to edit an old message; a new question must still reach the chat.
-        return this.deps.put(origin, card)
-      })
+      const shown = await this.deps.put(origin, card, ref)
       if (shown) {
         await store.setItemChatCard(uid, { ask: ask.id, ref: shown, open: true })
       }
     } else if (posted?.open) {
-      const [asked, ...later] = await store.events(uid, posted.ask - 1, 100)
+      const [asked] = await store.events(uid, posted.ask - 1, 1)
+      const answer = (await store.itemChatCard(uid))?.answer
       const unanswered = item.status === 'needs_you' || waitingAsk !== null
-      const closed = unanswered ? ({ how: 'open_in_orca' } as const) : answerOf(asked, later)
+      const closed = unanswered ? ({ how: 'open_in_orca' } as const) : answerOf(asked, answer)
       const card = asked && { ...questionCard(item, asked), options: [], closed }
       if (card && (await this.deps.put(origin, card, posted.ref))) {
         await store.setItemChatCard(uid, { ...posted, open: false })
@@ -207,7 +207,12 @@ export class BotItemChatCards {
         [],
         Date.now(),
         `${TAP_REQUEST}${tap.key}`,
-        target.ask
+        target.ask,
+        false,
+        [],
+        [],
+        undefined,
+        origin
       )
       this.deps.changed([item])
       this.deps.sendOwedMail()
@@ -255,11 +260,8 @@ async function askToShow(
 /** How a question was answered. Words typed in Orca stay there: only an option's label is repeated. */
 function answerOf(
   asked: BotItemEventRecord | undefined,
-  later: readonly BotItemEventRecord[]
+  answer: BotItemCardAnswer | null | undefined
 ): NonNullable<BotItemChatCard['closed']> {
-  const answer = later.find(
-    ({ kind, data }) => kind === 'commented' && asked && data.answers === botItemEventId(asked.id)
-  )?.data
   if (!asked || !answer) {
     return { how: 'gone' }
   }
@@ -267,7 +269,7 @@ function answerOf(
   const picked =
     decisions.length === 1 && decisions[0]!.replies.find((r) => r.label === answer.text)
   return {
-    how: String(answer.requestId).startsWith(TAP_REQUEST) ? 'here' : 'orca',
+    how: answer.requestId.startsWith(TAP_REQUEST) ? 'here' : 'orca',
     ...(picked ? { label: redactPostText(picked.label) } : {})
   }
 }

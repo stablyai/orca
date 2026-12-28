@@ -1,6 +1,7 @@
 // An item's chat card, kept on its `made` event: the chat it was started in and the message posted there.
 import * as z from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { botItemEventId } from '#shared/bots/items/bot-items'
 import type SyncDatabase from '../../sqlite/sync-database'
 
 const Id = lazyZodSchema(() => z.string().min(1).max(256))
@@ -21,12 +22,25 @@ export type BotItemChatOrigin = z.infer<typeof OriginSchema>
 /** The question last posted there, its message, and whether that card still takes an answer. */
 export type BotItemPostedCard = z.infer<typeof PostedSchema>
 
+export type BotItemCardAnswer = { text: string; requestId: string }
+
 const MADE = "kind = 'made' AND json_extract(data, '$.chatOrigin') IS NOT NULL"
+
+/** The index the reads below go by, so they never walk every event. */
+export const ensureChatOriginIndex = (db: SyncDatabase): void =>
+  db.exec(
+    `CREATE INDEX IF NOT EXISTS idx_item_events_chat_origin ON item_events(item_uid) WHERE ${MADE}`
+  )
 
 export function readItemChatCard(
   db: SyncDatabase,
   uid: string
-): { origin: BotItemChatOrigin; posted: BotItemPostedCard | null } | null {
+): {
+  origin: BotItemChatOrigin
+  posted: BotItemPostedCard | null
+  /** The comment that answered the posted question. */
+  answer: BotItemCardAnswer | null
+} | null {
   const row = db
     .prepare(
       `SELECT json_extract(data, '$.chatOrigin') AS origin, json_extract(data, '$.chatCard') AS posted
@@ -35,7 +49,24 @@ export function readItemChatCard(
     .get(uid)
   const read = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : null)
   const origin = OriginSchema.safeParse(read(row?.origin)).data
-  return origin ? { origin, posted: PostedSchema.safeParse(read(row?.posted)).data ?? null } : null
+  if (!origin) {
+    return null
+  }
+  const posted = PostedSchema.safeParse(read(row?.posted)).data ?? null
+  const answer =
+    posted &&
+    db
+      .prepare(
+        `SELECT json_extract(data, '$.text') AS text, json_extract(data, '$.requestId') AS request
+           FROM item_events WHERE item_uid = ? AND id > ? AND kind = 'commented'
+           AND json_extract(data, '$.answers') = ? ORDER BY id LIMIT 1`
+      )
+      .get(uid, posted.ask, botItemEventId(posted.ask))
+  return {
+    origin,
+    posted,
+    answer: answer ? { text: String(answer.text), requestId: String(answer.request) } : null
+  }
 }
 
 export const writeItemChatCard = (db: SyncDatabase, uid: string, card: BotItemPostedCard): void =>

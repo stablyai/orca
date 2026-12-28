@@ -1,6 +1,7 @@
 // The bot-items.sqlite file as this build opens it: its pragmas, migrations and the indexes older files lack.
 import SyncDatabase from '../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
+import { ensureChatOriginIndex } from './bot-item-chat-card-sql'
 import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { OWED_ATTACHMENT_COMMENTS } from './bot-item-mail-outbox'
 import { migrateBotItems } from './bot-items-schema'
@@ -21,6 +22,7 @@ export function openBotItemsFile(path: string): {
   const access = migrateBotItems(db)
   if (access === 'current') {
     ensureKeptWaitingAsks(db)
+    ensureChatOriginIndex(db)
     db.exec(`CREATE INDEX IF NOT EXISTS idx_item_events_comment_request
         ON item_events(item_uid, json_extract(data, '$.requestId'))
         WHERE kind = 'commented' AND json_extract(data, '$.requestId') IS NOT NULL;

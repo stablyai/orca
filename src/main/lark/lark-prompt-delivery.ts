@@ -26,6 +26,7 @@ import {
   mapLarkCardText,
   type LarkCardText
 } from './lark-card-words'
+import { isLarkAuthError, isLarkTransientError } from './lark-http-transport'
 import { larkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
@@ -177,8 +178,18 @@ export async function putLarkItemCard(
         }))
       })
   if (ref) {
-    await client.patchCardMessage(ref, card)
-    return ref
+    try {
+      await client.patchCardMessage(ref, card)
+      return ref
+    } catch (error) {
+      if (isLarkTransientError(error) || isLarkAuthError(error)) {
+        throw error
+      }
+      // Refused for good, as for a message older than 14 days: an open question is posted anew.
+      if (closed) {
+        return ref
+      }
+    }
   }
   // The key fits Lark's 50-character limit, so a retry within the hour posts nothing twice.
   const sent = await deliverLarkMessage(client, target, 'interactive', card, {
