@@ -1,27 +1,14 @@
-// Turn dispatch (turn/start + mid-turn turn/steer fallback) and input encoding for MuseMspSession.
+// Turn dispatch (turn/start + mid-turn turn/steer fallback) for MuseMspSession.
 
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
-  AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
-} from '#shared/agent-session/agent-session-attachments'
 import { errorMessage } from '#shared/errors/error-message'
 import { isAbortSignalReason, throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import {
   agentSessionFailureFact,
-  providerDiagnostic,
-  type AgentSessionAttachmentProblem,
-  type SubmissionRejectionFact
+  providerDiagnostic
 } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import {
-  NodeFileNotRegularError,
-  NodeFileReadTooLargeError,
-  readNodeFileWithinLimit
-} from '#shared/file-content/node-bounded-file-reader'
-import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import type {
   AgentSessionCommandAdmission,
   AgentSessionDispatchOutcome,
@@ -49,109 +36,11 @@ import {
 } from './msp-protocol'
 import type { MuseMspSessionApprovalMode } from './msp-session-approval-mode'
 import type { MuseMspTimeline } from './msp-timeline'
+import { attachmentRejectionOutcome, buildMspTurnInputParts } from './msp-turn-input'
+
+export { buildMspTurnInputParts } from './msp-turn-input'
 
 const TURN_TIMEOUT_MS = 30_000
-
-export class MuseTurnInputError extends Error {
-  constructor(
-    message: string,
-    readonly failure: SubmissionRejectionFact
-  ) {
-    super(message)
-    this.name = 'MuseTurnInputError'
-  }
-}
-
-function museAttachmentError(
-  message: string,
-  attachment: AgentSessionAttachmentProblem
-): MuseTurnInputError {
-  return new MuseTurnInputError(
-    message,
-    agentSessionFailureFact('attachmentInvalid', { attachment, neverReachedAgent: true })
-  )
-}
-
-export async function buildMspTurnInputParts(
-  body: AgentJournalMessageItem,
-  signal?: AbortSignal
-): Promise<MspTurnInputPart[]> {
-  const parts: MspTurnInputPart[] = []
-  let imageCount = 0
-  let totalImageBytes = 0
-  for (const block of body.blocks) {
-    if (block.type === 'text') {
-      if (block.text.length > 0) {
-        parts.push({ type: 'text', text: block.text })
-      }
-      continue
-    }
-    if (block.type === 'image-ref' && block.path) {
-      imageCount += 1
-      if (imageCount > AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT) {
-        throw museAttachmentError(
-          `Muse accepts at most ${AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT} images per turn`,
-          { reason: 'tooMany', limit: AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT }
-        )
-      }
-      const mediaType = agentInlineImageMimeType(block.path)
-      if (!mediaType) {
-        throw museAttachmentError(`Unsupported image type for Muse: ${block.path}`, {
-          reason: 'unsupportedType'
-        })
-      }
-      let bytes: Buffer
-      try {
-        bytes = (
-          await readNodeFileWithinLimit(block.path, AGENT_SESSION_ATTACHMENT_MAX_BYTES, {
-            regularFileOnly: true,
-            ...(signal ? { signal } : {})
-          })
-        ).buffer
-      } catch (error) {
-        if (error instanceof NodeFileNotRegularError) {
-          throw museAttachmentError(`Image attachment is not a regular file: ${block.path}`, {
-            reason: 'notAFile'
-          })
-        }
-        if (error instanceof NodeFileReadTooLargeError) {
-          throw museAttachmentError('Image attachment exceeds maximum size for Muse', {
-            reason: 'tooLarge',
-            limit: AGENT_SESSION_ATTACHMENT_MAX_BYTES
-          })
-        }
-        throw error
-      }
-      totalImageBytes += bytes.byteLength
-      if (totalImageBytes > AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES) {
-        throw museAttachmentError('Image attachments exceed maximum total size for Muse', {
-          reason: 'totalTooLarge',
-          limit: AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
-        })
-      }
-      parts.push({
-        type: 'image',
-        mediaType,
-        base64Data: bytes.toString('base64')
-      })
-    }
-  }
-  if (parts.length === 0) {
-    parts.push({ type: 'text', text: '' })
-  }
-  return parts
-}
-
-function attachmentRejectionOutcome(error: unknown): AgentSessionDispatchOutcome {
-  const fact =
-    error instanceof MuseTurnInputError
-      ? error.failure
-      : agentSessionFailureFact('attachmentUnreadable', { neverReachedAgent: true })
-  return {
-    state: 'rejected',
-    ...agentSessionFailureWords(fact, { agentName: 'Muse', surface: 'rejection' })
-  }
-}
 
 async function awaitApprovalSettledOrReplace(
   approval: MuseMspSessionApprovalMode,
@@ -279,6 +168,82 @@ async function admitAndStartMuseTurn(ctx: {
   throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
 }
 
+async function trySteerMuseTurn(ctx: {
+  input: StructuredAgentSessionDispatchInput
+  orcaSessionId: string
+  mspSessionId: string
+  activeTurnId: string
+  connection: MspConnection
+  timeline: MuseMspTimeline
+  heldSends: Set<string>
+  pendingTurnItems: Map<string, string>
+  getCurrentOptions: () => Readonly<Record<string, string>>
+  approval: MuseMspSessionApprovalMode
+  parts: MspTurnInputPart[]
+  assertFreshTurnProcessMatches: () => void
+  onRequestWritten: (written: boolean) => void
+}): Promise<AgentSessionDispatchOutcome | null> {
+  const { input, orcaSessionId, mspSessionId, activeTurnId, connection, timeline } = ctx
+  if (input.liveTurnId === undefined) {
+    ctx.assertFreshTurnProcessMatches()
+    if (ctx.approval.checkReadyForTurn(ctx.approval.desiredChoice) === 'settle') {
+      await awaitApprovalSettledOrReplace(ctx.approval, input.signal)
+      ctx.assertFreshTurnProcessMatches()
+    }
+    input.signal?.throwIfAborted()
+    if (connection.closed || (input.isCurrent && !input.isCurrent())) {
+      ctx.heldSends.delete(input.clientMessageId)
+      return liveInputNotDelivered()
+    }
+  }
+  input.signal?.throwIfAborted()
+  ctx.onRequestWritten(true)
+  try {
+    const { commandId, result } = await connection.command(
+      'turn/steer',
+      {
+        sessionId: mspSessionId,
+        expectedTurnId: activeTurnId,
+        input: ctx.parts,
+        ...(input.executionOptions?.effort
+          ? { reasoningEffort: input.executionOptions.effort }
+          : {})
+      },
+      { timeoutMs: TURN_TIMEOUT_MS, signal: input.signal }
+    )
+    const steered = mspTurnSteerResultSchema.parse(result)
+    timeline.registerCommand(commandId, input.clientMessageId)
+    ctx.pendingTurnItems.set(input.clientMessageId, `steer:${commandId}`)
+    ctx.heldSends.delete(input.clientMessageId)
+    return {
+      state: 'accepted',
+      providerIdentity: {
+        provider: 'legacy',
+        agent: 'muse',
+        sessionId: orcaSessionId,
+        recordId: `steer:${commandId}`
+      },
+      answeredInTurn: {
+        turn: {
+          provider: 'legacy',
+          agent: 'muse',
+          sessionId: orcaSessionId,
+          recordId: `turn:${steered.turnId}`
+        },
+        via: 'steer'
+      },
+      ranOptions: ctx.getCurrentOptions()
+    }
+  } catch (error) {
+    if (!(error instanceof MspRpcError) || error.code !== MSP_ERROR_CODES.commandRejected) {
+      throw error
+    }
+    // Muse explicitly rejected the steer, so no turn/steer took effect; fall back to turn/start.
+    ctx.onRequestWritten(false)
+    return null
+  }
+}
+
 export async function dispatchMuseMspTurn(ctx: {
   input: StructuredAgentSessionDispatchInput
   orcaSessionId: string
@@ -340,56 +305,28 @@ export async function dispatchMuseMspTurn(ctx: {
   const activeTurnId = input.liveTurnId ?? timeline.activeTurnId
   ctx.heldSends.add(input.clientMessageId)
 
-  let turnStartSent = false
+  let requestWritten = false
   try {
     if (activeTurnId) {
-      if (input.liveTurnId === undefined) {
-        assertFreshTurnProcessMatches()
-        if (ctx.approval.checkReadyForTurn(ctx.approval.desiredChoice) === 'settle') {
-          await awaitApprovalSettledOrReplace(ctx.approval, input.signal)
-          assertFreshTurnProcessMatches()
+      const steeredOutcome = await trySteerMuseTurn({
+        input,
+        orcaSessionId,
+        mspSessionId,
+        activeTurnId,
+        connection,
+        timeline,
+        heldSends: ctx.heldSends,
+        pendingTurnItems: ctx.pendingTurnItems,
+        getCurrentOptions: ctx.getCurrentOptions,
+        approval: ctx.approval,
+        parts,
+        assertFreshTurnProcessMatches,
+        onRequestWritten: (written) => {
+          requestWritten = written
         }
-      }
-      try {
-        const { commandId, result } = await connection.command(
-          'turn/steer',
-          {
-            sessionId: mspSessionId,
-            expectedTurnId: activeTurnId,
-            input: parts,
-            ...(input.executionOptions?.effort
-              ? { reasoningEffort: input.executionOptions.effort }
-              : {})
-          },
-          { timeoutMs: TURN_TIMEOUT_MS, signal: input.signal }
-        )
-        const steered = mspTurnSteerResultSchema.parse(result)
-        timeline.registerCommand(commandId, input.clientMessageId)
-        ctx.pendingTurnItems.set(input.clientMessageId, `steer:${commandId}`)
-        ctx.heldSends.delete(input.clientMessageId)
-        return {
-          state: 'accepted',
-          providerIdentity: {
-            provider: 'legacy',
-            agent: 'muse',
-            sessionId: orcaSessionId,
-            recordId: `steer:${commandId}`
-          },
-          answeredInTurn: {
-            turn: {
-              provider: 'legacy',
-              agent: 'muse',
-              sessionId: orcaSessionId,
-              recordId: `turn:${steered.turnId}`
-            },
-            via: 'steer'
-          },
-          ranOptions: ctx.getCurrentOptions()
-        }
-      } catch (error) {
-        if (!(error instanceof MspRpcError) || error.code !== MSP_ERROR_CODES.commandRejected) {
-          throw error
-        }
+      })
+      if (steeredOutcome) {
+        return steeredOutcome
       }
     }
 
@@ -401,7 +338,7 @@ export async function dispatchMuseMspTurn(ctx: {
       initialBody: input.body,
       initialParts: parts,
       onTurnStartSent: () => {
-        turnStartSent = true
+        requestWritten = true
       }
     })
     if ('state' in startOutcome) {
@@ -430,11 +367,14 @@ export async function dispatchMuseMspTurn(ctx: {
     ctx.heldSends.delete(input.clientMessageId)
     if (
       error instanceof StructuredAgentSessionInputNotAdmitted ||
-      (!turnStartSent && isAbortSignalReason(input.signal, error))
+      (!requestWritten && isAbortSignalReason(input.signal, error))
     ) {
       throw error
     }
     const detail = errorMessage(error)
+    if (requestWritten && isAbortSignalReason(input.signal, error)) {
+      return { state: 'unknown', reason: detail }
+    }
     const fact = isMspAuthError(error)
       ? agentSessionFailureFact('notSignedIn', { detail: providerDiagnostic(detail, 'person') })
       : agentSessionFailureFact('providerRejected', {
