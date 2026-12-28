@@ -36890,6 +36890,7 @@
     "agentIcon": "Agent icon",
     "timestamp": "Last activity time",
     "status": "Status indicator",
+    "showOnlyHomeThreads": "Show only Home threads",
     "markDone": "Mark as done",
     "markedDoneToast": "Marked as done",
     "terminal": "Terminal",
