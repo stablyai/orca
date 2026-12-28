@@ -194,6 +194,7 @@ export function createRemoteRuntimeRecoveryInputHold(
     retarget(from, to) {
       if (held?.endpoint?.handle === from) {
         held.endpoint = to
+        held.buffer.withdrawSameTerminalOnly()
       }
     },
     release(bound, writer) {

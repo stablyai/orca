@@ -396,10 +396,15 @@ export class PaneTyping {
     inputKind: TerminalInputKind,
     options: AcceptedInputOptions | undefined
   ): Promise<boolean> {
+    const targetHandle = this.bound.handle
     return new Promise<boolean>((resolve) => {
       let ran = false
       this.batch.enqueueAfterValidation(() => {
         ran = true
+        if (options?.sameTerminalOnly && this.bound.handle !== targetHandle) {
+          resolve(false)
+          return
+        }
         this.batch.flush()
         resolve(
           this.isHolding()
