@@ -10,6 +10,7 @@ import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { peerCoordinatorCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { COORDINATOR_PANE_KEY } from '../rpc-test-harness'
+import { DISPATCH_PREAMBLE_VALUES_MARKER } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 
 type BriefResult = {
@@ -216,7 +217,8 @@ describe('orchestration.brief RPC and CLI command', () => {
         vi.mocked(runtime.parts.orchestration.getTerminalOrchestrationCliTarget).mockRestore()
 
         const { preamble } = await callBrief({ dispatch: dispatch.id }, { runtime })
-        const report = /^ +(\S+ orchestration send .*--type worker_done .*)$/m.exec(preamble)?.[1]
+        const values = preamble.slice(preamble.lastIndexOf(DISPATCH_PREAMBLE_VALUES_MARKER))
+        const report = /^ +(\S+ orchestration send .*--type worker_done .*)$/m.exec(values)?.[1]
         execFileSync('bash', ['-lc', report ?? ''], {
           env: { HOME: root, PATH: `${root}:/usr/bin:/bin` }
         })
