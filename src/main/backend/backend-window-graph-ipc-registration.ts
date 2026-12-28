@@ -2,7 +2,8 @@ import type { RendererStatusPublication } from '#shared/agent-status/renderer-st
 import {
   BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS,
   BACKEND_WINDOW_GRAPH_LIFECYCLE_NOTIFY_CHANNEL,
-  BackendWindowGraphLifecycleEventSchema
+  BackendWindowGraphLifecycleEventSchema,
+  type BackendWindowGraphLifecycleEvent
 } from '#shared/backend/backend-window-graph-ipc-channels'
 import { BackendWindowVisibilityStateSchema } from '#shared/backend/backend-window-host-contract'
 import { WindowAgentSenderDeltaEncoder } from '#shared/orchestration/mailbox/agent-sender-publication-delta'
@@ -29,10 +30,12 @@ import { resolveBackendSenderWindow } from './backend-core-ipc-host'
 /** Registers backend-owned `runtime:*` window-graph/status/browser-driver IPC and window lifecycle. */
 export function registerBackendWindowGraphIpcHandlers({
   registrar,
-  runtime
+  runtime,
+  onWindowLifecycle
 }: {
   readonly registrar: AgentHookIpcRegistrar
   readonly runtime: OrcaRuntimeService
+  readonly onWindowLifecycle?: (ev: BackendWindowGraphLifecycleEvent) => void
 }): () => void {
   warmBundledMobileWebBundle()
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
@@ -78,6 +81,7 @@ export function registerBackendWindowGraphIpcHandlers({
       if (ev.op === 'windowAttached') {
         return
       }
+      onWindowLifecycle?.(ev)
       if (ev.isMain) {
         runtime.parts.events.agentList.withhold()
       }
@@ -93,6 +97,7 @@ export function registerBackendWindowGraphIpcHandlers({
         return
       }
       activeReloadFences.delete(ev.windowId)
+      onWindowLifecycle?.(ev)
       if (active.fence) {
         graphPart.graphLifecycle.markRendererReloadCancelled(ev.windowId, active.fence)
       }
@@ -102,10 +107,12 @@ export function registerBackendWindowGraphIpcHandlers({
       return
     }
     if (ev.op === 'loadFinished') {
+      onWindowLifecycle?.(ev)
       return
     }
     if (ev.op === 'rendererFailed') {
       activeReloadFences.delete(ev.windowId)
+      onWindowLifecycle?.(ev)
       graphPart.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
       if (ev.isMain) {
         runtime.parts.events.agentList.set(null)
@@ -114,6 +121,7 @@ export function registerBackendWindowGraphIpcHandlers({
     }
     activeReloadFences.delete(ev.windowId)
     windows.set(ev.windowId, 'closed')
+    onWindowLifecycle?.(ev)
     senderDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
       runtime.parts.events.agentList.set(null)
@@ -175,7 +183,7 @@ export function registerBackendWindowGraphIpcHandlers({
     if (!senderWindow || typeof windowId !== 'number' || windowId <= 0) {
       return { accepted: false, reason: 'superseded' }
     }
-    return runtime.rendererStatusBatches.apply(windowId, batch)
+    return runtime.parts.tabs.rendererStatusBatches.apply(windowId, batch)
   })
 
   registrar.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
