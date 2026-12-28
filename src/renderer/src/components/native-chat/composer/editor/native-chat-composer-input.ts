@@ -39,8 +39,9 @@ export type NativeChatComposerInput = Pick<
   | 'select'
   | 'setSelectionRange'
 > & {
-  /** Follows a surviving character through edits; null means it was replaced or deleted. */
+  positionFileDrop?: (event: DragEvent, cursor?: HTMLElement) => HTMLElement | undefined
   captureInsertion?: () => AttachmentInsertion | undefined
+  /** Follows a surviving character through edits; null means it was replaced or deleted. */
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean

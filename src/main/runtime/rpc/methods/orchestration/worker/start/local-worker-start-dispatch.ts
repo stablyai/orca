@@ -60,7 +60,7 @@ export function createLocalWorkerStartDispatch(
   // No await from the native tab and claim checks through the Dispatch insert.
   const retained = followUp?.retainedChat
     ? prepareRetainedWorkerChat(
-        runtime,
+        runtime.parts.chats,
         db,
         followUp.retainedChat,
         resolvedWorktreeId,
