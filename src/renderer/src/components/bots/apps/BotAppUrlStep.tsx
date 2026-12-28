@@ -94,6 +94,7 @@ export function CustomAppStep({
   )
   // The URL last added, which Try again adds again.
   const addedUrl = useRef(preset?.url ?? '')
+  const addedHere = useRef(false)
   const attempts = useRef(0)
   const { hostId, id: botId } = bot
   const signIn = useCallback(
@@ -126,10 +127,21 @@ export function CustomAppStep({
   )
   const add = useCallback(
     (app: BotMcpAppPreset, url: string) => {
+      addedHere.current = false
       addedUrl.current = url
       setPhase({ kind: 'adding' })
-      void addBotTool({ hostId, id: botId }, url, app.name).then(added, (error: unknown) =>
-        setPhase({ kind: 'failed', name: app.name, owned: true, error: botToolErrorMessage(error) })
+      void addBotTool({ hostId, id: botId }, url, app.name).then(
+        (tool) => {
+          addedHere.current = true
+          added(tool)
+        },
+        (error: unknown) =>
+          setPhase({
+            kind: 'failed',
+            name: app.name,
+            owned: true,
+            error: botToolErrorMessage(error)
+          })
       )
     },
     [hostId, botId, added]
@@ -143,13 +155,17 @@ export function CustomAppStep({
     addStarted.current = true
     add(preset, preset.url)
   }, [add, preset])
-  // Try again resumes where it failed, by whether the host has the tool: add it, or sign in to it,
-  // unless the tool under that name is another site or host of the app (another window added it).
+  // Another editor may have claimed the same name and URL. Only resume a preset sign-in
+  // if the host acknowledged this step's add. Otherwise send the user to Manage.
   const retry = (name: string, owned: boolean): void => {
     void readBotOwnTools(bot).then(
       (tools) => {
         const saved = tools.find((tool) => tool.name === name)
-        if (saved && preset && webHref(saved.detail) !== webHref(addedUrl.current)) {
+        if (
+          saved &&
+          preset &&
+          (!addedHere.current || webHref(saved.detail) !== webHref(addedUrl.current))
+        ) {
           setPhase({
             kind: 'elsewhere',
             app: preset.title,

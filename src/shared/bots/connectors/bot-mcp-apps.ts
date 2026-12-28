@@ -335,8 +335,10 @@ export function botMcpAppForTool(tool: {
   remote: boolean
 }): BotMcpApp | undefined {
   return (
+    // Keep Manage on an existing named row, even when its URL also matches a new preset.
+    BOT_MCP_APPS.find((app) => !app.matchByEndpoint && app.id === tool.name) ??
     BOT_MCP_APPS.find(
       (app) => app.matchByEndpoint && isBotUrlTool(tool) && matchesAppEndpoint(app, tool.detail)
-    ) ?? BOT_MCP_APPS.find((app) => !app.matchByEndpoint && app.id === tool.name)
+    )
   )
 }

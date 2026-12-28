@@ -45,3 +45,10 @@ it('distinguishes saved accounts at the same endpoint in removal prompts', () =>
   expect(title('support')).toBe('Atomic Mail (support)')
   expect(title('ops')).toBe('Atomic Mail (ops)')
 })
+
+it('keeps the existing Manage route when a named bot app uses the Atomic Mail URL', () => {
+  const app = MCP_SERVER_CATALOG.find((entry) => entry.id === 'atomicmail')!
+  const tool = { name: 'notion', detail: app.url, remote: true }
+  expect(botMcpAppForTool(tool)?.id).toBe('notion')
+  expect(catalogInstallName(app, [tool])).toBe('atomicmail')
+})
