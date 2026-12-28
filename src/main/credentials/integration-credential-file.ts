@@ -2,7 +2,7 @@ import { chmod, stat } from 'node:fs/promises'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
 import {
   isElectronSyncEncryptionAvailable,
-  sealElectronSyncSecretOrPlaintext,
+  sealElectronSyncSecret,
   unsealElectronSyncSecret
 } from './electron-sync-secret-sealing'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
@@ -26,13 +26,14 @@ export async function writeEncryptedCredential(
   path: string,
   value: string
 ): Promise<void> {
-  const prepared = await sealElectronSyncSecretOrPlaintext(value)
-  if (prepared.kind === 'plaintext') {
-    console.warn(
-      `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
-    )
+  if (isElectronSyncEncryptionAvailable()) {
+    await writeCredentialFileAtomic(path, await sealElectronSyncSecret(value))
+    return
   }
-  await writeCredentialFileAtomic(path, prepared.payload)
+  console.warn(
+    `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
+  )
+  await writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'))
 }
 
 export function writeCredentialFileAtomic(

@@ -87,12 +87,12 @@ async function readLegacyCookie(raw: Buffer): Promise<string> {
     try {
       return await unsealElectronSyncSecret(raw)
     } catch (error) {
+      if (isSecretUnavailableError(error)) {
+        throw error
+      }
       const plaintext = raw.toString('utf8')
       if (looksLikeCookieHeader(plaintext)) {
         return plaintext
-      }
-      if (isSecretUnavailableError(error)) {
-        throw error
       }
       throw new Error('MiniMax session cookie could not be decrypted')
     }
