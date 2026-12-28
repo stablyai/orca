@@ -33,15 +33,29 @@ export function countSshTargetsBySource(
   }
 }
 
+// Why: Turkish İ/ı and a combining dot after I fold to plain i, like the other Orca search boxes.
+function foldSearchText(value: string): string {
+  return value
+    .replace(/[\u0130\u0131]/g, 'i')
+    .toLowerCase()
+    .replace(/(?<=[Ii])\u0307/g, '')
+    .replaceAll('\u03c2', '\u03c3')
+}
+
+// Why: folding must not drop a match the plain lowercase filter already found, like "cafe" in "Cafe\u0301".
+function matchesSearch(value: string, needle: string): boolean {
+  return foldSearchText(value).includes(needle) || value.toLowerCase().includes(needle)
+}
+
 export function filterSshTargets(targets: readonly SshTarget[], query: string): SshTarget[] {
-  const needle = query.trim().toLowerCase()
+  const needle = foldSearchText(query.trim())
   if (!needle) {
     return [...targets]
   }
   return targets.filter((target) =>
     [target.label, target.host, target.username, target.configHost]
       .filter((value): value is string => typeof value === 'string')
-      .some((value) => value.toLowerCase().includes(needle))
+      .some((value) => matchesSearch(value, needle))
   )
 }
 
