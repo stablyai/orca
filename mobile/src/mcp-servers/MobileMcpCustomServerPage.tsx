@@ -5,7 +5,6 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Plus } from 'lucide-react-native'
 import { botToolNameFrom, freeBotToolName } from '../../../src/shared/bot-tools'
 import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
-import { errorMessage } from '../../../src/shared/errors/error-message'
 import { ListRow, SectionHeader } from '../components/list/ListGroup'
 import { TextField } from '../components/composer-input/TextField'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -15,6 +14,7 @@ import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame
 import { spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { toolChangeErrorText } from '../bots/core/bot-failure-message'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
 import { mcpServerAdd, mcpServerPreviewPaste, type PhoneMcpServer } from './mcp-server-operations'
 
@@ -142,7 +142,7 @@ export function MobileMcpCustomServerPage(props: {
       })
       .catch((caught: unknown) => {
         setSaving(false)
-        setError(errorMessage(caught))
+        setError(toolChangeErrorText(caught))
       })
   }
   const back = {

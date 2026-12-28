@@ -1,11 +1,11 @@
 import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION } from '../providers/antigravity/antigravity-inactive-account-usage'
 import {
   antigravityCommandName,
   supportsInactiveAntigravityUsageOnPlatform
 } from '../providers/antigravity/antigravity-usage-command'
 import { prepareHostAntigravityRunner } from '../providers/antigravity/antigravity-usage-host-program'
+import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
 import { INACTIVE_FETCH_DEBOUNCE_MS, MIN_REFETCH_MS } from './service-types'
 
 export const isWithinReadFloor = (
@@ -22,7 +22,7 @@ export const isWithinReadFloor = (
 }
 
 export async function prepareInactiveRunner(
-  host: { networkProxySettings: () => NetworkProxySettings | undefined },
+  host: { networkProxySettings: () => AntigravityUsageProxySettings | undefined },
   signal: AbortSignal,
   isCancelled: () => boolean,
   onVersionRejected?: (status: 'old-agy' | 'failed') => void

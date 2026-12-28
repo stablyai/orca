@@ -11,6 +11,7 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (
     current.parent &&
     (current.type === 'object_pattern' ||
+      current.type === 'object_assignment_pattern' ||
       current.type === 'array_pattern' ||
       current.type === 'pair_pattern' ||
       current.type === 'assignment_pattern' ||
@@ -22,12 +23,20 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (/^(?:pointer|reference|array)_declarator$/.test(current.type) && current.parent) {
     current = current.parent
   }
+  // C typedefs (`typedef int (*callback_t)(int);`) nest their name inside function declarators.
+  while (
+    captureNode.type === 'type_identifier' &&
+    /^(?:function|parenthesized|pointer)_declarator$/.test(current.type) &&
+    current.parent
+  ) {
+    current = current.parent
+  }
   // C++ file-scope variables (`int counter = 0;`) resolve from their `init_declarator` to the `declaration`.
   if (current.type === 'init_declarator' && current.parent?.type === 'declaration') {
     current = current.parent
   }
-  // C++ out-of-line definitions (`void Widget::draw()`) name their `function_declarator` via a `qualified_identifier`.
-  if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
+  // C++ out-of-line definitions (`void app::Widget::draw()`, `class Widget::Impl {}`) nest their name in `qualified_identifier`s.
+  while (current.type === 'qualified_identifier' && current.parent) {
     current = current.parent
   }
   // Go embedded fields (`pkg.Base`, `Base[T]`, `pkg.Gen[T]`) nest their name inside type wrappers.

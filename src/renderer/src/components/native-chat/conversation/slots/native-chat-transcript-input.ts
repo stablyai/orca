@@ -1,3 +1,4 @@
+import type { NativeChatShownPauses } from '../turns/NativeChatLiveClock'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
@@ -53,7 +54,9 @@ export type NativeChatTranscriptSlotsInput = {
   /** The turn last shown working, read as the list is built: if it just settled quiet, it leaves too. */
   turnWatch?: NativeChatTurnWatch
   /** The open reasoning block the live activity line discloses: its row takes no slot meanwhile. */
-  liveReasoningId?: string | null
+  liveThoughtIds?: readonly string[]
+  /** Read as the list is built: which finished thoughts stand under one line. */
+  shownPauses?: NativeChatShownPauses
   /** Agent rows here are a bot's answers, whose quiet marker never draws. */
   botAnswers?: boolean
   /** A bot's own chat: item bookkeeping leaves it, asks draw as Needs you cards, and background

@@ -213,11 +213,14 @@ export const ZOD_ISOLATED_WORKER_ENTRY_NAMES = [
   'journal-sql-reader-entry'
 ] as const
 
-export type ModuleInfoLookup = (id: string) => Rollup.ModuleInfo | null
+export type MainChunkModule = Pick<
+  Rollup.ModuleInfo,
+  'isEntry' | 'importedIds' | 'dynamicallyImportedIds' | 'importers'
+>
 
 export function collectReachableModules(
   startIds: Iterable<string>,
-  getModuleInfo: ModuleInfoLookup,
+  getModuleInfo: (id: string) => MainChunkModule | null,
   includeDynamic: boolean
 ): Set<string> {
   const visited = new Set<string>()
@@ -229,9 +232,10 @@ export function collectReachableModules(
       continue
     }
     visited.add(id)
-    const deps = includeDynamic
-      ? [...info.importedIds, ...info.dynamicallyImportedIds]
-      : info.importedIds
+    const deps =
+      includeDynamic && info.dynamicallyImportedIds.length > 0
+        ? [...info.importedIds, ...info.dynamicallyImportedIds]
+        : info.importedIds
     for (const dep of deps) {
       if (!visited.has(dep)) {
         stack.push(dep)
