@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { passesBrowserExtensionEventFilter } from './browser-extension-event-filters'
 
-function passes(url: string, filter: Record<string, string>): boolean {
+function passes(url: string, filter: Record<string, unknown>): boolean {
   return passesBrowserExtensionEventFilter('webNavigation', [{ url }], { url: [filter] })
 }
 
@@ -60,5 +60,30 @@ describe('passesBrowserExtensionEventFilter RE2-only syntax', () => {
     const filter = { urlMatches: 'a\\\\z' }
     expect(passes('https://example.com/a\\z', filter)).toBe(true)
     expect(passes('https://example.com/b', filter)).toBe(false)
+  })
+})
+
+describe('passesBrowserExtensionEventFilter port conditions', () => {
+  it('uses Chromium default ports only for schemes with a default port', () => {
+    expect(passes('http://example.com/', { ports: [80] })).toBe(true)
+    expect(passes('https://example.com/', { ports: [443] })).toBe(true)
+    expect(passes('ws://example.com/socket', { ports: [80] })).toBe(true)
+    expect(passes('wss://example.com/socket', { ports: [443] })).toBe(true)
+    expect(passes('wss://example.com/socket', { ports: [80] })).toBe(false)
+    expect(passes('ftp://example.com/pub', { ports: [21] })).toBe(true)
+    expect(passes('ftp://example.com/pub', { ports: [80] })).toBe(false)
+    expect(passes('http://example.com:8443/', { ports: [[8000, 8999]] })).toBe(true)
+    expect(passes('http://example.com:0/', { ports: [0] })).toBe(true)
+
+    for (const url of [
+      'about:blank',
+      'chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html',
+      'data:text/html,hello',
+      'blob:https://example.com/550e8400-e29b-41d4-a716-446655440000',
+      'file:///tmp/index.html'
+    ]) {
+      expect(passes(url, { ports: [80] })).toBe(false)
+      expect(passes(url, { ports: [[1, 65535]] })).toBe(false)
+    }
   })
 })

@@ -10,6 +10,15 @@ type Fields = Record<string, unknown>
 
 const isObject = (value: unknown): value is Fields => value !== null && typeof value === 'object'
 
+// Chromium's url::DefaultPortForScheme; other schemes without an explicit port have no port.
+const DEFAULT_PORTS = new Map<string, number>([
+  ['http:', 80],
+  ['https:', 443],
+  ['ws:', 80],
+  ['wss:', 443],
+  ['ftp:', 21]
+])
+
 // Chromium's URLMatcher compares hosts as `.host.`: one leading dot, trailing dots collapsed to one.
 const withLeadingDot = (value: string): string => (value.startsWith('.') ? value : `.${value}`)
 const withTrailingDot = (value: string): string => {
@@ -112,10 +121,12 @@ const matchesUrlFilter = (rawUrl: string, filter: unknown): boolean => {
       return false
     }
     if (key === 'ports' && Array.isArray(value)) {
-      const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80))
-      const ok = value.some((entry) =>
-        Array.isArray(entry) ? port >= entry[0] && port <= entry[1] : entry === port
-      )
+      const port = url.port !== '' ? Number(url.port) : DEFAULT_PORTS.get(url.protocol)
+      const ok =
+        port !== undefined &&
+        value.some((entry) =>
+          Array.isArray(entry) ? port >= entry[0] && port <= entry[1] : entry === port
+        )
       if (!ok) {
         return false
       }
