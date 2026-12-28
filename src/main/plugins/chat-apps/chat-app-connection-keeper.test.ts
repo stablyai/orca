@@ -134,6 +134,13 @@ describe('ChatAppConnectionKeeper', () => {
     return { keeper, wakeUp: publishSystemResume, uninstall: notifyPluginRemoved }
   }
 
+  /** A connect that ignores its signal: Orca ends the plugin, also for its other accounts. */
+  const hang = (): never => {
+    plugin.crash()
+    setTimeout(() => plugin.startAgain(), 1_000)
+    throw Object.assign(new Error('connect timed out'), { code: 'timeout' })
+  }
+
   async function connected(login: Record<string, string> = { token: 'first' }) {
     const orca = await startOrca()
     const result = await orca.keeper.connect({ ...APP, botId: 'bot-1', login })
@@ -219,6 +226,38 @@ describe('ChatAppConnectionKeeper', () => {
     await passed(0)
     expect(plugin.tries).toHaveLength(2)
     expect(keeper.list()[0]).toMatchObject({ state: 'connected' })
+  })
+
+  // Each time such a login is tried, the plugin's other accounts lose their connection too.
+  it('waits longer and longer with a login that hangs, also after a wake-up', async () => {
+    const { wakeUp, keeper, account } = await connected()
+    const startedAt = performance.now()
+    const minutes: number[] = []
+    plugin.onConnect = () => {
+      minutes.push(Math.round((performance.now() - startedAt) / 60_000))
+      hang()
+    }
+    plugin.last.input.listener.status({ state: 'disconnected' })
+    await passed(30_000)
+    wakeUp()
+    await passed(3 * 60 * 60_000)
+    expect(minutes).toEqual([0, 1, 6, 21, 81, 141])
+    plugin.onConnect = () => undefined
+    await keeper.retry(account)
+    await passed(0)
+    expect(keeper.list()[0]).toMatchObject({ state: 'connected' })
+  })
+
+  it('shows a message that Orca could not read until it is started again', async () => {
+    const { keeper } = await connected()
+    const { listener } = plugin.last.input
+    listener.refused({ chat: 'ops', why: 'too-long', detail: 'text: too big' })
+    listener.status({ state: 'disconnected' })
+    await passed(0)
+    expect(keeper.list()[0]).toMatchObject({
+      state: 'connected',
+      refused: { chat: 'ops', why: 'too-long', count: 1 }
+    })
   })
 
   // Who can ask and the running chats hang on the account; another bot must not inherit them.

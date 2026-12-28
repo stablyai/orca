@@ -1,6 +1,11 @@
+import { isDeepStrictEqual } from 'node:util'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { errorMessage } from '#shared/errors/error-message'
-import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import {
+  cutOwnerText,
+  type ChatIncoming,
+  type ChatRefusal
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import {
   ALWAYS_RESTART_BACKOFF_MS,
@@ -11,6 +16,8 @@ import type { RunningChatApp } from './chat-app-plugin-slot'
 
 /** At once after the first loss, then longer and longer; the last pause repeats without end. */
 const PAUSES_MS = [0, ...ALWAYS_RESTART_BACKOFF_MS]
+/** After a connect that hung until Orca had to end the plugin, and with it its other accounts. */
+const HANG_PAUSES_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
 
 export type ChatAppLineState =
   | 'plugin-stopped'
@@ -23,6 +30,8 @@ export type ChatAppLineStatus = {
   state: ChatAppLineState
   /** For the owner: what the plugin said, or why it did not connect. */
   text?: string
+  /** Messages since Orca started that it could not read, and the last one of them. */
+  refused?: ChatRefusal & { count: number }
 }
 
 /** Why a connection ended or did not come up. */
@@ -50,11 +59,11 @@ export class ChatAppLine {
   private live: PluginChatConnection | null = null
   private stopped = false
   private failures = 0
+  /** Connects in a row that took the whole plugin down. */
+  private hangs = 0
   /** Ends whatever the line does now: a wait, a connect, a connection. */
   private round = new AbortController()
   private pluginChange = Promise.withResolvers<void>()
-  /** A process that is gone, though it may still be listed. */
-  private deadPlugin: RunningChatApp['chat'] | null = null
   private running: Promise<void> = Promise.resolve()
 
   constructor(
@@ -86,10 +95,18 @@ export class ChatAppLine {
     }
   }
 
-  /** The computer woke up, or the owner asks: a connection is replaced, a pause ends. */
+  /** The owner does not want to wait: a connection is replaced, a pause ends. */
   renew(): void {
     this.failures = 0
+    this.hangs = 0
     this.interrupt()
+  }
+
+  /** The same, but a login that hangs sits out its pause: the plugin's other accounts pay for it. */
+  computerWokeUp(): void {
+    if (this.hangs === 0) {
+      this.renew()
+    }
   }
 
   pluginsChanged(): void {
@@ -133,7 +150,7 @@ export class ChatAppLine {
     const since = performance.now()
     if (!this.stopped) {
       this.live = connection
-      // A line the plugin reported while connecting still stands.
+      // What the plugin said while connecting still stands.
       this.show({ ...this.status, state: 'connected' })
       connection.start()
     }
@@ -170,9 +187,13 @@ export class ChatAppLine {
         signal,
         listener: {
           received: (message) => this.deps.received(this.record, message),
+          refused: (refusal) => {
+            const count = (this.status.refused?.count ?? 0) + 1
+            this.show({ ...this.status, refused: { ...refusal, count } })
+          },
           status: ({ state, text }) => {
             if (state === 'ok') {
-              this.show({ state: this.status.state, text })
+              this.show({ ...this.status, text })
             } else {
               const end = { state, text }
               said.end ??= end
@@ -190,6 +211,7 @@ export class ChatAppLine {
         await connection.close()
         return end
       }
+      this.hangs = 0
       return { connection, over: over.promise }
     } catch (error) {
       // Why reported first: a wrong login is said by `status`, and only then does `connect` throw.
@@ -198,14 +220,18 @@ export class ChatAppLine {
   }
 
   private connectFailed(plugin: RunningChatApp, signal: AbortSignal, error: unknown): ChatAppEnd {
-    if (error instanceof Error && 'code' in error && error.code === 'unavailable') {
-      this.deadPlugin = plugin.chat
+    const code = error instanceof Error && 'code' in error ? error.code : null
+    if (code === 'unavailable') {
       return { state: 'disconnected' }
+    }
+    const { pluginKey, app } = this.record
+    if (code === 'timeout' && this.deps.plugin(pluginKey, app)?.chat !== plugin.chat) {
+      this.hangs += 1
     }
     if (!signal.aborted) {
       this.log(`did not connect: ${errorMessage(error)}`)
     }
-    return { state: 'disconnected', text: errorMessage(error) }
+    return { state: 'disconnected', text: cutOwnerText(errorMessage(error)) }
   }
 
   /** Remembers who the account is, or says that it is suddenly somebody else. */
@@ -226,7 +252,7 @@ export class ChatAppLine {
   private async runningPlugin(signal: AbortSignal): Promise<RunningChatApp | null> {
     while (!signal.aborted) {
       const plugin = this.deps.plugin(this.record.pluginKey, this.record.app)
-      if (plugin && plugin.chat !== this.deadPlugin) {
+      if (plugin) {
         return plugin
       }
       this.show({ state: 'plugin-stopped' })
@@ -243,7 +269,9 @@ export class ChatAppLine {
   }
 
   private async pause(text: string | undefined): Promise<void> {
-    const ms = PAUSES_MS[Math.min(this.failures, PAUSES_MS.length - 1)]!
+    const [pauses, step] =
+      this.hangs > 0 ? [HANG_PAUSES_MS, this.hangs - 1] : [PAUSES_MS, this.failures]
+    const ms = pauses[Math.min(step, pauses.length - 1)]!
     this.failures += 1
     if (ms > 0) {
       this.show({ state: 'waiting', text })
@@ -259,8 +287,10 @@ export class ChatAppLine {
   }
 
   private show(status: ChatAppLineStatus): void {
-    if (this.status.state !== status.state || this.status.text !== status.text) {
-      this.status = status
+    const { refused } = this.status
+    const next = { ...(refused ? { refused } : {}), ...status }
+    if (!isDeepStrictEqual(this.status, next)) {
+      this.status = next
       this.deps.onStatus()
     }
   }

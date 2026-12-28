@@ -103,10 +103,13 @@ export async function startPluginWorker(
     }
   }
 
+  /** Settles when the process has exited and, where Orca ended it, its children too. */
+  const gone = Promise.withResolvers<void>()
   let treeEnd: Promise<void> | null = null
   function killWorker(): void {
     if (holdsConnection) {
       treeEnd ??= endPluginWorkerTree(child)
+      chat?.endAll('the plugin is being stopped')
     } else {
       child.kill('SIGKILL')
     }
@@ -127,10 +130,13 @@ export async function startPluginWorker(
     pending: pendingCommands,
     send: sendToChild,
     nextId: () => nextId++,
-    isRunning: () => !exited && !disposed,
+    // A connection holder that Orca ends takes nothing more, long before it has exited.
+    isRunning: () => !exited && !disposed && !treeEnd,
     tag
   }
-  const chat = holdsConnection ? createPluginWorkerChatConnections(requests, killWorker, log) : null
+  const chat = holdsConnection
+    ? createPluginWorkerChatConnections(requests, { kill: killWorker, gone: gone.promise }, log)
+    : null
 
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
@@ -149,7 +155,10 @@ export async function startPluginWorker(
     }
     rejectAllPending(`${tag} worker exited before responding`)
     chat?.endAll('the plugin stopped')
-    const reportExit = (): void => exitCallbacks.forEach((callback) => callback(code))
+    const reportExit = (): void => {
+      exitCallbacks.forEach((callback) => callback(code))
+      gone.resolve()
+    }
     // Why: a crash report starts the next worker, which must not meet this one's children.
     if (treeEnd) {
       void treeEnd.then(reportExit)
@@ -221,6 +230,10 @@ export async function startPluginWorker(
           lastActivityAt = Date.now()
           const { id } = message
           const signal = inFlightHostCalls.start(id)
+          if (!signal) {
+            log('warn', `ignoring a second call with the open id ${id}`)
+            return
+          }
           const { method, params } = message
           void (
             chat?.handleCall(method, params) ?? options.executeHostCall(method, params, signal)
@@ -275,10 +288,9 @@ export async function startPluginWorker(
     }
   }).catch(async (error: unknown) => {
     // Why: the next worker of this plugin may start as soon as this rejects.
-    if (holdsConnection && child.pid !== undefined && !exited) {
-      await new Promise<void>((resolve) => child.once('exit', () => resolve()))
+    if (holdsConnection && child.pid !== undefined) {
+      await gone.promise
     }
-    await treeEnd
     throw error
   })
 
@@ -338,13 +350,10 @@ export async function startPluginWorker(
       events.clear()
       chat?.endAll('the plugin was stopped')
       if (exited) {
-        return closed ?? treeEnd ?? Promise.resolve()
+        return gone.promise
       }
       if (!closed) {
-        closed = new Promise<void>((resolve) => child.once('exit', () => resolve())).then(() => {
-          closeDeadline.clear()
-          return treeEnd ?? undefined
-        })
+        closed = gone.promise.then(() => closeDeadline.clear())
         sendToChild(pluginEvent(WORKER_EVENTS.shutdown))
       }
       closeDeadline.arm(Math.min(closeWithinMs, shutdownGraceMs))

@@ -48,7 +48,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     }
     this.stops = [
       onChatAppPluginsChanged(() => this.lines.forEach((line) => line.pluginsChanged())),
-      onSystemResume(() => this.lines.forEach((line) => line.renew())),
+      onSystemResume(() => this.lines.forEach((line) => line.computerWokeUp())),
       onPluginRemoved((pluginKey) => void this.forget((record) => record.pluginKey === pluginKey))
     ]
     for (const record of records) {
