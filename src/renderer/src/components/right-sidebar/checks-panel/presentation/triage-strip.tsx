@@ -76,8 +76,7 @@ export function PRTriageStrip({
   const displaySummary = summary ?? rowSummary
   const failingCount = displaySummary.failed - (displaySummary.cancelled ?? 0)
   const outcome = getProviderChecksOutcome(displaySummary)
-  const actionRequiredCount = displaySummary.actionRequired ?? 0
-  const pendingCount = displaySummary.pending - actionRequiredCount
+  const pendingCount = displaySummary.pending
   const pipelineFailed = pipelineCheck ? isBrokenCheck(pipelineCheck) : false
 
   const conflictStrip =
@@ -171,7 +170,7 @@ export function PRTriageStrip({
     return conflictStrip
   }
 
-  if (actionRequiredCount > 0 || pendingCount > 0) {
+  if (pendingCount > 0) {
     return (
       <div className="border-b border-border px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
@@ -180,20 +179,11 @@ export function PRTriageStrip({
           </SpinnerFrame>
           <div className="min-w-0 flex-1">
             <div className="truncate text-[11px] font-medium text-foreground">
-              {actionRequiredCount > 0
-                ? t(
-                    'auto.components.prCheckCounts.checksNeedAction',
-                    '{{count}} checks need action',
-                    {
-                      count: actionRequiredCount,
-                      defaultValue_one: '{{count}} check needs action'
-                    }
-                  )
-                : t(
-                    'auto.components.right.sidebar.checks.panel.content.pendingChecks',
-                    '{{count}} checks pending',
-                    { count: pendingCount, defaultValue_one: '{{count}} check pending' }
-                  )}
+              {t(
+                'auto.components.right.sidebar.checks.panel.content.pendingChecks',
+                '{{count}} checks pending',
+                { count: pendingCount, defaultValue_one: '{{count}} check pending' }
+              )}
             </div>
             <div className="truncate text-[10px] text-muted-foreground">
               {t(

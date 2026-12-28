@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -58,6 +59,7 @@ export function ChecksList(
     passingCount,
     failingCount,
     cancelledCount,
+    needsActionCount,
     pendingCount,
     neutralCount,
     toggleCheckExpanded,
@@ -99,6 +101,14 @@ export function ChecksList(
               <CircleDashed className="size-3" />
               {cancelledCount}{' '}
               {t('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}
+            </span>
+          )}
+          {needsActionCount > 0 && (
+            <span className="flex items-center gap-1">
+              <AlertTriangle className={cn('size-3', CHECK_COLOR.action_required)} />
+              {t('auto.components.pr-check-counts.needsActionChip', '{{value0}} action required', {
+                value0: needsActionCount
+              })}
             </span>
           )}
           {pendingCount > 0 && (
