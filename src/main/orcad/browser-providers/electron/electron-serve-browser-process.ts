@@ -1,3 +1,4 @@
+import { browserRuntimeMethodName } from '../../../runtime/browser/commands/browser-runtime-method-name'
 import { BrowserError } from '../../../browser/browser-error'
 import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
@@ -39,7 +40,6 @@ import {
 import {
   assertSidecarExpectUrlSupported,
   buildSidecarRequestParams,
-  electronSidecarRuntimeMethodName,
   reconcileSidecarTabList,
   recordSidecarClonedTab,
   recordSidecarSwitchedTab,
@@ -213,7 +213,7 @@ export class ElectronServeBrowserProcess {
     const params = buildSidecarRequestParams(method, original)
     const requestedPageId = typeof original.page === 'string' ? original.page : undefined
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
-    let rpcMethod = electronSidecarRuntimeMethodName(method)
+    let rpcMethod = browserRuntimeMethodName(method)
     // An older sidecar would drop `sites` and import every site; its own method makes it refuse.
     if (method === 'browserProfileImportFromBrowser' && Array.isArray(original.sites)) {
       rpcMethod = 'browser.profileImportSitesFromBrowser'
