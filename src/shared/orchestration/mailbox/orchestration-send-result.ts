@@ -53,11 +53,9 @@ export type OrchestrationSendResult = {
         progressUpdatedAt?: string
       }
     }
+  /** A repeated bot request whose first message is not stored: it is still being sent, or is gone. */
+  | { duplicate: true }
 )
 
-/** Replies the CLI has no text for. */
-export type OrchestrationUnsentResult =
-  /** A paired server's notice about a question that was settled meanwhile. */
-  | { expired: true }
-  /** A repeated bot request whose first message is gone. */
-  | { duplicate: true; next: string }
+/** A paired server's notice about a question that was settled meanwhile; the CLI has no text for it. */
+export type OrchestrationUnsentResult = { expired: true }

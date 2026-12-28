@@ -48,6 +48,8 @@ import {
 } from './send-interrupt-options'
 
 const WORKER_DONE_RETRY_MS = 120_000
+const ALREADY_ACCEPTED_TEXT =
+  'The same request was already accepted, so nothing new was sent. Its message is not available; it may still be on its way.'
 
 function getLifecycleGroupRecipientError(type: 'worker_done' | 'heartbeat'): string {
   return `${type} messages belong to one exact Dispatch and cannot target a group address.`
@@ -164,7 +166,6 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       deliveryRuntimeId,
       sendParams
     )
-    // Known gap: repeating a bot request whose first message is gone gets the excluded reply and fails below.
     const response = await callOrchestrationMutation<
       Exclude<RpcResultByMethod['orchestration.send'], OrchestrationUnsentResult>
     >(
@@ -202,7 +203,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       } else {
         printOrchestrationResult({ ...result, result: result.result }, json, {
           fields: sendFields,
-          text: formatSendAgentReceipt
+          text: (fields) =>
+            `${fields.duplicate ? `${ALREADY_ACCEPTED_TEXT}\n` : ''}${formatSendAgentReceipt(fields)}`
         })
       }
       return
@@ -259,6 +261,9 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
             : `Run home (Dispatch ${value.relay.dispatchId})`
         return withWarnings(`Queued ${value.relay.messageId} for ${target}`)
       }
+      if (!('messages' in value)) {
+        return withWarnings(ALREADY_ACCEPTED_TEXT)
+      }
       return withWarnings(
         `Sent ${value.messages.length} message${value.messages.length === 1 ? '' : 's'} to ${value.recipients} recipient${value.recipients === 1 ? '' : 's'}`
       )
@@ -268,6 +273,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
 
 type SendFields = {
   messageId?: string
+  duplicate?: true
   recordedOnItem?: number
   recordedOnTask?: string
   messageIds?: string[]
@@ -313,6 +319,9 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
       queuedFor: value.relay.destination ?? 'run_home',
       ...common
     }
+  }
+  if (!('messages' in value)) {
+    return { duplicate: true, ...common }
   }
   return {
     messageIds: value.messages.map((message) => message.id),

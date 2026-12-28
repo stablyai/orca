@@ -113,6 +113,8 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       console.log(`Resume with: ${result.result.legacyCompatibility.resumeCommand}`)
     } else if (result.result.answer !== null) {
       console.log(result.result.answer)
+    } else if (result.result.notice) {
+      console.log(result.result.notice)
     }
     if (result.result.legacyCompatibility?.resumeRequired) {
       await flushOrchestrationStdout()
