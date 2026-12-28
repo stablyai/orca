@@ -36,7 +36,14 @@ export function applyAgentSessionStatusEvent(
   }
   const summaries = eventSummaries(event)
   for (const session of summaries) {
-    snapshot.set(session.sessionId, session)
+    const previous = snapshot.get(session.sessionId)?.runtimePermission
+    // A released child's permission report stands until a newer child reports.
+    snapshot.set(
+      session.sessionId,
+      session.runtimePermission === null && previous
+        ? { ...session, runtimePermission: previous }
+        : session
+    )
   }
   return summaries.map((session) => session.sessionId)
 }
@@ -78,8 +85,7 @@ function revokedLiveSummary(summary: AgentSessionStatusSummary): AgentSessionSta
     !summary.compacting &&
     !summary.restartResume &&
     !summary.usageLimitSwitch &&
-    !summary.steering &&
-    summary.runtimePermission === null
+    !summary.steering
   ) {
     return null
   }
@@ -94,7 +100,7 @@ function revokedLiveSummary(summary: AgentSessionStatusSummary): AgentSessionSta
     steering: _steering,
     ...retained
   } = summary
-  return { ...retained, runtimePermission: null }
+  return retained
 }
 
 /** A provider head is a query dependency, never a client-side ownership index. */
