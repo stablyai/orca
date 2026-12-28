@@ -116,7 +116,8 @@ export function AppPageScreen({
     onPainted,
     onFailed,
     onSwapSafe,
-    onFilled
+    onFilled,
+    params: params ?? {}
   }
   const latestRef = useRef(latest)
   useLayoutEffect(() => {
@@ -142,7 +143,6 @@ export function AppPageScreen({
     save: onLaunchInit
   })
 
-  const routeKey = JSON.stringify(params ?? {})
   const storageReady = storage.ready
   useLayoutEffect(() => {
     if (!storageReady || sessionId === null) {
@@ -158,7 +158,7 @@ export function AppPageScreen({
       buildId: generation.buildId,
       sessionId,
       sessionEstablished: false,
-      route: { pathname, params: JSON.parse(routeKey) },
+      route: { pathname, params: now.params },
       // Every other screen is pushed by the app, with the phone's own transition and swipe.
       pageRoutes: [pathname],
       routeGrants: generation.routeGrants,
@@ -219,17 +219,7 @@ export function AppPageScreen({
       computers.dispose()
       host.dispose()
     }
-  }, [
-    connections,
-    generation,
-    pathname,
-    recovery,
-    routeKey,
-    router,
-    saveLaunchInit,
-    sessionId,
-    storageReady
-  ])
+  }, [connections, generation, pathname, recovery, router, saveLaunchInit, sessionId, storageReady])
 
   usePublishAppPageState(hostRef, {
     facts,
@@ -237,7 +227,8 @@ export function AppPageScreen({
     colorScheme,
     uiLocale,
     keyboardInset,
-    fold
+    fold,
+    route: { pathname, params: params ?? {} }
   })
   useShellPageBack({
     claimed: backClaimed,
