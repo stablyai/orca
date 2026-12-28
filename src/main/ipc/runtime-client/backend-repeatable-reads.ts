@@ -2,6 +2,8 @@ import type { BackendCoreIpcInvokeChannel } from '#shared/backend/backend-runtim
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 const repeatableReads = new Set<BackendCoreIpcInvokeChannel>([
+  'app:getFloatingTerminalCwd',
+  'app:getFloatingMarkdownDirectory',
   'settings:get',
   'ui:get',
   'onboarding:get',
