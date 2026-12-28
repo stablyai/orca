@@ -3254,6 +3254,7 @@
       "retry": "Tentar compartilhar novamente",
       "savingVideo": "Salvando vídeo…",
       "saveVideoFailed": "Não foi possível salvar o vídeo",
+      "videoSaveUnconfirmed": "Não foi possível confirmar se o vídeo foi salvo. Verifique a galeria antes de salvar novamente.",
       "videoTooLarge": "Vídeos maiores que 256 MB não podem ser salvos no celular",
       "videoHostOutdated": "Atualize o Orca onde este workspace é executado para salvar vídeos"
     },
