@@ -40,11 +40,11 @@ describe('an answer whose words Lark refuses', () => {
   const { rows, journal } = makeFakeJournal()
   beforeEach(() => void rows.splice(0))
 
-  const owe = (prose: string, deliveryId = 'om_ask', larkPlain?: true): void =>
+  const owe = (prose: string, deliveryId = 'om_ask', larkPlain?: true, container = 'omt_1'): void =>
     void rows.push({
       account: larkReplyAccount(APP),
       deliveryId,
-      conversation: { source: 'lark', externalId: `${APP}:omt_1` },
+      conversation: { source: 'lark', externalId: `${APP}:${container}` },
       sessionId: 's1',
       epoch: 'e1',
       messageId: deliveryId,
@@ -151,28 +151,77 @@ describe('an answer whose words Lark refuses', () => {
     }
   )
 
-  it('falls back to a plain notice when interactive cards are disallowed (230054)', async () => {
-    owe('private words', 'om_copy', true)
-    const sender = run({
-      refuses: ({ body }) => body.includes('private words') || body.includes('"interactive"'),
-      refusal: (body) =>
-        Response.json(
-          {
-            code: body.includes('"interactive"') ? 230054 : 230022,
-            msg: body.includes('"interactive"') ? 'message type not allowed' : 'blocked'
-          },
-          { status: 400 }
-        )
-    })
+  it('only retires a direct plain reply refused with an empty 403 after a safe notice', async () => {
+    owe('private words', 'om_copy', true, 'oc_1')
+    const sender = run({ refuses: ({ body }) => body.includes('private words') })
     await sender.drain()
-    expect(sender.posts).toHaveLength(3)
-    const sent = replies()
-    expect(sent.map((op) => op.msgType)).toEqual(['text'])
-    const postedText: unknown = JSON.parse(sent[0]!.content!).text
-    expect(typeof postedText === 'string' && postedText.length > 0).toBe(true)
-    expect(postedText).not.toContain('private words')
+    expect(sender.posts.map(({ path, status }) => [path, status])).toEqual([
+      ['/open-apis/im/v1/messages', 403],
+      ['/open-apis/im/v1/messages', 200]
+    ])
+    expect(sender.posts[1]?.body).toContain('"interactive"')
+    expect(sender.posts[1]?.body).not.toContain('private words')
     expect(rows).toEqual([])
   })
+
+  it('does not turn a proxy rejection into a refusal notice for a direct plain reply', async () => {
+    owe('private words', 'om_copy', true, 'oc_1')
+    const sender = run({
+      refuses: ({ body }) => body.includes('private words'),
+      refusal: () => new Response('proxy unavailable', { status: 403 })
+    })
+    await sender.drain()
+    expect(sender.posts.map(({ status }) => status)).toEqual([403])
+    expect(rows).toHaveLength(1)
+  })
+
+  it('retains the ordinary card retry outside the thread on a message-type rejection', async () => {
+    owe('ordinary answer')
+    const sender = run({
+      refuses: ({ body }) => body.includes('"reply_in_thread":true'),
+      refusal: () => Response.json({ code: 230054, msg: 'not allowed' }, { status: 400 })
+    })
+    await sender.drain()
+    expect(sender.posts.map(({ status }) => status)).toEqual([400, 200])
+    expect(replies().map((op) => op.msgType)).toEqual(['interactive'])
+    expect(rows).toEqual([])
+  })
+
+  it.each([true, false])(
+    'falls back to a plain notice once on 230054 (lost response: %s)',
+    async (lost) => {
+      owe('private words', 'om_copy', true)
+      const sender = run({
+        after: ({ status }) => {
+          if (lost && status === 200) {
+            throw new Error('response lost')
+          }
+        },
+        refuses: ({ body }) => body.includes('private words') || body.includes('"interactive"'),
+        refusal: (body) =>
+          Response.json(
+            {
+              code: body.includes('"interactive"') ? 230054 : 230022,
+              msg: body.includes('"interactive"') ? 'message type not allowed' : 'blocked'
+            },
+            { status: 400 }
+          )
+      })
+      await sender.drain()
+      expect(sender.posts).toHaveLength(3)
+      const sent = replies()
+      expect(sent.map((op) => op.msgType)).toEqual(['text'])
+      const postedText: unknown = JSON.parse(sent[0]!.content!).text
+      expect(typeof postedText === 'string' && postedText.length > 0).toBe(true)
+      expect(postedText).not.toContain('private words')
+      if (lost) {
+        expect(rows).toHaveLength(1)
+        await run().drain()
+        expect(replies()).toHaveLength(1)
+      }
+      expect(rows).toEqual([])
+    }
+  )
 
   it('redacts a queued plain answer before sending without trimming its literal text', async () => {
     const marker = ['eyJFAKEheader1', 'eyJFAKEpayload2', 'FAKE_signature-3'].join('.')
@@ -198,7 +247,7 @@ describe('an answer whose words Lark refuses', () => {
     expect(rows).toEqual([])
   })
 
-  it.each([230022, 230025, 230028, 403])(
+  it.each([230022, 230025, 230028, 230054, 403])(
     'reports a refused plain reply before retiring it (%i)',
     async (code) => {
       owe('private words', 'om_copy', true)

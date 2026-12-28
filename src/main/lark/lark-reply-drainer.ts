@@ -140,7 +140,7 @@ export class LarkReplyDrainer {
               send: () => this.sendGroup(client, appId, first, ids),
               // A plain reply already handled refused words. Its notice still has to arrive.
               keepOwed: first.fill.larkPlain
-                ? (error) => isLarkTextRefusal(error) || isLarkCardContentRefusal(error)
+                ? (error) => isLarkTextRefusal(error, true) || isLarkCardContentRefusal(error)
                 : undefined,
               onSendOutcome: this.deps.onSendOutcome,
               cleanup: () =>
@@ -153,7 +153,10 @@ export class LarkReplyDrainer {
             return
           }
           hadFailure = true
-          if (isLarkLastingRefusal(error) || (first.fill.larkPlain && isLarkTextRefusal(error))) {
+          if (
+            isLarkLastingRefusal(error) ||
+            (first.fill.larkPlain && isLarkTextRefusal(error, true))
+          ) {
             this.retry.noteRefused(appId, first.deliveryId)
           } else {
             onlyRefused = false

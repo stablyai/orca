@@ -115,7 +115,7 @@ export async function sendLarkToDestination(
     host.bridge?.replyInThreadDisabled,
     target.appId,
     target.chatId,
-    msgType === 'text'
+    msgType === 'text' ? 'plain' : undefined
   )
 }
 

@@ -14,6 +14,7 @@ import {
 import { fillLarkWords, larkCardText } from './lark-card-words'
 import { buildNoteCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import type { LarkMentionText } from './lark-mentions'
+import { isLarkPermanentSendFailure } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
 
 /**
@@ -84,7 +85,9 @@ export async function deliverLarkAnswer(
     return { messageId: await sendCard(delivery.summaryCard, cardOptions), fileKey }
   }
   const orRefused = (error: unknown): null => {
-    if (!isLarkTextRefusal(error)) {
+    const disallowedText =
+      options.plain && isLarkMessageTypeRefusal(error) && isLarkPermanentSendFailure(error)
+    if (!disallowedText && !isLarkTextRefusal(error, options.plain)) {
       throw error
     }
     return null
@@ -110,13 +113,7 @@ export async function deliverLarkAnswer(
         throw error
       }
       // Some destinations forbid interactive cards (230054); deliver the short notice as text instead.
-      await deliverLarkMessage(
-        client,
-        target,
-        'text',
-        { text: line.content },
-        { ...lineOptions, uuid: larkActionUuid(lineOptions.uuid, 'notice') }
-      )
+      await deliverLarkMessage(client, target, 'text', { text: line.content }, lineOptions)
     }
   } else if (sent.fileKey) {
     const content = { file_key: sent.fileKey }
