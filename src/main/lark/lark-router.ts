@@ -325,7 +325,14 @@ export class LarkRouter {
             live.botId === stopBotId &&
             live.installationId === stopInstallation &&
             (role !== 'owner' ||
-              (live.ownerOpenId === stopOwner && live.ownerDmBindingId === stopBinding)) &&
+              (live.ownerOpenId === stopOwner &&
+                live.ownerDmBindingId === stopBinding &&
+                liveBot.larkApps?.some(
+                  (entry) =>
+                    entry.appId === live.appId &&
+                    entry.region === live.region &&
+                    entry.ownerOpenId === stopOwner
+                ))) &&
             localSenderRole(liveBot, 'lark', live.appId, live.ownerOpenId, event.operatorOpenId)
           )
         }

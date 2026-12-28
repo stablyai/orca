@@ -362,7 +362,7 @@ describe('Lark Stop authority across asynchronous cancellation', () => {
     }
   }
 
-  it.each(['unpair', 'rebind', 'other-owner'])(
+  it.each(['unpair', 'rebind', 'other-owner', 'configured-owner'])(
     'refuses Stop after %s during queued delivery settling',
     async (mode) => {
       const APP_ID = 'cli_a1b2c3d4e5f60091'
@@ -398,7 +398,12 @@ describe('Lark Stop authority across asynchronous cancellation', () => {
       await cancelEntered.promise
       await Promise.resolve()
 
-      if (mode === 'turn-replaced') {
+      if (mode === 'configured-owner') {
+        s.bot.larkApps = s.bot.larkApps!.map((app) => ({
+          ...app,
+          ownerOpenId: 'ou_configured_successor'
+        }))
+      } else if (mode === 'turn-replaced') {
         s.publishHookRow(s.paneKey, 'working', s.turn1Id + 5_000)
       } else {
         await s.svc.updateAppMetadata(APP_ID, { ownerOpenId: undefined })
@@ -426,7 +431,7 @@ describe('Lark Stop authority across asynchronous cancellation', () => {
     }
   )
 
-  it.each(['unpair', 'rebind', 'other-owner', 'turn-replaced'])(
+  it.each(['unpair', 'rebind', 'other-owner', 'turn-replaced', 'configured-owner'])(
     'refuses Stop after %s during native work observation',
     async (mode) => {
       const APP_ID = 'cli_a1b2c3d4e5f60092'
@@ -442,7 +447,12 @@ describe('Lark Stop authority across asynchronous cancellation', () => {
 
       const stopAckPromise = s.pushStop(s.turn1Id)
       await workEntered.promise
-      if (mode === 'turn-replaced') {
+      if (mode === 'configured-owner') {
+        s.bot.larkApps = s.bot.larkApps!.map((app) => ({
+          ...app,
+          ownerOpenId: 'ou_configured_successor'
+        }))
+      } else if (mode === 'turn-replaced') {
         s.publishHookRow(s.paneKey, 'working', s.turn1Id + 5_000)
       } else {
         await s.svc.updateAppMetadata(APP_ID, { ownerOpenId: undefined })
