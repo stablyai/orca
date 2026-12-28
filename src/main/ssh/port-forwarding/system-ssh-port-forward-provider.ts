@@ -215,9 +215,13 @@ async function mayShareLogin(conn: SshConnection): Promise<boolean> {
   )
 }
 
-/** Whether commands can run now without a new login, which could prompt. */
+/** Whether commands can run now without a new login, which could prompt. Without a persistent shared login, a managed tunnel's forward may ask. */
 export async function hasLiveSharedLogin(conn: SshConnection): Promise<boolean> {
-  return (await mayShareLogin(conn)) && (await findCommandMaster(conn)) !== null
+  return (
+    conn.sharedLoginSocketPath() !== null &&
+    (await mayShareLogin(conn)) &&
+    (await findCommandMaster(conn)) !== null
+  )
 }
 
 function findCommandMaster(conn: SshConnection): Promise<LiveControlMaster | null> {
