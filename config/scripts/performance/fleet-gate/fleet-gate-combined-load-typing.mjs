@@ -1,4 +1,7 @@
 // Typing surface drivers and probe snapshot aggregation for the combined-load fleet scenario.
+// Terminal clock stops on the 2nd animation frame after the typed letter appears in .xterm-rows;
+// composer clock stops on the 2nd animation frame after the typed letter appears in the composer DOM.
+import { armDomClock, cancelDomClock, dispatchKey, finishDomClock } from './fleet-gate-clocks.mjs'
 
 const TYPING_CHARS_PER_SECOND = 10
 const ECHO_TIMEOUT_MS = 10_000
@@ -163,46 +166,39 @@ export async function showCleanTerminal(page, worktreeId) {
       const textarea = [...document.querySelectorAll('.xterm-helper-textarea')].find((element) =>
         isVisible(element.closest('.xterm'))
       )
-      if (!ptyId || !textarea) {
+      const xterm = textarea?.closest('.xterm') ?? null
+      const rows = xterm?.querySelector('.xterm-rows') ?? null
+      if (!ptyId || !textarea || !xterm || !rows) {
         return null
       }
-      const box = textarea.closest('.xterm').getBoundingClientRect()
+      document
+        .querySelectorAll('[data-fleet-gate-terminal="1"]')
+        .forEach((node) => node.removeAttribute('data-fleet-gate-terminal'))
+      xterm.setAttribute('data-fleet-gate-terminal', '1')
+      const box = xterm.getBoundingClientRect()
       textarea.focus()
       return { ptyId, x: box.left + box.width / 2, y: box.top + box.height / 2 }
     }, worktreeId)
     if (ready) {
       await page.mouse.click(ready.x, ready.y).catch(() => {})
       await page.evaluate(() => {
-        const textarea = [...document.querySelectorAll('.xterm-helper-textarea')].find(
-          (element) => {
-            const xterm = element.closest('.xterm')
-            if (!xterm) {
-              return false
-            }
-            const rect = xterm.getBoundingClientRect()
-            if (rect.width <= 0 || rect.height <= 0) {
-              return false
-            }
-            for (let node = xterm; node; node = node.parentElement) {
-              const style = getComputedStyle(node)
-              if (
-                style.display === 'none' ||
-                style.visibility === 'hidden' ||
-                style.opacity === '0'
-              ) {
-                return false
-              }
-            }
-            return true
-          }
-        )
-        textarea?.focus()
+        document.querySelector('[data-fleet-gate-terminal="1"] .xterm-helper-textarea')?.focus?.()
       })
       await sleep(SURFACE_SETTLE_MS)
-      // One unmeasured warmup keystroke verifies the shell prompt is booted and echoing.
+      // One unmeasured warmup keystroke verifies the shell echoes into the terminal's drawn DOM rows.
+      const beforeX = await page.evaluate(() => {
+        const text =
+          document.querySelector('[data-fleet-gate-terminal="1"] .xterm-rows')?.textContent ?? ''
+        return text.split('x').length - 1
+      })
       const waitWarmup = page.evaluate(
-        ({ targetPtyId, timeoutMs }) =>
+        ({ prevCount, timeoutMs }) =>
           new Promise((resolve) => {
+            const rows = document.querySelector('[data-fleet-gate-terminal="1"] .xterm-rows')
+            if (!rows) {
+              resolve(false)
+              return
+            }
             let done = false
             const finish = (ok) => {
               if (done) {
@@ -210,21 +206,20 @@ export async function showCleanTerminal(page, worktreeId) {
               }
               done = true
               clearTimeout(timer)
-              unsubscribe?.()
+              observer.disconnect()
               resolve(ok)
             }
-            const timer = setTimeout(() => finish(false), timeoutMs)
-            const unsubscribe = window.api.pty.onData((payload) => {
-              if (
-                payload.id === targetPtyId &&
-                typeof payload.data === 'string' &&
-                payload.data.includes('x')
-              ) {
+            const check = () => {
+              if ((rows.textContent ?? '').split('x').length - 1 > prevCount) {
                 finish(true)
               }
-            })
+            }
+            const observer = new MutationObserver(check)
+            observer.observe(rows, { subtree: true, childList: true, characterData: true })
+            const timer = setTimeout(() => finish(false), timeoutMs)
+            check()
           }),
-        { targetPtyId: ready.ptyId, timeoutMs: 15_000 }
+        { prevCount: beforeX, timeoutMs: 15_000 }
       )
       await sleep(50)
       const [warmed] = await Promise.all([waitWarmup, page.keyboard.type('x')])
@@ -240,128 +235,103 @@ export async function showCleanTerminal(page, worktreeId) {
   return null
 }
 
-/** Installs the persistent terminal echo listener before the storm starts. */
-export async function installTerminalEchoListener(page, ptyId) {
-  const focused = await page.evaluate(() => {
+/**
+ * Verifies the terminal is focused with rendered .xterm-rows before the storm starts.
+ * Each typed key is timed by armDomClock from window keydown event.timeStamp to the 2nd animation
+ * frame after the letter appears in .xterm-rows (no Node/Playwright round trip).
+ */
+export async function installTerminalEchoListener(page, _ptyId) {
+  return page.evaluate(() => {
     const active = document.activeElement
-    return Boolean(
+    const focused = Boolean(
       active?.classList?.contains('xterm-helper-textarea') || active?.closest?.('.xterm')
     )
+    return focused && Boolean(document.querySelector('[data-fleet-gate-terminal="1"] .xterm-rows'))
   })
-  if (!focused) {
-    return false
-  }
-  await page.evaluate((targetPtyId) => {
-    globalThis.__fleetGateTerminalEcho?.dispose?.()
-    let buffer = ''
-    let pending = null
-    const tryResolve = () => {
-      if (!pending) {
-        return
-      }
-      const index = buffer.indexOf(pending.char)
-      if (index !== -1) {
-        buffer = buffer.slice(index + pending.char.length)
-        const resolve = pending.resolve
-        clearTimeout(pending.timer)
-        pending = null
-        resolve(true)
-      }
-    }
-    const unsubscribe = window.api.pty.onData((payload) => {
-      if (payload.id !== targetPtyId || typeof payload.data !== 'string') {
-        return
-      }
-      buffer += payload.data
-      if (buffer.length > 4096) {
-        buffer = buffer.slice(-1024)
-      }
-      tryResolve()
-    })
-    globalThis.__fleetGateTerminalEcho = {
-      waitFor(char, timeoutMs) {
-        if (pending) {
-          clearTimeout(pending.timer)
-          pending.resolve(false)
-          pending = null
-        }
-        const index = buffer.indexOf(char)
-        if (index !== -1) {
-          buffer = buffer.slice(index + char.length)
-          return Promise.resolve(true)
-        }
-        return new Promise((resolve) => {
-          pending = {
-            char,
-            resolve,
-            timer: setTimeout(() => {
-              if (pending?.resolve === resolve) {
-                pending = null
-                resolve(false)
-              }
-            }, timeoutMs)
-          }
-        })
-      },
-      dispose() {
-        if (pending) {
-          clearTimeout(pending.timer)
-          pending.resolve(false)
-          pending = null
-        }
-        unsubscribe?.()
-      }
-    }
-  }, ptyId)
-  return true
 }
 
-/** Types into the focused terminal, measuring keystroke-to-pty:data echo latency for each key. */
-export async function typeIntoFocusedTerminal({ page, windowMs }) {
+/** Drives a renderer-side 2-rAF typing clock using armDomClock + CDP key dispatch. */
+async function driveTypedClock({ page, windowMs, mode }) {
   const samples = []
   let sent = 0
   let echoed = 0
   let stalled = 0
+  const cdp = await page.context().newCDPSession(page)
+  const rootSelector =
+    mode === 'terminal'
+      ? '[data-fleet-gate-terminal="1"] .xterm-rows'
+      : '[data-fleet-gate-combined-composer="1"]'
   try {
     const started = Date.now()
     const deadline = started + windowMs
+    let typed = ''
     while (Date.now() < deadline) {
       const char = TYPED_ALPHABET[sent % TYPED_ALPHABET.length]
+      const nextTyped = `${typed}${char}`
+      // Use a short sliding suffix in terminal mode so a scrolled-off prompt char cannot cancel a match.
+      const needle = nextTyped.slice(-8)
       const budgetMs = Math.max(1_000, Math.min(ECHO_TIMEOUT_MS, deadline - Date.now() + 2_000))
-      const t0 = performance.now()
-      const ok = await withTimeout(
-        Promise.all([
-          page.evaluate(
-            ({ expected, timeoutMs }) =>
-              globalThis.__fleetGateTerminalEcho.waitFor(expected, timeoutMs),
-            { expected: char, timeoutMs: budgetMs }
-          ),
-          page.keyboard.type(char)
-        ]).then(([matched]) => matched),
-        budgetMs,
-        'timeout'
+      const baseline = await page.evaluate(
+        ({ sel, targetNeedle, kind }) => {
+          const el = document.querySelector(sel)
+          if (!el) {
+            return null
+          }
+          if (kind === 'terminal') {
+            return (el.textContent ?? '').replace(/\s+/g, '').split(targetNeedle).length - 1
+          }
+          return (el.value ?? el.textContent ?? '').replace(/[\s\u00a0\u200b]/g, '').length
+        },
+        { sel: rootSelector, targetNeedle: needle, kind: mode }
       )
-      const elapsed = performance.now() - t0
+      const predicate =
+        mode === 'terminal'
+          ? `((document.querySelector(${JSON.stringify(rootSelector)})?.textContent ?? '').replace(/\\s+/g, '').split(${JSON.stringify(needle)}).length - 1) > ${String(baseline)}`
+          : `(() => { const el = document.querySelector(${JSON.stringify(rootSelector)}); const t = (el?.value ?? el?.textContent ?? '').replace(/[\\s\\u00a0\\u200b]/g, ''); return t.length > ${String(baseline)} && t.endsWith(${JSON.stringify(char)}); })()`
+      let timing = null
+      if (typeof baseline === 'number') {
+        try {
+          await armDomClock(page, {
+            eventType: 'keydown',
+            keyFilter: char,
+            rootSelector,
+            predicate,
+            timeoutMs: budgetMs
+          })
+          await dispatchKey(cdp, char, { text: char })
+          timing = await withTimeout(
+            finishDomClock(page).catch(() => null),
+            budgetMs + 500,
+            null
+          )
+        } catch {
+          await cancelDomClock(page)
+        }
+      }
       sent += 1
-      if (ok === true) {
+      if (timing && Number.isFinite(timing.ms)) {
+        typed = nextTyped
         echoed += 1
-        samples.push(elapsed)
+        samples.push(timing.ms)
       } else {
         stalled += 1
-        // Surface passed pre-storm warmup echo check, so a timeout under load is a genuine stall.
-        samples.push(elapsed)
+        samples.push(budgetMs)
       }
       await sleep(Math.max(0, started + (sent * 1_000) / TYPING_CHARS_PER_SECOND - Date.now()))
     }
   } finally {
-    await page
-      .evaluate(() => {
-        globalThis.__fleetGateTerminalEcho?.dispose?.()
-        delete globalThis.__fleetGateTerminalEcho
-      })
-      .catch(() => {})
+    await cancelDomClock(page)
+    await cdp.detach().catch(() => {})
   }
   return { samples, sent, echoed, stalled, error: null }
+}
+
+/**
+ * Types into the focused terminal, measuring keydown event.timeStamp to the 2nd animation frame
+ * after each typed letter appears in .xterm-rows (no Node/Playwright round trip).
+ */
+export function typeIntoFocusedTerminal({ page, windowMs }) {
+  return driveTypedClock({ page, windowMs, mode: 'terminal' })
 }
 
 /** Shows a clean workspace's native-chat tab and focuses its composer input. */
@@ -467,131 +437,26 @@ export async function showCleanChatComposer(page, preferredWorktreeId, excludedI
   return null
 }
 
-/** Installs the persistent composer DOM observer before the storm starts; returns initial length or null. */
+/**
+ * Verifies the chat composer is focused before the storm starts; returns initial length or null.
+ * Each typed key is timed by armDomClock from window keydown event.timeStamp to the 2nd animation
+ * frame after the letter appears in the composer DOM (no Node/Playwright round trip).
+ */
 export async function installComposerEchoListener(page) {
-  const focusCheck = await page.evaluate(() => {
+  return page.evaluate(() => {
     const input = document.querySelector('[data-fleet-gate-combined-composer="1"]')
     const active = document.activeElement
-    if (!input || !active) {
-      return false
+    if (!input || !active || (active !== input && !input.contains(active))) {
+      return null
     }
-    return active === input || input.contains(active)
-  })
-  if (!focusCheck) {
-    return null
-  }
-  return page.evaluate(() => {
-    globalThis.__fleetGateComposerEcho?.dispose?.()
-    const readLength = () => {
-      const input =
-        document.querySelector('[data-fleet-gate-combined-composer="1"]') ??
-        document.activeElement?.closest?.('[contenteditable="true"], textarea')
-      return (input?.value ?? input?.textContent ?? '').length
-    }
-    let pending = null
-    const check = () => {
-      if (!pending) {
-        return
-      }
-      const len = readLength()
-      if (len >= pending.minLen) {
-        const resolve = pending.resolve
-        clearTimeout(pending.timer)
-        pending = null
-        resolve(len)
-      }
-    }
-    const target = document.querySelector('[data-fleet-gate-combined-composer="1"]')
-    const observer = new MutationObserver(check)
-    if (target) {
-      observer.observe(target, { subtree: true, characterData: true, childList: true })
-      target.addEventListener('input', check, true)
-    }
-    globalThis.__fleetGateComposerEcho = {
-      waitForLength(minLen, timeoutMs) {
-        if (pending) {
-          clearTimeout(pending.timer)
-          pending.resolve(null)
-          pending = null
-        }
-        const currentLen = readLength()
-        if (currentLen >= minLen) {
-          return Promise.resolve(currentLen)
-        }
-        return new Promise((resolve) => {
-          pending = {
-            minLen,
-            resolve,
-            timer: setTimeout(() => {
-              if (pending?.resolve === resolve) {
-                pending = null
-                resolve(null)
-              }
-            }, timeoutMs)
-          }
-        })
-      },
-      dispose() {
-        if (pending) {
-          clearTimeout(pending.timer)
-          pending.resolve(null)
-          pending = null
-        }
-        observer.disconnect()
-        target?.removeEventListener('input', check, true)
-      }
-    }
-    return readLength()
+    return (input.value ?? input.textContent ?? '').replace(/[\s\u00a0\u200b]/g, '').length
   })
 }
 
-/** Types into the focused chat composer, measuring keystroke-to-DOM-update latency for each key. */
-export async function typeIntoFocusedComposer({ page, initialLen, windowMs }) {
-  const samples = []
-  let sent = 0
-  let echoed = 0
-  let stalled = 0
-  let expectedLen = initialLen + 1
-  try {
-    const started = Date.now()
-    const deadline = started + windowMs
-    while (Date.now() < deadline) {
-      const char = TYPED_ALPHABET[sent % TYPED_ALPHABET.length]
-      const targetLen = expectedLen
-      const budgetMs = Math.max(1_000, Math.min(ECHO_TIMEOUT_MS, deadline - Date.now() + 2_000))
-      const t0 = performance.now()
-      const actualLen = await withTimeout(
-        Promise.all([
-          page.evaluate(
-            ({ minLen, timeoutMs }) =>
-              globalThis.__fleetGateComposerEcho.waitForLength(minLen, timeoutMs),
-            { minLen: targetLen, timeoutMs: budgetMs }
-          ),
-          page.keyboard.type(char)
-        ]).then(([len]) => len),
-        budgetMs,
-        'timeout'
-      )
-      const elapsed = performance.now() - t0
-      sent += 1
-      if (typeof actualLen === 'number') {
-        expectedLen = actualLen + 1
-        echoed += 1
-        samples.push(elapsed)
-      } else {
-        stalled += 1
-        expectedLen = targetLen + 1
-        samples.push(elapsed)
-      }
-      await sleep(Math.max(0, started + (sent * 1_000) / TYPING_CHARS_PER_SECOND - Date.now()))
-    }
-  } finally {
-    await page
-      .evaluate(() => {
-        globalThis.__fleetGateComposerEcho?.dispose?.()
-        delete globalThis.__fleetGateComposerEcho
-      })
-      .catch(() => {})
-  }
-  return { samples, sent, echoed, stalled, error: null }
+/**
+ * Types into the focused chat composer, measuring keydown event.timeStamp to the 2nd animation frame
+ * after each typed letter appears in the composer DOM (no Node/Playwright round trip).
+ */
+export function typeIntoFocusedComposer({ page, windowMs }) {
+  return driveTypedClock({ page, windowMs, mode: 'composer' })
 }

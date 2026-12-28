@@ -1,7 +1,17 @@
 // The measured windows. Each drives the app the way a user or agent does, then the probes read the counters.
 import fs from 'node:fs'
 import path from 'node:path'
+import {
+  armDomClock,
+  cancelDomClock,
+  dismissFloatingNotices,
+  dispatchClick,
+  finishDomClock,
+  surfaceVisiblePredicate
+} from './fleet-gate-clocks.mjs'
+import { openChats, setupChatOpen } from './fleet-gate-chat-open.mjs'
 import { measureCombinedLoadWindow, runCombinedLoad } from './fleet-gate-combined-load.mjs'
+import { percentile, summarizeEchoLatencies } from './fleet-gate-combined-load-typing.mjs'
 import { windowMetrics } from './fleet-gate-report.mjs'
 
 const STREAM_PANES = 10
@@ -104,13 +114,14 @@ async function postHook(endpoint, pane, payload) {
   }
 }
 
-// Setup, not measured: a startup announcement traps focus (keys would land in it), so every window starts with none open.
+// Setup, not measured: startup dialogs and floating intro/notice cards trap focus or cover sidebar cards.
 export async function closeStartupDialogs(page, incomplete) {
   const open = () => page.evaluate(() => Boolean(document.querySelector('[role="dialog"]')))
   for (let attempt = 0; attempt < 5 && (await open()); attempt += 1) {
     await page.keyboard.press('Escape')
     await sleep(500)
   }
+  await dismissFloatingNotices(page)
   if (await open()) {
     incomplete.push('a startup dialog stayed open: it would take the typed keys')
   }
@@ -380,6 +391,7 @@ async function clearPathTo(page, id) {
 
 // Setup before switch's window, not measured: full-window layers and fixed notices close on Escape.
 async function dismissOverlays(page) {
+  await dismissFloatingNotices(page)
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const blocked = await page.evaluate(() =>
       [...document.querySelectorAll('body *')].some((element) => {
@@ -413,9 +425,9 @@ async function dismissOverlays(page) {
   }
 }
 
-// Two workspace cards whose centres a tip or notice doesn't cover: the click must land on the card itself.
-function uncoveredCardPair(page) {
-  return page.evaluate(() => {
+// Up to max workspace cards whose centres a tip or notice doesn't cover: the click must land on the card itself.
+function uncoveredCardPair(page, max = 6) {
+  return page.evaluate((limit) => {
     const active = window.__store.getState().activeWorktreeId
     const ids = []
     for (const card of document.querySelectorAll('[data-worktree-id]')) {
@@ -434,121 +446,125 @@ function uncoveredCardPair(page) {
         }
       }
     }
-    return ids.slice(0, 2)
-  })
+    return ids.slice(0, limit)
+  }, max)
 }
 
 // Why no pair was found: how many cards are on screen, and what sits over the first one's centre.
 function cardBlocker(page) {
   return page.evaluate(() => {
-    const cards = [...document.querySelectorAll('[data-worktree-id]')].filter((card) => {
-      const rect = card.getBoundingClientRect()
-      return rect.height > 0 && rect.top >= 0 && rect.bottom <= innerHeight
+    const surfaces = [
+      ...document.querySelectorAll('[data-worktree-id] [data-worktree-card-surface]')
+    ].filter((el) => {
+      const r = el.getBoundingClientRect()
+      return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight
     })
-    const box = cards[0]?.getBoundingClientRect()
+    const box = surfaces[0]?.getBoundingClientRect()
     const hit = box
       ? document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
       : null
     const over = hit
       ? `${hit.tagName.toLowerCase()}.${String(hit.className).split(' ')[0]}`
       : 'nothing'
-    return `${cards.length} cards on screen, first covered by ${over}`
+    return `${surfaces.length} cards on screen, first covered by ${over}`
   })
 }
 
+/**
+ * Switch clock: mousedown event on a workspace card -> 2nd animation frame after the target workspace
+ * surface is visible (aria-hidden=false) with rendered tab-group content.
+ */
 async function switchWorkspaces({ page, windowMs }) {
-  let pair = await uncoveredCardPair(page)
-  if (pair.length < 2) {
-    // A notice can appear between setup and here (some show after a delay): close it once more, then look again.
+  let cards = await uncoveredCardPair(page)
+  if (cards.length < 2) {
     await dismissOverlays(page)
-    pair = await uncoveredCardPair(page)
+    cards = await uncoveredCardPair(page)
   }
-  if (pair.length < 2) {
+  if (cards.length < 2) {
     const why = await cardBlocker(page)
     return { note: `no two clickable cards: ${why}`, undriven: `no two clickable cards (${why})` }
   }
+  const cdp = await page.context().newCDPSession(page)
   const started = Date.now()
   const deadline = started + windowMs
   let switches = 0
   let missed = 0
   let firstError = null
-  const spentMs = { clear: 0, click: 0, confirm: 0 }
-  const lap = (phase, since) => {
-    spentMs[phase] += Date.now() - since
-    return Date.now()
-  }
-  while (Date.now() < deadline) {
-    let id = pair[switches % 2]
-    // A click on the card that is already active proves nothing; aim at the other one.
-    if (id === (await page.evaluate(() => window.__store.getState().activeWorktreeId))) {
-      id = pair[(switches + 1) % 2]
-    }
-    let landed = false
-    let mark = Date.now()
-    // Tips and notices appear after a delay, so check before every click, not just the first.
-    let spot = null
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      spot = await clearPathTo(page, id)
-      if (spot.path === 'clear') {
-        break
+  const samples = []
+  try {
+    while (Date.now() < deadline) {
+      const active = await page.evaluate(() => window.__store.getState().activeWorktreeId)
+      const id =
+        cards.filter((c) => c !== active)[switches % Math.max(1, cards.length - 1)] ?? cards[0]
+      let landed = false
+      let spot = null
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        spot = await clearPathTo(page, id)
+        if (spot.path === 'clear' && spot.x !== undefined) {
+          break
+        }
+        if (spot.path === 'covered') {
+          await page.evaluate(() => document.activeElement?.blur?.())
+          await page.keyboard.press('Escape')
+        }
+        await sleep(100)
       }
-      if (spot.path === 'covered') {
-        await page.evaluate(() => document.activeElement?.blur?.())
-        await page.keyboard.press('Escape')
-      }
-      await sleep(100)
-    }
-    mark = lap('clear', mark)
-    try {
-      if (spot.path !== 'clear' || spot.x === undefined) {
-        throw new Error(`card ${spot.path === 'covered' ? 'covered' : 'not on screen'}`)
-      }
-      // A raw pointer click at the hit-tested centre: locator.click's actionability waits cost ~2 s per click here.
-      await page.mouse.click(spot.x, spot.y)
-      mark = lap('click', mark)
-      landed = await page
-        .waitForFunction((target) => window.__store.getState().activeWorktreeId === target, id, {
-          polling: 100,
-          timeout: 2_000
+      try {
+        if (!spot || spot.path !== 'clear' || spot.x === undefined) {
+          throw new Error(`card ${spot?.path === 'covered' ? 'covered' : 'not on screen'}`)
+        }
+        await armDomClock(page, {
+          eventType: 'mousedown',
+          predicate: surfaceVisiblePredicate(id),
+          timeoutMs: 5_000
         })
-        .then(() => true)
-        .catch(() => false)
-      lap('confirm', mark)
-      firstError ??= landed ? null : 'clicked, but the workspace did not become active'
-    } catch (error) {
-      const lines = String(error?.message ?? error).split('\n')
-      firstError ??= (
-        lines.find((line) =>
-          /intercepts|not visible|not stable|outside of the viewport|detached|^card /.test(line)
-        ) ?? lines[0]
-      )
-        .trim()
-        .slice(0, 200)
+        await dispatchClick(cdp, spot)
+        const timing = await finishDomClock(page)
+        if (!(await page.evaluate((t) => window.__store.getState().activeWorktreeId === t, id))) {
+          throw new Error('surface shown but store not on the clicked workspace')
+        }
+        samples.push(timing.ms)
+        landed = true
+      } catch (error) {
+        await cancelDomClock(page)
+        firstError ??= String(error?.message ?? error)
+          .split('\n')[0]
+          .trim()
+          .slice(0, 200)
+      }
+      if (!landed) {
+        missed += 1
+        const fresh = await uncoveredCardPair(page)
+        cards = fresh.length >= 2 ? fresh : cards
+      }
+      switches += 1
+      await sleep(Math.max(0, started + switches * SWITCH_INTERVAL_MS - Date.now()))
     }
-    if (!landed) {
-      missed += 1
-      // A tip can open over the chosen cards mid-window (e.g. the setup-command tip); move to cards it leaves clear.
-      const fresh = await uncoveredCardPair(page)
-      pair = fresh.length === 2 ? fresh : pair
-    }
-    switches += 1
-    // One click per tick, so a slow click doesn't shrink the workload unnoticed.
-    await sleep(Math.max(0, started + switches * SWITCH_INTERVAL_MS - Date.now()))
+  } finally {
+    await cancelDomClock(page)
+    await cdp.detach().catch(() => {})
   }
   const planned = Math.floor(windowMs / SWITCH_INTERVAL_MS)
-  const landedCount = switches - missed
+  const stats = summarizeEchoLatencies(samples)
   return {
-    note: `${landedCount} switches between 2 cards (per switch: ${['clear', 'click', 'confirm'].map((phase) => `${phase} ${String(Math.round(spentMs[phase] / Math.max(1, switches)))} ms`).join(', ')})${firstError ? ` (first miss: ${firstError})` : ''}`,
+    note: `${samples.length} switches (p50/p95 ${String(stats.p50)}/${String(stats.p95)} ms)${firstError ? ` (first miss: ${firstError})` : ''}`,
     missed,
+    switchMs: percentile(samples, 50),
+    switchP95Ms: percentile(samples, 95),
+    switchSamples: samples.map((value) => Math.round(value * 10) / 10),
     undriven:
-      landedCount < planned * (1 - MAX_MISSED_SHARE)
-        ? `${landedCount} of ${planned} planned switches landed`
+      samples.length < planned * (1 - MAX_MISSED_SHARE)
+        ? `${samples.length} of ${planned} planned switches landed`
         : null
   }
 }
 
 // Run by the runner before it resets the probes, so a window never counts its own setup.
-export const SCENARIO_SETUP = { typing: showTerminalWorkspace, switch: dismissOverlays }
+export const SCENARIO_SETUP = {
+  typing: ({ page }) => showTerminalWorkspace(page),
+  switch: ({ page }) => dismissOverlays(page),
+  'chat-open': ({ page, stub }) => setupChatOpen({ page, stub, dismissOverlays })
+}
 
 export const SCENARIOS = {
   idle: async ({ windowMs }) => {
@@ -558,24 +574,14 @@ export const SCENARIOS = {
   typing: typeIntoComposer,
   streaming: streamAgentStatus,
   switch: switchWorkspaces,
+  'chat-open': openChats,
   'combined-load': runCombinedLoad
 }
 
 /** Runs one measured window (standard or multi-segment combined-load) and records its metrics. */
-export async function measureScenarioWindow({
-  name,
-  app,
-  page,
-  userDataDir,
-  windowMs,
-  runDir,
-  stub,
-  renderer,
-  storeMeasured,
-  useWindowLoadChecks = false,
-  resetMainProbe,
-  snapshotMainProbe
-}) {
+export async function measureScenarioWindow(args) {
+  const { name, app, page, userDataDir, windowMs, runDir, stub, renderer, storeMeasured } = args
+  const { useWindowLoadChecks = false, resetMainProbe, snapshotMainProbe } = args
   let driven
   let elapsed
   let main
@@ -597,11 +603,18 @@ export async function measureScenarioWindow({
     main = outcome.main
     rendererSnapshot = outcome.renderer
   } else {
-    await SCENARIO_SETUP[name]?.(page)
+    const setupState = await SCENARIO_SETUP[name]?.({ page, stub, runDir })
     await resetMainProbe(app)
     await renderer.reset()
     const started = Date.now()
-    driven = await SCENARIOS[name]({ page, userDataDir, windowMs, useWindowLoadChecks })
+    driven = await SCENARIOS[name]({
+      page,
+      userDataDir,
+      windowMs,
+      useWindowLoadChecks,
+      stub,
+      setupState
+    })
     elapsed = Date.now() - started
     main = await snapshotMainProbe(app)
     rendererSnapshot = await renderer.snapshot()
@@ -628,7 +641,7 @@ export async function measureScenarioWindow({
     elapsedMs: elapsed,
     metrics:
       main && rendererForMetrics && elapsed > 0
-        ? windowMetrics(main, rendererForMetrics, elapsed)
+        ? windowMetrics(main, rendererForMetrics, elapsed, driven)
         : null,
     topOut: Object.entries(main?.outByChannel ?? {})
       .slice(0, 3)

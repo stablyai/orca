@@ -1,7 +1,9 @@
 // Turns per-run probe snapshots into the OLD vs NEW rate table and its verdict.
 import fs from 'node:fs'
 import path from 'node:path'
+import { CLOCK_ENDPOINTS, FRAME_RATE_MAX_FPS, FRAME_RATE_MIN_FPS } from './fleet-gate-clocks.mjs'
 import {
+  BACKEND_STALL_LIMIT_MS,
   compareRunsPairs,
   deriveFloors,
   describeMachineClass,
@@ -19,6 +21,7 @@ import {
 } from './fleet-gate-pair-verdict.mjs'
 
 export {
+  BACKEND_STALL_LIMIT_MS,
   compareRunsPairs,
   deriveFloors,
   describeMachineClass,
@@ -79,7 +82,7 @@ export const IDLE_CEILINGS = { outPerSec: 10, noopOutPerSec: 2, pubsPerSec: 20, 
 
 const round = (value) => (Math.abs(value) >= 100 ? Math.round(value) : Math.round(value * 10) / 10)
 
-export function windowMetrics(main, renderer, windowMs) {
+export function windowMetrics(main, renderer, windowMs, driven = null) {
   const seconds = windowMs / 1_000
   const rendererBusyPct =
     typeof renderer.taskDurationSec === 'number' && seconds > 0
@@ -98,6 +101,8 @@ export function windowMetrics(main, renderer, windowMs) {
     mainHeapMb: main.heapUsedMb,
     rendererHeapMb: renderer.heapUsedMb,
     mainBackendCpuPct: main.mainBackendCpuPct,
+    switchMs: typeof driven?.switchMs === 'number' ? driven.switchMs : Number.NaN,
+    chatOpenMs: typeof driven?.chatOpenMs === 'number' ? driven.chatOpenMs : Number.NaN,
     typingEchoP50Ms: renderer.typingEchoP50Ms ?? Number.NaN,
     typingEchoP95Ms: renderer.typingEchoP95Ms ?? Number.NaN,
     typingEchoP99Ms: renderer.typingEchoP99Ms ?? Number.NaN,
@@ -261,11 +266,19 @@ export function buildGateReport(args) {
       notes.push(`wrote floors (${args.wroteFloorsHash})`)
     }
   }
-  for (const name of windowScenarios) {
+  const noteScenarios = hasModes ? ['start', ...windowScenarios] : windowScenarios
+  for (const name of noteScenarios) {
     const drivenNotes = [
       ...new Set(runs.map((entry) => entry.windows[name]?.driven?.note).filter(Boolean))
     ]
-    notes.push(`${name}: ${drivenNotes.join(' / ')}`)
+    if (drivenNotes.length > 0) {
+      notes.push(`${name}: ${drivenNotes.join(' / ')}`)
+    }
+  }
+  if (hasModes) {
+    for (const [name, endpoint] of Object.entries(CLOCK_ENDPOINTS)) {
+      notes.push(`clock ${name}: ${endpoint}`)
+    }
   }
   const modeLabel = (arm) => (modes[arm] ? ` (${modes[arm]})` : '')
   const proven = (arm) =>
@@ -274,11 +287,18 @@ export function buildGateReport(args) {
   const seedLabel = seed.receipt
     ? `synthetic, built by ${String(seed.receipt.builtBy).slice(0, 11)}`
     : `custom (${shortHash(options.seed)})`
+  const frameSummary = (arm) => {
+    const readings = runs
+      .filter((r) => r.arm === arm && typeof r.frameRate?.fps === 'number')
+      .map((r) => `${String(r.frameRate.fps)} fps`)
+    return readings.length > 0 ? readings.join(', ') : 'n/a'
+  }
   const header = [
     `FLEET GATE  OLD ${oldSha.slice(0, 11)}${modeLabel('old')}  NEW ${newSha.slice(0, 11)}${modeLabel('new')}  ${windowScenarios.length > 0 ? `${String(options.runs)} ${options.runs === 1 ? 'pair' : 'runs each (alternating)'}` : 'NEW-only checks'}  ${args.machineClass} ${args.platform} ${args.virtualDisplay ? 'Xvfb' : 'hidden window, no paint'}`,
     ...(hasModes
       ? [
-          `proven modes: old=${proven('old')}, new=${proven('new')}${args.floorsId ? `; floors=${args.floorsId}` : ''}`
+          `proven modes: old=${proven('old')}, new=${proven('new')}${args.floorsId ? `; floors=${args.floorsId}` : ''}`,
+          `frame rate (no load): old=${frameSummary('old')}, new=${frameSummary('new')} (${String(FRAME_RATE_MIN_FPS)}-${String(FRAME_RATE_MAX_FPS)} fps required)`
         ]
       : []),
     `census (read back after settle): ${census ? `${String(census.workspaces)} workspaces, ${String(census.chatTabs)} chat tabs, ${String(census.terminalTabs)} terminal tabs, ${String(census.agentPanes)} agent panes` : 'n/a'}; seed ${seedLabel}`,
@@ -292,9 +312,10 @@ export function writeGateArtifacts(args) {
   const { hasModes, options, modes, runs, windowScenarios, floorsFile, machineClass } = args
   const { bursts, chatMemory, soak, extraRows = [], oldSha, newSha, outDir } = args
   const seedSize = hasModes ? extractSeedSize(runs) : null
+  const pairScenarios = hasModes ? ['start', ...windowScenarios] : windowScenarios
   const rows = [
     ...(hasModes
-      ? compareRunsPairs(runs, windowScenarios, floorsFile, {
+      ? compareRunsPairs(runs, pairScenarios, floorsFile, {
           platform: args.platform,
           machineClass,
           seedSize
@@ -309,7 +330,7 @@ export function writeGateArtifacts(args) {
           filePath: options.writeFloors,
           modes,
           runs,
-          scenarios: windowScenarios,
+          scenarios: pairScenarios,
           rows,
           platform: args.platform,
           machineClass
@@ -391,7 +412,7 @@ export function formatTable({ rows, header, notes, incomplete = [] }) {
   for (const reason of incomplete) {
     lines.push(`incomplete: ${reason}`)
   }
-  const failures = rows.filter((row) => row.verdict === 'FAIL')
+  const failures = rows.filter((row) => row.verdict === 'FAIL' || row.verdict.startsWith('FAIL '))
   const noisy = rows.filter((row) => row.verdict.startsWith('INCOMPLETE'))
   const missing = rows.filter((row) => row.verdict === 'n/a')
   const noFloor = rows.filter((row) => row.verdict === 'not judged here (no floor)')
@@ -399,7 +420,11 @@ export function formatTable({ rows, header, notes, incomplete = [] }) {
     (row) => row.verdict.startsWith('not judged') && row.verdict !== 'not judged here (no floor)'
   )
   const judged = rows.filter(
-    (row) => row.verdict === 'ok' || row.verdict === 'FAIL' || row.verdict.startsWith('INCOMPLETE')
+    (row) =>
+      row.verdict === 'ok' ||
+      row.verdict === 'FAIL' ||
+      row.verdict.startsWith('FAIL ') ||
+      row.verdict.startsWith('INCOMPLETE')
   )
   const result =
     failures.length > 0

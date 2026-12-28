@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { compareRuns, compareRunsPairs, deriveFloors, formatTable } from './fleet-gate-report.mjs'
+import {
+  buildGateReport,
+  compareRuns,
+  compareRunsPairs,
+  deriveFloors,
+  formatTable
+} from './fleet-gate-report.mjs'
 
 const SEED = { workspaces: 1900, chatTabs: 1800, terminalTabs: 200 }
 const MACHINE = 'x64 32c 64GB test-cpu'
@@ -14,12 +20,13 @@ const VALID_PROVENANCE = {
   undisturbed: true
 }
 
-function makePairedRuns(scenario, metricByPair) {
+function makePairedRuns(scenario, metricByPair, modes = null) {
   return metricByPair.flatMap(({ old: oldMetrics, new: newMetrics }, pair) =>
     (pair % 2 === 0 ? ['old', 'new'] : ['new', 'old']).map((arm) => ({
       arm,
       pair,
       census: SEED,
+      ...(modes ? { mode: modes[arm] } : {}),
       windows: { [scenario]: { undriven: null, metrics: arm === 'old' ? oldMetrics : newMetrics } }
     }))
   )
@@ -243,5 +250,107 @@ describe('fleet-gate pair verdict', () => {
     expect(formatTable({ rows: missingRssRows, header: 'TEST', notes: [] }).result).toBe(
       'INCOMPLETE'
     )
+  })
+
+  it('always fails a single main block above 50 ms in backend mode and reports clock endpoints', () => {
+    const oneSpike = makePairedRuns(
+      'streaming',
+      [
+        { old: { stallMaxMs: 240 }, new: { stallMaxMs: 8 } },
+        { old: { stallMaxMs: 210 }, new: { stallMaxMs: 51 } },
+        { old: { stallMaxMs: 190 }, new: { stallMaxMs: 6 } },
+        { old: { stallMaxMs: 205 }, new: { stallMaxMs: 9 } }
+      ],
+      { old: 'main', new: 'backend' }
+    )
+    const spikeRows = compareRunsPairs(oneSpike, ['streaming'], null, {
+      platform: 'linux',
+      machineClass: MACHINE
+    })
+    expect(spikeRows.find((r) => r.metric.key === 'stallMaxMs')?.verdict).toBe(
+      'FAIL (>50 ms in backend)'
+    )
+    expect(formatTable({ rows: spikeRows, header: 'TEST', notes: [] }).result).toBe('FAIL')
+
+    const mainOnly = makePairedRuns(
+      'streaming',
+      [
+        { old: { stallMaxMs: 240 }, new: { stallMaxMs: 65 } },
+        { old: { stallMaxMs: 210 }, new: { stallMaxMs: 55 } }
+      ],
+      { old: 'main', new: 'main' }
+    )
+    expect(
+      compareRunsPairs(mainOnly, ['streaming'], null, {
+        platform: 'linux',
+        machineClass: MACHINE
+      }).find((r) => r.metric.key === 'stallMaxMs')?.verdict
+    ).toBe('not judged here (no floor)')
+
+    const cleanRuns = [0, 1].flatMap((pair) =>
+      ['old', 'new'].map((arm) => ({
+        arm,
+        pair,
+        census: SEED,
+        mode: arm === 'old' ? 'main' : 'backend',
+        frameRate: { fps: 60, medianIntervalMs: 16.7, ok: true },
+        notes: [],
+        incomplete: [],
+        windows: {
+          start: { undriven: null, driven: { note: 'ok' }, metrics: { startMs: 2000 } },
+          switch: {
+            undriven: null,
+            driven: { note: 'ok' },
+            metrics: { switchMs: 42, longTaskMsPerSec: 0, stallMaxMs: arm === 'old' ? 80 : 12 }
+          },
+          'chat-open': {
+            undriven: null,
+            driven: { note: 'ok' },
+            metrics: { chatOpenMs: 65, longTaskMsPerSec: 0, stallMaxMs: arm === 'old' ? 60 : 10 }
+          }
+        }
+      }))
+    )
+    const floors = {
+      ...VALID_PROVENANCE,
+      pairs: 2,
+      floors: {
+        'start.startMs': { floor: 100, baseline: 2000, judged: true },
+        'switch.switchMs': { floor: 4, baseline: 42, judged: true },
+        'switch.longTaskMsPerSec': { floor: 0, baseline: 0, judged: true },
+        'switch.stallMaxMs': { floor: 5, baseline: 80, judged: true },
+        'chat-open.chatOpenMs': { floor: 5, baseline: 65, judged: true },
+        'chat-open.longTaskMsPerSec': { floor: 0, baseline: 0, judged: true },
+        'chat-open.stallMaxMs': { floor: 5, baseline: 60, judged: true }
+      }
+    }
+    const rows = compareRunsPairs(cleanRuns, ['start', 'switch', 'chat-open'], floors, {
+      platform: 'linux',
+      machineClass: MACHINE
+    })
+    const report = buildGateReport({
+      oldSha: 'aaaaaaaaaaa',
+      newSha: 'aaaaaaaaaaa',
+      modes: { old: 'main', new: 'backend' },
+      hasModes: true,
+      options: { runs: 2, force: false, seed: '/seed' },
+      windowScenarios: ['switch', 'chat-open'],
+      runs: cleanRuns,
+      bursts: [],
+      chatMemory: [],
+      soak: [],
+      rows,
+      seed: { receipt: null },
+      hot: [],
+      machineClass: MACHINE,
+      platform: 'linux',
+      virtualDisplay: { display: ':99' }
+    })
+    expect(report.result).toBe('PASS')
+    expect(report.text).toContain('frame rate (no load): old=60 fps, 60 fps, new=60 fps, 60 fps')
+    expect(report.text).toContain('clock start:')
+    expect(report.text).toContain('clock terminalTyping:')
+    expect(report.text).toContain('clock switch:')
+    expect(report.text).toContain('clock chatOpen:')
   })
 })

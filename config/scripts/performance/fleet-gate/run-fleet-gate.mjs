@@ -20,7 +20,8 @@ import {
   removeRunDir
 } from './fleet-gate-run-dirs.mjs'
 import { startVirtualDisplay } from './fleet-gate-display.mjs'
-import { waitForAppWindow } from './fleet-gate-app-ready.mjs'
+import { buildLaunchArgs, readProvenMode, waitForAppWindow } from './fleet-gate-app-ready.mjs'
+import { checkNoLoadFrameRate, recordStartClock } from './fleet-gate-clocks.mjs'
 import { NEW_ONLY_SCENARIOS, parseArgs } from './fleet-gate-args.mjs'
 import { hotPathChanges, isHotPath } from './fleet-gate-hot-paths.mjs'
 import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
@@ -64,26 +65,6 @@ const STOP_BUDGET_MS = 60_000
 let virtualDisplay = null
 // This gate's folder under the cache: every copy, temp file and helper record lives here (see fleet-gate-run-dirs.mjs).
 let gateRunDir = null
-
-function launchArgs(buildDir) {
-  const keychain = ['--password-store=basic', '--use-mock-keychain']
-  if (process.platform !== 'linux') {
-    return [...keychain, buildDir]
-  }
-  // Pin X11 on Xvfb: Electron otherwise follows the session's Wayland hints and fails without a compositor.
-  const display = virtualDisplay ? ['--ozone-platform=x11'] : ['--ozone-platform=headless']
-  return [
-    '--no-sandbox',
-    '--disable-gpu',
-    '--disable-gpu-compositing',
-    '--disable-gpu-sandbox',
-    '--disable-dev-shm-usage',
-    '--in-process-gpu',
-    ...display,
-    ...keychain,
-    buildDir
-  ]
-}
 
 function isolatedEnv(runDir, userDataDir) {
   const home = path.join(runDir, 'home')
@@ -142,17 +123,14 @@ function isolatedEnv(runDir, userDataDir) {
 }
 
 /** Stops a copy's daemons and proves them gone; a failed ps never counts, so the copy's record stays. */
-async function daemonsStopped(userDataDir) {
-  try {
-    await stopCopyDaemons(userDataDir)
-    return await daemonsGone(userDataDir)
-  } catch {
-    return false
-  }
-}
+const daemonsStopped = (userDataDir) =>
+  stopCopyDaemons(userDataDir)
+    .then(() => daemonsGone(userDataDir))
+    .catch(() => false)
 
 /** Launches one hidden copy on userDataDir; close() quits it (gracefully first) and is safe to call twice. */
-async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraEnv = {} }) {
+async function launchCopy(opts) {
+  const { buildDir, runDir, userDataDir, extraEnv = {} } = opts
   if (stopping) {
     throw new Error('gate is stopping')
   }
@@ -160,11 +138,12 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
   // Counted until its close is registered, so a stop signal waits for a copy that is still starting.
   launchesInFlight += 1
   const launchRecord = recordCopyLaunch(runDir, userDataDir)
+  const spawnEpoch = performance.timeOrigin + performance.now()
   let app
   try {
     app = await electron.launch({
       executablePath,
-      args: [launchRecord.arg, ...launchArgs(buildDir)],
+      args: [launchRecord.arg, ...buildLaunchArgs(buildDir, virtualDisplay)],
       env: { ...isolatedEnv(runDir, userDataDir), ...extraEnv },
       timeout: 180_000
     })
@@ -190,6 +169,7 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
     stderrTail.push(...text.split('\n').filter(Boolean))
     stderrTail.splice(0, Math.max(0, stderrTail.length - 40))
   })
+  let stopScreencast = null
   let closing = null
   // Every caller, including a stop signal arriving mid-close, waits for the same full close.
   const close = () => {
@@ -197,6 +177,7 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
     return closing
   }
   const closeOnce = async () => {
+    await stopScreencast?.().catch(() => {})
     await Promise.race([
       app.close().catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, 30_000))
@@ -213,8 +194,15 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
   liveCleanups.add(close)
   launchesInFlight -= 1
   try {
-    const page = await waitForAppWindow(app, { label, userDataDir, outDir, stderrTail })
-    return { app, page, close, ownershipText: () => ownershipText }
+    const ready = await waitForAppWindow(app, { ...opts, stderrTail, spawnEpoch })
+    stopScreencast = ready.stopScreencast
+    return {
+      app,
+      page: ready.page,
+      startTiming: ready.startTiming,
+      close,
+      ownershipText: () => ownershipText
+    }
   } catch (error) {
     await close()
     throw error
@@ -259,13 +247,6 @@ async function seedUnderLock({ seedsDir, seedDir, oldSha, oldBuild, outDir }) {
   }
 }
 
-async function readProvenMode(page) {
-  return page.evaluate(async () => {
-    const status = await window.api?.app?.desktopCoreOwner?.getStatus?.()
-    return typeof status?.appliedOwner === 'string' ? status.appliedOwner : null
-  })
-}
-
 async function measureOnce({
   arm,
   pairIndex,
@@ -281,9 +262,9 @@ async function measureOnce({
 }) {
   const userDataDir = path.join(runDir, 'user-data')
   copyProfile(seedDir, userDataDir)
-  const stub = options.scenarios.includes('combined-load')
-    ? writeClaudeStub(path.join(runDir, 'stub'), repoRoot)
-    : null
+  const needsStub =
+    options.scenarios.includes('combined-load') || options.scenarios.includes('chat-open')
+  const stub = needsStub ? writeClaudeStub(path.join(runDir, 'stub'), repoRoot) : null
   const extraEnv = {
     ...(stub
       ? { PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter) }
@@ -295,6 +276,8 @@ async function measureOnce({
     pair: pairIndex,
     sha,
     mode: null,
+    start: null,
+    frameRate: null,
     windows: {},
     census: null,
     machine: null,
@@ -303,16 +286,19 @@ async function measureOnce({
   }
   const label = mode ? `${arm}-${mode}-${sha.slice(0, 11)}` : `${arm}-${sha.slice(0, 11)}`
   const stopMachine = hasModes ? startMachineWatcher(path.join(runDir, 'home'), os) : null
-  const { app, page, close } = await launchCopy({
+  const { app, page, startTiming, close } = await launchCopy({
     buildDir,
     runDir,
     userDataDir,
     label,
     outDir,
-    extraEnv
+    extraEnv,
+    enableScreencast: true,
+    measureStart: Boolean(mode)
   })
   try {
     if (mode) {
+      recordStartClock(result, startTiming)
       const appliedOwner = await readProvenMode(page)
       result.mode = appliedOwner
       if (appliedOwner !== mode) {
@@ -338,6 +324,7 @@ async function measureOnce({
     console.log(
       `[fleet-gate] ${label} up;${modeTag} ${storeStatus}; settling ${options.settleMs / 1000}s`
     )
+    await page.setViewportSize({ width: 1600, height: 1000 }).catch(() => {})
     // Pinned twice: UI state may still be loading the first time, so only the post-settle result counts.
     await pinClassicWorktreeCards(page)
     const agents = await seedAgentStatuses({ page, userDataDir, count: AGENT_PANES })
@@ -362,6 +349,8 @@ async function measureOnce({
         )
       }
     }
+    // Prove ~60 frames/s without load before trusting any UI clock.
+    await checkNoLoadFrameRate(page, result, { label, enforce: Boolean(mode) })
     await page.screenshot({ path: path.join(outDir, `${label}-${Date.now()}.png`) }).catch(() => {})
     for (const name of options.scenarios) {
       const windowMs = name === 'idle' ? options.idleWindowMs : options.windowMs
@@ -458,13 +447,12 @@ async function main() {
   virtualDisplay = await startVirtualDisplay(recordHelperLaunch(gateRunDir))
   // Its bound is calibrated on Linux only; elsewhere ask for it with --scenarios and read the number.
   const chatMemoryDefault = process.platform === 'linux' ? ['chat-memory'] : []
-  // Without a private display copies stay hidden and unpainted, so clicks and focus can't be driven.
+  // Without mode options the old command keeps its exact default scenarios and verdict.
+  const legacyWindowScenarios = Object.keys(SCENARIOS).filter((name) => name !== 'chat-open')
   options.scenarios ??= hasModes
-    ? virtualDisplay
-      ? Object.keys(SCENARIOS)
-      : ['idle', 'streaming']
+    ? Object.keys(SCENARIOS)
     : virtualDisplay
-      ? [...Object.keys(SCENARIOS), 'burst', ...chatMemoryDefault]
+      ? [...legacyWindowScenarios, 'burst', ...chatMemoryDefault]
       : ['idle', 'streaming', 'burst', ...chatMemoryDefault]
   const seed = options.seed
     ? { seedDir: options.seed, receipt: null }

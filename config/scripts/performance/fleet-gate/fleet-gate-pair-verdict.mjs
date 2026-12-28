@@ -5,14 +5,24 @@ import os from 'node:os'
 import path from 'node:path'
 
 // Pair-mode metrics judged against a floors file (same commit, two modes). Info rows are shown, never gated.
+export const BACKEND_STALL_LIMIT_MS = 50
+
 export const PAIR_METRICS = [
+  { key: 'startMs', label: 'start to usable ms', scenarios: ['start'] },
   { key: 'mainBackendCpuPct', label: 'main+backend CPU %', scenarios: ['idle'] },
   {
     key: 'longTaskMsPerSec',
     label: 'long tasks ms/s',
-    scenarios: ['idle', 'typing', 'streaming', 'switch']
+    scenarios: ['idle', 'typing', 'streaming', 'switch', 'chat-open']
   },
-  { key: 'stallMaxMs', label: 'main stall max ms' },
+  {
+    key: 'stallMaxMs',
+    label: 'main stall max ms',
+    scenarios: ['idle', 'typing', 'streaming', 'switch', 'chat-open', 'combined-load'],
+    backendLimitMs: BACKEND_STALL_LIMIT_MS
+  },
+  { key: 'switchMs', label: 'workspace switch ms', scenarios: ['switch'] },
+  { key: 'chatOpenMs', label: 'chat open ms', scenarios: ['chat-open'] },
   {
     key: 'typingEchoP50Ms',
     label: 'typing echo median ms',
@@ -389,16 +399,35 @@ export function compareRunsPairs(
       ) {
         continue
       }
+      const readMetricValue = (run) => {
+        const win = run?.windows?.[scenario]
+        return win?.undriven ? undefined : win?.metrics?.[metric.key]
+      }
+      // In backend mode, any single main-process block above backendLimitMs (50 ms) is always a FAIL.
+      const backendWorst =
+        typeof metric.backendLimitMs === 'number'
+          ? Math.max(
+              -Infinity,
+              ...runs
+                .filter((run) => run.mode === 'backend')
+                .map(readMetricValue)
+                .filter(Number.isFinite)
+            )
+          : -Infinity
+      const backendLimitTripped =
+        typeof metric.backendLimitMs === 'number' && backendWorst > metric.backendLimitMs
       const pairValues = readPairSeries(pairs, scenario, metric.key)
       if (!pairValues) {
         rows.push({
           scenario,
           metric,
           old: null,
-          new: null,
+          new: backendLimitTripped ? round(backendWorst) : null,
           diff: null,
           floor: null,
-          verdict: 'n/a'
+          verdict: backendLimitTripped
+            ? `FAIL (>${String(metric.backendLimitMs)} ms in backend)`
+            : 'n/a'
         })
         continue
       }
@@ -420,8 +449,9 @@ export function compareRunsPairs(
       }
       const entry = floorMap?.[floorMetricKey(scenario, metric.key)]
       const floor = typeof entry === 'number' ? entry : entry?.floor
-      const verdict =
-        !Number.isFinite(floor) || floor < 0
+      const verdict = backendLimitTripped
+        ? `FAIL (>${String(metric.backendLimitMs)} ms in backend)`
+        : !Number.isFinite(floor) || floor < 0
           ? 'not judged here (no floor)'
           : entry?.judged === false ||
               (oldMedian > 0 ? floor > oldMedian * MAX_FLOOR_SHARE : floor > 0)
