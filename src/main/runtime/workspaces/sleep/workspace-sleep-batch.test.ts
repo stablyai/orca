@@ -286,22 +286,19 @@ describe('WorkspaceSleepCoordinator admission', () => {
       expect(log).toEqual(['ask down'])
     })
 
-    it('with no copy open, stops each although the first fails', async () => {
-      const { sleeps, log } = await withServers()
-      const [slept] = await sleeps.sleep({
+    // Stopped later, a shell the user opened there meanwhile would die.
+    it('stops the others without waiting for a slow chat or the rest of the batch', async () => {
+      const { sleeps, log, release } = await withServers()
+      const sleeping = sleeps.sleep({
         targets: [
-          {
-            ...target(A),
-            terminalHost: env('down'),
-            twinTerminalHosts: [self],
-            noCopyOpen: true
-          }
+          { ...target(A), twinTerminalHosts: [env('env-1')], chatHosts: [env('slow')] },
+          target(B)
         ]
       })
 
-      expect(log).toContain(`stop ${A}`)
-      expect(slept.failure).toBeUndefined()
-      expect(slept.unstoppedHosts).toEqual([env('down')])
+      await vi.waitFor(() => expect(log).toContain(`terminal.sleep ${ENV}`))
+      release()
+      await sleeping
     })
 
     // A shell the user just reopened must not be stopped by the rest of the sleep.

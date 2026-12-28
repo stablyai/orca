@@ -27,10 +27,8 @@ export const WORKSPACE_REPLACED_ERROR = 'workspace_replaced'
 export type WorkspaceSleepTarget = {
   worktreeId: string
   terminalHost: WorkspaceSleepHost
-  /** The same-id copies the user agreed to sleep too: stopped after `terminalHost`, each on its own. */
+  /** The same-id copies the user agreed to sleep too: stopped once `terminalHost` proved its stop, each on its own. */
   twinTerminalHosts?: WorkspaceSleepHost[]
-  /** No copy is open, so none leads: `terminalHost` is stopped like the others. */
-  noCopyOpen?: boolean
   /** Every host whose chats this workspace may run; none for a directly dialed SSH place. */
   chatHosts: WorkspaceSleepHost[]
 }
