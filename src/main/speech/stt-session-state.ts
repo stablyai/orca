@@ -39,6 +39,7 @@ export type SttSession = {
   engine: SttEngine | null
   cloud: OpenAiTranscriptionSession | null
   phase: 'starting' | 'active' | 'stopping'
+  discarded?: boolean
   stopPromise: Promise<void> | null
 }
 

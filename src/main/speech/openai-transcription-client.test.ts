@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ModelManager } from './model-manager'
 import {
   OpenAiTranscriptionSession,
   sanitizeOpenAiTranscriptionErrorMessage
 } from './openai-transcription-client'
+import type { SttEvent } from './stt-service'
+import { createSttSessionState } from './stt-session-state'
+import { stopSttDictation } from './stt-session-stop'
 
 describe('sanitizeOpenAiTranscriptionErrorMessage', () => {
   it('does not expose the invalid OpenAI API key echoed by the provider', () => {
@@ -86,5 +90,68 @@ describe('OpenAiTranscriptionSession', () => {
     expect(Array.from({ length: 13 }, (_, i) => wav.readInt16LE(44 + i * 2))).toEqual([
       -32768, -32768, -16384, 0, 0, 16384, 32767, 32767, 0, 32767, -32768, 0, 24575
     ])
+  })
+
+  it('does not emit an error or start an upload when canceled during cloud finish', async () => {
+    let fetchCalls = 0
+    const uploadStarted = Promise.withResolvers<void>()
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => {
+      fetchCalls += 1
+      uploadStarted.resolve()
+      return new Promise<Response>((_resolve, reject) => {
+        const signal = init.signal
+        const abort = (): void =>
+          reject(new DOMException('This operation was aborted', 'AbortError'))
+        if (signal?.aborted) {
+          abort()
+          return
+        }
+        signal?.addEventListener('abort', abort, { once: true })
+      })
+    })
+
+    const target = {
+      url: 'https://api.openai.com/v1/audio/transcriptions',
+      model: 'gpt-transcribe',
+      apiKey: 'test-key',
+      label: 'OpenAI'
+    }
+
+    // Cancel during in-flight upload after Finish.
+    const cloud = new OpenAiTranscriptionSession(() => target)
+    cloud.feedAudio(new Float32Array(160), 16_000)
+    const events: SttEvent[] = []
+    const state = createSttSessionState({} as ModelManager, () => {
+      throw new Error('Unexpected local worker spawn')
+    })
+    state.sessions.set('desktop', {
+      owner: 'desktop',
+      streamId: '1',
+      sink: (event) => events.push(event),
+      config: null,
+      modelId: 'openai-gpt-transcribe',
+      vocabulary: [],
+      engine: null,
+      cloud,
+      phase: 'active',
+      stopPromise: null
+    })
+
+    const finishPromise = stopSttDictation(state, 'desktop')
+    await uploadStarted.promise
+    await stopSttDictation(state, 'desktop', { discard: true })
+    await finishPromise
+    expect(events).toEqual([{ type: 'stopped' }])
+
+    // Cancel while readTarget() is still awaiting credentials before upload begins.
+    const pendingTarget = Promise.withResolvers<typeof target>()
+    const cloudReadingKey = new OpenAiTranscriptionSession(() => pendingTarget.promise)
+    cloudReadingKey.feedAudio(new Float32Array(160), 16_000)
+    const callsBeforeKeyCancel = fetchCalls
+    const finishReadingKey = cloudReadingKey.finish()
+    cloudReadingKey.cancel()
+    pendingTarget.resolve(target)
+    expect(await finishReadingKey).toBe('')
+    expect(fetchCalls).toBe(callsBeforeKeyCancel)
   })
 })

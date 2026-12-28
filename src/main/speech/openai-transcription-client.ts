@@ -137,11 +137,14 @@ export class OpenAiTranscriptionSession {
   }
 
   async finish(): Promise<string> {
-    if (this.chunks.length === 0) {
+    if (this.chunks.length === 0 || this.abortController.signal.aborted) {
       return ''
     }
 
     const target = await this.readTarget()
+    if (this.abortController.signal.aborted) {
+      return ''
+    }
     const chunks = this.chunks
     this.chunks = []
     const wav = encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE)
