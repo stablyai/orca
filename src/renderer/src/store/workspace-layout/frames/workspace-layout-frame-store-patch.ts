@@ -72,6 +72,7 @@ export type LayoutFrameStoreState = Pick<
   | 'browserPagesByWorkspace'
   | 'remoteBrowserPageHandlesByPageId'
 > &
+  Partial<Pick<AppState, 'browserAnnotationsByPageId' | 'browserAnnotationMarkerIdsByPageId'>> &
   RuntimeEnvironmentCatalogState &
   FrameEditorDraftStoreState
 

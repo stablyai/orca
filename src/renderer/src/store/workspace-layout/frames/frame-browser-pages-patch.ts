@@ -7,7 +7,13 @@ import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import type { LayoutFrameStoreState } from './workspace-layout-frame-store-patch'
 
 type BrowserPagesPatch = Partial<
-  Pick<AppState, 'browserPagesByWorkspace' | 'remoteBrowserPageHandlesByPageId'>
+  Pick<
+    AppState,
+    | 'browserPagesByWorkspace'
+    | 'remoteBrowserPageHandlesByPageId'
+    | 'browserAnnotationsByPageId'
+    | 'browserAnnotationMarkerIdsByPageId'
+  >
 >
 
 /** Pages and handles are this window's: a frame brings those of a tab it has not seen and drops
@@ -70,6 +76,24 @@ export function browserPagesPatch(
       [...closedPageIds, ...addedHandles.map(([id]) => id)],
       state.remoteBrowserPageHandlesByPageId
     )
+  }
+  // Drop annotations for browser tabs that closed or moved to another window so stale notes
+  // cannot shadow edits made in the other window if the tab later moves back (#88854).
+  if (closedPageIds.size > 0 && state.browserAnnotationsByPageId) {
+    const remainingAnnotations = Object.entries(state.browserAnnotationsByPageId).filter(
+      ([id]) => !closedPageIds.has(id)
+    )
+    if (remainingAnnotations.length !== Object.keys(state.browserAnnotationsByPageId).length) {
+      patch.browserAnnotationsByPageId = Object.fromEntries(remainingAnnotations)
+    }
+  }
+  if (closedPageIds.size > 0 && state.browserAnnotationMarkerIdsByPageId) {
+    const remainingMarkers = Object.entries(state.browserAnnotationMarkerIdsByPageId).filter(
+      ([id]) => !closedPageIds.has(id)
+    )
+    if (remainingMarkers.length !== Object.keys(state.browserAnnotationMarkerIdsByPageId).length) {
+      patch.browserAnnotationMarkerIdsByPageId = Object.fromEntries(remainingMarkers)
+    }
   }
   return patch
 }
