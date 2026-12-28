@@ -234,7 +234,7 @@ function host(
   port.on('message', ({ data }) => {
     if (data.type === 'post') {
       worker.postMessage(data.message)
-    } else {
+    } else if (data.type === 'terminate') {
       void worker.terminate()
     }
   })
@@ -269,7 +269,17 @@ parent.on('message', ({ data, ports: transferred }) => {
     return
   }
   const port = transferred[0]
-  if (port) {
+  if (port && data.backendOwned) {
+    // A timed-out handoff closes its port without ever authorizing a transcript write.
+    let started = false
+    port.on('message', (event) => {
+      if (!started && event.data.type === 'start') {
+        started = true
+        host(data, port)
+      }
+    })
+    port.start()
+  } else if (port) {
     host(data, port)
   }
 })

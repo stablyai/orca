@@ -1,3 +1,4 @@
+import type { BackendHeavyWorkerEndReason } from '#shared/backend/backend-runtime-contract'
 import type { Worker } from 'node:worker_threads'
 import { app, MessageChannelMain, type MessagePortMain } from 'electron'
 import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
@@ -140,7 +141,7 @@ export class UtilityWorkerHost {
     spawn: UtilityWorkerSpawn,
     transfer: (port: MessagePortMain) => void,
     failed: (error: Error) => void
-  ): (reason: 'exit' | 'lost' | 'oom') => void {
+  ): (reason: BackendHeavyWorkerEndReason) => void {
     this.crashLoop?.throwIfPaused()
     if (Date.now() < this.retryAt) {
       throw new Error(`${this.serviceName} stopped`)
@@ -154,9 +155,9 @@ export class UtilityWorkerHost {
     }
     const id = ++this.nextId
     const { port1, port2 } = new MessageChannelMain()
-    host.remote.set(id, failed)
+    host.remote.set(id, { id, name: spawn.name, fail: failed })
     cancelHostIdleExit(host)
-    const end = (reason: 'exit' | 'lost' | 'oom'): void => {
+    const end = (reason: BackendHeavyWorkerEndReason): void => {
       if (!host.remote.delete(id)) {
         return
       }
@@ -165,10 +166,14 @@ export class UtilityWorkerHost {
         host.queued.splice(queued, 1)[0]!.port.close()
       }
       if (reason === 'lost' && host.ready) {
+        // Port close can precede the process exit that records these jobs.
+        ;(host.lostRemote ??= []).push({ id, name: spawn.name })
         this.countLoss(host)
         if (this.host === host) {
           this.host = undefined
         }
+      } else if (reason === 'start-failed') {
+        this.recordStartFailure(host, spawn.name)
       } else if (reason === 'oom' && !host.lossCounted && !quitting) {
         recordDurableCrashBreadcrumb('worker_thread_failed', {
           serviceName: this.serviceName,
@@ -253,7 +258,10 @@ export class UtilityWorkerHost {
     }
     if (event.type === 'heap') {
       recordHostHeapSample(host, event.report, () => this.retireAndStop(host))
-      recordUtilityWorkerHeapPressure(this.serviceName, event.report, [...host.workers.values()])
+      recordUtilityWorkerHeapPressure(this.serviceName, event.report, [
+        ...host.workers.values(),
+        ...host.remote.values()
+      ])
       return
     }
     clearTimeout(host.readyTimer)
@@ -269,7 +277,7 @@ export class UtilityWorkerHost {
       } catch (error) {
         // One spawn that can't be sent must not strand the ones queued behind it.
         port.close()
-        host.remote.get(request.id)?.(toError(error))
+        host.remote.get(request.id)?.fail(toError(error))
         host.remote.delete(request.id)
         this.scheduleIdleExit(host)
         host.workers.get(request.id)?.fail(toError(error), 1)
@@ -301,16 +309,20 @@ export class UtilityWorkerHost {
       worker.fail(error, 1)
     } else {
       this.neverHost.add(worker.spawn.filename)
-      recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
-        serviceName: this.serviceName,
-        reason: 'worker-start-failed',
-        role: worker.spawn.name,
-        workers: host.workers.size,
-        retryMs: null
-      })
+      this.recordStartFailure(host, worker.spawn.name)
       this.adoptOrFail(worker)
     }
     this.scheduleIdleExit(host)
+  }
+
+  private recordStartFailure(host: Host, role: UtilityWorkerSpawn['name']): void {
+    recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
+      serviceName: this.serviceName,
+      reason: 'worker-start-failed',
+      role,
+      workers: host.workers.size + host.remote.size,
+      retryMs: null
+    })
   }
 
   private adoptOrFail(worker: HostedWorker): void {
@@ -361,7 +373,10 @@ export class UtilityWorkerHost {
     recordDurableCrashBreadcrumb('utility_worker_host_unavailable', {
       serviceName: this.serviceName,
       reason,
-      workers: host.workers.size,
+      workers: host.workers.size + host.remote.size,
+      ...Object.fromEntries(
+        [...host.remote.values()].map(({ name }, i) => [`w${host.workers.size + i}_role`, name])
+      ),
       retryMs: this.retryMs
     })
     const workers = [...host.workers.values()]
@@ -386,11 +401,12 @@ export class UtilityWorkerHost {
       return
     }
     const workers = [...host.workers.values()]
+    const reported = [...workers, ...host.remote.values(), ...(host.lostRemote ?? [])]
     const error = new Error(`${this.serviceName} exited (${code})`)
     this.retire(host, error)
     if (!quitting) {
       recordDurableCrashBreadcrumb('utility_worker_host_exited', {
-        ...utilityWorkerHostExitData(this.serviceName, code, workers, host.heap),
+        ...utilityWorkerHostExitData(this.serviceName, code, reported, host.heap),
         // Before the workers fail, which ends what their owners were waiting on.
         ...(host.exitContext ?? this.exitContext?.(workers))
       })
@@ -408,7 +424,7 @@ export class UtilityWorkerHost {
     clearTimeout(host.readyTimer)
     cancelHostIdleExit(host)
     host.workers.clear()
-    for (const fail of host.remote.values()) {
+    for (const { fail } of host.remote.values()) {
       fail(error ?? new Error(`${this.serviceName} stopped`))
     }
     host.remote.clear()

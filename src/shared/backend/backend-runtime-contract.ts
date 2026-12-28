@@ -77,10 +77,15 @@ export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
     z.object({
       op: z.literal('ended'),
       id: z.number().int().positive(),
-      reason: z.enum(['exit', 'lost', 'oom'])
+      reason: z.enum(['exit', 'lost', 'oom', 'start-failed'])
     })
   ])
 )
+
+export type BackendHeavyWorkerEndReason = Extract<
+  z.infer<typeof BackendHeavyWorkerRequestSchema>,
+  { op: 'ended' }
+>['reason']
 
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 

@@ -46,7 +46,7 @@ export function createBackendHeavyWorkers(child: UtilityProcess) {
       }
       jobs.clear()
     },
-    handle(params: unknown): null {
+    handle(params: unknown): string | null {
       const request = BackendHeavyWorkerRequestSchema.parse(params)
       if (!heavyHost || closed) {
         throw new Error(`${HEAVY_WORKER_HOST_NAME} stopped`)
@@ -59,7 +59,10 @@ export function createBackendHeavyWorkers(child: UtilityProcess) {
       if (request.op === 'ended') {
         jobs.get(id)?.(request.reason)
         jobs.delete(id)
-        return null
+        return heavyHost.pauseMessage
+      }
+      if (heavyHost.pauseMessage) {
+        return heavyHost.pauseMessage
       }
       if (jobs.has(id)) {
         throw new Error('Duplicate background worker')

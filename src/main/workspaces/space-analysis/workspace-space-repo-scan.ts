@@ -224,7 +224,8 @@ export async function scanWorkspaceSpaceRepo(args: {
           )
         : await limiters.localWorktree(async () => {
             // A host paused mid-scan refuses every remaining worktree; don't `du` each one first.
-            const paused = heavyWorkersPauseMessage()
+            const state = heavyWorkersPauseMessage()
+            const paused = state instanceof Promise ? await state : state
             if (paused) {
               return createUnavailableWorkspaceSpaceRow(repo, worktree, scannedAt, 'error', paused)
             }

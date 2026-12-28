@@ -15,6 +15,7 @@ import type { HostedWorker } from './hosted-worker'
 import {
   utilityWorkerHeapTotal,
   type UtilityWorkerHeapReport,
+  type UtilityWorkerSpawn,
   type UtilityWorkerHostRequest
 } from './utility-worker-host-protocol'
 
@@ -24,7 +25,11 @@ export type Host = {
   ready: boolean
   queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
   workers: Map<number, HostedWorker>
-  remote: Map<number, (error: Error) => void>
+  remote: Map<
+    number,
+    { id: number; name: UtilityWorkerSpawn['name']; fail: (error: Error) => void }
+  >
+  lostRemote?: { id: number; name: UtilityWorkerSpawn['name'] }[]
   readyTimer: ReturnType<typeof setTimeout>
   idleTimer?: ReturnType<typeof setTimeout>
   pendingAcks: number[]

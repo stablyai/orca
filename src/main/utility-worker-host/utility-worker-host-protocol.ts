@@ -54,7 +54,10 @@ export type UtilityWorkerHostEvent =
 export type UtilityWorkerFailure = { name: string; message: string; code?: string }
 
 /** Consumer to worker, over the worker's own port. */
-export type UtilityWorkerPortRequest = { type: 'post'; message: unknown } | { type: 'terminate' }
+export type UtilityWorkerPortRequest =
+  | { type: 'start' }
+  | { type: 'post'; message: unknown }
+  | { type: 'terminate' }
 
 /**
  * Worker to consumer, over the worker's own port, so main can later hand a port to another

@@ -74,7 +74,7 @@ export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
   onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
-  heavyWorkers?: { handle(params: unknown): null }
+  heavyWorkers?: { handle(params: unknown): string | null }
 ): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
   return async (method, params, signal) => {
     if (method === BACKEND_HEAVY_WORKER_METHOD && heavyWorkers) {
