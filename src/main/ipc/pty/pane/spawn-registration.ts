@@ -3,6 +3,7 @@ import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/run
 import { PaneOwnerContentionError } from './pane-spawn-operation'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { PtyHostPart } from '../../../runtime/terminal/lifecycle/pty-host-part'
 import type { PtyRegistry } from '../../../runtime/terminal/lifecycle/pty-registry-contract'
 import type { PtyRegistryPart } from '../../../runtime/terminal/lifecycle/pty-registry-part'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -60,8 +61,9 @@ export async function discardUnpersistedPtySpawn(
   provider: IPtyProvider,
   result: PtySpawnResult,
   runtime:
-    | (Pick<OrcaRuntimeService, 'markPtyLivenessUnverifiable'> &
-        Partial<Pick<OrcaRuntimeService, 'intentionalPtyStops'>>)
+    | (Partial<Pick<OrcaRuntimeService, 'intentionalPtyStops'>> & {
+        parts: { ptyHost: Pick<PtyHostPart, 'markPtyLivenessUnverifiable'> }
+      })
     | undefined
 ): Promise<void> {
   if (
@@ -97,7 +99,7 @@ export async function discardUnpersistedPtySpawn(
           return
         }
         // Keep potentially live ownership as unverifiable until observed exit or successful cleanup.
-        runtime?.markPtyLivenessUnverifiable?.(
+        runtime?.parts.ptyHost.markPtyLivenessUnverifiable(
           result.id,
           `discard shutdown failed: ${errorMessage(error)}`
         )
@@ -136,7 +138,7 @@ export function registerPersistedPtySpawn(
     if (
       error instanceof Error &&
       error.message === 'agent_session_exited_during_start' &&
-      runtime?.getPtyLivenessVerdict?.(ptyId)?.status === 'exited' &&
+      runtime?.parts.ptyHost.getPtyLivenessVerdict(ptyId)?.status === 'exited' &&
       binding
     ) {
       return retirePersistedStablePaneOwner(
