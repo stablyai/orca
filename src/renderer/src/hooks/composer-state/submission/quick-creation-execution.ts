@@ -1,5 +1,6 @@
 import type { ComposerGroups } from '../composer-groups'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
+import { promptWithImagePaths } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -119,7 +120,14 @@ export function useQuickCreationExecution(
       }
 
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
-      const typedPrompt = agent === null ? '' : agentPrompt
+      const { runsOnPinnedAccount } = agentLaunch
+      const images = agent === null ? undefined : options?.promptImages
+      const typedPrompt =
+        agent === null
+          ? ''
+          : runsOnPinnedAccount
+            ? promptWithImagePaths(agentPrompt, images)
+            : agentPrompt
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
         resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote, typedPrompt)
 
@@ -250,7 +258,7 @@ export function useQuickCreationExecution(
         note: trimmedNote,
         startupPlan: quickStartup.startupPlan,
         quickPrompt,
-        promptImages: agent === null ? undefined : options?.promptImages,
+        promptImages: runsOnPinnedAccount ? undefined : images,
         launchDraftPrompt: quickDraftPrompt,
         promptDelivery,
         quickTelemetry: quickStartup.telemetry,
