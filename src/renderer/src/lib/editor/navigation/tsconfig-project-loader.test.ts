@@ -751,6 +751,18 @@ describe('tsconfig project loader invariants', () => {
       p in competingFiles ? { content: competingFiles[p] } : null
     )
     expect(buildTsconfigAliasCandidates('pkg', competing, 'src/helper.ts')).toEqual([])
+
+    clearTsconfigPathsCache()
+    const allowJsFiles: Record<string, string> = {
+      '/allowjs/tsconfig.json': `{ "files": [], "references": [{ "path": "./tsconfig.a.json" }, { "path": "./tsconfig.b.json" }] }`,
+      '/allowjs/tsconfig.a.json': `{ "files": ["src/main.ts"], "compilerOptions": { "allowJs": true, "paths": { "@/*": ["./src/*"] } } }`,
+      '/allowjs/tsconfig.b.json': `{ "files": ["src/tool.ts"] }`
+    }
+    const allowJs = await loadWorktreeTsconfigPaths('/allowjs', async (p) =>
+      p in allowJsFiles ? { content: allowJsFiles[p] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@/x', allowJs, 'src/helper.js')[0]).toBe('src/x.ts')
+    expect(buildTsconfigAliasCandidates('@/x', allowJs, 'src/helper.ts')).toEqual([])
   })
 
   it('folds ownership case for Windows roots while preserving POSIX and WSL case sensitivity', async () => {

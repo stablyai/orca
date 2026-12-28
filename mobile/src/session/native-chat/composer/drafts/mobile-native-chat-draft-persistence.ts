@@ -15,10 +15,13 @@ import {
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import {
+  createPersistedDraftTracker,
   fitSavedDrafts,
   parseSavedDrafts,
+  remainingUnmigratedLegacyDrafts,
   savedDraftsValue,
-  type MobileNativeChatSavedDraft
+  type MobileNativeChatSavedDraft,
+  type PersistedDraftTracker
 } from './mobile-native-chat-saved-drafts'
 import {
   decodeGzipJsonBytes,
@@ -70,6 +73,9 @@ type Workspace = {
   // Only unsaved composer text changes hold a staged page update.
   editedTabs: Set<string>
   omittedText: Set<string>
+  tracker: PersistedDraftTracker
+  unmigratedLegacy: Map<string, MobileNativeChatSavedDraft> | null
+  legacyPruneChain: Promise<void>
 }
 
 const workspaces = new Map<string, Workspace>()
@@ -167,24 +173,84 @@ async function readLegacySlot(key: string): Promise<Map<string, MobileNativeChat
   }
 }
 
-function legacyBackend(key: string, omittedText: Set<string>): DurableDraftRowBackend {
+function pruneUnmigratedLegacy(
+  workspace: Workspace,
+  legacyKey: string,
+  seq: number,
+  value: unknown,
+  kept: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): Promise<void> {
+  if (!workspace.unmigratedLegacy) {
+    return Promise.resolve()
+  }
+  const run = async (): Promise<void> => {
+    if (!workspace.unmigratedLegacy || !workspace.tracker.isCurrentCommit(seq)) {
+      return
+    }
+    const remaining = remainingUnmigratedLegacyDrafts(
+      workspace.unmigratedLegacy,
+      workspace.tracker.movedTabs(),
+      value,
+      kept
+    )
+    const nextLegacy = encodeLegacySlot(savedDraftsValue(remaining))
+    try {
+      if (
+        (await persistMirroredReadBack(legacyKey, nextLegacy)) === nextLegacy &&
+        workspace.tracker.isCurrentCommit(seq)
+      ) {
+        workspace.unmigratedLegacy = remaining.size > 0 ? remaining : null
+      }
+    } catch {
+      // Retry legacy cleanup on the next successful device-store save.
+    }
+  }
+  workspace.legacyPruneChain = workspace.legacyPruneChain.then(run, run)
+  return workspace.legacyPruneChain
+}
+
+function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBackend {
   return {
     read: async () => {
       try {
-        return { ok: true, value: savedDraftsValue(await readLegacySlot(key)) }
+        const drafts = await readLegacySlot(key)
+        workspace.tracker.resetFromRead(drafts)
+        return { ok: true, value: savedDraftsValue(drafts) }
       } catch {
         return { ok: false }
       }
     },
     write: async (value) => {
-      const fitted = fitSavedDrafts(
+      if (workspace.tracker.hasUnconfirmedWrite()) {
+        const readAtSeq = workspace.tracker.writeSeq()
+        try {
+          workspace.tracker.reconcile(readAtSeq, await readLegacySlot(key))
+        } catch {
+          return false
+        }
+      }
+      const seq = workspace.tracker.beginWrite()
+      const { encoded, kept } = fitSavedDrafts(
         value,
         encodeLegacySlot,
-        (encoded) => (encoded?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS,
-        omittedText
+        (candidate) => (candidate?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS,
+        workspace.omittedText,
+        workspace.tracker.current()
       )
       // Page stores can resolve a dropped write; reading back what stuck makes the next save retry it.
-      return (await persistMirroredReadBack(key, fitted)) === fitted
+      let ok = false
+      try {
+        ok = (await persistMirroredReadBack(key, encoded)) === encoded
+      } catch {
+        workspace.tracker.markAmbiguous(seq)
+        return false
+      }
+      if (ok) {
+        workspace.tracker.commit(seq, kept)
+      } else {
+        workspace.tracker.markAmbiguous(seq)
+      }
+      return ok
     }
   }
 }
@@ -193,7 +259,7 @@ function legacyBackend(key: string, omittedText: Set<string>): DurableDraftRowBa
 function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
   const store = readPageDeviceStore()
   if (!store?.available()) {
-    return legacyBackend(legacyKey, workspace.omittedText)
+    return legacyBackend(legacyKey, workspace)
   }
   const row = deviceStoreDraftBackend(store, workspace.row.key)
   return {
@@ -203,21 +269,60 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
         row.read(),
         readLegacySlot(legacyKey).catch(() => new Map<string, MobileNativeChatSavedDraft>())
       ])
-      if (!stored.ok || legacy.size === 0) {
+      if (!stored.ok) {
         return stored
       }
-      const merged = new Map([...legacy, ...parseSavedDrafts(stored.value)])
+      const storedDrafts = parseSavedDrafts(stored.value)
+      if (legacy.size === 0) {
+        workspace.tracker.resetFromRead(storedDrafts)
+        return stored
+      }
+      const merged = new Map([...legacy, ...storedDrafts])
       const value = savedDraftsValue(merged)
-      if (await row.write(value)) {
+      workspace.tracker.resetFromRead(storedDrafts)
+      const seq = workspace.tracker.beginWrite()
+      const migrated = await row.write(value)
+      if (migrated) {
         await persistMirroredReadBack(legacyKey, null)
+        workspace.unmigratedLegacy = null
+        workspace.tracker.commit(seq, merged)
+      } else {
+        workspace.unmigratedLegacy = new Map(
+          [...legacy].filter(([tabId]) => !storedDrafts.has(tabId))
+        )
+        workspace.tracker.markAmbiguous(seq)
       }
       return { ok: true, value }
     },
-    write: (value, signal) =>
-      row.write(
-        fitSavedDrafts(value, (fitted) => fitted, fitsDeviceStore, workspace.omittedText),
-        signal
+    write: async (value, signal) => {
+      // Reconcile the durable row before an over-cap replacement if any earlier write is unconfirmed.
+      if (workspace.tracker.hasUnconfirmedWrite() && !fitsDeviceStore(value)) {
+        const readAtSeq = workspace.tracker.writeSeq()
+        const live = await row.read()
+        if (!live.ok) {
+          return false
+        }
+        workspace.tracker.reconcile(readAtSeq, parseSavedDrafts(live.value))
+      }
+      const seq = workspace.tracker.beginWrite()
+      const { encoded, kept } = fitSavedDrafts(
+        value,
+        (fitted) => fitted,
+        fitsDeviceStore,
+        workspace.omittedText,
+        workspace.tracker.current(),
+        workspace.unmigratedLegacy ? workspace.tracker.rekey(workspace.unmigratedLegacy) : undefined
       )
+      const ok = await row.write(encoded, signal)
+      if (ok) {
+        if (workspace.tracker.commit(seq, kept)) {
+          await pruneUnmigratedLegacy(workspace, legacyKey, seq, value, kept)
+        }
+      } else {
+        workspace.tracker.markAmbiguous(seq)
+      }
+      return ok
+    }
   }
 }
 
@@ -234,6 +339,9 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       sessions: new Map(),
       editedTabs: new Set(),
       omittedText: new Set(),
+      tracker: createPersistedDraftTracker(),
+      unmigratedLegacy: null,
+      legacyPruneChain: Promise.resolve(),
       row: durableDraftRow(durableDraftRowKey('chat', worktreeId, ''), {
         backend: () => deviceStoreBackend(created, legacyKey),
         snapshot: () => snapshot(created),
@@ -299,7 +407,9 @@ function moveReopened(workspace: Workspace): void {
   if (reopenedTabs(workspace, held).size === 0) {
     return
   }
-  for (const [from, to] of reopenedTabs(workspace)) {
+  const moved = reopenedTabs(workspace)
+  workspace.tracker.moveTabs(moved)
+  for (const [from, to] of moved) {
     source?.move(`${prefix}${from}`, `${prefix}${to}`)
   }
 }

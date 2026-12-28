@@ -444,18 +444,21 @@ export function selectImportedFallbackProject(
   if (deepest.length === 0) {
     return undefined
   }
+  const supported = deepest.filter((project) =>
+    hasSupportedExtension(normalized, isJsEnabled(project.scope))
+  )
+  if (supported.length === 0) {
+    return undefined
+  }
   const jsFile = JS_EXTENSIONS.some((ext) => cmpFile.toLowerCase().endsWith(ext))
-  const preferred = deepest.filter((project) => {
+  const preferred = supported.filter((project) => {
     const isJs = isJsConfigPath(project.configPath, ignoreCase)
     return jsFile ? isJs : !isJs
   })
-  const pool = preferred.length > 0 ? preferred : deepest
+  const pool = preferred.length > 0 ? preferred : supported
   if (pool.length !== 1) {
     return undefined
   }
   const [candidate] = pool
-  return (candidate.rules.length > 0 || candidate.hasExplicitBaseUrl) &&
-    hasSupportedExtension(normalized, isJsEnabled(candidate.scope))
-    ? candidate
-    : undefined
+  return candidate.rules.length > 0 || candidate.hasExplicitBaseUrl ? candidate : undefined
 }
