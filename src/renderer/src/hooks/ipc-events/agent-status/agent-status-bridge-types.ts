@@ -7,6 +7,8 @@ export type PendingAgentStatusEvent = {
   data: AgentStatusIpcPayload
   firstSeenAt: number
   replay: boolean
+  /** A live ask reached this row before its pane could take it. */
+  askedWhilePending?: true
 }
 
 export type MissedAgentPanes = ReturnType<typeof createMissedAgentPanes>
@@ -26,13 +28,11 @@ export type AgentStatusBatchContext = {
   notificationEffects: (() => void)[]
 }
 
-export type AgentStatusBatchEvent = {
+export type AgentStatusBatchEvent = Omit<AgentStatusApplyOptions, 'batch'> & {
   data: AgentStatusIpcPayload
-  replay?: boolean
-  retry?: boolean
 }
 
-export type AgentStatusApplyOptions = {
+export type AgentStatusApplyOptions = Pick<PendingAgentStatusEvent, 'askedWhilePending'> & {
   replay?: boolean
   retry?: boolean
   batch?: AgentStatusBatchContext

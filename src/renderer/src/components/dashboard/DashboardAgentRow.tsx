@@ -404,7 +404,10 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           stoppingLabel ??
           (presentation.attention ? programStatusAttentionLine(presentation.attention) : null) ??
           (presentation.userAttention ? (
-            <span className="font-medium text-unread">
+            <span
+              className="font-medium text-unread"
+              title={userAttentionLine(presentation.userAttention)}
+            >
               {userAttentionLine(presentation.userAttention)}
             </span>
           ) : null) ??

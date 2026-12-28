@@ -1,5 +1,7 @@
-import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
-import type { AgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import {
+  agentVerdictDisplayMark,
+  type AgentMainAgentVerdictSource
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { isAgentNeedsInputAlert } from '#shared/notifications/mobile-push-alert'
 import type { NotificationEventSource } from '#shared/notifications/notification-settings-types'
 import type { AppState } from '@/store/types'
@@ -12,18 +14,16 @@ type QuietTurnEndState = Pick<
 >
 
 /** With unread kept for turns that need the person, one that finished without failing is not one of them.
- *  `outcome` is the turn's own, when its report carried one; the row may be stale or missing. */
+ *  `reported` is the turn's own end, when the news carried one; the row may be stale or missing. */
 function endsQuietly(
   state: QuietTurnEndState,
   paneKey: string | null,
-  outcome?: AgentTurnOutcome
+  reported?: AgentMainAgentVerdictSource
 ): boolean {
   if (state.settings?.notifications?.unreadOnlyWhenAgentNeedsInput !== true) {
     return false
   }
-  const ended = outcome
-    ? { state: 'done' as const, mainAgent: { state: 'done' as const, outcome } }
-    : paneKey !== null && state.agentStatusByPaneKey.get(paneKey)
+  const ended = reported ?? (paneKey !== null && state.agentStatusByPaneKey.get(paneKey))
   return !ended || agentVerdictDisplayMark(ended) !== 'failed'
 }
 
@@ -31,10 +31,10 @@ function endsQuietly(
 export function readQuietTurnEnd(
   state: QuietTurnEndState,
   paneKey: string,
-  outcome?: AgentTurnOutcome
+  reported?: AgentMainAgentVerdictSource
 ): void {
   if (
-    endsQuietly(state, paneKey, outcome) &&
+    endsQuietly(state, paneKey, reported) &&
     !state.agentStatusByPaneKey.get(paneKey)?.userAttention &&
     !isTurnKeptUnread(state, paneKey)
   ) {
@@ -49,12 +49,12 @@ export function writeAttentionUnread(
   write: AgentAttentionUnreadWrite,
   source: NotificationEventSource,
   agentState: string | undefined,
-  outcome?: AgentTurnOutcome
+  reported?: AgentMainAgentVerdictSource
 ): void {
   const onlyEnded = source === 'agent-task-complete' && !isAgentNeedsInputAlert(source, agentState)
-  if (!onlyEnded || !endsQuietly(state, write.subjectKey, outcome)) {
+  if (!onlyEnded || !endsQuietly(state, write.subjectKey, reported)) {
     state.markAgentAttentionUnread(write)
   } else if (write.subjectKey !== null) {
-    readQuietTurnEnd(state, write.subjectKey, outcome)
+    readQuietTurnEnd(state, write.subjectKey, reported)
   }
 }

@@ -24,6 +24,9 @@ export function foldProgramStatusIntoPendingRows(
 ): void {
   for (const pending of pendingAgentStatusEvents) {
     if (pending.data.paneKey === paneKey && pending.data.programStatusOnly !== true) {
+      if (userAttention?.at !== pending.data.userAttention?.at) {
+        pending.askedWhilePending = userAttention ? true : undefined
+      }
       const { programStatus: _staleFacet, userAttention: _staleAttention, ...rest } = pending.data
       pending.data = {
         ...rest,

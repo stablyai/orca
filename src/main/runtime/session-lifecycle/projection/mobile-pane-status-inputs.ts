@@ -3,6 +3,7 @@ import { normalizeCompatibleAgentTitleForOwner } from '#shared/agent-status/titl
 import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { pickPaneRowFacets } from '#shared/program-status/user-attention'
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeLeafRecord,
@@ -73,7 +74,8 @@ export function readMobilePaneStatusInputs(
   const paneKey = host.getPaneKey(tab)
   // Only full hook payload carries provider session identity; headless has no renderer tab.agentStatus, so native chat needs this path.
   const hookRows = getHookRowsForPane(paneKey)
-  const hookRow = selectRuntimeHookAgentRowForPane(hookRows)
+  const newestRow = newestHookRow(hookRows)
+  const hookRow = withAskingAgent(selectRuntimeHookAgentRowForPane(hookRows), newestRow)
   // Check hook evidence even without PTY status: headless hook-only agents may never publish recognized titles.
   if (!pty?.lastAgentStatus && !retained && !hookRow.agentType && !hookRow.providerSession) {
     return null
@@ -107,8 +109,6 @@ export function readMobilePaneStatusInputs(
     ownerAgent,
     ownerOptions
   )
-  // The ask waits for the person, so it outlives the freshness its row's state needs.
-  const userAttention = (newestHookRow(hookRows) ?? retained)?.userAttention
   return {
     pty,
     leaf,
@@ -135,9 +135,19 @@ export function readMobilePaneStatusInputs(
       terminalTitle,
       stateHistory: [],
       ...publishedSessionFields(hookRow.providerSession ? hookRow : retained),
-      ...(userAttention ? { userAttention } : {})
+      ...pickPaneRowFacets({ userAttention: (newestRow ?? retained)?.userAttention })
     }
   }
+}
+
+/** An ask waits for the person, so it and the agent that asked outlive the freshness the row's state needs. */
+function withAskingAgent(
+  fresh: RuntimeHookAgentRowLookup,
+  newest: AgentStatusIpcPayload | null
+): RuntimeHookAgentRowLookup {
+  return fresh.agentType || !newest?.userAttention || !newest.agentType
+    ? fresh
+    : { ...fresh, agentType: newest.agentType }
 }
 
 function newestPaneTitle(

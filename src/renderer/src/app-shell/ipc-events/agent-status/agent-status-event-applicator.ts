@@ -180,19 +180,16 @@ export function createAgentStatusEventApplicator(
         worktreeId: data.worktreeId
       })
     }
-    const announceUserAttention = (): void => {
-      if (options?.replay !== true) {
+    const announceUserAttention = (restored: boolean): void => {
+      // A restored ask is old news, unless it came in live while its row waited for the pane; a withdrawal never is.
+      if (!restored || !facets.userAttention || options?.askedWhilePending === true) {
         announceHostUserAttention(data, paneKey, owningWorktreeId, existingStatus, facets)
       }
     }
     if (data.programStatusOnly === true) {
       // Why after ownership but before staleness: the republished row keeps its old receivedAt.
-      return applyProgramStatusOnlyUpdate(
-        store,
-        options?.batch,
-        paneKey,
-        facets,
-        announceUserAttention
+      return applyProgramStatusOnlyUpdate(store, options?.batch, paneKey, facets, () =>
+        announceUserAttention(options?.replay === true)
       )
     }
     if (existingStatus && data.receivedAt < existingStatus.updatedAt) {
@@ -261,9 +258,7 @@ export function createAgentStatusEventApplicator(
       options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
     const applyPostCommitNotification = (): void => {
       // The prompt that answers it arrives as a whole row.
-      if (!replayed) {
-        announceUserAttention()
-      }
+      announceUserAttention(replayed)
       if (statusWorktreeId && (!replayed || resolvedPayload.state === 'working')) {
         observeAgentHookCompletionForNotification({
           paneKey,

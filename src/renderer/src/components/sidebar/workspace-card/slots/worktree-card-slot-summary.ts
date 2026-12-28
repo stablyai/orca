@@ -4,6 +4,8 @@ import type { SlotException } from './worktree-card-slot-signal'
 export type LineageSlotRecord = {
   needs: number
   failed: boolean
+  asked: number
+  askedLabel: string
   unread: boolean
   unreadAt: number | null
   working: boolean
@@ -15,6 +17,8 @@ export function toLineageSlotRecord(exceptions: readonly SlotException[]): Linea
   const record: LineageSlotRecord = {
     needs: 0,
     failed: false,
+    asked: 0,
+    askedLabel: '',
     unread: false,
     unreadAt: null,
     working: false,
@@ -28,6 +32,10 @@ export function toLineageSlotRecord(exceptions: readonly SlotException[]): Linea
         break
       case 'failed':
         record.failed = true
+        break
+      case 'asked':
+        record.asked = exception.count
+        record.askedLabel = exception.label
         break
       case 'unread':
         record.unread = true
@@ -51,6 +59,9 @@ export function fromLineageSlotRecord(record: LineageSlotRecord): SlotException[
   if (record.failed) {
     exceptions.push({ kind: 'failed' })
   }
+  if (record.asked > 0) {
+    exceptions.push({ kind: 'asked', label: record.askedLabel, count: record.asked })
+  }
   if (record.unread) {
     exceptions.push({ kind: 'unread', at: record.unreadAt, manual: false })
   }
@@ -63,6 +74,8 @@ export function fromLineageSlotRecord(record: LineageSlotRecord): SlotException[
 export function mergeRecord(into: LineageSlotRecord, from: LineageSlotRecord): void {
   into.needs += from.needs
   into.failed ||= from.failed
+  into.asked += from.asked
+  into.askedLabel ||= from.askedLabel
   into.unread ||= from.unread
   into.unreadAt = Math.max(into.unreadAt ?? 0, from.unreadAt ?? 0) || null
   const monitoring = (!into.working || into.monitoring) && (!from.working || from.monitoring)

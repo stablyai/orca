@@ -204,7 +204,12 @@ function dispatchStructuredAttention(
     // A prompt the user has already seen earns no unread marker, only its alert.
     unread: (unread) => {
       if (!readPrompt().viewed) {
-        writeAttentionUnread(state, unread, 'agent-task-complete', news.agentState, news.outcome)
+        const { outcome } = news
+        const reported = outcome && {
+          state: 'done' as const,
+          mainAgent: { state: 'done' as const, outcome }
+        }
+        writeAttentionUnread(state, unread, 'agent-task-complete', news.agentState, reported)
       }
     },
     requestDelivery: (request) => {
