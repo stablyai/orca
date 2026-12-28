@@ -114,6 +114,12 @@ try {
     })
   const usable = (state) => state.startsWith('verified/') && state.includes('/ready/')
   await until('a verified managed server', 240_000, async () => {
+    await page.evaluate(async () => {
+      const [environment] = await window.api.runtimeEnvironments.list()
+      if (environment) {
+        await window.api.runtimeEnvironments.getStatus({ selector: environment.id, timeoutMs: 15_000 })
+      }
+    })
     const state = await look()
     say('state', state)
     await sleep(2000)
@@ -124,12 +130,18 @@ try {
   const pid = as('remote', `grep -o '"pid":[ ]*[0-9]*' ${metadata} | head -1 | grep -o '[0-9]*'`)
   say('SERVER', port, 'pid', pid, '| tunnel', root_("ss -Htnp state established | grep -c sshd || true"))
 
+  if (!/^127\.0\.0\.1:\d+$/.test(port) || !/^\d+$/.test(pid)) {
+    throw new Error('the server published no port or pid')
+  }
   const command = root_(`tr '\\0' '\\n' < /proc/${pid}/cmdline`).split('\n')
   say('command', command.join(' ').slice(0, 300))
 
   // What an update leaves for a moment: the server runs, neither file names its port.
   const slot = as('remote', `for f in $(find ~ -name .orcad-readiness -size +0c); do echo $f; done | head -1`)
   say('hide', slot, as('remote', `mv ${metadata} /tmp/rt.json && cp -p ${slot} /tmp/ready && : > ${slot}; echo ok`))
+  if (!root_(`test -s ${slot} || test -e /home/remote/.orca/orca-runtime.json || echo hidden`).includes('hidden')) {
+    throw new Error('the port files are not hidden')
+  }
   root_('pkill -u remote sshd || true; pkill -u remote -x sshd-session || true')
   say('SSH connection cut')
 
@@ -146,13 +158,18 @@ try {
   const slotDir = slot.replace('/.orcad-readiness', '')
   root_(`mkdir -p /home/other/o && cp -rL ${slotDir} /home/other/o/slot && chown -R other /home/other`)
   root_(`mkdir -p /home/other/rt && cp -L ${command[0]} /home/other/rt/node && chown -R other /home/other/rt`)
-  const entry = command.find((part) => part.endsWith('orcad.js'))?.replace(slotDir, '/home/other/o/slot')
-  say('second server', entry)
+  // The same command as the first server, from a copy, as another user and without its launch environment.
+  const args = command.slice(1).map((part) => part.replaceAll(slotDir, '/home/other/o/slot'))
+  args[args.indexOf('--port') + 1] = '6768'
+  if (command.indexOf('--port') === -1) {
+    throw new Error('the server command names no port')
+  }
+  say('second server', args.join(' '))
   for (const socket of held) {
     socket.destroy()
   }
   await new Promise((resolve) => silent.close(resolve))
-  root_(`cd /home/other && sudo -u other env -i HOME=/home/other PATH=/usr/bin:/bin setsid nohup /home/other/rt/node ${entry} --json --bind 127.0.0.1 --port 6768 > /tmp/second.log 2>&1 < /dev/null & sleep 1; echo`)
+  root_(`cd /home/other/o/slot && sudo -u other env -i HOME=/home/other PATH=/usr/bin:/bin setsid nohup /home/other/rt/node ${args.map((part) => `'${part}'`).join(' ')} > /tmp/second.log 2>&1 < /dev/null & sleep 1; echo`)
   await until('the second Orca on 6768', 60_000, async () => root_("ss -Hltn 'sport = :6768'").includes('6768')).catch((error) => {
     say(root_('head -c 1500 /tmp/second.log'))
     throw error
@@ -175,6 +192,9 @@ try {
     }
     return false
   }
+  if (root_('test -e /home/remote/.orca/orca-runtime.json && echo back').includes('back')) {
+    throw new Error('the server wrote its port file again')
+  }
   await watch(mode === 'disconnect' ? 150_000 : 90_000)
   if (mode === 'disconnect') {
     await page.evaluate((id) => window.api.ssh.disconnect({ targetId: id }), targetId)
@@ -189,13 +209,13 @@ try {
       }
       await sleep(1000)
     }
-    say(`VERDICT ${label}: after the user's Disconnect ${sessions === 0 ? 'NO SSH session in 120 s' : `SSH session seen in ${sessions} of 120 checks`} | last ${await look()}`)
+    say(`VERDICT ${sessions === 0 ? 'PASS' : 'FAIL'} ${label}: after the user's Disconnect ${sessions === 0 ? 'NO SSH session in 120 s' : `SSH session seen in ${sessions} of 120 checks`} | last ${await look()}`)
     failed = false
     throw new Error('done')
   }
   say('RESTORE', as('remote', `mv /tmp/rt.json ${metadata} && cat /tmp/ready > ${slot}; echo ok`), '| server alive', root_(`kill -0 ${pid} && echo yes`))
   const back = await watch(300_000)
-  say(`VERDICT ${label}: ${back ? 'BACK without a click' : 'STILL OFFLINE after 5 min'} | last ${seen.at(-1)}`)
+  say(`VERDICT ${label === 'main' ? (back ? 'NOT REPRODUCED' : 'FAULT SHOWN') : back ? 'PASS' : 'FAIL'} ${label}: ${back ? 'back without a click' : 'still offline after 5 min'} | last ${seen.at(-1)}`)
   const call = await page.evaluate(async () => {
     const [environment] = await window.api.runtimeEnvironments.list()
     const reply = await window.api.runtimeEnvironments.getStatus({ selector: environment.id, timeoutMs: 20_000 })
@@ -204,9 +224,9 @@ try {
   say('a status call afterwards', call)
   failed = false
 } catch (error) {
-  if (failed) say('SETUP FAILED', String(error?.stack ?? error).slice(0, 900))
+  if (failed) say(`VERDICT NO RESULT ${label}: setup failed:`, String(error?.stack ?? error).slice(0, 900))
 } finally {
   await Promise.race([app.close().catch(() => {}), sleep(15_000)])
   root_('pkill -u remote || true; pkill -u other || true')
 }
-process.exit(failed ? 1 : 0)
+process.exit(failed ? 2 : 0)

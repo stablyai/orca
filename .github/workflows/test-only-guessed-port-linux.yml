@@ -8,17 +8,61 @@ permissions:
   contents: read
 
 jobs:
-  guessedport:
+  serverfiles:
     if: contains(github.event.head_commit.message, '[guessedport-linux]')
+    name: server files ${{ matrix.tree }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tree: main, ref: 654c4e347eb0df5a0ed387786b5068835d2f1ccb }
+          - { tree: fix, ref: 8432225f9e1600264c0b88c6d1160c30054239b3 }
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          path: qa-branch
+          sparse-checkout: qa/guessed-port-linux
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Build the server files from this tree (placeholder phone page)
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild bun
+          pnpm run --if-present build:packages
+          node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
+          pnpm build:orcad-prebuilds
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc
+      - name: Every file the manifest names is there
+        run: node qa-branch/qa/guessed-port-linux/check-template.mjs out/orcad-template
+      - run: tar -C out -cf template.tar orcad-template
+      - uses: actions/upload-artifact@v7
+        with:
+          name: guessedport-server-${{ matrix.tree }}
+          path: template.tar
+          if-no-files-found: error
+          retention-days: 1
+  guessedport:
+    needs: serverfiles
+    name: probe ${{ matrix.label }}
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { label: main, ref: 654c4e347eb0df5a0ed387786b5068835d2f1ccb }
-          - { label: fix, ref: 8432225f9e1600264c0b88c6d1160c30054239b3 }
-          - { label: fix-disconnect, ref: 8432225f9e1600264c0b88c6d1160c30054239b3, mode: disconnect }
+          - { label: main, tree: main, ref: 654c4e347eb0df5a0ed387786b5068835d2f1ccb }
+          - { label: fix, tree: fix, ref: 8432225f9e1600264c0b88c6d1160c30054239b3 }
+          - { label: fix-disconnect, tree: fix, ref: 8432225f9e1600264c0b88c6d1160c30054239b3, mode: disconnect }
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
     steps:
@@ -41,25 +85,14 @@ jobs:
         env:
           ORCA_CI_MAIN_SOURCEMAPS: '0'
         run: pnpm run build:electron-vite:parallel --mode e2e
-      - name: Server files of the released build
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: guessedport-server-${{ matrix.tree }}
+          path: ${{ runner.temp }}/server
+      - name: The server files arrived whole
         run: |
-          mkdir "$RUNNER_TEMP/rel" && cd "$RUNNER_TEMP/rel"
-          gh release download v1.4.324 --repo ${{ github.repository }} --pattern orca-linux.AppImage
-          chmod +x orca-linux.AppImage
-          ./orca-linux.AppImage --appimage-extract 'resources/orcad-template/*' > /dev/null
-          cd squashfs-root/resources/orcad-template; find . -maxdepth 2 | head -40
-          # The app under test expects one file the release did not have yet; this check never reads PDFs.
-          node -e '
-            const fs = require("fs"), path = require("path"), name = "google-pdf-character-maps.br"
-            const file = fs.readdirSync(".").find((f) => f.endsWith(".json") && fs.readFileSync(f, "utf8").includes("commonSha256"))
-            const manifest = JSON.parse(fs.readFileSync(file, "utf8"))
-            const dir = fs.readdirSync(".", { recursive: true }).map(String).find((f) => path.basename(f) === "orcad.js")
-            fs.writeFileSync(path.join(path.dirname(dir), name), "")
-            manifest.commonSha256[name] = require("crypto").createHash("sha256").update("").digest("hex")
-            fs.writeFileSync(file, JSON.stringify(manifest))
-            console.log("added", name, "beside", dir, "in", file)'
+          tar -C "$RUNNER_TEMP/server" -xf "$RUNNER_TEMP/server/template.tar"
+          node qa-branch/qa/guessed-port-linux/check-template.mjs "$RUNNER_TEMP/server/orcad-template"
       - name: An SSH host on this machine
         run: |
           sudo useradd -m -s /bin/bash remote; sudo useradd -m -s /bin/bash other
@@ -70,6 +103,6 @@ jobs:
           ssh -i "$RUNNER_TEMP/key" -o StrictHostKeyChecking=accept-new remote@127.0.0.1 'id -un'
       - name: The tunnel guesses 6768, another Orca answers there later
         run: |
-          QA_KEY="$RUNNER_TEMP/key" xvfb-run --auto-servernum timeout -k 10 1500 node qa-branch/qa/guessed-port-linux/probe.mjs "$PWD" "$RUNNER_TEMP/rel/squashfs-root/resources/orcad-template" ${{ matrix.label }} ${{ matrix.mode }} < /dev/null
+          QA_KEY="$RUNNER_TEMP/key" xvfb-run --auto-servernum timeout -k 10 1500 node qa-branch/qa/guessed-port-linux/probe.mjs "$PWD" "$RUNNER_TEMP/server/orcad-template" ${{ matrix.label }} ${{ matrix.mode }} < /dev/null
       - if: always()
         run: grep -aiE "ssh|managed|runtime-env|orcad" desktop-*.log | cut -c1-300 | tail -80 || true
