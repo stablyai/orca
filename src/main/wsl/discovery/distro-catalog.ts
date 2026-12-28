@@ -25,8 +25,10 @@ import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { notifyWslDiscoveryChanged } from './wsl-discovery-change'
 import {
   noteWslDistroForgotten,
+  noteWslDistroUnregistered,
   settleForgottenWslDistros,
-  takeForgottenWslDistroRecheck
+  takeForgottenWslDistroRecheck,
+  withoutLaterUnregisteredWslDistros
 } from './wsl-forgotten-distros'
 // Home probes moved out to keep this module to the distro list; callers still import them here.
 export { getWslHomeAsync } from './wsl-home-probe'
@@ -51,7 +53,6 @@ let wslDistroListEmptyStreak = 0
 let wslDistroProbeSequence = 0
 
 let wslDistroCacheSequence = 0
-let lastUnregistrationSequence = 0
 
 // Why: a missing WSL install never becomes a distro list. Caching the absence stops the 5-minute wsl.exe retry.
 let wslInstallationAbsent = false
@@ -75,11 +76,10 @@ function armWslDistroListRetry(): void {
 
 // Provisioning can return zero distros; retry empty answers while retaining them for missing-distro repair prompts.
 function cacheWslDistroList(rawDistros: string[], probeSequence: number): string[] {
-  // Even an empty list is authoritative after the last distro was unregistered.
-  if (probeSequence < lastUnregistrationSequence) {
-    return wslDistroCache ?? []
-  }
-  const userDistros = filterUserWslDistros(rawDistros)
+  const userDistros = withoutLaterUnregisteredWslDistros(
+    filterUserWslDistros(rawDistros),
+    probeSequence
+  )
   // An older positive result must not replace the newer lifetime-stable list.
   if (
     probeSequence < wslDistroCacheSequence &&
@@ -259,7 +259,7 @@ export function forgetUnregisteredWslDistro(distro: string): void {
   const key = wslHomeKey(distro)
   forgetWslHome(distro)
   wslHomeProbeCache.delete(key)
-  lastUnregistrationSequence = ++wslDistroProbeSequence
+  noteWslDistroUnregistered(distro, ++wslDistroProbeSequence)
   const remaining = wslDistroCache?.filter((name) => name.trim().toLowerCase() !== key)
   if (!remaining || remaining.length === wslDistroCache?.length) {
     return
