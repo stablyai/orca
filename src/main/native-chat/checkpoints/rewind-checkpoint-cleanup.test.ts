@@ -373,6 +373,44 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
       expect(await chatsLeft(storage)).toEqual([])
     })
 
+    it('still removes a checkpoint whose chat was deleted while it was being taken', async () => {
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+      const cwd = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo'
+      const publishing = Promise.withResolvers<void>()
+      const publish = Promise.withResolvers<void>()
+      gitExecOverride = async (args) => {
+        if (args.includes('update-ref')) {
+          publishing.resolve()
+          await publish.promise
+        }
+        if (args.includes('--is-inside-work-tree')) {
+          return { stdout: 'true\n', stderr: '' }
+        }
+        return args.includes('--show-prefix')
+          ? {
+              stdout: '/home/dev/repo/.git\n/home/dev/repo/.git/index\n/home/dev/repo\n\n',
+              stderr: ''
+            }
+          : { stdout: `${'a'.repeat(40)}\n`, stderr: '' }
+      }
+      wsl.running.add('Ubuntu')
+      const capture = service.captureTurnBaseline({
+        sessionId: 'deleted',
+        itemId: 'turn',
+        cwd,
+        wslDistro: null
+      })
+      await publishing.promise
+      wsl.running.clear()
+      resetWslStoppedDistroHoldsForTests()
+      await service.deleteSessionCheckpoints('deleted')
+      publish.resolve()
+      await capture
+      const rows = await storage.read({ kind: 'list-session', sessionId: 'deleted' })
+      expect(rows.map((row) => row.status)).toEqual(['deleting'])
+    })
+
     it('runs no second Git call once the distro stopped', async () => {
       const { storage } = createSqliteStorage()
       const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
