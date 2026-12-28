@@ -62,7 +62,7 @@ describe('detectRepoFileIcon', () => {
     writeFileSync(
       join(rootTsxRepo, 'app', 'routes', '__root.tsx'),
       [
-        `export const links = () => [{ rel: 'icon', href: '/favicon.ico' }, { rel: 'icon', type: 'image/png', href: '/icons/app.png' }]`,
+        `export const links = () => [{ rel: 'icon', href: '/favicon.ico' }, { note: '<link rel="icon" href="/icons/later.png">', meta: { a: 1 }, rel: 'icon', type: 'image/png', href: '/icons/app.png', extra: { b: 2 } }]`,
         `export const Head = () => <link rel="icon" href="/icons/later.png" />`
       ].join('\n')
     )
