@@ -30,6 +30,58 @@ export type ParsedMarkdownDocLink = {
   alias: string | null
 }
 
+const MARKDOWN_IMAGE_EMBED_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.svg',
+  '.avif',
+  '.bmp',
+  '.ico'
+])
+
+export type ParsedMarkdownImageEmbed = {
+  target: string
+  width: number | null
+}
+
+export function isMarkdownImageEmbedTarget(target: string): boolean {
+  const dotIndex = target.lastIndexOf('.')
+  if (dotIndex === -1 || dotIndex === target.length - 1) {
+    return false
+  }
+  const stem = target.slice(0, dotIndex)
+  if (!stem || stem.endsWith('/')) {
+    return false
+  }
+  return MARKDOWN_IMAGE_EMBED_EXTENSIONS.has(target.slice(dotIndex).toLowerCase())
+}
+
+export function parseMarkdownImageEmbed(rawBody: string): ParsedMarkdownImageEmbed | null {
+  if (/[[\]\r\n]/.test(rawBody)) {
+    return null
+  }
+  const segments = rawBody.split('|')
+  if (segments.length > 2) {
+    return null
+  }
+  const target = segments[0].trim()
+  if (!target || !isMarkdownImageEmbedTarget(target)) {
+    return null
+  }
+  let width: number | null = null
+  if (segments.length === 2) {
+    const rawWidth = segments[1].trim()
+    if (!/^\d+$/.test(rawWidth)) {
+      return null
+    }
+    width = Number(rawWidth)
+  }
+  return { target, width }
+}
+
 type MarkdownDocumentKeyMaps = {
   byName: Map<string, MarkdownDocument[]>
   byRelativePath: Map<string, MarkdownDocument[]>
