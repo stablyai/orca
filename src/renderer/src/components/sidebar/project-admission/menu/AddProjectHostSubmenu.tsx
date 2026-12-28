@@ -23,16 +23,13 @@ import {
   useWslHostsPaused
 } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { sidebarHostDisplayLabel } from '../../worktree-list/controls/sidebar-host-options'
-import { getWslHostsPausedShortLabel } from '../../host-admission/wsl/wsl-host-row-status'
+import { getWslHostsPausedShortLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import {
   canConnectAddRepoHost,
   canSelectAddRepoHost
 } from '../host-selection/add-repo-host-availability'
 import { getAddRepoHostStatusDetail } from '../host-selection/add-repo-host-status-detail'
 import type { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
-import { ADD_PROJECT_MENU_ATTRIBUTE, isWithinAddProjectMenu } from './add-project-menu-dom'
-
-export { ADD_PROJECT_MENU_ATTRIBUTE, isWithinAddProjectMenu }
 
 type AddProjectHostSubmenuProps = {
   hostSelection: ReturnType<typeof useAddRepoHostSelection>

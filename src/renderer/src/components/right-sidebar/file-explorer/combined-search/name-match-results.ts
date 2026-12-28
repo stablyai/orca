@@ -3,7 +3,9 @@ import { normalizeRelativePath } from '../../../../../../shared/file-access/cros
 import { compareFileNames } from '../../../../../../shared/file-listing/file-name-sort'
 import {
   createFileNameFilterMatcher,
+  foldFinalSigma,
   isFileNameFilterQueryTooLarge,
+  lowerFileNameFilterText,
   prepareFileNameFilterPaths,
   splitFileNameFilterTokens
 } from '../../../../../../shared/file-listing/file-name-filter-tokens'
@@ -83,22 +85,21 @@ export function getNameMatchRanges(
   name: string,
   tokens: readonly string[]
 ): (readonly [number, number])[] {
-  const lower = name.toLowerCase()
-  // Case folding that changes length would misalign ranges with the visible name.
-  if (lower.length !== name.length) {
-    return []
-  }
+  // Fold ς like the matcher, so a σ token highlights a name whose Σ ends the word.
+  const lower = lowerFileNameFilterText(name)
+  // Lowercasing can lengthen a name (İ), so its offsets must be mapped back onto `name`.
+  const offsetsAlign = lower.length === name.length
   let folded: NormalizedText | undefined
   const ranges: [number, number][] = []
   for (const token of tokens) {
-    const start = lower.indexOf(token)
+    const start = offsetsAlign ? lower.indexOf(token) : -1
     if (start !== -1 && token.length > 0) {
       ranges.push([start, start + token.length])
-    } else if (NON_ASCII.test(token)) {
+    } else if (!offsetsAlign || NON_ASCII.test(token)) {
       // Like the matcher, retry composed for decomposed (NFD) names, then map back onto `name`.
       const composed = composeQuickOpenText(token)
       // Fold `lower` so case rules that read context (final sigma) agree with the matcher.
-      folded ??= normalizePaletteText(lower)
+      folded ??= normalizePaletteText(offsetsAlign ? lower : foldFinalSigma(name))
       const at = folded.normalized.indexOf(composed)
       if (at !== -1) {
         const range = mapNormalizedRange(folded, at, at + composed.length)
@@ -159,8 +160,20 @@ export function findNameMatches({
       continue
     }
     total += 1
+    // A longer path cannot beat a basename hit even if its own basename matches.
+    const full = kept.length === limit
+    if (full) {
+      const last = kept.at(-1)
+      if (last?.nameHit && relativePath.length > last.relativePath.length) {
+        continue
+      }
+    }
     const nameStart = getBasenameStart(relativePath)
-    const lowerName = relativePath.slice(nameStart).toLowerCase()
+    // A lowercase mapping can expand a directory segment.
+    const lowerName =
+      lowerPath.length === relativePath.length
+        ? lowerPath.slice(nameStart)
+        : lowerFileNameFilterText(relativePath.slice(nameStart))
     const candidate = {
       relativePath,
       nameStart,
@@ -170,7 +183,7 @@ export function findNameMatches({
       kept.push(candidate)
       continue
     }
-    if (kept.length === limit && compareRanked(candidate, kept[limit - 1]) >= 0) {
+    if (full && compareRanked(candidate, kept[limit - 1]) >= 0) {
       continue
     }
     let index = kept.length

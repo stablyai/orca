@@ -1,6 +1,5 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { PanelsTopLeft, Files, FileText, RefreshCw, SearchX, X } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { createContext, useContext, useMemo, useState } from 'react'
 import { SectionList, Keyboard, Modal, StyleSheet, View } from 'react-native'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
@@ -23,15 +22,17 @@ import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { radii, spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { useHostClient } from '../transport/connection/host-client-hooks'
-import { runRpcOperation } from '../transport/rpc/rpc-operation'
-import { artifactList, type MobileArtifact } from './artifact-list'
+import type { MobileArtifact } from './artifact-list'
+import { ArtifactAvailabilityError, useArtifactLibrary } from './use-artifact-library'
+import type { ArtifactOffer } from './use-artifact-hosts'
 import { ArtifactViewer } from './ArtifactViewer'
 
 export function MobileArtifacts({
   host,
+  isCurrent,
   onClose
 }: {
+  isCurrent: ArtifactOffer['isCurrent']
   host: HostProfile | undefined
   onClose: () => void
 }) {
@@ -70,6 +71,7 @@ export function MobileArtifacts({
               <ArtifactLibrary
                 visible={!selected}
                 host={host}
+                isCurrent={isCurrent}
                 onClose={onClose}
                 onSelect={select}
               />
@@ -95,13 +97,25 @@ export function MobileArtifacts({
   )
 }
 
+// Only mounted rows need to check expirations between day boundaries.
+const ArtifactClock = createContext(0)
+
+function artifactDayBoundaries(now: number) {
+  const day = new Date(now)
+  const today = day.setHours(0, 0, 0, 0)
+  const weekStart = day.setDate(day.getDate() - 7)
+  return { today, weekStart }
+}
+
 function ArtifactLibrary({
   visible,
   host,
+  isCurrent,
   onClose,
   onSelect
 }: {
   visible: boolean
+  isCurrent: ArtifactOffer['isCurrent']
   host: HostProfile
   onClose: () => void
   onSelect: (item: MobileArtifact) => void
@@ -111,34 +125,8 @@ function ArtifactLibrary({
   const now = useNow(60_000, visible)
   const { contentMaxWidth } = useResponsiveLayout()
   const [search, setSearch] = useState('')
-  const { client, clientId } = useHostClient(host.id)
-  const queryClient = useQueryClient()
-  const queryKey = ['mobile-artifacts', host.id, clientId]
-  const query = useInfiniteQuery({
-    queryKey,
-    enabled: visible && !!client,
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
-    refetchOnReconnect: false,
-    refetchOnWindowFocus: false,
-    initialPageParam: '',
-    queryFn: ({ pageParam, signal }) => {
-      if (!client) {
-        throw new Error('Disconnected')
-      }
-      return runRpcOperation(client, artifactList, pageParam ? { cursor: pageParam } : {}, {
-        signal,
-        failWhenDisconnected: true,
-        timeoutMs: 65000
-      })
-    },
-    getNextPageParam: (page, _pages, _last, cursors) => {
-      const cursor = page.status === 'ok' && page.value.nextCursor
-      return cursor && !cursors.includes(cursor) ? cursor : undefined
-    }
-  })
-  const pages = query.data?.pages
+  const { query, pages, refresh } = useArtifactLibrary(host.id, visible, isCurrent)
+  const { fetchNextPage } = query
   const unavailable = pages?.find((page) => page.status !== 'ok')?.status
   const items = useMemo(() => {
     const bySlug = new Map<string, MobileArtifact>()
@@ -155,7 +143,7 @@ function ArtifactLibrary({
     return [...bySlug.values()].sort((a, b) => b.updated - a.updated)
   }, [pages])
   const needle = search.trim().toLowerCase()
-  const today = new Date(now).setHours(0, 0, 0, 0)
+  const { today, weekStart } = artifactDayBoundaries(now)
   const groups = useMemo(() => {
     if (needle) {
       const matches = items.filter((item) => item.searchText.includes(needle))
@@ -163,34 +151,21 @@ function ArtifactLibrary({
         ? [{ key: 'results', title: t('artifacts.results', 'Search results'), data: matches }]
         : []
     }
-    const week = new Date(today)
-    week.setDate(week.getDate() - 7)
     const sections: { key: string; title: string; data: MobileArtifact[] }[] = [
       { key: 'today', title: t('artifacts.today', 'Today'), data: [] },
       { key: 'week', title: t('artifacts.week', 'Previous 7 days'), data: [] },
       { key: 'older', title: t('artifacts.older', 'Older'), data: [] }
     ]
     for (const item of items) {
-      const section = item.updated >= today ? 0 : item.updated >= week.getTime() ? 1 : 2
+      const section = item.updated >= today ? 0 : item.updated >= weekStart ? 1 : 2
       sections[section].data.push(item)
     }
     return sections.filter((section) => section.data.length > 0)
-  }, [items, needle, t, today])
-  const refresh = () => {
-    if (query.isFetching) {
-      return
-    }
-    // Refresh starts a new cursor chain instead of replaying every previously loaded page.
-    if (pages && pages.length > 1) {
-      void queryClient.resetQueries({ queryKey, exact: true })
-    } else {
-      void query.refetch({ cancelRefetch: false })
-    }
-  }
+  }, [items, needle, t, today, weekStart])
   const retry = t('artifacts.retry', 'Try again')
   const failed = query.isError && !query.isFetchNextPageError
   return (
-    <>
+    <ArtifactClock.Provider value={now}>
       <NavBar
         grouped
         style={styles.header}
@@ -234,15 +209,20 @@ function ArtifactLibrary({
               : t('artifacts.error', 'Couldn’t load artifacts')
           }
           message={
-            unavailable === 'disabled'
-              ? t('artifacts.disabled', 'Artifact sharing is off on this computer.')
-              : unavailable === 'unconfigured'
-                ? t('artifacts.unconfigured', 'Artifacts aren’t configured on this computer.')
-                : unavailable === 'reconnect-required'
-                  ? t('artifacts.signInHint', 'Sign in to Orca on {{host}}, then try again.', {
-                      host: host.name
-                    })
-                  : undefined
+            query.error instanceof ArtifactAvailabilityError
+              ? t(
+                  'artifacts.checkFailed',
+                  'Couldn’t check artifact sharing. Try again to check this computer.'
+                )
+              : unavailable === 'disabled'
+                ? t('artifacts.disabled', 'Artifact sharing is off on this computer.')
+                : unavailable === 'unconfigured'
+                  ? t('artifacts.unconfigured', 'Artifacts aren’t configured on this computer.')
+                  : unavailable === 'reconnect-required'
+                    ? t('artifacts.signInHint', 'Sign in to Orca on {{host}}, then try again.', {
+                        host: host.name
+                      })
+                    : undefined
           }
           action={{ label: retry, onPress: refresh }}
         />
@@ -299,7 +279,7 @@ function ArtifactLibrary({
                       ? t('artifacts.retryMore', 'Try loading more again')
                       : t('artifacts.more', 'Load more artifacts')
                 }
-                onPress={() => void query.fetchNextPage({ cancelRefetch: false })}
+                onPress={() => void fetchNextPage({ cancelRefetch: false })}
               />
             ) : undefined
           }
@@ -312,32 +292,31 @@ function ArtifactLibrary({
               ]}
             >
               {index > 0 && <View style={styles.separator} />}
-              <ArtifactRow item={item} now={now} onSelect={onSelect} />
+              <ArtifactRow item={item} onSelect={onSelect} />
             </View>
           )}
         />
       )}
-    </>
+    </ArtifactClock.Provider>
   )
 }
 
 function ArtifactRow({
   item,
-  now,
   onSelect
 }: {
   item: MobileArtifact
-  now: number
   onSelect: (item: MobileArtifact) => void
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const styles = useThemedStyles(libraryStyles)
   const locale = intlLocaleFor(useMobileUiLocale())
+  const now = useContext(ArtifactClock)
   const expired = Date.parse(item.artifact.expiresAt) <= now
   const markdown = item.artifact.sourceContentType === 'text/markdown'
   const Icon = markdown ? FileText : PanelsTopLeft
-  const date = formatEventTime(item.updated || Number.NaN, locale, now)
+  const date = expired ? '' : formatEventTime(item.updated || Number.NaN, locale, now)
   const title = item.title
   const subtitle = [
     markdown ? 'Markdown' : 'HTML',

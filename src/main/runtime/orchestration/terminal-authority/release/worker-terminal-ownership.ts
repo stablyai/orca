@@ -1,4 +1,8 @@
-import type { FederatedDispatchRow, WorkerDispatchState } from '../../db/orchestration-records'
+import type {
+  DispatchStatus,
+  FederatedDispatchRow,
+  WorkerDispatchState
+} from '../../db/orchestration-records'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 
 export type WorkerTerminalOwnershipState =
@@ -94,6 +98,12 @@ export const WORKER_SETTLED_STATES: readonly WorkerDispatchState[] = [
   'stopped',
   'abandoned'
 ]
+export const WORKER_SETTLED_STATE_SET: ReadonlySet<string> = new Set(WORKER_SETTLED_STATES)
+export const SETTLED_DISPATCH_CONTEXT_STATUSES: ReadonlySet<string> = new Set<DispatchStatus>([
+  'completed',
+  'failed',
+  'circuit_broken'
+])
 
 export const WORKER_RELEASABLE_STATES: readonly WorkerDispatchState[] = ['succeeded', 'failed']
 

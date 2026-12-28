@@ -32,11 +32,9 @@ import type { CodexRolloutDeleteKeptCounts } from '../../../codex/history/cleanu
 import {
   buildChatHistorySweepSummary,
   logChatHistorySweepSummary,
-  type ChatHistorySweepKeptCounts,
   type ChatHistorySweepSummary
 } from './chat-history-sweep-summary'
 
-export type { ChatHistorySweepKeptCounts, ChatHistorySweepResult, ChatHistorySweepSummary }
 export type ChatHistorySweepParts = {
   transcripts: ChatHistorySweepResult
   orcaChats: ChatHistorySweepResult
@@ -49,7 +47,7 @@ export type ChatHistorySweepOptions = Pick<ChatHistorySweepDeps, 'resumeAfter' |
 }
 export type ChatHistoryTarget = Pick<AiVaultSession, 'agent' | 'filePath'>
 
-export type ChatHistorySweepDeps = {
+type ChatHistorySweepDeps = {
   store: RuntimeStore
   now: number
   signal?: AbortSignal

@@ -3,6 +3,7 @@ import type * as UseNewWorkspaceCreateSubmitModule from '../../../../new-workspa
 import type { MountAdapter } from '../../scenarios/recording-scenario'
 import { hookMount, performHookAction } from '../../react-mounting/hook-mount'
 import { observableModel, projectObservable } from '../../react-mounting/observable-model'
+import { observeWorkspaceForm } from '../../react-mounting/observable-workspace-form'
 import type { operationModuleLoader } from '../../module-mounting/operation-module-loader'
 
 export function workspaceSettingsMounts(
@@ -38,6 +39,7 @@ export function workspaceSettingsMounts(
         resolveCreateSetupDecision: async () => setupResolution,
         router: { push: (value: unknown) => context.effect('navigation', value) }
       })
+      observeWorkspaceForm(model)
       let actions: ReturnType<typeof useCreate>
       const hook = hookMount(() => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder supplies only the members the hook reads.
@@ -49,17 +51,15 @@ export function workspaceSettingsMounts(
             return hook.mount()
           }
           if (name === 'submit') {
-            return actions.createWorkspace(
+            return actions.createWorkspace({
               // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scenario supplies the action item as JSON, not as a typed model.
-              (args.item ?? {
+              item: (args.item ?? {
                 key: 'linear:1',
                 provider: 'linear',
                 source: { id: 'issue-1' }
-              }) as Parameters<typeof actions.createWorkspace>[0],
-              undefined,
-              undefined,
-              'claude'
-            )
+              }) as Parameters<typeof actions.createWorkspace>[0]['item'],
+              agentOverride: 'claude'
+            })
           }
           throw new Error(`Unknown task workspace action: ${name}`)
         },

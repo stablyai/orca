@@ -5,6 +5,7 @@ import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
 import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
+import { followRestartSelection } from './structured-agent-session-input-readiness'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
@@ -14,6 +15,7 @@ import {
   startThatFailedWhileQueued
 } from '../startup/structured-agent-session-start-failure-row'
 import type { StructuredAgentSessionPendingHandover } from './structured-agent-session-handover'
+import { closeStructuredAgentSessionHandovers } from './structured-agent-session-handing-over'
 import { structuredAgentSessionNextHandover } from './structured-agent-session-opening-send'
 import { structuredAgentSessionCommandRunning } from '../operations/structured-agent-session-command-turn'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
@@ -55,6 +57,10 @@ export class StructuredAgentSessionDeliveryLoop {
 
   dispose(): void {
     this.disposed = true
+    // The refusals this causes must read as a quit, not as a stop by the person.
+    for (const { journal } of this.deps.sessions.values()) {
+      closeStructuredAgentSessionHandovers(journal, 'hostRestarted')
+    }
     const ids = [...this.running.keys()]
     this.running.clear()
     ids.forEach((id) => this.deps.activityChanged?.(id))
@@ -66,6 +72,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (this.disposed) {
       return Promise.resolve()
     }
+    this.deps.onWake?.(sessionId)
     this.running.get(sessionId)?.woke()
     if (this.running.has(sessionId)) {
       return this.runs.get(sessionId) ?? Promise.resolve()
@@ -185,18 +192,9 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
-    // Automatic queue delivery assigns the card a fresh submission ID.
-    const selection = session.restartSelection
-    if (
-      selection &&
-      oldest.origin === 'host' &&
-      oldest.queuedMessageId === (selection.cardId ?? selection.messageId)
-    ) {
-      selection.cardId = oldest.queuedMessageId
-      selection.messageId = oldest.clientMessageId
-    }
+    followRestartSelection(session, oldest)
     if (this.deps.startFlights?.get(sessionId)) {
-      return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
+      return { start: await progress.claim(sessionId, this.deps, oldest) }
     }
     const failedStart = await startThatFailedWhileQueued(session, oldest)
     if (failedStart) {
@@ -209,7 +207,10 @@ export class StructuredAgentSessionDeliveryLoop {
     await this.deps.retireOutgrownChild(sessionId, undefined, oldest)
     const child = this.deps.sessions.get(sessionId)?.child
     if (!child || child.close) {
-      return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
+      return { start: await progress.claim(sessionId, this.deps, oldest) }
+    }
+    if (this.permissionReplacementHeldByWork(sessionId, child)) {
+      return this.stop(sessionId)
     }
     return {
       ok: true,
@@ -269,7 +270,8 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
-    if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
+    followRestartSelection(session, next)
+    if (waited || (await this.deps.childOnOtherAccount?.(sessionId, next))) {
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
       if (session.child !== awaitedChild || awaitedChild.close) {
         return 'continue'
@@ -288,6 +290,9 @@ export class StructuredAgentSessionDeliveryLoop {
     }
     if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
+    }
+    if (this.permissionReplacementHeldByWork(sessionId, awaitedChild)) {
+      return this.stop(sessionId)
     }
     const handOver = (bound: typeof next) =>
       beginStructuredAgentSessionInputHandover(
@@ -310,7 +315,8 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session) {
       const ctx = await this.deps.failureTextContext(sessionId)
       await recordStructuredAgentSessionDeliveryFailure(
-        { journal: session.journal, fence: this.deps.conversationFence(sessionId) },
+        session,
+        this.deps.conversationFence(sessionId),
         failure,
         ctx,
         clientMessageId
@@ -319,11 +325,42 @@ export class StructuredAgentSessionDeliveryLoop {
     return 'continue'
   }
 
+  private permissionReplacementHeldByWork(
+    sessionId: string,
+    child: NonNullable<
+      StructuredAgentSessionDeliveryLoopDeps['sessions'] extends ReadonlyMap<string, infer S>
+        ? S
+        : never
+    >['child']
+  ): boolean {
+    if (!child || child.phase !== 'ready' || child.close) {
+      return false
+    }
+    const mode = this.deps.immediatePermission?.(sessionId)
+    if (!mode) {
+      return false
+    }
+    const requiresAcquisition =
+      this.deps.adapter.permissionModeRequiresAcquisition?.(sessionId, mode) ??
+      (child.permissionMode !== undefined && mode !== child.permissionMode)
+    if (!requiresAcquisition) {
+      return false
+    }
+    const settlesPermission =
+      this.deps.adapter.settlesPermissionTransition?.(sessionId) ??
+      this.deps.adapter.settlePermissionTransition !== undefined
+    return (
+      this.deps.childWorkOpen(sessionId) ||
+      (!settlesPermission && this.deps.adapter.holdsDispatch?.(sessionId) === true)
+    )
+  }
+
   /** Clear under serialization so the next accept can wake a new loop. */
   private stop(sessionId: string): 'stop' {
     this.running.delete(sessionId)
     this.deps.activityChanged?.(sessionId)
     this.deps.deliveryOrder.parkSends(sessionId)
+    this.deps.onParked?.(sessionId)
     return 'stop'
   }
 }

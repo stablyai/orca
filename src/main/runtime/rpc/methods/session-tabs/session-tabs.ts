@@ -5,6 +5,7 @@ import { worktreeIdentityKey, worktreeIdsEqual } from '../../../../../shared/wor
 import { defineMethod, defineStreamingMethod } from '../../core'
 import { SessionTabListRead } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { SessionTabsSubscribeAllParams } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-params'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { unreadVerdictClient } from '../../../../bots/team-share/teammate-rules'
 import { SESSION_TAB_CLOSE_METHODS } from './session-tab-close-methods'
 import {
@@ -20,13 +21,8 @@ import { SESSION_TAB_LIST_METHOD } from './session-tab-list-method'
 import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
 import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
 import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
-import {
-  projectSessionTabUnreadForClient,
-  sessionTabsShowAnyPane,
-  sessionTabUnreadMarks
-} from './session-tab-unread-projection'
+import { resolveSessionTabUnread, sessionTabsShowAnyPane } from './session-tab-unread-projection'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { createSessionTabsTabDeltaEncoder } from '../../../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
 import {
   SESSION_TABS_UNSUBSCRIBE_METHOD,
@@ -40,6 +36,7 @@ export const SESSION_TAB_METHODS = [
     name: 'session.tabs.listAll',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     handler: async (_params, context) => {
       await prepareStructuredTabsIfSupported(context)
@@ -54,6 +51,7 @@ export const SESSION_TAB_METHODS = [
     name: 'session.tabs.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SessionTabListRead,
     handler: async (params, context, emit) => {
       const {
@@ -96,7 +94,7 @@ export const SESSION_TAB_METHODS = [
         // Switch point: a phone holding the workspace's session open is looking at it.
         const closePhoneSession =
           ORCA_SIDEBAR_INPUTS_IS_MAIN && clientKind === 'mobile' && !watching
-            ? runtime.sidebarFacts?.readAndHoldPhoneSession(worktreeId, callerScope)
+            ? runtime.parts.sidebar.sidebarFacts?.readAndHoldPhoneSession(worktreeId, callerScope)
             : undefined
         runtime.registerSubscriptionCleanup(
           subscriptionId,
@@ -108,7 +106,7 @@ export const SESSION_TAB_METHODS = [
             closePhoneSession?.()
             signal?.removeEventListener('abort', release)
             stopListening()
-            runtime.forgetClientHostedPageObservation?.(navigationId, observation)
+            runtime.parts.tabs.forgetClientHostedPageObservation(navigationId, observation)
             stopReprojecting()
             if (endOnRelease) {
               emit({ type: 'end' })
@@ -122,32 +120,45 @@ export const SESSION_TAB_METHODS = [
           signal?.addEventListener('abort', release, { once: true })
         }
       }
-      let currentSnapshot: Awaited<ReturnType<typeof runtime.listMobileSessionTabs>> | undefined
+      let currentSnapshot: RuntimeMobileSessionTabsResult | undefined
       const proofDelta = createSessionTabsRetirementProofDelta(clientCapabilities)
       const senderDelta = createSessionTabsSenderDelta(
         clientKind === 'mobile' ? MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES : undefined
       )
       const tabDelta = createSessionTabsTabDeltaEncoder(clientCapabilities)
-      const project = (
+      const projectBase = (
         snapshot: NonNullable<typeof currentSnapshot>,
         capabilities = capabilitySource?.current ?? clientCapabilities
       ) =>
-        projectSessionTabUnreadForClient(
-          runtime,
-          projectSessionTabsForClient(snapshot, clientKind, capabilities, runtime, !!watching),
-          unreadClient
+        projectSessionTabsForClient(
+          snapshot,
+          clientKind,
+          capabilities,
+          runtime.parts.browser,
+          !!watching
         )
+      const project = (
+        snapshot: NonNullable<typeof currentSnapshot>,
+        capabilities = capabilitySource?.current ?? clientCapabilities
+      ) => {
+        const resolved = resolveSessionTabUnread(runtime, snapshot, unreadClient)
+        return {
+          snapshot: resolved.apply(projectBase(snapshot, capabilities)),
+          unreadMarks: resolved.unreadMarks
+        }
+      }
       let sentUnreadMarks = ''
       const emitSnapshot = (
-        projected: NonNullable<typeof currentSnapshot>,
+        {
+          snapshot: projected,
+          unreadMarks
+        }: { snapshot: NonNullable<typeof currentSnapshot>; unreadMarks: string },
         type: 'snapshot' | 'updated'
       ): void => {
         if (released) {
           return
         }
-        sentUnreadMarks = currentSnapshot
-          ? sessionTabUnreadMarks(runtime, currentSnapshot, unreadClient)
-          : ''
+        sentUnreadMarks = unreadMarks
         const launch = readCreatedWorkspaceLaunch(runtime, projected.worktree)
         const launchAware = launch ? { ...projected, initialSurfaceLaunch: launch } : projected
         const encoded =
@@ -156,7 +167,11 @@ export const SESSION_TAB_METHODS = [
             : tabDelta.update(proofDelta(launchAware))
         emit(senderDelta.applyFrame({ type, ...encoded }))
         if (!released && !watching) {
-          runtime.observeClientHostedPageSnapshots?.([projected], pairedDeviceId, observation)
+          runtime.parts.tabs.observeClientHostedPageSnapshots(
+            [projected],
+            pairedDeviceId,
+            observation
+          )
         }
       }
       const stopObservingCapabilities =
@@ -164,7 +179,9 @@ export const SESSION_TAB_METHODS = [
           if (!released && currentSnapshot) {
             const projected = project(currentSnapshot)
             // The last frame was projected with the previous set; a change it ignores sends nothing.
-            if (!isDeepStrictEqual(projected, project(currentSnapshot, previous))) {
+            if (
+              !isDeepStrictEqual(projected.snapshot, project(currentSnapshot, previous).snapshot)
+            ) {
               emitSnapshot(projected, 'updated')
             }
           }
@@ -172,14 +189,23 @@ export const SESSION_TAB_METHODS = [
       // Verdicts move on every agent step; project and re-send only when this workspace's unread tabs change.
       const stopObservingVerdicts =
         unreadClient === 'mobile'
-          ? runtime.onAgentListChanged((paneKeys) => {
+          ? runtime.parts.events.agentList.subscribe((paneKeys) => {
               if (
-                !released &&
-                currentSnapshot &&
-                (paneKeys === null || sessionTabsShowAnyPane(currentSnapshot, paneKeys)) &&
-                sessionTabUnreadMarks(runtime, currentSnapshot, unreadClient) !== sentUnreadMarks
+                released ||
+                !currentSnapshot ||
+                (paneKeys !== null && !sessionTabsShowAnyPane(currentSnapshot, paneKeys))
               ) {
-                emitSnapshot(project(currentSnapshot), 'updated')
+                return
+              }
+              const resolved = resolveSessionTabUnread(runtime, currentSnapshot, unreadClient)
+              if (resolved.unreadMarks !== sentUnreadMarks) {
+                emitSnapshot(
+                  {
+                    snapshot: resolved.apply(projectBase(currentSnapshot)),
+                    unreadMarks: resolved.unreadMarks
+                  },
+                  'updated'
+                )
               }
             })
           : () => {}
@@ -203,10 +229,11 @@ export const SESSION_TAB_METHODS = [
           return
         }
         const viewed = watching
-          ? await runtime.listViewedSessionTabs(params.worktree, watching)
+          ? await runtime.parts.tabs.clientTabLists.readViewed(params.worktree, watching)
           : null
         const initial =
-          viewed?.frame ?? (await runtime.listMobileSessionTabs(params.worktree, pairedDeviceId))
+          viewed?.frame ??
+          (await runtime.parts.tabs.listMobileSessionTabs(params.worktree, pairedDeviceId))
         if (released) {
           return
         }
@@ -239,7 +266,7 @@ export const SESSION_TAB_METHODS = [
           }
           return worktree === subscribedWorktree
         }
-        stopListening = runtime.onMobileSessionTabsChanged(
+        stopListening = runtime.parts.tabs.onMobileSessionTabsChanged(
           (snapshot) => {
             if (released) {
               return
@@ -273,6 +300,7 @@ export const SESSION_TAB_METHODS = [
     name: 'session.tabs.subscribeAll',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: SessionTabsSubscribeAllParams,
     handler: (params, context, emit) => subscribeSessionTabsInventory(context, emit, params?.scope)
   }),

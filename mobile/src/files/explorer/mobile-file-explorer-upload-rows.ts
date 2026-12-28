@@ -8,13 +8,14 @@ export type UploadNode = {
   depth: number
   kind: 'upload'
   upload: UploadRow
+  showDestination?: true
 }
 
-/** Each upload sits first inside its folder: right under an open folder's row, or at the top for the root. */
+/** Search has no collapsed folders. Keep progress visible when its destination falls out of results. */
 export function withUploadRows(
   rows: FileExplorerRow[],
   uploads: readonly UploadRow[],
-  expanded: ReadonlySet<string>
+  view: ReadonlySet<string> | 'search'
 ): FileExplorerRow[] {
   if (uploads.length === 0) {
     return rows
@@ -26,18 +27,36 @@ export function withUploadRows(
     kind: 'upload',
     upload
   })
-  const merged: FileExplorerRow[] = uploads
-    .filter((upload) => upload.parent === '')
-    .map((upload) => node(upload, 0))
+  const merged: FileExplorerRow[] = []
+  const placed = new Set<string>()
   for (const row of rows) {
     merged.push(row)
-    if (row.kind === 'directory' && expanded.has(row.folderChain?.[0] ?? row.relativePath)) {
+    if (
+      row.kind === 'directory' &&
+      (view === 'search' || view.has(row.folderChain?.[0] ?? row.relativePath))
+    ) {
       for (const upload of uploads) {
         if (upload.parent === row.relativePath || row.folderChain?.includes(upload.parent)) {
           merged.push(node(upload, row.depth + 1))
+          placed.add(upload.id)
         }
       }
     }
   }
-  return merged
+  const topLevel: UploadNode[] = []
+  for (const upload of uploads) {
+    if (upload.parent === '') {
+      topLevel.push(node(upload, 0))
+    } else if (
+      !placed.has(upload.id) &&
+      (view === 'search' ||
+        upload.status === 'clash' ||
+        upload.status === 'offline' ||
+        upload.status === 'failed' ||
+        upload.status === 'unconfirmed')
+    ) {
+      topLevel.push({ ...node(upload, 0), showDestination: true })
+    }
+  }
+  return topLevel.length > 0 ? [...topLevel, ...merged] : merged
 }

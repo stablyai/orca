@@ -37,6 +37,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSourceControlActionAgentInventory } from './use-source-control-action-agent'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 type SourceControlAiActionRecipeDefaultsProps = {
   config: SourceControlAiSettings
@@ -44,6 +45,9 @@ type SourceControlAiActionRecipeDefaultsProps = {
   onCustomPromptDirtyChange?: (dirty: boolean) => void
   searchQuery: string
   writeConfig: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  /** The host selected in Settings, whose models this device's action recipes choose from. */
+  remoteEnvironmentId?: string
+  hostDisabledTuiAgents?: TuiAgent[]
 }
 
 const ACTION_RECIPES_SEARCH_ENTRY = {
@@ -99,7 +103,9 @@ export function SourceControlAiActionRecipeDefaults({
   customPromptDiscardSignal,
   onCustomPromptDirtyChange,
   searchQuery,
-  writeConfig
+  writeConfig,
+  remoteEnvironmentId,
+  hostDisabledTuiAgents
 }: SourceControlAiActionRecipeDefaultsProps): React.JSX.Element | null {
   const t = useTranslate()
   useSourceControlActionAgentInventory(
@@ -152,7 +158,7 @@ export function SourceControlAiActionRecipeDefaults({
         t(
           'auto.components.settings.SourceControlAiActionRecipeDefaults.b5f46664d3',
           'Failed to save Source Control AI action default: {{value0}}',
-          { value0: error instanceof Error ? error.message : 'Unknown error' }
+          { value0: readIpcErrorDetail(error) ?? 'Unknown error' }
         )
       )
       return false
@@ -236,6 +242,8 @@ export function SourceControlAiActionRecipeDefaults({
               key={actionId}
               actionId={actionId}
               sectionId={getSourceControlAiActionRecipeSectionId(actionId)}
+              remoteEnvironmentId={remoteEnvironmentId}
+              hostDisabledTuiAgents={hostDisabledTuiAgents}
               selectedAgent={selectedAgent as TuiAgent | CustomAgentId | null}
               draftValue={actionRecipeDraftState.values[actionId]}
               baseValue={actionRecipeDraftState.baseValues[actionId]}

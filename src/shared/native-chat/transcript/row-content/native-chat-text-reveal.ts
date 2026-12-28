@@ -1,5 +1,5 @@
-/** Whitespace-free script ranges used as character-sized reveal units. */
-export const SPACELESS_SCRIPT_RANGES = String.raw`\u2e80-\ud7ff\uf900-\uffef`
+/** Whitespace-free script ranges used as character-sized reveal units (excludes space-delimited Hangul). */
+export const SPACELESS_SCRIPT_RANGES = String.raw`\u2e80-\u302d\u3030-\u312f\u3190-\u31ff\u321f-\u325f\u327f-\ua95f\ua980-\uabff\uf900-\uff9f\uffdd-\uffef`
 const SPACELESS_SCRIPT_CHAR = new RegExp(`[${SPACELESS_SCRIPT_RANGES}]`, 'u')
 
 /** Shared with whatever splits the drawn text into words, so both end words alike. */

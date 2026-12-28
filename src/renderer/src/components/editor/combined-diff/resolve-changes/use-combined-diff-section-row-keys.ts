@@ -49,15 +49,12 @@ function scanCombinedDiffSectionRowKeys(
     previous.generation === generation &&
     previous.value.rowKeys.length === sections.length
   const previousCache = patchable ? previous! : null
-  const previousRowKeys = previousCache?.value.rowKeys ?? null
-  const rowKeys: string[] = Array.from({ length: sections.length })
+  let rowKeys: string[] | undefined
   let baselineReloads: number[] | undefined
   let collapsedCount = previousCache?.collapsedCount ?? 0
-  let changed = previousCache === null
   for (let index = 0; index < sections.length; index += 1) {
     const section = sections[index]!
     if (previousCache !== null && previousCache.sections[index] === section) {
-      rowKeys[index] = previousRowKeys![index]!
       continue
     }
     // Only a transition into clean + stale needs a reload. Typing again re-arms it.
@@ -74,17 +71,23 @@ function scanCombinedDiffSectionRowKeys(
     if (section.collapsed) {
       collapsedCount += 1
     }
+    if (!previousCache) {
+      continue
+    }
     const rowKey = buildCombinedDiffSectionRowKey(section, generation)
-    rowKeys[index] = rowKey
     if (
-      rowKey !== previousRowKeys?.[index] ||
-      section.contentGeneration !== previousCache?.sections[index]?.contentGeneration
+      rowKey !== previousCache.value.rowKeys[index] ||
+      section.contentGeneration !== previousCache.sections[index]?.contentGeneration
     ) {
-      changed = true
+      // Content-only loads usually leave every key intact.
+      rowKeys ??= previousCache.value.rowKeys.slice()
+      rowKeys[index] = rowKey
     }
   }
 
-  if (!changed && previousCache !== null) {
+  if (!previousCache) {
+    rowKeys = sections.map((section) => buildCombinedDiffSectionRowKey(section, generation))
+  } else if (!rowKeys) {
     const value = previousCache.value
     if (!baselineReloads && !value.baselineReloads.length) {
       return { collapsedCount, generation, sections, value }

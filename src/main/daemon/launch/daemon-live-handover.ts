@@ -28,8 +28,9 @@ import {
 } from './daemon-live-handover-rebind'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonProcessHandle } from './daemon-spawner'
+import { errorMessage } from '../../../shared/errors/error-message'
 
-export { liveHandoverDeclineReason, type LiveHandoverAttemptResult }
+export type { LiveHandoverAttemptResult }
 export { tryCrossProtocolDaemonHandover } from './daemon-cross-protocol-handover'
 
 const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
@@ -308,7 +309,7 @@ export async function trySameProtocolDaemonHandover(params: {
       incumbent.disconnect()
       return null
     }
-    logKeepingRunningDaemon(error instanceof Error ? error.message : String(error))
+    logKeepingRunningDaemon(errorMessage(error))
     trackHandover('fallback_node', classifyHandoverFailureDetail(error, stage))
     return null
   }

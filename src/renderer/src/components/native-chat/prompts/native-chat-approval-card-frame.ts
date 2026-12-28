@@ -4,12 +4,12 @@ import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-she
 
 /** Dark: lifted off the near-black pane, from host-owned tokens so plugin themes cannot hide consent. */
 export const APPROVAL_CARD_DARK_SURFACE =
-  'dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_4.5%,var(--card))]'
+  'dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]'
 
-/** The worker dock around its joined cards, which sits outside their SecuritySurface: the same
- *  surface from the host tokens by name, its edge drawn inside so the rows keep their place. */
-export const APPROVAL_DOCK_DARK_FRAME =
-  'dark:rounded-lg dark:bg-[color-mix(in_srgb,var(--orca-security-foreground)_4.5%,var(--orca-security-card))] dark:outline dark:-outline-offset-1 dark:outline-[color-mix(in_srgb,var(--orca-security-foreground)_10%,transparent)]'
+/** The worker dock around its joined cards: the same surface, its edge drawn inside so the rows keep
+ *  their place. */
+export const APPROVAL_DOCK_FRAME =
+  'native-chat-needs-you-tone native-chat-needs-you-wash rounded-xl bg-card shadow-sm outline -outline-offset-1 outline-border dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))] dark:outline-foreground/10'
 
 /** The approval card's wrapper classes for where it sits: the chat's own slot, a stacked card,
  *  joined inside the worker dock, which draws the frame and scrolls, or a subagent sheet's prompt
@@ -18,17 +18,33 @@ export function approvalCardFrameClasses({
   stacked,
   joined,
   quiet,
+  roomy = false,
   inSheet = false
 }: {
   stacked: boolean
   joined: boolean
   quiet: boolean
+  /** Takes a reply in the chat's own slot, with room to space its parts out. */
+  roomy?: boolean
   inSheet?: boolean
 }): { outer: string; gutter: string; column: string; card: string } {
   const fill = !stacked && 'h-full min-h-0 max-h-full'
-  const surface = cn('rounded-lg border border-border bg-card', APPROVAL_CARD_DARK_SURFACE)
+  const surface = cn(
+    'native-chat-needs-you-wash rounded-xl border border-border bg-card shadow-sm',
+    APPROVAL_CARD_DARK_SURFACE
+  )
   return {
-    outer: joined ? '' : stacked ? 'bg-chat-pane' : 'min-h-0 shrink overflow-hidden bg-chat-pane',
+    outer: joined
+      ? ''
+      : stacked
+        ? 'bg-chat-pane'
+        : cn(
+            'min-h-0 overflow-hidden bg-chat-pane',
+            // Where the slot around it scrolls, the card keeps its height so its answers stay reachable.
+            inSheet
+              ? 'shrink-0'
+              : 'shrink [[data-native-chat-dock-fit~=dock]_[data-native-chat-dock]_&]:shrink-0'
+          ),
     gutter: cn(
       'flex w-full',
       joined
@@ -47,12 +63,14 @@ export function approvalCardFrameClasses({
       fill
     ),
     card: cn(
-      'flex min-h-0 w-full flex-1 flex-col overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-      joined
-        ? 'gap-2 px-4 py-3 focus-visible:ring-inset'
-        : quiet
-          ? cn(surface, 'gap-1.5 px-2.5 pt-1.5 pb-2')
-          : cn(surface, 'gap-2 px-4 py-3 shadow-xs')
+      'native-chat-needs-you-tone flex min-h-0 w-full flex-1 flex-col overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+      roomy
+        ? cn(surface, 'gap-3.5 p-4')
+        : joined
+          ? 'gap-2.5 px-4 py-3 focus-visible:ring-inset'
+          : quiet
+            ? cn(surface, 'gap-2.5 p-3')
+            : cn(surface, 'gap-2.5 px-4 py-3')
     )
   }
 }

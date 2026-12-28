@@ -15,7 +15,7 @@ import {
   isTerminalImeInputContextRefreshing,
   isTextEntryElement,
   refreshTerminalImeInputContext
-} from '../ime/terminal-ime-input-context-refresh'
+} from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { runSyncWithFinally } from '@/lib/run-with-finally'
 
 type GlobalFocusObserver = {
@@ -84,14 +84,9 @@ export function useRegularTerminalInputFocus({
     let disposed = false
     let ownsRegularTerminalFocus = false
     let releasedHelperOnWindowBlur: HTMLElement | null = null
-    let pendingReclaim: { helper: HTMLElement; cancel: () => void } | null = null
-    const cancelReclaim = (): HTMLElement | null => {
-      const interrupted = pendingReclaim
-      pendingReclaim = null
-      interrupted?.cancel()
-      return interrupted?.helper ?? null
-    }
+    let pendingReclaimHelper: HTMLElement | null = null
     let hasPendingExternalImeRefresh = false
+    let windowFocusReclaimGeneration = 0
     let refreshingImeInputContext = false
     const syncFocused = (focused: boolean): void => {
       if (disposed) {
@@ -99,8 +94,9 @@ export function useRegularTerminalInputFocus({
       }
       ownsRegularTerminalFocus = focused
       if (focused) {
+        windowFocusReclaimGeneration += 1
         releasedHelperOnWindowBlur = null
-        cancelReclaim()
+        pendingReclaimHelper = null
         hasPendingExternalImeRefresh = false
       }
       window.api.ui.setTerminalInputFocused?.(focused)
@@ -155,20 +151,21 @@ export function useRegularTerminalInputFocus({
       if (
         !ownsRegularTerminalFocus &&
         releasedHelperOnWindowBlur === null &&
-        pendingReclaim === null &&
+        pendingReclaimHelper === null &&
         !hasPendingExternalImeRefresh
       ) {
         return
       }
       if (
         (event.target instanceof Node && container.contains(event.target)) ||
-        isFocusKeepingPress(event.target)
+        isFocusKeepingPress(event.target, event.button)
       ) {
         return
       }
       const activeElement = document.activeElement
       // An activating click outside the terminal supersedes any blur/focus reclaim or IME refocus.
-      cancelReclaim()
+      windowFocusReclaimGeneration += 1
+      pendingReclaimHelper = null
       releasedHelperOnWindowBlur = null
       hasPendingExternalImeRefresh = false
       releaseTerminalFocusForOutsidePointerDown({
@@ -183,7 +180,9 @@ export function useRegularTerminalInputFocus({
       }
     }
     const onWindowBlur = (): void => {
-      const interruptedReclaimHelper = cancelReclaim()
+      windowFocusReclaimGeneration += 1
+      const interruptedReclaimHelper = pendingReclaimHelper
+      pendingReclaimHelper = null
       hasPendingExternalImeRefresh = false
       const cancelledImeHelper = cancelPendingTerminalImeInputContextRefocusIn(container)
       releasedHelperOnWindowBlur =
@@ -207,7 +206,8 @@ export function useRegularTerminalInputFocus({
       }
       const releasedHelper = releasedHelperOnWindowBlur
       releasedHelperOnWindowBlur = null
-      cancelReclaim()
+      windowFocusReclaimGeneration += 1
+      const reclaimGeneration = windowFocusReclaimGeneration
       refreshingImeInputContext = true
       runSyncWithFinally(
         () =>
@@ -216,11 +216,14 @@ export function useRegularTerminalInputFocus({
             activeElement,
             syncFocused,
             releasedHelper,
-            onDeferredReclaimScheduled: (helper, cancel) => {
-              pendingReclaim = { helper, cancel }
+            isCancelled: () => windowFocusReclaimGeneration !== reclaimGeneration,
+            onDeferredReclaimScheduled: (helper) => {
+              pendingReclaimHelper = helper
             },
             onDeferredReclaimSettled: () => {
-              pendingReclaim = null
+              if (windowFocusReclaimGeneration === reclaimGeneration) {
+                pendingReclaimHelper = null
+              }
             }
           }),
         () => {
@@ -242,7 +245,8 @@ export function useRegularTerminalInputFocus({
       onWindowFocus
     })
     return () => {
-      cancelReclaim()
+      windowFocusReclaimGeneration += 1
+      pendingReclaimHelper = null
       hasPendingExternalImeRefresh = false
       cancelPendingTerminalImeInputContextRefocusIn(container)
       container.removeEventListener('focusin', onFocusIn)

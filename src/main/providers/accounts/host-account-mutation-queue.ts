@@ -38,6 +38,18 @@ export function markManagedAccountSignedOut<
   )
 }
 
+export function automaticHostPick(
+  provider: OrderedAccountProvider,
+  settings: HostSelectionSettings
+) {
+  const selection =
+    provider === 'claude'
+      ? settings.activeClaudeManagedAccountIdsByRuntime
+      : settings.activeCodexManagedAccountIdsByRuntime
+  const pick = selection?.hostPick
+  return pick?.by === 'automatic' && pick.id === selection?.host ? pick.id : undefined
+}
+
 export function hostSelectionId(
   provider: OrderedAccountProvider,
   settings: HostSelectionSettings
@@ -50,6 +62,13 @@ export function hostSelectionId(
         settings.activeCodexManagedAccountId ??
         null)
 }
+
+/** Settles once usage-limited agents were offered the picked account; undefined when none are. */
+type Picked = (
+  provider: OrderedAccountProvider | 'antigravity',
+  accountId: string | null
+) => Promise<unknown> | undefined
+export const manualHostSelections = new WeakMap<object, Picked>()
 
 const KEY = 'accounts'
 
@@ -71,11 +90,14 @@ export class HostAccountMutationQueue {
 
   /** A person's change (pick, add, sign in again, remove). When it leaves the host on another
    *  account, quota stops up to then no longer switch it: only a later stop may override it. */
-  person<T>(change: () => Promise<T>): Promise<T> {
+  person<T>(change: () => Promise<T>, kind?: 'select'): Promise<T> {
     return runKeyedSerializedOperation(this.queue, KEY, async () => {
       const before = hostSelectionId(this.provider, this.store.getSettings())
+      let committed = false
       try {
-        return await change()
+        const result = await change()
+        committed = true
+        return result
       } finally {
         const settings = this.store.getSettings()
         const picked = hostSelectionId(this.provider, settings)
@@ -85,6 +107,9 @@ export class HostAccountMutationQueue {
             ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
             ...this.pickedAccountMarkCleared(settings, picked)
           })
+          if (committed && kind === 'select') {
+            void manualHostSelections.get(this.store)?.(this.provider, picked)
+          }
         }
       }
     })

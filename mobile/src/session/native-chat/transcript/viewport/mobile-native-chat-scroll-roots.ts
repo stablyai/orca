@@ -5,25 +5,12 @@ import {
   mobileNativeChatScrollRootOwners as owners,
   mobileNativeChatScrollRootMember as rootMember,
   mobileNativeChatScrollRootShift as shift,
+  mobileNativeChatDisclosureOwns as disclosureOwns,
   mobileNativeChatReadingParts,
   mobileNativeChatRootsDeepestFirst,
   type MobileNativeChatRootPosition,
   type MobileNativeChatScrollRootHandle as Root
 } from './mobile-native-chat-scroll-root-handle'
-
-/** A disclosure owns its own segment anywhere in an address, its `key:part` leaves, and all below. */
-function disclosureOwns(key: string, address: string): boolean {
-  for (let at = address.indexOf(key); at >= 0; at = address.indexOf(key, at + 1)) {
-    const next = address[at + key.length]
-    if (
-      (at === 0 || address[at - 1] === '/') &&
-      (next === undefined || next === '/' || next === ':')
-    ) {
-      return true
-    }
-  }
-  return false
-}
 
 // Track mounted handles only; bounded chat memory retains positions across eviction.
 export class MobileNativeChatScrollRoots {
@@ -67,6 +54,9 @@ export class MobileNativeChatScrollRoots {
       },
       work: undefined,
       nextWork: undefined,
+      lastMax: -1,
+      lastClientHeight: -1,
+      lastTop: -1,
       fresh: true,
       motion,
       anchoring: new MobileNativeChatScrollAnchoring(
@@ -101,7 +91,7 @@ export class MobileNativeChatScrollRoots {
     this.roots.set(id, root)
     this.observer?.observe(node)
     this.observer?.observe(content)
-    this.hold(root)
+    this.hold(root, true)
     return () => this.unregister(root, true)
   }
 
@@ -158,6 +148,16 @@ export class MobileNativeChatScrollRoots {
     root.address = address
     root.nextWork = work
     root.motion.laidOut(`${work}:${root.node.scrollHeight}:${root.node.clientHeight}`)
+    // Disclosure toggles do not rerender the outer boundary, so restore newly mounted roots here.
+    if (root.fresh) {
+      try {
+        this.restoreRoot(root, false)
+      } finally {
+        if (this.held.delete(root)) {
+          root.anchoring.hold(false)
+        }
+      }
+    }
   }
 
   private remember(root: Root): void {
@@ -184,11 +184,15 @@ export class MobileNativeChatScrollRoots {
     }
   }
 
-  private hold(root: Root): void {
+  private hold(root: Root, initial = false): void {
     if (!this.held.has(root)) {
       this.held.add(root)
-      root.anchoring.hold(true)
+      root.anchoring.hold(true, initial)
     }
+  }
+
+  hasRoots(): boolean {
+    return this.roots.size > 0
   }
 
   capture(movedOwners: ReadonlySet<string>, regrouped: boolean): void {
@@ -202,51 +206,70 @@ export class MobileNativeChatScrollRoots {
     }
   }
 
+  private restoreRoot(root: Root, regrouped: boolean): void {
+    const { node, motion } = root
+    if (!node.isConnected) {
+      return
+    }
+    const clientHeight = node.clientHeight
+    const max = Math.max(0, node.scrollHeight - clientHeight)
+    const explicit = this.held.has(root)
+    if (
+      !regrouped &&
+      !root.fresh &&
+      !explicit &&
+      root.work === root.nextWork &&
+      max === root.lastMax &&
+      clientHeight === root.lastClientHeight &&
+      node.scrollTop === root.lastTop
+    ) {
+      return
+    }
+    root.lastMax = max
+    root.lastClientHeight = clientHeight
+    const { by } = motion.reconciled(node.scrollTop, max)
+    if (by === 'reader') {
+      if (root.work !== undefined) {
+        root.position.followsEnd = max - node.scrollTop <= 24
+      }
+      this.remember(root)
+    }
+    const position = root.position
+    const pin = position.followsEnd && (root.fresh || root.work !== root.nextWork)
+    const member = rootMember(root, position)
+    const target = pin
+      ? max
+      : member && position?.offset !== undefined
+        ? node.scrollTop +
+          member.getBoundingClientRect().top -
+          node.getBoundingClientRect().top -
+          position.offset
+        : (position?.top ?? node.scrollTop)
+    const ordinary = !position.followsEnd && scrollKeepsPlace(node.scrollTop)
+    const clamped = Math.max(0, Math.min(target, max))
+    if (
+      (pin || explicit || ordinary) &&
+      (regrouped || motion.mayCorrect()) &&
+      node.scrollTop >= 0 &&
+      node.scrollTop <= max + 1 &&
+      Math.abs(clamped - node.scrollTop) >= 0.5
+    ) {
+      node.scrollTop = clamped
+      motion.wrote(node.scrollTop)
+    }
+    root.fresh = false
+    root.work = root.nextWork
+    root.lastTop = node.scrollTop
+    this.remember(root)
+    root.anchoring.committed()
+  }
+
   /** Called by the parent commit boundary and the one shared observer, deepest viewport first. */
   restoreAll(regrouped = false, release = true): void {
     const roots = mobileNativeChatRootsDeepestFirst(this.roots.values())
     try {
       for (const { root } of roots) {
-        const { node, motion } = root
-        if (!node.isConnected) {
-          continue
-        }
-        const max = Math.max(0, node.scrollHeight - node.clientHeight)
-        const { by } = motion.reconciled(node.scrollTop, max)
-        if (by === 'reader') {
-          if (root.work !== undefined) {
-            root.position.followsEnd = max - node.scrollTop <= 24
-          }
-          this.remember(root)
-        }
-        const position = root.position
-        const pin = position.followsEnd && (root.fresh || root.work !== root.nextWork)
-        const explicit = this.held.has(root)
-        const member = rootMember(root, position)
-        const target = pin
-          ? max
-          : member && position?.offset !== undefined
-            ? node.scrollTop +
-              member.getBoundingClientRect().top -
-              node.getBoundingClientRect().top -
-              position.offset
-            : (position?.top ?? node.scrollTop)
-        const ordinary = !position.followsEnd && scrollKeepsPlace(node.scrollTop)
-        const clamped = Math.max(0, Math.min(target, max))
-        if (
-          (pin || explicit || ordinary) &&
-          (regrouped || motion.mayCorrect()) &&
-          node.scrollTop >= 0 &&
-          node.scrollTop <= max + 1 &&
-          Math.abs(clamped - node.scrollTop) >= 0.5
-        ) {
-          node.scrollTop = clamped
-          motion.wrote(node.scrollTop)
-        }
-        root.fresh = false
-        root.work = root.nextWork
-        this.remember(root)
-        root.anchoring.committed()
+        this.restoreRoot(root, regrouped)
       }
     } finally {
       if (release) {

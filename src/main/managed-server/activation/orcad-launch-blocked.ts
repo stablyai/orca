@@ -103,11 +103,6 @@ const streaks = new Map<string, { count: number; firstAt: number; lastAt: number
 // Monotonic, so a wall-clock jump can neither end a streak early nor stretch it.
 let streakClock = (): number => performance.now()
 
-/** Test seam: the clock the streak's time floor reads; null restores the monotonic clock. */
-export function setOrcadLaunchBlockClockForTests(clock: (() => number) | null): void {
-  streakClock = clock ?? ((): number => performance.now())
-}
-
 /** One streak per host and activation root, shared by every launch and recovery there. */
 export function orcadLaunchBlockStreakKey(
   conn: { getTarget?: () => { id: string } | { id: string; kind: string } },
@@ -244,6 +239,17 @@ export function orcadLaunchBlockTracker(
       }
     }
   }
+}
+
+/** The guard's typed refusal behind `error`, also when a wrapper (an update's deferral) carries it as `cause`. */
+export function orcadLaunchBlockedCause(error: unknown): OrcadLaunchBlockedError | null {
+  for (let current = error, depth = 0; current instanceof Error && depth < 8; depth += 1) {
+    if (current instanceof OrcadLaunchBlockedError) {
+      return current
+    }
+    current = current.cause
+  }
+  return null
 }
 
 /** Counts a refused launch on its host's streak; null when `error` is no guard refusal. */

@@ -7,7 +7,7 @@ import {
   normalizeTerminalLayoutPtyOwnership,
   resolveTerminalLayoutPtyOwnershipTransfers
 } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import {
   resolvePrimaryLayoutPtyId,
   uniquePtyIds,
@@ -15,10 +15,11 @@ import {
 } from '../pty/terminal-pty-identities'
 import { transferNormalizedTerminalLayoutPtyOwnership } from '../hydration/workspace-terminal-hydration-patch'
 import { recordChatPaneInLayoutOwner } from './terminal-chat-pane-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalLayoutActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   TerminalSlice,
   | 'replaceTerminalLayoutPanePtyId'

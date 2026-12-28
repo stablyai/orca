@@ -18,7 +18,7 @@ import { browserSessionRegistry } from '../../../browser/sessions/profiles/brows
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { resolveReadyBrowserTargetWindow } from '../tabs/browser-target-window'
-import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
+import { waitForTabRegistration } from '../../../browser/guest-lifecycle/browser-tab-registration-wait'
 import type {
   BrowserCommandTargetParams,
   RuntimeBrowserCommandHost
@@ -128,11 +128,7 @@ export class RuntimeBrowserProfiles {
     // No-op switches must not tear down/remount the webview.
     const currentProfileId = browserManager.getSessionProfileIdForTab(browserPageId) ?? 'default'
     if (currentProfileId === profile.id) {
-      return {
-        browserPageId,
-        profileId: profile.id,
-        profileLabel: profile.label
-      }
+      return { browserPageId, profileId: profile.id, profileLabel: profile.label }
     }
 
     const offscreen = this.host.getOffscreenBrowserBackend()
@@ -234,9 +230,13 @@ export class RuntimeBrowserProfiles {
   async browserProfileList(): Promise<BrowserProfileListResult> {
     return {
       profiles: browserSessionRegistry.listProfiles(),
+      defaultProfileId: browserSessionRegistry.getDefaultProfileId(),
       executorRuntimeId: this.host.getRuntimeId()
     }
   }
+
+  browserProfileSetDefault = async (p: { profileId: string | null }) =>
+    (await import('./browser-profile-cookie-import')).setDefaultRuntimeBrowserProfile(p.profileId)
 
   async browserProfileCreate(params: {
     label: string

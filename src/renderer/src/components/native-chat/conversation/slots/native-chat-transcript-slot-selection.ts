@@ -15,10 +15,17 @@ import {
 export function nativeChatSlotKey(slot: NativeChatTranscriptSlot): string {
   switch (slot.kind) {
     case 'message':
-      return slot.botUpdateKey ?? slot.message.id
+      return slot.botUpdateKey ?? slot.imageViewIds?.[0] ?? slot.message.id
     case 'subagent':
       return `subagent-head:${slot.agentId}`
   }
+}
+
+export function nativeChatSlotKeys(
+  slots: readonly NativeChatTranscriptSlot[],
+  newKeys?: readonly string[] | null
+): readonly string[] {
+  return newKeys ?? slots.map(nativeChatSlotKey)
 }
 
 // Per slot list (a streamed text revision shares its base's), each looked-up row's slot index.
@@ -46,6 +53,7 @@ export function nativeChatSlotIndexOf(
         nativeChatSlotKey(slot) === messageId ||
         (slot.kind === 'message' &&
           (slot.message.id === messageId ||
+            slot.imageViewIds?.includes(messageId) ||
             (slot.workRun ?? slot.itemNotes ?? slot.updates)?.some(
               (member) => member.id === messageId
             ) === true ||
