@@ -82,22 +82,30 @@ it('ends on the last pick when the choice is flipped while an earlier one saves'
   expect(picks.get(localKey)).toBeUndefined()
 })
 
-it('sends a refused save once when the choice was flipped away and back while it ran', async () => {
-  const picks = new StartupPolicyPicks()
-  const first = picks.pick(localKey, 'wait-for-setup')
-  await vi.waitFor(() => expect(waiting).toHaveLength(1))
-  void picks.pick(localKey, 'start-immediately')
-  const flippedBack = picks.pick(localKey, 'wait-for-setup')
-  const waited = picks.saveUnsaved(localKey)
-  await answer('refuses')
-  expect(await Promise.all([first, flippedBack, waited])).toEqual([false, false, false])
-  expect(waiting).toEqual([])
-})
+it.each([
+  ['refuses', false],
+  ['saves', true]
+] as const)(
+  'saves once when the choice was flipped away and back while its host %s it',
+  async (hostAnswer, outcome) => {
+    const picks = new StartupPolicyPicks()
+    const first = picks.pick(localKey, 'wait-for-setup')
+    await vi.waitFor(() => expect(waiting).toHaveLength(1))
+    const flippedAway = picks.pick(localKey, 'start-immediately')
+    const flippedBack = picks.pick(localKey, 'wait-for-setup')
+    const waited = picks.saveUnsaved(localKey)
+    await answer(hostAnswer)
+    expect(await Promise.all([first, flippedBack, waited])).toEqual([outcome, outcome, outcome])
+    expect(await flippedAway).toBe(true)
+    expect(waiting).toEqual([])
+  }
+)
 
 it.each(['refuses', 'has-no-row'] as const)(
   'saves a pick that failed (%s) again on its own host, but not for a Create that waited for that save',
   async (failure) => {
     const picks = new StartupPolicyPicks()
+    picks.hold(new Set([sshKey]))
     const refused = picks.pick(sshKey, 'wait-for-setup')
     const waited = picks.saveUnsaved(sshKey)
     await answer(failure)
@@ -117,6 +125,7 @@ it.each(['refuses', 'has-no-row'] as const)(
 
 it('forgets a refused pick once its row held that value, so a later change elsewhere stands', async () => {
   const picks = new StartupPolicyPicks()
+  picks.hold(new Set([localKey]))
   const refused = picks.pick(localKey, 'wait-for-setup')
   await answer('refuses')
   await refused
@@ -141,19 +150,30 @@ it('keeps a setup script saved elsewhere on an older host that drops the policy-
   expect(saved.local?.setupAgentStartupPolicy).toBe('wait-for-setup')
 })
 
-it("does not save a closed window's refused pick over a newer one", async () => {
-  const closed = new StartupPolicyPicks()
-  const refused = closed.pick(localKey, 'wait-for-setup')
+it('forgets a refused pick once no composer or running Create holds its row', async () => {
+  const picks = new StartupPolicyPicks()
+  const closeComposer = picks.hold(new Set([localKey, sshKey]))
+  const endCreate = picks.hold(new Set([localKey]))
+  void picks.pick(localKey, 'wait-for-setup')
+  void picks.pick(localKey, 'start-immediately')
+  const refused = picks.pick(localKey, 'wait-for-setup')
   await answer('refuses')
-  await refused
+  expect(await refused).toBe(false)
+  closeComposer()
+  expect(picks.get(localKey)).toBe('wait-for-setup')
+  endCreate()
+  expect(picks.get(localKey)).toBeUndefined()
+})
 
-  const reopened = new StartupPolicyPicks()
-  const refusedAgain = reopened.pick(localKey, 'wait-for-setup')
-  await answer('refuses')
-  await refusedAgain
-  expect(await reopened.pick(localKey, 'start-immediately')).toBe(true)
-
-  expect(await closed.saveUnsaved(localKey)).toBe(true)
-  expect(waiting).toEqual([])
-  expect(saved.local?.setupAgentStartupPolicy).toBeUndefined()
+it('still saves the last pick of a composer that closed while an earlier one was saving', async () => {
+  const picks = new StartupPolicyPicks()
+  const closeComposer = picks.hold(new Set([sshKey]))
+  void picks.pick(sshKey, 'wait-for-setup')
+  await vi.waitFor(() => expect(waiting).toHaveLength(1))
+  const last = picks.pick(sshKey, 'start-immediately')
+  closeComposer()
+  await answer('saves')
+  await answer('saves')
+  expect(await last).toBe(true)
+  expect(saved['ssh:box']?.setupAgentStartupPolicy).toBe('start-immediately')
 })
