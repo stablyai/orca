@@ -6,7 +6,7 @@ import type {
   GiteaMutationResult
 } from '#shared/gitea/gitea-types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
-import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
+import { giteaApiFor, ownGiteaApi } from '@/runtime/repository-gitea/gitea-owner-api'
 
 // Repo calls go to the host that owns the repo. Server connections belong to this client's own
 // runtime (the desktop, or the server a web client is paired to), so a host switch never stales them.
@@ -63,7 +63,7 @@ export const createGiteaSlice: StateCreator<AppState, [], [], GiteaSlice> = (set
     statusReadSeq += 1
     const readId = statusReadSeq
     try {
-      const status = await window.api.gitea.status()
+      const status = await ownGiteaApi.status()
       if (readId < latestAppliedStatusRead) {
         return get().giteaStatus
       }
@@ -77,7 +77,7 @@ export const createGiteaSlice: StateCreator<AppState, [], [], GiteaSlice> = (set
   },
 
   giteaConnect: async (args) => {
-    const result = await window.api.gitea.connect(args)
+    const result = await ownGiteaApi.connect(args)
     if (result.ok) {
       await get().refreshGiteaStatus()
     }
@@ -85,12 +85,12 @@ export const createGiteaSlice: StateCreator<AppState, [], [], GiteaSlice> = (set
   },
 
   giteaDisconnect: async (serverId) => {
-    await window.api.gitea.disconnect(serverId ? { serverId } : undefined)
+    await ownGiteaApi.disconnect(serverId ? { serverId } : undefined)
     await get().refreshGiteaStatus()
   },
 
   giteaTestConnection: async (serverId) => {
-    const result = await window.api.gitea.testConnection(serverId ? { serverId } : undefined)
+    const result = await ownGiteaApi.testConnection(serverId ? { serverId } : undefined)
     // A test can surface a per-server decrypt error, so refresh status alongside.
     await get().refreshGiteaStatus()
     return result.ok ? { ok: true } : { ok: false, error: result.error }

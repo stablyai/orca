@@ -1,10 +1,11 @@
-import type { GiteaApi } from '../../../../preload/api/gitea/gitea-api'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import {
   forgeCredentialTarget,
   type ForgeRepoSelector
 } from '../source-control/forge/forge-credential-target'
-import type { WebGiteaRuntimeMethod } from '@/web/preload-api/gitea/web-gitea-routes'
+import type { GiteaApi } from './gitea-api'
+import type { GiteaRpcMethod } from './gitea-rpc-methods'
 import { createRuntimeGiteaApi } from './runtime-gitea-api'
 
 const GITEA_RPC_TIMEOUT_MS = 30_000
@@ -16,28 +17,30 @@ function withSourceRepo(params: unknown, sourceRepoId: string | null): unknown {
     : params
 }
 
-/** The `gitea` API on the machine that holds the repo and its Gitea credentials. */
+function giteaApiAt(target: RuntimeClientTarget, sourceRepoId: string | null): GiteaApi {
+  return createRuntimeGiteaApi(
+    async <Result>(method: GiteaRpcMethod, params?: unknown): Promise<Result> =>
+      callRuntimeRpc<Result>(target, method, withSourceRepo(params, sourceRepoId), {
+        timeoutMs: GITEA_RPC_TIMEOUT_MS
+      })
+  )
+}
+
+/** This client's own runtime, which keeps the saved servers: the desktop, or a web client's server. */
+export const ownGiteaApi = giteaApiAt({ kind: 'local' }, null)
+
+/** The Gitea API on the machine that holds the repo and its Gitea credentials. */
 export function giteaApiFor(selector: ForgeRepoSelector): GiteaApi {
-  let target: ReturnType<typeof forgeCredentialTarget>
+  let target: RuntimeClientTarget
   try {
     target = forgeCredentialTarget(selector)
   } catch (error) {
     // Callers chain `.then`/`await`; an unknown owner must reject, not throw synchronously.
     return createRuntimeGiteaApi(() => Promise.reject(error))
   }
-  if (target.kind !== 'environment') {
-    return window.api.gitea
-  }
-  const sourceRepoId = selector.sourceContext?.repoId?.trim() || null
-  return createRuntimeGiteaApi(
-    async <Result>(method: WebGiteaRuntimeMethod, params?: unknown): Promise<Result> =>
-      callRuntimeRpc<Result>(
-        { kind: 'environment', environmentId: target.environmentId },
-        method,
-        withSourceRepo(params, sourceRepoId),
-        {
-          timeoutMs: GITEA_RPC_TIMEOUT_MS
-        }
-      )
+  const { sourceContext } = selector
+  return giteaApiAt(
+    target,
+    (sourceContext?.provider === 'gitea' && sourceContext.repoId?.trim()) || null
   )
 }

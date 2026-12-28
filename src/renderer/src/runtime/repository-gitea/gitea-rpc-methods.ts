@@ -1,7 +1,7 @@
-import type { GiteaApi } from '../../../../../preload/api/gitea/gitea-api'
+import type { GiteaApi } from './gitea-api'
 
-/** The runtime RPC method that serves each `gitea` preload call. */
-export const GITEA_WEB_RPC_METHODS = {
+/** The runtime RPC method that serves each `GiteaApi` call. */
+export const GITEA_RPC_METHODS = {
   connect: 'gitea.connect',
   disconnect: 'gitea.disconnect',
   status: 'gitea.status',
@@ -28,4 +28,4 @@ export const GITEA_WEB_RPC_METHODS = {
   prAddReviewComment: 'gitea.prAddReviewComment'
 } as const satisfies Record<keyof GiteaApi, `gitea.${string}`>
 
-export type WebGiteaRuntimeMethod = (typeof GITEA_WEB_RPC_METHODS)[keyof GiteaApi]
+export type GiteaRpcMethod = (typeof GITEA_RPC_METHODS)[keyof GiteaApi]

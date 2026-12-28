@@ -1,9 +1,8 @@
 import type { GitHubWorkItem } from '../github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../gitlab/gitlab-types'
-import type { GiteaWorkItem } from '../gitea/gitea-types'
+import type { SmartWorkspaceGiteaItem } from '../gitea/gitea-workspace-source-item'
 import type { JiraIssue } from '../jira/jira-types'
 import type { LinearIssue } from '../linear/issue-types'
-import type { TaskSourceContext } from '../work-items/task-source-context'
 
 export type SmartNameMode =
   | 'smart'
@@ -14,12 +13,6 @@ export type SmartNameMode =
   | 'linear'
   | 'jira'
   | 'text'
-
-/** A Gitea issue or PR stamped with the repo that answered and the task source that reads it. */
-export type SmartWorkspaceGiteaItem = GiteaWorkItem & {
-  repoId: string
-  sourceContext: TaskSourceContext | null
-}
 
 export type SmartWorkspaceSourceRow =
   | { kind: 'use-name'; value: string; name: string }

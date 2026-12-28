@@ -1,5 +1,6 @@
 import type { GitHubWorkItem } from '../github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../gitlab/gitlab-types'
+import type { SmartWorkspaceGiteaItem } from '../gitea/gitea-workspace-source-item'
 import type { JiraIssue } from '../jira/jira-types'
 import type { LinearIssue } from '../linear/issue-types'
 import type { LinearCollectionResult } from '../linear/workspace-types'
@@ -15,17 +16,9 @@ import {
 } from './smart-workspace-url-source-results'
 import { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
-import type {
-  SmartNameMode,
-  SmartWorkspaceGiteaItem,
-  SmartWorkspaceSourceRow
-} from './smart-workspace-source-rows'
+import type { SmartNameMode, SmartWorkspaceSourceRow } from './smart-workspace-source-rows'
 
-export type {
-  SmartNameMode,
-  SmartWorkspaceGiteaItem,
-  SmartWorkspaceSourceRow
-} from './smart-workspace-source-rows'
+export type { SmartNameMode, SmartWorkspaceSourceRow } from './smart-workspace-source-rows'
 export { getSmartWorkspaceEmptyHint } from './smart-workspace-source-rows'
 export { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 

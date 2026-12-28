@@ -1,3 +1,4 @@
+import type { SmartWorkspaceGiteaItem } from '#shared/gitea/gitea-workspace-source-item'
 import { useEffect, useMemo } from 'react'
 import { CaseSensitive, LoaderCircle, Search } from 'lucide-react'
 import { findGitHubIssueOrPRLinkInText } from '#shared/github/repositories/links'

@@ -27,7 +27,6 @@ import { createGitApi } from './preload-api/git/web-git-api'
 import { createWebGithubCacheApi } from './preload-api/github/web-github-cache-api'
 import { createGitHubApi } from './preload-api/github/web-github-api'
 import { createGitLabApi } from './preload-api/gitlab/web-gitlab-api'
-import { createRuntimeGiteaApi } from '@/runtime/repository-gitea/runtime-gitea-api'
 import {
   createComputerUsePermissionsApi,
   createDeveloperPermissionsApi,
@@ -133,7 +132,6 @@ function createWebPreloadApi(): Omit<
     emulator: createEmulatorApi(),
     gh: createGitHubApi(),
     gl: createGitLabApi(),
-    gitea: createRuntimeGiteaApi((method, params) => callRuntimeResult(method, params)),
     hostedReview: createRuntimeNamespaceApi('hostedReview'),
     linear: createRuntimeNamespaceApi('linear'),
     jira: createWebJiraApi(),

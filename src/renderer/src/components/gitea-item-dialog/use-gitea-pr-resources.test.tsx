@@ -36,7 +36,12 @@ function installApi() {
     prReviewComments: vi.fn().mockResolvedValue([]),
     prChecks: vi.fn().mockResolvedValue([{ context: 'test', state: 'success' }])
   }
-  Object.defineProperty(window, 'api', { configurable: true, value: { gitea: api } })
+  const handlers = new Map(Object.entries(api).map(([name, read]) => [`gitea.${name}`, read]))
+  const call = async ({ method, params }: { method: string; params: { repo: string } }) => {
+    expect(params.repo).toBe('id:repo')
+    return { id: 'test', ok: true, result: await handlers.get(method)?.(params) }
+  }
+  Object.defineProperty(window, 'api', { configurable: true, value: { runtime: { call } } })
   return api
 }
 

@@ -1,3 +1,4 @@
+import type { SmartWorkspaceGiteaItem } from '#shared/gitea/gitea-workspace-source-item'
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type React from 'react'
 import type { useAppStore } from '@/store'
@@ -11,7 +12,6 @@ import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type {
   SmartNameMode,
-  SmartWorkspaceGiteaItem,
   SmartWorkspaceSourceRow
 } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import type { WorkspaceSourceSelectionKind } from '#shared/new-workspace/workspace-source'

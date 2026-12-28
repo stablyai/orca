@@ -4,7 +4,7 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { giteaApiFor } from '@/runtime/repository-gitea/gitea-owner-api'
-import { GITEA_WEB_RPC_METHODS } from '@/web/preload-api/gitea/web-gitea-routes'
+import { GITEA_RPC_METHODS } from '@/runtime/repository-gitea/gitea-rpc-methods'
 import type { GiteaIssueScope } from '@/store/slices/gitea/gitea'
 import type { GiteaWorkspaceSelection } from '@/components/gitea-item-dialog/GiteaIssueWorkspace'
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
@@ -154,7 +154,7 @@ async function loadGiteaTaskRows(
       }
       const hostId = getTaskPageRepoSourceContext(repo, 'gitea')?.hostId
       if (hostId !== undefined && unreachableHostIds.has(hostId)) {
-        throw knownUnreachableRuntimeHostError(GITEA_WEB_RPC_METHODS.listWorkItems)
+        throw knownUnreachableRuntimeHostError(GITEA_RPC_METHODS.listWorkItems)
       }
       const scope = giteaTaskRepoScope(repo)
       const items = await giteaApiFor(scope).listWorkItems({

@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import type { JiraIssue } from '#shared/jira/jira-types'
-import type { SmartWorkspaceGiteaItem } from '#shared/new-workspace/smart-workspace-source-results'
+import type { SmartWorkspaceGiteaItem } from '#shared/gitea/gitea-workspace-source-item'
 import {
   buildGiteaWorkspaceSource,
   buildJiraWorkspaceSource,
