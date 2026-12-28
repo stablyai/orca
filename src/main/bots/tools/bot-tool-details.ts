@@ -1,4 +1,5 @@
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import {
   BotToolInputSchema,
   botToolInputError,
@@ -78,7 +79,7 @@ export function resolveBotToolInput(
   const rows = remote ? draft.headers : draft.env
   const validationError = botToolInputError(draft, platform)
   if (validationError) {
-    throw new Error(validationError)
+    throw new HostCopyError(validationError)
   }
   const entries = rows.map((row: BotToolSecretInput): [string, string] => {
     let value = row.value

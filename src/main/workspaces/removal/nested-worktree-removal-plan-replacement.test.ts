@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { composeWorktreeId } from '../../../shared/worktree/id'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { removeNestedWorktreePlanChildren } from './nested-worktree-removal-plan'
 
 function worktree(path: string, branch: string): GitWorktreeInfo {

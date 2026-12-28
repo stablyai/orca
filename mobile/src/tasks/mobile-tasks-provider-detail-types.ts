@@ -53,6 +53,7 @@ export type GitHubWorkItem = {
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
   mergeQueueRequired?: boolean | null
+  namedBySearch?: boolean
 }
 
 export type GitHubAssignableUser = {

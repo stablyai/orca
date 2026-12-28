@@ -2,16 +2,13 @@
 // a large file would stall the main thread and outgrow a paired server's frame.
 import { randomUUID } from 'node:crypto'
 import type { GoogleDownloadLimits } from '../../google/google-api-client'
-import type {
-  GoogleDownloadPart,
-  GoogleDownloadReply
-} from '../../../shared/google/google-download-types'
+import type { GoogleDownloadPart, GoogleDownloadReply } from '#shared/google/google-download-types'
 import {
   FILE_DOWNLOAD_MAX_BYTES,
   FILE_DOWNLOAD_PART_BYTES,
   FILE_DOWNLOAD_TIMEOUT_MS,
   TOOL_DOWNLOAD_MAX_BYTES
-} from '../../../shared/tool-output-limits'
+} from '#shared/tool-output-limits'
 import { InvalidArgumentError } from './core'
 
 type HeldDownload = {

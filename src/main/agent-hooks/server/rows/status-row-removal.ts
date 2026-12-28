@@ -4,6 +4,7 @@ import type { TmuxPaneStatus } from '../ingest/tmux-pane-status'
 import type { LaunchAuthority } from '../panes/launch-authority'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
 import type { StatusPersistence } from '../persistence/status-persistence'
+import type { HeldClaudeStops } from '../program-status/held-claude-stops'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
 import type { HookStatusRows } from './hook-status-rows'
 import type { PromptSentTelemetry } from './prompt-sent-telemetry'
@@ -22,6 +23,7 @@ export class StatusRowRemoval {
       aliases: Pick<PaneKeyAliases, 'resolve'>
       tmuxStatus: Pick<TmuxPaneStatus, 'deleteSelected'>
       rowTiming: Pick<StatusRowTiming, 'forgetTurn'>
+      heldStops: Pick<HeldClaudeStops, 'forget'>
       launchAuthority: Pick<LaunchAuthority, 'forgetCommitment' | 'forgetObservation'>
       observedPanes: Pick<RuntimeObservedPanes, 'forget'>
       promptSent: Pick<PromptSentTelemetry, 'forget'>
@@ -64,6 +66,7 @@ export class StatusRowRemoval {
     }
     this.parts.rows.delete(resolvedPaneKey)
     this.parts.rowTiming.forgetTurn(resolvedPaneKey)
+    this.parts.heldStops.forget(resolvedPaneKey)
     if (!options?.preserveAuthority) {
       this.parts.launchAuthority.forgetCommitment(resolvedPaneKey)
     }

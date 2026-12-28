@@ -42,8 +42,10 @@ export class RemoteBrowserHostContextMenus {
     return press !== null && (press.sentAt === null || !this.waitEnded(press.sentAt))
   }
 
-  clearPress(): void {
-    this.press = null
+  clearPress(press?: RemoteBrowserHostMenuPress): void {
+    if (!press || this.press === press) {
+      this.press = null
+    }
   }
 
   setListener(listener: RemoteBrowserHostContextMenuListener | null): void {

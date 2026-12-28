@@ -2,7 +2,7 @@ import { listRunningWslDistrosAsync } from './distro-catalog'
 import { outsideWslUserAct } from './wsl-user-act-scope'
 import { onConfirmedRunningWslDistros } from './wsl-running-distro-cache'
 import { confirmedWslRunningFloor, wslStopWindowKey as distroKey } from './wsl-distro-stop-window'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Background work waiting on a distro to run; re-exported by the background distro gate.
 

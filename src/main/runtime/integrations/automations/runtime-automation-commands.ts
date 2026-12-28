@@ -1,15 +1,15 @@
-import type { AutomationsChangedPayload } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { AutomationsChangedPayload } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   AutomationOwnerPrecondition,
   AutomationDestination,
   AutomationUpdatePreconditions
-} from '../../../../shared/automations/ownership/automation-owner-precondition'
-import type { Automation } from '../../../../shared/automations/automation-definition'
+} from '#shared/automations/ownership/automation-owner-precondition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   AutomationRun,
   AutomationRunStarter,
   ReadonlyAutomationRun
-} from '../../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type {
   RuntimeAutomationCreateInput,
   RuntimeAutomationUpdateInput
@@ -18,7 +18,7 @@ import {
   automationChangePublications,
   type AutomationChangeSelector,
   type AutomationListResult
-} from '../../../../shared/automations/ownership/automation-list-scope'
+} from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationService } from '../../../automations/automation-service'
 import type { MoveRunChat } from '../../../automations/run-history/run-writer'
 import type { RuntimeAutomationController } from './runtime-automation-controller'
