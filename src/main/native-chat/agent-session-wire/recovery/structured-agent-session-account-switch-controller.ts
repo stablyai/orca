@@ -192,7 +192,7 @@ export function createAccountSwitchController(
               c.onward
                 ? `${candidateKeys[i]}:onward:${c.onward.accountId}:${c.onward.cause ?? 'signed-out'}:${c.onward.signedOutAt}`
                 : c.spentHost
-                  ? `${candidateKeys[i]}:spent:${(c.cut.resetsAt ?? Infinity) > now}`
+                  ? `${candidateKeys[i]}:spent:${c.record?.lease.runtimeFence}:${(c.cut.resetsAt ?? Infinity) > now}`
                   : candidateKeys[i]
             )
             .join(',')}`
