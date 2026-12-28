@@ -3,6 +3,7 @@ import { BackendDocumentDelivery } from './backend-document-delivery'
 import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { startBackendSsh } from './backend-ssh-ipc-registration'
 import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
+import { createBackendNoticeSurface } from './backend-notifications'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -139,7 +140,15 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
-  const terminalIpcHost = createBackendTerminalIpcHost()
+  const terminalIpcHost = createBackendTerminalIpcHost(
+    createBackendNoticeSurface(notifyHost, (signal) =>
+      control.call(
+        BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+        { op: 'desktopAway' },
+        AbortSignal.any([signal, abortSignal])
+      )
+    )
+  )
   registerCleanup(() => terminalIpcHost.dispose())
   registerCleanup(async () => {
     const closing = closeObservability()

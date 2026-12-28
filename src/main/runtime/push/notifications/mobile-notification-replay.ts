@@ -17,6 +17,7 @@ const DEFAULT_CAPACITY = 256
 export class MobileNotificationReplayBuffer {
   private readonly capacity: number
   private seq = 0
+  private heldFrom?: number
   private readonly buffer: ReplayableMobileNotification[] = []
   // Persisted client watermarks can exceed a restarted counter; an epoch invalidates that stale position.
   private readonly epochId: string = randomUUID()
@@ -45,16 +46,72 @@ export class MobileNotificationReplayBuffer {
     return seq
   }
 
+  // Reserve identities synchronously for reads, but keep both reconnect and live streams
+  // behind the same watermark until main answers the presence request.
+  holdFrom(seq: number): void {
+    this.heldFrom = seq
+  }
+
+  dismissWhileHeld(dismiss: Extract<MobileNotificationEvent, { type: 'dismiss' }>): boolean {
+    const target = dismiss.dismissedDelivery
+    let remaining = false
+    for (let i = this.buffer.length - 1; i >= 0; i--) {
+      const entry = this.buffer[i]!
+      if (this.heldFrom === undefined || entry.notificationSeq < this.heldFrom) {
+        break
+      }
+      if (entry.type === 'notification') {
+        if (
+          entry.notificationId === dismiss.notificationId &&
+          (!target ||
+            (target.notificationEpoch === entry.notificationEpoch &&
+              target.notificationSeq >= entry.notificationSeq))
+        ) {
+          this.buffer.splice(i, 1)
+        } else {
+          remaining = true
+        }
+      }
+    }
+    return remaining
+  }
+
+  releaseHeld(away: boolean | undefined): ReplayableMobileNotification[] {
+    const start = this.buffer.findIndex(
+      (entry) => this.heldFrom !== undefined && entry.notificationSeq >= this.heldFrom
+    )
+    this.heldFrom = undefined
+    if (start === -1) {
+      return []
+    }
+    const released = this.buffer.slice(start)
+    if (away === undefined) {
+      const dismissals = released.filter((entry) => entry.type === 'dismiss')
+      this.buffer.splice(start, released.length, ...dismissals)
+      return dismissals
+    }
+    for (const entry of released) {
+      if (entry.type === 'notification') {
+        entry.desktopAway = away
+      }
+    }
+    return released
+  }
+
   // Return retained events above the watermark; a different epoch invalidates it and returns the whole buffer.
   // Missing epochs preserve the seq-only cut for older clients; eviction can shorten repeated results.
   getMissedSince(lastSeenSeq: number, epoch?: string): ReplayableMobileNotification[] {
     if (epoch !== undefined && epoch !== this.epochId) {
-      return [...this.buffer]
+      lastSeenSeq = 0
     }
     if (lastSeenSeq >= this.seq) {
       return []
     }
-    return this.buffer.filter((entry) => entry.notificationSeq > lastSeenSeq)
+    return this.buffer.filter(
+      (entry) =>
+        entry.notificationSeq > lastSeenSeq &&
+        (this.heldFrom === undefined || entry.notificationSeq < this.heldFrom)
+    )
   }
 
   get size(): number {

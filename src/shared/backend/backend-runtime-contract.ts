@@ -1,5 +1,9 @@
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
-import { NOTIFICATION_FACTS, NotificationEventSchema } from './backend-notifications'
+import {
+  DesktopNoticeSchema,
+  NOTIFICATION_FACTS,
+  NotificationEventSchema
+} from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
 import { RELEASE_CHANNELS } from '../updater/release-channel'
@@ -228,6 +232,13 @@ export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraIma
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     NotificationEventSchema,
+    DesktopNoticeSchema,
+    z.object({
+      op: z.literal('removeNotices'),
+      paneKey: z.string(),
+      ids: z.array(z.string()).readonly().optional()
+    }),
+    z.object({ op: z.literal('desktopAway') }),
     z.object({
       op: z.literal('send'),
       documentId: z.string().optional(),

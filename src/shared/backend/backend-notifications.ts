@@ -32,6 +32,39 @@ export const NotificationFactsSchema = lazyZodSchema(() =>
 )
 export type NotificationFacts = z.infer<typeof NotificationFactsSchema>
 
+export const DesktopNoticeSchema = lazyZodSchema(() =>
+  z.object({
+    op: z.literal('desktopNotice'),
+    notice: z.object({
+      id: z.string(),
+      title: z.string(),
+      body: z.string(),
+      sound: z
+        .object({
+          id: z.enum([
+            'system',
+            'none',
+            'two-tone',
+            'bong',
+            'thump',
+            'blip',
+            'sonar',
+            'blop',
+            'ding',
+            'clack',
+            'beep',
+            'custom'
+          ]),
+          volume: z.number()
+        })
+        .optional(),
+      worktreeId: z.string().optional(),
+      paneKey: z.string().optional(),
+      botId: z.string().optional()
+    })
+  })
+)
+
 export const NotificationEventSchema = lazyZodSchema(() =>
   z.object({
     op: z.literal('notificationEvent'),

@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import {
   NOTIFICATION_FACTS,
@@ -12,7 +13,46 @@ import { createNotificationChatFacts } from '../notifications/notification-chat-
 import { notificationNeedsSlackReplyCheck } from '../notifications/notification-options'
 import { resolveNotificationWorkspace } from '../notifications/notification-workspace'
 import type { Store } from '../persistence/loading-store/store'
+import { translateMain } from '../i18n/main-i18n'
+import type { RuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+
+export function createBackendNoticeSurface(
+  notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>,
+  readAway: (signal: AbortSignal) => Promise<unknown>
+): Pick<
+  RuntimeDesktopSurface,
+  'showNotification' | 'removeNotifications' | 'requestDesktopAway' | 'translateNotification'
+> {
+  return {
+    translateNotification: translateMain,
+    showNotification(notice) {
+      // Plugin requests have no owner notice id and still require a synchronous result.
+      if (!notice.id) {
+        return false
+      }
+      void notifyHost({ op: 'desktopNotice', notice: { ...notice, id: notice.id } })
+      return true
+    },
+    removeNotifications(paneKey, ids) {
+      void notifyHost({ op: 'removeNotices', paneKey, ids })
+    },
+    async requestDesktopAway(signal) {
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)])
+      let retryMs = 250
+      while (!deadline.aborted) {
+        const attempt = AbortSignal.any([deadline, AbortSignal.timeout(5000)])
+        const result = await readAway(attempt).catch(() => undefined)
+        if (!attempt.aborted && typeof result === 'boolean') {
+          return result
+        }
+        await delay(retryMs, undefined, { signal: deadline, ref: false }).catch(() => {})
+        retryMs = Math.min(retryMs * 2, 5000)
+      }
+      return undefined
+    }
+  }
+}
 
 type PhoneMethod =
   | 'dispatchMobileNotification'
