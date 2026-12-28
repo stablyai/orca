@@ -1,3 +1,4 @@
+import { onSystemResume } from '../power/system-power-lifecycle'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { requireLoadedBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
 import type { Store } from '../persistence/loading-store/store'
@@ -37,6 +38,7 @@ export function installOrcadConnector(
         await runtime.bots.slackIcons.shownRecords.finalSave()
       })
       if (kind === 'desktop') {
+        registerCleanup(onSystemResume(host.refreshLinearLogins))
         host.startPhoneAccess()
       }
       runtime.getConnectorCloud()?.connect()

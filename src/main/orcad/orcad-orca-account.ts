@@ -1,3 +1,4 @@
+import { redeclarePairedDesktopAccounts } from '../runtime/environments/connections/runtime-environment-request-connections'
 import { refreshSharedHosts } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import { ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL } from '#shared/orca-profiles/orca-profile-channels'
@@ -73,6 +74,7 @@ export function installOrcadOrcaAccount(
         relay.accountChanged()
         runtime.getConnectorCloud()?.accountChanged()
         refreshSharedHosts()
+        redeclarePairedDesktopAccounts()
         broadcastToAllWindows(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
       },
       onSignedIn: () => runtime.getConnectorCloud()?.signedIn(),
@@ -84,6 +86,7 @@ export function installOrcadOrcaAccount(
       onAfterSignOut: () => {
         runtime.getConnectorCloud()?.signOutFinished()
         refreshSharedHosts()
+        redeclarePairedDesktopAccounts()
         broadcastToAllWindows(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
       }
     }

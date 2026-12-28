@@ -19,6 +19,7 @@ type ActiveTeamProfile = {
   profile: OrcaProfileSummary
   session: Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations'> | undefined
   known: boolean
+  sessionUnreadable?: boolean
   sessionRevision: number
 }
 
@@ -30,6 +31,10 @@ function getActiveCloudSession(): ActiveTeamProfile['session'] {
   const cloud = active?.profile.cloud
   const session = active?.session
   return cloud && session && sessionBelongsToProfile(session, cloud) ? session : undefined
+}
+
+export function isActiveTeamSessionUnreadable(): boolean {
+  return !!active?.profile.cloud && active.sessionUnreadable === true
 }
 
 export function areActiveTeamCapabilitiesKnown(): boolean {
@@ -166,7 +171,7 @@ function publishChange(previous: string, reset = false) {
 export function initializeActiveTeamProfile(
   root: string,
   profile: OrcaProfileSummary
-): (session: OrcaCloudSession | undefined) => void {
+): (session: OrcaCloudSession | undefined, unreadable?: boolean) => void {
   // Read at each use, so a rule that arrives or expires applies to the next launch and approval.
   setAgentFullAccessPolicy(() => isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess))
   const candidate: ActiveTeamProfile = {
@@ -178,9 +183,9 @@ export function initializeActiveTeamProfile(
   }
   active = candidate
   publishChange('', true)
-  return (session) => {
+  return (session, unreadable = false) => {
     if (active === candidate && candidate.sessionRevision === 0) {
-      observeActiveTeamSession(root, profile.id, session)
+      observeActiveTeamSession(root, profile.id, session, unreadable)
     }
   }
 }
@@ -201,7 +206,8 @@ export function observeActiveTeamProfile(root: string, profile: OrcaProfileSumma
 export function observeActiveTeamSession(
   root: string,
   profileId: string,
-  session: OrcaCloudSession | ActiveTeamProfile['session']
+  session: OrcaCloudSession | ActiveTeamProfile['session'],
+  unreadable = false
 ): void {
   if (active?.root !== root || active.profile.id !== profileId) {
     return
@@ -214,6 +220,7 @@ export function observeActiveTeamSession(
         organizations: session.organizations
       }
     : undefined
+  active.sessionUnreadable = unreadable
   active.sessionRevision++
   publishChange(previous, !session)
 }

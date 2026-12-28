@@ -79,16 +79,22 @@ export function installSharedBotHostCatalog(
 ): () => void {
   hostsChanged = onHostsChanged
   let revision = 0
+  let latest: Promise<void>
   const refresh = (): Promise<void> => {
     const request = ++revision
-    return window.api.sharedBotHosts.list().then(
-      (state) => {
-        if (request === revision) {
-          setState(state)
-        }
-      },
-      () => {}
-    )
+    const answer: Promise<void> = window.api.sharedBotHosts
+      .list()
+      .then(
+        (state) => {
+          if (request === revision) {
+            setState(state)
+          }
+        },
+        () => {}
+      )
+      .then(() => (answer === latest ? undefined : latest))
+    latest = answer
+    return answer
   }
   const stop = window.api.sharedBotHosts.onChanged((state) => {
     revision++

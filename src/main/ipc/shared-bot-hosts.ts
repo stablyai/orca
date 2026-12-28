@@ -6,7 +6,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
 import {
-  areActiveTeamCapabilitiesKnown,
+  isActiveTeamSessionUnreadable,
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { z } from 'zod'
@@ -28,7 +28,7 @@ import { setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { keptSharedHostRegistry } from '../bots/shared-with-me/shared-bot-host-key'
 import { removeOldSharedBotHomes } from '../bots/shared-with-me/shared-bot-home-cleanup'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 
 const ShareArgs = lazyZodSchema(() => z.object({ shareId: BotShareIdSchema }))
 const SendAgainArgs = lazyZodSchema(() =>
@@ -82,12 +82,11 @@ export function registerSharedBotHostsHandlers(args: {
 }): SharedBotHosts {
   const { registrar, runtime, store, backendLifetime } = args
   const getCloud = () => runtime.getConnectorCloud()
-  const canList = () =>
-    !backendLifetime ||
-    (!backendLifetime.aborted && (teamSharingOn() || areActiveTeamCapabilitiesKnown()))
+  const sharing = () =>
+    backendLifetime && isActiveTeamSessionUnreadable() ? null : teamSharingOn()
   const failures = new SharedBotHostFailures()
   const send = (state: SharedBotHostsState): void => {
-    if (!canList()) {
+    if (backendLifetime?.aborted || sharing() === null) {
       return
     }
     hosts.phones.noteListed(() => runtime.notifySharedBotsChanged())
@@ -131,7 +130,7 @@ export function registerSharedBotHostsHandlers(args: {
   // Answered once the kept shares are loaded, so the window never reads an empty list as "none".
   registrar.handle('sharedBotHosts:list', async () => {
     await hosts.ready()
-    if (!canList()) {
+    if (backendLifetime?.aborted || sharing() === null) {
       throw new Error('Shared agents are unavailable until the account is known.')
     }
     return hosts.state()
@@ -199,14 +198,17 @@ export function registerSharedBotHostsHandlers(args: {
         )
         .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error))
     )
-  if (!args.isFenced() && teamSharingOn()) {
+  let enabled = sharing()
+  if (!args.isFenced() && enabled) {
     start()
   }
-  const stopSwitch = onTeamSharingSwitched((on) => {
-    if (args.isFenced()) {
+  const stopSwitch = onTeamCapabilitiesInvalidated(() => {
+    const next = sharing()
+    if (args.isFenced() || next === enabled) {
       return
     }
-    if (on) {
+    enabled = next
+    if (next) {
       start()
     } else {
       hosts.stop()
@@ -215,18 +217,6 @@ export function registerSharedBotHostsHandlers(args: {
     void hosts.ready().then(() => send(hosts.state()))
   })
   backendLifetime?.addEventListener('abort', stopSwitch, { once: true })
-  if (!canList() && backendLifetime) {
-    // A known disabled account must also replace the previous core's list.
-    const off = onTeamCapabilitiesInvalidated(() => {
-      if (canList()) {
-        off()
-        if (!teamSharingOn()) {
-          void hosts.ready().then(() => send(hosts.state()))
-        }
-      }
-    })
-    backendLifetime.addEventListener('abort', off, { once: true })
-  }
   // A share made while this window was in the background shows on return, not at the next idle read.
   let readOnFocusAt = 0
   args.onFocus(() => {
