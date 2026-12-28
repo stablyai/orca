@@ -613,7 +613,7 @@ describe('teammate emulator stream', () => {
         return info.deviceUdid
       }
     } as unknown as EmulatorBridge
-    r.runtime.setEmulatorBridge(bridge)
+    r.runtime.parts.browser.setEmulatorBridge(bridge)
     return { helper, stopped }
   }
 
@@ -822,8 +822,8 @@ describe('worker starter refusal', () => {
       code: 'worker_starter_unknown'
     })
     // Their chat itself is no one's tab in the Home: the agent showing it opens none of the owner's.
-    expect(r.runtime.chatTabPersonOf(theirs)).toBe('no-one')
-    await showBotSessionTab(r.runtime, r.runtime.bots.list()[0]!, theirs)
+    expect(r.runtime.parts.chats.chatTabPersonOf(theirs)).toBe('no-one')
+    await showBotSessionTab(r.runtime.parts.chats, r.runtime.bots.list()[0]!, theirs)
     expect(await hostChatsOf(r, r.home)).not.toContain(theirs)
   })
 })

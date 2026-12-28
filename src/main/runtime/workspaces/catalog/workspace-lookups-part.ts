@@ -327,8 +327,12 @@ export class WorkspaceLookupsPart implements Lookups {
     return this.agentEnvironment.detectionHostOf(worktreeId, repoId)
   }
 
-  detectProjectLaunchContext(repoSelector: string, onlyTuiAgent?: TuiAgent) {
-    return this.agentEnvironment.projectLaunch.detect(repoSelector, onlyTuiAgent)
+  detectProjectLaunchContext(
+    repoSelector: string,
+    onlyTuiAgent?: TuiAgent,
+    options?: { wakeWslDistro?: boolean }
+  ) {
+    return this.agentEnvironment.projectLaunch.detect(repoSelector, onlyTuiAgent, options)
   }
 
   // Files, references and hosted reviews of a workspace.

@@ -1,5 +1,5 @@
 import Assembler from 'stream-json/assembler.js'
-import { createJsonTokenReader } from '../../../shared/json-stream/json-token-reader'
+import { createJsonTokenReader } from '#shared/json-stream/json-token-reader'
 import type { UsageSourceCacheRef } from './usage-source-cache-file'
 
 const BATCH_CHARS = 64 * 1024

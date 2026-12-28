@@ -139,7 +139,8 @@ export async function attachMainWindowServices(
     resetFolderAccess: async (identity) =>
       (await import('../daemon/permissions/daemon-folder-access-reset')).resetFolderAccessForDaemon(
         identity
-      )
+      ),
+    awaitStartupLaunch: options?.awaitLocalPtyProviderStartup
   })
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {

@@ -59,6 +59,7 @@ export function useNativeChatComposerSubmit(args: {
   textareaRef: RefObject<NativeChatComposerInput | null>
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   disabled: boolean
+  preparingDrop: boolean
   /** The draft names a bot chat that can't take it (or isn't checked yet): Enter keeps it. */
   held?: boolean
   /** Reason shown on Enter when a picked bot chat holds Send. */
@@ -80,8 +81,10 @@ export function useNativeChatComposerSubmit(args: {
   orcaCommand: boolean
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
-  const { held = false, heldReason, agentGone = false, agent, orcaCommands, setCaret } = args
-  const { setDraft, structuredTransport, submitEmpty, textareaRef } = args
+  const held = args.held === true
+  const { heldReason, preparingDrop, agentGone = false } = args
+  const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
+    args
   // Messages kept while the agent was gone go once it is back.
   useDeliverNativeChatHeldSends(draftScopeKey, agentGone || disabled, sendPty)
   const reportedMentionHold = useRef(false)
@@ -225,8 +228,8 @@ export function useNativeChatComposerSubmit(args: {
 
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
-      // Before goal mode too: a navigation command must never become an objective.
-      if (orcaCommands?.consume(draft)) {
+      // Even /btw must see the pending chips before deciding whether the draft is text-only.
+      if (preparingDrop || orcaCommands?.consume(draft)) {
         return
       }
       if (held) {
@@ -282,6 +285,7 @@ export function useNativeChatComposerSubmit(args: {
       held,
       heldReason,
       imageAttachments,
+      preparingDrop,
       sendPty,
       sendStructured,
       setCaret,

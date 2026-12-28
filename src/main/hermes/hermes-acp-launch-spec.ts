@@ -21,6 +21,7 @@ import {
   warnHermesProfileOnce
 } from './hermes-arguments-profile'
 import { deliverHermesInstructions } from '../acp/launch/acp-instructions'
+import { observeHermesChildSessions } from './hermes-child-session-observer'
 
 // UUID, CLI/gateway/compression `YYYYMMDD_HHMMSS_<hex>`, canonical `local-<64 hex>`, cron `cron_<job>_YYYYMMDD_HHMMSS`.
 const HERMES_SESSION_ID =
@@ -223,6 +224,7 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   },
   instructions: deliverHermesInstructions,
   instructionsInWorkspace: true,
+  observeChildSessions: observeHermesChildSessions,
   compaction: true,
   compactionInstructions: true,
   transcriptImport: HERMES_TRANSCRIPT_IMPORT,

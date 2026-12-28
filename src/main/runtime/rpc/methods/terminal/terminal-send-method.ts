@@ -90,12 +90,15 @@ export const TERMINAL_SEND_METHODS = [
         }
         // Reject stale handles before evaluating driver/lock state on the wrong PTY (#7718).
         const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
-        const driver = leaf?.ptyId ? runtime.getDriver(leaf.ptyId) : null
+        const driver = leaf?.ptyId ? runtime.parts.views.getDriver(leaf.ptyId) : null
         if (
           queryReplyClientId &&
           leaf?.ptyId &&
-          (!runtime.isMobileTerminalQueryReplyAuthority(leaf.ptyId, queryReplyClientId) ||
-            !runtime.shouldForwardTerminalQueryReply(leaf.ptyId, params.text!))
+          (!runtime.parts.views.isMobileTerminalQueryReplyAuthority(
+            leaf.ptyId,
+            queryReplyClientId
+          ) ||
+            !runtime.parts.views.shouldForwardTerminalQueryReply(leaf.ptyId, params.text!))
         ) {
           return refusedSend(params.terminal)
         }
@@ -105,7 +108,8 @@ export const TERMINAL_SEND_METHODS = [
           params.terminal,
           params.chatInput
         )
-        const paused = leaf?.ptyId && isTerminalInputPaused(runtime, leaf.ptyId, inputSource)
+        const paused =
+          leaf?.ptyId && isTerminalInputPaused(runtime.parts.views, leaf.ptyId, inputSource)
         if (paused || chatRefusal) {
           return refusedSend(params.terminal, chatRefusal)
         }
@@ -134,7 +138,10 @@ export const TERMINAL_SEND_METHODS = [
             true
           )
           // Without a stream, sends cannot safely claim ownership; refuse stale geometry.
-          if (!claim.updated || isTerminalInputPaused(runtime, leaf.ptyId, inputSource)) {
+          if (
+            !claim.updated ||
+            isTerminalInputPaused(runtime.parts.views, leaf.ptyId, inputSource)
+          ) {
             return refusedSend(params.terminal)
           }
         }
@@ -206,7 +213,7 @@ export const TERMINAL_SEND_METHODS = [
         const reserveWrite =
           params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
             ? (ptyId: string): void => {
-                const claim = runtime.beginMobileInputFloor(ptyId, mobileFloorClientId)
+                const claim = runtime.parts.views.beginMobileInputFloor(ptyId, mobileFloorClientId)
                 // A send that names no client only borrowed the floor, so it finishes after that phone leaves.
                 if (!claim && canonicalClient) {
                   throw new Error('mobile_input_floor_unavailable')

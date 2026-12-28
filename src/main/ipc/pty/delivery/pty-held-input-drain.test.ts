@@ -32,14 +32,19 @@ describe('pty-held-input-drain', () => {
     let inputPaused = false
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime stub implements only the terminal input methods invoked by writePtyInput.
     const runtime = {
-      getDriver: () => ({ kind: inputPaused ? 'mobile' : 'desktop' }),
       terminalRunFacts: {
         recordInput: (id: string, inputKind: string, data: string) => {
           recordedInputs.push({ id, inputKind, data })
         }
       },
-      noteRemoteDesktopHostInput: () => {},
-      claimStartupDialogChoice: () => true
+      claimStartupDialogChoice: () => true,
+      parts: {
+        output: { observeClaudeTerminalEvidence: () => {} },
+        views: {
+          getDriver: () => ({ kind: inputPaused ? 'mobile' : 'desktop' }),
+          noteRemoteDesktopHostInput: () => {}
+        }
+      }
     } as unknown as OrcaRuntimeService
     const { fakeProvider } = setupHarness([windowB], { runtime })
     ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)
