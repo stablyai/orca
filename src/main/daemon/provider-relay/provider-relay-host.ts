@@ -256,8 +256,9 @@ export class ProviderRelayHost {
   }
 
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
-  async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
+  async close(relayId: unknown, grace: unknown, finishedOnly = false, waitForLogin = true) {
     const relay = this.requireRelay(relayId)
+    relay.waitForLogin = waitForLogin
     if (!(await closeAndLogProviderRelay(relay, grace, finishedOnly, this.options.log))) {
       return false
     }

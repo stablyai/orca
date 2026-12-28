@@ -1,3 +1,4 @@
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
@@ -60,7 +61,7 @@ async function readActiveClaudeRateLimits(
   const [auth, prov] = [options?.authPreparation, options?.authPreparation?.provenance ?? 'system']
   const [home, credOpts] = [
     H.resolveClaudeUsageHomeKey(auth),
-    resolveClaudeOAuthCredentialReadOptions(auth)
+    resolveClaudeOAuthCredentialReadOptions(auth, () => getClaudeProfileRouter()?.userConfigDir())
   ]
   const hold = H.checkClaudeRateLimitHold(home)
   if (hold) {
