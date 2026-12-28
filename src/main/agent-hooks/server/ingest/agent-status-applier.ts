@@ -66,7 +66,7 @@ export class AgentStatusApplier {
       writer: StatusRowWriter
       rowTiming: StatusRowTiming
       watermarks: Pick<ConnectionWatermarks, 'nextReceipt' | 'advance'>
-      promptSent: Pick<PromptSentTelemetry, 'trackAccepted'>
+      promptSent: Pick<PromptSentTelemetry, 'trackAccepted' | 'hearsPrompts'>
       cliWriters: Pick<CliWriterExecutions, 'derive'>
       facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt' | 'setUserAttention'>
       heldStops: Pick<HeldClaudeStops, 'follow'>
@@ -307,7 +307,8 @@ export class AgentStatusApplier {
     onAccepted?.()
     if (!identity.inheritedFromActivePane) {
       this.parts.promptSent.trackAccepted(effectivePayload, previous)
-      if (submitsNextPrompt(effectivePayload, previous, origin)) {
+      const hearsPrompts = this.parts.promptSent.hearsPrompts(effectivePayload.paneKey)
+      if (submitsNextPrompt(effectivePayload, previous, origin, hearsPrompts)) {
         this.parts.facets.setUserAttention(effectivePayload.paneKey, null)
       }
     }
@@ -346,15 +347,19 @@ export class AgentStatusApplier {
 function submitsNextPrompt(
   event: AgentHookEventPayload,
   previous: Row | undefined,
-  origin: AgentStatusObservationOrigin
+  origin: AgentStatusObservationOrigin,
+  hearsPrompts: boolean
 ): boolean {
   if (event.isReplay === true || event.toolAgentId !== undefined) {
     return false
   }
   const startsFromRest = previous?.payload.state === 'done' && event.payload.state === 'working'
-  if (origin === 'osc' || origin === 'process') {
-    // Only an agent without hooks proves a prompt by starting work.
-    return startsFromRest && previous.observation?.origin !== 'hook'
+  if (origin === 'process') {
+    return startsFromRest
+  }
+  if (origin === 'osc') {
+    // An agent whose hooks report prompts may also start work by waking up.
+    return startsFromRest && !hearsPrompts
   }
   const hasNewText = event.payload.prompt !== previous?.payload.prompt
   if (event.hookEventName === CLAUDE_LATE_PROMPT_SUBMIT_EVENT) {

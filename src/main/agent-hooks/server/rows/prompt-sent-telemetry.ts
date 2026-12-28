@@ -96,6 +96,11 @@ export class PromptSentTelemetry {
     }
   }
 
+  /** Whether hooks have reported a prompt from this pane's agent. */
+  hearsPrompts(paneKey: string): boolean {
+    return this.lastSentByPaneKey.has(paneKey)
+  }
+
   trackedPaneKeys(): Iterable<string> {
     return this.lastSentByPaneKey.keys()
   }

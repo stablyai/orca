@@ -99,6 +99,7 @@ export function createPaneStatusParts(
     rowTiming,
     observedPanes,
     promptSent,
+    facets: programStatus.facets,
     exits,
     modelWaits,
     tmuxStatus,

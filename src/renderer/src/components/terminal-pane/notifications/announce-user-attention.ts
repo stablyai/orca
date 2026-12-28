@@ -26,10 +26,12 @@ export function announceUserAttentionChange({
     })
   } else if (previous && !current) {
     const state = useAppStore.getState()
-    const held = state.unreadAgentCompletionPanes[paneKey] === 'user-attention'
     state.withdrawUserAttentionUnread(paneKey)
-    // The ask kept its finished turn unread too.
-    if (held && state.agentStatusByPaneKey.get(paneKey)?.state === 'done') {
+    // The ask kept its finished turn unread too; what the person marked unread stays.
+    if (
+      state.agentStatusByPaneKey.get(paneKey)?.state === 'done' &&
+      state.manuallyUnreadTurnsByPaneKey[paneKey] === undefined
+    ) {
       readQuietTurnEnd(state, paneKey)
     }
   }
