@@ -18,12 +18,12 @@ export function activateMultiplexStream(
   const { ptyId } = stream
   const { isMobile, size } = published
   if (!isMobile) {
-    stream.unsubscribeFit = runtime.subscribeToFitOverrideChanges(ptyId, (event) => {
+    stream.unsubscribeFit = runtime.parts.views.subscribeToFitOverrideChanges(ptyId, (event) => {
       const mode =
         event.mode === 'mobile-fit'
           ? event.mode
-          : (runtime.getRemoteDesktopFitHold?.(ptyId, stream.remoteDesktopSubscriptionKey).mode ??
-            'desktop-fit')
+          : (runtime.parts.views.getRemoteDesktopFitHold(ptyId, stream.remoteDesktopSubscriptionKey)
+              .mode ?? 'desktop-fit')
       emit({
         type: 'fit-override-changed',
         streamId: request.streamId,
@@ -32,15 +32,15 @@ export function activateMultiplexStream(
         rows: event.rows
       })
     })
-    stream.unsubscribeDriver = runtime.subscribeToDriverChanges(ptyId, (driver) => {
+    stream.unsubscribeDriver = runtime.parts.views.subscribeToDriverChanges(ptyId, (driver) => {
       emit({
         type: 'driver-changed',
         streamId: request.streamId,
         driver
       })
     })
-    const fitOverride = runtime.getTerminalFitOverride(ptyId)
-    const desktopHold = runtime.getRemoteDesktopFitHold?.(
+    const fitOverride = runtime.parts.views.getTerminalFitOverride(ptyId)
+    const desktopHold = runtime.parts.views.getRemoteDesktopFitHold(
       ptyId,
       stream.remoteDesktopSubscriptionKey
     ) ?? { mode: 'desktop-fit' as const, cols: size?.cols ?? 0, rows: size?.rows ?? 0 }
@@ -54,10 +54,10 @@ export function activateMultiplexStream(
     emit({
       type: 'driver-changed',
       streamId: request.streamId,
-      driver: runtime.getDriver(ptyId)
+      driver: runtime.parts.views.getDriver(ptyId)
     })
   }
-  stream.unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
+  stream.unsubscribeResize = runtime.parts.views.subscribeToTerminalResize(ptyId, (event) => {
     stream.outputBatcher.flush()
     const resizeGeneration = stream.resizeGeneration + 1
     stream.resizeGeneration = resizeGeneration

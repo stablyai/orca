@@ -24,14 +24,25 @@ export function buildPosixCommandPathLookupScript(
   // Builtins only: minimal distros ship no awk (#65477).
   const mountPrelude = options.skipWindowsMountDirs
     ? [
-        `[ "\${_orca_win_mounts+set}" = set ] || { _orca_win_mounts=; while read -r _orca_mount_source _orca_mount_dir _orca_mount_type _orca_mount_rest; do case "$_orca_mount_type" in drvfs | 9p | virtiofs) _orca_win_mounts="$_orca_win_mounts $_orca_mount_dir" ;; esac; done < ${quotePosixShell(options.mountTable ?? '/proc/mounts')}; } 2>/dev/null || :`
+        `[ "\${_orca_win_mounts+set}" = set ] || { _orca_win_mounts=; while IFS=' ' read -r _orca_mount_source _orca_mount_dir _orca_mount_type _orca_mount_rest; do case "$_orca_mount_type" in drvfs | 9p | virtiofs) _orca_win_mounts="\${_orca_win_mounts}\${_orca_win_mounts:+ }$_orca_mount_dir" ;; esac; done < ${quotePosixShell(options.mountTable ?? '/proc/mounts')}; } 2>/dev/null || :`
       ]
     : []
   const skipMountComponent = options.skipWindowsMountDirs
     ? [
-        '      for _orca_win_mount in $_orca_win_mounts; do',
+        '      _orca_win_rest=$_orca_win_mounts',
+        '      while [ -n "$_orca_win_rest" ]; do',
+        '        case "$_orca_win_rest" in',
+        "          *' '*)",
+        '            _orca_win_mount=${_orca_win_rest%% *}',
+        '            _orca_win_rest=${_orca_win_rest#* }',
+        '            ;;',
+        '          *)',
+        '            _orca_win_mount=$_orca_win_rest',
+        '            _orca_win_rest=',
+        '            ;;',
+        '        esac',
         '        case "$_orca_lookup_component/" in',
-        '          "$_orca_win_mount"/*) _orca_lookup_component= ;;',
+        '          "$_orca_win_mount"/*) _orca_lookup_component=; break ;;',
         '        esac',
         '      done',
         '      if [ -z "$_orca_lookup_component" ]; then',

@@ -142,34 +142,56 @@ export class RuntimeAccountController {
     return readRuntimeAccountsSnapshot(this.requireServices(), readStreamDataAccountsSnapshot)
   }
 
-  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin'> {
+  dataAccountsSnapshot(): Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'> {
     if (!hasAppEnvironment()) {
       return {}
     }
     const service = getManagedDataAccountService()
-    return { opencode: service.list('opencode'), devin: service.list('devin') }
+    return {
+      opencode: service.list('opencode'),
+      devin: service.list('devin'),
+      muse: service.list('muse')
+    }
   }
 
-  addDataFromHome(
+  async addDataFromHome(
     provider: ManagedDataAccountProvider,
     sourceDataHome: string,
-    label: string
+    label: string,
+    sourceConfigHome?: string
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().add(provider, sourceDataHome, label)
+    const state = await getManagedDataAccountService().add(
+      provider,
+      sourceDataHome,
+      label,
+      sourceConfigHome
+    )
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
-  selectData(
+  async selectData(
     provider: ManagedDataAccountProvider,
     accountId: string | null
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().select(provider, accountId)
+    const state = await getManagedDataAccountService().select(provider, accountId)
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
-  removeData(
+  async removeData(
     provider: ManagedDataAccountProvider,
     accountId: string
   ): Promise<ManagedDataAccountsState> {
-    return getManagedDataAccountService().remove(provider, accountId)
+    const state = await getManagedDataAccountService().remove(provider, accountId)
+    if (provider === 'muse') {
+      this.services?.rateLimits.syncMuseAccountSelection(state.activeAccountId)
+    }
+    return state
   }
 
   async refreshForMobile(displayedAccounts?: readonly RuntimeTargetUsageProvider[]): Promise<void> {

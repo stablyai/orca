@@ -30,7 +30,9 @@ import { useAppStore } from '../../../store/index'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   isOwnerReturnToLocal,
+  pendingFirstReadings,
   resolveOwnerUsageRateLimits,
+  USAGE_PROVIDERS,
   type OwnerUsageState
 } from './owner-usage-rate-limits'
 import {
@@ -118,6 +120,8 @@ export type OwnerUsageRateLimits = {
   /** True when the remote owner cannot currently be reached. */
   remoteUnreachable?: boolean
   accountsManagedByDesktop?: boolean
+  /** Providers this owner has not read yet; a failure to reach it ends the wait. */
+  pendingProviders?: readonly ProviderRateLimits['provider'][]
   /** Forces the owning host to re-read usage; null when this device owns it. */
   refreshRemote:
     | ((
@@ -276,6 +280,17 @@ export function useAccountOwnerUsage(
     () => resolveOwnerUsageRateLimits(local, ownerState, t),
     [local, ownerState, t]
   )
+  const pendingProviders = useMemo(() => {
+    if (wslDistro) {
+      return wsl.pendingProviders
+    }
+    if (ownerState.kind === 'remote-pending') {
+      return USAGE_PROVIDERS
+    }
+    return ownerState.kind === 'remote-unverifiable'
+      ? []
+      : pendingFirstReadings(ownerState.kind === 'remote' ? ownerState.rateLimits : local)
+  }, [local, ownerState, wsl.pendingProviders, wslDistro])
   const authFailureAccount = rateLimits.codex?.usageMetadata?.authFailureAccount
   const localActiveCodexId = useAppStoreKey('settings', (settings) => {
     if (ownerId || !authFailureAccount || !settings) {
@@ -315,6 +330,7 @@ export function useAccountOwnerUsage(
     remoteOwner,
     remoteUnreachable: unavailable || (ownerId !== null && ownedFailure === 'unreachable'),
     accountsManagedByDesktop: ownedFailure === 'accounts-managed-by-desktop',
+    pendingProviders,
     refreshRemote: wslDistro ? wsl.refresh : ownerId || unavailable ? refreshRemote : null
   }
 }

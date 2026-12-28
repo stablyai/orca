@@ -13,6 +13,7 @@ export function UsagePopoverHeader({
   hostView,
   onHostViewChange,
   machine,
+  onBeforeMachineChange,
   isRefreshing,
   onRefresh,
   actionsAvailable = true
@@ -22,6 +23,7 @@ export function UsagePopoverHeader({
   onHostViewChange?: (view: UsageHostView) => void
   /** The machine a single-host view shows; absent where every host is listed. */
   machine?: UsageMachineView
+  onBeforeMachineChange?: () => void
   isRefreshing: boolean
   onRefresh: () => void
   actionsAvailable?: boolean
@@ -37,7 +39,7 @@ export function UsagePopoverHeader({
             {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
           </span>
           {showMachineSwitcher && machine ? (
-            <UsageMachineSwitcher machine={machine} />
+            <UsageMachineSwitcher machine={machine} onBeforeChange={onBeforeMachineChange} />
           ) : (
             <span className="truncate text-2xs">
               · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}

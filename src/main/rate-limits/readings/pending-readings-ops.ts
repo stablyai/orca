@@ -1,7 +1,7 @@
 import {
   normalizeUsageReadingAccountKey,
   sanitizeUsageReadingKeySegment
-} from '../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 
 /** One account's readings across all windows, spelled like the host|provider|account prefix of a series key. */
 export function readingsAccountKey(

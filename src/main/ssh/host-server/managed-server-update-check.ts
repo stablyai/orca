@@ -1,8 +1,5 @@
-import type {
-  SshManagedServerUpdateNote,
-  SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { SshManagedServerUpdateNote, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ManagedOrcadAutoUpdateSkip } from '../../managed-server/lifecycle/orcad-managed-update-decision'
 import type { ManagedOrcadAutoUpdateOutcome } from '../../managed-server/lifecycle/orcad-managed-auto-update'
 import type { HostServerUpdateReason } from './ssh-host-server-connect-events'

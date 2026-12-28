@@ -7,15 +7,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
-import { setAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
-import {
-  setSharedHosts,
-  type SharedHost
-} from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { setSharedHosts, type SharedHost } from '#shared/remote-runtime/pairing/shared-host-keys'
 import type { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { createOrchestrationEnvironmentTransport } from '../../../../environments/requests/orchestration-environment-transport'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -31,7 +28,7 @@ import { ORCHESTRATION_METHODS } from '../orchestration'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
-import type * as SharedHostKeys from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
+import type * as SharedHostKeys from '#shared/remote-runtime/pairing/shared-host-keys'
 import {
   DOCS_CHAT,
   journals,
@@ -49,7 +46,7 @@ vi.mock(
   })
 )
 // The one gate every reader of shared hosts passes, watched so a test can see a reader wait on it.
-vi.mock('../../../../../../shared/remote-runtime/pairing/shared-host-keys', async (original) => {
+vi.mock('#shared/remote-runtime/pairing/shared-host-keys', async (original) => {
   const actual = await original<typeof SharedHostKeys>()
   return { ...actual, sharedHostsReady: vi.fn(actual.sharedHostsReady) }
 })
