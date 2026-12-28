@@ -62,6 +62,7 @@ export function createOpenCodeHistoryRefresh(args: {
   sessionId: string
   transcriptPath: string | null
   merger: NativeChatMerger
+  retryPageSize: number
   publish: (page: NativeChatTranscriptPage) => void
 }) {
   const { client, agent, sessionId, transcriptPath, merger } = args
@@ -89,6 +90,8 @@ export function createOpenCodeHistoryRefresh(args: {
     const expires = Date.now() + OLDER_PAGE_BUDGET_MS
     const pages: NativeChatTranscriptPage['messages'][] = []
     const seen = new Set<string>()
+    // A range loaded in small pages can exceed SQLite's byte limit in a single read.
+    const pageSize = retryAvailable ? limit : args.retryPageSize
     let hasMore = true
     while (hasMore && seen.size < limit && !signal.aborted) {
       const timeoutMs = expires - Date.now()
@@ -101,7 +104,7 @@ export function createOpenCodeHistoryRefresh(args: {
           {
             agent,
             sessionId,
-            limit: limit - seen.size,
+            limit: Math.min(pageSize, limit - seen.size),
             beforeOffset,
             capabilities: { transcriptSourceOrder: 1 },
             ...(transcriptPath ? { transcriptPath } : {})

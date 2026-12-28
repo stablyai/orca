@@ -90,7 +90,8 @@ function nextPageWindow(
   if (live.length && (live[0]?.id !== firstId || cursor !== beforeOffset)) {
     return 'failed'
   }
-  const held = Math.max(limit, initial.length)
+  // Only cursorless reads need to grow the previous request. Cursor pages fill the space left now.
+  const held = beforeOffset === null ? Math.max(limit, initial.length) : initial.length
   const nextLimit = Math.min(held + PAGE, MAX_MESSAGES)
   return nextLimit > held ? { nextLimit, pageLimit: nextLimit - held, firstId, beforeOffset } : null
 }
@@ -155,7 +156,7 @@ function extendPage(
   return {
     messages: rows,
     beforeOffset: rows === messages ? cursor : null,
-    hasMore: hasMore && nextLimit < MAX_MESSAGES && rows.length < MAX_MESSAGES
+    hasMore
   }
 }
 
@@ -279,6 +280,7 @@ export function useMobileNativeChatSession(args: {
       sessionId,
       transcriptPath,
       merger: mergerRef.current,
+      retryPageSize: PAGE,
       publish: (page) => {
         if (beforeOffsetRef.current !== page.beforeOffset) {
           supersede()
@@ -286,7 +288,7 @@ export function useMobileNativeChatSession(args: {
         const next = setList(boundNativeChatWindow(page.messages, MAX_MESSAGES))
         beforeOffsetRef.current = next.length === page.messages.length ? page.beforeOffset : null
         limitRef.current = Math.max(INITIAL_LIMIT, next.length)
-        setHasMore(page.hasMore && next.length < MAX_MESSAGES)
+        setHasMore(page.hasMore)
       }
     })
     const unsubscribe = keepMobileNativeChatStreamOpen({
@@ -366,7 +368,7 @@ export function useMobileNativeChatSession(args: {
         }
         setMessages(applied.messages)
         if (!applied.windowReplaced && applied.hasMore != null) {
-          setHasMore(applied.hasMore && limitRef.current < MAX_MESSAGES)
+          setHasMore(applied.hasMore)
         }
         if (!applied.windowReplaced && applied.beforeOffset != null) {
           beforeOffsetRef.current = applied.beforeOffset
@@ -374,6 +376,7 @@ export function useMobileNativeChatSession(args: {
         if (applied.cursorInvalidated) {
           supersede()
           beforeOffsetRef.current = null
+          setHasMore(true)
         }
         if (history && beforeOffsetRef.current === null && !applied.pending) {
           beforeOffsetRef.current = openCodePageCursor(applied.messages)
@@ -404,6 +407,7 @@ export function useMobileNativeChatSession(args: {
   const held = useHeldTranscript(settledReady ? null : identity)
   const visibleMessages = settledReady ? messages : (held?.messages ?? EMPTY_NATIVE_CHAT_TRANSCRIPT)
 
+  // Retain the host's hasMore at capacity. A live deletion can make room again.
   const canPage =
     visibleMessages.length < MAX_MESSAGES &&
     (settledReady ? hasMore : settled !== null && held?.hasMore === true)

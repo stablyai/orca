@@ -180,6 +180,7 @@ it('distinguishes a failed split read from a verified empty OpenCode history', a
     sessionId: 'session',
     transcriptPath: null,
     merger,
+    retryPageSize: 2,
     publish: (page) => replaceList(merger, page.messages)
   })!
   const verify = async () => {
