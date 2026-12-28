@@ -110,8 +110,10 @@ Claude's journal records when Orca first observed an entry. It has no tool start
 `result.toolCallSummary` counts only the listed calls. Coverage is `complete` when the whole journal is covered,
 `partial` when the history is incomplete or a call's name, owner or status is uncertain, and `unavailable`
 when the journal cannot be read or verified. Terminals, adopted dispatches, paired servers' cached status
-and Look Around sessions get `unavailable` with no list or counts. Inspection includes up to 200 entries
-from the current chat, excluding subagents. Older servers may omit both fields.
+and Look Around sessions get `unavailable` with no list or counts. On the worker's host, a paired
+coordinator can check status across Runs but only sees tool outcomes for the Run it coordinates.
+Inspection includes up to 200 entries from the current chat, excluding subagents. Older servers may
+omit both fields.
 
 When a worker stops at a permission prompt, the escalation names the prompt. Only a person can allow it, so carry on with other work until its closing message arrives; if it is holding up the task, deny it with a reason and the worker carries on another way:
 

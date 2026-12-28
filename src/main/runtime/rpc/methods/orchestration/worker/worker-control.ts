@@ -1,4 +1,4 @@
-import { notShared } from '../../../core'
+import { notShared, type RpcContext } from '../../../core'
 import { cancelWorkerStartWait } from './start/readiness/worker-start-waits'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -10,7 +10,6 @@ import {
   readDispatchSuccessor
 } from './observation/dispatch-context-exposure'
 import { contextOnlyAbandonWarning } from '../../../../orchestration/workers/lifecycle/context-only-dispatch-release'
-import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import {
@@ -45,6 +44,21 @@ import {
   WorkerReadParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-control-params'
 
+function toolOutcomeRestriction(
+  { runtime, orchestrationCaller: caller }: RpcContext,
+  runId: string
+) {
+  // Paired status reads are host-wide. Only attach tool outcomes for the Run the peer coordinates.
+  if (caller?.kind === 'peer') {
+    return caller.peerRun.run_id === runId
+      ? null
+      : 'A paired coordinator can only see tool outcomes for its own Run.'
+  }
+  return caller && runtime.lookAround.botOfLook(caller.sessionId) !== null
+    ? 'Look Around can check worker status but cannot read the journal.'
+    : null
+}
+
 export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.workerShow',
@@ -52,7 +66,8 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
-    handler: async (params, { runtime, orchestrationCaller }) => {
+    handler: async (params, ctx) => {
+      const { runtime } = ctx
       const db = runtime.parts.orchestration.getOrchestrationDb()
       const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
       let worker = db.workerDispatches.getWorkerDispatch(params.dispatch)
@@ -91,13 +106,12 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
           'The runtime restarted before worker-stop reached a terminal receipt.'
         )
       }
-      const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
-      const lookingAround = sessionId && runtime.lookAround.botOfLook(sessionId) !== null
+      const restriction = toolOutcomeRestriction(ctx, dispatch.run_id)
       const successor = await readDispatchSuccessor(db, params.dispatch)
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
       const statuses = await readShownWorkerStatuses(runtime, db, params.dispatch)
-      const tools = lookingAround
-        ? unavailableToolCalls('Look Around can check worker status but cannot read the journal.')
+      const tools = restriction
+        ? unavailableToolCalls(restriction)
         : await readWorkerToolCalls(runtime.parts.chatHost, db, dispatch, worker)
       // Both rows after the waits, so their states match.
       const shownDispatch = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
