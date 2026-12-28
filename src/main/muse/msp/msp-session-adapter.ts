@@ -118,6 +118,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     const session = this.requireSession(input.sessionId, input.fence)
     return session.open({
       signal: input.signal,
+      permissionMode: input.permissionMode,
       onStartingMcpServers: input.onStartingMcpServers
     })
   }

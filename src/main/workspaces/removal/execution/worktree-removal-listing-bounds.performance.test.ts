@@ -117,6 +117,7 @@ function createContext(repo: Repo, mainWindow: BrowserWindow): WorktreeRemovalCo
     runtime: {
       clearOptimisticReconcileToken: () => {},
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
           acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
           closeFileWatchersForRemoval: async () => {}
@@ -126,8 +127,7 @@ function createContext(repo: Repo, mainWindow: BrowserWindow): WorktreeRemovalCo
           publishWorktreeRemovalChange: (repoId: string) =>
             notifyWorktreesChanged(mainWindow, repoId)
         }
-      },
-      releaseRemovedWorktreeHostSessions: () => {}
+      }
     },
     worktreeRemovalsInFlight: new Map(),
     options: {}
