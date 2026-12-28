@@ -28,10 +28,12 @@ export function codexRateLimitTargetMatchesAccountRuntime(
 
 /** The parts of a usage read this verdict looks at, so a client's own decoded copy fits too. */
 type CodexUsageRead = Pick<ProviderRateLimits, 'status' | 'error'> & {
-  usageMetadata?: Pick<
-    NonNullable<ProviderRateLimits['usageMetadata']>,
-    'failureKind' | 'attemptedAccount' | 'authFailureAccount'
-  > | null
+  usageMetadata?:
+    | (Pick<
+        NonNullable<ProviderRateLimits['usageMetadata']>,
+        'attemptedAccount' | 'authFailureAccount' | 'unverifiableOwner'
+      > & { failureKind?: string })
+    | null
 }
 
 export function getCodexAccountAuthWarning(args: {

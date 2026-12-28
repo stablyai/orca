@@ -176,7 +176,9 @@ export function accountSignedOut(
             error: limits.error,
             usageMetadata: {
               attemptedAccount: limits.usageMetadata?.attemptedAccount,
-              authFailureAccount: limits.usageMetadata?.authFailureAccount
+              authFailureAccount: limits.usageMetadata?.authFailureAccount,
+              failureKind: limits.usageMetadata?.failureKind,
+              unverifiableOwner: limits.usageMetadata?.unverifiableOwner
             }
           }
         : null,
@@ -184,7 +186,8 @@ export function accountSignedOut(
       runtime: { runtime: account.managedHomeRuntime ?? 'host', wslDistro: account.wslDistro },
       activeAccountId,
       accountId: account.id,
-      includeUsageRejection: true
+      // An inactive account's old rejection must not block switching back to it.
+      includeUsageRejection: account.id === activeAccountId
     }) !== null
   )
 }
