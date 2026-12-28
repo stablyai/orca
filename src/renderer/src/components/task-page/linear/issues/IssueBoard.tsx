@@ -59,6 +59,10 @@ export function TaskPageLinearIssueBoard({
     !activeLinearIssueContextLabel &&
     Boolean(linearError) &&
     isIntegrationCredentialDecryptionError(linearError)
+  // The same goes for its wording, also above rows kept from an earlier read.
+  const plainListOtherAppMessage = activeLinearIssueContextLabel
+    ? null
+    : integrationCredentialSealedElsewhereMessage(linearError)
   return (
     <RailPageScroll
       className={cn(
@@ -106,7 +110,7 @@ export function TaskPageLinearIssueBoard({
             {t('auto.components.TaskPage.linearLoginUnreadableTitle', 'Reconnect Linear')}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">
-            {integrationCredentialSealedElsewhereMessage(linearError) ??
+            {plainListOtherAppMessage ??
               t(
                 'auto.components.TaskPage.linearLoginUnreadableBody',
                 'Unable to read saved Linear login. Reconnect it in Settings.'
@@ -115,7 +119,7 @@ export function TaskPageLinearIssueBoard({
         </div>
       ) : activeLinearIssueError ? (
         <div className="border-b border-border px-4 py-4 text-sm text-destructive">
-          {activeLinearIssueError}
+          {plainListOtherAppMessage ?? activeLinearIssueError}
         </div>
       ) : null}
 
