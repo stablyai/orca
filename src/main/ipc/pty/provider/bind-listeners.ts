@@ -130,7 +130,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           clearProviderPtyState(payload.id, { exitProven: true })
           ptyOwnership.delete(payload.id)
           if (syntheticExit) {
-            session.runtime?.markPtyStopRequested(payload.id)
+            session.runtime?.parts.ptyHost.markPtyStopRequested(payload.id)
           }
           session.runtime?.parts.exits.onPtyExit(payload.id, payload.code, payload.incarnationId, {
             providerExitObserved: true,
