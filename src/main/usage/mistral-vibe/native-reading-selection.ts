@@ -28,7 +28,8 @@ export class NativeReadingSelection {
     {
       home: string
       prices: ReadonlyMap<string, VibeRates | null>
-      roots: Set<string> | null
+      roots: Set<string>
+      configRejected: boolean
       deniedRoots: Set<string>
       deniedSessions: Set<string>
     }
@@ -37,12 +38,24 @@ export class NativeReadingSelection {
   private readonly located = new Set<string>()
   readonly deniedHomes = new Set<string>()
 
-  register(home: string, prices: ReadonlyMap<string, VibeRates | null>, roots: Set<string> | null) {
+  register(
+    home: string,
+    prices: ReadonlyMap<string, VibeRates | null>,
+    roots: Set<string>,
+    configRejected: boolean
+  ) {
     const key = vibeUsageHash(home)
-    if (!roots) {
+    if (configRejected) {
       this.deniedHomes.add(home)
     }
-    this.homes.set(key, { home, prices, roots, deniedRoots: new Set(), deniedSessions: new Set() })
+    this.homes.set(key, {
+      home,
+      prices,
+      roots,
+      configRejected,
+      deniedRoots: new Set(),
+      deniedSessions: new Set()
+    })
     return key
   }
 
@@ -58,7 +71,7 @@ export class NativeReadingSelection {
     if (!account) {
       return false
     }
-    if (!account.roots) {
+    if (account.configRejected && (!path || !account.roots.has(dirname(path)))) {
       return true
     }
     return path
@@ -98,7 +111,7 @@ export class NativeReadingSelection {
     const cached = previous.get(reading.event.sessionId)
     if (cached?.readingSources) {
       return cached.readingSources.some(
-        (source) => source.path === path && this.homes.get(source.home)?.roots === null
+        (source) => source.path === path && this.denied(source.home, path)
       )
     }
     if (!cached?.readingHomes) {
@@ -106,7 +119,8 @@ export class NativeReadingSelection {
     }
     let recovered = false
     for (const home of cached.readingHomes) {
-      if (!this.homes.get(home)?.roots?.has(dirname(path))) {
+      const account = this.homes.get(home)
+      if (!account || account.configRejected || !account.roots.has(dirname(path))) {
         continue
       }
       const saved = cached.recoveryReading
@@ -191,7 +205,7 @@ export class NativeReadingSelection {
         }
         // Keep effective prices for pathless v5 readings and while the config is unreadable.
         const rates =
-          source.path && this.homes.get(home)?.roots
+          source.path && !this.homes.get(home)?.configRejected
             ? ratesWithFallback(
                 current,
                 ratesWithFallback(reading.event.rates, source.lastConfiguredRates)

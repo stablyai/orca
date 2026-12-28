@@ -1,6 +1,6 @@
 import { AiVaultScanIssueError } from '../../ai-vault/parsing/session-scan-issues'
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
@@ -134,6 +134,23 @@ async function sessionDirectories(
   }
 }
 
+function hasKnownStore(
+  previous: ReadonlyMap<string, VibeSessionRollup>,
+  home: string,
+  roots: Set<string>
+) {
+  for (const row of previous.values()) {
+    if (
+      row.readingSources?.some(
+        (source) => source.home === home && source.path && roots.has(dirname(source.path))
+      )
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 export async function readVibeSessionReadings(
   homes: string[],
   onFilesScanned: ((count: number) => void) | undefined,
@@ -162,18 +179,16 @@ export async function readVibeSessionReadings(
     const { config, status } = await observeVibeHomeConfig(home)
     const prices = vibeModelPricing(config.models)
     pricing.set(home, prices)
-    if (status === 'rejected') {
-      selection.register(home, prices, null)
-      continue
-    }
     const saveDirs = new Set(
       [home, ...cwds].map((cwd) => configuredVibeSessionSaveDir(home, cwd, config))
     )
-    const homeKey = selection.register(
-      home,
-      prices,
-      new Set([...saveDirs].flatMap((dir) => [dir, join(dir, 'unified')]))
-    )
+    const roots = new Set([...saveDirs].flatMap((dir) => [dir, join(dir, 'unified')]))
+    const rejected = status === 'rejected'
+    const homeKey = selection.register(home, prices, roots, rejected)
+    // Revalidate default-store metadata only if this account was already using that store.
+    if (rejected && !hasKnownStore(previousRollups, homeKey, roots)) {
+      continue
+    }
     for (const saveDir of saveDirs) {
       const root = join(saveDir, 'unified')
       for (const path of await sessionDirectories(home, saveDir, () =>
