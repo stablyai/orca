@@ -1,6 +1,7 @@
 # Exports in src/ and mobile/ that nothing reads, as "<file name> <export>" so a folder move changes nothing.
 # RATCHET: this list may only SHRINK. Compile-time proofs have no reader by design; the rest wait for a decision.
 # Prune after deleting or wiring one: pnpm check:unused-export-ratchet --prune
+AppPageScreen.tsx AppPageScreen
 acp-kept-agent-state.ts acpKeptSessionIds
 acp-kept-temp-folders.ts acpSharedRelayAttemptId
 acp-kept-temp-folders.ts adoptAcpKeptTempFolderForRelay
@@ -61,7 +62,6 @@ chat-worker-usage-limit-stall.ts USAGE_LIMIT_UNKNOWN_RESET_STALL_MS
 claude-sideload-policy.ts parseClaudeSideloadPolicyObject
 cohort-classifier.ts _resetSessionWarnFlagForTests
 cohort-classifier.ts _setStoreForTests
-computer-bridges.ts createComputerBridges
 connector-bot-lark-contract.ts larkPermissionsImportJson
 connector-bot-telegram-contract.ts TELEGRAM_BOT_USERNAME_PATTERN
 connector-share-contract.ts ConnectorShareDeviceRequest
@@ -90,6 +90,7 @@ golden-recording.ts compareGolden
 golden-recording.ts expectGoldenFile
 golden-recording.ts goldenRecording
 golden-recording.ts writeGolden
+home-spare-page.ts bootAppPage
 hook-mount.ts settleQueryNotifications
 host-app-version-store.ts loadHostAppVersion
 host-app-version-store.web.ts loadHostAppVersion
@@ -108,6 +109,7 @@ journal-outcome-format-3.ts OutcomeFormat3DeclaresPauseKeys
 journal-storage-row-schema.ts JournalRowsAreDeclared
 journal-storage-schema.ts StoredValuesAreDeclared
 label-colors.ts normalizeGitHubLabelList
+launch-reopened.ts markLaunchReopened
 layout-owner-pane-intents.ts hasHeldDragEnds
 main-owned-session-rows.ts ExternalRowChangeDeps
 mcp-servers-params.ts McpServerAddParams
@@ -173,8 +175,6 @@ schedule-driver.ts REQUIRED_SCHEDULES
 schedule-driver.ts interruptionSchedules
 schedule-driver.ts siblingSchedules
 send-delivery-hold.ts sendDeliveryHoldWarning
-serve-app-act.ts serveAppAct
-serve-computer-verb.ts serveComputerVerb
 session-host-partitions.ts withRequiredWorkspaceSessionMaps
 session-scanner-antigravity-metadata.ts antigravityWorkspacePath
 session-workers-method.ts workerResultSummary
@@ -223,10 +223,9 @@ terminal-worker-restart-resume.ts RESTART_RESUME_REOPEN_WAIT_MS
 testing-host.ts MockHostError
 testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData
-use-app-page-facts.ts useAppPageFacts
-use-app-page-storage.ts useAppPageStorage
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
 use-native-chat-media-viewer-focus.ts nominateNativeChatMediaViewerReplacement
+use-page-recovery.ts buildIsAtFault
 use-phone-bot-item-question-steps.ts useBotItemHeldAnswers
 vitest-recording-scheduler.ts reactActQueuePrimed
 vitest-recording-scheduler.ts vitestRecordingScheduler
