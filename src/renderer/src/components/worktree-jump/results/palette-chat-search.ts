@@ -102,7 +102,7 @@ export async function searchChats(
       }
       const { projectKey, cursor } = pages[index]
       const more = response.page?.hasMore && response.page.cursor
-      if (projectKey && more && more !== cursor && remaining > 0) {
+      if (more && more !== cursor && remaining > 0) {
         next.push({ projectKey, cursor: more })
         remaining--
       }
