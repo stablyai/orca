@@ -1,0 +1,36 @@
+RULE for the two runs of the doubled-lines fix (PR #89021) after it began to drop output on the server. Written before the trial of the forced
+case had any result. Linux x64. Each part is judged once, when all its jobs are complete.
+
+BUILDS. main = 835105c0dee; fix = 2a4e6e29e42, the PR with that main merged in, so only the fix differs. mainslow and fixslow are the same two
+commits with one lab-only change: the terminal daemon waits 40 ms instead of 2 before it sends output, so its picture regularly arrives before
+the output that the picture shows. 324 = the published v1.4.324. The fix is in the server only, so the tested app is main's, or 324's as the old app.
+Pairs are made and proved as in pairs-rule-mixed.txt.
+
+WHAT IS READ in every flood of both parts, besides the screen as before:
+  lines      0.6 s after the end marker, every row the terminal still holds, history too. Each must be the next number, then the marker once, then
+             the prompt. A number again = repeat; a number left out = missing; anything else = changed. So brief ones count.
+  positions  of every picture and block the app is about to draw, in order. A block that starts before the picture's end and goes on past it is
+             "across". The last 400 are kept for each bad flood, so one is enough to name its cause.
+
+PART 1, forced (forced.py). 4 jobs for each server (Node, Bun, Bun + Bun daemon), each with one session of 45 floods for each pair: main (mainslow),
+fix (fixslow), oldapp (324's app with fixslow), oldserver (main's app with 324's server). Every third flood is a program that prints the same million
+numbers with 11 terminal queries among them and counts the answers. Then, 6 times each (2 for the last two), a flood is met by: a window resize; a
+clear; a disconnect and connect; the server killed; the terminal daemon killed. After each, 60 new lines are printed and must show.
+PASS needs all of these:
+  main                 at least 20 of 540 floods with repeats, or the case was not forced and there is no verdict
+  fix and oldapp each  0 floods with repeated, missing or changed lines, 0 blocks across a picture, every flood finished, exactly 11 answers to
+                       11 queries in every such flood, and the new lines shown whole after every event. A terminal whose program died with its
+                       daemon may need a new terminal; that one must work.
+  main and oldserver are reported for comparison. A miss that main has too is still a miss, and is said to be on main as well.
+
+PART 2, natural floods (pairs.py drop). Builds main and fix, no delay. Size and limits of pairs-rule-lines.txt: 24 jobs, 5,760 floods a build; never
+finished at most 3; lasting wrong at most 3, each looked at; freezes at most 0.5 in 100 floods more (upper end); output time at most 5% more on each
+server (upper end). New: 0 floods with missing lines with the fix. If there is one, its positions say why; it stays a miss in the verdict.
+Brief repeats are counted and shown for both builds, not limited: natural floods have too few to compare.
+
+VOID, as before: a job is replaced once, and only if its runner or setup failed; over 0.5% of floods without a reading means no verdict.
+A short trial of every server and pair comes first. Its numbers are not used. If it shows that the check itself is wrong, the check is corrected here,
+with the reason, before the run.
+
+NOT IN THIS RUN: several windows or a phone on one terminal, and a daemon connection that drops and comes back. Those are in the tests and the made-up
+floods on the real server code. Left for a separate PR: a terminal opened during a flood, and an older picture that arrives after a newer one.
