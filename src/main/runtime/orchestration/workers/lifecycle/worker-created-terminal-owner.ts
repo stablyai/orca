@@ -1,6 +1,7 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import type { RpcCallerIdentity } from '../../../rpc/callers/rpc-caller-identity'
 import {
@@ -16,10 +17,9 @@ import { resolveStructuredWorkerIdentityForSession } from '../../terminal-author
  *  with it. People's windows and phones send no caller, and any other agent's terminal or chat names no
  *  worker, so their terminals get no owner; nor does one created with --keep-open. */
 export function bindTerminalToCallingWorker(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'getExistingOrchestrationDb' | 'getTerminalPaneKey' | 'getTerminalHandleForPaneKey'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey' | 'getTerminalHandleForPaneKey'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'> }
+  },
   caller: {
     caller?: RpcCallerIdentity
     orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
@@ -30,7 +30,7 @@ export function bindTerminalToCallingWorker(
   const evidence = caller.orchestrationCompatibilityEvidence
   const db =
     !keepOpen && caller.caller?.kind === 'local-cli' && evidence
-      ? runtime.getExistingOrchestrationDb()
+      ? runtime.parts.orchestration.getExistingOrchestrationDb()
       : null
   if (!db || !evidence) {
     return

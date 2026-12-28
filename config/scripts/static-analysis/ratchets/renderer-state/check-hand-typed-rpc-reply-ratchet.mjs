@@ -14,6 +14,7 @@ const RENDERER_ROOT = 'src/renderer/src'
 const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
 const CLI_DOMAINS = new Set([
+  'automation',
   'bots',
   'browser',
   'computer',
@@ -22,17 +23,14 @@ const CLI_DOMAINS = new Set([
   'jira',
   'linear',
   'orchestration',
+  'plugins',
   'projectGroup',
   'repo',
+  'status',
   'terminal',
   'worktree'
 ])
 const CLI_UNMAPPED_METHODS = new Set([
-  // Their handlers are declared to answer `unknown`.
-  'orchestration.send',
-  'orchestration.workerStart',
-  // Its params are checked outside src/shared.
-  'orchestration.taskUpdate',
   // Its row type requires fields that hosts before v1.4.96 omit.
   'worktree.ps'
 ])

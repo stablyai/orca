@@ -12,6 +12,20 @@ import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
 
+// Classic 20+-char GitLab PATs (including trailing -/_) and GitLab 17.5+ routable PATs (.01.<crc>).
+const GITLAB_PAT_RE =
+  /(?<![A-Za-z0-9])glpat-([A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?)/g
+
+// Require mixed case or letters with digits so worded/repeated placeholders (glpat-xxxx..., glpat-your-token-...) stay readable.
+function replaceGitLabTokens(input: string, marker: string): string {
+  return input.replace(GITLAB_PAT_RE, (match, body: string) => {
+    const hasLower = /[a-z]/.test(body)
+    const hasUpper = /[A-Z]/.test(body)
+    const hasDigit = /\d/.test(body)
+    return (hasLower && hasUpper) || (hasDigit && (hasLower || hasUpper)) ? marker : match
+  })
+}
+
 type ProviderPattern =
   | { tag: string; re: RegExp }
   | { tag: string; replace: (input: string, marker: string) => string }
@@ -22,7 +36,11 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
   { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
-  { tag: 'aws-access-key-id', re: /AKIA[0-9A-Z]{16}/g },
+  { tag: 'gitlab-token', replace: replaceGitLabTokens },
+  {
+    tag: 'aws-access-key-id',
+    re: /AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9])ASIA[0-9A-Z]{16}(?![A-Za-z0-9])/g
+  },
   {
     tag: 'aws-secret-access-key',
     re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
@@ -31,6 +49,7 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
   // rescan of a long run from every "eyJ" inside it.
   { tag: 'jwt', replace: replaceJwts },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
+  { tag: 'slack-token', re: /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g },
   {
     tag: 'pem',
     // Keep complete blocks independent and remove unfinished secret suffixes.
