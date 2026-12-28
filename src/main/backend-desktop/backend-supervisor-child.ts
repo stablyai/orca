@@ -174,6 +174,9 @@ export function spawnBackendChild(args: {
     childPid = child.pid
     if (!args.isCurrent(child) || !args.isDesiredRunning()) {
       child.kill()
+    } else if (!settled) {
+      // The launch may block off this thread; the entry still gets the whole budget to start.
+      startupTimer.arm()
     }
   })
   const finalizeExit = (code: number | null): void => {

@@ -168,6 +168,12 @@ export class UtilityWorkerHost {
       readyTimer: setTimeout(() => this.giveUp(host, 'ready-timeout'), HOST_READY_TIMEOUT_MS)
     }
     this.host = host
+    // The launch may block off this thread; the entry still gets the whole budget to load.
+    child.once('spawn', () => {
+      if (!host.retired) {
+        host.readyTimer.refresh()
+      }
+    })
     child.stderr?.on('data', (chunk: Buffer) => {
       console.error(`[${this.serviceName}]`, String(chunk).trimEnd())
     })
