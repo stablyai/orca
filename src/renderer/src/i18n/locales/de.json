@@ -35478,6 +35478,8 @@
         "groupsHeading": "{{service}}-Gruppen",
         "addPeopleOrGroups": "Personen oder Gruppen hinzufügen",
         "noMatchWithGroups": "Keine Gruppe oder Person für „{{query}}“ gefunden",
+        "noMatchColleaguesDetail": "Hier erscheinen Gruppen, denen {{name}} angehört, und Personen, die der Bot in {{org}} suchen darf.",
+        "findColleagues": "Um alle Kollegen nach Namen zu finden, <permissions>erlaube dieser App die Personensuche</permissions>",
         "noMatchWithGroupsDetail": "Hier erscheinen Gruppen, denen {{name}} angehört, und Personen, die der Bot in {{org}} gesehen hat.",
         "outsidersWithGroups": "Alle anderen in {{org}}, die keiner der Gruppen {{groups}} angehören, erhalten den Hinweis, dass nur der Eigentümer oder eingeladene Personen fragen dürfen.",
         "groupNoteOne": "Alle in der Gruppe {{groups}} können {{name}} per @Erwähnung in der Gruppe fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen.",

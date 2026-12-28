@@ -1,5 +1,5 @@
 import { translate } from '../../i18n/mobile-i18n'
-import type { ProjectDetailLoadingModel } from './use-mobile-tasks-project-detail-loading'
+import type { ProjectRowEditorsModel } from './use-project-row-editors'
 import { useEffect } from 'react'
 import type { GitHubIssueType } from '../mobile-tasks-view-state-types'
 import {
@@ -13,7 +13,7 @@ import {
   githubProjectLabelListRead
 } from './mobile-task-project-board-operations'
 
-export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoadingModel) {
+export function useMobileTasksProjectMetadataLoading(model: ProjectRowEditorsModel) {
   const {
     activeGitHubProjectHost,
     client,
@@ -207,7 +207,4 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
       stale = true
     }
   }, [activeGitHubProjectHost, client, projectIssueTypeRepository, tasksSupported])
-  return model
 }
-
-export type ProjectMetadataLoadingModel = ReturnType<typeof useMobileTasksProjectMetadataLoading>
