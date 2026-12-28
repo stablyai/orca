@@ -51,6 +51,9 @@ declare module '@xterm/addon-serialize' {
   }
 
   export interface ISerializeOptions {
+    /** Orca: reports a replaceable normal-buffer repaint as offsets in the returned string. Ignored with range. */
+    onNormalBufferWrap?: (start: number, end: number, replacement: string) => void;
+
     /**
      * The row range to serialize. The an explicit range is specified, the cursor will get its final
      * repositioning.
