@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
+import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
 import { useComposerAsyncState } from './async-composer-state'
 import { resolveComposerAgentRows } from './card-projection/composer-agent-rows-target'
@@ -20,15 +21,15 @@ import { useQuickSubmitAction } from './submission/quick-submit-action'
 import { useQuickSubmitPreparation } from './submission/quick-submit-preparation'
 import { useQuickSubmitSourcePreparation } from './submission/quick-submit-source-preparation'
 import { useWorkspaceIdentityState } from './workspace-identity/workspace-identity-state'
+import { useProjectGroupSetup } from './workspace-setup/use-project-group-setup'
 import { useSetupAgentStartupPolicy } from './workspace-setup/use-setup-agent-startup-policy'
-import { useSetupHookCheck } from './workspace-setup/use-setup-hook-check'
+import { useSetupScript } from './workspace-setup/use-setup-script'
 import { useBranchStartPointActions } from './workspace-start-point/branch-start-point-actions'
 import { useWorkItemSourceActions } from './workspace-start-point/work-item-source-actions'
 import {
   type ComposerStateInput,
   useComposerTargetStore
 } from './workspace-target/composer-target-store'
-import { useHostRuntimeEffects } from './workspace-target/host-runtime-effects'
 import { useComposerInitialTargetState } from './workspace-target/initial-target-state'
 import { useProjectTargetActions } from './workspace-target/project-target-actions'
 import { useRepoSelectionDefaults } from './workspace-target/repo-selection-defaults'
@@ -38,6 +39,7 @@ import { useDisabledAgents } from './workspace-target/use-disabled-agents'
 import { useSelectedRepoAgents } from './workspace-target/use-selected-repo-agents'
 import { useSelectedRepoSlug } from './workspace-target/use-selected-repo-slug'
 import { useSparseCheckout } from './workspace-target/use-sparse-checkout'
+import { useSshConnectActions } from './workspace-target/use-ssh-connect-actions'
 import type { ComposerGroups } from './composer-groups'
 
 // Top-level so React Compiler compiles the hook without dynamic-import bailouts.
@@ -90,19 +92,21 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     isGit: runtimeTargetSelection.selectedRepoIsGit,
     target: runtimeTargetSelection.selectedRepoTarget
   })
-  const setupHookCheck = useSetupHookCheck({
-    selectedRepoExecutionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
-    selectedRepoHookContextKey: runtimeTargetSelection.selectedRepoHookContextKey
-  })
+  const { initialChoices, initialProjectGroupId, initialRepoId, preparingWorkspace } =
+    composerTargetStore
+  const { selectedProjectGroup } = initialTargetState
+  // Both can ask a server, so they stay before the retired names, presets and agents.
+  const groupSetup = useProjectGroupSetup(
+    preparingWorkspace && runtimeTargetSelection.isProjectGroupTarget ? selectedProjectGroup : null,
+    selectedProjectGroup?.id === initialProjectGroupId ? initialChoices?.setupDecision : undefined
+  )
+  const setupSupport = useFolderSetupSupport(runtimeTargetSelection.selectedRepo)
   const derivedComposerState = useDerivedComposerState({
     composerTargetStore,
-    initialTargetState,
     runtimeTargetSelection,
     sourceContextState,
     workspaceIdentityState,
-    asyncComposerState,
-    selectedRepoSlug,
-    setupHookCheck
+    selectedRepoSlug
   })
   useRepoSelectionDefaults({
     composerTargetStore,
@@ -112,7 +116,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   })
   const sparseCheckout = useSparseCheckout({
     initial: options.initialChoices?.sparse,
-    enabled: composerTargetStore.preparingWorkspace,
+    enabled: preparingWorkspace,
     repoId: runtimeTargetSelection.repoId,
     executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
     connectionId: runtimeTargetSelection.selectedRepo?.connectionId,
@@ -124,17 +128,30 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeEnvironmentId: runtimeTargetSelection.selectedRepoRuntimeEnvironmentId?.trim() || null,
     disabledTuiAgents
   })
-  const hostRuntimeEffects = useHostRuntimeEffects({
-    runtimeTargetSelection,
-    asyncComposerState,
-    setupHookCheck
+  const setupScript = useSetupScript({
+    repoId: runtimeTargetSelection.repoId,
+    selectedRepo: runtimeTargetSelection.selectedRepo,
+    executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
+    runtimeEnvironmentId: runtimeTargetSelection.selectedRepoRuntimeEnvironmentId,
+    support: setupSupport,
+    enabled: preparingWorkspace,
+    // A project group keeps its own answer.
+    initialChoice:
+      initialRepoId && !initialProjectGroupId && initialChoices?.setupDecision
+        ? { repoId: initialRepoId, decision: initialChoices.setupDecision }
+        : null,
+    keepsChoice: composerTargetStore.keepsSetupChoice
+  })
+  const sshConnectActions = useSshConnectActions({
+    repoId: runtimeTargetSelection.repoId,
+    executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
+    connectionId: runtimeTargetSelection.selectedRepoConnectionId,
+    projectGroupConnectionId: runtimeTargetSelection.folderTargetConnectionId
   })
   useSourcePrefetchEffects({
     composerTargetStore,
     runtimeTargetSelection,
-    workspaceIdentityState,
-    asyncComposerState,
-    derivedComposerState
+    workspaceIdentityState
   })
   const githubSourceApplication = useGitHubSourceApplication({
     sourceContextState,
@@ -227,7 +244,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     disabledTuiAgents,
     asyncComposerState,
-    derivedComposerState,
+    groupSetup,
     githubSubmitResolution,
     composerNavigationActions
   })
@@ -249,8 +266,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
-    setupHookCheck,
-    derivedComposerState,
+    setupScript,
     quickSubmitSourcePreparation
   })
   const quickCreationExecution = useQuickCreationExecution({
@@ -272,6 +288,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState,
     derivedComposerState,
+    setupScript,
     sparseCheckout,
     githubSubmitResolution,
     branchStartPointActions,
@@ -288,11 +305,12 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     asyncComposerState,
     setupAgentStartupPolicy,
     selectedRepoSlug,
-    setupHookCheck,
+    groupSetup,
     derivedComposerState,
     sparseCheckout,
     detectedAgentIds,
-    hostRuntimeEffects,
+    setupScript,
+    sshConnectActions,
     githubSourceApplication,
     githubSubmitResolution,
     sourceIdentityActions,

@@ -1,7 +1,6 @@
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
-  AgentSessionHistoryResult,
   AgentSessionMutationResult,
   AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
@@ -59,11 +58,11 @@ async function knownFence(target: RuntimeClientTarget, sessionId: string): Promi
     return known
   }
   // Current hosts ignore it; an older host checks it, so read the one it serves now.
-  const history = await callStructuredAgentSession<AgentSessionHistoryResult>(
-    target,
-    'agentSession.history',
-    { sessionId, direction: 'tail', limit: 1 }
-  )
+  const history = await callStructuredAgentSession(target, 'agentSession.history', {
+    sessionId,
+    direction: 'tail',
+    limit: 1
+  })
   const fence = history.page.fence ?? (!history.ok ? history.fence : undefined)
   if (typeof fence !== 'number') {
     return null
