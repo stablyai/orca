@@ -355,8 +355,8 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       onLive: (record, connection) => {
         const account = talker(record)
         if (account && connection) {
-          this.deps.inbox.connected()
           this.deps.outbox.connected(account, connection)
+          this.deps.inbox.connected()
         } else if (account) {
           this.deps.outbox.disconnected(account.id)
         }

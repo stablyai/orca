@@ -25,6 +25,8 @@ const planSchema = lazyZodSchema(() =>
     posts: z.array(
       z.object({ id: z.string(), text: z.string(), tried: z.literal(true).optional() })
     ),
+    /** Opened by the app for this answer, in a chat of two. */
+    thread: z.string().optional(),
     lateTold: z.literal(true).optional()
   })
 )

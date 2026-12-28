@@ -10,11 +10,11 @@ import type { ConversationEvent } from '../../external-conversations/external-co
 import type { ExternalConversationHost } from '../../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import type { ConnectorStartInput } from '../../external-conversations/external-conversation-types'
-import { asLocalBridge } from '../../external-conversations/external-conversation-watch-audiences'
+import { rewatchLocal } from '../../external-conversations/external-conversation-watch-audiences'
 import type { ChatAppOutbox } from './chat-app-outbox'
 
 /** A question that the assistant asked in the chat, as a post. */
-type Card = { externalId: string; promptId: string; post?: string; at: number }
+type Card = { externalId: string; promptId: string; post?: string; sentAt?: number }
 
 /** Shows the questions of an assistant in the chat app, and reads what people type as the answer. */
 export class ChatAppQuestions {
@@ -28,20 +28,22 @@ export class ChatAppQuestions {
       seam: () => ExternalConversationSeam | null
       host: () => ExternalConversationHost
       outbox: ChatAppOutbox
-      now?: () => number
     }
   ) {}
 
-  /** Also what makes Orca note how the turns of these chats end. */
-  watch(): void {
-    this.unwatch ??=
-      this.deps.seam()?.watch(asLocalBridge(this.deps.host()), (event) => {
+  /** Also what makes Orca note how the turns of these chats end. `replay`: an account just connected,
+   *  and what was asked meanwhile has to be shown there. */
+  watch(replay = false): void {
+    const seam = this.unwatch && !replay ? null : this.deps.seam()
+    if (seam) {
+      this.unwatch = rewatchLocal(seam, this.deps.host(), this.unwatch, (event) => {
         if (event.kind !== 'snapshot' && event.conversation.source === 'plugin') {
           void this.cards
             .handle(event, this.ops(event))
             .catch((error: unknown) => console.warn('[chat-apps] could not show a question', error))
         }
-      }) ?? null
+      })
+    }
   }
 
   close(): void {
@@ -77,7 +79,9 @@ export class ChatAppQuestions {
         (replyTo
           ? replyTo.id === card.post
           : parsePluginConversation(key.externalId).kind === 'direct' &&
-            (sentAt === undefined || sentAt >= card.at)),
+            sentAt !== undefined &&
+            card.sentAt !== undefined &&
+            sentAt > card.sentAt),
       retire: async () => undefined,
       say: (text) => this.say(key.externalId, text)
     })
@@ -87,16 +91,15 @@ export class ChatAppQuestions {
     return {
       post: async (prompt) => {
         const isDirect = parsePluginConversation(externalId).kind === 'direct'
-        const { masked, text, how } = connectorPromptText(prompt, isDirect)
-        // Whole seconds are all that some apps say about a message.
-        const at = Math.floor((this.deps.now ?? Date.now)() / 1_000) * 1_000
+        const { masked, text } = connectorPromptText(prompt, isDirect)
+        // Not every app says when a message was written, and then only a reply counts.
+        const { how } = connectorPromptText(prompt, false)
         const result = await this.say(externalId, masked ? text : `${text}\n\n${how}`)
         if (result.kind !== 'done') {
           throw new Error(`the chat app did not take it: ${result.kind}`)
         }
-        return masked
-          ? null
-          : { externalId, promptId: prompt.promptId, ...(result.id ? { post: result.id } : {}), at }
+        const { id: post, sentAt } = result
+        return masked ? null : { externalId, promptId: prompt.promptId, post, sentAt }
       },
       retire: async (cards, why) => {
         if (why.kind === 'answered') {

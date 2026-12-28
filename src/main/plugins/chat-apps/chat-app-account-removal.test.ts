@@ -153,6 +153,7 @@ describe('Removing the accounts of a chat app', () => {
     const messaging: Partial<BotMessagingHosts> = {}
     const runtime = {
       parts: { bots: messaging },
+      ensureStructuredAgentSessionHost: async () => null,
       bots: {
         update: (...input: Parameters<BotController['update']>) => controller.update(...input)
       },

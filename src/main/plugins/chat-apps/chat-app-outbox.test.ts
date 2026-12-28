@@ -138,6 +138,80 @@ it('goes on with the next part when Orca quits during a pause between two', asyn
   expect(asked[2]!.id).toBe(asked[1]!.id)
 })
 
+it('does not send an answer again that was read once more while it was on its way', async () => {
+  const arrives = Promise.withResolvers<ChatSendResult>()
+  const slowRead = Promise.withResolvers<void>()
+  const { readOwed } = saved.journal
+  let reads = 0
+  vi.spyOn(saved.journal, 'readOwed').mockImplementation(async (...where) => {
+    const page = [...(await readOwed(...where))]
+    await (++reads > 1 ? slowRead.promise : undefined)
+    return page
+  })
+  app = () => arrives.promise
+  owe('hello')
+  const { outbox } = startOrca()
+  await expect.poll(texts).toEqual(['hello'])
+  outbox.repliesFilled()
+  await expect
+    .poll(() => reads, { timeout: 200 })
+    .toBe(2)
+    .catch(() => undefined)
+  arrives.resolve({ kind: 'done' })
+  await expect.poll(waiting).toBe(0)
+  slowRead.resolve()
+  await expect(expect.poll(() => asked.length, { timeout: 300 }).toBe(2)).rejects.toThrow()
+})
+
+it('keeps the thread that the app opens in a chat of two for that one answer', async () => {
+  app = ({ text }) => ({ kind: 'done', ...(text === PARTS[0] ? { thread: 't1' } : {}) })
+  owe(LONG, { message: 'q1' })
+  owe('later one', { message: 'q2' })
+  startOrca(12)
+  await expect.poll(waiting).toBe(0)
+  expect(asked.map(({ thread }) => thread)).toEqual([undefined, 't1', 't1', undefined])
+})
+
+it('knows that a post did not go which still waited for another one of the chat', async () => {
+  app = () => new Promise(() => undefined)
+  owe('one', { place: 'room:thread/t1', message: 'q1' })
+  owe('two', { place: 'room:thread/t2', message: 'q2' })
+  const { state } = startOrca()
+  await expect.poll(texts).toEqual(['one'])
+  await state.saved()
+  quit()
+  app = () => ({ kind: 'done' })
+  startOrca()
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual(['one', 'two'])
+  expect(told).toMatchObject([{ code: 'answerUnsure', detail: 'one' }])
+})
+
+it('does not send what became too old while it waited for another post of the chat', async () => {
+  const arrives = Promise.withResolvers<ChatSendResult>()
+  app = () => arrives.promise
+  owe('one', { place: 'room:thread/t1', message: 'q1' })
+  owe('two', { place: 'room:thread/t2', message: 'q2' })
+  startOrca()
+  await expect.poll(texts).toEqual(['one'])
+  clock += 25 * HOUR
+  arrives.resolve({ kind: 'done' })
+  await expect.poll(waiting).toBe(0)
+  expect(texts()).toEqual(['one'])
+  expect(codes()).toEqual(['answerTooOld'])
+})
+
+it('tells of two answers in a row, each on its own', async () => {
+  app = ({ text }) => (text === 'first' ? { kind: 'never', why: 'refused' } : { kind: 'unknown' })
+  owe('first', { message: 'q1' })
+  owe('second', { message: 'q2' })
+  startOrca()
+  await expect.poll(waiting).toBe(0)
+  expect(codes()).toEqual(['answerRefused', 'answerUnsure'])
+  // The same key twice within five seconds shows only the first notice.
+  expect(new Set(told.map(({ about }) => about)).size).toBe(2)
+})
+
 it('gives up an answer that the app refuses, with its reason, and goes on', async () => {
   app = ({ text }) =>
     text === PARTS[1]
