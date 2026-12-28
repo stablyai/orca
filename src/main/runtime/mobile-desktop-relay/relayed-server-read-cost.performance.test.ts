@@ -75,7 +75,6 @@ function server(count: number) {
       host: {
         getRuntimeId: () => 'rt-server'
       },
-
       overview: {
         getWorktreePs: async () => ({
           worktrees: Array.from({ length: count }, (_, index) => serverRow(index, version)),

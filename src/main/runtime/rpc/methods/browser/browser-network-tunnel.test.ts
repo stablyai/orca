@@ -45,7 +45,6 @@ function runtime(cleanups = new Map<string, () => void>()): OrcaRuntimeService {
         getRuntimeId: () => 'runtime-a',
         getStartedAt: () => 1
       },
-
       browser: { hostLeases: new BrowserHostLeaseRegistry({ authorityRuntimeId: 'runtime-a' }) }
     },
     registerSubscriptionCleanup: (id: string, cleanup: () => void) => cleanups.set(id, cleanup)

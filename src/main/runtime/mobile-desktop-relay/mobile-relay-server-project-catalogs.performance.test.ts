@@ -47,7 +47,6 @@ function makeHarness(serverIds: readonly string[] = ['remote-1', 'remote-2']) {
         host: {
           peekStore: () => store
         },
-
         window: {
           isAuthoritativeWindowLive: (windowId: number | null) =>
             liveWindowId !== null && (windowId === null || windowId === liveWindowId)

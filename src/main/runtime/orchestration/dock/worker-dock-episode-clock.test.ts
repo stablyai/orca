@@ -75,7 +75,6 @@ function dockAt(minute: number) {
           processIncarnation: 'incarnation'
         })
       },
-
       agents: {
         readAgentStatusOfPanes: () => server.getStatusSnapshotForPane(PANE).slice(0, 1),
         getAgentStatusTerminalHandleForPaneKey: () => 'term_worker'

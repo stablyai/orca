@@ -269,7 +269,6 @@ export async function runCleanupScenario(args: {
           inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
         })
       },
-
       orchestration: { getExistingOrchestrationDb: () => db },
       queries: {
         listTerminals: () =>

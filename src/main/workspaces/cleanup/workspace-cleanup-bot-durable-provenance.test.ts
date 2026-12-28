@@ -216,7 +216,6 @@ async function runPass(wt: ReturnType<typeof createWt>, branch: string, a: PassO
       host: {
         readStoreInstallationId: async () => a.instId ?? INST
       },
-
       orchestration: { getExistingOrchestrationDb: () => a.db ?? null },
       commands: {
         hostPRCache,

@@ -65,7 +65,6 @@ function createFixture(stopReceipt: unknown) {
         getRuntimeId: () => 'rt_home',
         readMachineName: () => 'home-a'
       },
-
       orchestration: {
         getOrchestrationDb: () => db,
         resolveOrchestrationWorkerServer: async () => SERVER,

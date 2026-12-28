@@ -157,7 +157,6 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
             getFolderWorkspaces: () => []
           })
         },
-
         orchestration: { getOrchestrationDb: () => null },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} }
       },

@@ -126,9 +126,9 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
     runtime: {
       parts: {
         host: {
+          readStoreInstallationId: async () => undefined,
           getLocalProvider: () => ({ listProcesses: async () => [] })
         },
-
         orchestration: { getExistingOrchestrationDb: () => null },
         queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
         commands: { hostPRCache: null },
@@ -338,9 +338,9 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
         onClientEvent: () => () => {},
         parts: {
           host: {
+            readStoreInstallationId: async () => undefined,
             getLocalProvider: () => ({ listProcesses: async () => [] })
           },
-
           orchestration: { getExistingOrchestrationDb: () => null },
           queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
           commands: { hostPRCache: null },

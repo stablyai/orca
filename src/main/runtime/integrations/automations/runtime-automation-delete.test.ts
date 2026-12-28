@@ -207,7 +207,6 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
       host: {
         openAgentSessionRecordStore: async () => current.store
       },
-
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: {
         chatTabPersonOf: () => undefined,

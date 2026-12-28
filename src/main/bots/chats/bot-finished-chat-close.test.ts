@@ -116,7 +116,6 @@ describe('closeFinishedBotChat', () => {
               getBotsIncludingPending: () => bg.bots
             })
         },
-
         orchestration: {
           getExistingOrchestrationDb: () => d,
           getOrchestrationDb: () => d

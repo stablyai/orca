@@ -26,7 +26,6 @@ beforeEach(() => {
         getRuntimeId: () => 'runtime-a',
         getStartedAt: () => 1
       },
-
       browser: { hostLeases: new BrowserHostLeaseRegistry({ authorityRuntimeId: 'runtime-a' }) }
     },
     registerSubscriptionCleanup: () => {}

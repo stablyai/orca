@@ -19,7 +19,6 @@ it('skips storage for pinned bots and reads group records once for Default bots'
         host: {
           requireStore: () => ({ getSettings: () => ({}) })
         },
-
         orchestration: {
           getExistingOrchestrationDbForReceipts: () => {
             opens++

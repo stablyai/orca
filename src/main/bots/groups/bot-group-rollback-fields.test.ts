@@ -51,7 +51,6 @@ function groupsOn(
       host: {
         requireStore: () => ({ getFolderWorkspace: () => ({ lastActivityAt }) })
       },
-
       orchestration: { getOrchestrationDb: () => orchestration },
       sidebar: { sidebarFacts: null }
     },

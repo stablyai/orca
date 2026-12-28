@@ -96,7 +96,6 @@ function makeHarness(options: {
       host: {
         requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
       },
-
       catalog: {
         resolveManagedTerminalWorkspaceTarget: async () => ({
           scope: { folderWorkspace: null },

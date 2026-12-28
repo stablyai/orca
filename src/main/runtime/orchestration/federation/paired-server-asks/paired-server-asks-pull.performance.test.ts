@@ -35,7 +35,6 @@ function makeRig(count: number) {
         getRuntimeId: () => 'rt-local',
         readMachineName: () => 'Local Mac'
       },
-
       orchestration: {
         getOrchestrationDb: () => ({ db: { prepare: () => stmt } }),
         listOrchestrationWorkerServers: async () => [...servers.values()],

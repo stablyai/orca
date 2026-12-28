@@ -224,7 +224,6 @@ async function startWorker(options?: { asleep?: boolean }) {
         host: {
           readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' })
         },
-
         agents: {
           readAgentStatusOfPanes: () => [],
           getAgentStatusTerminalHandleForPaneKey: () => undefined

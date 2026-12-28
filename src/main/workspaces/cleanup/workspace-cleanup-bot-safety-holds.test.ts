@@ -198,6 +198,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          host: { readStoreInstallationId: async () => undefined },
           orchestration: {
             getExistingOrchestrationDb: () => {
               throw new Error('SQLITE_CORRUPT: database disk image is malformed')
@@ -399,6 +400,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         parts: {
+          host: { readStoreInstallationId: async () => undefined },
           orchestration: { getExistingOrchestrationDb: () => null },
           commands: { hostPRCache: null },
           overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
@@ -550,7 +552,6 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
           host: {
             getLocalProvider: () => ({ listProcesses: async () => [] })
           },
-
           queries: { listTerminals: async () => ({ truncated: false, terminals: [] }) }
         }
       } as unknown as OrcaRuntimeService,

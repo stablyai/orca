@@ -32,7 +32,6 @@ function makeHostRuntime(
       host: {
         getRuntimeId: () => runtimeEpoch
       },
-
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db
@@ -66,7 +65,6 @@ function makeHomeRuntime(
       host: {
         getRuntimeId: () => 'home-epoch-1'
       },
-
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db,
@@ -306,6 +304,7 @@ describe('federated worker stop and release reconciliation after paired host res
       getTerminalPaneKey: () => 'tab-1:leaf-1',
       getTerminalProcessIncarnation: () => MINTED_INC,
       parts: {
+        host: liveShellHost.parts.host,
         orchestration: liveShellHost.parts.orchestration,
         queries: { showTerminal: async () => ({ handle: 'term_mac_1', connected: true }) },
         registry: { getTerminalLivenessVerdict: () => ({ status: 'live' }) },

@@ -143,7 +143,6 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
             options.advertiseScreencast === false ? [] : [BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
         })
       },
-
       browser: noClientBrowserPages,
       commands: { recordFeatureInteraction: () => {} },
       layout: {

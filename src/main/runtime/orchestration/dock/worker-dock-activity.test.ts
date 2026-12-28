@@ -65,7 +65,6 @@ const runtime = {
     host: {
       readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' as const })
     },
-
     agents: {
       readAgentStatusOfPanes: () => [],
       getAgentStatusTerminalHandleForPaneKey: () => undefined

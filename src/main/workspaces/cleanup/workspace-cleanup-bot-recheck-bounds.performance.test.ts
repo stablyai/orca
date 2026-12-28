@@ -204,7 +204,6 @@ describe('bot worktree cleanup removal-recheck O(1) bounds', () => {
         host: {
           readStoreInstallationId: async () => 'i1'
         },
-
         orchestration: { getExistingOrchestrationDb },
         commands: { hostPRCache },
         overview: { getWorktreePs }

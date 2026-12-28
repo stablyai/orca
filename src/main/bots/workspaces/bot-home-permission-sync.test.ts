@@ -262,7 +262,6 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         host: {
           requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
         },
-
         orchestration: { getExistingOrchestrationDbForReceipts: () => db },
         chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
       }

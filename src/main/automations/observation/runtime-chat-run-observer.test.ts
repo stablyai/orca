@@ -159,7 +159,8 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
         openAgentSessionRecordStore: async () => ({
           getOperationRow: () => chat.operationRow,
           getConversation: () => ({ provider: 'claude', location: { workspaceId: 'ws-1' } })
-        })
+        }),
+        requireStore: () => ({ listAutomations: () => [] })
       },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} }
     }

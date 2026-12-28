@@ -384,6 +384,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
         runtime: {
           parts: {
+            host: { readStoreInstallationId: async () => undefined },
             orchestration: { getExistingOrchestrationDb: () => db },
             commands: { hostPRCache: null },
             overview: {
@@ -481,9 +482,9 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       const runtime = {
         parts: {
           host: {
+            readStoreInstallationId: async () => undefined,
             getLocalProvider: () => ({ listProcesses: async () => [] })
           },
-
           orchestration: { getExistingOrchestrationDb: () => db },
           queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
           commands: { hostPRCache: null },
@@ -703,9 +704,9 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     const runtime = {
       parts: {
         host: {
+          readStoreInstallationId: async () => undefined,
           getLocalProvider: () => ({ listProcesses: async () => [] })
         },
-
         orchestration: { getExistingOrchestrationDb: () => db },
         catalog: { listRepos: () => [repo] },
         queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },

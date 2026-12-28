@@ -96,7 +96,6 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
               host: {
                 readStoreInstallationId: async () => 'install-1'
               },
-
               orchestration: { getExistingOrchestrationDb: () => null },
               commands: { hostPRCache: null }
             },
@@ -130,7 +129,6 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
               host: {
                 readStoreInstallationId: async () => 'install-1'
               },
-
               orchestration: { getExistingOrchestrationDb: runtimeGetDbSpy },
               commands: { hostPRCache: null }
             },
@@ -169,7 +167,6 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
                 host: {
                   readStoreInstallationId: async () => 'install-1'
                 },
-
                 orchestration: { getExistingOrchestrationDb: () => null },
                 commands: { hostPRCache: null }
               },
@@ -214,7 +211,6 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
                 host: {
                   readStoreInstallationId: async () => 'install-1'
                 },
-
                 orchestration: { getExistingOrchestrationDb: () => null },
                 commands: { hostPRCache: null }
               },
@@ -282,7 +278,6 @@ describe('manual Review Workspaces per-pass probe bounds', () => {
               host: {
                 readStoreInstallationId: async () => 'install-1'
               },
-
               orchestration: { getExistingOrchestrationDb: () => null },
               commands: { hostPRCache: null }
             },

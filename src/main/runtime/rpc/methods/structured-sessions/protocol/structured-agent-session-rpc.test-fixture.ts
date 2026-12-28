@@ -193,7 +193,6 @@ export function dispatcher(
         // The host reads saved settings privately; follow the client settings each test chose.
         requireStore: () => ({ getSettings: () => runtime.parts.host.getClientSettings() })
       },
-
       browser: noClientBrowserPages,
       chatHost: {
         structuredAgentModelCatalog: async () => getStructuredAgentSessionHost()?.deps.modelCatalog,

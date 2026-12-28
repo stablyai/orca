@@ -213,7 +213,6 @@ async function createHarness(
       host: {
         requireStore: () => ({ getSettings: () => ({}) })
       },
-
       orchestration: { getOrchestrationDb: () => db },
       chatHost: { ensureStructuredAgentSessionHost: async () => {} }
     }

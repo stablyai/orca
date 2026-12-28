@@ -77,7 +77,6 @@ async function restore(
             }
           }
         },
-
         agents: { getAgentRowsForProviderSession: () => [makeRow({ paneKey: holder })] },
         chats: { mayRunInAnotherTerminal: async () => false }
       }
