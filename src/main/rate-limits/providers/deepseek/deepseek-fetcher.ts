@@ -7,8 +7,7 @@ import type {
   UsageRateLimitFailureKind
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
-import { DEEPSEEK_BALANCE_URL } from '../usage-endpoints'
+import { DEEPSEEK_BALANCE_URL, getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 
 const DEEPSEEK_REQUEST_TIMEOUT_MS = 15_000

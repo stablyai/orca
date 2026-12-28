@@ -7,10 +7,10 @@ import {
   localZcodeCredentialHost,
   type ZcodeCredentialHost
 } from '../../../zcode/zcode-v2-plan-credentials'
-import { ZCODE_USAGE_HOSTS, zcodeQuotaUrl } from '../usage-endpoints'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { asPlainRecord } from '../../../../shared/validation/plain-record'
 
+const SUPPORTED_HOSTS = new Set(['api.z.ai', 'open.bigmodel.cn', 'dev.bigmodel.cn'])
 const CREDENTIAL_IDENTITY_KEY = randomBytes(32)
 export const ZCODE_PLAN_CREDENTIAL_SOURCE = 'orca-plan'
 export type ZcodePlanCredential = { apiKey: string; baseUrl: string }
@@ -77,14 +77,14 @@ export function resolveUsageCredentials(
     const parsed = new URL(baseUrl)
     if (
       parsed.protocol !== 'https:' ||
-      !ZCODE_USAGE_HOSTS.includes(parsed.hostname) ||
+      !SUPPORTED_HOSTS.has(parsed.hostname) ||
       (parsed.port !== '' && parsed.port !== '443')
     ) {
       return null
     }
     return {
       apiKey,
-      quotaUrl: zcodeQuotaUrl(parsed.origin),
+      quotaUrl: `${parsed.origin}/api/monitor/usage/quota/limit`,
       authProvenance: createHmac('sha256', CREDENTIAL_IDENTITY_KEY)
         .update(JSON.stringify([identity, parsed.origin, apiKey]))
         .digest('hex')

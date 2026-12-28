@@ -2,6 +2,10 @@ import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  CODEX_RESET_CREDITS_URL,
+  CODEX_RESET_CREDIT_CONSUME_URL
+} from '../../rate-limit-http-client'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
@@ -10,7 +14,6 @@ import {
   type CodexBackendRequest
 } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
-import { CODEX_RESET_CREDIT_CONSUME_URL, CODEX_RESET_CREDITS_URL } from '../usage-endpoints'
 
 const REDEEM_BACKEND_TIMEOUT_MS = 30_000
 

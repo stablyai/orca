@@ -1,6 +1,5 @@
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
-import { OPENCODE_GO_USAGE_API_URL } from '../usage-endpoints'
+import { OPENCODE_GO_USAGE_API_URL, getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { delayUnlessAborted } from '../../../../shared/concurrency/abort-aware-delay'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'

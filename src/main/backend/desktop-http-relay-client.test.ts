@@ -9,15 +9,14 @@ import {
   relayDesktopHttpFetch,
   relayTelemetryHttpFetch
 } from '../host/desktop-http-relay'
-import { relayUsageHttpFetch, relayUsageReading } from '../host/desktop-rate-limit-relay'
+import {
+  createDesktopRateLimitHttpClient,
+  relayUsageHttpFetch,
+  relayUsageReading
+} from '../host/desktop-rate-limit-relay'
 import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
 import { setMainHttpClient, type MainHttpClient } from '../network/http-client'
-import { CURSOR_USAGE_SUMMARY_URL } from '../rate-limits/providers/cursor/cursor-request-session'
-import {
-  CLAUDE_OAUTH_USAGE_URL,
-  DEEPSEEK_BALANCE_URL
-} from '../rate-limits/providers/usage-endpoints'
-import { createDesktopRateLimitHttpClient } from './desktop-http-relay-client'
+import { CLAUDE_OAUTH_USAGE_URL, DEEPSEEK_BALANCE_URL } from '../rate-limits/rate-limit-http-client'
 
 const VALID_TELEMETRY_PARAMS = {
   url: DESKTOP_TELEMETRY_BATCH_URL,
@@ -193,7 +192,7 @@ describe('desktop HTTP relay', () => {
       client.readInMain?.({ provider: 'opencode-go', cookie: 'auth=opencode-secret' }),
       client.readInMain?.({
         provider: 'cursor',
-        url: CURSOR_USAGE_SUMMARY_URL,
+        url: 'https://cursor.com/api/usage-summary',
         method: 'GET',
         token
       }),

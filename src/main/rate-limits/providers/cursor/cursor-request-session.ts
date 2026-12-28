@@ -18,16 +18,6 @@ import {
 } from './cursor-session-token'
 
 export const CURSOR_DASHBOARD_ORIGIN = 'https://cursor.com'
-export const CURSOR_USAGE_SUMMARY_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage-summary`
-export const CURSOR_CURRENT_PERIOD_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
-export const cursorLegacyUsageUrl = (subject: string): string =>
-  `${CURSOR_DASHBOARD_ORIGIN}/api/usage?user=${encodeURIComponent(subject)}`
-export const isCursorUsageUrl = (url: string, { subject }: CursorSessionToken): boolean =>
-  [
-    CURSOR_USAGE_SUMMARY_URL,
-    CURSOR_CURRENT_PERIOD_USAGE_URL,
-    cursorLegacyUsageUrl(subject)
-  ].includes(url)
 export const CURSOR_SIGNED_OUT_MESSAGE =
   'No Cursor sign-in on this computer — sign in with Cursor IDE or `cursor-agent login`'
 export const CURSOR_EXPIRED_MESSAGE =

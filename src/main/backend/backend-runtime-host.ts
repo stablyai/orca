@@ -50,7 +50,7 @@ import { installBackendAgentStatusPublisher } from './backend-core-ipc-registrat
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
-import { createDesktopRateLimitHttpClient } from './desktop-http-relay-client'
+import { createDesktopRateLimitHttpClient } from '../host/desktop-rate-limit-relay'
 import { setRateLimitHttpClient } from '../rate-limits/rate-limit-http-client'
 import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'

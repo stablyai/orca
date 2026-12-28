@@ -5,8 +5,7 @@ import type {
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
 import type { MainHttpFetchInit } from '../../../network/http-client'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
-import { CLAUDE_OAUTH_USAGE_URL } from '../usage-endpoints'
+import { CLAUDE_OAUTH_USAGE_URL, getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
   ClaudeUsageRequestError,

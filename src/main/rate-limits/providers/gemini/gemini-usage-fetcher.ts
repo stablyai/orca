@@ -1,6 +1,5 @@
 import * as z from 'zod'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
-import { RETRIEVE_QUOTA_URL } from '../usage-endpoints'
+import { RETRIEVE_QUOTA_URL, getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   ProviderRateLimits,

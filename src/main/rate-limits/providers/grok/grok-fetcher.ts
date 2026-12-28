@@ -1,5 +1,8 @@
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
-import { GROK_BILLING_CREDITS_URL, GROK_BILLING_DEFAULT_URL } from '../usage-endpoints'
+import {
+  GROK_BILLING_CREDITS_URL,
+  GROK_BILLING_DEFAULT_URL,
+  getRateLimitHttpClient
+} from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow

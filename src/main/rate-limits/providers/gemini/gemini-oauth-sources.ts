@@ -2,8 +2,11 @@ import { readFile } from 'node:fs/promises'
 import * as z from 'zod'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
-import { GOOGLE_TOKEN_URL, LOAD_CODE_ASSIST_URL } from '../usage-endpoints'
+import {
+  GOOGLE_TOKEN_URL,
+  LOAD_CODE_ASSIST_URL,
+  getRateLimitHttpClient
+} from '../../rate-limit-http-client'
 import { extractOAuthClientCredentials } from './gemini-cli-oauth-extractor'
 import { writeCredentialFileAtomic } from '../../../credentials/integration-credential-file'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'

@@ -1,14 +1,8 @@
 import {
   DESKTOP_HTTP_DEFAULT_MAX_BYTES,
   DesktopHttpFetchResultSchema,
-  DESKTOP_USAGE_HTTP_FETCH_METHOD,
-  DESKTOP_USAGE_READING_METHOD,
-  type DesktopHttpFetchParams,
-  type DesktopUsageReading
+  type DesktopHttpFetchParams
 } from '../../shared/backend/desktop-http-contract'
-import type { NetworkProxySettings } from '#shared/network/network-proxy'
-import type { MainHttpFetchInit } from '../network/http-client'
-import type { RateLimitHttpClient } from '../rate-limits/rate-limit-http-client'
 
 type ControlCall = (method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>
 
@@ -49,33 +43,5 @@ export function createDesktopHttpRelayFetch(
       redirected: { value: result.redirected }
     })
     return response
-  }
-}
-
-/** Usage requests only: single calls and whole cookie readings go out through main. */
-export function createDesktopRateLimitHttpClient(
-  call: ControlCall,
-  lifetime: AbortSignal
-): RateLimitHttpClient {
-  const send = async (url: string, init: MainHttpFetchInit = {}, proxy?: NetworkProxySettings) => {
-    init.beforeSend?.()
-    return createDesktopHttpRelayFetch(
-      (method, request, signal) => call(method, { request, proxy }, signal),
-      DESKTOP_USAGE_HTTP_FETCH_METHOD,
-      lifetime
-    )(url, init)
-  }
-  return {
-    fetch: (url, init) => send(url, init),
-    appliesConfiguredProxy: true,
-    fetchThroughProxy: (proxy, url, init) => send(url, init, proxy),
-    proxySession: () => null,
-    readInMain: async <T>(reading: DesktopUsageReading, signal?: AbortSignal) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main is the same build and returns what the function named by `provider` returns.
-      (await call(
-        DESKTOP_USAGE_READING_METHOD,
-        reading,
-        signal ? AbortSignal.any([signal, lifetime]) : lifetime
-      )) as T
   }
 }

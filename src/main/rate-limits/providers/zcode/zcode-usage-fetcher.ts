@@ -10,7 +10,6 @@ import {
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
-import { zcodeTeamQuotaUrl } from '../usage-endpoints'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
@@ -22,6 +21,7 @@ import {
   isMissingPersonalCodingPlanError,
   resolveZcodeTeamQuotaFallback,
   setCachedZcodeTeamScope,
+  zcodeTeamQuotaUrl,
   type ZcodeQuotaAttempt,
   type ZcodeTeamScope
 } from './zcode-team-plan'

@@ -1,23 +1,35 @@
 import {
   DesktopUsageHttpFetchParamsSchema,
   DesktopUsageReadingSchema,
-  type DesktopHttpFetchResult
+  DESKTOP_USAGE_HTTP_FETCH_METHOD,
+  DESKTOP_USAGE_READING_METHOD,
+  type DesktopHttpFetchResult,
+  type DesktopUsageReading
 } from '#shared/backend/desktop-http-contract'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { readFetchResponseTextWithinLimit } from '#shared/network/fetch-response-body'
 import { abortSignalWithTimeout } from '../lib/abort-signal-with-timeout'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
-import { getMainHttpClient } from '../network/http-client'
+import { createDesktopHttpRelayFetch } from '../backend/desktop-http-relay-client'
+import { getMainHttpClient, type MainHttpFetchInit } from '../network/http-client'
 import {
   clearMiniMaxSessionCookieJar,
+  getMiniMaxEndpointUrl,
   MINIMAX_SESSION_PARTITION
 } from '../rate-limits/providers/minimax/minimax-request-context'
 import { OPENCODE_SESSION_PARTITION } from '../rate-limits/providers/opencode-go/opencode-go-request-session'
 import {
+  zcodeCustomerInfoUrl,
+  zcodeTeamQuotaUrl
+} from '../rate-limits/providers/zcode/zcode-team-plan'
+import { resolveUsageCredentials } from '../rate-limits/providers/zcode/zcode-usage-credentials'
+import {
   CLAUDE_OAUTH_USAGE_URL,
+  FIXED_USAGE_URLS,
   OPENCODE_GO_USAGE_API_URL,
-  RELAYED_USAGE_URLS
-} from '../rate-limits/providers/usage-endpoints'
+  type RateLimitHttpClient
+} from '../rate-limits/rate-limit-http-client'
 import { readRelayedResponse, waitForSavedProxyAppliedForRun } from './desktop-http-relay'
 
 const MAX_REPLY_BYTES = 2 * 1024 * 1024
@@ -30,6 +42,17 @@ const ERROR_BODY_URLS = new Set([CLAUDE_OAUTH_USAGE_URL, OPENCODE_GO_USAGE_API_U
 const MINIMAX_LIMIT_MS = 17_000
 const OPENCODE_LIMIT_MS = 60_000
 const CLEAR_LIMIT_MS = 2_000
+
+function isUsageUrl(url: string): boolean {
+  if (FIXED_USAGE_URLS.has(url)) {
+    return true
+  }
+  // ZCode keys name one of several sites; its own credential check knows which.
+  const quotaUrl = resolveUsageCredentials('any', url, '')?.quotaUrl
+  return quotaUrl
+    ? [quotaUrl, zcodeTeamQuotaUrl(quotaUrl), zcodeCustomerInfoUrl(quotaUrl)].includes(url)
+    : [getMiniMaxEndpointUrl('overseas'), getMiniMaxEndpointUrl('cn')].includes(url)
+}
 
 async function readReply(response: Response, url: string): Promise<DesktopHttpFetchResult> {
   if (response.ok) {
@@ -59,7 +82,7 @@ export async function relayUsageHttpFetch(
   const client = getMainHttpClient()
   // Only a Claude account names its own proxy, and it never falls back to the app-wide route.
   const proxyAllowed = url === CLAUDE_OAUTH_USAGE_URL && client.fetchThroughProxy !== undefined
-  if (!RELAYED_USAGE_URLS.has(url) || (proxy && !proxyAllowed)) {
+  if (!isUsageUrl(url) || (proxy && !proxyAllowed)) {
     throw new Error('This usage address is not allowed.')
   }
   if (new Headers(headers).has('cookie')) {
@@ -137,13 +160,41 @@ export async function relayUsageReading(rawParams: unknown, signal: AbortSignal)
     await waitForSavedProxyAppliedForRun(abortSignalWithTimeout(signal, MINIMAX_LIMIT_MS))
     return fetchKimiRateLimits({ home: await resolveKimiHome(reading), signal })
   }
-  const { fetchCursorDashboard, isCursorUsageUrl } =
+  const { CURSOR_DASHBOARD_ORIGIN, fetchCursorDashboard } =
     await import('../rate-limits/providers/cursor/cursor-request-session')
   const { url, token, method, proxy: networkProxySettings } = reading
-  if (!isCursorUsageUrl(url, token)) {
+  if (new URL(url).origin !== CURSOR_DASHBOARD_ORIGIN) {
     throw new Error('This usage address is not allowed.')
   }
   await waitForSavedProxyAppliedForRun(signal)
   const maxBytes = MAX_REPLY_BYTES
   return fetchCursorDashboard(url, token, { method, signal, networkProxySettings, maxBytes })
+}
+
+/** The backend end: usage requests go out through the two handlers above, in main. */
+export function createDesktopRateLimitHttpClient(
+  call: (method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>,
+  lifetime: AbortSignal
+): RateLimitHttpClient {
+  const send = async (url: string, init: MainHttpFetchInit = {}, proxy?: NetworkProxySettings) => {
+    init.beforeSend?.()
+    return createDesktopHttpRelayFetch(
+      (method, request, signal) => call(method, { request, proxy }, signal),
+      DESKTOP_USAGE_HTTP_FETCH_METHOD,
+      lifetime
+    )(url, init)
+  }
+  return {
+    fetch: (url, init) => send(url, init),
+    appliesConfiguredProxy: true,
+    fetchThroughProxy: (proxy, url, init) => send(url, init, proxy),
+    proxySession: () => null,
+    readInMain: async <T>(reading: DesktopUsageReading, signal?: AbortSignal) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main is the same build and returns what the function named by `provider` returns.
+      (await call(
+        DESKTOP_USAGE_READING_METHOD,
+        reading,
+        signal ? AbortSignal.any([signal, lifetime]) : lifetime
+      )) as T
+  }
 }

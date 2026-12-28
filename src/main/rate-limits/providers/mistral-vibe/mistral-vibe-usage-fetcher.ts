@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFetchResponseJsonWithinLimit } from '../../../../shared/network/fetch-response-body'
-import { getRateLimitHttpClient } from '../../rate-limit-http-client'
-import { MISTRAL_BUDGET_URL } from '../usage-endpoints'
+import { MISTRAL_BUDGET_URL, getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow,
