@@ -112,3 +112,48 @@ it.skipIf(process.platform === 'win32')(
     await expect(result).resolves.toMatchObject({ timedOut: true })
   }
 )
+
+it('does not spawn a local precheck when its signal is already aborted', async () => {
+  const controller = new AbortController()
+  controller.abort(new Error('removed'))
+
+  const result = await runAutomationPrecheck({
+    precheck: { command: 'echo should-not-run', timeoutSeconds: 5 },
+    target: { type: 'local', cwd: process.cwd() },
+    signal: controller.signal
+  })
+
+  expect(result).toMatchObject({ exitCode: null, timedOut: false, error: 'removed' })
+  expect(vi.mocked(spawn).mock.calls).toHaveLength(0)
+})
+
+it('kills a running local precheck without timing out when its signal aborts', async () => {
+  const controller = new AbortController()
+  const spawned = Promise.withResolvers<ChildProcess>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub only serves runLocalPrecheck's (command, options) overload.
+  vi.mocked(spawn).mockImplementationOnce(((_command: string, options: SpawnOptions) => {
+    const child = realSpawn(
+      process.execPath,
+      ['-e', 'console.log("ready"); setInterval(() => {}, 1000)'],
+      {
+        ...options,
+        shell: false
+      }
+    )
+    spawned.resolve(child)
+    return child
+  }) as typeof spawn)
+  const result = runAutomationPrecheck({
+    precheck: { command: 'sleep 10', timeoutSeconds: 10 },
+    target: { type: 'local', cwd: process.cwd() },
+    signal: controller.signal
+  })
+  const child = await spawned.promise
+  orphanPid = child.pid ?? null
+  await once(child.stdout!, 'data')
+
+  controller.abort(new Error('removed'))
+
+  await expect(result).resolves.toMatchObject({ exitCode: null, timedOut: false, error: 'removed' })
+  await vi.waitFor(() => expect(childProcessHasExited(child)).toBe(true), { timeout: 5_000 })
+})

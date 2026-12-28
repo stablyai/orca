@@ -123,13 +123,20 @@ export function killWindowsPrecheckProcessTree(child: ChildProcess): void {
 async function runLocalPrecheck(
   precheck: AutomationPrecheck,
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
-  env?: Readonly<Record<string, string>>
+  env?: Readonly<Record<string, string>>,
+  signal?: AbortSignal
 ): Promise<AutomationPrecheckResult> {
   const startedAt = Date.now()
+  if (signal?.aborted) {
+    return failedPrecheckResult(precheck, startedAt, errorMessage(signal.reason))
+  }
   try {
     const runner = await resolveHookCommand(precheck.command, { failFast: false })
     try {
-      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt, env)
+      if (signal?.aborted) {
+        return failedPrecheckResult(precheck, startedAt, errorMessage(signal.reason))
+      }
+      return await spawnLocalPrecheck(precheck, target, runner.command, startedAt, env, signal)
     } finally {
       await runner.cleanup?.()
     }
@@ -143,7 +150,8 @@ function spawnLocalPrecheck(
   target: Extract<AutomationPrecheckExecutionTarget, { type: 'local' }>,
   command: string,
   startedAt: number,
-  env?: Readonly<Record<string, string>>
+  env?: Readonly<Record<string, string>>,
+  signal?: AbortSignal
 ): Promise<AutomationPrecheckResult> {
   const shutdownError = 'Orca is shutting down.'
   if (process.platform !== 'win32' && isHostShuttingDown()) {
@@ -154,6 +162,7 @@ function spawnLocalPrecheck(
     const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     const stderr = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
     let timedOut = false
+    let stopping = false
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
     let unsubscribeShutdown: (() => void) | undefined
@@ -175,6 +184,7 @@ function spawnLocalPrecheck(
         return
       }
       settled = true
+      signal?.removeEventListener('abort', onAbort)
       unsubscribeShutdown?.()
       if (timeout) {
         clearTimeout(timeout)
@@ -193,16 +203,36 @@ function spawnLocalPrecheck(
       )
     }
 
-    const timeoutError = `Precheck timed out after ${precheck.timeoutSeconds}s.`
-    // Why: close can come before SIGKILL reaches a member that ignored SIGTERM, or never while a
-    // descendant the kill cannot reach holds the pipes, so a timed-out precheck settles on its kill.
-    const settleTimedOut = (): void => {
-      child.stdout?.destroy()
-      child.stderr?.destroy()
-      settle(null, timeoutError)
-    }
     const posixGroup =
       process.platform === 'win32' ? null : createPosixGroupTermination(child, () => undefined)
+    // Why: close can come before SIGKILL reaches a member that ignored SIGTERM, or never while a
+    // descendant the kill cannot reach holds the pipes, so a stopped precheck settles on its kill.
+    const settleStopped = (error: string): void => {
+      child.stdout?.destroy()
+      child.stderr?.destroy()
+      settle(null, error)
+    }
+    const stopProcessTree = (error: string): void => {
+      stopping = true
+      if (timeout) {
+        clearTimeout(timeout)
+        timeout = null
+      }
+      signal?.removeEventListener('abort', onAbort)
+      if (posixGroup) {
+        void posixGroup.stop().then(() => settleStopped(error))
+        return
+      }
+      killWindowsPrecheckProcessTree(child)
+      settleStopped(error)
+    }
+
+    function onAbort(): void {
+      if (settled || stopping) {
+        return
+      }
+      stopProcessTree(errorMessage(signal?.reason))
+    }
 
     if (posixGroup) {
       unsubscribeShutdown = onHostShutdown(() => {
@@ -215,13 +245,11 @@ function spawnLocalPrecheck(
     }
 
     timeout = setTimeout(() => {
-      timedOut = true
-      if (posixGroup) {
-        void posixGroup.stop().then(settleTimedOut)
+      if (settled || stopping) {
         return
       }
-      killWindowsPrecheckProcessTree(child)
-      settleTimedOut()
+      timedOut = true
+      stopProcessTree(`Precheck timed out after ${precheck.timeoutSeconds}s.`)
     }, timeoutMs)
 
     child.stdout?.on('data', stdout.write)
@@ -230,12 +258,17 @@ function spawnLocalPrecheck(
       settle(null, error.message)
     })
     child.on('close', (code) => {
-      if (!timedOut) {
+      if (!stopping) {
         settle(typeof code === 'number' ? code : null, null)
       } else if (posixGroup) {
         posixGroup.close()
       }
     })
+    if (signal?.aborted) {
+      onAbort()
+    } else {
+      signal?.addEventListener('abort', onAbort, { once: true })
+    }
   })
 }
 
@@ -340,7 +373,7 @@ export async function runAutomationPrecheck(args: {
   if (args.target.type === 'ssh') {
     return await runSshPrecheck(args.precheck, args.target, args.signal)
   }
-  const result = await runLocalPrecheck(args.precheck, args.target, args.env)
+  const result = await runLocalPrecheck(args.precheck, args.target, args.env, args.signal)
   if (process.platform !== 'win32' && isHostShuttingDown()) {
     // Leave the interrupted run for restart recovery instead of recording a precheck skip.
     throw new AutomationDispatchCancelledError('Orca stopped before this automation could launch.')
