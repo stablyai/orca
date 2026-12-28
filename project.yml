@@ -1,0 +1,17 @@
+name: NF
+options: {deploymentTarget: {iOS: "16.4"}}
+settings: {CODE_SIGNING_ALLOWED: NO, SWIFT_VERSION: "5.9", GENERATE_INFOPLIST_FILE: YES, TARGETED_DEVICE_FAMILY: "1"}
+targets:
+  NF:
+    type: application
+    platform: iOS
+    sources: [app, {path: page, type: folder, buildPhase: resources}]
+    settings: {PRODUCT_BUNDLE_IDENTIFIER: dev.nf.app, INFOPLIST_KEY_UILaunchScreen_Generation: YES, INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES}
+  NFUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [uitests]
+    dependencies: [{target: NF}]
+    settings: {PRODUCT_BUNDLE_IDENTIFIER: dev.nf.uitests, SWIFT_OBJC_BRIDGING_HEADER: uitests/Bridging.h}
+schemes:
+  NF: {build: {targets: {NF: all, NFUITests: [test]}}, test: {targets: [NFUITests]}}
