@@ -4,6 +4,7 @@ import {
   SelectDataAccountParams
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
+import { ensurePersistedStructuredAgentSessionHostUnlessRefused } from '../../../agent-session/installation/structured-agent-session-host-refusal'
 import { defineMethod, notShared } from '../../core'
 
 // OpenCode and Devin saved profiles.
@@ -63,7 +64,13 @@ export const DATA_ACCOUNT_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: RemoveDataAccountParams,
-    handler: async (params, { runtime }) =>
-      runtime.removeDataAccount(params.provider, params.accountId)
+    handler: async (params, { runtime }) => {
+      if (params.provider === 'opencode') {
+        await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
+          runtime.ensureStructuredAgentSessionHost()
+        )
+      }
+      return runtime.removeDataAccount(params.provider, params.accountId)
+    }
   })
 ]
