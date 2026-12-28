@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify direct test selection including untracked importers
+run-name: Compare component fixture captures and releases
 on:
   workflow_dispatch:
 
@@ -9,8 +9,8 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Measure 18 preflight plans and explicit and diff previews on Linux
-    runs-on: ubuntu-24.04-arm
+    name: Measure six fixture captures and verify teardown
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -25,183 +25,107 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: e4e973b133507e5a03b9b9f0fc20c4c8b596c624
-          fetch-depth: 4
+          ref: c3575f1e695cf51736de2e27f852dad06bf61725
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
-          defer-workspace-build: 'true'
+          defer-workspace-build: 'false'
           node-version: '24'
+      - name: Install headless Chromium
+        shell: bash
+        run: pnpm exec playwright install --only-shell chromium
 
-      - name: Compare test plans, diff cases and the actual pnpm preview
+      - name: Compare capture bytes, timing and browser lifetimes
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = e4e973b133507e5a03b9b9f0fc20c4c8b596c624
-          test "$(git rev-parse HEAD~3)" = 2b2dfd906fd9a546612891910256beb95739e889
-          export RUNDIR="$RUNNER_TEMP/test-targets"
+          test "$(git rev-parse HEAD)" = c3575f1e695cf51736de2e27f852dad06bf61725
+          test "$(git rev-parse HEAD^)" = bc93e8192c735c264f837d34303d9884dcd61bf6
+          export RUNDIR="$RUNNER_TEMP/fixture-comparison"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
 
-          cat > "$CANDIDATES/plan.mjs" <<'PROBE'
-          import {strict as assert} from'node:assert'
-          import path from'node:path'
-          import {pathToFileURL}from'node:url'
-          import {writeFileSync,readFileSync,readdirSync}from'node:fs'
-          import {execFileSync}from'node:child_process'
-          const root=process.cwd()
-          const dir='config/scripts/preflight/changed-checks'
-          const get=name=>import(pathToFileURL(path.resolve(dir,name+'.mjs')).href)
-          const {buildTasks,planForFiles}=await get('check-changed')
-          const {planChangedChecks}=await get('check-changed-selection')
-          const scheduler='src/shared/automations/scheduling/automation-schedule-parsing.ts'
-          const renderer='src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx'
-          const selected='src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.test.ts'
-          const mobile='mobile/src/account/computers/account-computer-actions.test.ts'
-          const scenarios=[[scheduler],[renderer],[selected],[scheduler,renderer,selected,scheduler],[mobile],[scheduler,mobile],['README.md'],['src/main/codex-usage/codex-usage-record-parser.ts'],['config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.mjs']]
-          const variant=process.argv[2]
-          const out=[]
-          for(const files of scenarios){
-           const plan=planForFiles?planForFiles(root,files):planChangedChecks(files,{scriptsDir:path.resolve('config/scripts'),listDirectory:dir=>readdirSync(path.join(root,dir))})
-           const checks=plan.checks.map(c=>c.name)
-           const cli=[]
-           for(const transitive of [false,true]){
-            const groups=buildTasks(root,{...plan,staticAnalysis:false,checks:[],typecheckProjects:[]},{files,mergeBase:'HEAD',maxWorkers:2,bun:()=>{throw Error('unexpected launch')},transitive,treeEnv:{}})[0]?.groups??[]
-            cli.push(groups)
-           }
-           const expected=cli[0].flat().flatMap(step=>step.label==='mobile Vitest'?[mobile]:(step.args??[]).filter(x=>x.includes('.test.'))).sort()
-           if(files.length===1&&files[0]===renderer)assert.deepEqual(expected,[selected])
-           if(files.length===1&&files[0]===scheduler)assert.ok(expected.some(x=>x.endsWith('automation-cron-input-validation.test.ts')))
-           if(variant==='verify'){
-            const output=execFileSync(process.execPath,[dir+'/list-test-targets.mjs','--json',...files],{encoding:'utf8',timeout:12000})
-            assert.deepEqual(JSON.parse(output),expected)
-           }
-           out.push({files,cli,checks,expected,inputs:plan.unitTests})
-          }
-          const file=path.join(process.env.RUNDIR,'targets.json')
-          if(variant==='before')writeFileSync(file,JSON.stringify(out))
-          else assert.deepEqual(JSON.parse(JSON.stringify(out)),JSON.parse(readFileSync(file,'utf8')))
-          console.log('PASS',variant,'direct and transitive',out.length*2,'plans, explicit counts',out.map(x=>x.expected.length))
-          PROBE
-          cat > "$CANDIDATES/verify.mjs" <<'PROBE'
-          import {execFileSync, spawnSync} from 'node:child_process'
-          import path from 'node:path'
-          import {mkdtempSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, rmSync, readdirSync, existsSync} from 'node:fs'
-          import {strict as assert}from'node:assert'
-          import {pathToFileURL}from'node:url'
-          const dir=path.resolve(process.env.TARGET_ROOT??process.cwd(),'config/scripts/preflight/changed-checks')
-          const get=name=>import(pathToFileURL(path.join(dir,name+'.mjs')).href)
-          const {buildTasks,planForFiles}=await get('check-changed')
-          const {collectChangedFiles,computePassHash,writePassHash,PASS_CACHE_PATH}=await get('check-changed-pass-cache')
-          const script=path.join(dir,'list-test-targets.mjs')
-          const root=mkdtempSync(path.join(process.cwd(),'preview fixture '))
-          const git=(...args)=>execFileSync('git',['-c','user.name=Tester','-c','user.email=dev@example.invalid','-c','core.hooksPath=.no-hooks','-c','commit.gpgSign=false',...args],{cwd:root,encoding:'utf8',timeout:4200}).trim()
-          const write=(name,body)=>{const f=path.join(root,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,body)}
-          const read=(name)=>readFileSync(path.join(root,name),'utf8')
-          function list(args=[]){
-           const output=execFileSync(process.execPath,[script,...(args.length?args:['--base=HEAD'])],{cwd:root,encoding:'utf8',timeout:6500}).trimEnd()
-           return output==='No direct unit tests selected.'?[]:output.split('\n')
-          }
-          try{
-           git('init','--quiet','--initial-branch=main')
-           mkdirSync(path.join(root,'config/scripts'),{recursive:true})
-           const direct='src/main/item.test.ts',other='src/main/secondary.test.ts',shared='src/shared/item+ ñ.ts',mob='mobile/src/reader.test.ts',renderer='src/renderer/src/alias.test.mts'
-           const colocated='config/pipeline.small.test.mjs', edited='src/main/edit.test.ts',added='src/main/add.test.ts',removed='src/main/old.test.ts'
-           write(shared,'export const thing = 3')
-           write(direct,"import { thing } from '#shared/item+ ñ.js'")
-           write(other,"import { thing } from './item+ ñ.js'")
-           write('src/main/bridge.ts',"export * from '../shared/item+ ñ'")
-           write('src/main/bridge.test.ts',"import './bridge'")
-           write(mob,"vi.mock('../../src/shared/item+ ñ')")
-           write(removed,'export {}')
-           write(renderer,"import '@/fresh'")
-           write('config/pipeline.mjs','export {}')
-           write(colocated,'export {}')
-           write(edited,'export {}')
-           git('add','.')
-           git('commit','-qm','initial')
-           const base=git('rev-parse','HEAD')
-           assert.deepEqual(list(),[])
-           write('README.md','docs')
-           assert.deepEqual(list(),[])
-           write(shared,'export const thing = 4')
-           git('add',shared)
-           assert.deepEqual(list(),[mob,direct].sort())
-           git('commit','-qm','change source')
-           assert.deepEqual(list(),[])
-           assert.deepEqual(list(['--base='+base]),[mob,direct].sort())
-           write('src/renderer/src/fresh.ts','export {}')
-           write(edited,'export const test=1')
-           write(added,'export {}')
-           write('config/pipeline.mjs','export const p=2')
-           unlinkSync(path.join(root,removed))
-           for(const recurse of ['true','false']){
-            git('config','submodule.recurse',recurse)
-            const selected=list(['--base='+base])
-            assert.deepEqual(selected,[direct,mob,edited,renderer,added,colocated].sort())
-            assert.deepEqual(list(),[edited,renderer,added,colocated].sort())
-            const files=collectChangedFiles(root,base)
-            const {unitTests}=planForFiles(root,files)
-            const plan={unitTests,checks:[],typecheckProjects:[],staticAnalysis:false}
-            const tasks=(transitive)=>buildTasks(root,plan,{files,mergeBase:base,maxWorkers:2,transitive,bun:()=>{throw Error('unexpected build')}})
-            const groups=tasks(false)[0].groups
-            assert.equal(groups.length,2)
-            assert.deepEqual(groups[0].slice(1).flatMap(s=>s.args.filter(f=>f.includes('.test.'))),selected.filter(f=>!f.startsWith('mobile/')))
-            assert.equal(groups[1][0].label,'mobile Vitest')
-            assert.equal(tasks(true)[0].name,'unit tests (related)')
-            assert.equal(tasks(true)[0].groups[0][1].args[1],'related')
-            writePassHash(root,computePassHash(root,base,files))
-            const saved=read(PASS_CACHE_PATH)
-            assert.deepEqual(list(['--base='+base]),selected)
-            assert.equal(read(PASS_CACHE_PATH),saved)
-           }
-           assert.equal(existsSync(path.join(root,'node_modules')),false)
-           assert.deepEqual(list([shared]),[mob,direct].sort())
-           assert.deepEqual(list([path.resolve(root,shared),shared,added]),[mob,direct,added].sort())
-           assert.deepEqual(list([path.normalize(shared)]),[mob,direct].sort())
-           assert.deepEqual(list([colocated]),[colocated])
-           assert.deepEqual(list(['README.md']),[])
-           assert.deepEqual(JSON.parse(list(['--json',shared])[0]),[mob,direct].sort())
-           assert.deepEqual(JSON.parse(list(['--json','README.md'])[0]),[])
-           assert.deepEqual(list(['--base=HEAD']),[edited,renderer,added,colocated].sort())
-           write('.gitignore','src/ignored/\n')
-           const newTest='src/shared/new-target.test.ts'
-           const ignored='src/ignored/ignored.test.ts'
-           const unrelated='src/shared/unrelated.test.ts'
-           write(newTest,"import './item+ ñ'")
-           write(ignored,"import '../shared/item+ ñ'")
-           write(unrelated,"import './unknown'")
-           for(const recurse of ['true','false']){
-            git('config','submodule.recurse',recurse)
-            assert.deepEqual(list([shared]),[mob,direct,newTest].sort())
-            assert.deepEqual(JSON.parse(list(['--json',shared])[0]),[mob,direct,newTest].sort())
-            assert.deepEqual(list(['--base='+base]),[mob,direct,newTest,unrelated,edited,renderer,added,colocated].sort())
-            assert.deepEqual(list([edited]),[edited])
-           }
-           console.log('PASS explicit untracked importer, ignored and unrelated files excluded, diff includes edited tests, both submodule settings')
-           for(const args of [['--base=unknown-for-tests'],['--related'],['--base=HEAD',shared],['../test.mjs'],['src'],['missing.ts']]){
-           const bad=spawnSync(process.execPath,[script,...args],{cwd:root,timeout:4100,encoding:'utf8'})
-           assert(bad.status!==0&&bad.status!==null&&bad.stderr.includes('test:targets:'),args.join(' '))
-           }
-           assert.equal(existsSync(path.join(root,'node_modules')),false)
-           console.log('PASS empty, docs, staged, committed, untracked, deleted, mobile, config, alias, transitive exclusion, task equality, pass cache, mixed explicit files, JSON, absolute and relative, 6 invalid inputs, no install')
-          }finally{rmSync(root,{recursive:true,force:true})}
+          cat > "$CANDIDATES/fixture.py" <<'PROBE'
+          from pathlib import Path
+          import json,sys,os,time,subprocess,hashlib,urllib.request
+          D=Path(os.environ['RUNDIR']); repo=Path.cwd()
+          assert (repo/'.git').exists() and os.environ['ORCA_BACKGROUND_LAUNCH']=='1'
+          variant=sys.argv[1]; assert variant in ('before','after','reuse')
+          state=repo/'.cache/fixtures/server.json'
+          assert not state.exists()
+          output=D/variant
+          args=['native-chat/tools/tasks/dock/NativeChatWorkerDock:openRows360','settings/accounts/providers/AntigravityAccountUsageCards:accountUsageDetails','bots/items/list/BotItemsList:waiting']
+          cli=['node','config/scripts/component-fixtures/fixtures-shot.mjs']
+          server=['node','--expose-gc','config/scripts/component-fixtures/fixture-server.mjs']
+          def health():
+           with urllib.request.urlopen(info['url']+'/__fixtures/health',timeout=8)as r:h=json.load(r)
+           assert h['ok'] and h['pid']==child.pid and not h.get('stopping')
+          def run(flags):
+           cmd=cli+flags+['--json','--theme','both','--out',output]+args
+           response=subprocess.run(cmd,capture_output=True,text=True,timeout=180)
+           if response.returncode:
+            print(response.stderr[-1000:],response.stdout[-1600:])
+            raise ValueError('Capture failed')
+           payload=json.loads(response.stdout)
+           assert len(payload['results'])==6 and not payload.get('error')
+           assert [(r['id'],r['theme'])for r in payload['results']]==[(id,t)for id in args for t in ('dark','light')]
+           hashes={}
+           for row in payload['results']:
+            assert not row.get('error') and not row.get('pageErrors')
+            f=Path(row['path']);assert f.parent==output
+            data=f.read_bytes();assert data.startswith(b'\x89PNG') and len(data)>512
+            hashes[f.name]=hashlib.sha256(data).hexdigest()
+           assert len(hashes)==6
+           p=D/'before.json'
+           if variant=='before':p.write_text(json.dumps(hashes))
+           else:
+            old=json.loads(p.read_text())
+            diffs=[k for k,v in hashes.items() if old.get(k)!=v]
+            assert hashes==old,diffs
+           print(variant,'verified six captures',payload['totalMs'],'cli ms', [(r['theme'],r['ms'])for r in payload['results']])
+          if variant=='after':
+           run(['--once'])
+           assert not state.exists()
+          else:
+           log=D/(variant+'.log')
+           with log.open('w')as stream:
+            child=subprocess.Popen(server,stdout=stream,stderr=stream)
+            try:
+             until=time.monotonic()+115
+             while not state.exists() and time.monotonic()<until:
+              assert child.poll() is None, log.read_text()[-1200:]
+              time.sleep(.1)
+             info=json.loads(state.read_text());assert info['pid']==child.pid
+             health()
+             run(['--once'] if variant=='reuse' else [])
+             health()
+             print(variant,'shared server still healthy')
+            finally:
+             if child.poll() is None:
+              if state.exists() and json.loads(state.read_text())['pid']==child.pid:
+               subprocess.run(cli+['--stop'],timeout=25,check=True)
+              else:child.terminate()
+              child.wait(timeout=25)
+             assert child.returncode==0
+             if state.exists():
+              assert json.loads(state.read_text())['pid']==child.pid
+              state.unlink()
+          assert not state.exists()
+          print('PASS',variant,'no published server left after cleanup', flush=True)
           PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
           import json,os
           from pathlib import Path
-          from statistics import mean
           d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
-          summary=['### Preflight planner and target preview',
-          'Planning covers 18 comparable plans per run on two CPUs. Explicit and diff are standalone new preview costs. No tests started. Tree PSS includes anonymous, shared and swapped memory.','',
-          '| Check | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['planning','explicit','diff']:
-           for v in (('before','after') if label=='planning' else ('node','pnpm')):
-            rr=[r for r in rows if r['kind']==v and r['label']==label ]
-            assert len(rr)==(2)
-            summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          rows=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
+          assert [r['kind']for r in rows]==['before','after','reuse']
+          summary=['### Component fixture capture and cleanup',
+          'Three fixtures in two themes. Cold Vite caches, same runner and two CPUs. Each run includes startup and teardown. Before and reuse start the normal fixture server in the foreground and stop it explicitly. After lets the CLI handle the lifecycle. Each image must match the original PNG bytes. Sampled process tree PSS includes anonymous, shared and swapped pages.','',
+          '| Version | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---:|---:|---:|---:|---:|']
+          for r in rows:
+           summary.append('| '+r['kind']+' | '+' | '.join(f'{r[k]:.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
@@ -256,56 +180,42 @@ jobs:
           PROBE
           cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
-          q=config/scripts/preflight/changed-checks
-          paths=("$q/check-changed.mjs" "$q/check-changed-direct-tests.mjs" "$q/list-test-targets.mjs" package.json .github/CONTRIBUTING.md)
-          test "$(git diff --name-only HEAD~3 HEAD|sort)" = "$(printf '%s\n' "${paths[@]}"|sort)"
-          switch_source() {
-            git restore --source="$1" --worktree -- "${paths[@]}"
-          }
-          switch_source HEAD~3
-          node "$RUNDIR/plan.mjs" before
-          switch_source HEAD
-          node "$RUNDIR/plan.mjs" verify
-          node "$RUNDIR/verify.mjs"
-          scheduler=src/shared/automations/scheduling/automation-schedule-parsing.ts
-          pnpm test:targets --json "$scheduler" > "$RUNDIR/result.json"
-          node -e 'require("node:assert/strict").deepStrictEqual(require(process.argv[1]),require(process.argv[2])[0].expected)' "$RUNDIR/result.json" "$RUNDIR/targets.json"
-          test -z "$(git status --porcelain)"
-          if [ "$RUNNER_OS" != Linux ];then
-            echo 'PASS plans and command'
-            exit
-          fi
-          time_cmd() {
-            python3 "$RUNDIR/meter.py" "$@"
-          }
-          for pair in before after after before;do
-            if [ "$pair" = before ];then switch_source HEAD~3;else switch_source HEAD;fi
-            time_cmd "$pair" planning node "$RUNDIR/plan.mjs" "$pair"
+          q=config/scripts/component-fixtures
+          paths=("$q/fixtures-shot.mjs" "$q/fixture-server-client.mjs" "$q/fixture-server.mjs" docs/agents-md-refs/component-fixtures.md)
+          test "$(git diff --name-only HEAD^ HEAD|sort)" = "$(printf '%s\n' "${paths[@]}"|sort)"
+          export MIMALLOC_PURGE_DELAY=0
+          if [ "$RUNNER_OS" = Windows ]; then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
+          py=python3
+          if [ "$RUNNER_OS" = Windows ];then py=python;fi
+          test ! -e .cache/fixtures/server.json
+          trap 'if [ -s .cache/fixtures/server.log ];then tail -12 .cache/fixtures/server.log|cut -c1-192;fi' ERR
+          for v in before after reuse;do
+            base=HEAD
+            if [ "$v" = before ];then base=HEAD^;fi
+            git restore --source="$base" --worktree -- "${paths[@]}"
+            if [ -d .cache/vite/fixtures ];then mv .cache/vite/fixtures ".cache/vite/before-$v";fi
+            if [ "$RUNNER_OS" = Linux ];then
+              "$py" "$RUNDIR/meter.py" "$v" shots "$py" "$RUNDIR/fixture.py" "$v"
+            else
+              "$py" "$RUNDIR/fixture.py" "$v"
+            fi
           done
-          switch_source HEAD
-          for i in 1 2;do
-            time_cmd node explicit node "$q/list-test-targets.mjs" --json "$scheduler"
-            time_cmd pnpm explicit pnpm test:targets --json "$scheduler"
-          done
-          printf '\n' >> "$scheduler"
-          git diff --quiet HEAD -- "$scheduler" && exit 5
-          for i in 1 2;do
-            time_cmd node diff node "$q/list-test-targets.mjs" --base=HEAD --json
-            time_cmd pnpm diff pnpm test:targets --base=HEAD --json
-          done
-          pnpm test:targets --base=HEAD --json > "$RUNDIR/diff.json"
-          cmp "$RUNDIR/result.json" "$RUNDIR/diff.json"
-          git restore --source=HEAD --worktree -- "$scheduler"
-          test -z "$(git status --porcelain)"
-          python3 "$RUNDIR/report.py"
+          test ! -e .cache/fixtures/server.json
+          pnpm fixtures:shot --once --list > "$RUNDIR/list"
+          grep -q 'BotItemsList:waiting' "$RUNDIR/list"
+          if pnpm fixtures:shot --once 'orca-nonexistent-fixture' > "$RUNDIR/log" 2>&1;then exit 1;fi
+          grep -q 'No fixture matches' "$RUNDIR/log"
+          test ! -e .cache/fixtures/server.json
+          echo 'PASS list and no match'
+          if [ "$RUNNER_OS" = Linux ];then "$py" "$RUNDIR/report.py";fi
+          git diff --exit-code -- "${paths[@]}"
           PROBE
 
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
           timeout 860s taskset -c "$cpus" bash "$RUNDIR/bench.sh"
   platform:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Verify preflight test plans and preview output on ${{ matrix.os }}
+    name: Verify foreground and shared fixture captures on ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -318,188 +228,113 @@ jobs:
       RAYON_NUM_THREADS: '2'
       GOMAXPROCS: '2'
       UV_THREADPOOL_SIZE: '2'
+      ROLLDOWN_WORKER_THREADS: '2'
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
 
-          ref: e4e973b133507e5a03b9b9f0fc20c4c8b596c624
-          fetch-depth: 4
+          ref: c3575f1e695cf51736de2e27f852dad06bf61725
+          fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
-          defer-workspace-build: 'true'
+          defer-workspace-build: 'false'
           node-version: '24'
+      - name: Install headless Chromium
+        shell: bash
+        run: pnpm exec playwright install --only-shell chromium
 
-      - name: Compare test plans, diff cases and the actual pnpm preview
+      - name: Compare capture bytes, timing and browser lifetimes
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = e4e973b133507e5a03b9b9f0fc20c4c8b596c624
-          test "$(git rev-parse HEAD~3)" = 2b2dfd906fd9a546612891910256beb95739e889
-          export RUNDIR="$RUNNER_TEMP/test-targets"
+          test "$(git rev-parse HEAD)" = c3575f1e695cf51736de2e27f852dad06bf61725
+          test "$(git rev-parse HEAD^)" = bc93e8192c735c264f837d34303d9884dcd61bf6
+          export RUNDIR="$RUNNER_TEMP/fixture-comparison"
           export CANDIDATES="$RUNDIR" TMPDIR="$RUNNER_TEMP"
           mkdir -p "$RUNDIR"
 
-          cat > "$CANDIDATES/plan.mjs" <<'PROBE'
-          import {strict as assert} from'node:assert'
-          import path from'node:path'
-          import {pathToFileURL}from'node:url'
-          import {writeFileSync,readFileSync,readdirSync}from'node:fs'
-          import {execFileSync}from'node:child_process'
-          const root=process.cwd()
-          const dir='config/scripts/preflight/changed-checks'
-          const get=name=>import(pathToFileURL(path.resolve(dir,name+'.mjs')).href)
-          const {buildTasks,planForFiles}=await get('check-changed')
-          const {planChangedChecks}=await get('check-changed-selection')
-          const scheduler='src/shared/automations/scheduling/automation-schedule-parsing.ts'
-          const renderer='src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.tsx'
-          const selected='src/renderer/src/components/right-sidebar/source-control/listing/diff-line-counts.test.ts'
-          const mobile='mobile/src/account/computers/account-computer-actions.test.ts'
-          const scenarios=[[scheduler],[renderer],[selected],[scheduler,renderer,selected,scheduler],[mobile],[scheduler,mobile],['README.md'],['src/main/codex-usage/codex-usage-record-parser.ts'],['config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.mjs']]
-          const variant=process.argv[2]
-          const out=[]
-          for(const files of scenarios){
-           const plan=planForFiles?planForFiles(root,files):planChangedChecks(files,{scriptsDir:path.resolve('config/scripts'),listDirectory:dir=>readdirSync(path.join(root,dir))})
-           const checks=plan.checks.map(c=>c.name)
-           const cli=[]
-           for(const transitive of [false,true]){
-            const groups=buildTasks(root,{...plan,staticAnalysis:false,checks:[],typecheckProjects:[]},{files,mergeBase:'HEAD',maxWorkers:2,bun:()=>{throw Error('unexpected launch')},transitive,treeEnv:{}})[0]?.groups??[]
-            cli.push(groups)
-           }
-           const expected=cli[0].flat().flatMap(step=>step.label==='mobile Vitest'?[mobile]:(step.args??[]).filter(x=>x.includes('.test.'))).sort()
-           if(files.length===1&&files[0]===renderer)assert.deepEqual(expected,[selected])
-           if(files.length===1&&files[0]===scheduler)assert.ok(expected.some(x=>x.endsWith('automation-cron-input-validation.test.ts')))
-           if(variant==='verify'){
-            const output=execFileSync(process.execPath,[dir+'/list-test-targets.mjs','--json',...files],{encoding:'utf8',timeout:12000})
-            assert.deepEqual(JSON.parse(output),expected)
-           }
-           out.push({files,cli,checks,expected,inputs:plan.unitTests})
-          }
-          const file=path.join(process.env.RUNDIR,'targets.json')
-          if(variant==='before')writeFileSync(file,JSON.stringify(out))
-          else assert.deepEqual(JSON.parse(JSON.stringify(out)),JSON.parse(readFileSync(file,'utf8')))
-          console.log('PASS',variant,'direct and transitive',out.length*2,'plans, explicit counts',out.map(x=>x.expected.length))
-          PROBE
-          cat > "$CANDIDATES/verify.mjs" <<'PROBE'
-          import {execFileSync, spawnSync} from 'node:child_process'
-          import path from 'node:path'
-          import {mkdtempSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, rmSync, readdirSync, existsSync} from 'node:fs'
-          import {strict as assert}from'node:assert'
-          import {pathToFileURL}from'node:url'
-          const dir=path.resolve(process.env.TARGET_ROOT??process.cwd(),'config/scripts/preflight/changed-checks')
-          const get=name=>import(pathToFileURL(path.join(dir,name+'.mjs')).href)
-          const {buildTasks,planForFiles}=await get('check-changed')
-          const {collectChangedFiles,computePassHash,writePassHash,PASS_CACHE_PATH}=await get('check-changed-pass-cache')
-          const script=path.join(dir,'list-test-targets.mjs')
-          const root=mkdtempSync(path.join(process.cwd(),'preview fixture '))
-          const git=(...args)=>execFileSync('git',['-c','user.name=Tester','-c','user.email=dev@example.invalid','-c','core.hooksPath=.no-hooks','-c','commit.gpgSign=false',...args],{cwd:root,encoding:'utf8',timeout:4200}).trim()
-          const write=(name,body)=>{const f=path.join(root,name);mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,body)}
-          const read=(name)=>readFileSync(path.join(root,name),'utf8')
-          function list(args=[]){
-           const output=execFileSync(process.execPath,[script,...(args.length?args:['--base=HEAD'])],{cwd:root,encoding:'utf8',timeout:6500}).trimEnd()
-           return output==='No direct unit tests selected.'?[]:output.split('\n')
-          }
-          try{
-           git('init','--quiet','--initial-branch=main')
-           mkdirSync(path.join(root,'config/scripts'),{recursive:true})
-           const direct='src/main/item.test.ts',other='src/main/secondary.test.ts',shared='src/shared/item+ ñ.ts',mob='mobile/src/reader.test.ts',renderer='src/renderer/src/alias.test.mts'
-           const colocated='config/pipeline.small.test.mjs', edited='src/main/edit.test.ts',added='src/main/add.test.ts',removed='src/main/old.test.ts'
-           write(shared,'export const thing = 3')
-           write(direct,"import { thing } from '#shared/item+ ñ.js'")
-           write(other,"import { thing } from './item+ ñ.js'")
-           write('src/main/bridge.ts',"export * from '../shared/item+ ñ'")
-           write('src/main/bridge.test.ts',"import './bridge'")
-           write(mob,"vi.mock('../../src/shared/item+ ñ')")
-           write(removed,'export {}')
-           write(renderer,"import '@/fresh'")
-           write('config/pipeline.mjs','export {}')
-           write(colocated,'export {}')
-           write(edited,'export {}')
-           git('add','.')
-           git('commit','-qm','initial')
-           const base=git('rev-parse','HEAD')
-           assert.deepEqual(list(),[])
-           write('README.md','docs')
-           assert.deepEqual(list(),[])
-           write(shared,'export const thing = 4')
-           git('add',shared)
-           assert.deepEqual(list(),[mob,direct].sort())
-           git('commit','-qm','change source')
-           assert.deepEqual(list(),[])
-           assert.deepEqual(list(['--base='+base]),[mob,direct].sort())
-           write('src/renderer/src/fresh.ts','export {}')
-           write(edited,'export const test=1')
-           write(added,'export {}')
-           write('config/pipeline.mjs','export const p=2')
-           unlinkSync(path.join(root,removed))
-           for(const recurse of ['true','false']){
-            git('config','submodule.recurse',recurse)
-            const selected=list(['--base='+base])
-            assert.deepEqual(selected,[direct,mob,edited,renderer,added,colocated].sort())
-            assert.deepEqual(list(),[edited,renderer,added,colocated].sort())
-            const files=collectChangedFiles(root,base)
-            const {unitTests}=planForFiles(root,files)
-            const plan={unitTests,checks:[],typecheckProjects:[],staticAnalysis:false}
-            const tasks=(transitive)=>buildTasks(root,plan,{files,mergeBase:base,maxWorkers:2,transitive,bun:()=>{throw Error('unexpected build')}})
-            const groups=tasks(false)[0].groups
-            assert.equal(groups.length,2)
-            assert.deepEqual(groups[0].slice(1).flatMap(s=>s.args.filter(f=>f.includes('.test.'))),selected.filter(f=>!f.startsWith('mobile/')))
-            assert.equal(groups[1][0].label,'mobile Vitest')
-            assert.equal(tasks(true)[0].name,'unit tests (related)')
-            assert.equal(tasks(true)[0].groups[0][1].args[1],'related')
-            writePassHash(root,computePassHash(root,base,files))
-            const saved=read(PASS_CACHE_PATH)
-            assert.deepEqual(list(['--base='+base]),selected)
-            assert.equal(read(PASS_CACHE_PATH),saved)
-           }
-           assert.equal(existsSync(path.join(root,'node_modules')),false)
-           assert.deepEqual(list([shared]),[mob,direct].sort())
-           assert.deepEqual(list([path.resolve(root,shared),shared,added]),[mob,direct,added].sort())
-           assert.deepEqual(list([path.normalize(shared)]),[mob,direct].sort())
-           assert.deepEqual(list([colocated]),[colocated])
-           assert.deepEqual(list(['README.md']),[])
-           assert.deepEqual(JSON.parse(list(['--json',shared])[0]),[mob,direct].sort())
-           assert.deepEqual(JSON.parse(list(['--json','README.md'])[0]),[])
-           assert.deepEqual(list(['--base=HEAD']),[edited,renderer,added,colocated].sort())
-           write('.gitignore','src/ignored/\n')
-           const newTest='src/shared/new-target.test.ts'
-           const ignored='src/ignored/ignored.test.ts'
-           const unrelated='src/shared/unrelated.test.ts'
-           write(newTest,"import './item+ ñ'")
-           write(ignored,"import '../shared/item+ ñ'")
-           write(unrelated,"import './unknown'")
-           for(const recurse of ['true','false']){
-            git('config','submodule.recurse',recurse)
-            assert.deepEqual(list([shared]),[mob,direct,newTest].sort())
-            assert.deepEqual(JSON.parse(list(['--json',shared])[0]),[mob,direct,newTest].sort())
-            assert.deepEqual(list(['--base='+base]),[mob,direct,newTest,unrelated,edited,renderer,added,colocated].sort())
-            assert.deepEqual(list([edited]),[edited])
-           }
-           console.log('PASS explicit untracked importer, ignored and unrelated files excluded, diff includes edited tests, both submodule settings')
-           for(const args of [['--base=unknown-for-tests'],['--related'],['--base=HEAD',shared],['../test.mjs'],['src'],['missing.ts']]){
-           const bad=spawnSync(process.execPath,[script,...args],{cwd:root,timeout:4100,encoding:'utf8'})
-           assert(bad.status!==0&&bad.status!==null&&bad.stderr.includes('test:targets:'),args.join(' '))
-           }
-           assert.equal(existsSync(path.join(root,'node_modules')),false)
-           console.log('PASS empty, docs, staged, committed, untracked, deleted, mobile, config, alias, transitive exclusion, task equality, pass cache, mixed explicit files, JSON, absolute and relative, 6 invalid inputs, no install')
-          }finally{rmSync(root,{recursive:true,force:true})}
+          cat > "$CANDIDATES/fixture.py" <<'PROBE'
+          from pathlib import Path
+          import json,sys,os,time,subprocess,hashlib,urllib.request
+          D=Path(os.environ['RUNDIR']); repo=Path.cwd()
+          assert (repo/'.git').exists() and os.environ['ORCA_BACKGROUND_LAUNCH']=='1'
+          variant=sys.argv[1]; assert variant in ('before','after','reuse')
+          state=repo/'.cache/fixtures/server.json'
+          assert not state.exists()
+          output=D/variant
+          args=['native-chat/tools/tasks/dock/NativeChatWorkerDock:openRows360','settings/accounts/providers/AntigravityAccountUsageCards:accountUsageDetails','bots/items/list/BotItemsList:waiting']
+          cli=['node','config/scripts/component-fixtures/fixtures-shot.mjs']
+          server=['node','--expose-gc','config/scripts/component-fixtures/fixture-server.mjs']
+          def health():
+           with urllib.request.urlopen(info['url']+'/__fixtures/health',timeout=8)as r:h=json.load(r)
+           assert h['ok'] and h['pid']==child.pid and not h.get('stopping')
+          def run(flags):
+           cmd=cli+flags+['--json','--theme','both','--out',output]+args
+           response=subprocess.run(cmd,capture_output=True,text=True,timeout=180)
+           if response.returncode:
+            print(response.stderr[-1000:],response.stdout[-1600:])
+            raise ValueError('Capture failed')
+           payload=json.loads(response.stdout)
+           assert len(payload['results'])==6 and not payload.get('error')
+           assert [(r['id'],r['theme'])for r in payload['results']]==[(id,t)for id in args for t in ('dark','light')]
+           hashes={}
+           for row in payload['results']:
+            assert not row.get('error') and not row.get('pageErrors')
+            f=Path(row['path']);assert f.parent==output
+            data=f.read_bytes();assert data.startswith(b'\x89PNG') and len(data)>512
+            hashes[f.name]=hashlib.sha256(data).hexdigest()
+           assert len(hashes)==6
+           p=D/'before.json'
+           if variant=='before':p.write_text(json.dumps(hashes))
+           else:
+            old=json.loads(p.read_text())
+            diffs=[k for k,v in hashes.items() if old.get(k)!=v]
+            assert hashes==old,diffs
+           print(variant,'verified six captures',payload['totalMs'],'cli ms', [(r['theme'],r['ms'])for r in payload['results']])
+          if variant=='after':
+           run(['--once'])
+           assert not state.exists()
+          else:
+           log=D/(variant+'.log')
+           with log.open('w')as stream:
+            child=subprocess.Popen(server,stdout=stream,stderr=stream)
+            try:
+             until=time.monotonic()+115
+             while not state.exists() and time.monotonic()<until:
+              assert child.poll() is None, log.read_text()[-1200:]
+              time.sleep(.1)
+             info=json.loads(state.read_text());assert info['pid']==child.pid
+             health()
+             run(['--once'] if variant=='reuse' else [])
+             health()
+             print(variant,'shared server still healthy')
+            finally:
+             if child.poll() is None:
+              if state.exists() and json.loads(state.read_text())['pid']==child.pid:
+               subprocess.run(cli+['--stop'],timeout=25,check=True)
+              else:child.terminate()
+              child.wait(timeout=25)
+             assert child.returncode==0
+             if state.exists():
+              assert json.loads(state.read_text())['pid']==child.pid
+              state.unlink()
+          assert not state.exists()
+          print('PASS',variant,'no published server left after cleanup', flush=True)
           PROBE
           cat > "$CANDIDATES/report.py" <<'PROBE'
           import json,os
           from pathlib import Path
-          from statistics import mean
           d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(s)for s in (d/'metrics').read_text().splitlines()]
-          summary=['### Preflight planner and target preview',
-          'Planning covers 18 comparable plans per run on two CPUs. Explicit and diff are standalone new preview costs. No tests started. Tree PSS includes anonymous, shared and swapped memory.','',
-          '| Check | Version | n | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|---:|']
-          for label in ['planning','explicit','diff']:
-           for v in (('before','after') if label=='planning' else ('node','pnpm')):
-            rr=[r for r in rows if r['kind']==v and r['label']==label ]
-            assert len(rr)==(2)
-            summary.append(f'| {label} | {v} | {len(rr)} | '+' | '.join(f'{mean(r[k]for r in rr):.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
+          rows=[json.loads(s) for s in (d/'metrics').read_text().splitlines()]
+          assert [r['kind']for r in rows]==['before','after','reuse']
+          summary=['### Component fixture capture and cleanup',
+          'Three fixtures in two themes. Cold Vite caches, same runner and two CPUs. Each run includes startup and teardown. Before and reuse start the normal fixture server in the foreground and stop it explicitly. After lets the CLI handle the lifecycle. Each image must match the original PNG bytes. Sampled process tree PSS includes anonymous, shared and swapped pages.','',
+          '| Version | Wall s | CPU s | Peak PSS MiB | MiB s | Writes MiB |','|---|---:|---:|---:|---:|---:|']
+          for r in rows:
+           summary.append('| '+r['kind']+' | '+' | '.join(f'{r[k]:.3f}'for k in ('wall','cpu','pss','memorySeconds','writes'))+' |')
           print(*summary,sep='\n')
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as out:print(*summary,sep='\n',file=out)
           PROBE
@@ -554,48 +389,34 @@ jobs:
           PROBE
           cat > "$CANDIDATES/bench.sh" <<'PROBE'
           set -euo pipefail
-          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
-          q=config/scripts/preflight/changed-checks
-          paths=("$q/check-changed.mjs" "$q/check-changed-direct-tests.mjs" "$q/list-test-targets.mjs" package.json .github/CONTRIBUTING.md)
-          test "$(git diff --name-only HEAD~3 HEAD|sort)" = "$(printf '%s\n' "${paths[@]}"|sort)"
-          switch_source() {
-            git restore --source="$1" --worktree -- "${paths[@]}"
-          }
-          switch_source HEAD~3
-          node "$RUNDIR/plan.mjs" before
-          switch_source HEAD
-          node "$RUNDIR/plan.mjs" verify
-          node "$RUNDIR/verify.mjs"
-          scheduler=src/shared/automations/scheduling/automation-schedule-parsing.ts
-          pnpm test:targets --json "$scheduler" > "$RUNDIR/result.json"
-          node -e 'require("node:assert/strict").deepStrictEqual(require(process.argv[1]),require(process.argv[2])[0].expected)' "$RUNDIR/result.json" "$RUNDIR/targets.json"
-          test -z "$(git status --porcelain)"
-          if [ "$RUNNER_OS" != Linux ];then
-            echo 'PASS plans and command'
-            exit
-          fi
-          time_cmd() {
-            python3 "$RUNDIR/meter.py" "$@"
-          }
-          for pair in before after after before;do
-            if [ "$pair" = before ];then switch_source HEAD~3;else switch_source HEAD;fi
-            time_cmd "$pair" planning node "$RUNDIR/plan.mjs" "$pair"
+          q=config/scripts/component-fixtures
+          paths=("$q/fixtures-shot.mjs" "$q/fixture-server-client.mjs" "$q/fixture-server.mjs" docs/agents-md-refs/component-fixtures.md)
+          test "$(git diff --name-only HEAD^ HEAD|sort)" = "$(printf '%s\n' "${paths[@]}"|sort)"
+          export MIMALLOC_PURGE_DELAY=0
+          if [ "$RUNNER_OS" = Windows ]; then export RUNDIR="$(cygpath -a -m "$RUNDIR")";fi
+          py=python3
+          if [ "$RUNNER_OS" = Windows ];then py=python;fi
+          test ! -e .cache/fixtures/server.json
+          trap 'if [ -s .cache/fixtures/server.log ];then tail -12 .cache/fixtures/server.log|cut -c1-192;fi' ERR
+          for v in before after reuse;do
+            base=HEAD
+            if [ "$v" = before ];then base=HEAD^;fi
+            git restore --source="$base" --worktree -- "${paths[@]}"
+            if [ -d .cache/vite/fixtures ];then mv .cache/vite/fixtures ".cache/vite/before-$v";fi
+            if [ "$RUNNER_OS" = Linux ];then
+              "$py" "$RUNDIR/meter.py" "$v" shots "$py" "$RUNDIR/fixture.py" "$v"
+            else
+              "$py" "$RUNDIR/fixture.py" "$v"
+            fi
           done
-          switch_source HEAD
-          for i in 1 2;do
-            time_cmd node explicit node "$q/list-test-targets.mjs" --json "$scheduler"
-            time_cmd pnpm explicit pnpm test:targets --json "$scheduler"
-          done
-          printf '\n' >> "$scheduler"
-          git diff --quiet HEAD -- "$scheduler" && exit 5
-          for i in 1 2;do
-            time_cmd node diff node "$q/list-test-targets.mjs" --base=HEAD --json
-            time_cmd pnpm diff pnpm test:targets --base=HEAD --json
-          done
-          pnpm test:targets --base=HEAD --json > "$RUNDIR/diff.json"
-          cmp "$RUNDIR/result.json" "$RUNDIR/diff.json"
-          git restore --source=HEAD --worktree -- "$scheduler"
-          test -z "$(git status --porcelain)"
-          python3 "$RUNDIR/report.py"
+          test ! -e .cache/fixtures/server.json
+          pnpm fixtures:shot --once --list > "$RUNDIR/list"
+          grep -q 'BotItemsList:waiting' "$RUNDIR/list"
+          if pnpm fixtures:shot --once 'orca-nonexistent-fixture' > "$RUNDIR/log" 2>&1;then exit 1;fi
+          grep -q 'No fixture matches' "$RUNDIR/log"
+          test ! -e .cache/fixtures/server.json
+          echo 'PASS list and no match'
+          if [ "$RUNNER_OS" = Linux ];then "$py" "$RUNDIR/report.py";fi
+          git diff --exit-code -- "${paths[@]}"
           PROBE
           bash "$RUNDIR/bench.sh"
