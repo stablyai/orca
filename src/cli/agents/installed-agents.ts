@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
@@ -39,7 +40,7 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
 }
 
 export function readInstalledAgents(client: RuntimeClient, worktree?: ShownWorktree) {
-  return client.call<{ agents: TuiAgent[]; settings: AgentLaunchSettings | null }>(
+  return client.call(
     'preflight.installedAgents',
     worktree ? { worktreeId: worktree.id, worktreeHostId: worktree.hostId } : {}
   )
@@ -59,7 +60,7 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
       )
     }
     const [response, settings] = await Promise.all([
-      client.call<TuiAgent[]>(
+      client.call<Extract<RpcResultByMethod['preflight.detectAgents'], readonly unknown[]>>(
         'preflight.detectAgents',
         worktree ? { worktreeId: worktree.id, worktreeHostId: worktree.hostId } : {}
       ),

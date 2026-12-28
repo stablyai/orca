@@ -80,7 +80,7 @@ jobs:
         run: |
           # Only the key ids: `-s` drops anything that is not `id:private`.
           page_key_ids=$(tr ',' '\n' <<< "$PAGE_KEYS" | cut -s -d: -f1 | tr -d ' ' | paste -sd+ -)
-          echo "key=orcad-qualified-template-v3-page:${page_key_ids:-unsigned}-$ORCAD_RUNTIME_MODE-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          echo "key=orcad-qualified-template-v3-${page_key_ids:+signed:}${page_key_ids:-unsigned}-$ORCAD_RUNTIME_MODE-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - if: ${{ !inputs.disable_cache }}
         uses: actions/cache/restore@v5
         id: restore
