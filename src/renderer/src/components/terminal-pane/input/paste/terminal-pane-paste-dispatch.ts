@@ -3,6 +3,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { resolveProtectedMultilinePasteOptionsForPane } from './terminal-agent-paste-bracketing'
 import { resolveTerminalInputHostPlatform } from '../terminal-input-host-platform'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
+import { isTerminalInputTooLarge } from '#shared/terminal/input/terminal-input'
 import { pasteTerminalText } from './terminal-bracketed-paste'
 import { executeTerminalPastePlan } from './terminal-paste-executor'
 import { planTerminalPasteWithYield } from './terminal-paste-coordinator'
@@ -81,6 +82,7 @@ export async function pasteTextIntoTerminalPane({
 }: PasteTextIntoTerminalPaneArgs): Promise<TerminalPasteExecutionResult> {
   const held =
     inputKind === 'driving' &&
+    !isTerminalInputTooLarge(text) &&
     transport?.earlyPaste?.hold(text, {
       opens: source !== 'programmatic',
       forceMarkers:

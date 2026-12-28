@@ -73,6 +73,17 @@ export function createTerminalPanePasteExecution(
     const ptyId = transport?.getPtyId() ?? null
     const keyboardOwnedPaste =
       source === 'keyboard' || source === 'paste-event' || source === 'app-menu'
+    const isFocusCurrent = (): boolean =>
+      isTerminalPanePasteFocusCurrent({
+        requireSameFocusedElement: keyboardOwnedPaste,
+        activeElementAtDispatch,
+        paneContainer: pane.container
+      })
+    // Why here too: a paste held for a starting shell never reaches `isTargetCurrent`.
+    if (!isFocusCurrent()) {
+      setTerminalError(formatTerminalPasteExecutionError('stale-target'))
+      return false
+    }
     const execution = await pasteTextIntoTerminalPane({
       pane,
       text,
@@ -86,16 +97,7 @@ export function createTerminalPanePasteExecution(
       }),
       transport,
       inputKind: 'driving',
-      isTargetCurrent: () => {
-        if (!isPanePasteTargetMounted(pane, transport, ptyId)) {
-          return false
-        }
-        return isTerminalPanePasteFocusCurrent({
-          requireSameFocusedElement: keyboardOwnedPaste,
-          activeElementAtDispatch,
-          paneContainer: pane.container
-        })
-      },
+      isTargetCurrent: () => isPanePasteTargetMounted(pane, transport, ptyId) && isFocusCurrent(),
       canContinue: () => isPanePasteTargetMounted(pane, transport, ptyId),
       planOptions: options
     })

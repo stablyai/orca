@@ -36,6 +36,8 @@ export type EarlyPasteQueue = {
 
 type EarlyPasteDeps = StartingShellDeps & {
   isWindowsHost: () => boolean
+  /** The pane's own input checks, which held input would skip. */
+  dropsPaste: (text: string) => boolean
   onRefused: () => void
   /** Held input was dropped: the pane did not get the terminal it was made for. */
   onReplaced: () => void
@@ -238,8 +240,8 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
           return false
         }
       }
-      if (isTerminalInputTooLarge(text)) {
-        return false
+      if (deps.dropsPaste(text)) {
+        return true
       }
       if (opening) {
         owner.claim(ptyId)

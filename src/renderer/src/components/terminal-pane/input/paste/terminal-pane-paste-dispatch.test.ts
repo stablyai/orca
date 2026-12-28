@@ -122,6 +122,7 @@ function createStartingPane({ fresh = true, connected = true, asked = PTY_ID, bo
   const transport = withEarlyPasteQueue(inner, {
     terminal,
     isWindowsHost: () => false,
+    dropsPaste: () => false,
     takeStartedOnServer: () => false,
     whenOutputParsed: async () => {},
     onRefused: () => {},

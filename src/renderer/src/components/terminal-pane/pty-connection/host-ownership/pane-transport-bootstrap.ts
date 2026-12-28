@@ -23,6 +23,7 @@ import { resolveTerminalInputHostPlatform } from '../../input/terminal-input-hos
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { dropsBlockedPaste } from '../input/pty-input-forward'
 import { installPanePredictiveEcho } from '../predictive-echo/pane-predictive-echo-controller'
 import type { PtyTransport, IpcPtyTransportOptions } from '../../pty-transport/pty-transport-types'
 import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -104,6 +105,7 @@ export function installPaneTransport(session: PaneTransportBootstrapSession): vo
         worktreeId: session.deps.worktreeId,
         transport
       }) === 'win32',
+    dropsPaste: (text) => dropsBlockedPaste(session, text),
     takeStartedOnServer: () => takePaneStartedOnServer(session.pane.leafId),
     whenOutputParsed: async () => {
       await session.replayWriteQueue

@@ -66,6 +66,31 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'gridDriftProbe'
   >
 
+type InputBlockSession = PaneSessionBase & Pick<ConnectPanePtySession, 'interruptedLine'>
+
+function isPaneInputBlocked(session: InputBlockSession): boolean {
+  const { tabId, worktreeId } = session.deps
+  const panePtyId = session.transport.getPtyId()
+  return (
+    // Account switches change runtime auth; block stale-pane typing until restart, using persisted IDs during unbound reconnect windows.
+    isCodexPaneStale({ tabId, worktreeId, panePtyId }) ||
+    // Mobile driver lock withholds desktop input until explicit Take back restores input and dimensions.
+    (panePtyId !== null && isPtyLocked(panePtyId))
+  )
+}
+
+function dropsInterruptedLine(session: InputBlockSession, data: string, typed: boolean): boolean {
+  return (
+    shouldDropQuarantinedTerminalInput(session.deps.tabId, data) ||
+    (typed && !isXtermMouseReport(data) && session.interruptedLine.shouldDropTyped(data))
+  )
+}
+
+/** For a paste that skips `forwardPtyInput`. Ask once per paste: a drop can end the quarantine. */
+export function dropsBlockedPaste(session: InputBlockSession, text: string): boolean {
+  return isPaneInputBlocked(session) || dropsInterruptedLine(session, text, true)
+}
+
 export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
   const staleMouseTrackingGuard = createSessionStaleMouseTrackingGuard(session)
@@ -88,19 +113,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       session.sendDesktopQueryReplyImmediate(data)
       return
     }
-    // Account switches change runtime auth; block stale-pane typing until restart, using persisted IDs during unbound reconnect windows.
-    if (
-      isCodexPaneStale({
-        tabId: session.deps.tabId,
-        worktreeId: session.deps.worktreeId,
-        panePtyId: currentPtyId
-      })
-    ) {
-      session.clearPendingTerminalInputIntent()
-      return
-    }
-    // Mobile driver lock withholds desktop input until explicit Take back restores input and dimensions.
-    if (currentPtyId && isPtyLocked(currentPtyId)) {
+    if (isPaneInputBlocked(session)) {
       session.clearPendingTerminalInputIntent()
       return
     }
@@ -117,15 +130,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
       return
     }
     // Reply to device queries before blocking stale-line tails; dropping replies hangs TUIs, but replaying a replaced shell’s partial command could execute its suffix (#10065).
-    if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
-      session.clearPendingTerminalInputIntent()
-      return
-    }
-    if (
-      wasUserInput &&
-      !isXtermMouseReport(data) &&
-      session.interruptedLine.shouldDropTyped(data)
-    ) {
+    if (dropsInterruptedLine(session, data, wasUserInput)) {
       session.clearPendingTerminalInputIntent()
       return
     }
