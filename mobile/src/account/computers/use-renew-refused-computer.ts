@@ -15,16 +15,16 @@ export function useRenewRefusedComputer(hostId: string): {
   const asked = useRef<string | null>(null)
   useEffect(() => {
     let left = false
+    // Over the relay one refusal is no proof yet; `isPairingRejected` counts those.
+    const refuses = () =>
+      clients.isPairingRejected(hostId) ||
+      (clients.getState(hostId) === 'auth-failed' && clients.getActivePath(hostId) !== 'relay')
     const check = async () => {
-      // Over the relay one refusal is no proof yet; `isPairingRejected` counts those.
-      const refuses =
-        clients.isPairingRejected(hostId) ||
-        (clients.getState(hostId) === 'auth-failed' && clients.getActivePath(hostId) !== 'relay')
-      if (!refuses || asked.current === hostId) {
+      if (!refuses() || asked.current === hostId) {
         return
       }
       const host = (await loadHostCatalog().catch(() => [])).find((one) => one.id === hostId)
-      if (!left && host?.openedBy && asked.current !== hostId) {
+      if (!left && host?.openedBy && refuses() && asked.current !== hostId) {
         asked.current = hostId
         setRefused({ hostId, publicKey: host.publicKeyB64 })
       }

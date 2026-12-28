@@ -176,10 +176,11 @@ export function createServicePhoneAccount(serviceUrl: string): PhoneAccount {
     if (!after || after === 'unavailable' || store.current.session !== before) {
       return
     }
+    // Before the wait, as signing out during it is the person's own.
+    signedOutByService = after === 'ended'
     await store.change({ session: after === 'ended' ? null : after }).catch(() => {})
     if (after === 'ended') {
       open = true
-      signedOutByService = true
       show()
     }
   }

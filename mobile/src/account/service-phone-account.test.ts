@@ -326,7 +326,9 @@ it('stays signed in while the service cannot be reached, and ends only on its wo
   expect(account.heldSession()).toBeNull()
   expect(await settled(account)).toBe('signed out')
   expect(account.getState()).toMatchObject({ signedOutByService: true })
-  expect((await startApp()).getState()).not.toMatchObject({ signedOutByService: true })
+  const restarted = await startApp()
+  expect(await settled(restarted)).toBe('signed out')
+  expect(restarted.getState()).toMatchObject({ signedOutByService: false })
 })
 
 it('does not take an unreadable keychain for signed out', async () => {

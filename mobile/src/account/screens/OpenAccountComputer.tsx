@@ -47,10 +47,19 @@ export function OpenAccountComputer({
       if (!listed(publicKey)) {
         await phoneComputers.refresh()
       }
+      // `open` ends any other opening, so one that was left must not get there.
+      if (stop.signal.aborted) {
+        return
+      }
       const target = listed(publicKey)
       const end = target
         ? await phoneComputers.open(target, stop.signal, renew)
-        : { status: 'failed' as const }
+        : {
+            status:
+              phoneComputers.getState().list === 'unreachable'
+                ? ('unreachable' as const)
+                : ('failed' as const)
+          }
       if (stop.signal.aborted) {
         return
       }
