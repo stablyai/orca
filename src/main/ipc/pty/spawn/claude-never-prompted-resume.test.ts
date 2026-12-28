@@ -64,7 +64,7 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32')(
-  'restores a first Claude pane before projects exists without discarding a moved session',
+  'restores a first Claude pane before projects holds anything without discarding a moved session',
   async () => {
     const config = join(home, '.claude')
     const projects = join(config, 'projects')
@@ -95,6 +95,27 @@ it.skipIf(process.platform === 'win32')(
     expect(await reopen()).toEqual(kept)
     installClaudeObservedConfigDirs(undefined)
     writeFileSync(join(config, 'history.jsonl'), '{}')
+    expect(await reopen()).toEqual(kept)
+    rmSync(join(config, 'history.jsonl'))
+
+    // Newer Claude versions create an empty projects before the hook, so its home is observed.
+    mkdirSync(projects)
+    installClaudeObservedConfigDirs(registry())
+    expect(await reopen()).toEqual({ command: "claude '--effort' 'high'", resumeArgvDropped: true })
+    writeFileSync(join(config, 'history.jsonl'), '{}')
+    expect(await reopen()).toEqual(kept)
+    rmSync(join(config, 'history.jsonl'))
+    rmSync(join(config, 'session-env', ID), { recursive: true })
+    expect(await reopen()).toEqual(kept)
+    mkdirSync(join(config, 'session-env', ID))
+    writeFileSync(observed, JSON.stringify([config, join(home, '.claude-other')]))
+    installClaudeObservedConfigDirs(registry())
+    expect(await reopen()).toEqual(kept)
+    writeFileSync(observed, JSON.stringify([config]))
+    installClaudeObservedConfigDirs(registry())
+    rmSync(projects, { recursive: true })
+    mkdirSync(join(home, 'empty'))
+    symlinkSync(join(home, 'empty'), projects)
     expect(await reopen()).toEqual(kept)
   }
 )

@@ -132,28 +132,35 @@ async function canCheckProjects(
   observed: string[]
 ): Promise<boolean> {
   const projects = join(configDir, 'projects')
+  let projectsEmpty = false
   try {
-    // An empty folder can be a disk that is not mounted or synced yet.
-    return (await readdir(projects)).length > 0
+    if ((await readdir(projects)).length > 0) {
+      return true
+    }
+    projectsEmpty = true
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
       return false
     }
   }
 
-  // Claude creates session-env/<id> on startup, before the first prompt creates projects.
-  // A previously observed projects folder may only be offline.
+  // Before the first prompt Claude creates session-env/<id> and, in newer versions, an empty projects.
+  // Without that marker, or with other history, the folder may only be offline or not synced yet.
   if (
     configDir !== join(homedir(), '.claude') ||
     transcriptPath !== join(projects, basename(dirname(transcriptPath)), `${sessionId}.jsonl`) ||
-    observed.length > 0 ||
+    observed.some((dir) => !projectsEmpty || dir !== configDir) ||
     !(await lstat(configDir)).isDirectory()
   ) {
     return false
   }
   const entries = await readdir(configDir, { withFileTypes: true })
   return (
-    !entries.some((entry) => /^(projects|history\.jsonl|jobs)$/i.test(entry.name)) &&
+    !entries.some(
+      (entry) =>
+        /^(projects|history\.jsonl|jobs)$/i.test(entry.name) &&
+        !(projectsEmpty && entry.name === 'projects' && entry.isDirectory())
+    ) &&
     entries.some((entry) => entry.name === 'session-env' && entry.isDirectory()) &&
     (await lstat(join(configDir, 'session-env', sessionId))).isDirectory()
   )
