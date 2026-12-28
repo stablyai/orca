@@ -1416,6 +1416,9 @@
           }
         }
       },
+      "nativeChatCliFork": {
+        "noSavedConversation": "This chat has no saved conversation to copy."
+      },
       "rateLimits": {
         "errors": {
           "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
@@ -2112,6 +2115,18 @@
         "preview": {
           "ask": "<mention/> summarize this thread"
         }
+      }
+    },
+    "tools": {
+      "input": {
+        "invalid": "Enter a valid server name and URL or executable.",
+        "namesRepeat": "Each header or environment name must be unique.",
+        "rowInvalid": "Enter a valid name and value for every row, or remove the row."
+      },
+      "paste": {
+        "badCommand": "Use a single start command with balanced quotes, or enter the details manually. Shell expressions are not supported.",
+        "badUrl": "Use an HTTP or HTTPS URL without embedded credentials.",
+        "notConfig": "Paste a server URL or start command, or enter the configuration in Edit details."
       }
     },
     "webhooks": {
@@ -3663,6 +3678,9 @@
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "chatCopyAfterRewind": "Send a message after rewinding this chat, then open it in a terminal.",
+    "chatCopyNotOnHost": "This chat has no saved conversation available on this host.",
+    "chatCopySaveUnconfirmed": "Could not confirm this conversation was saved. Try again after the agent responds.",
     "claudeAccountAlreadyAdded": "This Claude account is already added.",
     "claudeCommandExited": "Claude command exited with code {{code}}.",
     "claudeCommandExitedWithoutCode": "Claude command exited with code unknown.",
@@ -3742,6 +3760,15 @@
   "localBuild": {
     "liveTerminals_one": "{{count}} live terminal will reconnect after restart.",
     "liveTerminals_other": "{{count}} live terminals will reconnect after restart."
+  },
+  "mcpServers": {
+    "paste": {
+      "badAddCommand": "Check the mcp add command: a name and a URL or command.",
+      "badCommand": "Put the values themselves in the mcp add command: Orca can’t fill in $VARIABLES or other shell expressions.",
+      "badJson": "Check the pasted JSON: it doesn’t parse.",
+      "none": "Orca found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported.",
+      "unsupported": "Orca can’t add this server as written: it uses SSE, its own OAuth client, or a value read from the environment."
+    }
   },
   "menu": {
     "about": "About Orca",

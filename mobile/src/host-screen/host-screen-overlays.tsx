@@ -27,7 +27,6 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useRepoLookById } from './catalog/host-repo-looks'
 import { HostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { isRemoteExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { useMobileChatMove } from '../session/chat-move/use-mobile-chat-move'
 
@@ -40,10 +39,12 @@ function workspaceSubjectLine(row: Worktree, computer: string | undefined): stri
 
 export function HostScreenOverlays({
   controller,
+  bottomBarHeight,
   computer,
   confirmOnly = false
 }: {
   controller: HostScreenController
+  bottomBarHeight: number
   /** Named by a list that mixes computers. */
   computer?: string
   /** The confirm opened by itself, so Cancel has no menu to go back to. */
@@ -51,7 +52,6 @@ export function HostScreenOverlays({
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const insets = useSafeAreaInsets()
   // A workspace on a server the computer reaches: its refusal names that server.
   const deleteHostId = controller.actions.deleteFailure?.item.hostId
   const failedDeleteName =
@@ -141,7 +141,7 @@ export function HostScreenOverlays({
     <>
       <WorkspaceOptionsSheet controller={controller} />
       {chatMove.sheet}
-      <TransientToast message={moveToast.message} bottomInset={insets.bottom} />
+      <TransientToast message={moveToast.message} bottomInset={bottomBarHeight} />
       <HostNewBotSheet controller={controller} />
       {handToBot.newBotSheet}
 
@@ -281,7 +281,7 @@ export function HostScreenOverlays({
         visible={!controller.hidden && actions.deleteFailure?.hostUpdate === true}
         {...(deleteServerName ? { serverName: deleteServerName } : {})}
         onDismiss={actions.dismissDeleteFailure}
-        bottomInset={insets.bottom}
+        bottomInset={bottomBarHeight}
         {...(hostId ? { hostId } : {})}
       />
 

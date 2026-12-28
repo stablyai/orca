@@ -214,6 +214,7 @@ export function setHostReachesOffLan(hostId: string, reaches: boolean): void {
     } else {
       offLanHosts.delete(hostId)
     }
+    changed()
   }
 }
 
@@ -255,7 +256,7 @@ export function readDirectPairingInstallations(): ReadonlyMap<string, DirectPair
   return acceptedPairings()
 }
 
-function subscribe(listener: () => void): () => void {
+export function subscribeDirectPairingInstallations(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)
@@ -264,7 +265,11 @@ function subscribe(listener: () => void): () => void {
 
 /** Each directly paired host's installation, less pairings the host refused; re-read as they change. */
 export function useDirectPairingInstallations(): ReadonlyMap<string, DirectPairing> {
-  return useSyncExternalStore(subscribe, acceptedPairings, acceptedPairings)
+  return useSyncExternalStore(
+    subscribeDirectPairingInstallations,
+    acceptedPairings,
+    acceptedPairings
+  )
 }
 
 /** Direct pairings that reach their server at least as far as `viaHostId` (the relaying desktop)

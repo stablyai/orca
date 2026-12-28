@@ -101,7 +101,7 @@ function installRuntimeRpc(
     webClientRoot: findBundledWebClientRoot(app.getAppPath())
   })
   state.core.runtimeRpc = runtimeRpc
-  runtime.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
+  runtime.parts.tabs.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
   runtimeRpc.setMobileDesktopRelayHosts(
     createRuntimeEnvironmentMobileRelayHosts(() => state.nativeSettings ?? state.store)
   )

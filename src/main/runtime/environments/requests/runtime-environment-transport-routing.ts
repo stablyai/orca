@@ -244,11 +244,25 @@ async function callPairedRuntimeEnvironmentInner(
             markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
             return response
           }
-          if (
+          const cachedSend =
             shouldUseCachedRequestConnection(method) &&
             !options?.prepareGuard &&
             !options?.prepareRequest
-          ) {
+          const supportRouted =
+            !cachedSend && shouldRouteCallBySupport(method, currentEnvironment.id)
+          // Only a support-routed send proves its runtime on the socket; others hold to the saved id.
+          const unproven = supportRouted
+            ? null
+            : runtimeEnvironmentRevisionFailure(
+                currentEnvironment,
+                expected.pairingRevision,
+                method,
+                expected.runtimeId
+              )
+          if (unproven) {
+            return unproven
+          }
+          if (cachedSend) {
             const response = await sendRemoteRuntimeConnectionRequestAbortable(
               currentEnvironment.id,
               pairedConnection,
@@ -260,7 +274,7 @@ async function callPairedRuntimeEnvironmentInner(
             markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
             return response
           }
-          if (shouldRouteCallBySupport(method, currentEnvironment.id)) {
+          if (supportRouted) {
             return executeSupportRoutedCall({
               userDataPath,
               environment: currentEnvironment,
