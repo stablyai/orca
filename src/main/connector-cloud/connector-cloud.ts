@@ -70,6 +70,9 @@ export class ConnectorCloud {
   /** The signed-in Orca account the connector acts as, or null. */
   readonly signedInAccount = (): string | null => this.activeAccount()
 
+  /** Whether a sign-out runs: its account is left already, though the profile names it to the end. */
+  readonly isSigningOut = (): boolean => this.signingOut
+
   // The account the last sign-in hook saw (null signing out or fenced for quit), from memory: no profile read.
   readonly knownAccount = (): string | null => (this.options.isFenced() ? null : this.lastAccount)
 

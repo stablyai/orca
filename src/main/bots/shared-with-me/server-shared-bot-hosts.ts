@@ -20,11 +20,12 @@ export function keepServerSharedBotHosts(
 ): ServerSharedBotHosts {
   let runtime: OrcaRuntimeService | null = null
   const cloud = () => runtime?.getConnectorCloud() ?? null
+  // Current before the connector runs too, and never null only for being fenced to quit.
+  const account = () => (cloud()?.isSigningOut() ? null : getActiveOrcaProfileAccount())
   const hosts = createSharedBotHosts({
     userDataPath,
     cloud,
-    // Current from the first read on, before the connector runs and while it is fenced to quit.
-    account: getActiveOrcaProfileAccount,
+    account,
     onlyAccount: true,
     ownAgents: () => ({
       bots: store.getBots?.() ?? [],
@@ -38,7 +39,7 @@ export function keepServerSharedBotHosts(
     start: (running, isFenced, before) => {
       runtime = running
       // Already unreadable, the keys of an account left while no server ran go too.
-      const left = hosts.leaveOtherAccounts(getActiveOrcaProfileAccount())
+      const left = hosts.leaveOtherAccounts(account())
       followSharedBotHosts(hosts, {
         cloud,
         isFenced,

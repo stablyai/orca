@@ -54,9 +54,11 @@ const ivy = (state: MineShare['state']): MineShare => ({
 function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea') {
   const world = { account: first, reachable: true, accepts: 0, shares }
   let switched = (): void => {}
+  let signingOut = false
   const mine = () => world.shares[world.account ?? ''] ?? []
   const connector = {
     origin: () => 'https://cloud.example',
+    isSigningOut: () => signingOut,
     invites: { up: true, listen: () => () => true, releaseShares: () => {} },
     onAccountSwitched: (listener: typeof switched) => {
       switched = listener
@@ -109,6 +111,12 @@ function cloud(shares: Record<string, MineShare[]>, first: string | null = 'bea'
       world.account = account
       openProfile(dir, account)
       return () => switched()
+    },
+    /** The connector leaves first; the profile names the account until the cloud heard of it. */
+    startSignOut: () => {
+      world.account = null
+      signingOut = true
+      switched()
     }
   }
 }
@@ -276,6 +284,32 @@ describe("a server's shared agents", () => {
     await sharedHostsReady()
     expect(listed()).toEqual([])
     await hosts.ready()
+    await hosts.flushed()
+    expect(saved(dir)).not.toContain('secretKeyB64')
+  })
+
+  it('drops a list answered while signing out, before the profile forgets the account', async () => {
+    const dir = folder()
+    const bea = cloud({ bea: [ivy('ready')] })
+    const hosts = serve(dir, bea)
+    await paired(hosts)
+    const { readShares } = bea.connector
+    let answerNow = (): void => {}
+    bea.connector.readShares = async () => {
+      const answer = await readShares()
+      await new Promise<void>((resolve) => (answerNow = resolve))
+      return answer
+    }
+    const late = hosts.refresh()
+    await new Promise((resolve) => setImmediate(resolve))
+    bea.connector.readShares = readShares
+    bea.startSignOut()
+    expect(listed()).toEqual([])
+    answerNow()
+    await late
+    await hosts.refresh()
+    expect(listed()).toEqual([])
+    openProfile(dir, null)
     await hosts.flushed()
     expect(saved(dir)).not.toContain('secretKeyB64')
   })
