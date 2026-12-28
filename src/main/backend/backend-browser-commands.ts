@@ -1,3 +1,4 @@
+import { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 import type { PlacementHost } from '../runtime/environments/browser-hosting/prepare-browser-placement'
 import { startBackendBrowserScreencast } from './backend-browser-screencast'
@@ -94,12 +95,13 @@ export function backendPlacementHost(control: BackendPortRpc, shutdown: AbortSig
   const call = (request: BrowserServiceRequest) =>
     sendBrowserCommand(control, BACKEND_BROWSER_COMMAND, request, shutdown)
   return {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main returns the lease authority for startHost.
-    startHost: (input) =>
-      call({
-        service: 'startHost',
-        args: [input, pairedTeammateViewHost(input.environment.id) ?? undefined]
-      }) as ReturnType<PlacementHost['startHost']>,
+    startHost: async (input) =>
+      BrowserClientHostLeaseAuthority.parse(
+        await call({
+          service: 'startHost',
+          args: [input, pairedTeammateViewHost(input.environment.id) ?? undefined]
+        })
+      ),
     closeHost: async (id, error) =>
       (await call({ service: 'closeHost', args: [id, error?.message] })) === true,
     retireBrowserClientHost: async (id) => {
