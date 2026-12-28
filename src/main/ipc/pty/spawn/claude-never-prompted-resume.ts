@@ -1,5 +1,5 @@
-import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lstat, readdir, stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { claudeTranscriptConfigDir } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import { isClaudeSessionId } from '#shared/agent-hook-listener/claude-job-state'
 import { findClaudeExecutableIndex } from '#shared/agent-launch/startup/agent-resume-launch-command'
@@ -15,7 +15,7 @@ import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
 
 type NeverPromptedResumeInput = Pick<
   PtySpawnLaunchOptionsInput,
-  'codexRuntime' | 'expectedWslDistro' | 'cwd'
+  'codexRuntime' | 'expectedWslDistro'
 > & {
   args: Pick<
     PtySpawnLaunchOptionsInput['args'],
@@ -32,7 +32,7 @@ export type ClaudeNeverPromptedResume = {
 /**
  * Claude writes a transcript only on the first prompt, so restoring a pane nothing was sent in runs
  * `--resume` of an id it never saved and fails with "No conversation found" (#81800). Start fresh
- * with the same flags only when the recorded transcript and every lookup by id prove it absent;
+ * with the same flags only when the recorded transcript and every projects folder prove it absent;
  * anything unreadable, remote, WSL or user-requested keeps the resume as built.
  */
 export async function withClaudeNeverPromptedFreshStart(
@@ -73,10 +73,7 @@ export async function withClaudeNeverPromptedFreshStart(
     agent: 'claude',
     providerSession: { key: 'session_id', id: session.id }
   })
-  if (
-    dropped.status !== 'dropped' ||
-    !(await transcriptProvenAbsent(input, session.id, transcriptPath))
-  ) {
+  if (dropped.status !== 'dropped' || !(await transcriptProvenAbsent(session.id, transcriptPath))) {
     return kept
   }
   return { command: dropped.command, resumeArgvDropped: true }
@@ -90,37 +87,62 @@ function isLocalTranscriptPath(path: string): boolean {
   return process.platform === 'win32' ? /^[a-z]:[\\/]/i.test(path) : path.startsWith('/')
 }
 
-async function transcriptProvenAbsent(
-  input: NeverPromptedResumeInput,
-  sessionId: string,
-  transcriptPath: string
-): Promise<boolean> {
+async function transcriptProvenAbsent(sessionId: string, transcriptPath: string): Promise<boolean> {
   const configDir = claudeTranscriptConfigDir(transcriptPath)
   if (!configDir) {
     return false
   }
   try {
-    await stat(transcriptPath)
+    const recordedDir = join(configDir, 'projects')
+    // A missing or empty folder can be a disk that is not mounted or synced yet.
+    if ((await readdir(recordedDir)).length === 0 || !(await isMissing(transcriptPath))) {
+      return false
+    }
+    const { claudeProjectsDirs } = await import('../../../native-chat/session-file-resolver')
+    for (const projectsDir of new Set([recordedDir, ...claudeProjectsDirs()])) {
+      if (!(await holdsNoTranscript(projectsDir, `${sessionId}.jsonl`))) {
+        return false
+      }
+    }
+    return true
+  } catch {
     return false
-  } catch (error) {
-    // EACCES, EPERM, EIO and the like say nothing about whether the conversation exists.
-    if (!isDefinitiveAbsence(error)) {
+  }
+}
+
+/** Unlike the id lookup, follows linked buckets and throws for any it cannot read. */
+async function holdsNoTranscript(projectsDir: string, fileName: string): Promise<boolean> {
+  if (isWslUncPath(projectsDir)) {
+    return false
+  }
+  if (await isMissing(projectsDir)) {
+    return (await stat(dirname(projectsDir))).isDirectory()
+  }
+  for (const entry of await readdir(projectsDir, { withFileTypes: true })) {
+    if (entry.isFile()) {
+      continue
+    }
+    const bucket = join(projectsDir, entry.name)
+    if (entry.isSymbolicLink()) {
+      // Throws for a dangling link, whose files would otherwise read as missing.
+      await stat(bucket)
+    }
+    if (!(await isMissing(join(bucket, fileName)))) {
       return false
     }
   }
+  return true
+}
+
+/** Throws when the path cannot be checked; a dangling link counts as present. */
+async function isMissing(path: string): Promise<boolean> {
   try {
-    const { resolveSessionFilePath } = await import('../../../native-chat/session-file-resolver')
-    // Strict: a failed read throws instead of reading as a miss.
-    const lookup = { cwd: input.cwd, hostOnly: true, strictErrors: true }
-    // Orca's own roots, then the recorded folder, which a launch-time CLAUDE_CONFIG_DIR can name.
-    return (
-      (await resolveSessionFilePath('claude', sessionId, lookup)) === null &&
-      (await resolveSessionFilePath('claude', sessionId, {
-        ...lookup,
-        claudeProjectsDir: join(configDir, 'projects')
-      })) === null
-    )
-  } catch {
+    await lstat(path)
     return false
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return true
+    }
+    throw error
   }
 }

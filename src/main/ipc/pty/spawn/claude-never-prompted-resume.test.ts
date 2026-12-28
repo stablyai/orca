@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -20,7 +20,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
-  chmodSync(join(home, '.claude-work', 'projects', '-repo'), 0o755)
   rmSync(home, { recursive: true, force: true })
 })
 
@@ -33,7 +32,6 @@ const restore = (args: Partial<Args> = {}, wslDistro: string | null = null) =>
     {
       codexRuntime: 'host',
       expectedWslDistro: wslDistro,
-      cwd: '/repo',
       args: {
         resumeOrigin: 'saved',
         resumeProviderSession: { key: 'session_id', id: ID, transcriptPath: recorded() },
@@ -90,9 +88,41 @@ it.skipIf(process.platform === 'win32')(
 )
 
 it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-  'keeps the resume when the recorded transcript cannot be read',
+  'keeps the resume when a project folder cannot be read',
   async () => {
-    chmodSync(join(home, '.claude-work', 'projects', '-repo'), 0o000)
-    expect(await restore()).toEqual({ command: COMMAND, resumeArgvDropped: false })
+    for (const bucket of ['-repo', '-other']) {
+      const folder = join(home, '.claude-work', 'projects', bucket)
+      mkdirSync(folder, { recursive: true })
+      chmodSync(folder, 0o000)
+      const result = await restore()
+      chmodSync(folder, 0o755)
+      expect(result).toEqual({ command: COMMAND, resumeArgvDropped: false })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'keeps the resume when a projects folder is missing, empty or behind a link',
+  async () => {
+    const kept = { command: COMMAND, resumeArgvDropped: false }
+    const work = join(home, '.claude-work')
+    const projects = join(work, 'projects')
+    const bucket = join(projects, '-linked')
+    const target = join(home, 'disk')
+
+    symlinkSync(target, bucket)
+    expect(await restore()).toEqual(kept)
+    mkdirSync(target)
+    writeFileSync(join(target, `${ID}.jsonl`), '')
+    expect(await restore()).toEqual(kept)
+
+    rmSync(projects, { recursive: true })
+    expect(await restore()).toEqual(kept)
+    mkdirSync(projects)
+    expect(await restore()).toEqual(kept)
+
+    rmSync(work, { recursive: true })
+    symlinkSync(join(home, 'unmounted'), work)
+    expect(await restore()).toEqual(kept)
   }
 )
