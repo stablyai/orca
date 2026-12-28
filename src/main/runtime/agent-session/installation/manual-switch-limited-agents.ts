@@ -154,7 +154,7 @@ export async function usageLimitedAgents(
   choice?: Choice
 ): Promise<limited.LimitedAgentSwitch> {
   const { provider, accountId } = selection
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const settings = store.getSettings()
   const switchedAt = settings.automaticAccountSwitchFloors?.[provider] ?? 0
   const auto = settings.automaticAccountSwitching === true

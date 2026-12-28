@@ -155,6 +155,13 @@ describe('rich markdown round trip', () => {
     expect(markdownAfterTextReplace(section('Body'), 'Body', 'Text')).toBe(section('Text'))
   })
 
+  it('keeps an inline closing tag inside the code span when editing a collapsible section', () => {
+    const source = '<details>\n<summary>Demo</summary>\n\nUse `</details>` here.\n\n</details>'
+    expect(markdownAfterTextReplace(source, 'here', 'there')).toBe(
+      '<details>\n<summary>Demo</summary>\n\nUse `</details>` there.\n\n</details>'
+    )
+  })
+
   it('keeps tags in quoted and list code inside a collapsible section', () => {
     for (const code of [
       '> ~~~html\n> <p>one<br>two</p>\n> ~~~',

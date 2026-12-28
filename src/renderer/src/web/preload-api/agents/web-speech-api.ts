@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import type { SpeechApi } from '../../../../../preload/api/speech/speech-api'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
@@ -261,7 +262,7 @@ export function createWebSpeechApi(): Pick<
 /** The host refuses dictation unless its own voice settings allow it, so a paired browser follows them. */
 export function followHostVoiceSettings(
   local: GlobalSettings,
-  host: Partial<GlobalSettings>
+  host: Pick<HostSettingsReply, 'voice'>
 ): Partial<GlobalSettings> {
   if (!host.voice) {
     return {}
