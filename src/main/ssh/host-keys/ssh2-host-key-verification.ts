@@ -20,6 +20,7 @@ import {
   trustHostKey,
   type TrustedHostKeyEvidence
 } from './ssh-host-key-store'
+import { isKnownHostsKeyRevoked } from './ssh-known-hosts'
 import {
   loadKnownHostsEvidence,
   resolveKnownHostsFiles,
@@ -104,10 +105,14 @@ export async function installSsh2HostKeyVerification(
     await host.loadTrustSources(sshGSuppressedSiteConfig)
   const siteConfigSuppressed = siteMayRestrict
   const knownHostsEntries = knownHostsEvidence.entries
-  const storedKeyTypes = storedKeyTypesForEndpoint(
+  const port = config.port ?? 22
+  const storedKeyTypes = storedKeyTypesForEndpoint(trustedHostKeys.records, hostKeyLookupHost, port)
+  // Exclude exact stored keys revoked by known_hosts so negotiation does not prefer a revoked type over a trusted alternative.
+  const activeStoredKeyTypes = storedKeyTypesForEndpoint(
     trustedHostKeys.records,
     hostKeyLookupHost,
-    config.port ?? 22
+    port,
+    (key) => isKnownHostsKeyRevoked(knownHostsEntries, hostKeyLookupHost, port, key, isHostKeyAlias)
   )
   // If ssh2's own algorithm list is unreadable, keep its defaults rather than guessing a reorder.
   const defaultServerHostKeyAlgorithms = getDefaultServerHostKeyAlgorithms()
@@ -115,9 +120,9 @@ export async function installSsh2HostKeyVerification(
     ? orderServerHostKeyAlgorithms(
         knownHostsEntries,
         hostKeyLookupHost,
-        config.port ?? 22,
+        port,
         defaultServerHostKeyAlgorithms,
-        storedKeyTypes,
+        activeStoredKeyTypes,
         isHostKeyAlias
       )
     : undefined

@@ -215,4 +215,23 @@ describe('non-default port host key negotiation', () => {
       rejection: null
     })
   })
+
+  it('skips a revoked Orca-stored key type so negotiation selects a trusted alternative', async () => {
+    await trustHostKey({
+      host: '127.0.0.1',
+      port: serverPort,
+      keyType: 'ssh-ed25519',
+      key: serverEd25519.blob
+    })
+    const result = await dialDualKeyServer(
+      [
+        `@revoked 127.0.0.1 ${serverEd25519.public.trim()}`,
+        `[127.0.0.1]:${serverPort} ${serverEcdsa.public.trim()}`
+      ].join('\n')
+    )
+    expect(result).toEqual({
+      acceptedFingerprint: serverEcdsaFingerprint,
+      rejection: null
+    })
+  })
 })

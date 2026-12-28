@@ -193,6 +193,23 @@ export function hostCandidatePasses(
   return port === 22 || isHostKeyAlias ? [[lower]] : [[`[${lower}]:${port}`], [lower]]
 }
 
+/** True when `known_hosts` revokes this exact key across any candidate pass for the endpoint. */
+export function isKnownHostsKeyRevoked(
+  entries: readonly KnownHostsEntry[],
+  host: string,
+  port: number,
+  key: Buffer,
+  isHostKeyAlias = false
+): boolean {
+  const passes = hostCandidatePasses(host, port, isHostKeyAlias)
+  return entries.some(
+    (entry) =>
+      entry.marker === 'revoked' &&
+      passes.some((candidates) => entryMatchesAnyCandidate(entry, candidates)) &&
+      entry.key.equals(key)
+  )
+}
+
 /** Key types from non-revoked plain entries matching pass 0 only, matching OpenSSH order_hostkeyalgs so bare port-22 entries cannot pollute non-default ports. */
 export function knownHostsKeyTypesForEndpoint(
   entries: readonly KnownHostsEntry[],
@@ -202,19 +219,12 @@ export function knownHostsKeyTypesForEndpoint(
 ): string[] {
   const passes = hostCandidatePasses(host, port, isHostKeyAlias)
   const primaryCandidates = passes[0] ?? []
-  const revokedKeys = entries
-    .filter(
-      (entry) =>
-        entry.marker === 'revoked' &&
-        passes.some((candidates) => entryMatchesAnyCandidate(entry, candidates))
-    )
-    .map((entry) => entry.key)
   const keyTypes = new Set<string>()
   for (const entry of entries) {
     if (entry.marker || !entryMatchesAnyCandidate(entry, primaryCandidates)) {
       continue
     }
-    if (revokedKeys.some((revokedKey) => revokedKey.equals(entry.key))) {
+    if (isKnownHostsKeyRevoked(entries, host, port, entry.key, isHostKeyAlias)) {
       continue
     }
     keyTypes.add(entry.keyType)
