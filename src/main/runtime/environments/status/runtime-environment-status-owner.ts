@@ -2,6 +2,7 @@ import { receiptFeed } from './receipt-feed'
 import { isRuntimeRelayEndpoint } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { isHostKeyMismatchError } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
@@ -57,9 +58,10 @@ export function onRuntimeEnvironmentStatusPublished(
 /** SSH-managed servers recover pairing automatically; failed repair keeps authentication blocked. */
 async function answerRefusedPairing(
   environment: KnownRuntimeEnvironment,
-  refused: RuntimeHostStatusResponse
+  refused: RuntimeHostStatusResponse,
+  cause: 'refused' | 'wrong-server'
 ): Promise<RuntimeHostStatusResponse> {
-  const recovery = recoverRefusedPairing(environment.id)
+  const recovery = recoverRefusedPairing(environment.id, cause)
   if (!recovery) {
     return refused
   }
@@ -139,6 +141,7 @@ export function createRuntimeEnvironmentStatusOwner(
     }
     evidence = captureRuntimeEnvironmentCapabilityEvidence(environment.id, connection)
     let response: RuntimeHostStatusResponse
+    let wrongServer = false
     try {
       response = await (statusProbeRidesControl(
         connection,
@@ -161,15 +164,17 @@ export function createRuntimeEnvironmentStatusOwner(
           ))
     } catch (error) {
       response = runtimeHostStatusError(error)
-      if (response.ok || response.error.code !== 'unauthorized') {
+      wrongServer =
+        environment.connectionDependency === 'ssh-tunnel' && isHostKeyMismatchError(error)
+      if (!wrongServer && (response.ok || response.error.code !== 'unauthorized')) {
         throw error
       }
     }
     if (!isCurrent()) {
       return runtimeEnvironmentChangedFailure(environment, 'status.get')
     }
-    return !response.ok && response.error.code === 'unauthorized'
-      ? answerRefusedPairing(environment, response)
+    return wrongServer || (!response.ok && response.error.code === 'unauthorized')
+      ? answerRefusedPairing(environment, response, wrongServer ? 'wrong-server' : 'refused')
       : response
   }
   const isSharedHost =

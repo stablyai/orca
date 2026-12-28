@@ -10,6 +10,7 @@ export function closeSharedControlAfterError(args: {
   socketGeneration: number
   generation: SharedControlSocketGeneration
   onAuthenticationRejected: (() => Promise<'retry' | 'stop' | null> | null) | undefined
+  recheckRoute?: (refused: RemoteRuntimeClientError) => Promise<'retry' | 'stop' | null> | null
   everReady: boolean
   subscriptions: Map<string, SharedControlLogicalSubscription<unknown>>
   closeSocket: (error: RemoteRuntimeClientError) => void
@@ -19,11 +20,13 @@ export function closeSharedControlAfterError(args: {
   publishDiagnostics: () => void
 }): void {
   // Why current only: a racing close of a retired socket must not start a second recovery.
-  const recovery =
-    args.refused.code === 'unauthorized' && args.generation.isCurrent(args.socketGeneration)
+  const current = args.generation.isCurrent(args.socketGeneration)
+  const pairingRecovery =
+    current && args.refused.code === 'unauthorized'
       ? (args.onAuthenticationRejected?.() ?? null)
       : null
-  const error = recovery
+  const recovery = pairingRecovery ?? (current ? (args.recheckRoute?.(args.refused) ?? null) : null)
+  const error = pairingRecovery
     ? remoteRuntimeUnavailableError('Remote Orca runtime refused this pairing; pairing again.')
     : args.refused
   if (

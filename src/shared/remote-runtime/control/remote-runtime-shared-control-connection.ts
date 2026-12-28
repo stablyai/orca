@@ -274,6 +274,7 @@ export class RemoteRuntimeSharedControlConnection {
       socketGeneration: generation,
       generation: this.socketGeneration,
       onAuthenticationRejected: this.options.onAuthenticationRejected,
+      recheckRoute: this.options.recheckRoute,
       everReady: this.everReady,
       subscriptions: this.subscriptions,
       closeSocket: (error) =>

@@ -202,10 +202,10 @@ export async function startSavedRuntimeEnvironments(
   retireRemovedHosts = () => retireStateOfRemovedEnvironments(store)
   setManagedOrcadPairingRepairedListener(invalidateRuntimeEnvironmentTransport)
   setRefusedPairingHandlers({
-    recover: async (environmentId) => {
-      const { recoverRefusedManagedPairing } =
+    recover: async (environmentId, cause) => {
+      const { recoverManagedPairing } =
         await import('./pairing/runtime-environment-managed-pairing-refusal')
-      return await recoverRefusedManagedPairing(getUserDataPath(), environmentId)
+      return await recoverManagedPairing(getUserDataPath(), environmentId, cause)
     },
     sharedControl: async (environmentId, refusedPairingKey) => {
       const { handleManagedSharedControlRefusal } =
@@ -215,6 +215,11 @@ export async function startSavedRuntimeEnvironments(
         environmentId,
         refusedPairingKey
       )
+    },
+    recheckRoute: async (environmentId, pairingKey) => {
+      const { recheckManagedRoute } =
+        await import('./pairing/runtime-environment-managed-pairing-refusal')
+      return await recheckManagedRoute(getUserDataPath(), environmentId, pairingKey)
     },
     connectRequested: (environmentId) =>
       forgetManagedOrcadAutomaticFailures(getUserDataPath(), environmentId)

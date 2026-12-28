@@ -6,7 +6,10 @@ import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { isRuntimeEnvironmentCapabilityPaused } from './runtime-environment-capability-evidence'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
-import { handleSharedControlRefusal } from '../pairing/runtime-environment-pairing-refusal-registry'
+import {
+  handleSharedControlRefusal,
+  sharedControlRouteRecheck
+} from '../pairing/runtime-environment-pairing-refusal-registry'
 import { traceSharedControlSocketClose } from '../status/runtime-environment-control-socket-close-trace'
 import { prepareRecipeVmServerSleepCheck } from '../../../ephemeral-vm/recipe-vm-asleep'
 import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
@@ -30,6 +33,7 @@ export function sharedControlEnvironmentPolicy(
   | 'onIdleStop'
   | 'prepareSleepCheck'
   | 'onAuthenticationRejected'
+  | 'recheckRoute'
   | 'onSocketClosed'
 > {
   return {
@@ -46,6 +50,7 @@ export function sharedControlEnvironmentPolicy(
       : {}),
     prepareSleepCheck: () => prepareRecipeVmServerSleepCheck(environmentId),
     onAuthenticationRejected: () => handleSharedControlRefusal(environmentId, pairingKey),
+    recheckRoute: sharedControlRouteRecheck(environmentId, pairingKey),
     onSocketClosed: (record) => traceSharedControlSocketClose(environmentId, record)
   }
 }
