@@ -1,4 +1,5 @@
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -57,8 +58,7 @@ export const fsApi = {
     followSymlinks?: boolean
     wakeWslDistro?: boolean
     access?: LocalFileAccess
-  }): Promise<{ name: string; isDirectory: boolean; isSymlink: boolean }[]> =>
-    ipcRenderer.invoke('fs:readDir', args),
+  }): Promise<DirEntry[]> => ipcRenderer.invoke('fs:readDir', args),
   readFile: (args: {
     filePath: string
     connectionId?: string
@@ -71,6 +71,8 @@ export const fsApi = {
   }): Promise<LocalFileContent> => ipcRenderer.invoke('fs:readFile', args),
   readPreviewRange: (args: { url: string; offset: number; length: number }): Promise<Uint8Array> =>
     ipcRenderer.invoke('fs:readPreviewRange', args),
+  forgetPreviewRevision: (args: { url: string }): Promise<void> =>
+    ipcRenderer.invoke('fs:forgetPreviewRevision', args),
   grantRuntimeFilePreview: (
     args: RemoteFilePreviewAddress
   ): Promise<{
@@ -193,6 +195,11 @@ export const fsApi = {
   }): Promise<string> => ipcRenderer.invoke('fs:saveConvertedImage', args),
   discardConvertedImages: (paths: string[]): Promise<void> =>
     ipcRenderer.invoke('fs:discardConvertedImages', paths),
+  canWatchLinkedFolder: (args: {
+    rootPath: string
+    path: string
+    onlyIfRepointed?: boolean
+  }): Promise<boolean> => ipcRenderer.invoke('fs:canWatchLinkedFolder', args),
   findSymlinkBelowRoot: (args: {
     rootPath: string
     path: string
@@ -237,6 +244,7 @@ export const fsApi = {
     useRegex?: boolean
     includePattern?: string
     excludePattern?: string
+    includeSkipsIgnored?: boolean
     maxResults?: number
     searchLane?: 'sidebar' | 'navigation' | 'quick-open'
     connectionId?: string

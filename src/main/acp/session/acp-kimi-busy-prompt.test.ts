@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { isAcpReadySession } from './children/acp-structured-child'
 import { acpStopHasWork, interruptAcpTurn } from '../turns/acp-structured-stop'

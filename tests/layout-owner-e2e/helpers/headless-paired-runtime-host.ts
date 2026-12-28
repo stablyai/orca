@@ -6,8 +6,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { _electron as electron, type ElectronApplication } from '@stablyai/playwright-test'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
-import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
-import { getOrcaElectronLaunchArgs } from './electron-launch-args'
+import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
+import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
 import {
   cleanupE2EDaemons,
   closeElectronAppForE2E,
@@ -16,10 +16,10 @@ import {
 import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation
-} from './electron-home-isolation'
+} from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
 import type { RuntimeDesktopPairingOffer } from './paired-electron-client'
 import { readPairingOffer, readServeReadiness } from './headless-paired-runtime-serve-readiness'
-import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
+import { retryTransientMainEvaluate } from '../../e2e/desktop/electron-fixtures/electron-main-evaluate-retry'
 
 export type HeadlessPairedRuntimeHost = {
   /** Current serve process. Replaced by `restartServeProcess`, so always read it fresh. */

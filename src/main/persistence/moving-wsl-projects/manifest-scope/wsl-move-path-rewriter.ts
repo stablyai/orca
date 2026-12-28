@@ -4,9 +4,9 @@ import {
   wslMappedDriveFileUrlToLinux,
   wslMoveSourcePathToLinux,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 import type { OrcadMigrationPathRewriter } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
-import { decodeURIComponentOrOriginal } from '../../../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export type UncToLinuxRewriteOptions = {
   /** Told each drive letter a rewrite mapped, so a move journals only the drives it names. */

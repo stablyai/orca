@@ -7,6 +7,9 @@ import {
 } from '../protocol/input-modes/terminal-mouse-encoding'
 import { buildTabStopRestoreSequence } from './terminal-tab-stop-restore'
 
+// SGR reset leaves OSC 8 active if the pane missed the link terminator.
+export const CLOSE_OSC_LINK = '\x1b]8;;\x1b\\'
+
 type SerializeCursorTerminal = {
   cols: number
   rows: number
@@ -43,6 +46,7 @@ type SnapshotTerminal = SerializeCursorTerminal & {
 }
 
 type SnapshotSerializeOptions = {
+  onNormalBufferWrap?: (start: number, end: number, replacement: string) => void
   scrollback?: number
   range?: { start: number; end: number }
   excludeAltBuffer?: boolean
@@ -51,6 +55,7 @@ type SnapshotSerializeOptions = {
 
 type SnapshotSerializer = {
   serialize(opts?: SnapshotSerializeOptions): string
+  serializeCursorSave?(): string
   // Vendored addon internal: serializes rows of any buffer (the public range API reads only normal).
   _serializeBufferByRange?: (
     terminal: SnapshotTerminal,
@@ -61,16 +66,23 @@ type SnapshotSerializer = {
 }
 
 /** VT100 DECSC saved-cursor register (0-based, viewport-relative row). */
-export type SavedCursorRegister = { x: number; y: number; originMode: boolean }
+export type SavedCursorRegister = {
+  x: number
+  y: number
+  originMode: boolean
+  wraparoundMode: boolean
+}
 
 // DECSC is private and per buffer; _core.buffer exposes the active register (including alt), matching what a later DECRC reads.
 type TerminalWithSavedCursorCore = SerializeCursorTerminal & {
-  modes?: { originMode?: boolean }
+  modes?: { originMode?: boolean; wraparoundMode?: boolean }
   _core?: {
     buffer?: {
       savedX?: number
       savedY?: number
       savedOriginMode?: boolean
+      savedWraparoundMode?: boolean
+      savedCurAttrData?: { fg: number; bg: number; extended?: { underlineColor: number } }
       ybase?: number
       scrollTop?: number
       scrollBottom?: number
@@ -95,11 +107,13 @@ export function readSavedCursorRegister(
   const y = Math.min(Math.max(core.savedY - core.ybase, 0), terminal.rows - 1)
   const x = Math.min(Math.max(core.savedX, 0), terminal.cols - 1)
   const originMode = core.savedOriginMode === true
-  if (x === 0 && y === 0 && !originMode) {
-    // Home is indistinguishable from never-saved; keep the fresh default register rather than overwrite its SGR/charset.
+  const wraparoundMode = core.savedWraparoundMode !== false
+  const pen = core.savedCurAttrData
+  const defaultPen = !pen?.fg && !pen?.bg && !pen?.extended?.underlineColor
+  if (x === 0 && y === 0 && !originMode && wraparoundMode && defaultPen) {
     return null
   }
-  return { x, y, originMode }
+  return { x, y, originMode, wraparoundMode }
 }
 
 export function serializeWithAbsoluteCursor(
@@ -115,8 +129,8 @@ export function serializeWithAbsoluteCursor(
   }: { replaysAtCaptureWidth?: boolean; flattenOutput?: boolean } = {}
 ): string {
   const serialized = serializer.serialize(opts)
-  // Empty means nothing to restore to callers; a bare CUP would persist every idle pane.
-  if (serialized.length === 0) {
+  // A blank screen can still have a nondefault saved cursor. Keep truly idle panes empty.
+  if (serialized.length === 0 && (!savedCursor || !isFullSnapshot(opts, terminal))) {
     return serialized
   }
   // Why: the addon re-arms mouse tracking but not its encoding; restoring one without the other makes X10 reports.
@@ -124,16 +138,13 @@ export function serializeWithAbsoluteCursor(
     ? buildMouseEncodingRestoreSequence(readTerminalMouseEncoding(terminal))
     : ''
   const restoresFullScreen = replaysAtCaptureWidth && isFullSnapshot(opts, terminal)
-  const cursorRestore = buildAbsoluteCursorRestoreSequence(
-    terminal,
-    savedCursor,
-    restoresFullScreen
-      ? {
-          pendingWrapRestore: (cupCursorY, pinOriginRow) =>
-            buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
-        }
-      : {}
-  )
+  const cursorRestore = buildAbsoluteCursorRestoreSequence(terminal, savedCursor, {
+    cursorSave: savedCursor ? serializer.serializeCursorSave?.() : undefined,
+    ...(restoresFullScreen && {
+      pendingWrapRestore: (cupCursorY: number, pinOriginRow: boolean) =>
+        buildPendingWrapRestore(serializer, terminal, cupCursorY, pinOriginRow)
+    })
+  })
   // Tab stops are set by moving the cursor, so they need the absolute cursor restore after them.
   const tabStopRestore =
     cursorRestore !== '' && restoresFullScreen ? buildTabStopRestoreSequence(terminal) : ''
@@ -208,7 +219,7 @@ function buildPendingWrapRestore(
   }
   // Insert mode would shift old cells into skipped blanks; an open OSC 8 link would claim unlinked cells.
   const insertMode = terminal.modes.insertMode
-  return `${insertMode ? '\x1b[4l' : ''}\x1b]8;;\x1b\\${repaint}${insertMode ? '\x1b[4h' : ''}`
+  return `${insertMode ? '\x1b[4l' : ''}${CLOSE_OSC_LINK}${repaint}${insertMode ? '\x1b[4h' : ''}`
 }
 
 function buildBlankEdgeRepaint(
@@ -274,12 +285,25 @@ function serializesModes(opts: unknown): boolean {
   )
 }
 
+// Replay the saved wrap mode before repainting the live edge.
+function saveCursorSequence(
+  saved: SavedCursorRegister,
+  liveWrap: boolean,
+  cursorSave = '\x1b7'
+): string {
+  const save = `\x1b[r\x1b[?6${saved.originMode ? 'h' : 'l'}\x1b[${saved.y + 1};${saved.x + 1}H${cursorSave}`
+  return saved.wraparoundMode === liveWrap
+    ? save
+    : `\x1b[?7${saved.wraparoundMode ? 'h' : 'l'}${save}\x1b[?7${liveWrap ? 'h' : 'l'}`
+}
+
 /** Cursor state appended after serialized modes; safe to replay without the frame body. */
 export function buildAbsoluteCursorRestoreSequence(
   terminal: SerializeCursorTerminal,
   savedCursor?: SavedCursorRegister | null,
   options: {
     restoreModesWithoutCursor?: boolean
+    cursorSave?: string
     pendingWrapRestore?: (cupCursorY: number, pinOriginRow: boolean) => string | null
   } = {}
 ): string {
@@ -306,10 +330,13 @@ export function buildAbsoluteCursorRestoreSequence(
   if (!canRestoreCurrentCursor && options.restoreModesWithoutCursor !== true) {
     return ''
   }
-  // Carry saved position or a later DECRC can restore home over live cells (Bug D). Save against a full region so older margins/origin cannot hide the row.
-  // Position-only tradeoff: synthetic DECSC saves the serializer’s final pen, not the source saved SGR/charset.
+  // Save against a full region so old margins cannot hide the row. The charset still uses the final state.
   const savedRestore = savedCursor
-    ? `\x1b[r\x1b[?6${savedCursor.originMode ? 'h' : 'l'}\x1b[${savedCursor.y + 1};${savedCursor.x + 1}H\x1b7`
+    ? saveCursorSequence(
+        savedCursor,
+        terminalWithCore.modes?.wraparoundMode !== false,
+        options.cursorSave
+      )
     : ''
   const mustRestoreModes = savedCursor != null || options.restoreModesWithoutCursor === true
   const scrollRegionRestore =

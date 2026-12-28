@@ -83,7 +83,7 @@ export function withOpenedAgentSessionInstructionsKey(
     return record
   }
   if (!launched.rebuilt && opened.origin !== 'created') {
-    // A compaction can swap in this launch's prompt (Claude, Hermes), so neither is certain.
+    // A compaction can swap in this launch's prompt (Claude, Codex, Hermes), so neither is certain.
     const { openedInstructionsKey, ...rest } = record
     return openedInstructionsKey && openedInstructionsKey !== launched.key ? rest : record
   }

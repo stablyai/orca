@@ -27,6 +27,7 @@ const lists: WindowRelayLists = {
 
 type Census = { fields: Field[]; args: (n: Names) => unknown[] }
 const NOTICES: Record<string, Census> = {
+  terminalSplitEqualized: { fields: ['worktree'], args: (n) => [n.worktree, TAB] },
   agentHookNotice: {
     fields: ['pty'],
     args: (n) => [n.pty, { kind: 'on', source: 'first_launch' }]

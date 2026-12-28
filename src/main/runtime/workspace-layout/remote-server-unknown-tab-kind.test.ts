@@ -2,12 +2,12 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { LAYOUT_CACHE_ORACLE_ENV } from '../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { pureClientDraftTabKey } from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { LAYOUT_CACHE_ORACLE_ENV } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
   RemoteServerDesktopOverlayStore

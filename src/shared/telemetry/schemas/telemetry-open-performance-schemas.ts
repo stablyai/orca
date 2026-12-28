@@ -14,6 +14,9 @@ export const OPEN_WORKSPACE_COUNT_BUCKETS = ['1_5', '6_20', '21_plus'] as const
 
 export const CHAT_OPEN_FAILURE_REASONS = [
   'unreadable',
+  'journal_unavailable',
+  'disk_full',
+  'record_missing',
   'refused',
   'read_error',
   'timed_out'
@@ -38,6 +41,8 @@ export type OpenPerformanceCountKey =
   | `workspace_first_${OpenTimingBand}`
   | `workspace_repeat_${OpenTimingBand}`
   | `chat_failed_${ChatOpenFailureReason}`
+  | 'chat_failed_recovered'
+  | 'chat_writer_replaced_readonly'
   | `workspace_failed_${WorkspaceOpenFailureReason}`
   | `host_folders_${HostFoldersTimingBand}`
   | `host_folders_failed_${HostFoldersFailureReason}`
@@ -48,6 +53,7 @@ export const openPerformanceCountSchema = lazyZodSchema(() =>
     z
       .object({ kind: z.literal('chat_failed'), reason: z.enum(CHAT_OPEN_FAILURE_REASONS) })
       .strict(),
+    z.object({ kind: z.literal('chat_failed_recovered') }).strict(),
     z
       .object({
         kind: z.literal('workspace'),
@@ -106,9 +112,14 @@ export const openPerformanceSummarySchema = lazyZodSchema(() => {
       workspace_repeat_lt_3s: count,
       workspace_repeat_lt_10s: count,
       chat_failed_unreadable: count,
+      chat_failed_journal_unavailable: count,
+      chat_failed_disk_full: count,
+      chat_failed_record_missing: count,
       chat_failed_refused: count,
       chat_failed_read_error: count,
       chat_failed_timed_out: count,
+      chat_failed_recovered: count,
+      chat_writer_replaced_readonly: count,
       workspace_failed_missing: count,
       workspace_failed_path_blocked: count,
       workspace_failed_stalled: count,

@@ -1,8 +1,8 @@
 // Daemon session folders record no owner in meta.json; their name is the session id, which embeds the worktree id.
 
-import { parsePtySessionId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '#shared/worktree/id'
 import { isTerminalHistorySessionDirRecoveryProtectedAsync } from '../../daemon/history/storage/terminal-history-recovery-quarantine'
 import {
   createLocalWorktreeGoneProbe,

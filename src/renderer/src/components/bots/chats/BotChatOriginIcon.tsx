@@ -44,6 +44,7 @@ function useChatKindLabel({ origin, homeOf }: ChatKind): string {
     case 'github':
       return t('bots.chats.kindGithub', 'GitHub thread')
     case 'discord':
+    case 'teams':
     case 'telegram':
     case 'lark':
     case 'imessage':

@@ -2,6 +2,7 @@ import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending
 import React, { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { SparsePreset } from '../../../../../shared/worktree/create-types'
 import type { SetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -209,8 +210,8 @@ export const advancedExpandedWide = defineFixture({
   store: {
     repos: [REPO],
     worktreesByRepo: { [REPO.id]: WORKTREES_32 },
-    sparsePresetsByRepo: { [REPO.id]: PRESETS_32 },
-    sparsePresetsLoadStatusByRepo: { [REPO.id]: 'loaded' }
+    sparsePresetsByRepo: { [sparsePresetCacheKey(REPO.id, 'local')]: PRESETS_32 },
+    sparsePresetsLoadStatusByRepo: { [sparsePresetCacheKey(REPO.id, 'local')]: 'loaded' }
   },
   render: () => <ComposerDialogHarness />
 })
@@ -220,8 +221,8 @@ export const advancedCollapsedFailed = defineFixture({
   store: {
     repos: [REPO],
     worktreesByRepo: { [REPO.id]: WORKTREES_32 },
-    sparsePresetsByRepo: { [REPO.id]: PRESETS_32 },
-    sparsePresetsLoadStatusByRepo: { [REPO.id]: 'loaded' }
+    sparsePresetsByRepo: { [sparsePresetCacheKey(REPO.id, 'local')]: PRESETS_32 },
+    sparsePresetsLoadStatusByRepo: { [sparsePresetCacheKey(REPO.id, 'local')]: 'loaded' }
   },
   render: () => <ComposerDialogHarness initialAdvancedOpen={false} setupFailure={SETUP_FAILURE} />
 })
@@ -231,8 +232,8 @@ export const advancedWorstCaseNarrow = defineFixture({
   store: {
     repos: [LONG_REPO],
     worktreesByRepo: { [LONG_REPO.id]: makeWorktrees(LONG_REPO.id, 32) },
-    sparsePresetsByRepo: { [LONG_REPO.id]: LONG_PRESETS_32 },
-    sparsePresetsLoadStatusByRepo: { [LONG_REPO.id]: 'loaded' }
+    sparsePresetsByRepo: { [sparsePresetCacheKey(LONG_REPO.id, 'local')]: LONG_PRESETS_32 },
+    sparsePresetsLoadStatusByRepo: { [sparsePresetCacheKey(LONG_REPO.id, 'local')]: 'loaded' }
   },
   render: () => (
     <ComposerDialogHarness
@@ -257,8 +258,8 @@ export const longErrorPathsNarrow = defineFixture({
   store: {
     repos: [LONG_REPO],
     worktreesByRepo: { [LONG_REPO.id]: makeWorktrees(LONG_REPO.id, 4) },
-    sparsePresetsByRepo: { [LONG_REPO.id]: LONG_PRESETS_32 },
-    sparsePresetsLoadStatusByRepo: { [LONG_REPO.id]: 'loaded' }
+    sparsePresetsByRepo: { [sparsePresetCacheKey(LONG_REPO.id, 'local')]: LONG_PRESETS_32 },
+    sparsePresetsLoadStatusByRepo: { [sparsePresetCacheKey(LONG_REPO.id, 'local')]: 'loaded' }
   },
   render: () => (
     <ComposerDialogHarness
@@ -279,8 +280,8 @@ export const nestUnderPicker32Items = defineFixture({
   store: {
     repos: [REPO],
     worktreesByRepo: { [REPO.id]: WORKTREES_32 },
-    sparsePresetsByRepo: { [REPO.id]: PRESETS_32 },
-    sparsePresetsLoadStatusByRepo: { [REPO.id]: 'loaded' }
+    sparsePresetsByRepo: { [sparsePresetCacheKey(REPO.id, 'local')]: PRESETS_32 },
+    sparsePresetsLoadStatusByRepo: { [sparsePresetCacheKey(REPO.id, 'local')]: 'loaded' }
   },
   render: () => <ComposerDialogHarness initialNote="Check 32-item picker" />,
   interact: async (frame) => {

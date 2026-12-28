@@ -2,6 +2,7 @@
 // connector, later an official server), in its natural category; Composio's apps in a section of
 // their own. A new MCP app is one BOT_MCP_APPS entry and its logo in BotAppBrandLogo.
 import { translate } from '@/i18n/i18n'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { BotConnector } from '../connectors/bot-connectors'
 import {
   BOT_APP_CATEGORIES,
@@ -123,6 +124,6 @@ export function curatedComposioApps(connected: ReadonlySet<string>): ComposioCur
 }
 
 export function matchesAppQuery(query: string, ...texts: string[]): boolean {
-  const needle = query.trim().toLocaleLowerCase()
-  return !needle || texts.some((text) => text.toLocaleLowerCase().includes(needle))
+  const needle = foldSearchText(query.trim())
+  return !needle || texts.some((text) => foldSearchText(text).includes(needle))
 }

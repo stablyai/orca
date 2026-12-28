@@ -1,6 +1,7 @@
+import { removeDirectoryLink } from '../../filesystem/merged-directory-link'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { readdirSync, statSync } from 'node:fs'
-import { lstat, readdir, rm, rmdir, stat, unlink } from 'node:fs/promises'
+import { lstat, readdir, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -261,65 +262,81 @@ async function readObservedLogin(
 /** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. */
 export async function removeClaudeAccountFolder(
   dataRoot: string,
-  accountId: string
+  accountId: string,
+  keepHistory: boolean
 ): Promise<void> {
   const { home } = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
     runtime: 'host'
   })
-  await deleteClaudeKeychainCredentials(home, homedir()).catch((error: unknown) => {
-    console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
-  })
   const folder = dirname(home)
-  if (process.platform === 'darwin') {
-    for (const name of await readdir(folder).catch(() => [])) {
-      if (name.startsWith('.reauth-')) {
-        await deleteClaudeKeychainCredentials(join(folder, name), homedir()).catch(
-          (error: unknown) => {
-            console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
-          }
-        )
-      }
-    }
+  const links = keepHistory ? [join(home, 'projects'), join(home, 'transcripts')] : []
+  let failure: unknown
+  const failed = (error: unknown) => {
+    failure ??= error
   }
-  await unlinkLinks(folder)
-  await rm(folder, { recursive: true, force: true })
-}
+  await deleteClaudeKeychainCredentials(home, homedir()).catch(failed)
 
-// Unlink shared history before recursive deletion can follow Windows junctions.
-async function unlinkLinks(dir: string): Promise<void> {
-  let names: string[]
-  try {
-    names = await readdir(dir)
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return
+  async function removeSecrets(dir: string): Promise<void> {
+    if (dir !== home) {
+      await deleteClaudeKeychainCredentials(dir, homedir()).catch(failed)
     }
-    throw error
-  }
-  for (const name of names) {
-    const path = join(dir, name)
-    // Entries may vanish after listing; non-absence errors must abort before recursive rm.
-    let entry
-    try {
-      entry = await lstat(path)
-    } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        continue
+    const entry = await lstat(dir).catch((error: unknown) => {
+      if (!isDefinitiveAbsence(error)) {
+        failed(error)
       }
-      throw error
+    })
+    if (entry?.isDirectory()) {
+      for (const file of ['.credentials.json', '.claude.json', '.config.json', 'settings.json']) {
+        await remove(join(dir, file))
+      }
     }
-    if (entry.isSymbolicLink()) {
-      try {
-        await unlink(path)
-      } catch (error) {
-        if (!isDefinitiveAbsence(error)) {
-          // A Windows directory link is removed as a directory.
-          await rmdir(path)
+  }
+
+  // A running Claude reopens its transcript by path. Never descend into links, including junctions.
+  async function remove(path: string): Promise<boolean> {
+    try {
+      const entry = await lstat(path)
+      if (entry.isSymbolicLink()) {
+        if (links.includes(path)) {
+          return true
+        }
+        await removeDirectoryLink(path)
+        return false
+      }
+      if (entry.isDirectory()) {
+        let kept = false
+        // Remove OAuth and MCP logins before a busy private directory can delay cleanup.
+        if (path === folder) {
+          await removeSecrets(home)
+        }
+        const names = await readdir(path)
+        if (path === folder) {
+          for (const name of names.filter((name) => name.startsWith('.reauth-'))) {
+            await removeSecrets(join(folder, name))
+          }
+        }
+        for (const name of names) {
+          if (await remove(join(path, name))) {
+            kept = true
+          }
+        }
+        if (kept) {
+          return true
         }
       }
-    } else if (entry.isDirectory()) {
-      await unlinkLinks(path)
+      await rm(path, { recursive: true, force: true })
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        failed(error)
+        return true
+      }
     }
+    return false
+  }
+
+  await remove(folder)
+  if (failure) {
+    throw failure
   }
 }

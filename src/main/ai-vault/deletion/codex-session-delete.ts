@@ -1,17 +1,17 @@
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, posix, resolve, win32 } from 'node:path'
-import type { AiVaultDeleteSessionResult } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import type { AiVaultDeleteSessionResult } from '#shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { configuredAdditionalCodexHomePaths } from '../discovery/ai-vault-scan-roots'
 import { listHostCodexRolloutHomeSources } from '../../codex/history/cleanup/codex-host-rollout-homes'
 import { codexRolloutThreadId } from '../../codex/history/cleanup/codex-rollout-names'

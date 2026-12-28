@@ -1,6 +1,6 @@
 import type { PendingMainFrameNavigation } from './browser-main-frame-navigation'
 import { isBlankBrowserPopupUrl } from '../../popups/browser-popup-new-tab-intent'
-import { urlWithoutHash } from '../../../../../shared/browser/navigation/browser-url-hash'
+import { urlWithoutHash } from '#shared/browser/navigation/browser-url-hash'
 import type { BrowserGuestLookup } from '../registration/browser-guest-directory'
 
 /** The main-frame navigation each guest has started but not committed; getURL() still names the outgoing page. */

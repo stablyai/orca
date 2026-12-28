@@ -15,7 +15,7 @@ import {
   withAntigravitySlotTurn
 } from './antigravity-session-store'
 import { isAgyLoginArtifactFileName } from '../credentials/native-credential-slot'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const MCP_TOKENS_FILE = 'mcp_oauth_tokens.json'
 

@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   closeTrackedTopologyStores,
   emptyTerminalSessionProfile,
@@ -42,12 +42,12 @@ it('shows arriving tabs to connected windows at once, starts no shell, and keeps
   const runtime = new OrcaRuntimeService(store)
   const spawn = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a start would call the controller here.
-  runtime.setPtyController({ spawn, hasPty: () => false } as unknown as Parameters<
-    typeof runtime.setPtyController
+  runtime.parts.ptyHost.setPtyController({ spawn, hasPty: () => false } as unknown as Parameters<
+    typeof runtime.parts.ptyHost.setPtyController
   >[0])
-  expect((await runtime.listMobileSessionTabs(`id:${worktreeId}`)).tabs).toEqual([])
+  expect((await runtime.parts.tabs.listMobileSessionTabs(`id:${worktreeId}`)).tabs).toEqual([])
   const frames: RuntimeMobileSessionTabsResult[] = []
-  runtime.onMobileSessionTabsChanged((frame) => frames.push(frame))
+  runtime.parts.tabs.onMobileSessionTabsChanged((frame) => frames.push(frame))
 
   const row = { groupId: 'g1', worktreeId, customLabel: null, color: null, createdAt: 0 }
   const filePath = join(dir, 'a.txt')
@@ -109,15 +109,18 @@ it('shows arriving tabs to connected windows at once, starts no shell, and keeps
     }
   }
   await expect(
-    runtime.orcadMigration.importStayedTabs({ ...request, worktreeId: 'app::/not/listed' })
+    runtime.parts.hostMoves.orcadMigration.importStayedTabs({
+      ...request,
+      worktreeId: 'app::/not/listed'
+    })
   ).rejects.toThrow()
   const flush = vi.spyOn(store, 'flushPendingOrThrowAsync')
-  await expect(runtime.orcadMigration.importStayedTabs(request)).resolves.toEqual({
+  await expect(runtime.parts.hostMoves.orcadMigration.importStayedTabs(request)).resolves.toEqual({
     state: 'imported',
     notTaken: []
   })
   // After a lost answer, or a flush that failed.
-  await expect(runtime.orcadMigration.importStayedTabs(request)).resolves.toEqual({
+  await expect(runtime.parts.hostMoves.orcadMigration.importStayedTabs(request)).resolves.toEqual({
     state: 'already-imported',
     notTaken: []
   })

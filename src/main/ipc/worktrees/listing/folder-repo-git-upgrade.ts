@@ -4,7 +4,7 @@ import type { Store } from '../../../persistence/loading-store/store'
 import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
-import { prepareLocalWorktreeRootForRepo } from '../../../workspaces/creation/worktree-root-preparation'
+import { prepareLocalWorktreeRootUnlessStopped } from '../../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { findReposWithChangedRemoteConfig } from '../../../workspaces/catalog/missing-remote-config'
 import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
@@ -19,10 +19,10 @@ import {
   createWorktreePollerWindowVisibility,
   WORKTREE_BASE_POLL_INTERVAL_MS,
   type WorktreePollerWindowVisibility
-} from '../creation/worktree-base-directory-poller'
-import { WORKTREE_BASE_BACKSTOP_TICKS } from '../creation/worktree-base-directory-marker-poller'
+} from '../../../workspaces/watchers/base-directory/worktree-base-directory-poller'
+import { WORKTREE_BASE_BACKSTOP_TICKS } from '../../../workspaces/watchers/base-directory/worktree-base-directory-marker-poller'
 import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
-import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
+import { readWorktreeStats } from '../../../workspaces/watchers/stat-worker/worktree-stat-client'
 
 // Empty catalogs idle until mutations wake fast polling.
 const IDLE_POLL_INTERVAL_MS = WORKTREE_BASE_POLL_INTERVAL_MS * WORKTREE_BASE_BACKSTOP_TICKS
@@ -115,7 +115,7 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
   if (!upgraded) {
     return 'upgraded'
   }
-  await prepareLocalWorktreeRootForRepo(watch.store, upgraded)
+  await prepareLocalWorktreeRootUnlessStopped(watch.store, upgraded)
   invalidateAuthorizedRootsCache()
   if (watch.disposed) {
     return 'upgraded'

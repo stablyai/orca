@@ -88,11 +88,21 @@ export class ListedTabClose {
     if (echoRefusal) {
       return echoRefusal
     }
+    const stillCurrent = closesTab
+      ? undefined
+      : panes.capturePane(worktreeId, { tabId: tab.parentTabId, leafId: tab.leafId })
     if (await mainRows.close(worktreeId, tabId, tab, options)) {
       return this.committed(worktreeId, closedIds)
     }
     if (!closesTab) {
-      await panes.closeListed(worktreeId, tab)
+      try {
+        await panes.closeListed(worktreeId, tab, stillCurrent)
+      } catch (error) {
+        if (error instanceof Error && error.message === 'terminal_pane_owner_changed') {
+          return refusals.refuseStaleTerminal(worktreeId)
+        }
+        throw error
+      }
       return this.committed(worktreeId, closedIds)
     }
     const headlessClose = this.headlessCloseOptions(ask)
@@ -172,7 +182,7 @@ export class ListedTabClose {
     const { worktreeId, tab, options, authorized } = ask
     const { force, reason, localPtyTeardownOwnedExternally } = options
     // Headless parents need local kill/de-persist or relay acknowledgments resurrect them; renderer-owned parents retain its pin guard/durable close.
-    if (!records.tabs.has(tab.parentTabId)) {
+    if (!records.windowTabs.has(tab.parentTabId)) {
       return {
         allowMissingPersistedTab: Boolean(authorized),
         force,

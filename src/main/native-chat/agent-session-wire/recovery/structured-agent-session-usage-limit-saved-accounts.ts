@@ -5,8 +5,9 @@
 import { agyRecordQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
-/** A move to another saved account in the same home; `limitedUntil` when that account is still out. */
-export type UsageLimitSavedAccountMove = { account: string; limitedUntil?: number }
+/** A move to another saved account in the same home; `limitedUntil` when that account is still out;
+ *  `renewed` when an early reset freed the same account, so its live agent stays. */
+export type UsageLimitSavedAccountMove = { account: string; limitedUntil?: number; renewed?: true }
 
 export class UsageLimitSavedAccountResets {
   private readonly resets = new Map<string, number>()

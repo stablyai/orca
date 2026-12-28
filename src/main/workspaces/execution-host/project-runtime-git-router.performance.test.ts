@@ -1,9 +1,9 @@
 // Perf contract (follow-up to #74679 / #74913): repeated route lookups across known repos
 // build the route index once per store snapshot and perform zero filesystem fallback calls.
 import { expect, it, vi } from 'vitest'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { composeWorktreeId } from '../../../shared/worktree/id'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { createProjectRuntimeGitRouter } from './project-runtime-git-router'
 
 it.each([20, 200])(

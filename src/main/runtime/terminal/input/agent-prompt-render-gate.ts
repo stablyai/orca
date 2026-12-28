@@ -1,6 +1,9 @@
-import type { RuntimeTerminalPromptSubmit } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import { isCompleteAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { isClaudePastedTextChipDraft } from '../../../../shared/agent-launch/startup/claude-pasted-text-chip'
+import type { RuntimeTerminalPromptSubmit } from '#shared/terminal/runtime/runtime-terminal-send-contract'
+import {
+  isCodexPastedContentChipDraft,
+  isCompleteAgentPromptDraft
+} from '#shared/agent-launch/startup/agent-prompt-injection'
+import { isClaudePastedTextChipDraft } from '#shared/agent-launch/startup/claude-pasted-text-chip'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
 const CLAUDE_AGENT_PROMPT_RENDER_TIMEOUT_MS = 8000
@@ -137,7 +140,9 @@ export function createAgentPromptRenderGate(
           agent === 'claude' && cols ? cols - CLAUDE_COMPOSER_WRAP_INSET_COLUMNS : undefined
         if (
           !isCompleteAgentPromptDraft(typed, prompt, wrapColumns) &&
-          !(agent === 'claude' && isClaudePastedTextChipDraft(typed, prompt))
+          !(agent === 'claude'
+            ? isClaudePastedTextChipDraft(typed, prompt)
+            : isCodexPastedContentChipDraft(typed, prompt))
         ) {
           draftMatchedAt = null
           return

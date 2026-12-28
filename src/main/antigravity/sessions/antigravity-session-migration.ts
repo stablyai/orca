@@ -5,14 +5,14 @@ import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import * as fs from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { copyPath } from '../../../shared/copy-path'
+import { copyPath } from '#shared/copy-path'
 import {
   antigravitySwarmMembersPath,
   isSafeAntigravityConversationId
 } from '../transcripts/antigravity-brain-paths'
 import { readSwarmMembersFile } from '../subagents/antigravity-swarm-members'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const DB_SFX = ['', '-wal', '-shm', '-journal'] as const
 const BUSY_ERR = 'Antigravity conversation is changing in another process; try again in a moment.'

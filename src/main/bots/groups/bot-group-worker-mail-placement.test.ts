@@ -1,11 +1,12 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import type { BotGroupTurn } from '../../../shared/bots/groups/bot-group'
-import { botGroupRoomTimeline } from '../../../shared/bots/groups/bot-group-room-order'
-import { readBotGroupTranscript } from '../../../shared/bots/groups/bot-group-transcript'
+import type { BotGroupTurn } from '#shared/bots/groups/bot-group'
+import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
+import { readBotGroupTranscript } from '#shared/bots/groups/bot-group-transcript'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
-import { BOT_GROUP_METHODS } from '../../runtime/rpc/methods/bot-groups'
+import { BOT_GROUP_METHODS } from '../../runtime/rpc/methods/bots/groups/bot-groups'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { reserveGroupMailTurn } from './bot-group-peer-requests'
+import { sendingGroupOperation } from './bot-group-turn-operation'
 import { room, setup } from './bot-group-recovery.test-fixture'
 import { groupTurnSnapshot, journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 
@@ -185,7 +186,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     )
     return botGroupRoomTimeline(page.messages, page.replies).map((row) => row.id)
   }
-  return { store, post, workerMail, askWriter, answer, wake, withdraw, finish, shown }
+  return { groups, store, post, workerMail, askWriter, answer, wake, withdraw, finish, shown }
 }
 
 it.each([
@@ -203,9 +204,8 @@ it.each([
 
     expect(await shown()).toEqual([
       'post',
-      report,
       'later-post',
-      'reply:report',
+      report,
       'handoff:report:writer',
       `handoff:${handedOff}:scout`
     ])
@@ -225,16 +225,32 @@ it("posts the reply to another member's answer where it ends, below the reply th
   post(undefined, 'newest-post')
   await finish(SCOUT, 'read', 'The notes are ready')
 
-  expect(await shown()).toEqual([
-    'post',
-    report,
-    'later-post',
-    'reply:report',
-    asked,
-    read,
-    'newest-post',
-    'reply:read'
-  ])
+  expect(await shown()).toEqual(['post', 'later-post', report, asked, 'newest-post', read])
+})
+
+it.each([
+  ['the question its job came from', 'ask', { id: 'post', text: 'post' }],
+  ['none when nothing records that question', undefined, { id: 'post' }],
+  ['none when the recorded turn is lost', 'gone', { id: 'post' }]
+])('an answer to mail that work of its own sent quotes %s', async (_, originTurnItemId, serves) => {
+  const { groups, store, post, askWriter, answer, wake, finish } = releaseRoom({})
+  const { turns } = store.message('post')!
+  post(undefined, 'seats', [{ ...turns[0]!, operationId: 'seats' }])
+  const [photos, seats, own] = ['ask', 'seats', 'own'].map((id) => groupTurnSnapshot(id, 'success'))
+  const { body } = own.items[0]!
+  const woken = body.kind === 'turn' ? { ...body, userItemId: 'own', originTurnItemId } : body
+  const snapshot = {
+    items: [...photos.items, ...seats.items, { ...own.items[0]!, body: woken }],
+    submissions: [...photos.submissions, ...seats.submissions]
+  }
+  journal.mockResolvedValue({ snapshot, complete: true })
+  onTestFinished(() => void journal.mockReset())
+  const sent = await sendingGroupOperation(groups, SCOUT, { operationWindow: journal }, 'own')
+  const read = wake(SCOUT, 'read', answer(askWriter(sent!.operationId)))
+  post(undefined, 'newest-post')
+  await finish(SCOUT, 'read', 'All fine')
+  expect(store.message(read)).toMatchObject({ turns: [{ reply: 'All fine' }] })
+  expect(store.message(read)!.serves).toEqual(serves)
 })
 
 it('leaves the reply last when the answer it asked for came while that turn still ran', async () => {
@@ -252,15 +268,7 @@ it('leaves the reply last when the answer it asked for came while that turn stil
   expect(store.message(read)!.turns).toMatchObject([
     { operationId: 'read', reply: null, openerKeepsTurn: true, endedAt: 22 }
   ])
-  expect(await shown()).toEqual([
-    'post',
-    report,
-    asked,
-    read,
-    'later-post',
-    'newest-post',
-    'reply:report'
-  ])
+  expect(await shown()).toEqual(['post', 'later-post', asked, read, 'newest-post', report])
 })
 
 it('leaves the reply last when the answer it asked for was withdrawn before its turn started', async () => {
@@ -276,13 +284,5 @@ it('leaves the reply last when the answer it asked for was withdrawn before its 
   post(undefined, 'newest-post')
   await finish(SCOUT, 'report', 'Released.')
 
-  expect(await shown()).toEqual([
-    'post',
-    report,
-    asked,
-    read,
-    'later-post',
-    'newest-post',
-    'reply:report'
-  ])
+  expect(await shown()).toEqual(['post', 'later-post', asked, read, 'newest-post', report])
 })

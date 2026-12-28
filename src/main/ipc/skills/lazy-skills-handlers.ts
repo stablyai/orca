@@ -1,7 +1,7 @@
 import {
   SKILL_DELETE_IPC_CHANNELS,
   SKILLS_IPC_CHANNELS
-} from '../../../shared/backend/backend-skills-ipc-channels'
+} from '#shared/backend/backend-skills-ipc-channels'
 import { isFullTrustWindowSender } from '../../window/app-window-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'

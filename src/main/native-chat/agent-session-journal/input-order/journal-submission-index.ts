@@ -1,4 +1,4 @@
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Submissions in one dispatch phase, listed without walking the rest of history. */
 export class JournalSubmissionIndex {

@@ -2,12 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { encodePairingOffer } from '../../shared/remote-runtime/pairing/pairing'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
-} from '../../shared/remote-runtime/host-store/runtime-environment-store-execution'
-import type { RuntimeTerminalShow } from '../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/remote-runtime/host-store/runtime-environment-store-execution'
+import type { RuntimeTerminalShow } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { runCliMain } from '../cli-main'
 import { RuntimeClient } from '../runtime/client'
 import { addEnvironmentFromPairingCode } from '../runtime/pairing/environments'

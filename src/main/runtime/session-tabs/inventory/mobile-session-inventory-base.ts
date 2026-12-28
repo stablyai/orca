@@ -1,11 +1,11 @@
 import {
   browserPageInventorySchema,
   type BrowserPageInventoryEntry
-} from '../../../../shared/browser/runtime/browser-page-inventory'
+} from '#shared/browser/runtime/browser-page-inventory'
 import type {
   RuntimeMobileSessionTabsPublication,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 type AcceptedInventoryBase = {
   publicationEpoch: string

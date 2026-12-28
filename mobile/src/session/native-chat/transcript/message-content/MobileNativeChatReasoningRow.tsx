@@ -29,7 +29,7 @@ export function MobileNativeChatGroupedThought({
 }: Omit<React.ComponentProps<typeof MobileNativeChatReasoningRow>, 'message' | 'markdown'> & {
   message: NativeChatMessage
 }): React.JSX.Element {
-  const { shown, showFull } = useMobileNativeChatFullMessage(message)
+  const { shown, showFull } = useMobileNativeChatFullMessage(message, props.fontScale)
   return (
     <>
       <MobileNativeChatReasoningRow

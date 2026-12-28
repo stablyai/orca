@@ -34,10 +34,14 @@ export class TerminalWorkspaceTargets {
   constructor(private readonly sources: TerminalWorkspaceTargetSources) {}
 
   // Floating terminals and chats must use the panel's configured floating directory.
-  async floatingPath(): Promise<string> {
+  async floatingPath(userAct = false): Promise<string> {
     const store = this.sources.getStore()
     return store
-      ? resolveFloatingTerminalCwd(store, { path: store.getSettings().floatingTerminalCwd })
+      ? resolveFloatingTerminalCwd(
+          store,
+          { path: store.getSettings().floatingTerminalCwd },
+          { userAct }
+        )
       : homedir()
   }
 
@@ -90,7 +94,7 @@ export class TerminalWorkspaceTargets {
       return {
         scope: {
           id: setupTerminalId ?? FLOATING_TERMINAL_WORKTREE_ID,
-          path: setupTerminalId ? homedir() : await this.floatingPath(),
+          path: setupTerminalId ? homedir() : await this.floatingPath(options.wslUserAct),
           connectionId: null,
           repo: null,
           folderWorkspace: null

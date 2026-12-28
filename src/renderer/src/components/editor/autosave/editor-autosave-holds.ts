@@ -18,12 +18,11 @@ export function editorFileHoldKey(state: AppState, file: OpenFile): string {
 /** Hold matched tabs plus the target physical path, including views opened only in other workspaces. */
 export function pathMutationHoldKeys(
   state: AppState,
-  target: EditorPathMutationTarget
+  target: EditorPathMutationTarget,
+  files: OpenFile[] = state.openFiles
 ): Set<string> {
   const keys = new Set(
-    getOpenFilesForExternalFileChange(state.openFiles, target).map((file) =>
-      editorFileHoldKey(state, file)
-    )
+    getOpenFilesForExternalFileChange(files, target).map((file) => editorFileHoldKey(state, file))
   )
   const targetKey = editorPhysicalFileKey(
     state,

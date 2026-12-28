@@ -92,7 +92,7 @@ export class WorkspaceTabFrames {
       clientNavigationId
     )
     const launch = options?.includeInitialSurfaceLaunch
-      ? readCreatedWorkspaceLaunch(this.deps.host.service, worktreeId)
+      ? readCreatedWorkspaceLaunch(this.deps.host.key, worktreeId)
       : undefined
     return launch ? { ...frame, initialSurfaceLaunch: launch } : frame
   }

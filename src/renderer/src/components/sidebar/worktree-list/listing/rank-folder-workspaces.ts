@@ -1,8 +1,14 @@
 import type { AppState } from '@/store/types'
-import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import {
+  withFolderActivityStamps,
+  withWorkspaceActivityStamps
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getFolderWorkspaceSortRow } from '../../../../../../shared/sidebar-list/folders/folder-workspace-order'
+import {
+  getFolderWorkspaceSortRow,
+  orderFolderWorkspaces
+} from '../../../../../../shared/sidebar-list/folders/folder-workspace-order'
 import { rankWorktreesForSort } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
 import type { WorkspaceSortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -26,4 +32,16 @@ export function rankFolderWorkspaces(
     now: Date.now(),
     sources: windowSmartSortSources(state)
   }).sorted.map(getWorktreeHostIdentity)
+}
+
+/** Folder workspaces in Sort by order; under Recent project order, with the live stamps that rank their groups. */
+export function folderWorkspacesForRows(
+  folderWorkspaces: readonly FolderWorkspace[],
+  state: AppState
+): readonly FolderWorkspace[] {
+  const ordered = orderFolderWorkspaces(
+    folderWorkspaces,
+    rankFolderWorkspaces(folderWorkspaces, state.sortBy, state)
+  )
+  return state.projectOrderBy === 'recent' ? withFolderActivityStamps(ordered, state) : ordered
 }

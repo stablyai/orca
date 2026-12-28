@@ -1,9 +1,9 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { composeWorktreeId } from '#shared/worktree/id'
 import {
   isCurrentWorktreeCatalogObservation,
   type peekWorktreeCatalog

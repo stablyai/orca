@@ -23,6 +23,7 @@ export type WorkParts = ReturnType<typeof createWorkParts>
 /** Stopping, commanding and supervising that work, and the workspaces it happens in. */
 export function createWorkParts(
   {
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -49,11 +50,13 @@ export function createWorkParts(
     startupPrompts,
     launches,
     resume,
+    mobileTerminals,
     restarts
   }: GroundParts & TerminalParts & ConversationParts & TabParts & LaunchParts,
   later: LateParts
 ) {
   const stops = new TerminalStopsPart({
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -100,6 +103,7 @@ export function createWorkParts(
     mail,
     tabs,
     queries,
+    launches,
     recovery: later.recovery,
     usageLimits: later.usageLimits,
     ingestion: later.ingestion
@@ -117,6 +121,7 @@ export function createWorkParts(
     input,
     tabs,
     chats,
+    mobileTerminals,
     workers,
     registry: later.registry,
     exits: later.exits
@@ -195,11 +200,13 @@ export function createWorkParts(
     tabs,
     restoredPanes,
     resume,
+    stops,
     commands,
     workspaceRemoval,
     projects
   })
   const overview = new WorkspaceOverviewPart({
+    input,
     window,
     host,
     records,
@@ -234,6 +241,7 @@ export function createWorkParts(
     workspaces
   })
   const workspaceCreation = new WorkspaceCreationsPart({
+    commands,
     window,
     host,
     records,

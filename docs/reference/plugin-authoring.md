@@ -247,6 +247,11 @@ unchanged unless `hostId` is `local` or null (this machine) and `path` does not 
 unchanged when `workspaceId` is null or the lookup finds no workspace. A Windows-drive project
 running in WSL still reports `local` with a `C:\` path, so a hook cannot tell it apart yet.
 
+To act on agent prompts and tool calls, a worker (also one in a repository subdirectory, `source.path`)
+lists [hooks](plugin-host-api.md#hooks) such as `agent.prompt.before` in `contributes.hooks`. The
+agent's own hooks, such as those in Claude Code's `settings.json`, still run, so add each piece of
+context in only one of them or the agent can get it twice.
+
 ### Panels, workers and data
 
 A plugin's panels, custom editors and worker are one program. A panel asks its own worker, the
@@ -811,9 +816,8 @@ arbitrary plugin UI:
 - `agentHarnesses`: new coding-agent harnesses described as data.
 - `sidebarCards`: declarative left-sidebar cards whose values a worker updates.
 - `skills`: agent skills shipped as files.
-- `hooks`: agent lifecycle hooks for the agents Orca launches.
 
-`skills` and `hooks` will mean what they mean in agent-plugin formats such as Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
+`skills` will mean what it means in agent-plugin formats such as Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
 
 See [the manifest reference](plugin-manifest.md#planned-contribution-points) for details.
 

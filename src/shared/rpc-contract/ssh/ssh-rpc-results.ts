@@ -5,4 +5,5 @@ export type SshRpcResults = {
   'ssh.getState': { state: SshConnectionState | null }
   'ssh.listRemovedTargetLabels': { labels: Record<string, string> }
   'ssh.listTargetSummaries': { targets: SshTargetSummary[] }
+  'ssh.listTargets': { targets: SshTargetSummary[] }
 }

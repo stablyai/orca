@@ -18,6 +18,7 @@ import {
 } from './text-search-paths'
 import { ripgrepMatchRanges } from '../ripgrep/ripgrep-match-offsets'
 import { decodeRipgrepLine } from '../ripgrep/ripgrep-line-decoding'
+import { escapeGlobPath } from '../quick-open/quick-open-filter'
 import { ripgrepPatternArgs } from '../ripgrep/ripgrep-pattern-mode-args'
 
 export type SearchAccumulator = {
@@ -43,11 +44,43 @@ const SEARCH_MAX_FILE_SIZE = 5 * 1024 * 1024
 export type SearchOptionsLike = Pick<
   SearchOptions,
   'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern' | 'maxResults'
->
+> & {
+  /** Root-relative, `/`-separated folders to skip. */
+  excludePathPrefixes?: readonly string[]
+  /** File name globs that, unlike an include glob, do not override .gitignore. */
+  includeNameGlobs?: readonly string[]
+}
+
+// Windows fails to start a process whose command line exceeds 32,767 characters.
+const MAX_EXCLUDE_FOLDER_GLOB_CHARS = 16_000
+
+function excludeFolderGlobs(prefixes: readonly string[], otherArgs: readonly string[]): string[] {
+  // Quoting can double an argument, so leave room for that.
+  const otherChars = otherArgs.reduce((sum, arg) => sum + arg.length * 2 + 3, 0)
+  const maxChars = Math.min(MAX_EXCLUDE_FOLDER_GLOB_CHARS, 32_000 - otherChars)
+  let chars = 0
+  return (
+    prefixes
+      // rg trims an unescaped trailing space.
+      .map((prefix) => `!/${escapeGlobPath(prefix).replace(/ $/, '\\ ')}`)
+      .filter((glob) => (chars += glob.length + '--glob "" '.length) <= maxChars)
+  )
+}
 
 /** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
 export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
   const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex)
+  const nameGlobs = opts.includeNameGlobs ?? []
+  const globs = [
+    ...toRgIncludeGlobs(opts.includePattern ?? ''),
+    // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
+    ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.')
+  ].flatMap((glob) => ['--glob', glob])
+  const filters = [
+    ...nameGlobs.flatMap((glob) => ['--type-add', `orca:${glob}`]),
+    ...(nameGlobs.length > 0 ? ['--type', 'orca'] : []),
+    ...globs
+  ]
   const args: string[] = [
     '--no-config',
     '--json',
@@ -60,9 +93,8 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
     ...(opts.wholeWord ? ['--word-regexp'] : []),
     ...modeArgs,
-    ...toRgIncludeGlobs(opts.includePattern ?? '').flatMap((glob) => ['--glob', glob]),
-    // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
-    ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.').flatMap((glob) => [
+    ...filters,
+    ...excludeFolderGlobs(opts.excludePathPrefixes ?? [], [...filters, pattern]).flatMap((glob) => [
       '--glob',
       glob
     ]),

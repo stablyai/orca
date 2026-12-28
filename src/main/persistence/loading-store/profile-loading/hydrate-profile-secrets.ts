@@ -1,4 +1,4 @@
-import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 import {
   PROTECTED_SECRET_SLOT,
   sshPtyOwnerLeaseSecretSlot,
@@ -14,7 +14,7 @@ import {
   isLegacyPlaintextOpenCodeGoApiKey,
   LEGACY_OPENCODE_GO_API_KEY_SLOT
 } from './legacy-opencode-go-api-key-migration'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ProfileSecretsForHydration = {
   unseals: ProtectedSecretCiphertext[]

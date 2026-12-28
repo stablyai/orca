@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { connect, type Server } from 'node:net'
@@ -6,7 +14,7 @@ import { connect, type Server } from 'node:net'
 import { PassThrough } from 'node:stream'
 import { Server as SshServer, utils } from 'ssh2'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import '../../orcad/diagnostics/orcad-host-unavailable'
+import { OrcadStdioBridgeUnavailableError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import './orcad-stdio-bridge'
 import {
   ORCAD_STDIO_BRIDGE_READY,
@@ -184,6 +192,118 @@ Host *
     // Without a shared login every bridge channel would ask, so the tunnel asks once instead.
     await startTunnel(false)
     expect(existsSync(asked)).toBe(true)
+  })
+})
+
+describe.runIf(POSIX && findSystemSsh())('the managed tunnel to a host without a bridge', () => {
+  let host: SshServer
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    host.close()
+  })
+
+  async function connectToHost(answer: string | null) {
+    host = new SshServer(
+      { hostKeys: [utils.generateKeyPairSync('ecdsa', { bits: 256 }).private] },
+      (client) => {
+        client.on('error', () => {})
+        client.on('authentication', (ctx) =>
+          ctx.method === 'publickey' ? ctx.accept() : ctx.reject(['publickey'])
+        )
+        client.on('tcpip', (accept) => {
+          const channel = accept()
+          channel.pipe(channel)
+        })
+      }
+    )
+    await new Promise<void>((resolve) => host.listen(0, '127.0.0.1', resolve))
+    const address = host.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('host has no port')
+    }
+    const dir = mkdtempSync(join(scratch, 'no-bridge-'))
+    const identityFile = join(dir, 'key')
+    writeFileSync(
+      identityFile,
+      utils.generateKeyPairSync('ecdsa', {
+        bits: 256,
+        passphrase: 'key-passphrase',
+        cipher: 'aes256-ctr',
+        rounds: 1
+      }).private,
+      { mode: 0o600 }
+    )
+    const configFile = join(dir, 'ssh_config')
+    writeFileSync(
+      configFile,
+      'Host *\n  IdentityAgent none\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n'
+    )
+    const asked = join(dir, 'asked')
+    writeFileSync(asked, '')
+    const askpass = join(dir, 'askpass')
+    const reply = answer === null ? 'exit 1' : `echo '${answer}'`
+    writeFileSync(askpass, `#!/bin/sh\necho asked >> '${asked}'\n${reply}\n`, { mode: 0o700 })
+    vi.stubEnv('SSH_ASKPASS', askpass)
+    vi.stubEnv('SSH_ASKPASS_REQUIRE', 'force')
+    const target: SshTarget = {
+      id: 'box',
+      label: 'box',
+      source: 'manual',
+      host: '127.0.0.1',
+      port: address.port,
+      username: 'dev',
+      identityFile
+    }
+    const home = posixHome(false)
+    let generation = 1
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: starting a tunnel uses only the members below.
+    const conn = {
+      getClient: () => null,
+      usesSystemSshTransport: () => true,
+      sharedLoginSocketPath: () => join(dir, 'control-socket'),
+      getConnectGeneration: () => generation,
+      getTarget: () => target,
+      getSystemSshBuildArgsOptions: () => ({ configFile }),
+      exec: async (command: string) =>
+        spawnLocalBridgeChannel('/bin/sh', ['-c', command], { ...process.env, HOME: home })
+    } as unknown as SshConnection
+    const provider = new OrcadManagedTunnelTransportProvider()
+    return {
+      start: () =>
+        provider.start(conn, {
+          id: 'tunnel',
+          connectionId: 'box',
+          localHost: '127.0.0.1',
+          localPort: 0,
+          remoteHost: '127.0.0.1',
+          remotePort: echo.port
+        }),
+      reconnect: () => {
+        generation += 1
+      },
+      prompts: () => readFileSync(asked, 'utf8').split('\n').length - 1
+    }
+  }
+
+  // Catches a host with a passphrase or PIN key that no tunnel can reach.
+  it('asks for the login once and connects', async () => {
+    const { start, prompts } = await connectToHost('key-passphrase')
+    const tunnel = await start()
+    await tunnel.close()
+    expect(prompts()).toBe(1)
+    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+    expect(prompts()).toBe(1)
+  })
+
+  it('does not ask again after a cancelled prompt until the host reconnects', async () => {
+    const { start, reconnect, prompts } = await connectToHost(null)
+    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+    expect(prompts()).toBe(1)
+    reconnect()
+    await expect(start()).rejects.toThrow(OrcadStdioBridgeUnavailableError)
+    expect(prompts()).toBe(2)
   })
 })
 

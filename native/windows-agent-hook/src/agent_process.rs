@@ -2,6 +2,8 @@
 //! `{"pid":N,"platform":"win32","startTime":"<creation time, Unix ms>"}`. The host compares
 //! startTime with the creation time it reads for the same PID, so a reused PID never passes.
 
+use std::time::Duration;
+
 /// Shells an agent may run its hook command through; the agent is the first other ancestor.
 const WRAPPERS: &[&str] = &[
     "cmd.exe",
@@ -142,18 +144,32 @@ pub fn identity_json(pid: u32, filetime: u64) -> Option<String> {
     ))
 }
 
+pub fn age_since_filetime(filetime: u64, now_unix_ms: u64) -> Option<Duration> {
+    let started = unix_millis(filetime)?;
+    Some(Duration::from_millis(now_unix_ms.saturating_sub(started)))
+}
+
 #[cfg(windows)]
-pub fn capture(agent: &AgentImages) -> Option<String> {
-    let query = ffi::Query::resolve()?;
-    let (pid, created) = find_agent(std::process::id(), agent, |pid| {
-        query.inspect(pid, agent.runtimes)
-    })?;
-    identity_json(pid, created)
+pub fn capture(agent: &AgentImages) -> (Option<String>, Option<u64>) {
+    let Some(query) = ffi::Query::resolve() else {
+        return (None, None);
+    };
+    let self_pid = std::process::id();
+    let self_created = std::cell::Cell::new(None);
+    let identity = find_agent(self_pid, agent, |pid| {
+        let info = query.inspect(pid, agent.runtimes)?;
+        if pid == self_pid {
+            self_created.set(Some(info.created));
+        }
+        Some(info)
+    })
+    .and_then(|(pid, created)| identity_json(pid, created));
+    (identity, self_created.get())
 }
 
 #[cfg(not(windows))]
-pub fn capture(_agent: &AgentImages) -> Option<String> {
-    None
+pub fn capture(_agent: &AgentImages) -> (Option<String>, Option<u64>) {
+    (None, None)
 }
 
 /// Reads only this hook's ancestors, one query-only handle each, never a whole-host process list
@@ -339,8 +355,9 @@ mod ffi {
 
 #[cfg(test)]
 mod tests {
-    use super::{find_agent, identity_json, AgentImages, ProcessInfo};
+    use super::{age_since_filetime, find_agent, identity_json, AgentImages, ProcessInfo};
     use std::collections::HashMap;
+    use std::time::Duration;
 
     const CLAUDE: AgentImages = AgentImages {
         native: &["claude.exe"],
@@ -411,6 +428,14 @@ mod tests {
         assert_eq!(
             identity_json(4242, filetime).as_deref(),
             Some("{\"pid\":4242,\"platform\":\"win32\",\"startTime\":\"1704067200123\"}")
+        );
+        assert_eq!(
+            age_since_filetime(filetime, 1_704_067_203_623),
+            Some(Duration::from_millis(3500))
+        );
+        assert_eq!(
+            age_since_filetime(filetime, 1_704_067_200_000),
+            Some(Duration::ZERO)
         );
     }
 }

@@ -142,6 +142,8 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
 
   setColorQueryReplyColors: IPtyProvider['setColorQueryReplyColors'] = (colors) =>
     this.allProviders().forEach((provider) => provider.setColorQueryReplyColors?.(colors))
+  syncDeviceThemes = (deviceId?: string): void =>
+    this.allProviders().forEach((provider) => provider.syncDeviceThemes?.(deviceId))
 
   // Foreground proof follows only an established route; other inspections keep their shipped unfenced shape.
   supportsForegroundObservation = (id: string) => this.ownerRecovery.observesForeground(id)

@@ -1,14 +1,14 @@
 import type {
   RuntimeMobileSessionRetiredTerminalSurface,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   appendClosedTerminalSurfaces,
   appendRetiredTerminalSurfaceProofs,
   dropClosedSurfacesOfListedTabs,
   dropRetirementProofsForLiveSurfaces,
   retirementProofKey
-} from '../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
 
 /** Carry durable host close proofs and closed-tab records through renderer snapshots. Inherit worktreeInstanceId on identity-less host writes
  * so renderer(A) -> host -> renderer(B) cannot launder A's proofs into B. */
