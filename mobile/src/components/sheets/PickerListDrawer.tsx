@@ -72,6 +72,7 @@ export function PickerListDrawer<T extends PickerListItem>({
   const colors = useMobileColors()
   const [closing, setClosing] = useState(false)
   const [query, setQuery] = useState('')
+  const listRef = useRef<FlatList<T>>(null)
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drawerVisible = visible && !closing
   const wantsSearch = searchPlaceholder !== undefined && items.length >= PICKER_SEARCH_MIN_ITEMS
@@ -151,12 +152,17 @@ export function PickerListDrawer<T extends PickerListItem>({
         <View style={styles.search}>
           <MobileSearchField
             value={query}
-            onChangeText={setQuery}
+            onChangeText={(next) => {
+              setQuery(next)
+              // The best matches come first; an old scroll offset would hide them.
+              listRef.current?.scrollToOffset({ offset: 0, animated: false })
+            }}
             placeholder={searchPlaceholder}
           />
         </View>
       ) : null}
       <FlatList
+        ref={listRef}
         data={shownItems}
         extraData={colorScheme}
         keyExtractor={(item) => item.id}
@@ -221,12 +227,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   listDefault: {
+    backgroundColor: colors.sheetGroup,
+    borderRadius: radii.surface,
+    overflow: 'hidden',
     maxHeight: 460,
     flexGrow: 0,
     flexShrink: 1,
     minHeight: 0
   },
   listCompactSearch: {
+    borderRadius: radii.surface,
+    overflow: 'hidden',
     height: COMPACT_SEARCH_LIST_HEIGHT,
     flexGrow: 0,
     flexShrink: 1,
