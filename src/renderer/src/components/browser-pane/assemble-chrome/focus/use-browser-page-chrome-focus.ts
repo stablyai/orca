@@ -20,6 +20,7 @@ import { useBrowserHistoryShortcut } from '../../history/use-browser-history-sho
 import { useBrowserAddressBarShortcut } from '../address-bar/use-browser-address-bar-shortcut'
 import { useWebviewDragPassthroughActive } from '../../host-guest/drag/use-webview-drag-passthrough-active'
 import { appStoreActions } from '@/store/actions'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 
 /** Frames an address-bar grab keeps retrying before it lets the guest have focus back. */
 const ADDRESS_BAR_FOCUS_FRAMES = 6
@@ -113,6 +114,14 @@ export function useBrowserPageChromeFocus({
       }
       const focusAddressBar = (): void => {
         if (cancelled) {
+          return
+        }
+        // A menu or dialog opened after the first grab owns focus; the bar's own suggestion listbox does not count.
+        if (
+          attempts > 0 &&
+          hasVisibleOverlay({ ignoreDismissed: true, ignoreMatches: '[role="listbox"]' })
+        ) {
+          cancel()
           return
         }
         // Retry only after focus theft; retaking an already-focused bar would reset the caret over new typing.
