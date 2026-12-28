@@ -34,6 +34,10 @@ const UNSAFE_PATH_VALUE_OUTSIDE_DOUBLE_QUOTES = /[';&|<>()\u2018-\u201B]/
 // then shifts in or out of quoting, so even a drive root can let a later path run as code.
 const TRAILING_BACKSLASH = /\\$/
 
+// Why: these run their arguments as shell code, which drops the outer quotes around a path.
+const REPARSING_COMMAND =
+  /(?:^|[^\w-])(?:(?:ba|z|da|k|mk|a|fi|c|tc)?sh|cmd|powershell|pwsh|wsl|eval|iex|invoke-expression|ssh|su|xargs|parallel|watch|env\s+-S)(?![\w-])/i
+
 const PLACEHOLDER_NAME_SET = new Set<string>(TERMINAL_QUICK_COMMAND_PLACEHOLDER_NAMES)
 
 const PLACEHOLDER_PATTERN = /\$\{(file|relativeFile|fileBasename|fileDirname|workspaceFolder)\}/g
@@ -107,20 +111,31 @@ export function fileDirname(filePath: string): string {
   return filePath.slice(0, separator)
 }
 
-// Why: nesting and escapes differ by shell, so only simple double quotes count as quoted.
+// Why: nesting and escapes differ by shell, so only simple double quotes count as quoted. Text that
+// a second shell parses loses these quotes, so there the path is treated as unquoted.
 function isPlainlyDoubleQuoted(command: string, offset: number): boolean {
-  if (/['`\u2018-\u201E]|\\"|\$\(/.test(command)) {
+  if (/['`\u2018-\u201E]|\\"|\$\(/.test(command) || REPARSING_COMMAND.test(command)) {
     return false
   }
   const quotesBefore = command.slice(0, offset).match(/"/g)?.length ?? 0
-  return quotesBefore % 2 === 1
+  if (quotesBefore % 2 === 0) {
+    return false
+  }
+  const start = command.lastIndexOf('"', offset) + 1
+  const end = command.indexOf('"', offset)
+  // `"eslint ${file}"` is a command line handed to another program, not one path argument.
+  return end !== -1 && !/\s/.test(command.slice(start, end))
 }
 
 function isPlaceholderName(name: string): name is TerminalQuickCommandPlaceholderName {
   return PLACEHOLDER_NAME_SET.has(name)
 }
 
+// Why: a path rooted at a single `/` is POSIX, where a backslash is an ordinary filename character.
 function lastPathSeparatorIndex(filePath: string): number {
+  if (/^\/(?!\/)/.test(filePath)) {
+    return filePath.lastIndexOf('/')
+  }
   return Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
 }
 
@@ -145,6 +160,5 @@ function filePlaceholderValue(
 }
 
 function nonempty(value: string | null): string | null {
-  const trimmed = value?.trim() ?? ''
-  return trimmed.length > 0 ? trimmed : null
+  return value && value.trim().length > 0 ? value : null
 }

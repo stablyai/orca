@@ -37,6 +37,12 @@ describe('fileBasename / fileDirname', () => {
     expect(fileDirname('script.py')).toBe('.')
     expect(fileDirname('C:\\script.py')).toBe('C:\\')
     expect(fileDirname('C:/script.py')).toBe('C:/')
+    expect(fileBasename('\\\\server\\share\\a.py')).toBe('a.py')
+  })
+
+  it('keeps a literal backslash in a POSIX filename', () => {
+    expect(fileBasename('/posix/a\\b.ts')).toBe('a\\b.ts')
+    expect(fileDirname('/posix/a\\b.ts')).toBe('/posix')
   })
 })
 
@@ -152,7 +158,16 @@ describe('substituteTerminalQuickCommandPlaceholders', () => {
     ['echo "$(cat ${file})"', '/repo/a;id;.py'],
     ['python \\"${file}', '/repo/a;id;.py'],
     ["python '${file}'", '/repo/a\u2019; id; echo \u2018.py'],
-    ['python \u201C"${file}', '/repo/a;id;.py']
+    ['python \u201C"${file}', '/repo/a;id;.py'],
+    ['bash -c "echo ${file}"', '/repo/a;id;.py'],
+    ['bash -c "${file}"', '/repo/a;id;.py'],
+    ['/bin/sh -c "${file}"', '/repo/a|id.py'],
+    ['cmd.exe /c "${file}"', '/repo/a&id.py'],
+    ['pwsh -Command "${file}"', '/repo/a(id).py'],
+    ['ssh host cat "${file}"', '/repo/a;id;.py'],
+    ['eval "${file}"', '/repo/a;id;.py'],
+    ['npx concurrently "eslint ${file}"', '/repo/a;id;.py'],
+    ['npx concurrently "${file} --fix"', '/repo/a;id;.py']
   ])('refuses %j when the path can leave its quoting: %j', (command, filePath) => {
     expect(
       substituteTerminalQuickCommandPlaceholders(command, {
@@ -181,6 +196,32 @@ describe('substituteTerminalQuickCommandPlaceholders', () => {
         workspaceFolder: '/repo'
       })
     ).toEqual({ status: 'ok', command: 'python "/repo/app/(group)/R&D;notes.py"' })
+  })
+
+  it('still fills a nested shell command when the path has no shell punctuation', () => {
+    expect(
+      substituteTerminalQuickCommandPlaceholders('bash -c "echo ${file}"', posixFile)
+    ).toEqual({ status: 'ok', command: 'bash -c "echo /repo/src/app.py"' })
+  })
+
+  it('keeps punctuation in a quoted path that has other text beside it', () => {
+    expect(
+      substituteTerminalQuickCommandPlaceholders('tool "--path=${workspaceFolder}/out"', {
+        filePath: null,
+        relativePath: null,
+        workspaceFolder: '/repo/app/(group)'
+      })
+    ).toEqual({ status: 'ok', command: 'tool "--path=/repo/app/(group)/out"' })
+  })
+
+  it('keeps spaces at the ends of a filename', () => {
+    expect(
+      substituteTerminalQuickCommandPlaceholders('python "${file}"', {
+        filePath: '/repo/script.py ',
+        relativePath: 'script.py ',
+        workspaceFolder: '/repo'
+      })
+    ).toEqual({ status: 'ok', command: 'python "/repo/script.py "' })
   })
 
   it('keeps paths with spaces and apostrophes', () => {
