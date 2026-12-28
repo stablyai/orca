@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { stopHelperAfterStart } from './worker-stop'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { z } from 'zod'
@@ -247,7 +248,10 @@ export async function prepareWorkerStart(
       return receipt
     }
     const { run, created } = bindRun()
-    return { ...receipt, run: { id: run.id, objective: run.objective, created } }
+    return {
+      ...receipt,
+      run: { id: run.id, objective: run.objective, created }
+    } satisfies AddedReplyField<WorkerStartReceipt, 'run'>
   }
   const existingTask = params.task ? db.tasks.getTask(params.task) : undefined
   // --task excludes --spec, so this never creates a Run.

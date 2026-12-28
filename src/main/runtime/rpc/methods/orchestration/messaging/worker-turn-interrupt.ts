@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import {
   INTERRUPT_UNAVAILABLE,
   type SendInterruptStatus
@@ -105,7 +107,12 @@ export function withUnavailableSendInterrupt<T extends object>(
   receipt: T,
   interrupt: boolean | undefined
 ): T & { interrupt?: SendInterruptStatus } {
-  return interrupt ? { ...receipt, interrupt: INTERRUPT_UNAVAILABLE } : receipt
+  return interrupt
+    ? ({ ...receipt, interrupt: INTERRUPT_UNAVAILABLE } satisfies AddedReplyField<
+        OrchestrationSendResult,
+        'interrupt'
+      >)
+    : receipt
 }
 
 export function notifyPendingInterruptMail(messageId: string): boolean {

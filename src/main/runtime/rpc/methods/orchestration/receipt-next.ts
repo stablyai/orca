@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrchestrationCheckResult } from '#shared/orchestration/mailbox/orchestration-check-output'
@@ -84,7 +86,8 @@ export function withWorkerStartNext<T>(
     ? `${AWAIT_WAKE} ${silentHost.name} cannot report a worker that stops without worker_done, so if no report arrives, run \`${silentHost.cli} orchestration worker-show --dispatch ${silentHost.dispatchId}\`.`
     : AWAIT_WAKE
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a loose schema's output keeps every field of `receipt`.
-  return { ...ready.data, next } as T & typeof ready.data
+  return { ...ready.data, next } satisfies AddedReplyField<WorkerStartReceipt, 'next'> as T &
+    typeof ready.data
 }
 
 /** Adds the one-time tip to a ready start's receipt, if `claim` wins it. */
@@ -98,8 +101,10 @@ export async function withCodeWorkTipNext<T>(
   }
   const { next } = ready.data
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a loose schema's output keeps every field of `receipt`.
-  return { ...ready.data, next: next ? `${next} ${CODE_WORK_TIP}` : CODE_WORK_TIP } as T &
-    typeof ready.data
+  return {
+    ...ready.data,
+    next: next ? `${next} ${CODE_WORK_TIP}` : CODE_WORK_TIP
+  } satisfies AddedReplyField<WorkerStartReceipt, 'next'> as T & typeof ready.data
 }
 
 export async function withRunCheckNext(

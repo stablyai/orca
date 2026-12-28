@@ -164,6 +164,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       deliveryRuntimeId,
       sendParams
     )
+    // Known gap: repeating a bot request whose first message is gone gets the excluded reply and fails below.
     const response = await callOrchestrationMutation<
       Exclude<RpcResultByMethod['orchestration.send'], OrchestrationUnsentResult>
     >(

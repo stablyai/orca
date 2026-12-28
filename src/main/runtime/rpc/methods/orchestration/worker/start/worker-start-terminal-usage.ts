@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import {
   TERMINAL_HOST_CAP_CODE,
   terminalUsageNotice
@@ -39,5 +41,7 @@ export function withTerminalUsage<T>(
   const terminals = terminalUsageNotice(
     handle ? runtime.getSpawnHostTerminalUsage(handle) : undefined
   )
-  return terminals ? { ...receipt, terminals } : receipt
+  return terminals
+    ? ({ ...receipt, terminals } satisfies AddedReplyField<WorkerStartReceipt, 'terminals'>)
+    : receipt
 }
