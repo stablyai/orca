@@ -5,11 +5,11 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   COMMAND_HOVER_MAX_CHARS,
   COMMAND_HOVER_MAX_LINES
-} from '../../../../../../shared/native-chat/tools/native-chat-command-hover-preview'
+} from '#shared/native-chat/tools/native-chat-command-hover-preview'
 import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
-} from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { NativeChatToolLine } from './NativeChatToolLine'
 import { NativeChatToolRun } from '../runs/NativeChatToolRun'
 

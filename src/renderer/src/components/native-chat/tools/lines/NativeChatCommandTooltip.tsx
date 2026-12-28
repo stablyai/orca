@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactElement } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { summarizeCommandHoverPreview } from '../../../../../../shared/native-chat/tools/native-chat-command-hover-preview'
+import { summarizeCommandHoverPreview } from '#shared/native-chat/tools/native-chat-command-hover-preview'
 
 type Props = {
   command: string | null
