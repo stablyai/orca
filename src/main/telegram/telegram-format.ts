@@ -202,7 +202,11 @@ export function markdownToTelegramHtml(
     if (line.includes('|') && isTableDelimiterRow(line, delimiterLine)) {
       const bodyLines: string[] = []
       let j = i + 2
-      while (j < lines.length && (lines[j] ?? '').includes('|') && (lines[j] ?? '').trim() !== '') {
+      while (
+        (lines[j] ?? '').includes('|') &&
+        !BLOCK_LINE.test(lines[j] ?? '') &&
+        !readFencedCodeBlock(lines, j)
+      ) {
         bodyLines.push(lines[j] ?? '')
         j += 1
       }
