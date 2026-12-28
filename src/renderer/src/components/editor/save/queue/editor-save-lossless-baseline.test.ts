@@ -40,3 +40,20 @@ it('pauses autosave once for a non-UTF-8 file until a confirmed explicit save co
     queue.dispose()
   }
 })
+
+it('asks before Overwrite writes characters the tab could not read', async () => {
+  const latin1 = Buffer.from([0x63, 0x61, 0x66, 0xe9]).toString('utf8')
+  const disk = stubGuardedDisk({ [GUARDED_PATH]: 'café, saved as UTF-8 by an agent' })
+  const store = createEditorStore()
+  openGuardedFile(store, { baseline: latin1, draft: `${latin1}!` })
+  const queue = createEditorSaveQueue(store)
+  try {
+    const file = store.getState().openFiles[0]!
+    expect(await queue.queueSave(file, `${latin1}!`, 'overwrite')).toBe('not-utf8')
+    expect(disk.files.get(GUARDED_PATH)).toBe('café, saved as UTF-8 by an agent')
+    expect(await queue.queueSave(file, `${latin1}!`, 'overwrite-convert')).toBe('written')
+    expect(disk.files.get(GUARDED_PATH)).toBe(`${latin1}!`)
+  } finally {
+    queue.dispose()
+  }
+})
