@@ -31,6 +31,7 @@ import type {
 } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { actingShareScopeOf } from './teammate-view-caller'
 import {
@@ -99,7 +100,9 @@ function botShareAccountAsker(bot: Pick<Bot, 'shares'>, accountId: string): BotR
  *  Written only for a chat that does not exist yet: attaching to one that does (an old owner chat
  *  with no record included) never names whose it is. */
 export function stampHomeChatActsFor(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb'>,
+  runtime: Pick<OrcaRuntimeService, 'bots'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  },
   workspaceId: string,
   sessionId: string,
   person: TabPerson,
@@ -121,21 +124,25 @@ export function stampHomeChatActsFor(
   ) {
     return
   }
-  runtime.getOrchestrationDb().botConversationActsFor.recordBotConversationActsFor(
-    sessionId,
-    author
-      ? {
-          actsFor:
-            author === 'owner'
-              ? [...OWNER_ACTS_FOR]
-              : [botShareAccountAsker(bot, author.accountId)],
-          // A Home's list; any other workspace has one, the host's.
-          ...(home ? { listHolder: person } : {})
-        }
-      : {
-          actsFor: teammate ? [botShareAccountAsker(bot, teammate.accountId)] : [...OWNER_ACTS_FOR]
-        }
-  )
+  runtime.parts.orchestration
+    .getOrchestrationDb()
+    .botConversationActsFor.recordBotConversationActsFor(
+      sessionId,
+      author
+        ? {
+            actsFor:
+              author === 'owner'
+                ? [...OWNER_ACTS_FOR]
+                : [botShareAccountAsker(bot, author.accountId)],
+            // A Home's list; any other workspace has one, the host's.
+            ...(home ? { listHolder: person } : {})
+          }
+        : {
+            actsFor: teammate
+              ? [botShareAccountAsker(bot, teammate.accountId)]
+              : [...OWNER_ACTS_FOR]
+          }
+    )
 }
 
 /** Whom a new chat is by when that is not whose list it lands in; a teammate in the owner's list
@@ -155,7 +162,9 @@ export function chatAuthorOf(scope: RpcCallerScope | undefined): ChatAuthor | un
  *  (`starter_person`), never its tab: outside a Home a teammate's worker takes the host's one list
  *  and is still theirs. A starter Orca cannot name records nothing, so it never reads as the owner. */
 export function stampWorkerChatActsFor(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'getOrchestrationDb'>,
+  runtime: Pick<OrcaRuntimeService, 'bots'> & {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
+  },
   workspaceId: string,
   sessionId: string,
   starter: string

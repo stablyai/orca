@@ -1,7 +1,6 @@
 // A bot page's Chats tab: search (with a person filter on a shared bot) on top, then every chat as one folded row, its workers behind a chevron.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MessageSquare, Search, X } from 'lucide-react'
-import { Collapse } from '@/components/ui/collapse'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -205,11 +204,11 @@ export function BotChatsTab({
         className="@container flex min-h-0 min-w-0 flex-1 flex-col pt-2.5 outline-none"
       >
         {/* Outside the fieldset, so its settings open offline too and say what's unavailable. */}
-        <Collapse open={offline} className="shrink-0">
+        {offline ? (
           <div className="px-2 pb-2">
             <OfflineHeader bot={bot} />
           </div>
-        </Collapse>
+        ) : null}
         <div className="shrink-0 px-2.5 pb-2">
           <div ref={searchField} className="relative min-w-0">
             <span className="pointer-events-none absolute top-1/2 left-2.5 flex size-3.5 -translate-y-1/2 text-muted-foreground">

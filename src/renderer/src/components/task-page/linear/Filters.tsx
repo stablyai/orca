@@ -71,6 +71,7 @@ export function TaskPageLinearFilters({
     setNewLinearIssueTitle,
     setNewLinearIssueBody,
     setNewLinearIssueTeamId,
+    setNewLinearIssuePriority,
     setNewLinearIssueProjectId
   } = groups.newLinearIssue
   const { setTaskResumeState } = appStoreActions
@@ -143,6 +144,7 @@ export function TaskPageLinearFilters({
               ?.id
           setNewLinearIssueTeamId(projectTeamId ?? availableTeams[0]?.id ?? null)
           setNewLinearIssueProjectId(selectedLinearProject?.id ?? null)
+          setNewLinearIssuePriority(0)
           setNewLinearIssueOpen(true)
         }}
       />
