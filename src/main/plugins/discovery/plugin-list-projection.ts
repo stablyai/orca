@@ -46,6 +46,10 @@ type PluginLockEntry = PluginLockfile['plugins'][string]
 
 type PluginHostSource = NonNullable<PluginHostListEntry['source']>
 type PluginHostVmRecipe = NonNullable<PluginHostListEntry['vmRecipes']>[number]
+type Adds<Field extends keyof PluginHostListEntry> = AddedReplyField<PluginHostListEntry, Field>
+type AddsNotice<Field extends keyof PluginBlockNotice> = AddedReplyField<PluginBlockNotice, Field>
+type AddsRecipeText = AddedReplyField<PluginHostVmRecipe, 'description'>
+type AddsReplaces = AddedReplyField<PluginHostListEntry['commands'][number], 'replaces'>
 
 /** Optional to clients because older hosts lack them; this version sends them for a valid plugin. */
 type AlwaysSent =
@@ -114,13 +118,10 @@ function lockEntrySource(
 const devChangeCountOf = (plugin: DiscoveredPlugin) =>
   plugin.devChangeCount === undefined
     ? {}
-    : ({ devChangeCount: plugin.devChangeCount } satisfies AddedReplyField<
-        PluginHostListEntry,
-        'devChangeCount'
-      >)
+    : ({ devChangeCount: plugin.devChangeCount } satisfies Adds<'devChangeCount'>)
 
 const withImages = (images: PluginHostImages | undefined) =>
-  images ? ({ images } satisfies AddedReplyField<PluginHostListEntry, 'images'>) : {}
+  images ? ({ images } satisfies Adds<'images'>) : {}
 
 /** Sent only when an html panel asked to keep its page while hidden (`whenHidden: "keep"`);
  *  a components panel ignores it. */
@@ -169,10 +170,7 @@ export async function buildPluginList(
           status: 'invalid' as const,
           needsReconsent: false,
           ...(isRequiredTeamPluginInstall(lockEntry)
-            ? ({ requiredByTeam: true as const } satisfies AddedReplyField<
-                PluginHostListEntry,
-                'requiredByTeam'
-              >)
+            ? ({ requiredByTeam: true as const } satisfies Adds<'requiredByTeam'>)
             : {}),
           error: plugin.error,
           isDev: plugin.isDev,
@@ -242,14 +240,9 @@ export async function buildPluginList(
         name: plugin.manifest.name,
         version: plugin.manifest.version,
         publisher: splitQualifiedPluginKey(plugin.pluginKey)?.publisher ?? '',
-        ...(managedByTeams
-          ? ({ managedByTeams } satisfies AddedReplyField<PluginHostListEntry, 'managedByTeams'>)
-          : {}),
+        ...(managedByTeams ? ({ managedByTeams } satisfies Adds<'managedByTeams'>) : {}),
         ...(plugin.manifest.description
-          ? ({ description: plugin.manifest.description } satisfies AddedReplyField<
-              PluginHostListEntry,
-              'description'
-            >)
+          ? ({ description: plugin.manifest.description } satisfies Adds<'description'>)
           : {}),
         execution: pluginExecutionProfile(plugin.manifest),
         types: pluginCatalogTypes(plugin.manifest),
@@ -257,35 +250,23 @@ export async function buildPluginList(
           pluginInstalledHostImages(plugin.pluginKey, plugin.contentHash, plugin.manifest)
         ),
         ...(plugin.manifest.license
-          ? ({ license: plugin.manifest.license } satisfies AddedReplyField<
-              PluginHostListEntry,
-              'license'
-            >)
+          ? ({ license: plugin.manifest.license } satisfies Adds<'license'>)
           : {}),
         ...(plugin.manifest.homepage
-          ? ({ homepage: plugin.manifest.homepage } satisfies AddedReplyField<
-              PluginHostListEntry,
-              'homepage'
-            >)
+          ? ({ homepage: plugin.manifest.homepage } satisfies Adds<'homepage'>)
           : {}),
         ...(plugin.manifest.repository
-          ? ({ repository: plugin.manifest.repository } satisfies AddedReplyField<
-              PluginHostListEntry,
-              'repository'
-            >)
+          ? ({ repository: plugin.manifest.repository } satisfies Adds<'repository'>)
           : {}),
         status,
         needsReconsent: needsReconsent(plugin.pluginKey, plugin.consentFingerprint, consents),
         ...(isRequiredTeamPluginInstall(lockEntry)
-          ? ({ requiredByTeam: true as const } satisfies AddedReplyField<
-              PluginHostListEntry,
-              'requiredByTeam'
-            >)
+          ? ({ requiredByTeam: true as const } satisfies Adds<'requiredByTeam'>)
           : {}),
         ...(status === 'errored'
           ? ({
               error: activationError ?? 'plugin worker crashed repeatedly'
-            } satisfies AddedReplyField<PluginHostListEntry, 'error'>)
+            } satisfies Adds<'error'>)
           : {}),
         isDev: plugin.isDev,
         ...devChangeCountOf(plugin),
@@ -338,12 +319,7 @@ export async function buildPluginList(
           context: command.context,
           handler: command.handler,
           keybindings: command.keybindings,
-          ...(command.replaces
-            ? ({ replaces: command.replaces } satisfies AddedReplyField<
-                PluginHostListEntry['commands'][number],
-                'replaces'
-              >)
-            : {})
+          ...(command.replaces ? ({ replaces: command.replaces } satisfies AddsReplaces) : {})
         })),
         statusBarItems: plugin.manifest.contributes.statusBarItems,
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
@@ -353,10 +329,7 @@ export async function buildPluginList(
           id: recipe.id,
           name: recipe.name,
           ...(recipe.description
-            ? ({ description: recipe.description } satisfies AddedReplyField<
-                PluginHostVmRecipe,
-                'description'
-              >)
+            ? ({ description: recipe.description } satisfies AddsRecipeText)
             : {}),
           commands: listPluginVmRecipeCommands(recipe)
         })),
@@ -366,20 +339,17 @@ export async function buildPluginList(
               blockedByKillList: {
                 reason: killListEntry.reason,
                 ...(killListEntry.team
-                  ? ({ team: true as const } satisfies AddedReplyField<PluginBlockNotice, 'team'>)
+                  ? ({ team: true as const } satisfies AddsNotice<'team'>)
                   : {}),
                 ...(killListEntry.advisoryUrl
-                  ? ({ advisoryUrl: killListEntry.advisoryUrl } satisfies AddedReplyField<
-                      PluginBlockNotice,
-                      'advisoryUrl'
-                    >)
+                  ? ({ advisoryUrl: killListEntry.advisoryUrl } satisfies AddsNotice<'advisoryUrl'>)
                   : {})
               }
-            } satisfies AddedReplyField<PluginHostListEntry, 'blockedByKillList'>)
+            } satisfies Adds<'blockedByKillList'>)
           : releasePolicyError
             ? ({
                 blockedByKillList: { reason: releasePolicyError, team: true as const }
-              } satisfies AddedReplyField<PluginHostListEntry, 'blockedByKillList'>)
+              } satisfies Adds<'blockedByKillList'>)
             : {}),
         ...lockEntrySource(lockEntry)
       } satisfies PluginHostListEntry & AddedReplyField<PluginHostListEntry, AlwaysSent>
