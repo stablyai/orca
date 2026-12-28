@@ -1,7 +1,6 @@
 import React from 'react'
 import { ExternalLink, MessageSquarePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
@@ -158,7 +157,7 @@ export function renderCommentCard(
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />
-        <Collapse open={ctx.isReplying}>
+        {ctx.isReplying && (
           <CommentReplyForm
             commentId={comment.id}
             imageUploadAddress={githubCommentImageUploadAddress({
@@ -179,7 +178,7 @@ export function renderCommentCard(
             onCancel={() => ctx.setReplyingTo(null)}
             onSubmit={(replyBody) => ctx.handleReply(comment, replyBody)}
           />
-        </Collapse>
+        )}
       </div>
     </div>
   )
