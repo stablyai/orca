@@ -1,3 +1,4 @@
+import type { RuntimeKey } from '../../construction/runtime-key'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import {
   actOnRuntimeBrowserInitialization,
@@ -11,22 +12,22 @@ import {
   browserNetworkExecutionHostKey,
   type BrowserNetworkExecutionHost
 } from '#shared/browser/client-hosting/browser-network-execution-host'
-import type { RuntimeBrowserClientPageReleaseHost } from './runtime-browser-client-page-release'
+import type { ClientPageList } from './runtime-browser-client-page'
 import {
   type ClientHostedBrowserRpcRoute,
   routeRuntimeBrowserClientAutomation
 } from './runtime-browser-client-automation'
-import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
-import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
+import type { RuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
+import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
 import { getBrowserHostRequestRegistry } from '../../browser-host/leases/browser-host-request-registry'
 import {
   routeDesktopBrowserBridgeRpc,
   type DesktopBrowserBridgeRoute
 } from '../../desktop-browser-bridge/desktop-browser-bridge-route'
 import {
-  getDesktopBrowserBridgeRegistry,
   isDesktopBrowserBridgeHostEnabled,
-  peekDesktopBrowserBridgeRegistry
+  peekDesktopBrowserBridgeRegistry,
+  type DesktopBrowserBridgeRegistry
 } from '../../desktop-browser-bridge/desktop-browser-bridge-registry'
 import { runtimeBrowserCommandsFactoryIsAvailable } from '../installation/runtime-browser-commands-factory'
 import { canPlacePairedPage } from './browser-client-page-opening'
@@ -34,16 +35,17 @@ import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-brid
 import type { RpcContext } from '../../rpc/core'
 import { resolveBrowserPageReference, type BrowserPageAliasHost } from '../tabs/browser-page-alias'
 
-/** The runtime as the browser page, lease and bridge registries know it: they are kept per runtime. */
-type BrowserRegistryOwner = { getRuntimeId(): string } & RuntimeBrowserClientPageReleaseHost
-
 export type BrowserRpcRoutingHost = {
-  readonly registryOwner: BrowserRegistryOwner
+  readonly key: RuntimeKey
+  readonly pages: RuntimeBrowserPageRegistry
+  readonly leases: BrowserHostLeaseRegistry
   readonly pageAliases: BrowserPageAliasHost
   resolveWorkspace(selector: string): Promise<ResolvedWorktree>
   resolveExecutionHost(
     worktree: ResolvedWorktree
   ): BrowserNetworkExecutionHost | Promise<BrowserNetworkExecutionHost>
+  notifyPageList(page: ClientPageList): void
+  getDesktopBridge(): DesktopBrowserBridgeRegistry
   /** A window's webviews or the offscreen backend can show a page on this host. */
   showsPagesHere(): boolean
 }
@@ -55,8 +57,7 @@ export class BrowserRpcRouting {
   async actOnPageInitialization(
     params: z.infer<typeof BrowserPageInitializationActionParams>
   ): Promise<void> {
-    const pages = getRuntimeBrowserPageRegistry(this.host.registryOwner)
-    const authority = getBrowserHostLeaseRegistry(this.host.registryOwner)
+    const { pages, leases: authority } = this.host
     const current = captureRuntimeBrowserInitializationAction(
       pages,
       authority,
@@ -75,7 +76,7 @@ export class BrowserRpcRouting {
       action: params.action,
       explicitUrl: true,
       resolveExecutionHostKey: (id) => this.executionHostKeyOf(id),
-      notifyPageList: (page) => this.host.registryOwner.notifyBrowserPageList(page)
+      notifyPageList: (page) => this.host.notifyPageList(page)
     })
     // This UI action acknowledges accepted intent; the command owns load completion.
     void completion.catch(() => {})
@@ -120,21 +121,20 @@ export class BrowserRpcRouting {
       method,
       params,
       caller,
-      pages: getRuntimeBrowserPageRegistry(this.host.registryOwner),
-      leases: getBrowserHostLeaseRegistry(this.host.registryOwner),
+      pages: this.host.pages,
+      leases: this.host.leases,
       hasLocalBrowser: () =>
         this.host.showsPagesHere() ||
         runtimeBrowserCommandsFactoryIsAvailable() ||
         (isDesktopBrowserBridgeHostEnabled() &&
-          Boolean(peekDesktopBrowserBridgeRegistry(this.host.registryOwner)?.hasAttachment())),
+          Boolean(peekDesktopBrowserBridgeRegistry(this.host.key)?.hasAttachment())),
       canPlacePairedPage: () =>
         canPlacePairedPage({
-          getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this.host.registryOwner),
-          getBrowserHostRequestRegistry: () =>
-            getBrowserHostRequestRegistry(this.host.registryOwner)
+          getBrowserHostLeaseRegistry: () => this.host.leases,
+          getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this.host.key)
         }),
       resolveExecutionHostKey: (id) => this.executionHostKeyOf(id),
-      notifyPageList: (page) => this.host.registryOwner.notifyBrowserPageList(page),
+      notifyPageList: (page) => this.host.notifyPageList(page),
       resolveWorkspace: (selector) =>
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.host.resolveWorkspace(selector),
       resolvePageAlias: (page, worktree) => this.resolvePageReference(page, worktree)
@@ -154,15 +154,14 @@ export class BrowserRpcRouting {
       requester: context.orchestrationCompatibilityEvidence,
       signal: context.signal,
       hostEnabled: isDesktopBrowserBridgeHostEnabled(),
-      registry: getDesktopBrowserBridgeRegistry(this.host.registryOwner),
+      registry: this.host.getDesktopBridge(),
       // This runtime lists/retires desktop-hosted pages even while their desktop is gone, so those commands need no bridge.
       localBrowserAvailable: () =>
         runtimeBrowserCommandsFactoryIsAvailable() ||
-        getRuntimeBrowserPageRegistry(this.host.registryOwner).everyPage().length > 0 ||
+        this.host.pages.everyPage().length > 0 ||
         canPlacePairedPage({
-          getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(this.host.registryOwner),
-          getBrowserHostRequestRegistry: () =>
-            getBrowserHostRequestRegistry(this.host.registryOwner)
+          getBrowserHostLeaseRegistry: () => this.host.leases,
+          getBrowserHostRequestRegistry: () => getBrowserHostRequestRegistry(this.host.key)
         }),
       resolveWorkspace: (selector) => this.host.resolveWorkspace(selector)
     })

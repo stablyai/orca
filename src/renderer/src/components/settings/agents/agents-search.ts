@@ -136,8 +136,8 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.agents.search.1523c4190f', 'Agent runtime'),
     id: AGENT_RUNTIME_SEARCH_ENTRY_ID,
     description: translate(
-      'auto.components.settings.agents.search.agentRuntimeDescription',
-      'Choose Windows or WSL for agent detection and launch.'
+      'settings.agents.runtimeWhere',
+      'Choose where Orca looks for agents and starts them.'
     ),
     keywords: searchKeywords([
       ['auto.components.settings.agents.search.96ba2373b6', 'agent'],

@@ -1,5 +1,5 @@
 // One chat row in the Bots sidebar, with its workers' workspaces when unfolded.
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useTranslate } from '@/i18n/use-translate'
 import { renameOrcaChat } from '@/lib/agent-session/chat-rename/orca-chat-rename'
@@ -55,6 +55,7 @@ export function BotSidebarChat({
   const { chat, foldable, open, lines, paging, steps } = view
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const [renaming, setRenaming] = useState(false)
+  const rowRef = useRef<HTMLDivElement>(null)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const { waiting, running, beside, label } = useBotChatAsks(bot, view, title, others)
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
@@ -88,6 +89,7 @@ export function BotSidebarChat({
       >
         {/* Its label names the slot's kind and state. */}
         <div
+          ref={rowRef}
           role="button"
           data-bot-sidebar-chat={chat.chatId}
           aria-label={label}
@@ -96,9 +98,9 @@ export function BotSidebarChat({
           tabIndex={0}
           aria-expanded={foldable ? open : undefined}
           className={cn(
-            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
-            active && 'bg-sidebar-accent'
+            active ? 'bg-worktree-sidebar-foreground/10' : 'worktree-sidebar-card-hover'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {
@@ -114,7 +116,12 @@ export function BotSidebarChat({
             <BotChatTitleEditor
               title={title}
               onSave={(next) => renameOrcaChat(bot.hostId, botChatRenameSessionId(chat), next)}
-              onClose={() => setRenaming(false)}
+              onClose={(how) => {
+                setRenaming(false)
+                if (how === 'keyboard') {
+                  rowRef.current?.focus()
+                }
+              }}
             />
           ) : (
             <BotRowText

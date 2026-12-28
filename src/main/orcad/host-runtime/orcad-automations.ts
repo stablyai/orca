@@ -3,7 +3,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../../automations/automation-service'
 import { requireLoadedBotSubsystems } from '../../runtime/construction/bot-subsystems-slot'
 import type { OrcadUsageClients } from './orcad-usage-service'
-import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
+import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
 
 type AutomationStore = Pick<Store, 'listAutomations' | 'listAutomationRuns'>
 

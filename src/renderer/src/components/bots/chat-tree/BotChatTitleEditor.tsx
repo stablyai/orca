@@ -13,13 +13,14 @@ export function BotChatTitleEditor({
 }: {
   title: string
   onSave: (title: string) => Promise<unknown> | void
-  onClose: () => void
+  /** `keyboard` for Enter or Escape, where the row takes focus back; a blur keeps focus where it went. */
+  onClose: (how: 'keyboard' | 'blur') => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [initialTitle] = useState(title)
   const [value, setValue] = useState(title)
   const doneRef = useRef(false)
-  const finish = (save: boolean): void => {
+  const finish = (save: boolean, how: 'keyboard' | 'blur'): void => {
     if (doneRef.current) {
       return
     }
@@ -28,7 +29,7 @@ export function BotChatTitleEditor({
     if (next) {
       void onSave(next)
     }
-    onClose()
+    onClose(how)
   }
   return (
     <span className="relative z-10 flex min-w-0 flex-1">
@@ -39,7 +40,7 @@ export function BotChatTitleEditor({
         aria-label={t('bots.chats.renameLabel', 'Rename chat')}
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => setValue(event.target.value)}
-        onBlur={() => finish(true)}
+        onBlur={() => finish(true, 'blur')}
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
@@ -52,10 +53,10 @@ export function BotChatTitleEditor({
           }
           if (event.key === 'Enter') {
             event.preventDefault()
-            finish(true)
+            finish(true, 'keyboard')
           } else if (event.key === 'Escape') {
             event.preventDefault()
-            finish(false)
+            finish(false, 'keyboard')
           }
         }}
         surface="inline"

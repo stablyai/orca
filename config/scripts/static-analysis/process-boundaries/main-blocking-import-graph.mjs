@@ -1,6 +1,8 @@
 import { build } from 'esbuild'
+import { hash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 import ts from 'typescript-api'
 import { createWorkspaceSourceResolver } from '../../workspace/source-exports/workspace-source-exports.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
@@ -8,6 +10,8 @@ import {
   listTrackedFiles,
   readTrackedSourcesConcurrently
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import { unwrap } from '../module-requests/static-module-specifiers.mjs'
 import {
   isMainBlockingSource,
@@ -147,18 +151,41 @@ async function collectEsbuildImportGraph(
  * Bun's scanner reads plain static imports without bundling. Files it cannot answer exactly, or with a specifier
  * the resolver is unsure of, go to esbuild, which also reports unresolvable imports and syntax errors.
  * `onExternalImport(file, specifier, kind)` hears each import left out of the graph: packages, builtins, addons.
+ * `onSource(file, text)` sees sources read by the scanner, excluding files read only by esbuild.
  */
 export async function collectImportGraph(
   root,
   files,
-  sources = undefined,
-  onExternalImport = undefined
+  { sources, onExternalImport, onSource } = {}
 ) {
   if (typeof Bun === 'undefined') {
     return collectEsbuildImportGraph(root, files, undefined, onExternalImport)
   }
   const { preload, resolve, usesRootConfig } = createRepoSourceResolver(root)
   await preload(files)
+  const scans = process.env.CI
+    ? null
+    : openCloneResultCache(root, {
+        name: 'static-import-scans',
+        disableVariable: 'ORCA_IMPORT_SCAN_CACHE',
+        signature: () =>
+          analysisSignature(path.join(import.meta.dirname, 'source-import-scan.mjs'), []),
+        maxEntries: 60_000
+      })
+  const scanImports = (file) => {
+    const text = sources?.get(file) ?? readFileSync(path.join(root, file), 'utf8')
+    onSource?.(file, text)
+    if (!scans) {
+      return scanStaticImports(file, text)
+    }
+    const key = hash('sha256', `${path.extname(file)}\0${text}`, 'base64url')
+    let specifiers = scans.get(key)
+    if (specifiers === undefined) {
+      specifiers = scanStaticImports(file, text)
+      scans.set(key, specifiers)
+    }
+    return specifiers
+  }
   const graph = new Map()
   const seen = new Set(files)
   const pending = [...seen]
@@ -174,9 +201,7 @@ export async function collectImportGraph(
     const uncertain = []
     while (pending.length > 0) {
       const file = pending.pop()
-      const specifiers = usesRootConfig(file)
-        ? scanStaticImports(file, sources?.get(file) ?? readFileSync(path.join(root, file), 'utf8'))
-        : null
+      const specifiers = usesRootConfig(file) ? scanImports(file) : null
       const targets = specifiers?.map((specifier) => resolve(file, specifier))
       if (!targets || targets.includes(undefined)) {
         uncertain.push(file)
@@ -208,6 +233,7 @@ export async function collectImportGraph(
       }
     }
   }
+  scans?.save()
   return graph
 }
 
@@ -358,7 +384,7 @@ export async function readEventLoopSources(root, pathspecs = EVENT_LOOP_SOURCE_R
   )
   // Worker entries themselves are not main-blocking sources, but the graph must start from them.
   const entries = new Set(listTrackedFiles(root, Object.keys(MAIN_BLOCKING_WORKER_ENTRIES)))
-  const graph = await collectImportGraph(root, [...sources.keys(), ...entries], sources)
+  const graph = await collectImportGraph(root, [...sources.keys(), ...entries], { sources })
   for (const [file, contents] of sources) {
     if (contents.includes('createRequire')) {
       graph.set(file, [

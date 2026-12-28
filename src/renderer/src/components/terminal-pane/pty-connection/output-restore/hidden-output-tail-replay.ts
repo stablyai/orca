@@ -43,7 +43,7 @@ export type HiddenOutputTailReplaySession = PaneSessionBase &
     | 'isForegroundRestoreBackpressureContext'
     | 'hiddenRendererStateDirty'
     | 'hiddenStartupRendererQueryPending'
-    | 'deferredReattachLiveData'
+    | 'reattachDeferral'
     | 'pendingReplayData'
     | 'shouldProtectNativeWindowsSynchronizedOutput'
     | 'synchronizedForegroundOutputActive'
@@ -69,7 +69,7 @@ function canContinueFromHiddenTail(
     session.hiddenRendererStateDirty ||
     session.hiddenStartupRendererQueryPending ||
     hasHiddenGraphicsOutputGap(session.transport, ptyId) ||
-    session.deferredReattachLiveData !== null ||
+    session.reattachDeferral.active ||
     session.pendingReplayData !== null ||
     isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) ||
     isTerminalWritePipelineCertifiedDead(terminal) ||
@@ -125,7 +125,7 @@ export function replayHiddenOutputTail(
     // callback until async APC handlers settle, so Kitty image replies are suppressed too.
     session.writeReplayData(data)
     recordTerminalOutput(terminal)
-    session.recordRendererOrderedSeq({ seq: tail.endSeq })
+    session.rendererSequence.record({ seq: tail.endSeq })
     // Advance the continuity point so the next live chunk is not misread as following a gap.
     if (session.restoredSnapshot.belongsTo(ptyId)) {
       session.restoredSnapshot.advanceTo(tail.endSeq)

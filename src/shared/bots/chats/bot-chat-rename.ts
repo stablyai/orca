@@ -2,11 +2,12 @@ import { normalizeAgentSessionConversationName } from '../../agent-session/conve
 import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
 import { personHomeName } from './bot-home-of'
 
-/** A Home's title is pinned by the host or computed from its person's name (the owner's Home, a Home not made yet), so a rename would not show. */
+/** A Home's title is pinned by the host or computed from its person's name (the owner's Home, a Home not made yet), so a rename would not show.
+ *  A terminal-only automation run (`run`) has no session record, only its automation's name. */
 export function botChatOffersRename(
-  chat: Pick<BotChatTreeChat, 'origin' | 'homeOf' | 'title'>
+  chat: Pick<BotChatTreeChat, 'origin' | 'homeOf' | 'title' | 'run'>
 ): boolean {
-  if (chat.origin === 'home') {
+  if (chat.origin === 'home' || chat.run !== undefined) {
     return false
   }
   return chat.homeOf === undefined || chat.title !== personHomeName(chat.homeOf)

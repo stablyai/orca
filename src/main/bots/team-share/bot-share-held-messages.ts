@@ -4,31 +4,31 @@
 // allowlist, the chat guard and the share stamp are the live connection's, never a second copy.
 import { reportAgentShareFailure } from '../../telemetry/agent-share-failure'
 import { z } from 'zod'
-import type { Bot } from '../../../shared/bot-types'
-import { botAccountShare } from '../../../shared/bots/sharing/bot-team-shares'
+import type { Bot } from '#shared/bot-types'
+import { botAccountShare } from '#shared/bots/sharing/bot-team-shares'
 import {
   openBotTeamShareHeldMessage,
   type BotTeamShareHeldMessage
-} from '../../../shared/bots/sharing/bot-team-share-seal'
+} from '#shared/bots/sharing/bot-team-share-seal'
 import type {
   ConnectorDelivery,
   ConnectorDeliveryResult
-} from '../../../shared/connectors/connector-cloud-contract'
-import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
+} from '#shared/connectors/connector-cloud-contract'
+import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import {
   agentSessionAttachmentAppends,
   base64DecodedByteLength
-} from '../../../shared/agent-session/agent-session-attachments'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/agent-session-attachments'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
-} from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   BotShareDevice,
   BotShareDeviceStore
 } from '../../runtime/rpc/server/pairing/bot-share-device-store'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 type ShareSend = Extract<ConnectorDelivery, { kind: 'share_send' }>
 

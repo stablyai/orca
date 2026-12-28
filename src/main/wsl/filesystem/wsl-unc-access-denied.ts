@@ -4,9 +4,9 @@
  * can list a distro's `\home` and `\mnt` but get EPERM inside `\mnt\<drive>`.
  */
 import { readdir } from 'node:fs/promises'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslHostsOptedIn } from '../host-lifecycle/wsl-host-gate'
-import type { WslHostsSetting } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslHostsSetting } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** The message to show instead of "not a git repository"; null when access wasn't the problem. */
 export async function describeWslUncAccessDenied(

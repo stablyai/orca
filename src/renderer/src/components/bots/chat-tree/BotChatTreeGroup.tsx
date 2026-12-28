@@ -1,10 +1,11 @@
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useBotUsageLimitStopIndex } from '../core/use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from '../core/BotUsageLimitMark'
 import { usageLimitStopText } from '../../../../../shared/bots/core/bot-usage-limit-stop'
@@ -216,8 +217,12 @@ export function BotChatTreeGroup({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const age = useNowSnapshot(60_000, (now) =>
+    chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale, now) : null
+  )
   const stopIndex = useBotUsageLimitStopIndex()
   const [renaming, setRenaming] = useState(false)
+  const rowRef = useRef<HTMLButtonElement>(null)
   const stop = stopIndex.bySession.get(chat.chatId)
   const status =
     chat.live === 'replying' ? (
@@ -264,6 +269,7 @@ export function BotChatTreeGroup({
       >
         <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent has-focus-visible:bg-accent has-[[data-chat-menu]_[data-state=open]]:bg-accent">
           <button
+            ref={rowRef}
             type="button"
             aria-label={[label, chat.unread ? t('bots.chats.unread', 'Unread') : null]
               .filter(Boolean)
@@ -294,7 +300,12 @@ export function BotChatTreeGroup({
                 <BotChatTitleEditor
                   title={title}
                   onSave={(next) => renameOrcaChat(bot.hostId, botChatRenameSessionId(chat), next)}
-                  onClose={() => setRenaming(false)}
+                  onClose={(how) => {
+                    setRenaming(false)
+                    if (how === 'keyboard') {
+                      rowRef.current?.focus()
+                    }
+                  }}
                 />
               ) : (
                 <span
@@ -313,9 +324,7 @@ export function BotChatTreeGroup({
               ) : null}
               <BotChatRowEnd
                 className="-my-0.5 ml-auto"
-                text={
-                  chat.lastActiveAt > 0 ? formatUiShortTimeAgo(chat.lastActiveAt, intlLocale) : null
-                }
+                text={age}
                 fold={foldable ? { open, name: title, onToggle: toggleFold } : null}
                 menu={
                   botChatHasMenu(chat) ? (

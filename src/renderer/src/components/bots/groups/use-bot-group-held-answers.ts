@@ -3,6 +3,7 @@ import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-grou
 import {
   nativeChatAnswerGivenBack,
   nativeChatAnswerQueued,
+  nativeChatAnswerRecorded,
   type NativeChatAnswerOperation
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { useNativeChatViewState } from '../../native-chat/pane/ownership/native-chat-view-memory'
@@ -19,6 +20,8 @@ export function useBotGroupHeldAnswers(
   messages: readonly BotGroupMessage[]
 ): {
   holds: (sessionId: string, promptKey: string) => boolean
+  /** The member's host holds the answer, so its question needs no card meanwhile. */
+  recorded: (sessionId: string, promptKey: string) => boolean
   send: (
     sessionId: string,
     promptKey: string,
@@ -58,6 +61,14 @@ export function useBotGroupHeldAnswers(
           queuedCards: session.answerCards,
           working: session.isWorking
         })
+      )
+    },
+    recorded: (sessionId, promptKey) => {
+      const answer = held.get(sessionId)
+      return (
+        answer?.promptKey === promptKey &&
+        !turnFailed(messages, answer.clientMessageId) &&
+        nativeChatAnswerRecorded(answer, sessions.get(sessionId)?.submissions ?? [])
       )
     },
     send: async (sessionId, promptKey, post) => {

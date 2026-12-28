@@ -1,4 +1,11 @@
-import { createMarkdownFenceTracker } from './markdown-fence-scanner'
+import { createHtmlBlockTracker } from './markdown-html-block'
+import { INDENTED_CODE } from './markdown-code-span-scanner'
+import {
+  createMarkdownFenceTracker,
+  getMarkdownFenceRanges,
+  skipMarkdownLineBreak
+} from './markdown-fence-scanner'
+import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-cursor'
 import { findHtmlCommentEnd, indexCodeSpans } from './markdown-plain-delimiters'
 import { stripInlineMarkdown } from './markdown-plain-inline'
 
@@ -76,8 +83,13 @@ function collectBlockLines(markdown: string): BlockLine[] {
   let fenceQuoteDepth = 0
   let inHtmlComment = false
   let commentQuoteDepth = 0
+  const html = createHtmlBlockTracker()
+  let isIndentedCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
+  let nextLineStart = 0
   for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
     let line = rawLines[lineIndex]
+    const lineStart = nextLineStart
+    nextLineStart = skipMarkdownLineBreak(markdown, lineStart + line.length)
     let depth = 0
     const maxDepth = fence.insideFence
       ? fenceQuoteDepth
@@ -100,6 +112,8 @@ function collectBlockLines(markdown: string): BlockLine[] {
     if (inHtmlComment && depth !== commentQuoteDepth) {
       inHtmlComment = false
     }
+    // Indented lines inside a raw HTML block are not code.
+    const isHtmlBlock = html.consume(rawLines[lineIndex], !fence.insideFence && !inHtmlComment)
     if (inHtmlComment) {
       const close = line.indexOf('-->')
       if (close === -1) {
@@ -124,6 +138,16 @@ function collectBlockLines(markdown: string): BlockLine[] {
     if (fence.insideFence) {
       blocks.push({ text: line.trim(), isCode: true })
       continue
+    }
+    if (depth === 0 && !isHtmlBlock && line.trim() && INDENTED_CODE.test(line)) {
+      isIndentedCode ??= createMarkdownIndentedCodeCursor(
+        markdown,
+        getMarkdownFenceRanges(markdown)
+      )
+      if (isIndentedCode(lineStart)) {
+        blocks.push({ text: line.trim(), isCode: true })
+        continue
+      }
     }
     if (depth !== quoteDepth) {
       blocks.push({ text: '', isCode: false })
@@ -241,7 +265,7 @@ function canBeTableContentRow(line: BlockLine): boolean {
   )
 }
 
-function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
+export function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
   const raw: string[] = []
   let s = 0
   for (const pipe of pipes) {

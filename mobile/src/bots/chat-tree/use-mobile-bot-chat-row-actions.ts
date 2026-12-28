@@ -1,5 +1,8 @@
 // A Chats row's Rename and Delete chat, as the desktop's row menu: Rename opens a name sheet, then the host that owns the chat saves it.
-import { AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import {
+  AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY,
+  AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
+} from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import type { BotChatTreeChat } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatOffersRename,
@@ -9,8 +12,12 @@ import {
 import type { PresentAutomationSheet } from '../../automations/AutomationSheets'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
+import { captureChatRenameBaseline } from '../../session/tabs/mobile-session-rename-mutations'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import {
+  useOptionalRouteCapability,
+  useRouteCapability
+} from '../../worktree/execution-hosts/use-route-capability'
 import type { BotChatTreeActions } from './MobileBotChatTree'
 import { useMobileBotChatDelete } from './MobileBotChatDelete'
 
@@ -33,6 +40,8 @@ export function useMobileBotChatRowActions(
   return { ...(renameChat ? { renameChat } : {}), ...(deleteChat ? { deleteChat } : {}) }
 }
 
+type RenameBaseline = ReturnType<typeof captureChatRenameBaseline>
+
 /** Opens the name sheet for a chat; null where the host can't take a phone's rename. */
 function useMobileBotChatRename(
   panel: ChatRowPanel,
@@ -41,28 +50,41 @@ function useMobileBotChatRename(
 ): ((chat: BotChatTreeChat) => void) | null {
   const t = useMobileTranslation()
   const offered = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
+  const conditional = useOptionalRouteCapability(
+    AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
+  )
   const { client } = panel
   if (!client || !panel.online || !offered) {
     return null
   }
-  const save = async (chat: BotChatTreeChat, name: string) => {
+  const save = async (sessionId: string, name: string, baseline: RenameBaseline) => {
     try {
-      await callAgentSession(
+      const result = await callAgentSession<{ applied?: boolean }>(
         client,
         'agentSession.rename',
-        { sessionId: botChatRenameSessionId(chat), name },
+        { sessionId, name, ...baseline },
         undefined,
         { failWhenDisconnected: true }
       )
-      panel.routeBot.refresh()
+      if (result.applied === false) {
+        showToast(t('chats.rename.changedElsewhere', 'The chat was renamed elsewhere.'))
+      }
     } catch {
-      showToast(t('chats.rename.failed', "Couldn't rename the chat"))
+      // The host may have saved it before the reply was lost: the re-read shows which, nothing is resent.
+      showToast(
+        t('chats.rename.unconfirmed', "Couldn't confirm the rename. Check the chat's name.")
+      )
+    } finally {
+      panel.routeBot.refresh()
     }
   }
   return (chat) => {
     if (!botChatOffersRename(chat)) {
       return
     }
+    const sessionId = botChatRenameSessionId(chat)
+    // Taken when the sheet opens, so a rename made elsewhere meanwhile is refused, not overwritten.
+    const baseline = conditional ? captureChatRenameBaseline(client, sessionId) : {}
     present({
       kind: 'text',
       title: t('session.sheets.renameChat', 'Rename chat'),
@@ -71,7 +93,7 @@ function useMobileBotChatRename(
       onSubmit: (value) => {
         const name = botChatRenameCommit(chat.title, value)
         if (name) {
-          void save(chat, name)
+          void save(sessionId, name, baseline)
         }
       }
     })

@@ -31,6 +31,12 @@ describe('bot chat rename', () => {
     expect(botChatOffersRename({ origin: 'side', title: 'Plan' })).toBe(true)
   })
 
+  it('does not offer rename on a terminal-only automation run, which has no session to name', () => {
+    const run = { automationId: 'a', runId: 'r' }
+    expect(botChatOffersRename({ origin: 'automation', title: 'Nightly', run })).toBe(false)
+    expect(botChatOffersRename({ origin: 'automation', title: 'Nightly' })).toBe(true)
+  })
+
   it('hides rename on a person-named Home but keeps it on a made teammate Home', () => {
     expect(
       botChatOffersRename({ origin: 'side', homeOf: 'Ana', title: personHomeName('Ana') })

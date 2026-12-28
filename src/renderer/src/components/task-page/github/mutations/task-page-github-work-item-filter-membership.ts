@@ -37,8 +37,8 @@ export function shouldSoftHideTaskPageGitHubWorkItem(args: {
     return true
   }
 
-  // is:draft forces open state, so a separate draft check must hide items that become non-draft.
-  if (query.draft && item.state !== 'draft') {
+  // Hide drafts that became ready; a closed draft reports only 'closed', so the state check above decides.
+  if (query.draft && item.state === 'open') {
     return true
   }
 

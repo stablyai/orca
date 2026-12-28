@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -26,7 +26,9 @@ import { hostEndpointLabel } from '../transport/hosts/host-endpoint-label'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
 import { removeHostAndCloseClient } from '../host-catalog/host-removal-lifecycle'
 import { loadHostCatalog } from '../host-catalog/host-store'
-import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
+import { isAccountComputer, type HomeComputer } from '../account/computers/account-computers'
+import { usePhoneComputersState } from '../account/computers/use-account-computers'
+import type { HostProfile } from '../host-catalog/host-profile'
 import { useOpenMobileHostEdit } from '../host-screen/identity/use-open-mobile-host-edit'
 import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
@@ -44,6 +46,7 @@ import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
+import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
@@ -73,7 +76,7 @@ export function MobileHomeScreen() {
   const queryClient = useQueryClient()
   const forceReconnectHost = useForceReconnect()
   const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
-  const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState<HomeComputer | HostProfile | null>(null)
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
   const openBotHome = useOpenBotHome({ standalone: true })
@@ -82,10 +85,15 @@ export function MobileHomeScreen() {
   const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
+  // The newest bot tap: an older one, or one Home was left during, opens nothing once its store read lands.
+  const botTap = useRef(0)
   useFocusEffect(
     useCallback(() => {
       setFocused(true)
-      return () => setFocused(false)
+      return () => {
+        botTap.current += 1
+        setFocused(false)
+      }
     }, [])
   )
   // What Home's bottom chrome covers: the tab bar, plus the Feed, Agents or Bots bar above it.
@@ -119,8 +127,14 @@ export function MobileHomeScreen() {
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
   const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(
-    (host: HostCatalogEntry) => {
-      if (host.credentialStatus === 'missing') {
+    (host: HomeComputer) => {
+      const missing = host.credentialStatus === 'missing'
+      if (host.unopened || (missing && host.openedBy)) {
+        router.push({
+          pathname: '/open-computer',
+          params: { key: host.publicKeyB64, ...(missing ? { renew: '1' } : {}) }
+        })
+      } else if (missing) {
         router.push('/pair-scan')
       } else if (host.credentialStatus === 'temporarily-unavailable') {
         void loadHostCatalog()
@@ -138,7 +152,8 @@ export function MobileHomeScreen() {
     [router, setHostCatalog, t]
   )
 
-  const openHostActions = useCallback((host: HostCatalogEntry) => {
+  const account = usePhoneComputersState()
+  const openHostActions = useCallback((host: HomeComputer) => {
     triggerMediumImpact()
     if (host.profile) {
       setActionTarget(host.profile)
@@ -157,6 +172,11 @@ export function MobileHomeScreen() {
       return
     }
     const host = confirmRemove
+    // It may have turned out to be on the account since the question.
+    if (isAccountComputer(host, account)) {
+      setConfirmRemove(null)
+      return
+    }
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
       setConfirmRemove(null)
@@ -181,21 +201,38 @@ export function MobileHomeScreen() {
   )
   const openSettings = useCallback(() => router.push('/settings'), [router])
   const openBot = useCallback(
-    (row: HomeBotRow, paneKey?: string) =>
-      // A shared agent opens while its owner's computer is away: its page says so.
-      row.kind === 'shared'
-        ? router.push(
-            `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
+    async (row: HomeBotRow, paneKey?: string) => {
+      const tap = ++botTap.current
+      if (row.kind === 'shared') {
+        // A shared agent opens while its owner's computer is away: its page says so.
+        router.push(
+          `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
+        )
+        return
+      }
+      if (row.offline) {
+        const stored = row.kind === 'bot' && (await holdsStoredBotHomeChat(row, row.bot))
+        if (tap !== botTap.current) {
+          return
+        }
+        if (!stored) {
+          Alert.alert(
+            t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+              host: row.hostLabel
+            })
           )
-        : row.offline
-          ? Alert.alert(
-              t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-                host: row.hostLabel
-              })
-            )
-          : row.kind === 'bot'
-            ? openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
-            : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
+          return
+        }
+      }
+      if (row.kind === 'bot') {
+        openBotHome(row, row.bot, {
+          ...(row.offline ? { offline: true } : { paneKey }),
+          current: () => tap === botTap.current
+        })
+      } else {
+        router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost))
+      }
+    },
     [openBotHome, router, t]
   )
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
@@ -387,7 +424,10 @@ export function MobileHomeScreen() {
             onDiagnostics: (hostId) =>
               data.router.push({ pathname: '/connection-log', params: { hostId } }),
             onEdit: openMobileHostEdit,
-            onRemove: (host) => setConfirmRemove(host),
+            onRemove:
+              actionTarget && isAccountComputer(actionTarget, account)
+                ? undefined
+                : (host) => setConfirmRemove(host),
             t
           })}
           onClose={() => setActionTarget(null)}

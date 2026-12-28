@@ -4,7 +4,7 @@ import {
   type LEGACY_JOURNAL_RETIREMENT_BYTES_BUCKETS,
   type LEGACY_JOURNAL_RETIREMENT_DURATION_BUCKETS,
   type legacyJournalRetirementSchema
-} from '../../../../shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
+} from '#shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema'
 import { LEGACY_SOURCE_INVENTORY, type LegacyProofCounts } from './journal-legacy-retirement-state'
 
 export type LegacyJournalRetirementEvent = z.infer<typeof legacyJournalRetirementSchema>

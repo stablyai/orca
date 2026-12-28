@@ -1,14 +1,14 @@
 // The adapter that holds the protocol connection decides whether a failed start may run again;
 // the host reads only this verdict, never provider error classes.
 
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { ProviderRelayNoSpawnReason } from '../../../provider-relay/provider-relay-front-pins'
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   isAgentSessionRefusalError,
   isAgentSessionWireRefusalCode
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { errorMessage } from '#shared/errors/error-message'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
 import {
   providerExecutableMissing,

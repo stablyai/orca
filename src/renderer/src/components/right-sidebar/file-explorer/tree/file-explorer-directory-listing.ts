@@ -57,6 +57,9 @@ export function fileExplorerEntriesToTreeNodes(
       relativePath: getRelativePathInsideRoot(path, worktreePath) ?? entry.name,
       isDirectory: entry.isDirectory,
       isSymlink: entry.isSymlink,
+      ...(entry.isSymlink && typeof entry.symlinkTargetName === 'string'
+        ? { symlinkTarget: { path: joinPath(dirPath, entry.symlinkTargetName) } }
+        : {}),
       depth: depth + 1,
       operationOwner,
       ...(outsideProject ? { outsideProject: true as const } : {})
