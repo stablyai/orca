@@ -145,7 +145,7 @@ export class ZcodeStructuredSession {
   }
 
   get runningPermissionMode(): AgentChatPermissionChoice | undefined {
-    const mode = this.options.modes.permissionMode
+    const mode = this.options.modes.effectivePermissionMode
     return isAgentChatPermissionMode(mode) ? mode : undefined
   }
 

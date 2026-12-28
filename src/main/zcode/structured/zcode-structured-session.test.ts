@@ -216,7 +216,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
         toolFree: false,
         launchDirectory: async () => dir,
         environment: async () => ({ PATH: '/usr/bin' }),
-        commandSettings: () => ({ agentCmdOverrides: { zcode: process.execPath } }),
+        commandSettings: () => ({ agentCmdOverrides: { zcode: JSON.stringify(process.execPath) } }),
         instructions: async () => null,
         toolServers: async () => tools
       },

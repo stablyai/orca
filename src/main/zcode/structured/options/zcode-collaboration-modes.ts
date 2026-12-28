@@ -144,6 +144,14 @@ export class ZcodeCollaborationModes {
     return permissionModeOfZcodeMode(this.planEnabled ? this.nonPlanMode : this.currentMode)
   }
 
+  /** Provider-enforced permission mode; excludes legacy-Plan picks deferred until leaving Plan. */
+  get effectivePermissionMode(): string | undefined {
+    if (this.planEnabled && this.legacyPlanMode && this.nonPlanModePinned) {
+      return permissionModeOfZcodeMode(this.currentMode)
+    }
+    return this.permissionMode
+  }
+
   async write(
     connection: Pick<ZcodeAppServerConnection, 'request'>,
     sessionId: string,

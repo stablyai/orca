@@ -142,11 +142,11 @@ async function sendZcodeTurnPayload(input: {
         signal
       })
     } catch (err) {
-      if (isMethodNotFound(err)) {
-        options.modes.markV4Unsupported()
-        return sendLegacy()
-      }
-      if (err instanceof Error && isDeferredSessionFkError(err.message)) {
+      // Only fall back for this turn; missing v4/attachment/* does not mean v4/command is absent.
+      if (
+        isMethodNotFound(err) ||
+        (err instanceof Error && isDeferredSessionFkError(err.message))
+      ) {
         return sendLegacy()
       }
       // Attachment staging failed before v4/command was ever sent, so the prompt was not transmitted.
@@ -154,6 +154,7 @@ async function sendZcodeTurnPayload(input: {
     }
   }
 
+  let fallbackToLegacy = false
   try {
     const response = await connection.request<Record<string, unknown>>(
       'v4/command',
@@ -179,23 +180,29 @@ async function sendZcodeTurnPayload(input: {
       const v4Message = readString(response?.message) ?? readString(response?.reasonCode)
       // Fresh deferred sessions have no SQLite row until the first session/send persists them.
       if (v4Status === 'failed' && isDeferredSessionFkError(v4Message)) {
-        return await sendLegacy()
+        fallbackToLegacy = true
+      } else {
+        throw new Error(v4Message ?? 'ZCode rejected command')
       }
-      throw new Error(v4Message ?? 'ZCode rejected command')
+    } else {
+      options.modes.clearPlanSync()
+      return response
     }
-    options.modes.clearPlanSync()
-    return response
   } catch (err) {
     // Older ZCode runtimes without v4/command fall back transparently to session/send.
     if (isMethodNotFound(err)) {
       options.modes.markV4Unsupported()
-      return sendLegacy()
+      fallbackToLegacy = true
+    } else if (err instanceof Error && isDeferredSessionFkError(err.message)) {
+      fallbackToLegacy = true
+    } else {
+      throw err
     }
-    if (err instanceof Error && isDeferredSessionFkError(err.message)) {
-      return sendLegacy()
-    }
-    throw err
   }
+  if (fallbackToLegacy) {
+    return sendLegacy()
+  }
+  throw new Error('ZCode v4/command completed without a response')
 }
 
 export async function dispatchZcodeTurn(input: {
