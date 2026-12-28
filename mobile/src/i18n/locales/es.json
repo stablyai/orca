@@ -726,7 +726,9 @@
       "harnessSwitched": "Se cambió de {{from}} a {{to}}",
       "changedFromCli": "Cambiado desde la línea de comandos · {{when}}",
       "changedInChat": "Cambiado en este chat · {{when}}",
-      "changedAt": "Cambiado · {{when}}"
+      "changedAt": "Cambiado · {{when}}",
+      "botOfflineSkillsInWsl": "No se cargaron habilidades de proyectos WSL sin conexión: {{projects}}. Para usarlas, copia sus carpetas de habilidades en las skills propias de {{bot}} en su configuración en el equipo.",
+      "botOfflineSkillsOnDrive": "No se cargaron habilidades de proyectos sin conexión en una unidad de Windows: {{projects}}. Consulta cada proyecto en la barra lateral del equipo para ver cómo abrirlo y luego inicia un chat nuevo."
     },
     "ciResultLine": {
       "failingLead": "CI fallando en",
@@ -4902,6 +4904,7 @@
     "useCloseActions": {
       "closeFailed": "No se pudo cerrar la pestaña. Inténtalo de nuevo.",
       "closeFailedDesktopNotReady": "No se pudo cerrar la pestaña. Orca todavía se está cargando en tu ordenador. Vuelve a intentarlo en un momento.",
+      "closeFailedPinned": "Desancla esta pestaña en tu ordenador antes de cerrarla aquí.",
       "chatNameEmpty": "El nombre del chat no puede estar vacío",
       "chatRenameChangedElsewhere": "El chat se renombró en otro dispositivo.",
       "chatRenameNotConfirmed": "Inténtalo de nuevo."
@@ -10778,6 +10781,9 @@
     "antigravityMultipleSignInRequests": "Antigravity inició más de una solicitud de inicio de sesión con Google.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
+    "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
+    "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
+    "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",
     "gitAmInProgress": "Finaliza o aborta el git am en curso antes de hacer commit.",
     "noMergeInProgress": "No hay ningún merge en curso.",
     "googleSignInNetwork": "Orca no pudo conectar con Google desde este equipo. Comprueba tu VPN, proxy o inspección HTTPS e inténtalo de nuevo.",
