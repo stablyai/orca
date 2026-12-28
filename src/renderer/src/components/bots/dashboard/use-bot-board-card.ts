@@ -8,19 +8,19 @@ import { chatPaneKey } from '../../../../../shared/agent-session/view/structured
 import { formatAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
+import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
 import {
   BOT_BOARD_MAX_AVATAR_SRC,
   clipBotBoardText,
   type BotBoardCard
 } from '../../../../../shared/bots/bot-board-snapshot'
-import type { BotRowLine, BotRowPlace } from '../../../../../shared/bots/bot-row-line'
+import type { BotRowLine, BotRowPlace } from '../../../../../shared/bots/sidebar/bot-row-line'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { useBotAvatarLook } from '../avatars/bot-avatar-image'
-import { useBotRowDetails } from '../BotHoverDetails'
-import { askOf } from '../BotHoverNeedsYou'
+import { useBotRowDetails } from '../sidebar/rows/BotHoverDetails'
+import { askOf } from '../needs-you/BotHoverNeedsYou'
 import { getBotPurpose } from '../create/bot-purpose-cache'
-import { useBotNow } from '../use-bot-now'
+import { useBotNow } from '../needs-you/use-bot-now'
 import type { BotDashboardFact } from './use-bot-dashboard-facts'
 
 const NO_LINKS: NonNullable<FolderWorkspace['externalConversations']> = []

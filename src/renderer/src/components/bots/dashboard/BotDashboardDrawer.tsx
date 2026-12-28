@@ -8,7 +8,7 @@ import {
   DashboardCompanionSheet,
   type DashboardCompanionSheetBodyProps
 } from '@/components/dashboard/DashboardCompanionSheet'
-import { openBotFromSidebar } from '../BotRow'
+import { openBotFromSidebar } from '../sidebar/rows/BotRow'
 import type { BotBoardCard } from '../../../../../shared/bots/bot-board-snapshot'
 import { BotDashboardBoard } from './BotDashboardBoard'
 import { BotDashboardPopoutPublisher } from './BotDashboardPopoutPublisher'

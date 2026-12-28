@@ -3,16 +3,16 @@ import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import {
   botDashboardLane,
   type BotDashboardLane
 } from '../../../../../shared/bots/bot-dashboard-lanes'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { useBotPreviewFacts } from '../BotCollapsedPreview'
-import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from '../bot-sidebar-entry-keys'
-import { useBotHomeWorkers } from '../use-bot-sidebar-arrangement'
+import { useBotPreviewFacts } from '../sidebar/rows/BotCollapsedPreview'
+import { botSidebarEntryKey, getHostKeyedBotSidebarEntries } from '../hosts/bot-sidebar-entry-keys'
+import { useBotHomeWorkers } from '../sidebar/ordering/use-bot-sidebar-arrangement'
 
 export type BotDashboardFact = {
   key: string

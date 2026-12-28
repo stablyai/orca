@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { BotBoardCard, BotBoardSnapshot } from '../../../../../shared/bots/bot-board-snapshot'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import { botSidebarEntryKey } from '../bot-sidebar-entry-keys'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
 import { useBotBoardCard } from './use-bot-board-card'
 import type { BotDashboardFact } from './use-bot-dashboard-facts'
 

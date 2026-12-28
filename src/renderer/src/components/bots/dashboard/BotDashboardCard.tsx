@@ -8,7 +8,7 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { cn } from '@/lib/class-names'
 import type { BotBoardCard } from '../../../../../shared/bots/bot-board-snapshot'
 import { BotAvatarTile } from '../avatars/BotAvatar'
-import { BotRowLineText } from '../BotRowActivityLine'
+import { BotRowLineText } from '../sidebar/rows/BotRowActivityLine'
 
 type BotDashboardCardProps = {
   card: BotBoardCard
