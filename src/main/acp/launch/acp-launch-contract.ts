@@ -266,10 +266,6 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** Let the agent open named servers from its config when ACP cannot carry their settings; null: it cannot. */
   nativeMcpArgs?: (input: {
     names: string[]
-    command: string
-    prefixArgs: readonly string[]
-    cwd: string
-    env: Readonly<Record<string, string>>
     emptyFolder: () => Promise<string>
   }) => Promise<string[] | null>
   /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */

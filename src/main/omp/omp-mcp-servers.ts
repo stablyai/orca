@@ -2,7 +2,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { runProcess } from '@orca/process-host'
 import { parse as parseYaml } from 'yaml'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { normalizedOmpProfile } from '../../shared/agent-launch/startup/omp-profile'
@@ -17,7 +16,6 @@ import type {
   AcpOwnMcpServersLoader
 } from '../acp/launch/acp-launch-contract'
 import { acpMcpServer, type AcpMcpServerSource } from '../acp/launch/acp-mcp-server'
-import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
 
 // Before 18.12.6 one server failing to connect fails session/new, so the chat would not open.
 const OMP_TOLERATES_FAILED_MCP_SERVERS = '18.12.6'
@@ -223,42 +221,34 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
   return servers
 }
 
+// OMP emits session_start just before native MCP discovery. A --config snapshot can undo user edits.
+const OMP_MCP_EXTENSION = `import { findScopedSettings } from '@oh-my-pi/pi-coding-agent/config/settings'
+import { lookup } from '@oh-my-pi/pi-coding-agent/config/registry'
+import names from './names.json' with { type: 'json' }
+
+export default function (pi) {
+  pi.on('session_start', (_event, ctx) => {
+    if (ctx.agent.kind !== 'main') return
+    const settings = findScopedSettings(ctx.cwd)
+    const list = lookup('mcp.acpServers')
+    const current = list.get(settings)
+    const missing = names.filter(name => !current.includes(name))
+    if (missing.length) list.override(settings, [...current, ...missing])
+  })
+}
+`
+
 export const ompNativeMcpArgs: NonNullable<AcpLaunchSpec['nativeMcpArgs']> = async ({
   names,
-  command,
-  prefixArgs,
-  env,
-  cwd,
   emptyFolder
 }) => {
-  // --config replaces arrays. Let OMP resolve the active profile, project and PI_CONFIG_FILES first.
   try {
-    const result = await runProcess({
-      program: command,
-      args: [...prefixArgs, 'config', 'get', 'mcp.acpServers', '--json'],
-      cwd,
-      env: { ...env, ...BACKGROUND_PROBE_NO_INSTALL_ENV },
-      timeoutMs: 5000,
-      maxOutputBytes: 65536,
-      terminationBarrier: true
-    })
-    const current = result.code === 0 ? record(JSON.parse(result.stdout)).value : null
-    if (!Array.isArray(current)) {
-      throw new Error('Cannot read mcp.acpServers')
-    }
-    const servers = new Set(strings(current))
-    if (names.every((name) => servers.has(name))) {
-      return []
-    }
-    for (const name of names) {
-      servers.add(name)
-    }
-    const path = join(await emptyFolder(), 'mcp.yml')
-    await writeFile(path, JSON.stringify({ mcp: { acpServers: [...servers] } }), {
-      flag: 'wx',
-      mode: 0o600
-    })
-    return ['--config', path]
+    const folder = await emptyFolder()
+    const extension = join(folder, 'orca-omp-mcp.mjs')
+    const options = { flag: 'wx', mode: 0o600 }
+    await writeFile(join(folder, 'names.json'), JSON.stringify(names), options)
+    await writeFile(extension, OMP_MCP_EXTENSION, options)
+    return ['--extension', extension]
   } catch {
     // Unwanted instructions are better than missing tools.
     console.warn('[omp] Could not extend mcp.acpServers. Sending the servers over ACP.')

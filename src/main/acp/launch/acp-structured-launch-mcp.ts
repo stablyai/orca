@@ -41,8 +41,6 @@ export async function loadAcpLaunchMcpInputs(
     envToDelete: readonly string[]
     inherited: NodeJS.ProcessEnv
     launchedVersion: string | null
-    command: string
-    prefixArgs: readonly string[]
     dataDirectory: string
   }
 ): Promise<AcpLaunchMcpInputs> {
@@ -74,13 +72,9 @@ export async function loadAcpLaunchMcpInputs(
     }
   }
   const args =
-    nativeServers.length && spec.nativeMcpArgs && childEnv
+    nativeServers.length && spec.nativeMcpArgs
       ? await spec.nativeMcpArgs({
           names: nativeServers.map((server) => server.name),
-          command: input.command,
-          prefixArgs: input.prefixArgs,
-          cwd,
-          env: childEnv,
           emptyFolder: () => makeAcpInstructionsFolder(input.dataDirectory, basis.record.sessionId)
         })
       : null
