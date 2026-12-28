@@ -32,11 +32,12 @@ export function useSetupAgentStartupPolicy(selectedRepo: Repo | undefined) {
     [picks, rowKey]
   )
 
-  const pinPolicy = useCallback(() => picks.pinPick(rowKey), [picks, rowKey])
+  // Bound to this row: a running Create keeps it when another project is selected.
+  const savePolicy = useCallback(() => picks.saveUnsaved(rowKey), [picks, rowKey])
 
   return {
     policy: pickedPolicy ?? getRepoSetupAgentStartupPolicy(selectedRepo),
     changePolicy,
-    pinPolicy
+    savePolicy
   }
 }

@@ -30,7 +30,6 @@ export function useQuickSubmitAction(
     | 'workspaceIdentityState'
     | 'asyncComposerState'
     | 'derivedComposerState'
-    | 'setupAgentStartupPolicy'
     | 'sparseCheckout'
     | 'githubSubmitResolution'
     | 'branchStartPointActions'
@@ -64,7 +63,6 @@ export function useQuickSubmitAction(
     parsedLinkedIssueNumber,
     requiresExplicitSetupChoice
   } = groups.derivedComposerState
-  const { pinPolicy } = groups.setupAgentStartupPolicy
   const { error: sparseError } = groups.sparseCheckout
   const { resolvePendingSmartGitHubSubmit } = groups.githubSubmitResolution
   const { showProjectRequiredError } = groups.branchStartPointActions
@@ -141,8 +139,6 @@ export function useQuickSubmitAction(
       }
 
       setCreateError(null)
-      // Before any wait: the selected project can change while this Create is prepared.
-      const saveStartupPolicy = pinPolicy()
 
       // Snapshot per-member base-branch overrides synchronously before scheduling the 1.5s handoff,
       // which can close & unmount the composer while resolvePendingSmartGitHubSubmit() is still in flight.
@@ -230,7 +226,6 @@ export function useQuickSubmitAction(
           workspaceNameSeed,
           workspaceRunContext,
           repoId,
-          saveStartupPolicy,
           options,
           handoff,
           memberDraft,
@@ -276,7 +271,6 @@ export function useQuickSubmitAction(
       selectedRepoRequiresConnection,
       selectedTargetNeedsVisibleHost,
       selectedWorkspaceTarget,
-      pinPolicy,
       revealSetupChoice,
       setCreateError,
       setCreating,

@@ -256,6 +256,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
+    setupAgentStartupPolicy,
     sparseCheckout,
     multipleCreateReset,
     quickSubmitPreparation
@@ -267,7 +268,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     workspaceIdentityState,
     asyncComposerState,
     derivedComposerState,
-    setupAgentStartupPolicy,
     sparseCheckout,
     githubSubmitResolution,
     branchStartPointActions,
