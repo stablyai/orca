@@ -7,6 +7,10 @@ const listeners = createListenerSet()
 
 export const subscribeLinkOpenRequests = listeners.subscribe
 
+export function isLinkOpenModifier(event: Event): boolean {
+  return event instanceof KeyboardEvent && ['Shift', 'Alt', 'Control', 'Meta'].includes(event.key)
+}
+
 /** A click's place in line, for a handler that loads before it knows whether it opens anything. */
 export function takeLinkOpenOrder(): number {
   return ++lastOrder
