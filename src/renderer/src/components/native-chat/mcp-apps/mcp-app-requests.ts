@@ -81,16 +81,16 @@ export async function callMcpAppTool(
   args: Record<string, unknown>,
   confirm: (tool: string) => Promise<boolean>
 ): Promise<McpAppToolResult> {
-  const call = (confirmed?: true) =>
+  const call = (approvedTool?: string) =>
     callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
       row.target,
       'agentSession.mcpAppCallTool',
       {
         sessionId: row.sessionId,
         itemId: row.itemId,
-        name,
+        name: approvedTool ?? name,
         arguments: args,
-        ...(confirmed ? { confirmed } : {})
+        ...(approvedTool !== undefined ? { confirmed: true } : {})
       }
     )
   let answer = await call()
@@ -98,7 +98,7 @@ export async function callMcpAppTool(
     if (!(await confirm(answer.confirm.tool))) {
       throw new Error('Declined by the user.')
     }
-    answer = await call(true)
+    answer = await call(answer.confirm.tool)
   }
   if (!answer.ok) {
     throw new Error(answer.message)

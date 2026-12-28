@@ -172,6 +172,7 @@ export type StructuredAgentSessionMcpApps = {
       arguments: Record<string, unknown>
       confirmed?: boolean
       itemId?: string
+      retriesDisplayedName?: boolean
     },
     /** Read the originating tool from the host's captured row, never from app arguments. */
     readSourceTool?: () => Promise<Record<string, unknown> | undefined>

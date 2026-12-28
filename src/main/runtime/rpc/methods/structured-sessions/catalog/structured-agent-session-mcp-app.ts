@@ -99,6 +99,8 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         const call = {
           itemId,
           server: app.server,
+          // Older paired renderers retry the short name, which can become a different exact tool.
+          retriesDisplayedName: ctx.caller?.kind === 'desktop',
           tool: name,
           arguments: args,
           ...(confirmed ? { confirmed } : {})
