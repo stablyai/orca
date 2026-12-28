@@ -37,12 +37,14 @@ export function callLayoutApply(
   replied?: () => void,
   call?: () => Promise<LayoutApplyReply>,
   positionKey?: string,
-  awaitVm?: LayoutApplyHandlers['awaitVm']
+  awaitVm?: LayoutApplyHandlers['awaitVm'],
+  equalizeGroups?: boolean
 ): void {
   void (
     call?.() ??
     callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
-      command: { ...layoutCommandForWire(command), workspace: worktreeId }
+      command: { ...layoutCommandForWire(command), workspace: worktreeId },
+      ...(equalizeGroups !== undefined ? { equalizeGroups } : {})
     })
   )
     .then(
@@ -70,7 +72,8 @@ export function callLayoutApply(
               replied,
               call,
               positionKey,
-              awaitVm
+              awaitVm,
+              equalizeGroups
             )
           awaitVm(target.environmentId, (up) => (up ? resend() : fail()))
           return

@@ -5,6 +5,7 @@ import {
   type TabGroupLayoutNode,
   type WorkspaceVisibleTabType
 } from '../workspace-layout/tab-groups/tab-types'
+import { equalizeWorkspaceSplits } from '../workspace-layout/tab-groups/equalize-workspace-splits'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 
 export type WorkspaceSessionTerminalTabCloseResult = {
@@ -42,6 +43,15 @@ export function pickNextActiveTabAfterClose(
 
 export function pruneGroupLayout(
   node: TabGroupLayoutNode | undefined,
+  validGroupIds: ReadonlySet<string>,
+  equalize = false
+): TabGroupLayoutNode | undefined {
+  const retained = retainGroups(node, validGroupIds)
+  return equalize && retained ? equalizeWorkspaceSplits(node, retained) : retained
+}
+
+function retainGroups(
+  node: TabGroupLayoutNode | undefined,
   validGroupIds: ReadonlySet<string>
 ): TabGroupLayoutNode | undefined {
   if (!node) {
@@ -50,15 +60,15 @@ export function pruneGroupLayout(
   if (node.type === 'leaf') {
     return validGroupIds.has(node.groupId) ? node : undefined
   }
-  const first = pruneGroupLayout(node.first, validGroupIds)
-  const second = pruneGroupLayout(node.second, validGroupIds)
+  const first = retainGroups(node.first, validGroupIds)
+  const second = retainGroups(node.second, validGroupIds)
   if (!first) {
     return second
   }
   if (!second) {
     return first
   }
-  return { ...node, first, second }
+  return node.first === first && node.second === second ? node : { ...node, first, second }
 }
 
 function collectTabPtyIds(
@@ -184,7 +194,7 @@ export function closeTerminalTabInWorkspaceSession(
   session: WorkspaceSessionState,
   worktreeId: string,
   tabId: string,
-  options: { force?: boolean } = {}
+  options: { force?: boolean; equalizeGroups?: boolean } = {}
 ): WorkspaceSessionTerminalTabCloseResult {
   const terminalRow = session.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)
   const unifiedTerminalTabs = findUnifiedTerminalTabs(session, worktreeId, tabId)
@@ -237,7 +247,11 @@ export function closeTerminalTabInWorkspaceSession(
   const nextActiveGroupId = validGroupIds.has(priorActiveGroupId ?? '')
     ? priorActiveGroupId
     : nextGroups[0]?.id
-  const nextLayout = pruneGroupLayout(session.tabGroupLayouts?.[worktreeId], validGroupIds)
+  const nextLayout = pruneGroupLayout(
+    session.tabGroupLayouts?.[worktreeId],
+    validGroupIds,
+    options.equalizeGroups
+  )
 
   const next: WorkspaceSessionState = {
     ...session,

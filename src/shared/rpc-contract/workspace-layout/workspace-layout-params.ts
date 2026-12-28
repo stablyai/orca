@@ -271,6 +271,8 @@ function buildWorkspaceLayoutApplySchema() {
       SetDefaultTabsAppliedCommand,
       ApplyDefaultTabsCommand
     ]),
+    /** A paired window's preference for its own tab groups. */
+    equalizeGroups: z.boolean().optional(),
     /** Force save-first durability on the server (used by paired-server ownership-port commits). */
     durable: z.boolean().optional()
   })

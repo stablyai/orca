@@ -3572,6 +3572,16 @@
           "terminal": "terminal"
         }
       },
+      "equalizeWorkspaceSplits": {
+        "title": "Equalize workspace splits",
+        "description": "Share space evenly across a row or column when you split or close a tab group. Splits inside a terminal have their own setting.",
+        "balance": "balance"
+      },
+      "animateWorkspaceSplits": {
+        "title": "Animate workspace splits",
+        "description": "Smoothly resize tab groups when you split or close one.",
+        "motion": "motion"
+      },
       "unifiedSidebar": {
         "title": "Unified sidebar",
         "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.",

@@ -167,6 +167,42 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.shallowCloneRepack.kw.disk', 'disk']
         ])
       },
+      equalizeWorkspaceSplits: {
+        title: translate(
+          'settings.experimental.equalizeWorkspaceSplits.title',
+          'Equalize workspace splits'
+        ),
+        description: translate(
+          'settings.experimental.equalizeWorkspaceSplits.description',
+          'Share space evenly across a row or column when you split or close a tab group. Splits inside a terminal have their own setting.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          [
+            'settings.experimental.equalizeWorkspaceSplits.balance',
+            'balance',
+            { aliases: ['rebalance', 'equalise', 'windows', 'panes'] }
+          ]
+        ])
+      },
+      animateWorkspaceSplits: {
+        title: translate(
+          'settings.experimental.animateWorkspaceSplits.title',
+          'Animate workspace splits'
+        ),
+        description: translate(
+          'settings.experimental.animateWorkspaceSplits.description',
+          'Smoothly resize tab groups when you split or close one.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          [
+            'settings.experimental.animateWorkspaceSplits.motion',
+            'motion',
+            { aliases: ['animation', 'windows', 'panes'] }
+          ]
+        ])
+      },
       unifiedSidebar: {
         title: translate('settings.experimental.unifiedSidebar.title', 'Unified sidebar'),
         description: translate(

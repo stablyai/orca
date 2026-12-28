@@ -270,7 +270,12 @@ export const LAYOUT_APPLY_METHODS = [
               ? { tab: (tab) => tab.kind !== 'pull-request' }
               : undefined
       return runtime.parts.layout.splitWorkspaces.applyClient(
-        withCallerClientHost(command, pairedDeviceId),
+        withCallerClientHost(
+          params.equalizeGroups === undefined
+            ? command
+            : { ...command, equalizeGroups: params.equalizeGroups },
+          pairedDeviceId
+        ),
         windowKey,
         visibility,
         params.durable === true

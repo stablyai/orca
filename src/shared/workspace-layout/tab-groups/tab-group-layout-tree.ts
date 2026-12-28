@@ -1,3 +1,4 @@
+import { equalizeWorkspaceSplits } from './equalize-workspace-splits'
 import type { TabGroupLayoutNode, TabGroupSplitDirection } from './tab-types'
 
 export function buildSplitNode(
@@ -53,7 +54,7 @@ export function updateSplitRatio(
   return root
 }
 
-function findFirstLeaf(root: TabGroupLayoutNode): string {
+export function findFirstLeaf(root: TabGroupLayoutNode): string {
   return root.type === 'leaf' ? root.groupId : findFirstLeaf(root.first)
 }
 
@@ -134,7 +135,8 @@ export function collapseGroupLayout(
   worktreeId: string,
   groupId: string,
   fallbackGroupId: string | null | undefined,
-  replaceEntries: ReplaceRecordEntries
+  replaceEntries: ReplaceRecordEntries,
+  equalize = false
 ): {
   layoutByWorktree: Record<string, TabGroupLayoutNode>
   activeGroupIdByWorktree: Record<string, string>
@@ -147,7 +149,8 @@ export function collapseGroupLayout(
     currentLayout,
     activeGroupIdByWorktree[worktreeId],
     groupId,
-    fallbackGroupId
+    fallbackGroupId,
+    equalize
   )
   return {
     layoutByWorktree: replaceEntries(layoutByWorktree, [[worktreeId, collapsed.layout]]),
@@ -162,10 +165,12 @@ export function collapseWorktreeGroupLayout<A extends string | undefined>(
   currentLayout: TabGroupLayoutNode,
   currentActiveGroupId: A,
   groupId: string,
-  fallbackGroupId?: string | null
+  fallbackGroupId?: string | null,
+  equalize = false
 ): { layout: TabGroupLayoutNode | null; activeGroupId: string | A } {
+  const layout = removeGroupLayoutLeaf(currentLayout, groupId)
   return {
-    layout: removeGroupLayoutLeaf(currentLayout, groupId),
+    layout: equalize && layout ? equalizeWorkspaceSplits(currentLayout, layout) : layout,
     activeGroupId:
       currentActiveGroupId === undefined || currentActiveGroupId === groupId
         ? (findClosedGroupSuccessorId(currentLayout, groupId) ??

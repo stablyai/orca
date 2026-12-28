@@ -6,6 +6,7 @@ import type {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { appendRetiredTerminalSurfaceProofs } from '#shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
+import { pruneGroupLayout } from '#shared/workspace-session/workspace-session-terminal-tab-close'
 import type { WindowTarget } from '../../window-ownership/window-target'
 import { retireMobileSessionTabSelection } from '../../session-tabs/layout/mobile-session-tab-selection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -27,7 +28,7 @@ export class HeadlessTabClose {
   constructor(
     private readonly deps: Pick<
       SessionTabClosingDeps,
-      'window' | 'records' | 'ptyHost' | 'sessions' | 'tabs' | 'tabEdits'
+      'window' | 'records' | 'ptyHost' | 'sessions' | 'tabs' | 'tabEdits' | 'host'
     >,
     private readonly saved: SavedTerminalClose
   ) {}
@@ -46,11 +47,14 @@ export class HeadlessTabClose {
     const liveTerminalOf = liveTerminalsOfTab(asked, parentTabId, (row) =>
       tabs.findPtyForMobileTerminalTab(worktreeId, row)
     )
+    const equalizeGroups =
+      this.deps.host.store?.getSettings?.()?.experimentalEqualizeWorkspaceSplits === true
     const savedPtyIds = await this.saved.close(
       worktreeId,
       { kind: 'tab', tabId: parentTabId },
       {
         allowMissing: options.allowMissingPersistedTab,
+        equalizeGroups,
         force: options.force,
         reason: options.reason
       }
@@ -76,7 +80,7 @@ export class HeadlessTabClose {
         this.deps.ptyHost.ptyController?.kill(ptyId)
       }
     }
-    tabs.publishSessionTabs(worktreeId, withoutTab(snapshot, parentTabId, proofs))
+    tabs.publishSessionTabs(worktreeId, withoutTab(snapshot, parentTabId, proofs, equalizeGroups))
   }
 
   /** `of`: the workspace (or terminal) whose tabs held it, named before its close removed the tab. */
@@ -151,12 +155,13 @@ function rowsOfTab(
 function withoutTab(
   snapshot: RuntimeMobileSessionTabsSnapshot,
   parentTabId: string,
-  proofs: RuntimeMobileSessionRetiredTerminalSurface[]
+  proofs: RuntimeMobileSessionRetiredTerminalSurface[],
+  equalizeGroups: boolean
 ): RuntimeMobileSessionTabsSnapshot {
   const closedRows = new Set<RuntimeMobileSessionTabsSnapshot['tabs'][number]>(
     rowsOfTab(snapshot, parentTabId)
   )
-  return retireMobileSessionTabSelection(
+  const next = retireMobileSessionTabSelection(
     {
       ...snapshot,
       snapshotVersion: snapshot.snapshotVersion + 1,
@@ -172,4 +177,26 @@ function withoutTab(
     snapshot.tabs.filter((row) => !closedRows.has(row)),
     new Set([parentTabId, ...[...closedRows].map((row) => row.id)])
   )
+  if (!equalizeGroups || !next.tabGroupLayout || !next.tabGroups) {
+    return next
+  }
+  const alreadyEmpty = new Set(
+    snapshot.tabGroups?.filter((group) => !group.tabOrder.length).map((group) => group.id)
+  )
+  const tabGroups = next.tabGroups.filter(
+    (group) => group.tabOrder.length || alreadyEmpty.has(group.id)
+  )
+  if (tabGroups.length === next.tabGroups.length) {
+    return next
+  }
+  const remaining = new Set(tabGroups.map((group) => group.id))
+  return {
+    ...next,
+    tabGroups,
+    activeGroupId:
+      next.activeGroupId && remaining.has(next.activeGroupId)
+        ? next.activeGroupId
+        : (tabGroups[0]?.id ?? null),
+    tabGroupLayout: pruneGroupLayout(next.tabGroupLayout, remaining, true)
+  }
 }

@@ -57,6 +57,7 @@ import {
 import { renameTab } from './commands/workspace-layout-tab-rename'
 import { moveTabToWorkspace } from './editor-tabs/workspace-layout-workspace-move'
 import { applyDefaultTabs } from './commands/workspace-layout-default-tabs'
+import { equalizeChangedGroups } from './commands/workspace-layout-equalize-groups'
 
 const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
   'createTerminalTab',
@@ -92,7 +93,16 @@ export function applyLayoutCommand(
   if (!result.ok || result.model === model) {
     return result
   }
-  const next = updateLegacyPersistence(model, result.model)
+  const sized = command.equalizeGroups
+    ? equalizeChangedGroups(
+        model,
+        result.model,
+        command.workspace,
+        context.visibility,
+        command.type === 'splitGroup' ? result.result.groupId : undefined
+      )
+    : result.model
+  const next = updateLegacyPersistence(model, sized)
   return {
     ...result,
     model: context.droppedLeafReason

@@ -216,6 +216,8 @@ function createMainLayoutRowClose(
     whileClosing: (ptyIds, close) => ptyHost.closingPtys.hold(stops.captureOwed(ptyIds), close),
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
     shouldEqualizeSplits: () => host.store?.getSettings().terminalEqualizeSplits !== false,
+    shouldEqualizeWorkspaceSplits: () =>
+      host.store?.getSettings()?.experimentalEqualizeWorkspaceSplits === true,
     getRows: (worktreeId) => tabs.mobileSessionTabsByWorktree.get(worktreeId),
     storeRows: (...rows) => tabs.storeMobileSessionSnapshot(...rows),
     notifyRowsChanged: (worktreeId) => tabs.notifyMobileSessionTabsChanged(worktreeId),

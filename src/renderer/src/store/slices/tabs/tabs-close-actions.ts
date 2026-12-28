@@ -189,7 +189,8 @@ export function createTabsCloseActions(
                 currentLayout,
                 current.activeGroupIdByWorktree[worktreeId],
                 group.id,
-                nextGroups[0]?.id ?? null
+                nextGroups[0]?.id ?? null,
+                current.settings?.experimentalEqualizeWorkspaceSplits === true
               )
               nextLayoutByWorktree = replaceRecordEntries(current.layoutByWorktree, [
                 [worktreeId, collapsed.layout]
