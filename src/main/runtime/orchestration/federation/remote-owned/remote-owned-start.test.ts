@@ -11,10 +11,14 @@ function runtimeWith(serverCapabilities: string[]): Runtime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lineage read and the capability probe use only these members.
   return {
     bots: { list: () => [{ folderWorkspaceId: 'home-1' }] },
-    callOrchestrationWorkerServer: async () => ({
-      runtimeId: 'server-runtime',
-      capabilities: serverCapabilities
-    })
+    parts: {
+      orchestration: {
+        callOrchestrationWorkerServer: async () => ({
+          runtimeId: 'server-runtime',
+          capabilities: serverCapabilities
+        })
+      }
+    }
   } as unknown as Runtime
 }
 
