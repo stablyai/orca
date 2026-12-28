@@ -238,6 +238,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/ssh/system-transport/system-ssh-termination.win32.test.ts',
   // The ubuntu unit shards skip these cases or cannot reproduce them (real NTFS junctions).
   'src/main/agent-hooks/installation/testing/installer-contract.test.ts',
+  'src/main/antigravity/sessions/antigravity-session-store.test.ts',
   'src/main/cli/launchers/workspace-choice-argv-boundary.test.ts',
   'src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test.ts',
   'src/main/grok/windows-grok-hook-script.test.ts',
@@ -280,6 +281,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/cli/launchers/cli-dev-launcher',
   'src/main/cli/wsl/',
   'src/main/agent-hooks/installation/',
+  'src/main/antigravity/sessions/',
   'src/main/command-code/command-code-managed-script.ts',
   'src/main/jcode/hook-service.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor',

@@ -234,7 +234,7 @@ describe('antigravity per-chat session store', () => {
         const slotId = join(antigravitySessionSlotDir(dataDir, sessionId), 'installation_id')
         expect((await stat(slotId)).ino).toBe(home.ino)
       }
-      expect((await readdir(canonical)).sort()).toEqual(['installation_id', 'plugin_bin'])
+      expect((await readdir(canonical)).sort()).toEqual(['bin', 'installation_id', 'plugin_bin'])
     }
   )
 
@@ -509,5 +509,47 @@ describe('antigravity per-chat session store', () => {
       code: 'ENOENT'
     })
     expect(await stripAntigravitySessionSlotDir(idleLegacy, userHome)).toBe(false)
+  })
+
+  it('shares one bin across chats, keeps launchers a chat registered itself, and never empties it', async () => {
+    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-bin-')
+    const sharedBin = join(canonical, 'bin')
+    await mkdir(sharedBin, { recursive: true })
+    await writeFile(join(sharedBin, 'gh.cmd'), 'shared gh')
+    const prepare = (sessionId: string) =>
+      prepareAntigravitySessionStore({
+        dataDirectory: dataDir,
+        sessionId,
+        geminiDir,
+        canonicalAppDataDir: canonical,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        clearOverrideAuthState: false
+      })
+
+    // A slot from before bin was shared holds a real folder, partly the same as the shared one.
+    const slotBin = join(antigravitySessionSlotDir(dataDir, 'chat-old'), 'bin')
+    await mkdir(slotBin, { recursive: true })
+    await writeFile(join(slotBin, 'gh.cmd'), 'stale gh')
+    await writeFile(join(slotBin, 'sheets.cmd'), 'own launcher')
+    const { slotDir } = await prepare('chat-old')
+    expect((await lstat(slotBin)).isSymbolicLink()).toBe(true)
+    expect((await readdir(slotDir)).filter((name) => name.endsWith('.old'))).toEqual([])
+    await prepare('chat-new')
+
+    const expectSharedBinIntact = async () => {
+      expect((await readdir(sharedBin)).sort()).toEqual(['gh.cmd', 'sheets.cmd'])
+      expect(await readFile(join(sharedBin, 'gh.cmd'), 'utf8')).toBe('shared gh')
+      expect(await readFile(join(sharedBin, 'sheets.cmd'), 'utf8')).toBe('own launcher')
+    }
+    await expectSharedBinIntact()
+    await stripAntigravitySessionSlotDir(slotDir, userHome, dataDir)
+    expect((await lstat(slotBin)).isSymbolicLink()).toBe(true)
+    await deleteAntigravitySessionSlot(dataDir, 'chat-old', { userHome })
+    await expect(lstat(slotDir)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expectSharedBinIntact()
+    const otherSlotBin = join(antigravitySessionSlotDir(dataDir, 'chat-new'), 'bin')
+    expect(await readFile(join(otherSlotBin, 'gh.cmd'), 'utf8')).toBe('shared gh')
   })
 })

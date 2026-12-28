@@ -5193,7 +5193,7 @@ F 2406 0 b0 - 1:1
 F 2406 10 b0 - 138:1
 M 2407 src/main/acp/launch/acp-account-binding.ts
 F 2407 1 b0 - 62:1
-M 2408 src/main/antigravity/sessions/antigravity-plugin-bin.ts
+M 2408 src/main/antigravity/sessions/antigravity-shared-folders.ts
 F 2408 0 b0 - 1:1
 M 2409 src/main/antigravity/subagents/antigravity-swarm-members.ts
 F 2409 0 b0 - 1:1

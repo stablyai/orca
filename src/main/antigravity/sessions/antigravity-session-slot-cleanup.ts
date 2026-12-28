@@ -5,10 +5,10 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { removeAgyLoginFromAppDataDir } from '../login/agy-login-copy'
 import {
-  ANTIGRAVITY_PLUGIN_BIN_DIR,
-  isAntigravityPluginBinBackup,
-  isCanonicalPluginBinAliasedInSlot
-} from './antigravity-plugin-bin'
+  ANTIGRAVITY_SHARED_FOLDERS,
+  isAntigravitySharedFolderBackup,
+  isSharedFolderAliasedInSlot
+} from './antigravity-shared-folders'
 import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot,
@@ -62,36 +62,28 @@ export function stripAntigravitySessionSlotDir(
     const mcpPath = join(slotDir, MCP_TOKENS_FILE)
     const mcpStat = names.includes(MCP_TOKENS_FILE) ? await lstatSafe(mcpPath) : null
     const stripMcp = Boolean(mcpStat && (mcpStat.isSymbolicLink() || mcpStat.nlink > 1))
-    const hasBin = names.includes('bin')
-    const pluginBinPath = join(slotDir, ANTIGRAVITY_PLUGIN_BIN_DIR)
-    const pluginBinStat = names.includes(ANTIGRAVITY_PLUGIN_BIN_DIR)
-      ? await lstatSafe(pluginBinPath)
-      : null
-    // Strip slot-local plugin_bin copies from older builds or link fallbacks, keeping shared links
-    // and any real directory that canonical plugin_bin aliases into.
-    const stripPluginBin = Boolean(
-      pluginBinStat &&
-      !pluginBinStat.isSymbolicLink() &&
-      !(await isCanonicalPluginBinAliasedInSlot(pluginBinPath, userHome, dataDir))
-    )
-    const pluginBinBackups: string[] = []
-    for (const name of names) {
-      if (!isAntigravityPluginBinBackup(name)) {
-        continue
-      }
-      const backupPath = join(slotDir, name)
-      const st = await lstatSafe(backupPath)
-      if (st && !st.isSymbolicLink()) {
-        pluginBinBackups.push(backupPath)
+    // Strip slot-local copies from older builds or link fallbacks, keeping shared links and any
+    // real directory that the shared folder aliases into.
+    const rebuildable: string[] = []
+    for (const folder of ANTIGRAVITY_SHARED_FOLDERS.rebuildable) {
+      const path = join(slotDir, folder.name)
+      const st = names.includes(folder.name) ? await lstatSafe(path) : null
+      if (
+        st &&
+        !st.isSymbolicLink() &&
+        !(await isSharedFolderAliasedInSlot(slotDir, folder, userHome, dataDir))
+      ) {
+        rebuildable.push(path)
       }
     }
-    if (
-      !hasLoginToken &&
-      !stripMcp &&
-      !hasBin &&
-      !stripPluginBin &&
-      pluginBinBackups.length === 0
-    ) {
+    for (const name of names.filter(isAntigravitySharedFolderBackup)) {
+      const path = join(slotDir, name)
+      const st = await lstatSafe(path)
+      if (st && !st.isSymbolicLink()) {
+        rebuildable.push(path)
+      }
+    }
+    if (!hasLoginToken && !stripMcp && rebuildable.length === 0) {
       return false
     }
     // Secrets go first so a locked bin/ on Windows still leaves no credentials behind.
@@ -101,14 +93,8 @@ export function stripAntigravitySessionSlotDir(
     if (stripMcp) {
       await fs.rm(mcpPath, { force: true, maxRetries: 3 })
     }
-    if (hasBin) {
-      await fs.rm(join(slotDir, 'bin'), { recursive: true, force: true, maxRetries: 3 })
-    }
-    if (stripPluginBin) {
-      await fs.rm(pluginBinPath, { recursive: true, force: true, maxRetries: 3 })
-    }
-    for (const backupPath of pluginBinBackups) {
-      await fs.rm(backupPath, { recursive: true, force: true, maxRetries: 3 })
+    for (const path of rebuildable) {
+      await fs.rm(path, { recursive: true, force: true, maxRetries: 3 })
     }
     return true
   })
