@@ -174,6 +174,10 @@ export function applyRelayHookEvent(
   ) {
     return undefined
   }
+  if (cachedRow.payload.agentType !== 'antigravity' || cachedRow.agentPresence?.ended === true) {
+    host.state.antigravityChildWorkByPaneKey.delete(event.paneKey)
+    host.state.antigravityCompletedTranscriptByPaneKey.delete(event.paneKey)
+  }
   host.cancelPresence?.(event.paneKey)
   const claudeSettledRequests = retainClaudeSettledRequests(
     host.metadata.get(event.paneKey)?.claudeSettledRequests,
