@@ -23,6 +23,7 @@ import { createListenerSet } from '../../../shared/collections/listener-set'
  *  wanted, as when the user went elsewhere while a remembered click was handing off. */
 export type BotHomeOpenOptions = {
   draft?: string
+  requireHome?: boolean
   current?: () => boolean
   /** Runs before a false result that needs no message: one was shown, or the user has moved on. */
   onQuietStop?: () => void
@@ -77,7 +78,8 @@ function settledUnlisted(open: SharedBotPendingOpen): boolean {
  */
 export function rememberSharedBotOpen(
   bot: Bot,
-  open: (listed: Bot, current: () => boolean) => Promise<boolean>
+  open: (listed: Bot, current: () => boolean) => Promise<boolean>,
+  onResult?: (opened: boolean) => void
 ): boolean {
   if (
     !sharedBotHostOf(bot.hostId) ||
@@ -96,17 +98,31 @@ export function rememberSharedBotOpen(
     }
     const listed = listedBot(target)
     if (!listed) {
-      if (settledUnlisted(target)) {
+      if (
+        settledUnlisted(target) ||
+        (onResult && readBotHostState(target.hostId) === 'live' && readBotHostListed(target.hostId))
+      ) {
         endSharedBotPendingOpen()
       }
       return
     }
     handing = true
-    void open(listed, () => pending === target).finally(() => {
-      if (pending === target) {
-        endSharedBotPendingOpen()
-      }
-    })
+    void open(listed, () => pending === target)
+      .then(
+        (opened) => onResult?.(opened),
+        (error: unknown) => {
+          if (onResult) {
+            onResult(false)
+          } else {
+            console.error('Failed to open remembered shared bot:', error)
+          }
+        }
+      )
+      .finally(() => {
+        if (pending === target) {
+          endSharedBotPendingOpen()
+        }
+      })
   }
   const stopBots = subscribeToBotChanges(check)
   // Going anywhere ends the wait, a reselect of the page under it included; so does the hand-off.
@@ -120,6 +136,9 @@ export function rememberSharedBotOpen(
     stopBots()
     stopActivation()
     stopStore()
+    if (!handing) {
+      onResult?.(false)
+    }
   }
   check()
   return true

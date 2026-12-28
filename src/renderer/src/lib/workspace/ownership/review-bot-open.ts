@@ -9,9 +9,12 @@ export async function deliver(
   owner: RoutableBotHome,
   target: BotOpenTarget,
   signal: AbortSignal,
-  local: () => Promise<boolean>
+  local: () => Promise<boolean>,
+  isCurrent?: () => boolean
 ): Promise<boolean> {
-  signal.throwIfAborted()
+  if (signal.aborted || isCurrent?.() === false) {
+    return false
+  }
   const id = createNonSecureContextUuid()
   const result = Promise.withResolvers<boolean>()
   if (
@@ -33,15 +36,19 @@ export async function deliver(
   const timeout = setTimeout(cancel, 30_000)
   signal.addEventListener('abort', cancel)
   channel.onmessage = ({ data }) => {
-    if (data === 'ready' && !signal.aborted) {
-      channel.postMessage('open')
+    if (data === 'ready') {
+      if (signal.aborted || isCurrent?.() === false) {
+        cancel()
+      } else {
+        channel.postMessage('open')
+      }
     }
     if (typeof data === 'boolean') {
       result.resolve(data)
     }
   }
   try {
-    return await result.promise
+    return (await result.promise) && !signal.aborted && isCurrent?.() !== false
   } finally {
     clearTimeout(timeout)
     signal.removeEventListener('abort', cancel)

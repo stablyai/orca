@@ -229,6 +229,7 @@ export function findKeybindingConflictsForDefinitions(
         // Why: the two digit ranges may share a modifier on purpose (see tab.selectByIndex's definition).
         !(
           options.includeMainProcessInterception &&
+          !actionIds.has('bot.selectByIndex') &&
           Array.from(actionIds).every(isDigitIndexActionId)
         ) &&
         setIntersects(actionIds, customizedActions)

@@ -1,3 +1,4 @@
+import { confirmRoutedBotChat } from './confirm-routed-bot-chat'
 import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
 import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
@@ -44,6 +45,9 @@ export async function openRequestedBotTarget(
     return false
   }
   if (target.kind === 'chat') {
+    if (target.confirmActivation) {
+      return confirmRoutedBotChat(bot, home, target, signal)
+    }
     return runFromOwnerRouting(() => openReviewedBotChat(bot, target.sessionId, signal))
   }
   if (target.kind !== 'needsYou' && target.kind !== 'item') {
