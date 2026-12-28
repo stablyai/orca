@@ -2445,6 +2445,12 @@
       "keywordSupplyChain": "tedarik zinciri"
     },
     "bots": {
+      "useWorkers": "Worker ajanları kullan",
+      "useWorkersDescription": "Botlar kod işini diğer ajanlara devreder, böylece birkaç görev aynı anda çalışabilir. Kapalıyken işi kendileri yapar.",
+      "trackTasks": "Görevleri ve soruları takip et",
+      "defaultSaveFailed": "Bu ayar botlarınız için kaydedilemedi.",
+      "trackTasksDescription": "Botlar bunları Sizden işlem bekliyor ve Devam ediyor altında listeler. Kapalıyken yalnızca sohbette görünürler.",
+      "onlyForBot": "Yalnızca {{name}} için",
       "permissionDefaultTooltipTeamDisabled": "Ekibiniz “{{configured}}” modunu kapattığı için bot “{{mode}}” modunda başlar.",
       "tidyUp": {
         "readChats_one": "{{count}} sohbet okundu",
@@ -25013,7 +25019,8 @@
         "questionNotSent": "{{agent}} sorunuzu almadı",
         "questionNotSentDetail": "Sorunuz hâlâ bu sohbette. Yeniden denemek için /btw komutunu tekrar gönderin.",
         "questionUnconfirmed": "{{agent}}, yan sohbetin sorunuzu aldığını doğrulayamadı",
-        "questionUnconfirmedDetail": "Yeniden sormadan önce yan sohbeti kontrol edin. Sorunuz hâlâ bu sohbette."
+        "questionUnconfirmedDetail": "Yeniden sormadan önce yan sohbeti kontrol edin. Sorunuz hâlâ bu sohbette.",
+        "pendingSwitch": "Yan sohbetler {{target}} kullanıyor. Önce geri dönün veya normal bir mesaj göndererek ajanı değiştirin."
       },
       "urlRequest": {
         "title": "Oturum açmanız istendi",
@@ -26114,6 +26121,9 @@
         "balance": "dengele",
         "equalizeSplitsFailed": "Terminal bölmelerini eşitleme özelliği kapatılamadı.",
         "equalizeSplitsNotice": "Terminal bölmeleri artık alanı eşit olarak paylaşıyor.",
+        "equalizeSplitsNoticeBody": "Bir bölmeyi böldüğünüzde veya kapattığınızda Orca tüm satırı veya sütunu yeniden dengeler.",
+        "equalizeSplitsDiagram": "Bir bölme eskiden alanın yarısını, iki bölme ise dörtte birini kaplıyordu. Artık her bölme üçte birini alıyor.",
+        "settingsLink": "Ayarlar › Terminal",
         "turnOff": "Kapat",
         "copyTrimsGutterDescription": "Yalnızca seçili tüm satırların başındaki ortak boşlukları kaldırın.",
         "copyOnSelectDescription": "Terminal ve sohbetlerde seçilen metni otomatik kopyalayın.",
@@ -35422,6 +35432,16 @@
         "expired": "Bu oturum açma işleminin süresi doldu. Orca’da yeniden başlatın."
       }
     },
+    "workIntro": {
+      "title": "Worker ajanlar ve görev takibi artık isteğe bağlı",
+      "body": "Botlarınız işi kendileri de yapabilir ve görevlerle soruları yalnızca sohbette tutabilir.",
+      "openSettings": "Ayarları aç",
+      "keep": "Olduğu gibi bırak",
+      "exampleRequest": "Giriş hatasını düzelt",
+      "exampleTask": "Nedeni bul ve düzelt",
+      "exampleWorker": "Giriş düzeltmesi",
+      "exampleQuestion": "Node 18 kaldırılsın mı?"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor."
@@ -35934,6 +35954,7 @@
     "retry": "Yeniden dene",
     "request": "Dil isteğinde bulun",
     "byPublisher": "Yayımlayan: {{publisher}}",
+    "orcaOfficial": "Orca resmi",
     "deviceTag": "cihazınız",
     "get": "Edin",
     "didNotLoad": "Yüklenemedi",
