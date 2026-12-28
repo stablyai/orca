@@ -9,7 +9,7 @@ import {
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
 import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import {
