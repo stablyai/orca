@@ -12,6 +12,7 @@ describe('questions asked of an agent on a paired computer', () => {
     getLiveTerminalPaneKey: () => null,
     getTerminalHandleForPaneKey: () => null,
     parts: {
+      host: { getRuntimeId: () => 'runtime-1' },
       mail: {
         notifyMessageArrived: (handle: string) => void notified.push(handle),
         notifyPeerMailReturned: () => {}
