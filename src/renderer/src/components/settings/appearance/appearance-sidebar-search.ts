@@ -102,6 +102,23 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getDoubleClickWorkspaceDetailsEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate(
+      'settings.doubleClickWorkspaceDetails',
+      'Double-click a workspace card to open its details'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+      [
+        'auto.components.settings.appearance.search.showPinnedWorktreesInGroups.worktree',
+        'worktree'
+      ],
+      ['workspace.links.notes', 'Notes']
+    ])
+  })
+)
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -158,5 +175,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
-  getShowPinnedWorktreesInGroupsEntry()
+  getShowPinnedWorktreesInGroupsEntry(),
+  getDoubleClickWorkspaceDetailsEntry()
 ])

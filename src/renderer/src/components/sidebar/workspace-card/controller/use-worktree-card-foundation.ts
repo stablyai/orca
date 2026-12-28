@@ -27,6 +27,7 @@ function selectWorktreeCardSettings(settings: GlobalSettings | null) {
   return {
     hostSettingOverrides: settings.hostSettingOverrides,
     compactWorktreeCards: settings.compactWorktreeCards,
+    doubleClickWorkspaceDetails: settings.doubleClickWorkspaceDetails,
     worktreeCardDetailsRow: settings.worktreeCardDetailsRow,
     worktreeCardProjectBadge: settings.worktreeCardProjectBadge,
     worktreeCardProjectName: settings.worktreeCardProjectName,
@@ -76,9 +77,8 @@ export function useWorktreeCardFoundation({
     [cardProps, compactWorktreeCards, newCardStyle]
   )
   const { compactCards } = cardDetails
-  const handleEditIssue = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation()
+  const openWorkspaceDetails = useCallback(
+    (focus?: 'issue' | 'comment') => {
       openModal('edit-meta', {
         worktreeId: worktree.id,
         // Qualify the owner because the same workspace ID may exist on multiple hosts.
@@ -88,10 +88,18 @@ export function useWorktreeCardFoundation({
         currentIssue: worktree.linkedIssue,
         currentPR: worktree.linkedPR,
         currentComment: worktree.comment,
-        focus: 'issue'
+        focus
       })
     },
     [worktree, openModal]
+  )
+
+  const handleEditIssue = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation()
+      openWorkspaceDetails('issue')
+    },
+    [openWorkspaceDetails]
   )
 
   const handleManageLinks = useCallback(
@@ -112,18 +120,9 @@ export function useWorktreeCardFoundation({
   const handleEditComment = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
-      openModal('edit-meta', {
-        worktreeId: worktree.id,
-        repoId: worktree.repoId,
-        executionHostId: worktree.hostId,
-        currentDisplayName: worktree.displayName,
-        currentIssue: worktree.linkedIssue,
-        currentPR: worktree.linkedPR,
-        currentComment: worktree.comment,
-        focus: 'comment'
-      })
+      openWorkspaceDetails('comment')
     },
-    [worktree, openModal]
+    [openWorkspaceDetails]
   )
 
   const handleOpenAutomation = useCallback(
@@ -213,6 +212,7 @@ export function useWorktreeCardFoundation({
     newCardStyleV2,
     compactCards,
     cardDetails,
+    openWorkspaceDetails,
     handleEditIssue,
     handleManageLinks,
     handleEditComment,

@@ -9,7 +9,11 @@ import {
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getDoubleClickWorkspaceDetailsEntry,
+  getShowPinnedWorktreesInGroupsEntry,
+  getSidebarEntries
+} from './appearance-sidebar-search'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -23,6 +27,7 @@ export function AppearanceSidebarAdvancedSettings({
 }): React.JSX.Element {
   const t = useTranslate()
   const sidebarEntries = getSidebarEntries(t)
+  const doubleClickEntry = getDoubleClickWorkspaceDetailsEntry(t)
   const pinnedInGroupsEntry = getShowPinnedWorktreesInGroupsEntry(t)
 
   return (
@@ -135,6 +140,14 @@ export function AppearanceSidebarAdvancedSettings({
               showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
             })
           }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting title={doubleClickEntry.title} keywords={doubleClickEntry.keywords}>
+        <SettingsSwitchRow
+          label={doubleClickEntry.title}
+          checked={settings.doubleClickWorkspaceDetails === true}
+          onChange={(checked) => updateSettings({ doubleClickWorkspaceDetails: checked })}
         />
       </SearchableSetting>
     </SettingsGroupSubsection>

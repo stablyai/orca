@@ -1292,6 +1292,7 @@
     "refreshingDetails": "Обновление сведений о проверке…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "Открывать сведения о рабочей области двойным щелчком по карточке",
     "pages": {
       "groups": {
         "agents": "Агенты",

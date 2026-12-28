@@ -1198,6 +1198,7 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "Double-click a workspace card to open its details",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

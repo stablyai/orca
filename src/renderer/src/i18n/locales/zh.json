@@ -40,6 +40,7 @@
     "refreshingDetails": "正在刷新检查详情…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "双击工作区卡片打开详情",
     "pages": {
       "groups": {
         "agents": "智能体",
