@@ -261,6 +261,8 @@ export function SkillRow({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  // Why: transparent in other rows, where it must not be a Tab stop.
+                  tabIndex={focusable ? 0 : -1}
                   aria-label={t(
                     'auto.components.skills.SkillRow.skillActions',
                     'Actions for {{value0}}',
