@@ -18,8 +18,8 @@ for mode, want in SERVERS.items():
         for d in sorted(glob.glob(p + '/[0-9]*-*')):
             arm = d.rsplit('-', 1)[1]
             r = json.load(open(d + '/results.json'))['results']
-            proof = [x for x in r if x['step'] == 'this app with this server']
-            assert len(proof) == 1 and proof[0]['ok'], f'void: {d} has no proof of its pair'
+            proof = [x for x in r if x['step'] in ('this app with this server', 'still the same server')]
+            assert len(proof) == 2 and all(x['ok'] for x in proof) and proof[0]['notes']['pid'] == proof[1]['notes']['pid'], f'void: {d} has no proof of its pair'
             n, = [x['notes'] for x in r if 'paired flood' in x['step']]
             dead = {b['at'] for b in n['bad'] if b['froze']}
             size = len(n['starts'])

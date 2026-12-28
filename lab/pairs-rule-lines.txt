@@ -3,8 +3,9 @@ RULE for the flood run of the doubled-lines fix (PR #89021). Written before the 
 WHAT IT CAN SHOW. Only that the fix does no harm. Doubled lines came in 2 of 17,280 floods, too rare to show here that they are gone. The
 evidence for that is the test, which fails on main in all 5 cases.
 
-BUILDS. old = main 9d8a296ef0f; new = the same commit with the fix, cf10df5e493. The app is main's in both, only the server differs. Every session
-proves the running app's version and the sha256 of the running server's program.
+BUILDS. old = main 9d8a296ef0f; new = the same commit with the fix, cf10df5e493. The app is main's in both, only the server differs. The host is set
+up by the app built with the same server, then main's app connects to it, as in pairs-rule-mixed.txt. Every session proves its pair in the
+same way.
 
 SIZE. 8 jobs for each server (Node, Bun, Bun + Bun daemon), 4 sessions of 120 floods of a million lines, old new new old and new old old new in
 turns: 24 jobs, 5,760 floods a build.

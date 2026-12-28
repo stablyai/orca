@@ -8,9 +8,13 @@ changed since v1.4.324 too, so a worse result says "main", not "these PRs".
   plain    app 324,  server 324
   newhost  app 324,  server main
   newapp   app main, server 324
-The app gets the other server's files through its two existing settings for that. For the Bun server one line outside the program, the app version
-in VERSION, is changed to the app's own, because an app refuses a file of another version. Every session proves its pair: the version of
-the running app, the sha256 of the running server's program, and whether the freeze fix is in it. Without that proof the session is void.
+How a pair is made, changed on 28 December after two dry runs of 3 floods in which no mixed session got as far as a terminal: an app can't
+install another version's files (each lists the exact files it needs), and no user ever has that. So the server's own app sets the host up
+first and quits. Then the tested app, on a fresh profile like a second desktop, connects and finds that server running. An app would replace it
+unless a newer Orca had set it up; therefore the version in the host's activation record is raised to 1.99.0, the product's own rule for
+keeping a server. All three pairs are made this way, plain too. No program or package is changed. Every session proves its pair before
+and after the floods: the version of the running app, the sha256 and process number of the running server, and whether the freeze fix is in
+it. Without that proof the session is void. Limits, size and verdict are unchanged.
 
 SIZE. Node server, and Bun server with Bun daemon: 18 jobs each. A job is one machine with 6 sessions of 120 floods of a million lines, each pair
 twice, in the order x y z z y x; the 6 orders take turns. 36 jobs, 8,640 floods a pair. The Bun server with the Node daemon is left out.

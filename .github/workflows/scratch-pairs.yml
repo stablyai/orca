@@ -57,13 +57,16 @@ jobs:
           mapfile -t order < <(jq -r --argjson p "$PART" '.orders[($p-1) % (.orders|length)][]' lab/pairs.json)
           export REPEATS=$(jq -r .floods lab/pairs.json); cd lab/ui; i=0
           for arm in "${order[@]}"; do
-            i=$((i+1)); L="$HOME/lab-$i"; O="$HOME/out/$i-$arm"; mkdir -p "$L/run" "$O"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
-            . "$HOME/pairs/$arm/env"
-            PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 ARM=$arm LABHOME="$L" OUT="$O" timeout 1500 node drive.mjs || echo "session $i $arm ended with $?"
-            pkill -f orca-ide || true; sleep 3; rm -rf "$L"
+            i=$((i+1)); O="$HOME/out/$i-$arm"
+            for phase in setup test; do
+              L="$HOME/lab-$i-$phase"; P="$O"; [ $phase = setup ] && P="$O/setup"; mkdir -p "$L/run" "$P"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
+              ok=0; ( . "$HOME/pairs/$arm/$phase"; PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 ARM=$arm LABHOME="$L" OUT="$P" timeout 1500 node drive.mjs ) || ok=$?
+              pkill -f orca-ide || true; sleep 3; rm -rf "$L"
+              if [ $ok != 0 ]; then echo "session $i $arm $phase ended with $ok"; break; fi
+            done
           done
           test "$(cat "$HOME"/out/[0-9]*/results.json | grep -c 'paired flood')" = "${#order[@]}"
-          test "$(cat "$HOME"/out/[0-9]*/results.json | jq -s '[.[].results[]|select(.step=="this app with this server" and .ok)]|length')" = "${#order[@]}"
+          test "$(cat "$HOME"/out/[0-9]*/results.json | jq -s '[.[].results[]|select(.step=="still the same server" and .ok)]|length')" = "${#order[@]}"
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: '${{ needs.plan.outputs.name }}-${{ matrix.mode }}-${{ matrix.part }}', path: ~/out, retention-days: 14 }

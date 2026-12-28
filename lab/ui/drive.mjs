@@ -33,7 +33,8 @@ import {
   serveRelease,
   sudo,
   shot,
-  results
+  results,
+  skip
 } from './lib.mjs'
 import * as ui from './ui.mjs'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -52,8 +53,12 @@ const brief = (s) => ({
   daemonMb: s.daemonMb
 })
 const release = await serveRelease()
-hostUp('h1')
-hostUp('h2')
+// PHASE: 'setup' lets the server's own app prepare the host; 'test' is another desktop that finds that server running.
+const PHASE = process.env.PHASE
+if (PHASE !== 'test') {
+  hostUp('h1')
+  hostUp('h2')
+}
 await until('ssh', () => sshWorks('h1') && sshWorks('h2'), 30000)
 const USERENV = MODE.includes('userenv')
 const CACHE_VAR = 'BUN_RUNTIME_TRANSPILER_CACHE_PATH'
@@ -153,6 +158,67 @@ await step(
   },
   { fatal: true }
 )
+/** Read from the running server's own folder and from the running app. */
+const proof = (name) =>
+  step(
+    name,
+    async (n) => {
+      const pair = JSON.parse(process.env.PAIR)
+      n.app = await api('window.api.updater.getVersion()')
+      const s = hostState('h1')
+      const run = s.procs.find((x) => x.pid === s.serverPid)
+      n.pid = s.serverPid
+      n.slot = `${run.exe} ${run.cmd}`.match(/\.orca-remote\/(orcad-[^/ ]+)/)[1]
+      n.sha = hx('h1', `sha256sum < ~/.orca-remote/${n.slot}/${pair.file}`).slice(0, 64)
+      n.fixed = +hx('h1', `grep -rlaF ackRecoveryImageOutdated ~/.orca-remote/${n.slot} | wc -l`)
+      n.pair = pair
+      must(n.app === pair.appVersion, `the app is ${n.app}`)
+      must(n.sha === pair.sha, `the server is ${n.sha}`)
+      must(n.fixed > 0 === pair.fixed, `the freeze fix is in ${n.fixed} files`)
+    },
+    { fatal: true }
+  )
+async function endSetup() {
+  await step(
+    'leave the server to another desktop',
+    async (n) => {
+      n.host = brief(hostState('h1'))
+      must(n.host.server === want && n.host.daemon === wantDaemon, JSON.stringify(n.host))
+      await quit()
+      // An app replaces a server unless a newer Orca set it up; this is the product's own rule for such a pair.
+      n.record = hx(
+        'h1',
+        `python3 - <<'EOF'
+import glob, json, os
+f, = [x for x in glob.glob(os.path.expanduser('~/.orca-remote/*')) if os.path.isfile(x) and '"activeAppVersion"' in open(x, errors='replace').read(100000)]
+r = json.load(open(f))
+was = r['activeAppVersion']
+r['activeAppVersion'] = '1.99.0'
+with open(f, 'r+') as o:
+    o.write(json.dumps(r)); o.truncate()
+print(os.path.basename(f), was, r['active'])
+EOF`
+      )
+    },
+    { fatal: true }
+  )
+  process.exit(0)
+}
+if (PHASE === 'test') {
+  await step(
+    'connect to the server that runs there',
+    async (n) => {
+      n.connectMs = await ui.connect('h1')
+      Object.assign(n, brief(hostState('h1')))
+      must(ui.id('h1'), 'no environment')
+      n.listed = await until('the project', () => ui.row('main').isVisible(), 15000).catch(() => false)
+      if (!n.listed) await ui.addProject('h1', '/home/tester/demo', 'git')
+      await ui.clear()
+    },
+    { fatal: true }
+  )
+  skip.on = true
+}
 await step(
   'first connect installs the Node server',
   async (n) => {
@@ -257,6 +323,7 @@ async function openFile(name, folder) {
     .waitFor()
 }
 
+if (PHASE === 'setup' && !bunMode) await endSetup()
 await step(
   'wait until the host is ready for the switch',
   async (n) => {
@@ -662,6 +729,7 @@ await step(
   },
   { fatal: true }
 )
+if (PHASE === 'setup') await endSetup()
 if (process.env.TIMING) {
   await quit()
   process.exit(0)
@@ -1062,6 +1130,7 @@ if (MODE.endsWith('-ab') && process.env.TYPING) {
   await quit()
   process.exit(0)
 }
+skip.on = false
 if (MODE.endsWith('-ab')) {
   await row(G)
   await ui.newTerminal()
@@ -1157,6 +1226,7 @@ if (MODE.endsWith('-ab')) {
     must(n.ms.length + n.freezes === REPEATS, 'not every repeat was judged')
     must(n.bad.length === 0, `${n.bad.length} of ${REPEATS} ended on a wrong screen`)
   })
+  if (process.env.PAIR) await proof('still the same server')
   await quit()
   process.exit(0)
 }
