@@ -192,6 +192,7 @@ export function SkillInstallDialog({
             checked.value.currentState
           )
         ) {
+          setResult(null)
           return
         }
       }
@@ -206,6 +207,11 @@ export function SkillInstallDialog({
         providers: [...providers],
         ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' } : {})
       })
+      if (operation.status === 'cancelled') {
+        const { name, packageDigest } = preview.version
+        setResult({ operationId, name, packageDigest, status: 'cancelled', placements: [] })
+        return
+      }
       if (operation.status === 'unsupported') {
         setError(operation.message)
         return

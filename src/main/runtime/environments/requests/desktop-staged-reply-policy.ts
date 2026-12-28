@@ -76,7 +76,8 @@ export async function sendDesktopOneShotRequest(
     responseTimeoutMs,
     (responseDeadline) => {
       deadline = responseDeadline
-    }
+    },
+    call.onDispatched
   )
   return METHODS.has(method)
     ? readStagedReplyWithBudget(
