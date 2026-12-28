@@ -7,8 +7,7 @@ import {
   fetchSshTargetSummaries,
   formatSavedEnvironmentSelector,
   listSshTargets,
-  LOCAL_HOST_LIST_NAME,
-  type SshTargetSummary
+  LOCAL_HOST_LIST_NAME
 } from './host-selector-alternatives'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
@@ -149,7 +148,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     )
     const targetId = requireSshHostFlag(flags)
     // Unlike listSshTargets, this keeps runtime_unavailable instead of reporting an unknown target.
-    const { targets } = await fetchSshTargetSummaries<SshTargetSummary>(client)
+    const { targets } = await fetchSshTargetSummaries(client)
     const target = targets.find((candidate) => candidate.id === targetId)
     if (!target) {
       throw new RuntimeClientError(
