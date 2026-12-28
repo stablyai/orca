@@ -118,14 +118,7 @@ export type ExpectedRuntimeSource = {
 
 export type RuntimeRpcKeepaliveFrame = z.infer<typeof Keepalive>
 
-export function isKeepaliveFrame(frame: unknown): frame is RuntimeRpcKeepaliveFrame {
-  return (
-    typeof frame === 'object' &&
-    frame !== null &&
-    '_keepalive' in frame &&
-    (frame as { _keepalive: unknown })._keepalive === true
-  )
-}
+export { isKeepaliveFrame } from './runtime-rpc-envelope-parse'
 
 /** Select request params from the status of the socket that will send them. */
 export type RuntimeRequestSelection = {

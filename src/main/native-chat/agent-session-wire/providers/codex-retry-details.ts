@@ -1,4 +1,4 @@
-import { CODEX_CAPACITY_MESSAGE } from '../../../../shared/agent-status/output/codex-native-notice'
+import { CODEX_CAPACITY_MESSAGE } from '#shared/agent-status/output/codex-native-notice'
 
 /** Fixed transport-drop texts Codex raises itself (stream close, idle timeouts, client-side socket close). */
 const CODEX_TRANSPORT_DROP_DETAILS: ReadonlySet<string> = new Set([

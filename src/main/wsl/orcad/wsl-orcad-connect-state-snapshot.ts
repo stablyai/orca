@@ -23,7 +23,7 @@ import {
   wslGuestIdentityShellCommand,
   type WslGuestIdentity
 } from '../execution/wsl-guest-process-identity'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 const SECTION_END = '__ORCA_WSL_CONNECT_STATE_END__'

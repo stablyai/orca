@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -14,12 +14,12 @@ async function temporaryDirectory(): Promise<string> {
   return directory
 }
 
-async function packageVersion(root: string, version: string, body: string) {
+async function packageVersion(root: string, version: string, body: string, name = 'test-skill') {
   const source = join(root, `source-${version}`)
   await mkdir(source, { recursive: true })
   await writeFile(
     join(source, 'SKILL.md'),
-    `---\nname: test-skill\ndescription: Test skill\n---\n\n${body}\n`
+    `---\nname: ${name}\ndescription: Test skill\n---\n\n${body}\n`
   )
   return createSkillPackageArchive({
     sourceDirectory: source,
@@ -71,6 +71,49 @@ describe('skill install transaction', () => {
     expect(result.conflict?.kind).toBe('modified')
     expect(await readFile(join(root, 'skills', 'test-skill', 'local.md'), 'utf8')).toBe(
       'local change'
+    )
+  })
+
+  it("updates another installer's files only while they are as that installer left them", async () => {
+    const root = await temporaryDirectory()
+    const first = await packageVersion(root, 'version_1', '# First')
+    const second = await packageVersion(root, 'version_2', '# Second')
+    const skillFile = join(root, 'skills', 'test-skill', 'SKILL.md')
+    const takeOver = () =>
+      installLocalSkillPackage(
+        installInput(root, second, {
+          stateDirectory: join(root, 'host-state'),
+          knownDigests: [first.manifest.packageDigest]
+        })
+      )
+    await installLocalSkillPackage(installInput(root, first))
+    const untouched = await readFile(skillFile, 'utf8')
+    await writeFile(skillFile, 'my own words')
+
+    expect((await takeOver()).conflict?.kind).toBe('unowned')
+    expect(await readFile(skillFile, 'utf8')).toBe('my own words')
+    await writeFile(skillFile, untouched)
+    expect((await takeOver()).status).toBe('installed')
+    expect(await readFile(skillFile, 'utf8')).toContain('# Second')
+  })
+
+  it('asks before replacing an untouched folder that was renamed from another known skill', async () => {
+    const root = await temporaryDirectory()
+    const other = await packageVersion(root, 'other_1', '# Other', 'other-skill')
+    const archive = await packageVersion(root, 'version_2', '# Second')
+    await installLocalSkillPackage(installInput(root, other))
+    await rename(join(root, 'skills', 'other-skill'), join(root, 'skills', 'test-skill'))
+
+    const result = await installLocalSkillPackage(
+      installInput(root, archive, {
+        stateDirectory: join(root, 'host-state'),
+        knownDigests: [other.manifest.packageDigest]
+      })
+    )
+
+    expect(result.conflict?.kind).toBe('unowned')
+    expect(await readFile(join(root, 'skills', 'test-skill', 'SKILL.md'), 'utf8')).toContain(
+      '# Other'
     )
   })
 

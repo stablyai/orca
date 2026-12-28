@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { ORCAD_PROFILE_PREFLIGHT_FLAG } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { ORCAD_PROFILE_PREFLIGHT_FLAG } from '#shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import {
   ORCAD_COMPLETE_MANAGED_STOP_FLAG,
   ORCAD_MANAGED_STOP_REQUEST_FILE_FLAG
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   ORCAD_WINDOWS_ENTRY_MARKER,
   ORCAD_WINDOWS_RUNTIME_MARKER

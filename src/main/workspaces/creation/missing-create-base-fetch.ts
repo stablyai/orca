@@ -1,6 +1,6 @@
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
-import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'

@@ -255,6 +255,7 @@ export function MobileNativeChatOverlayContent({
       linkOpenMode={linkOpenMode}
       rewind={controller.nativeChatRewind}
       rewindUnavailable={controller.nativeChatRewindUnavailable}
+      editDraft={controller.chatDraftKey ? controller.setChatComposerText : undefined}
     >
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
@@ -282,7 +283,9 @@ export function MobileNativeChatOverlayContent({
                       workingStartedAt={controller.nativeChatWorkingStartedAt}
                       settledTurns={controller.nativeChatSettledTurns}
                       turnJournal={controller.nativeChatTurnJournal}
+                      showsTurnDiffs={controller.nativeChatShowsTurnDiffs}
                       transcriptLoading={session.transcriptLoading}
+                      attentionRead={controller.nativeChatAttentionRead}
                       receipts={controller.nativeChatReceipts}
                       actionablePromptIds={controller.nativeChatActionablePromptIds}
                       streaming={streaming}
@@ -291,7 +294,7 @@ export function MobileNativeChatOverlayContent({
                       askPending={controller.nativeChatAskPending}
                       askSendSource={controller.nativeChatAskSendSource}
                       askKey={controller.nativeChatAskKey}
-                      askStartedAt={controller.nativeChatAskStartedAt}
+                      askWait={controller.nativeChatAskWait}
                       promptKey={controller.nativeChatPromptKey}
                       onDismissAsk={controller.dismissNativeChatAsk}
                       onAnswerAsk={controller.handleNativeChatAnswerAsk}

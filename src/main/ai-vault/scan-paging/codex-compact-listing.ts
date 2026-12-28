@@ -1,5 +1,5 @@
 import type { FileWithMtime, SessionFileDiscovery } from '../session-scanner-types'
-import { sessionFileExecutionNamespace } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { sessionFileExecutionNamespace } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import { CODEX_ROLLOUT_FILE_NAME_PATTERN } from '../../codex/history/rollouts/codex-rollout-compressed-twin'
 import {
   canonicalCodexRolloutKey,

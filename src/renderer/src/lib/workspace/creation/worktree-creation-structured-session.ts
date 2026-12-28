@@ -1,3 +1,4 @@
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -5,6 +6,7 @@ import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktre
 import { adoptAgentSessionLaunchVerdict } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
+import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import { handOffWorktreeCreationChatDraft } from '@/store/native-chat/drafts/worktree-creation-chat-draft-handoff'
@@ -103,6 +105,14 @@ export async function launchStructuredWorktreeSession(
     holdNativeChatStagedInput(sourceScope, promptInput)
   }
   const prepareInput = captureNativeChatStagedInput(sourceScope, promptInput)
+  const pairedServerId = runtimeEnvironmentIdOrLocalUnlessTwin(
+    useAppStore.getState(),
+    args.worktreeId
+  )
+  // A paired server's text keeps its quotes until upload, so a returned message still names its files.
+  const agentText = (text: string): string =>
+    pairedServerId ? text : prepareInput.localInput({ text }).text
+  const launchInput = { ...promptInput, text: agentText(promptInput.text) }
   const needsChat = (): boolean =>
     Boolean(
       handoff?.hasPendingChatInput ||
@@ -138,7 +148,7 @@ export async function launchStructuredWorktreeSession(
     ...(request.launchInputs?.chatSessionOptions !== undefined
       ? { chatLaunchOptions: request.launchInputs.chatSessionOptions }
       : {}),
-    prompt: promptInput.text,
+    prompt: launchInput.text,
     promptAttachments,
     promptSkills,
     ...(hasNativeChatStagedFiles(sourceScope)
@@ -146,7 +156,7 @@ export async function launchStructuredWorktreeSession(
           preparePrompt: async (sessionId, target) =>
             prepareInput.prepare(
               {
-                ...promptInput,
+                ...launchInput,
                 skills: promptSkills
               },
               {
@@ -167,7 +177,7 @@ export async function launchStructuredWorktreeSession(
   const unsubscribe = handoff
     ? () => {}
     : useAppStore.subscribe((state) => {
-        if (state.activeView !== 'terminal' || state.activePendingCreationId !== args.creationId) {
+        if (state.activeView !== 'terminal' || !isPendingCreationInFront(state, args.creationId)) {
           revealAbandoned.abort()
         }
         if (!state.pendingWorktreeCreations[args.creationId]) {
@@ -204,9 +214,9 @@ export async function launchStructuredWorktreeSession(
         : {
             onHostDeclined: (host) =>
               openBackgroundDeclinedTerminal(
-                { ...args, request },
+                { ...args, request: { ...request, quickPrompt: agentText(request.quickPrompt) } },
                 host,
-                pending?.heldChatMessage,
+                pending?.heldChatMessage && agentText(pending.heldChatMessage),
                 abandoned.signal
               )
           }),
@@ -251,14 +261,10 @@ export async function launchStructuredWorktreeSession(
         chatOpened ||
         (!layoutRefused && launch.tab === null && (await launch.settlement).kind === 'terminal')
     }
-    const stillVisible = (): boolean => {
-      const state = useAppStore.getState()
-      return (
-        !activation &&
-        state.activeView === 'terminal' &&
-        state.activePendingCreationId === args.creationId
-      )
-    }
+    const stillVisible = (): boolean =>
+      !activation &&
+      useAppStore.getState().activeView === 'terminal' &&
+      isPendingCreationInFront(useAppStore.getState(), args.creationId)
     if (
       launch &&
       args.shouldActivateOnCompletion &&

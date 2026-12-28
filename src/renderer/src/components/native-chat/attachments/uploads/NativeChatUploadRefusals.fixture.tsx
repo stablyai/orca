@@ -12,7 +12,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-staged-upload-failure'
 import { setNativeChatStagedUploadState } from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import { NativeChatComposerNotices } from '../../composer/controls/NativeChatComposerNotices'
-import { useUploadNotices } from './native-chat-upload-refusal-copy'
+import { addIntakeRefusals, useUploadNotices } from './native-chat-upload-refusal-copy'
 
 const session = { sessionId: 'fixture-chat', runtimeEnvironmentId: 'fixture-host' }
 
@@ -77,3 +77,13 @@ export const linkAndSpecialFile = mixedDrop('link', {
   'build.sock': 'unsupported'
 })
 export const unknownReason = mixedDrop('unknown', { archive: 'added-later' })
+
+const OFFLINE_SCOPE = 'fixture:upload-refusals:wsl-offline'
+export const wslOffline = defineFixture({
+  width: 720,
+  setup: () =>
+    addIntakeRefusals(OFFLINE_SCOPE, [
+      { kind: 'wsl-offline', name: 'screenshot.png', distro: 'Ubuntu' }
+    ]),
+  render: () => <Refusals scope={OFFLINE_SCOPE} />
+})

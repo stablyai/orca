@@ -19,6 +19,25 @@ export function resolveMuseSessionsDir(override?: string): string {
 
 const UUID_V7 = /^([0-9a-f]{8})-([0-9a-f]{4})-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DAY_MS = 24 * 60 * 60 * 1000
+const YEAR_SEGMENT = /^\d{4}$/
+const TWO_DIGIT_SEGMENT = /^\d{2}$/
+const SESSION_ID_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
+
+/** Matches only the leaf `YYYY/MM/DD/<sessionId>/session.jsonl` layout so shard directories or subagents are never treated as session roots. */
+export function isMuseSessionRelativePath(relativePath: string): boolean {
+  const parts = relativePath.split(/[\\/]+/).filter(Boolean)
+  if (parts.length !== 5) {
+    return false
+  }
+  const [year, month, day, sessionId, fileName] = parts
+  return (
+    fileName === 'session.jsonl' &&
+    YEAR_SEGMENT.test(year ?? '') &&
+    TWO_DIGIT_SEGMENT.test(month ?? '') &&
+    TWO_DIGIT_SEGMENT.test(day ?? '') &&
+    SESSION_ID_SEGMENT.test(sessionId ?? '')
+  )
+}
 
 function dayParts(date: Date, utc: boolean): string[] {
   const year = utc ? date.getUTCFullYear() : date.getFullYear()

@@ -24,7 +24,12 @@ import {
   telegramGroupBinding,
   type TelegramBotRef
 } from './telegram-addressing'
-import { TelegramApiError, type TelegramChat, type TelegramMessage } from './telegram-api-types'
+import {
+  TelegramApiError,
+  type TelegramChat,
+  type TelegramChatMember,
+  type TelegramMessage
+} from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { listTelegramAttachments, telegramFileLines } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -43,16 +48,17 @@ export type TelegramUnaskedMessage = {
 const topicRef = (botId: string, chatId: number, topicId: number): string =>
   formatTelegramMessageRef(botId, chatId, topicId, topicId)
 
+export const isInGroup = ({ status, is_member }: TelegramChatMember): boolean =>
+  ['creator', 'administrator', 'member'].includes(status) ||
+  (status === 'restricted' && is_member === true)
+
 async function isGroupMember(
   client: TelegramBotApiClient,
   chatId: number,
   userId: string
 ): Promise<boolean> {
   try {
-    const member = await client.getChatMember(chatId, Number(userId), AbortSignal.timeout(5_000))
-    return member.status === 'restricted'
-      ? member.is_member === true
-      : member.status !== 'left' && member.status !== 'kicked'
+    return isInGroup(await client.getChatMember(chatId, Number(userId), AbortSignal.timeout(5_000)))
   } catch (error) {
     const status = error instanceof TelegramApiError ? error.httpStatus : 0
     // Without an answer the message is tried again, holding up the ones after it; a refusal stays.
@@ -177,7 +183,8 @@ function onlyMatch(found: readonly LocalTriggerRef[], written: string, none: str
 function personRef(host: TelegramActionHost, links: readonly Link[], written: string) {
   const handle = normalizeTelegramUsername(written).toLowerCase()
   const name = written.toLowerCase()
-  const people = links.flatMap(({ id }) => host.stateStore.listPeople(id))
+  // No rule starts on another bot's message.
+  const people = links.flatMap(({ id }) => host.stateStore.listPeople(id).filter((p) => !p.app))
   return onlyMatch(
     people
       .filter(

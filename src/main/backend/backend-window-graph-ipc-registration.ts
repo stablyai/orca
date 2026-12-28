@@ -1,17 +1,18 @@
-import type { RendererStatusPublication } from '../../shared/agent-status/renderer-status-publication'
+import type { RendererStatusPublication } from '#shared/agent-status/renderer-status-publication'
 import {
   BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS,
   BACKEND_WINDOW_GRAPH_LIFECYCLE_NOTIFY_CHANNEL,
-  BackendWindowGraphLifecycleEventSchema
-} from '../../shared/backend/backend-window-graph-ipc-channels'
-import { BackendWindowVisibilityStateSchema } from '../../shared/backend/backend-window-host-contract'
-import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
+  BackendWindowGraphLifecycleEventSchema,
+  type BackendWindowGraphLifecycleEvent
+} from '#shared/backend/backend-window-graph-ipc-channels'
+import { BackendWindowVisibilityStateSchema } from '#shared/backend/backend-window-host-contract'
+import { WindowAgentSenderDeltaEncoder } from '#shared/orchestration/mailbox/agent-sender-publication-delta'
 import type {
   RuntimeRendererSyncWindowGraph,
   RuntimeStatus,
   RuntimeSyncWindowGraphResult
-} from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
@@ -29,10 +30,12 @@ import { resolveBackendSenderWindow } from './backend-core-ipc-host'
 /** Registers backend-owned `runtime:*` window-graph/status/browser-driver IPC and window lifecycle. */
 export function registerBackendWindowGraphIpcHandlers({
   registrar,
-  runtime
+  runtime,
+  onWindowLifecycle
 }: {
   readonly registrar: AgentHookIpcRegistrar
   readonly runtime: OrcaRuntimeService
+  readonly onWindowLifecycle?: (ev: BackendWindowGraphLifecycleEvent) => void
 }): () => void {
   warmBundledMobileWebBundle()
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
@@ -78,10 +81,11 @@ export function registerBackendWindowGraphIpcHandlers({
       if (ev.op === 'windowAttached') {
         return
       }
+      onWindowLifecycle?.(ev)
       if (ev.isMain) {
         runtime.parts.events.agentList.withhold()
       }
-      const fence = runtime.graphAuthority.isHeadless
+      const fence = runtime.parts.window.graphAuthority.isHeadless
         ? null
         : graphPart.graphLifecycle.markRendererReloading(ev.windowId)
       activeReloadFences.set(ev.windowId, { reloadToken: ev.reloadToken, fence })
@@ -93,6 +97,7 @@ export function registerBackendWindowGraphIpcHandlers({
         return
       }
       activeReloadFences.delete(ev.windowId)
+      onWindowLifecycle?.(ev)
       if (active.fence) {
         graphPart.graphLifecycle.markRendererReloadCancelled(ev.windowId, active.fence)
       }
@@ -101,8 +106,13 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       return
     }
+    if (ev.op === 'loadFinished') {
+      onWindowLifecycle?.(ev)
+      return
+    }
     if (ev.op === 'rendererFailed') {
       activeReloadFences.delete(ev.windowId)
+      onWindowLifecycle?.(ev)
       graphPart.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
       if (ev.isMain) {
         runtime.parts.events.agentList.set(null)
@@ -111,6 +121,7 @@ export function registerBackendWindowGraphIpcHandlers({
     }
     activeReloadFences.delete(ev.windowId)
     windows.set(ev.windowId, 'closed')
+    onWindowLifecycle?.(ev)
     senderDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
       runtime.parts.events.agentList.set(null)
@@ -137,7 +148,7 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       assertUniqueRuntimeGraphTabIds(graph.tabs)
       assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
-      runtime.graphAuthority.releaseEndedHeadlessPromotion()
+      runtime.parts.window.graphAuthority.releaseEndedHeadlessPromotion()
       windows.set(windowId, 'attached')
       graphPart.attachWindow(windowId)
       const activeReload = activeReloadFences.get(windowId)
@@ -172,17 +183,17 @@ export function registerBackendWindowGraphIpcHandlers({
     if (!senderWindow || typeof windowId !== 'number' || windowId <= 0) {
       return { accepted: false, reason: 'superseded' }
     }
-    return runtime.rendererStatusBatches.apply(windowId, batch)
+    return runtime.parts.tabs.rendererStatusBatches.apply(windowId, batch)
   })
 
   registrar.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
     warmBundledMobileWebBundle()
     await Promise.all([
-      runtime.machineNameReady(),
+      runtime.parts.host.machineNameReady(),
       warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
     await ensureBundledMobileWebBundleCheckedAsync()
-    return runtime.getStatus()
+    return runtime.parts.host.getStatus()
   })
 
   registrar.handle('runtime:getBrowserDrivers', () =>
@@ -193,11 +204,11 @@ export function registerBackendWindowGraphIpcHandlers({
   )
 
   registrar.handle('runtime:getBrowserRemoteViewerPages', () =>
-    runtime.getBrowserRemoteViewerPages()
+    runtime.parts.browser.getBrowserRemoteViewerPages()
   )
 
   registrar.handle('runtime:getClientHostedBrowserRows', () =>
-    runtime.listClientHostedBrowserRows()
+    runtime.parts.browser.listClientHostedBrowserRows()
   )
 
   registrar.handle(

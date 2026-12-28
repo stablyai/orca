@@ -1,6 +1,6 @@
 import { chmod, lstat, readdir, rmdir, stat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 
 // Staging runs during app startup; two ops in flight leave libuv's 4-thread pool to startup I/O.
 export const DAEMON_HOST_FS_CONCURRENCY = 2

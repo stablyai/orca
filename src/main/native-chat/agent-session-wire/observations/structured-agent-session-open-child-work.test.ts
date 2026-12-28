@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import { StructuredAgentSessionOpenChildWork } from './structured-agent-session-open-child-work'
 
 function liveEdge(

@@ -1,5 +1,5 @@
-import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
-import { normalizeBrowserNavigationUrl } from '../../../../../shared/browser/navigation/browser-url'
+import { isSameExtensionNavigation } from '#shared/browser/extensions/browser-extension-url'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { getLastDesktopUserInputStartedAt } from '../../input/browser-guest-input-gesture'
 import { initiatingFrameUrl } from '../../prompts/browser-external-app-launch'
 import type { BrowserPageControl } from '../control/browser-page-control'

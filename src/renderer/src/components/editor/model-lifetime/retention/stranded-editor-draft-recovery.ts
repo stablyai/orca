@@ -85,6 +85,7 @@ export function recoverStrandedEditorDrafts(): void {
       if (
         state.activeWorktreeId !== prev.activeWorktreeId ||
         state.workspaceSessionReady !== prev.workspaceSessionReady ||
+        state.hydrationSucceeded !== prev.hydrationSucceeded ||
         selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(prev)
       ) {
         void copyUnsavedTextsOfKeptWorktrees()

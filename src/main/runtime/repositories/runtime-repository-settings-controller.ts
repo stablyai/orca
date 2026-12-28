@@ -1,3 +1,4 @@
+import type { ProjectRemovalCaller } from '../../persistence/tracking-repos/project-removal-caller'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -18,6 +19,8 @@ const PROJECT_TERMINAL_STOP_BUDGET_MS = 10_000
 type RuntimeRepositorySettingsDependencies = {
   getStore: () => RuntimeStore | null
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
+  /** Removal needs the registered path: a link to it finds nothing. */
+  findRegisteredRepo: (selector: string) => Repo
   forgetTerminalTopology: (repoId: string) => void
   /** Optional so test doubles and older wiring keep removing without it. */
   stopProjectTerminals?: (
@@ -197,13 +200,14 @@ export class RuntimeRepositorySettingsController {
   /** `repo.rm` names a selector; this desktop's own removal names the exact host row. */
   async remove(
     target: string | Repo,
+    caller?: ProjectRemovalCaller,
     confirmation?: { isCurrent: () => boolean; retireWorkspaces: () => Promise<void> }
   ): Promise<{ removed: true }> {
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const repo = typeof target === 'string' ? await this.deps.resolveRepo(target) : target
+    const repo = typeof target === 'string' ? this.deps.findRegisteredRepo(target) : target
     const assertRemovable = () => {
       if (confirmation && !confirmation.isCurrent()) {
         throw new Error('repo_not_found')
@@ -228,7 +232,7 @@ export class RuntimeRepositorySettingsController {
     // A re-add of this project during the teardown below waits for it before taking its chats.
     const removalSettled = beginProjectRemoval(repo)
     try {
-      store.removeProjectForHost(repo)
+      store.removeProjectForHost(repo, caller)
       // Retire confirmed local data before the second PTY wait, without spending its stop budget.
       if (confirmation) {
         const start = Date.now()

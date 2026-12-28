@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { sharedFolderWorkspaceId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { sharedFolderWorkspaceId } from '#shared/workspace/identity/shared-folder-workspace-id'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
   prepareSharedHostOutboundParams,
   scopeSharedHostWindowResponse
@@ -33,7 +33,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   markEnvironmentUsed: vi.fn(async () => {}),
   resolveEnvironment: vi.fn(async (_dir: string, selector: string) => ({
     id: selector,
@@ -144,7 +144,7 @@ vi.mock('./managed-orcad/runtime-environment-managed-tunnel', () => ({
   wakeIdleStoppedWslHost: vi.fn()
 }))
 
-vi.mock('../../../shared/remote-runtime/requests/remote-runtime-subscription-transport', () => ({
+vi.mock('#shared/remote-runtime/requests/remote-runtime-subscription-transport', () => ({
   subscribeRemoteRuntimeTransport: vi.fn(
     async (
       _conn: unknown,

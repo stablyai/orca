@@ -1,4 +1,4 @@
-import type { PeerWorkerReport } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { PeerWorkerReport } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type { RemoteServerPin } from '../remote-owned/remote-run-links'
 

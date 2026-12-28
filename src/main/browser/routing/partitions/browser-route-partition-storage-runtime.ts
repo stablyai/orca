@@ -1,6 +1,6 @@
 import { whenBrowserRoutePartitionsReady } from './browser-route-partition-retirement-gate'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   deriveBrowserRoutePartitionStorageScope,
   deriveLocalSshBrowserRoutePartitionStorageScope

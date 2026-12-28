@@ -1,7 +1,7 @@
 import type { BigIntStats } from 'node:fs'
 import { lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { openDirectory } from '../../../shared/open-directory'
+import { openDirectory } from '#shared/open-directory'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
 const MAX_ENTRIES = 200_000

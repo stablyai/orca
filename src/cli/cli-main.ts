@@ -21,6 +21,7 @@ import {
   environmentFlag,
   followUpServerFlag
 } from './hosts/remote-server-selection'
+// Loaded up front: an app update can replace these files before a waiting command fails.
 import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
@@ -41,6 +42,7 @@ import {
   LOCAL_ENVIRONMENT,
   refuseLocalManagementSelector
 } from './hosts/local-environment-selector'
+import { CLI_GLOBAL_FLAGS, CLI_GLOBAL_VALUE_FLAGS } from '#shared/cli/cli-argument-boundary'
 import {
   closeAdmittedEnvironmentStore,
   useInlineEnvironmentStoreForCli
@@ -94,20 +96,21 @@ export async function runCliMain(
     COMMAND_SPECS,
     parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
   )
-  const helpPath = resolveHelpPath(parsed)
+  const helpPath = resolveHelpPath(parsed) ?? (parsed.commandPath.length === 0 ? [] : null)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)
-    if (
-      helpPath.length > 0 &&
-      !findCommandSpec(COMMAND_SPECS, helpPath) &&
-      !isCommandGroup(COMMAND_SPECS, helpPath)
-    ) {
+    const invalid =
+      helpPath.length === 0
+        ? [...parsed.flags.entries()].some(
+            ([flag, value]) =>
+              !CLI_GLOBAL_FLAGS.includes(flag) ||
+              (CLI_GLOBAL_VALUE_FLAGS.includes(flag) &&
+                (typeof value !== 'string' || value.length === 0))
+          )
+        : !findCommandSpec(COMMAND_SPECS, helpPath) && !isCommandGroup(COMMAND_SPECS, helpPath)
+    if (invalid) {
       process.exitCode = 1
     }
-    return
-  }
-  if (parsed.commandPath.length === 0) {
-    printHelp(COMMAND_SPECS, [])
     return
   }
   if (
@@ -186,7 +189,7 @@ export async function runCliMain(
           listSshTargets: listSshTargetsForSuggestion,
           verifySshTargets: async () => {
             const client = await loadLocalRuntimeClient()
-            return (await fetchSshTargetSummaries<{ id: string; label: string }>(client)).targets
+            return (await fetchSshTargetSummaries(client)).targets
           },
           pairingCode: typeof pairingCode === 'string' ? pairingCode : null,
           environmentSelector:

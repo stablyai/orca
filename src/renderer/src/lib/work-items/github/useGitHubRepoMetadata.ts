@@ -11,8 +11,7 @@ import { githubRepoIdentityKey } from '../../../../../shared/github/repositories
 import {
   splitGitHubLabelEntries,
   toGitHubLabelEntries,
-  type GitHubLabelEntry,
-  type GitHubLabelListItem
+  type GitHubLabelEntry
 } from '../../../../../shared/github/work-items/label-colors'
 import { createMetadataRequestStore } from '../metadata/metadata-request-cache'
 import { useMetadataListRequest, type MetadataListState } from '../metadata/useMetadataListRequest'
@@ -78,7 +77,7 @@ export function useRepoLabels(
     store: ghLabelStore,
     errorFallback: 'Failed to load labels',
     load: async () => {
-      const items = await callGitHubTargetOperation<GitHubLabelListItem[]>({
+      const items = await callGitHubTargetOperation({
         target,
         ownerRepo,
         expectedGhAccount: owner.expectedGhAccount,
@@ -145,7 +144,7 @@ export function useRepoAssignees(
     store: ghAssigneeStore,
     errorFallback: 'Failed to load assignees',
     load: async () => {
-      return callGitHubTargetOperation<GitHubAssignableUser[]>({
+      return callGitHubTargetOperation({
         target,
         ownerRepo,
         expectedGhAccount: owner.expectedGhAccount,

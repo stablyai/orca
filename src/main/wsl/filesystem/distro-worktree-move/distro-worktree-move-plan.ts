@@ -3,20 +3,24 @@
  * Reads only, and only while the distro runs: a stopped one is reported, never started.
  */
 import { join, win32 } from 'node:path'
-import { wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
+import { wslUncPathToLinux } from '#shared/file-access/wsl-paths'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type {
   DistroWorktreeMoveBlocker,
   DistroWorktreeMoveCheck,
   DistroWorktreeMovePlan
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import { gitVersionOlderThan } from '#shared/wsl-move/wsl-worktree-repair-types'
 import { splitWorktreeId } from '#shared/worktree/id'
+import {
+  checkWorktreeFolder,
+  type WorktreeFolderCheck
+} from '../../../git/worktrees/removal/worktree-git-file-link'
 import {
   isForeignLink,
   readWorktreeLinks
@@ -26,8 +30,10 @@ import {
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
 import type { WslDistroRunningState } from '../../discovery/wsl-background-distro-gate'
+import { formerDriveWorktree, type AskDistroFolder } from '../wsl-drive-project-worktree-repair'
 import { windowsGitAvailable, type WslDriveProjectDeps } from '../wsl-drive-project-windows-git'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
+import { distroGitMessage } from './distro-worktree-read-git'
 import { openChatIds, savedCheckouts, type SavedWorktreeState } from './distro-worktree-saved-state'
 
 export type DistroWorktreeMovePlanDeps = Pick<
@@ -42,7 +48,13 @@ export type DistroWorktreeMovePlanDeps = Pick<
       linuxPath: string
     ) => ReturnType<DistroWorktreeCheckDeps['checkDistroFolder']>
     /** A Linux path the distro mounts a Windows drive at, as Windows names it; null inside the distro. */
-    drivePathOf: (distro: string, linuxPath: string) => string | null
+    drivePathOf: (distro: string, linuxPath: string) => string | null | Promise<string | null>
+    askDistroFolder: (
+      distro: string,
+      ...paths: Parameters<AskDistroFolder>
+    ) => ReturnType<AskDistroFolder>
+    /** Whether a worktree folder on a Windows drive is there, and the link in its `.git` file. */
+    checkFolder?: (worktreeDir: string) => Promise<WorktreeFolderCheck>
     /** Each record under `<commonDir>/worktrees`: its folder (`entry`) and its `gitdir` link. */
     readWorktreeRecords?: (commonDir: string) => ReturnType<typeof readWorktreeLinks>
     /** Where the project puts a new Windows worktree of this name. */
@@ -226,7 +238,7 @@ async function checkRepo(
       return stopped
     }
     // Repair is for those on a drive; which ones are is known only once the distro runs.
-    if (deps.drivePathOf(distro, link) !== null) {
+    if (await isOnDrive(deps, distro, { entry, link })) {
       continue
     }
     let check: DistroWorktreeMoveCheck
@@ -248,12 +260,44 @@ async function checkRepo(
       if (stoppedMeanwhile) {
         return stoppedMeanwhile
       }
-      check = { path, canMove: false, blocker: { kind: 'check-failed' } }
+      const gitMessage = distroGitMessage(error)
+      check = {
+        path,
+        canMove: false,
+        blocker: { kind: 'check-failed', ...(gitMessage && { gitMessage }) }
+      }
     }
     worktrees.push({ repoIds, repoPath: repo.path, entry, check })
   }
   return { recordedPaths, worktrees }
 }
+
+/** Throws when the distro can't tell: calling it either would be a claim, and it may be in use. */
+async function isOnDrive(
+  deps: DistroWorktreeMovePlanDeps,
+  distro: string,
+  record: { entry: string; link: string }
+): Promise<boolean> {
+  const ask: AskDistroFolder = async (...paths) => {
+    const answer = await deps.askDistroFolder(distro, ...paths)
+    if (answer === 'unknown') {
+      throw new Error(`distro_worktree_place_unknown: ${paths[0]}`)
+    }
+    return answer
+  }
+  const path = folderOf(record.link)
+  const drivePath = await deps.drivePathOf(distro, path)
+  return (
+    (drivePath !== null && (await ask(path, drivePath)) === 'not-own') ||
+    (await formerDriveWorktree(record, driveFolderCheck(deps), ask)) !== null
+  )
+}
+
+/** A drive mapped into a distro is never read: it would start that distro. */
+const driveFolderCheck =
+  ({ checkFolder = checkWorktreeFolder, driveMapsIntoWsl }: DistroWorktreeMovePlanDeps) =>
+  async (path: string): Promise<WorktreeFolderCheck> =>
+    driveMapsIntoWsl?.(path) === true ? { state: 'unreadable' } : checkFolder(path)
 
 const folderOf = (link: string): string => link.replace(/\/\.git$/, '')
 

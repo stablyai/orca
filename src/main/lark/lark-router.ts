@@ -77,14 +77,11 @@ export class LarkRouter {
     if (!app || !bot) {
       return
     }
-    if (author.fromBot) {
-      // Another bot is only heard when it tags this one.
-      if (event.chatType !== 'group' || !mentionsApp(app, event)) {
-        return
-      }
-    } else if (this.admission.isIgnoredSender(author, app.botOpenId)) {
+    const namedInGroup = event.chatType === 'group' && mentionsApp(app, event)
+    if (this.admission.isIgnoredSender(author, { botSenderId: app.botOpenId, namedInGroup })) {
       return
-    } else {
+    }
+    if (!author.fromBot) {
       this.deps.stateStore.recordSeenPerson(
         app.appId,
         event.senderOpenId,
@@ -235,11 +232,10 @@ export class LarkRouter {
       return
     }
     if (await this.deps.isMessageGone?.(event)) {
-      decision.restoreTeammateContext()
       return
     }
     try {
-      await this.deps.onAuthorizedMessage({
+      const routed: LarkRoutedMessage = {
         app,
         bot,
         ...(event.writtenFor
@@ -261,9 +257,13 @@ export class LarkRouter {
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),
-        teammateContext: decision.teammateContext,
+        teammateContext: [],
         ...(onQueued ? { onQueued } : {})
-      })
+      }
+      if (!(await this.deps.answeredByTyping?.(routed))) {
+        routed.teammateContext = decision.takeTeammateContext()
+        await this.deps.onAuthorizedMessage(routed)
+      }
     } catch (error) {
       decision.restoreTeammateContext()
       throw error

@@ -1,20 +1,20 @@
 import { readlink } from 'node:fs/promises'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   DEADLINE_PASSED,
   createSettleNotifier,
   monotonicNow
-} from '../../shared/concurrency/deadline-settle-notifier'
-import { loadLibprocAddon } from '../../shared/process-observation/darwin/libproc-addon'
+} from '#shared/concurrency/deadline-settle-notifier'
+import { loadLibprocAddon } from '#shared/process-observation/darwin/libproc-addon'
 import {
   readFreshNativeTable,
   registerNativeRequest
-} from '../../shared/process-observation/darwin/libproc-native-reads'
-import { ORCAD_WSL_HOST_ENV } from '../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+} from '#shared/process-observation/darwin/libproc-native-reads'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { verifyWindowsProcessTreeGone } from '../windows/windows-process-tree-identity'

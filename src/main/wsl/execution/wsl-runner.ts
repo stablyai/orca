@@ -56,8 +56,6 @@ export type WslSpec = WslCommand & {
   signal?: AbortSignal
   /** Asked right before each wsl.exe start (PATH probe, command); false skips it, so a stopped distro stays stopped. */
   canStart?: () => Promise<boolean>
-  /** Every raw stdout chunk as it arrives. */
-  onStdout?: (chunk: Buffer | string) => void
   /** Guest stdin, so secrets stay off the command line; the command must fit argv delivery. */
   input?: string
 }
@@ -286,7 +284,6 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,
     signal: spec.signal,
-    onStdout: spec.onStdout,
     // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
     terminationBarrier: true
   })

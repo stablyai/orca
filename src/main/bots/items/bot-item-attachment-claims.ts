@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionAttachmentExpiredError } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { agentSessionAttachmentClaimWithoutUploads } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import {
@@ -16,7 +16,7 @@ import type { AgentSessionAttachmentStore } from '../../native-chat/agent-sessio
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import type { BotItemEvent } from '../../../shared/bots/items/bot-items'
+import type { BotItemEvent } from '#shared/bots/items/bot-items'
 
 type ChatRoots = Pick<OrcaRuntimeService['botItems'], 'chatRootOf'>
 

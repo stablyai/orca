@@ -5,12 +5,12 @@ import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '#shared/google/google-client-config'
 import type {
   GoogleSetupFileResult,
   GoogleSetupFoundKey
-} from '../../shared/google/google-setup-ipc-types'
+} from '#shared/google/google-setup-ipc-types'
 import { findGoogleKeyInFolder, watchFolderForGoogleKey } from '../google/google-key-download-watch'
 import { translateMain } from '../i18n/main-i18n'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'

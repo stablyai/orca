@@ -1,4 +1,4 @@
-import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/resume-invocations'
 import { admitResumeSpawn } from '../../../../pty/host-env/saved-resume-admission'
 import { assertTerminalStartAllowed } from '../../../terminal/launch/terminal-start-ownership'
@@ -7,7 +7,7 @@ import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   AgentTeamsPrepareLaunch,
   AgentTeamsTmuxCompat
-} from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+} from '#shared/rpc-contract/terminal/terminal-unary-params'
 
 export const TERMINAL_AGENT_TEAMS_METHODS = [
   defineLayoutWriteMethod({
@@ -62,8 +62,11 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
         }
         // Local CLI spawns `claude` directly in its own process.cwd(); non-local callers fail closed.
         const trustedCwd = caller?.kind === 'local-cli' ? cwd : undefined
-        await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined, () =>
-          runtime.parts.resume.resolveTerminalResumeScopeByPtyId(ptyId, trustedCwd)
+        await assertTerminalStartAllowed(
+          runtime.parts.chatHost,
+          command,
+          admission ? restore : undefined,
+          () => runtime.parts.resume.resolveTerminalResumeScopeByPtyId(ptyId, trustedCwd)
         )
       }
       return {

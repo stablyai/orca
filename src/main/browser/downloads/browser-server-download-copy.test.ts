@@ -10,7 +10,7 @@ vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FsPromises>()
   return { ...fs, link: vi.fn(fs.link), open: vi.fn(fs.open) }
 })
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: vi.fn(async () => ({}))
 }))
 vi.mock('../../runtime/environments/requests/runtime-environment-revision-guard', () => ({
@@ -25,7 +25,7 @@ vi.mock('../../runtime/environments/requests/runtime-environment-transport-routi
 }))
 
 import { link, open } from 'node:fs/promises'
-import { BROWSER_DOWNLOAD_COPY_FRAME_KIND } from '../../../shared/browser/downloads/browser-download-copy-stream'
+import { BROWSER_DOWNLOAD_COPY_FRAME_KIND } from '#shared/browser/downloads/browser-download-copy-stream'
 import {
   callRuntimeEnvironment,
   subscribeRuntimeEnvironment

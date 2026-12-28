@@ -3,12 +3,12 @@
 
 import { lstat, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { agyHomeCanAuthWithoutGoogleLogin } from '../login/agy-non-google-auth'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'

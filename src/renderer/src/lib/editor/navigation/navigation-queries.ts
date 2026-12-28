@@ -10,7 +10,7 @@ import {
   findIdentifierOccurrencesInText,
   isIdentifierAtPosition
 } from './tree-sitter-document-queries'
-import { findDefinitionsInText } from './tree-sitter-runtime'
+import { findDefinitionsInText, findPythonReexportAlias } from './tree-sitter-runtime'
 
 export const queries = {
   scanSameFileDefinitions,
@@ -21,6 +21,7 @@ export const queries = {
   findIdentifierOccurrencesInText,
   isIdentifierAtPosition,
   findDefinitionsInText,
+  findPythonReexportAlias,
   readModuleExports
 }
 

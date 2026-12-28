@@ -56,10 +56,7 @@ export async function resolveOrchestrationTerminalHandle(
 // terminal.show requires a PTY; resolveIdentity also recognizes structured workers without panes.
 async function isLiveTerminalHandle(handle: string, client: RuntimeClient): Promise<boolean> {
   try {
-    const response = await client.call<{ identity?: { live?: boolean } }>(
-      'terminal.resolveIdentity',
-      { terminal: handle }
-    )
+    const response = await client.call('terminal.resolveIdentity', { terminal: handle })
     const live = response.result?.identity?.live
     // An unrecognised shape is an older host answering something else, not a dead handle.
     return typeof live === 'boolean' ? live : await showResolvesTerminalHandle(handle, client)
@@ -102,7 +99,7 @@ async function resolveOrchestrationPaneTerminalHandle(
   }
   try {
     // Remint by pane key; focus-based fallback can select another caller.
-    const response = await client.call<{ terminal: { handle: string } }>('terminal.resolvePane', {
+    const response = await client.call('terminal.resolvePane', {
       paneKey
     })
     return response.result.terminal.handle

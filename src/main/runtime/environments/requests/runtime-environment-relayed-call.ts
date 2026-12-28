@@ -2,7 +2,7 @@
 // through that machine's relay (relayed-wsl-host-calls.ts). Each option maps explicitly; one the
 // relay can't honour is refused before anything is sent, never silently dropped.
 import { relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
-import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type * as Rpc from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CallOptions } from './runtime-environment-transport-routing'
 
 export const RELAYED_WSL_UNSUPPORTED_CALL = 'relayed_wsl_unsupported_call'

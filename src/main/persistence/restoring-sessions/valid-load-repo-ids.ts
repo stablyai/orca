@@ -1,9 +1,9 @@
 // Shared rule for repo ids preserved at profile load before worktree scans run.
 
-import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { collectPersistedWorktreeIdsForSessionHydration } from '../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { collectPersistedWorktreeIdsForSessionHydration } from '#shared/worktree/catalog/degraded-repo-worktree-validity'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   addRecordedWslMovedRepoIds,
   canProveRepoIdsNotWslMoved

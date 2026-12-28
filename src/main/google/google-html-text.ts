@@ -75,7 +75,7 @@ function linkAddress(rawHref: string): string | undefined {
 const bareAddress = (address: string): string =>
   address.replace(/^(?:https?:\/\/|mailto:)|\/$/gi, '')
 
-// `label (address)`; a label that shows no words, such as a logo, or is the address stays alone.
+// `label (address)`; a label that shows no words, such as a bare logo, or is the address stays alone.
 function linkText(label: string, address: string): string {
   const words = label.replace(/(?<![\s\0])[\s\0]+$/, '')
   if (!words || bareAddress(words.replaceAll('\0', '').trim()) === bareAddress(address)) {
@@ -87,11 +87,30 @@ function linkText(label: string, address: string): string {
 // Text between two `<a>` or `</a>` tags, not decoded yet; a link's label if the first set an `href`.
 type TextRun = { text: string; href: string }
 
+// Line breaks and tabs in an attribute, typed or as references, so one alt text stays on one line.
+const ENCODED_SPACE_RUN = /(?:\s|&#(?:0*(?:9|10|13)|x0*[9ad]);)+/gi
+// Closing punctuation and spaces follow a picture directly; words get a space.
+const STARTS_APART = /^[^\s.,:;!?)]/
+const INVISIBLE_SIZE = /^\s*[01](?:px)?\s*$/i
+
 // Spaces that show nothing at a line's edge, typed or as references. `&nbsp;` does show.
 const COLLAPSIBLE = /^(?:[ \t\r\n]|&#(?:0*(?:9|10|13|32)|x0*(?:9|a|d|20));)*$/i
 const SOURCE_LINE_BREAK = /^[ \t\r]*\n/
 // HTML drops only a line break right after `<pre>`; spaces before it are shown.
 const PRE_LINE_BREAK = /^\r?\n/
+
+// The alt text mail apps show without the picture, not decoded yet; none for a tracking pixel.
+function imageText(tag: string): string {
+  const attributes = parseHtmlAttributes(tag.slice('<img'.length, -1))
+  const words = attributes.get('alt')?.replace(ENCODED_SPACE_RUN, ' ').trim()
+  const isInvisible = ['width', 'height'].some((side) =>
+    INVISIBLE_SIZE.test(attributes.get(side) ?? '')
+  )
+  return words && !isInvisible && decodeText(words).trim() ? words : ''
+}
+
+const spacedFromImage = (text: string, afterImage: boolean): string =>
+  afterImage && STARTS_APART.test(decodeText(text)) ? ` ${text}` : text
 
 function readTextRuns(html: string): TextRun[] {
   const markup = new RegExp(MARKUP)
@@ -102,6 +121,10 @@ function readTextRuns(html: string): TextRun[] {
   const unclosed = new Set<string>()
   // Whether text is shown since the last line break, cell edge or list marker.
   let midLine = false
+  // Whether alt text here would touch the text before it.
+  let needsGap = false
+  // Whether alt text came last, so words right after it need a space.
+  let afterImage = false
   // Whether an OWN_LINE break came last, so a line break or block end right after it adds no blank line.
   let ownBreak = false
   // The line break in the source right here that belongs to that break, if any.
@@ -111,9 +134,12 @@ function readTextRuns(html: string): TextRun[] {
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
     const source = html.slice(last, match.index)
     const between: string = dropNewline ? source.replace(dropNewline, '') : source
-    text += between
     if (between) {
+      // `\v` is a line break typed inside `<pre>`, so blank lines there are not collapsed.
+      text += spacedFromImage(inPre ? between.replaceAll('\n', '\v') : between, afterImage)
       const shown = between.includes('&') ? decodeText(between) : between
+      needsGap = /[^\s(]/.test(shown.at(-1) ?? '')
+      afterImage = false
       ownBreak &&= COLLAPSIBLE.test(between)
       const lineStart = shown.lastIndexOf('\n') + 1
       midLine = (midLine && lineStart === 0) || /\S/.test(shown.slice(lineStart))
@@ -142,6 +168,16 @@ function readTextRuns(html: string): TextRun[] {
       }
       continue
     }
+    if (tagName === 'img') {
+      const words = imageText(match[0])
+      if (words) {
+        text += (needsGap ? ' ' : '') + words
+        midLine = needsGap = afterImage = true
+        ownBreak = false
+        dropNewline = null
+        continue
+      }
+    }
     if (tagName === 'pre') {
       inPre = !slash
     }
@@ -159,7 +195,7 @@ function readTextRuns(html: string): TextRun[] {
     const tagText = breaksLine ? '\n' : tagToText(tagName, Boolean(slash))
     text += tagText
     if (tagText) {
-      midLine = false
+      midLine = needsGap = afterImage = false
       ownBreak = ownLine || (ownBreak && tagText === '\0')
       dropNewline = !ownBreak
         ? null
@@ -170,8 +206,9 @@ function readTextRuns(html: string): TextRun[] {
       dropNewline = null
     }
   }
-  const rest = html.slice(last)
-  runs.push({ text: text + (dropNewline ? rest.replace(dropNewline, '') : rest), href })
+  const source = html.slice(last)
+  const rest = dropNewline ? source.replace(dropNewline, '') : source
+  runs.push({ text: text + spacedFromImage(rest, afterImage), href })
   return runs
 }
 
@@ -188,8 +225,9 @@ function textRunsToText(runs: TextRun[]): string {
       .replace(/(?<=[^\s\0])\0+(?=[^\s\0])/g, ' ')
       .replaceAll('\0', '')
       // Only from the first space or tab of a run, so a long run that ends in text stays linear.
-      .replace(/(?<![ \t])[ \t]+\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
+      .replace(/(?<![ \t])[ \t]+(?=[\n\v])/g, '')
+      .replace(/[\n\v]{3,}/g, (breaks) => (breaks.includes('\n') ? '\n\n' : breaks))
+      .replaceAll('\v', '\n')
       .trim()
   )
 }

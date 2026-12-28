@@ -1,9 +1,6 @@
 import { createServer, type Server } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type {
-  PortForwardEntry,
-  SavedPortForward
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry, SavedPortForward } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshApplicationRequest, SshOperation } from '../application/ssh-application-requests'
 import type { SshConnection } from '../connection/ssh-connection'
