@@ -2,6 +2,7 @@ import type { NativeChatMerger } from '../../../../../../src/shared/native-chat/
 import type { NativeChatTranscriptPage } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
 import { isRecord } from '../../../../../../src/shared/validation/record'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import { RPC_REQUEST_MIN_ACK_MS } from '../../../../transport/rpc/rpc-request-budget'
 import { nativeChatSessionPageRead } from '../../agent-session/mobile-native-chat-page-read-operations'
 import { OLDER_PAGE_BUDGET_MS } from './use-mobile-older-page-loader'
 import type {
@@ -17,7 +18,8 @@ function isOlderPage(
   value: unknown,
   before: number,
   merger: NativeChatMerger,
-  count: number
+  count: number,
+  seen: Set<string>
 ): value is NativeChatTranscriptPage {
   if (
     !isRecord(value) ||
@@ -26,11 +28,11 @@ function isOlderPage(
     !Number.isSafeInteger(value.beforeOffset) ||
     value.beforeOffset < 0 ||
     value.beforeOffset >= before ||
-    !Array.isArray(value.messages)
+    !Array.isArray(value.messages) ||
+    (value.hasMore && !value.messages.length)
   ) {
     return false
   }
-  const seen = new Set<string>()
   let previous = value.beforeOffset
   for (const row of value.messages) {
     if (
@@ -79,6 +81,42 @@ export function createOpenCodeHistoryRefresh(args: {
     deadline = 0
   }
 
+  // The host may cut even a single requested window into several byte-limited pages.
+  const readPrefix = async (limit: number, beforeOffset: number, signal: AbortSignal) => {
+    const expires = Date.now() + OLDER_PAGE_BUDGET_MS
+    const pages: NativeChatTranscriptPage['messages'][] = []
+    const seen = new Set<string>()
+    let hasMore = true
+    while (hasMore && seen.size < limit && !signal.aborted) {
+      const timeoutMs = expires - Date.now()
+      if (timeoutMs < RPC_REQUEST_MIN_ACK_MS) {
+        break
+      }
+      const response = await nativeChatSessionPageRead
+        .request(
+          client,
+          {
+            agent,
+            sessionId,
+            limit: limit - seen.size,
+            beforeOffset,
+            capabilities: { transcriptSourceOrder: 1 },
+            ...(transcriptPath ? { transcriptPath } : {})
+          },
+          { signal, failWhenDisconnected: true, timeoutMs }
+        )
+        .catch(() => null)
+      const reply = response && nativeChatSessionPageRead.interpret(response)
+      if (!reply?.accepted || !isOlderPage(reply.value, beforeOffset, merger, limit, seen)) {
+        break
+      }
+      pages.push(reply.value.messages)
+      hasMore = reply.value.hasMore
+      beforeOffset = reply.value.beforeOffset
+    }
+    return { messages: pages.toReversed().flat(), hasMore, beforeOffset }
+  }
+
   const read = async (id: string, beforeOffset: number) => {
     deadline = 0
     if (active) {
@@ -92,20 +130,7 @@ export function createOpenCodeHistoryRefresh(args: {
     repeat = false
     const controller = new AbortController()
     active = controller
-    const response = await nativeChatSessionPageRead
-      .request(
-        client,
-        {
-          agent,
-          sessionId,
-          limit,
-          beforeOffset,
-          capabilities: { transcriptSourceOrder: 1 },
-          ...(transcriptPath ? { transcriptPath } : {})
-        },
-        { signal: controller.signal, failWhenDisconnected: true, timeoutMs: OLDER_PAGE_BUDGET_MS }
-      )
-      .catch(() => null)
+    const page = await readPrefix(limit, beforeOffset, controller.signal)
     if (controller.signal.aborted) {
       return
     }
@@ -115,11 +140,6 @@ export function createOpenCodeHistoryRefresh(args: {
       void read(id, beforeOffset)
       return
     }
-    const reply = response && nativeChatSessionPageRead.interpret(response)
-    const page =
-      reply?.accepted && isOlderPage(reply.value, beforeOffset, merger, limit)
-        ? reply.value
-        : { messages: [], hasMore: true, beforeOffset }
     args.publish({ ...page, messages: [...page.messages, ...merger.list.slice(limit)] })
     if (repeat) {
       void read(id, beforeOffset)
