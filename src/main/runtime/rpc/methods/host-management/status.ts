@@ -34,7 +34,7 @@ export const STATUS_METHODS = [
       // Why: a liveness probe needs only an answer; the full status is ~12 KB on every idle probe.
       if (params.probe === true) {
         return {
-          runtimeId: runtime.getRuntimeId(),
+          runtimeId: runtime.parts.host.getRuntimeId(),
           graphStatus: runtime.parts.window.getGraphStatus()
         }
       }
@@ -44,23 +44,25 @@ export const STATUS_METHODS = [
       const share = teammate ? undefined : botShareScopedView(context)?.['status.get']
       warmBundledMobileWebBundle()
       if (share) {
-        const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
+        const { appVersion } = await getRemoteServerUpdaterSnapshot(
+          runtime.parts.host.getRuntimeId()
+        )
         await ensureBundledMobileWebBundleCheckedAsync()
-        return share({ ...runtime.getStatus(), appVersion })
+        return share({ ...runtime.parts.host.getStatus(), appVersion })
       }
       // Bound friendly-name waiting below the CLI status timeout; slow lookup falls back to hostname, never host-down.
       // Hardware shares that bound; a slow first probe omits hostMachine until a later read.
       const [, hostMachine] = await Promise.all([
-        runtime.machineNameReady(),
+        runtime.parts.host.machineNameReady(),
         readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
         warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
       ])
-      const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
+      const snapshot = await getRemoteServerUpdaterSnapshot(runtime.parts.host.getRuntimeId())
       // A cached miss can expire while other providers answer.
       await ensureBundledMobileWebBundleCheckedAsync()
-      const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
+      const hostDescriptor = getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())
       return {
-        ...runtime.getStatus(),
+        ...runtime.parts.host.getStatus(),
         ...receiptStatus(context),
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(hostMachine ? { hostMachine } : {}),

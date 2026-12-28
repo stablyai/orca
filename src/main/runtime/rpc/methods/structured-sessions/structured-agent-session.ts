@@ -181,9 +181,9 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       if (installed) {
         return installed.sleepWorkspace(params.workspaceId, params.markAsleep, undefined, member)
       }
-      let store: Awaited<ReturnType<typeof ctx.runtime.openAgentSessionRecordStore>>
+      let store: Awaited<ReturnType<typeof ctx.runtime.parts.host.openAgentSessionRecordStore>>
       try {
-        store = await ctx.runtime.openAgentSessionRecordStore()
+        store = await ctx.runtime.parts.host.openAgentSessionRecordStore()
       } catch (error) {
         const appeared = getStructuredAgentSessionHost()
         if (appeared) {

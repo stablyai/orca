@@ -150,7 +150,7 @@ export async function startFederatedWorker(
       setup: setupDecision,
       setupSource: createsWorktree ? creationSetupSource : 'existing_worktree'
     },
-    runtimeEpoch: runtime.getRuntimeId(),
+    runtimeEpoch: runtime.parts.host.getRuntimeId(),
     mutationReceipt: orchestrationMutation,
     federation: {
       environmentId: server.environmentId,

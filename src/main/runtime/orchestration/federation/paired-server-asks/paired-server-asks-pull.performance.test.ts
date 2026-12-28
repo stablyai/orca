@@ -30,9 +30,12 @@ function makeRig(count: number) {
   const stats = { active: 0, peak: 0, started: 0 }
   const stmt = { get: () => undefined, all: () => [], run: () => undefined }
   const runtime = {
-    getRuntimeId: () => 'rt-local',
-    readMachineName: () => 'Local Mac',
     parts: {
+      host: {
+        getRuntimeId: () => 'rt-local',
+        readMachineName: () => 'Local Mac'
+      },
+
       orchestration: {
         getOrchestrationDb: () => ({ db: { prepare: () => stmt } }),
         listOrchestrationWorkerServers: async () => [...servers.values()],

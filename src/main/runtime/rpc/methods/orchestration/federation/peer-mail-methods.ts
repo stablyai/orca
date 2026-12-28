@@ -157,12 +157,9 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       const teammate = workspaceTeammateOf(ctx)
       const senderForSnapshot =
         teammate !== null ? stripPeerMailSenderBotIdentity(params.sender) : params.sender
-      const runtimeId =
-        typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+      const runtimeId = runtime.parts.host.getRuntimeId()
       const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, senderForSnapshot, {
-        ownInstallationId: runtimeId
-          ? getPublishedHostDescriptor(runtimeId)?.installationId
-          : undefined,
+        ownInstallationId: getPublishedHostDescriptor(runtimeId)?.installationId,
         teammate: teammate !== null
       })
       const routed = await deliverPeerMailToBot(

@@ -47,8 +47,8 @@ type RuntimeDelegateSource = Omit<
   | 'listTerminals'
   | 'sendTerminal'
 > & {
-  requireStore(): { getSettings(): { notifications?: NotificationSettings } }
   parts: {
+    host: { requireStore(): { getSettings(): { notifications?: NotificationSettings } } }
     crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
     input: Pick<TerminalInputPart, 'sendTerminal'>
     queries: Pick<TerminalQueriesPart, 'listTerminals'>
@@ -105,7 +105,7 @@ export function pluginRuntimeDelegate(
     sendTerminal: (...args) => runtime.parts.input.sendTerminal(...args),
     // Under the notifications switch, as an owner notice is: off reaches neither the desktop nor phones.
     dispatchPluginNotification: async (input) =>
-      runtime.requireStore().getSettings().notifications?.enabled === false
+      runtime.parts.host.requireStore().getSettings().notifications?.enabled === false
         ? { delivered: false }
         : runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,

@@ -39,14 +39,16 @@ export function resolveBriefPointerCliCommand(
   return devMode ? 'orca-dev' : cliTarget.cliCommand
 }
 
+type LaunchProfileSettingsHost = { requireStore(): { getSettings(): AgentLaunchProfileSettings } }
+
 function readRuntimeLaunchProfileSettings(
-  runtime: { requireStore?: () => { getSettings(): AgentLaunchProfileSettings } } | undefined
+  host: LaunchProfileSettingsHost | undefined
 ): AgentLaunchProfileSettings | undefined {
-  if (!runtime?.requireStore) {
+  if (!host) {
     return undefined
   }
   try {
-    return runtime.requireStore().getSettings()
+    return host.requireStore().getSettings()
   } catch {
     return undefined
   }
@@ -56,12 +58,12 @@ export function buildWindowsDispatchBriefPointerForTarget(
   dispatchId: string,
   cliTarget: OrchestrationCliTarget | undefined,
   devMode: boolean | undefined,
-  runtime?: { requireStore?: () => { getSettings(): AgentLaunchProfileSettings } }
+  host?: LaunchProfileSettingsHost
 ): string {
   const cli = resolveBriefPointerCliCommand(cliTarget ?? { cliCommand: 'orca' }, devMode)
   const sandboxHint = resolveWindowsBriefPointerSandboxHint({
     agent: cliTarget?.agent,
-    settings: readRuntimeLaunchProfileSettings(runtime)
+    settings: readRuntimeLaunchProfileSettings(host)
   })
   return buildWindowsDispatchBriefPointerWithHint(dispatchId, cli, sandboxHint)
 }

@@ -40,7 +40,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   runtime,
   signal
 }) => {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)

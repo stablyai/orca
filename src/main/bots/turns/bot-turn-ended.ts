@@ -68,7 +68,7 @@ function botTurnReplied(
     void retryBotGroupWrite(
       groups,
       async (retry) => {
-        const store = delayed || retry ? runtime.requireStore?.() : undefined
+        const store = delayed || retry ? runtime.parts.host.requireStore() : undefined
         const workspace = store?.getFolderWorkspace(id)
         if (
           ((delayed || retry) && views?.seen(key)) ||

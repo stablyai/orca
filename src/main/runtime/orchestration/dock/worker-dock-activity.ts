@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { workerDockSession } from './worker-dock-source'
@@ -62,11 +63,9 @@ export function workerDockActivityRevision(db: OrchestrationDb): number {
   return stores.get(db)?.revision ?? 0
 }
 
-export type ActivityRuntime = Pick<
-  OrcaRuntimeService,
-  'readObservedAgentStatusPaneIdentityFn' | 'getTerminalProcessIncarnation'
-> & {
+export type ActivityRuntime = Pick<OrcaRuntimeService, 'getTerminalProcessIncarnation'> & {
   parts: {
+    host: Pick<RuntimeHostPart, 'readObservedAgentStatusPaneIdentityFn'>
     agents: Pick<
       PaneAgentsPart,
       'readAgentStatusOfPanes' | 'getAgentStatusTerminalHandleForPaneKey'
@@ -119,7 +118,9 @@ export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: numbe
 export function workerDockActivitySource(
   db: OrchestrationDb,
   party: string,
-  runtime: ActivityRuntime & Pick<OrcaRuntimeService, 'subscribeAgentStatusRowChanges'>
+  runtime: ActivityRuntime & {
+    parts: { host: Pick<RuntimeHostPart, 'subscribeAgentStatusRowChanges'> }
+  }
 ): { refresh: () => number | null; subscribe: (wake: () => void) => () => void } {
   const panes = new Set<string>()
   const seen = new Map<string, string>()
@@ -138,7 +139,7 @@ export function workerDockActivitySource(
       return expiresAt
     },
     subscribe: (wake) =>
-      runtime.subscribeAgentStatusRowChanges((pane) => {
+      runtime.parts.host.subscribeAgentStatusRowChanges((pane) => {
         if (!panes.has(pane)) {
           return
         }
@@ -235,7 +236,7 @@ export function deriveActivity(
         : typeof row.assignee_pane_key === 'string'
           ? row.assignee_pane_key
           : null
-    const observed = pane ? runtime.readObservedAgentStatusPaneIdentityFn(pane) : null
+    const observed = pane ? runtime.parts.host.readObservedAgentStatusPaneIdentityFn(pane) : null
     const status = pane ? statusOf(pane) : undefined
     const bound =
       observed?.kind === 'observed' &&

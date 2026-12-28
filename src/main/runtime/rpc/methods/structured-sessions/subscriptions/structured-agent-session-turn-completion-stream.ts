@@ -32,8 +32,9 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
       const host = getStructuredAgentSessionHost()
       const scope = host
         ? host.reads.attentionReads.sessionLocation(params.sessionId)
-        : (await ctx.runtime.openAgentSessionRecordStore()).getConversation(params.sessionId)
-            ?.location
+        : (await ctx.runtime.parts.host.openAgentSessionRecordStore()).getConversation(
+            params.sessionId
+          )?.location
       ctx.runtime.acknowledgeNotificationAttention(
         {
           reads: [

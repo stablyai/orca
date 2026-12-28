@@ -129,7 +129,7 @@ it.each(['working', 'reported', 'stopping', 'failed'] as const)(
       } else if (state === 'failed') {
         await finish('failed')
       } else if (state === 'stopping') {
-        db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+        db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId())
       }
       if (state === 'failed' || state === 'stopping') {
         await expect(answer(LATER)).rejects.toMatchObject({ code: 'answer_conflict' })
@@ -375,7 +375,7 @@ it.each([
           body: 'Clean up the branch.'
         })
         lastDispatchId = getFollowUpDispatch(db, dispatchId)?.id ?? ''
-        db.workerStops.beginWorkerStop(lastDispatchId, runtime.getRuntimeId())
+        db.workerStops.beginWorkerStop(lastDispatchId, runtime.parts.host.getRuntimeId())
         db.workerStops.settleWorkerStop(lastDispatchId)
       } else if (change === 'retried') {
         retryTask()

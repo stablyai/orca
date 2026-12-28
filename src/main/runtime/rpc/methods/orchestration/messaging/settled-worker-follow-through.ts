@@ -86,7 +86,7 @@ async function continueUnreadMail(
   }
   if (
     worker?.runtime_epoch &&
-    worker.runtime_epoch !== runtime.getRuntimeId() &&
+    worker.runtime_epoch !== runtime.parts.host.getRuntimeId() &&
     (worker.state === 'starting' || failedWorkerChatAttachment(worker))
   ) {
     if (worker.agent_terminal_handle) {

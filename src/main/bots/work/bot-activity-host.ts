@@ -257,7 +257,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       runtime.listFolderWorkspaces().find((folder) => folder.id === folderWorkspaceId)
         ?.externalConversations ?? [],
     chatTabs: async (workspaceId) => runtime.parts.chats.listChatSessionTabs(workspaceId),
-    statusRows: () => runtime.getAgentStatusSnapshotFn?.() ?? [],
+    statusRows: () => runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [],
     orchestrationByPaneKey: () => runtime.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),
     agentNamer: () => {
@@ -280,7 +280,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       )
     },
     workspaceOriginChats: (bot, ids) => readLocalWorkspaceOriginChats(runtime, bot, ids),
-    workspaceExists: (id) => runtime.requireStore().getWorktreeMeta(id) !== undefined,
+    workspaceExists: (id) => runtime.parts.host.requireStore().getWorktreeMeta(id) !== undefined,
     // Before the record store opens, the index would keep a base with no chats.
     automationChats: (inputs) =>
       recordedAutomationChatNames(

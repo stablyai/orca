@@ -56,7 +56,7 @@ export async function migrateBotGroupHomes(
       const { anchorSessionId, reservedHome, ...group } = legacy
       let reserved = reservedHome
       if (reservedHome) {
-        const folders = groups.runtime.requireStore().getFolderWorkspaces()
+        const folders = groups.runtime.parts.host.requireStore().getFolderWorkspaces()
         if (!folders.some((folder) => folder.id === reservedHome.folderWorkspaceId)) {
           groups.untrackHomeFolderId(reservedHome.folderWorkspaceId)
           reserved = undefined

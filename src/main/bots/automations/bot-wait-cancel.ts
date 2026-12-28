@@ -40,7 +40,9 @@ export type WaitCancelRuntime = {
     update: (botId: string, updates: { cancelledWait: BotCancelledWait }) => Promise<unknown>
   }
   botItems: { waitEnded: (ended: ItemWaitEnded) => Promise<void> }
-  openAgentSessionRecordStore: Parameters<typeof deleteWithdrawsRunPrompt>[0]
+  parts: {
+    host: { openAgentSessionRecordStore: Parameters<typeof deleteWithdrawsRunPrompt>[0] }
+  }
   /** Serializes removals and identifies a run still waiting on its precheck. */
   inAutomationLane: <T>(
     automationId: string,
@@ -60,7 +62,7 @@ async function withdrawsClaimedPrompt(
 ): Promise<boolean> {
   try {
     return await deleteWithdrawsRunPrompt(
-      () => runtime.openAgentSessionRecordStore(),
+      () => runtime.parts.host.openAgentSessionRecordStore(),
       automation,
       runs.filter((run) => run.trigger !== 'manual')
     )

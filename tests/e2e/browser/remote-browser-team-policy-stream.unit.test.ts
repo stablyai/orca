@@ -132,9 +132,18 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
     certificateFailure: null
   })
   const runtime = {
-    getRuntimeId: () => 'runtime-fixture',
-    getStartedAt: () => 1,
     parts: {
+      host: {
+        getRuntimeId: () => 'runtime-fixture',
+        getStartedAt: () => 1,
+        machineNameReady: async () => {},
+        getStatus: () => ({
+          runtimeId: 'runtime-fixture',
+          capabilities:
+            options.advertiseScreencast === false ? [] : [BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
+        })
+      },
+
       browser: noClientBrowserPages,
       commands: { recordFeatureInteraction: () => {} },
       layout: {
@@ -145,12 +154,6 @@ function createHost(options: { advertiseScreencast?: boolean; tabShowError?: Err
       }
     },
     registerSubscriptionCleanup: () => {},
-    machineNameReady: async () => {},
-    getStatus: () => ({
-      runtimeId: 'runtime-fixture',
-      capabilities:
-        options.advertiseScreencast === false ? [] : [BROWSER_SCREENCAST_RUNTIME_CAPABILITY]
-    }),
     browserTabShow: async ({ page }: { page: string }) => {
       reached.tabShow += 1
       if (options.tabShowError) {

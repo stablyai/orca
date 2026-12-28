@@ -42,7 +42,7 @@ export const BOT_LIST_METHOD = defineMethod({
     const ui = runtime.parts.commands.getUIState()
     const viewer = itemsViewerOf(context)
     const webhooks = runtime.getWebhooks()
-    const signInServer = orcaSignInServer(runtime)
+    const signInServer = orcaSignInServer(runtime.parts.host)
     return {
       ...listing,
       // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.

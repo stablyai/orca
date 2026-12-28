@@ -70,7 +70,7 @@ export type HostBotAgentChoices = {
 export async function hostBotAgentChoices(
   runtime: OrcaRuntimeService
 ): Promise<HostBotAgentChoices> {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const [detected, roster] = await Promise.all([
     detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, hostDetectionOptions(runtime)).catch(
       () => null
@@ -86,7 +86,7 @@ export async function hostBotAgentChoices(
       : []
   )
   const programsNow = undetected.length
-    ? await structuredAgentChatPrograms(undetected, runtime)
+    ? await structuredAgentChatPrograms(undetected, runtime.parts.host)
     : null
   // As the desktop's menu reads a host's published health: absent or refused can't chat there.
   const hostChatAnswer = (agent: string): HostChatAnswer => {

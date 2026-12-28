@@ -22,7 +22,7 @@ export async function selfSentRunReceipt(
   run: Pick<AutomationRun, 'id' | 'createdAt'>
 ): Promise<AutomationRunReceipt | null> {
   const messageId = automationRunOperationId(run, 'run-message')
-  const records = await runtime.openAgentSessionRecordStore()
+  const records = await runtime.parts.host.openAgentSessionRecordStore()
   const [sessionId] = await records.chatsHoldingMessage(messageId)
   const workspaceId = sessionId && records.getConversation(sessionId)?.location.workspaceId
   return sessionId && workspaceId

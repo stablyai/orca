@@ -93,7 +93,7 @@ function isRecordedOperation(params: AgentLaunchParams, context: RpcContext): bo
   if (!params.operationId || !context.caller) {
     return false
   }
-  const store = context.runtime.openedAgentSessionRecordStore()
+  const store = context.runtime.parts.host.openedAgentSessionRecordStore()
   return (
     store !== null &&
     store.getOperationRow(agentLaunchOperationCallerKey(context), params.operationId) !== null
@@ -143,7 +143,7 @@ export async function publishAgentLaunchTabEarly(
     // The launch resolves it again after admission and answers for it there.
     return null
   }
-  const settings = readAgentLaunchModeSettings(runtime, params)
+  const settings = readAgentLaunchModeSettings(runtime.parts.host, params)
   const preflight = decideAgentLaunchMode({
     placement: {
       agent: params.agent,

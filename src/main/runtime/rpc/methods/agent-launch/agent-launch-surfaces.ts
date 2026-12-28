@@ -83,7 +83,7 @@ export function agentLaunchSurfaceFactory(
           ? supportedStructuredSeedOptions(
               agent,
               structuredLaunchModelSeedOptions(
-                context.runtime.requireStore().getSettings(),
+                context.runtime.parts.host.requireStore().getSettings(),
                 agent,
                 { ...supported, model: supported.model }
               )

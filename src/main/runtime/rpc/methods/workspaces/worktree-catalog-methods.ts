@@ -75,7 +75,7 @@ export async function worktreeRemovalReply(
       ...result,
       ...(preservedBranch
         ? {
-            preservedBranchRuntimeId: context.runtime.getRuntimeId(),
+            preservedBranchRuntimeId: context.runtime.parts.host.getRuntimeId(),
             preservedBranch: supportsManualBranchRetry
               ? preservedBranch
               : legacyPreservedBranch(preservedBranch)
@@ -164,7 +164,7 @@ export const WORKTREE_CATALOG_METHODS = [
         const installationId = await Promise.resolve()
           .then(() =>
             readCallerStoreInstallationId(
-              context.runtime.getRuntimeId(),
+              context.runtime.parts.host.getRuntimeId(),
               getCanonicalUserDataPath()
             )
           )

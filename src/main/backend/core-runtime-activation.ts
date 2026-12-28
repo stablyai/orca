@@ -291,7 +291,7 @@ export async function activateBackendRuntime(
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
-  clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.getRuntimeId())
+  clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.parts.host.getRuntimeId())
   await timed('rpc', () => rpc.start())
   // Nothing below may reach a client until a candidate's supervisor has durably committed it.
   const collectHealth = await commitOrcadCandidateWithHealth(
@@ -303,7 +303,7 @@ export async function activateBackendRuntime(
       ),
     () => ({
       pid: process.pid,
-      runtimeId: runtime.getRuntimeId(),
+      runtimeId: runtime.parts.host.getRuntimeId(),
       boundEndpoint: rpc.getWebSocketEndpoint()
     })
   )
@@ -320,7 +320,7 @@ export async function activateBackendRuntime(
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,
-    runtime,
+    host: runtime.parts.host,
     rpc,
     collectHealth
   })

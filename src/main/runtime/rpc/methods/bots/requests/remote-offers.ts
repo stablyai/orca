@@ -27,8 +27,8 @@ async function offerHost(context: RpcContext, expected?: string) {
   ownerOnly(context, refusal)
   const { runtime } = context
   const id =
-    getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
-    (await runtime.readStoreInstallationId())
+    getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId ??
+    (await runtime.parts.host.readStoreInstallationId())
   if (!id || (expected !== undefined && id !== expected)) {
     throw new InvalidArgumentError('This offer request names a different Orca installation.')
   }

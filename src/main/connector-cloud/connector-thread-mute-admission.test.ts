@@ -298,7 +298,11 @@ function leaver(
     runtime: {
       bots: { enabled: () => true },
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-      requireStore: () => store,
+      parts: {
+        host: {
+          requireStore: () => store
+        }
+      },
       // A cloud that marks a reply mentioning the bot, so a mention can bring it back.
       getConnectorCloud: () => ({ cloudFeatures: () => new Set(features) }),
       getExternalConversationSeam: () => ({

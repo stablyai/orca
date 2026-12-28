@@ -295,7 +295,13 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
   }
   const rpcContext: RpcContext = {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tested RPC methods only read and update settings via requireStore().
-    runtime: { requireStore: () => store } as unknown as RpcContext['runtime'],
+    runtime: {
+      parts: {
+        host: {
+          requireStore: () => store
+        }
+      }
+    } as unknown as RpcContext['runtime'],
     caller: { kind: 'local-cli' }
   }
 

@@ -54,8 +54,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   }
   let dropped = false
   try {
-    const runtimeId =
-      typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+    const runtimeId = runtime.parts.host.getRuntimeId()
     const routed = await deliverPeerMailToBot(
       runtime,
       // By the bot id its card showed, so a rename while it waited never sends it to another bot.
@@ -67,9 +66,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
       },
       pairing,
       peerMailSenderSnapshot(ask.senderLabel, ask.sender, {
-        ownInstallationId: runtimeId
-          ? getPublishedHostDescriptor(runtimeId)?.installationId
-          : undefined,
+        ownInstallationId: getPublishedHostDescriptor(runtimeId)?.installationId,
         verifiedHostId,
         teammate: stripBotIdentity
       }),

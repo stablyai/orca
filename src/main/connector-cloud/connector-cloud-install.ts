@@ -186,7 +186,7 @@ export function createConnectorCloud({
     machine: {
       runtime: kind,
       orcaVersion: environment.getVersion(),
-      hostName: () => runtime.readMachineName(),
+      hostName: () => runtime.parts.host.readMachineName(),
       ownerName: () => displayText(runtime.getConnectorCloud()?.orcaAccountName() ?? ''),
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
@@ -198,7 +198,7 @@ export function createConnectorCloud({
       previewBots: () => gitHubInstallations.snapshot(botInventory()),
       beforeFirstHello: async () => {
         await Promise.all([
-          runtime.machineNameReady(),
+          runtime.parts.host.machineNameReady(),
           purposes.refresh(),
           google.refresh(),
           store.getBots().some((bot) => bot.github)
@@ -237,13 +237,14 @@ export function createConnectorCloud({
           {
             bots: runtime.bots,
             mintOffer: async (ask) => {
-              if (!runtime.botShareDevices) {
+              if (!runtime.parts.host.botShareDevices) {
                 throw new Error('share_offer_unavailable')
               }
-              return await runtime.botShareDevices.mintBotShareOffer(ask)
+              return await runtime.parts.host.botShareDevices.mintBotShareOffer(ask)
             },
             revokeDevices: async (botId, accountId) =>
-              (await runtime.botShareDevices?.revokeBotShareDevices(botId, accountId)) ?? false,
+              (await runtime.parts.host.botShareDevices?.revokeBotShareDevices(botId, accountId)) ??
+              false,
             putOffer: (...offer) => shares.putBotShareOffer(runtime.getConnectorCloud(), ...offer),
             markAccepted: (answer) => shares.answerBotShare(runtime.bots, answer, Date.now())
           },
@@ -254,10 +255,10 @@ export function createConnectorCloud({
         shares.answerBotShare(runtime.bots, { ...delivery, answer: 'declined' }, Date.now()),
       shareSend: {
         hostKey: () =>
-          teamSharingOn() ? (runtime.botShareDevices?.getE2EEPublicKey() ?? null) : null,
+          teamSharingOn() ? (runtime.parts.host.botShareDevices?.getE2EEPublicKey() ?? null) : null,
         deliver: async (delivery) =>
-          runtime.botShareDevices
-            ? await runtime.botShareDevices.deliverBotShareHeldMessage(delivery)
+          runtime.parts.host.botShareDevices
+            ? await runtime.parts.host.botShareDevices.deliverBotShareHeldMessage(delivery)
             : { outcome: 'refused', reason: 'unknown_device' }
       },
       itemAnswer: (delivery) =>
@@ -270,7 +271,7 @@ export function createConnectorCloud({
         if (teamSharingOn()) {
           void shares.markReachedBotShares(
             runtime.bots,
-            runtime.botShareDevices?.reachedAccounts() ?? new Map(),
+            runtime.parts.host.botShareDevices?.reachedAccounts() ?? new Map(),
             Date.now()
           )
         }

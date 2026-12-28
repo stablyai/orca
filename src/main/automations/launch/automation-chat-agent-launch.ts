@@ -132,7 +132,7 @@ async function launchChat(
                 // Not from chatSessionOptions: a chat may lack a mode the terminal has (Cursor's Auto).
                 automationArgumentChoices(automation.agentId, setup.agentArgs ?? '').sourceChoices
                   .permissionMode ?? setup.launchPreferences?.permissionMode,
-                runtime.requireStore().getSettings()
+                runtime.parts.host.requireStore().getSettings()
               ),
               chatOptions: views.chatSessionOptions
             }

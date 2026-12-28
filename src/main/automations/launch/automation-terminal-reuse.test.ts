@@ -93,6 +93,10 @@ function makeHarness(options: {
     getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
     getTerminalWorktreeIdForHandle: () => 'r1::wt1',
     parts: {
+      host: {
+        requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
+      },
+
       catalog: {
         resolveManagedTerminalWorkspaceTarget: async () => ({
           scope: { folderWorkspace: null },
@@ -118,8 +122,7 @@ function makeHarness(options: {
       },
       ptyHost: { getPtyLivenessVerdict: () => ({ status: live ? 'live' : 'exited' }) },
       startupPrompts: { deliverStartupFollowup: vi.fn(async () => true) }
-    },
-    requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
+    }
   }
 
   const runLaunch = () =>

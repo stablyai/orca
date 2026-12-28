@@ -205,7 +205,7 @@ export async function openAuthorityRuntime(
   if (installFirst) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
-  const store = await runtime.openAgentSessionRecordStore()
+  const store = await runtime.parts.host.openAgentSessionRecordStore()
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host) {

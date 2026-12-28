@@ -28,8 +28,8 @@ export const SIDEBAR_INPUT_METHODS = [
     params: null,
     handler: async (_params, { runtime }) =>
       readRuntimeDesktopSidebarFacts(
-        runtime.requireStore(),
-        await runtime.readStoreInstallationId()
+        runtime.parts.host.requireStore(),
+        await runtime.parts.host.readStoreInstallationId()
       )
   }),
   defineMethod({

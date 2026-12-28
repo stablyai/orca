@@ -60,9 +60,12 @@ function createFixture(stopReceipt: unknown) {
   const runtime: RemoteOwnedRuntime & {
     parts: { mail: { getPeerServerAnswerStatus: () => undefined } }
   } = {
-    getRuntimeId: () => 'rt_home',
-    readMachineName: () => 'home-a',
     parts: {
+      host: {
+        getRuntimeId: () => 'rt_home',
+        readMachineName: () => 'home-a'
+      },
+
       orchestration: {
         getOrchestrationDb: () => db,
         resolveOrchestrationWorkerServer: async () => SERVER,

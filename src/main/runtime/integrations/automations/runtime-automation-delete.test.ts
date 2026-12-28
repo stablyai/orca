@@ -203,8 +203,11 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
   const { store, automation } = await storeWith({ agentId: 'codex', reuseSession: true })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse only opens the chat store and host.
   const runtime = {
-    openAgentSessionRecordStore: async () => current.store,
     parts: {
+      host: {
+        openAgentSessionRecordStore: async () => current.store
+      },
+
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: {
         chatTabPersonOf: () => undefined,

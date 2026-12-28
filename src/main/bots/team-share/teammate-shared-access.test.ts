@@ -322,7 +322,7 @@ describe('teammate peer view', () => {
     { workspaceTier = true }: { workspaceTier?: boolean } = {}
   ) {
     // The rig's devices stand for Mate's and the owner's; the server only signs in Other's.
-    const devices = r.runtime.botShareDevices
+    const devices = r.runtime.parts.host.botShareDevices
     const server = new OrcaRuntimeRpcServer({
       runtime: r.runtime,
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-peer-view-'))
@@ -476,7 +476,7 @@ describe('teammate owner device view', () => {
 
   /** The owner's laptop, paired to the host, signed in on its socket handler naming `viewed`. */
   function ownersLaptopViews(r: Rig, viewed: string = TEAMMATE.accountId) {
-    const devices = r.runtime.botShareDevices
+    const devices = r.runtime.parts.host.botShareDevices
     const server = new OrcaRuntimeRpcServer({
       runtime: r.runtime,
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-owner-device-view-'))

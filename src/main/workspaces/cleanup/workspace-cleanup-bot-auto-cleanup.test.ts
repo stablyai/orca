@@ -480,6 +480,10 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of host services exercised by cleanup.
       const runtime = {
         parts: {
+          host: {
+            getLocalProvider: () => ({ listProcesses: async () => [] })
+          },
+
           orchestration: { getExistingOrchestrationDb: () => db },
           queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
           commands: { hostPRCache: null },
@@ -502,8 +506,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
             }
           }
         },
-        listConnectedClientSessions: () => [],
-        getLocalProvider: () => ({ listProcesses: async () => [] })
+        listConnectedClientSessions: () => []
       } as unknown as OrcaRuntimeService
       const [workspace] = await collectWorkspaceCleanupWorkspaces({
         store,
@@ -699,6 +702,10 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
       parts: {
+        host: {
+          getLocalProvider: () => ({ listProcesses: async () => [] })
+        },
+
         orchestration: { getExistingOrchestrationDb: () => db },
         catalog: { listRepos: () => [repo] },
         queries: { listTerminals: async () => ({ terminals: [], truncated: false }) },
@@ -713,8 +720,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         }
       },
       botItems: itemHost,
-      listConnectedClientSessions: () => [],
-      getLocalProvider: () => ({ listProcesses: async () => [] })
+      listConnectedClientSessions: () => []
     } as unknown as OrcaRuntimeService
     const [workspace] = await collectWorkspaceCleanupWorkspaces({
       runtime,

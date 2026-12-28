@@ -47,7 +47,7 @@ export async function selectAntigravityAccount(
   }
   const { usageLimits } = runtime.parts
   const selection: SelectionRuntime = {
-    requireStore: () => runtime.requireStore(),
+    requireStore: () => runtime.parts.host.requireStore(),
     getUsageRateLimits: () => runtime.getUsageRateLimits(),
     onAntigravityAccountSwitched: (change) => usageLimits.onAntigravityAccountSwitched(change)
   }
@@ -57,7 +57,7 @@ export async function selectAntigravityAccount(
     params,
     undefined,
     () => {
-      const store = runtime.requireStore?.()
+      const store = runtime.parts.host.requireStore()
       const settings = store?.getSettings()
       if (store && settings) {
         store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))

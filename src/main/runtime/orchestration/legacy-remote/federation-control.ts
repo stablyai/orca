@@ -67,7 +67,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           }
         }
       })
-      return { runtimeEpoch: runtime.getRuntimeId(), items }
+      return { runtimeEpoch: runtime.parts.host.getRuntimeId(), items }
     }
   }),
   defineOrchestrationMethod({
@@ -129,7 +129,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           : undefined
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
         attachment: exposeRemoteAttachment(attachment),
         autoReleaseAt: runtime.parts.orchestration
           .getOrchestrationDb()
@@ -168,7 +168,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       }
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
         terminal: await runtime.parts.queries.readTerminal(observation.terminal.handle, {
           cursor: params.cursor,
           limit: params.limit
@@ -215,7 +215,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         if (output) {
           return {
             dispatchId: params.dispatchId,
-            runtimeEpoch: runtime.getRuntimeId(),
+            runtimeEpoch: runtime.parts.host.getRuntimeId(),
             output
           }
         }
@@ -258,7 +258,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       }
       return {
         dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.getRuntimeId(),
+        runtimeEpoch: runtime.parts.host.getRuntimeId(),
         output
       }
     }

@@ -120,7 +120,7 @@ export function configureLocalPtyProvider(args: {
               machineOnly: ctx?.isWsl === true
             })
           : Promise.resolve(false),
-        runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+        runtime?.parts.host.hasPairedRemoteClients() ?? Promise.resolve(false)
       ])
     await readPersistedWindowsPathSegmentsAsync()
     const env = buildPtyHostEnv(id, baseEnv, {
@@ -147,7 +147,7 @@ export function configureLocalPtyProvider(args: {
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
       explicitEnv: ctx?.explicitEnv,
-      routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
+      routeBrowserOpensToClient: runtime?.parts.host.shouldRelayTerminalBrowserOpens(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
     })
@@ -170,7 +170,7 @@ export function configureLocalPtyProvider(args: {
     )
     stampRuntimeSourceEnv(
       env,
-      getRuntimeSourceStamp(runtime, getAppEnvironment().getPath('userData'))
+      getRuntimeSourceStamp(runtime?.parts.host, getAppEnvironment().getPath('userData'))
     )
     if (ctx?.isWsl === true) {
       addOrcaWslInteropEnv(env)

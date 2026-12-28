@@ -22,7 +22,7 @@ import {
 } from '../../../shared/settings/host-owned-settings'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/accounts/agy-quota-group'
 import {
   applyManagedCooldownUpdates,
@@ -256,14 +256,14 @@ export function pruneProviderCooldownMarks(
 
 /** Deletes the three exact cooldown keys for a removed host Antigravity account. */
 export function pruneRemovedAgyCooldownsOnStore(
-  runtime: Pick<OrcaRuntimeService, 'requireStore'>,
+  runtime: { parts: { host: Pick<RuntimeHostPart, 'requireStore'> } },
   target: { runtime: string },
   accountId: string
 ): void {
   if (target.runtime !== 'host') {
     return
   }
-  const store = runtime.requireStore?.()
+  const store = runtime.parts.host.requireStore()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RuntimeStore persists host-owned AutomaticAccountSwitchSettings fields alongside GlobalSettings.
   const settings = store?.getSettings() as AccountSwitchSettings | undefined
   const existing = settings?.accountCooldowns

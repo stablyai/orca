@@ -66,7 +66,7 @@ export async function automationRunAcceptedTarget(
   error: unknown,
   agent: string
 ): Promise<AutomationChatAgentLaunch> {
-  const receipt = await runtime
+  const receipt = await runtime.parts.host
     .openAgentSessionRecordStore()
     .then((store) => readAutomationRunReceipt(store, run))
     .catch(() => null)

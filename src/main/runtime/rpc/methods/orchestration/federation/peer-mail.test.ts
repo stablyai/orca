@@ -122,12 +122,12 @@ describe('agent mail between paired Orca servers', () => {
     hasEnvironment: () => hasEnvironment(),
     call: async (_selector, method, params) => {
       if (method === 'status.get') {
-        const status = b.runtime.getStatus()
+        const status = b.runtime.parts.host.getStatus()
         return {
           id: 'status',
           ok: true,
           result: { ...status, capabilities: bCapabilities(status.capabilities ?? []) },
-          _meta: { runtimeId: b.runtime.getRuntimeId() }
+          _meta: { runtimeId: b.runtime.parts.host.getRuntimeId() }
         }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.

@@ -26,10 +26,13 @@ function makeHostRuntime(
 ): OrcaRuntimeService {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: federated stop/release reads only these runtime hooks.
   return {
-    getRuntimeId: () => runtimeEpoch,
     getTerminalPaneKey: () => null,
     getTerminalProcessIncarnation: () => null,
     parts: {
+      host: {
+        getRuntimeId: () => runtimeEpoch
+      },
+
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db
@@ -59,8 +62,11 @@ function makeHomeRuntime(
 ): WorkerTerminalReleaseRuntime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: releaseFederatedWorker reads only these runtime hooks.
   return {
-    getRuntimeId: () => 'home-epoch-1',
     parts: {
+      host: {
+        getRuntimeId: () => 'home-epoch-1'
+      },
+
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db,
@@ -160,7 +166,7 @@ function seedPair(opts: {
 async function callExec(execRuntime: OrcaRuntimeService, method: string, params: unknown) {
   if (method === 'status.get') {
     return {
-      runtimeId: execRuntime.getRuntimeId(),
+      runtimeId: execRuntime.parts.host.getRuntimeId(),
       capabilities: [ORCHESTRATION_FEDERATION_RELEASE_ARCHIVE_RUNTIME_CAPABILITY]
     }
   }

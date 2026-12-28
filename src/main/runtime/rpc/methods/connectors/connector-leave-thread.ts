@@ -72,7 +72,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
     if (!seam || !key) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)
     }
-    const store = runtime.requireStore()
+    const store = runtime.parts.host.requireStore()
     const thread = readThreadMute(store, key)
     const slackPlace =
       key.source === 'slack'

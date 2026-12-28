@@ -110,7 +110,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       creator: { kind: 'session', orcaSessionId: SESSION_X },
       maxDepth: 3,
       startOptions: { agent: 'claude' },
-      runtimeEpoch: h.runtime.getRuntimeId(),
+      runtimeEpoch: h.runtime.parts.host.getRuntimeId(),
       ...(originRef ? { originRef } : {})
     })
     h.db.workerAuthority.prepareStartingWorkerAuthority({

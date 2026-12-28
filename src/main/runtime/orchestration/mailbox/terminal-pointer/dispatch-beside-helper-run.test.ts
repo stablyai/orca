@@ -129,7 +129,7 @@ describe('Dispatch mail and the terminal that holds its worker', () => {
       creator: { kind: 'terminal', ...coordinator },
       maxDepth: 5,
       startOptions: { agent: 'codex' },
-      runtimeEpoch: runtime.getRuntimeId()
+      runtimeEpoch: runtime.parts.host.getRuntimeId()
     })
     db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,

@@ -19,6 +19,7 @@ import {
 } from '../../../bots/team-share/teammate-view-caller'
 import { teammateViewWindowMode } from '../../../bots/team-share/teammate-rules'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { SessionTabListsPart } from '../../session-tabs/publication/session-tab-lists-part'
 import type { RpcResponse } from '../../rpc/core'
 import type { RpcDispatcher } from '../../rpc/dispatcher'
@@ -34,8 +35,13 @@ import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-swi
 export type TeammateViewHost = {
   runtime: Pick<
     OrcaRuntimeService,
-    'bots' | 'getRuntimeId' | 'onBotsWritten' | 'cleanupSubscriptionsForConnection'
-  > & { parts: { tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'> } }
+    'bots' | 'onBotsWritten' | 'cleanupSubscriptionsForConnection'
+  > & {
+    parts: {
+      host: Pick<RuntimeHostPart, 'getRuntimeId'>
+      tabs: Pick<SessionTabListsPart, 'forgetClientNavigationState'>
+    }
+  }
   dispatcher: Pick<RpcDispatcher, 'dispatch' | 'dispatchStreamingObjects'>
 }
 
@@ -115,7 +121,7 @@ export function answersTeammateViewHere(selector: string): boolean {
 export function refusal(id: string): RuntimeRpcResponse<unknown> {
   return mapRuntimeError(
     id,
-    { runtimeId: host?.runtime.getRuntimeId() ?? '' },
+    { runtimeId: host?.runtime.parts.host.getRuntimeId() ?? '' },
     new Error('unknown_tab_list_person')
   )
 }

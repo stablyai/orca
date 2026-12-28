@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -44,8 +44,9 @@ export type PairedServerAsks = {
   wire: z.infer<typeof PeerMailClientAsksPull>
 }
 
-type Runtime = Pick<OrcaRuntimeService, 'getRuntimeId' | 'readMachineName'> & {
+type Runtime = {
   parts: {
+    host: Pick<RuntimeHostPart, 'getRuntimeId' | 'readMachineName'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
       'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
@@ -216,7 +217,9 @@ export async function pairedServerAsksFor(
   environmentId: string,
   options: { fresh?: boolean; server?: OrchestrationWorkerServer } = {}
 ): Promise<PairedServerAsks | null> {
-  const installationId = getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId
+  const installationId = getPublishedHostDescriptor(
+    runtime.parts.host.getRuntimeId()
+  )?.installationId
   if (!installationId) {
     return null
   }
@@ -248,7 +251,7 @@ export async function pairedServerAsksFor(
     wire: {
       session: randomUUID(),
       installationId,
-      name: runtime.readMachineName(),
+      name: runtime.parts.host.readMachineName(),
       ...(previousPairing ? { previousPairing } : {})
     }
   }

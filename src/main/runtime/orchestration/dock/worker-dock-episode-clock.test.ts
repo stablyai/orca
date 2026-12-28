@@ -65,14 +65,17 @@ async function hookAt(minute: number, agent: string, payload: Record<string, unk
 function dockAt(minute: number) {
   vi.setSystemTime(START + minute * MINUTE)
   refreshWorkerDockActivity(db, party, {
-    readObservedAgentStatusPaneIdentityFn: () => ({
-      kind: 'observed',
-      dispatchId,
-      terminalHandle: 'term_worker',
-      processIncarnation: 'incarnation'
-    }),
     getTerminalProcessIncarnation: () => 'incarnation',
     parts: {
+      host: {
+        readObservedAgentStatusPaneIdentityFn: () => ({
+          kind: 'observed',
+          dispatchId,
+          terminalHandle: 'term_worker',
+          processIncarnation: 'incarnation'
+        })
+      },
+
       agents: {
         readAgentStatusOfPanes: () => server.getStatusSnapshotForPane(PANE).slice(0, 1),
         getAgentStatusTerminalHandleForPaneKey: () => 'term_worker'

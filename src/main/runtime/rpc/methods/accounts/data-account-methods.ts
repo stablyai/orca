@@ -31,7 +31,7 @@ export const DATA_ACCOUNT_METHODS = [
         label,
         sourceConfigHome
       )
-      const settings = runtime.peekStore()?.getSettings()
+      const settings = runtime.parts.host.peekStore()?.getSettings()
       if (settings && provider === 'opencode') {
         // A native chat can use the account before a terminal launch puts its server plugin in place.
         await import('../../../../opencode/status-hooks/opencode-status-plugin-startup-refresh')
@@ -50,7 +50,7 @@ export const DATA_ACCOUNT_METHODS = [
     handler: async (params, { runtime }) => {
       const state = await runtime.selectDataAccount(params.provider, params.accountId)
       // A person picked this profile: limits that ended before now no longer switch it.
-      const store = runtime.requireStore?.()
+      const store = runtime.parts.host.requireStore()
       const settings = store?.getSettings()
       if (settings) {
         store?.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, [params.provider]))

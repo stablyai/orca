@@ -89,7 +89,11 @@ const leave = (store: ReturnType<typeof createStore>, key: ConnectorConversation
     runtime: {
       bots: { enabled: () => true },
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-      requireStore: () => store,
+      parts: {
+        host: {
+          requireStore: () => store
+        }
+      },
       getConnectorCloud: () => ({ cloudFeatures: () => new Set(['sends.mentioned']) }),
       getExternalConversationSeam: () => ({
         replyTarget: () => target,

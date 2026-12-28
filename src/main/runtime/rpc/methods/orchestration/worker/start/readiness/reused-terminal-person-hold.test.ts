@@ -15,6 +15,7 @@ import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-settlement'
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
+import { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { settleRestartCutStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { observeUnconfirmedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-worker-start'
 import { handOverWhenReady } from './placed-worker-readiness'
@@ -114,7 +115,7 @@ async function followUp(
       maxDepth: 3,
       taskId: task.id,
       startOptions: external ? { terminal: TERMINAL_HANDLE } : {},
-      runtimeEpoch: runtime.getRuntimeId()
+      runtimeEpoch: runtime.parts.host.getRuntimeId()
     })
     const stage = {
       dispatchId: dispatch.id,
@@ -234,7 +235,7 @@ async function followUp(
       db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
     /** Orca restarts here: the next runtime settles the start and tells its coordinator. */
     restart: () => {
-      const next = { getRuntimeId: () => 'next-runtime' }
+      const next = new OrcaRuntimeService()
       settleRestartCutStart(db, dispatch.id, next, { notifyMessageArrived: () => {} })
       observeUnconfirmedWorkerStart(
         db,

@@ -74,9 +74,14 @@ async function setupFixture() {
   const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
   const client = new RuntimeClient(testState.dir, undefined, null, 'test-host', 'orca')
   vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
-    const status = runtime.getStatus()
+    const status = runtime.parts.host.getStatus()
     if (method === 'status.get') {
-      return { id: method, ok: true, result: status, _meta: { runtimeId: runtime.getRuntimeId() } }
+      return {
+        id: method,
+        ok: true,
+        result: status,
+        _meta: { runtimeId: runtime.parts.host.getRuntimeId() }
+      }
     }
     const selection = options?.requestSelection
     const request = selection?.paramsForStatus(status) ?? params

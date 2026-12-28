@@ -248,7 +248,7 @@ export function beginDesktopCoreShutdown(
   const skillUploadShutdown = runtime?.disposeSkillUploadSessions() ?? Promise.resolve()
   // Capture ownership before awaits let other teardown paths clear runtime state.
   const ownedPid = process.pid
-  const ownedRuntimeId = runtime?.getRuntimeId()
+  const ownedRuntimeId = runtime?.parts.host.getRuntimeId()
   const rpcStopAndClear = core.runtimeRpc
     ? core.runtimeRpc
         .stop()

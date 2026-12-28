@@ -99,8 +99,12 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
               : saved
           }
         },
-        parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
-        requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+        parts: {
+          host: {
+            requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+          },
+          chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+        }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
       const owner = { runtime } as unknown as RpcContext
@@ -154,8 +158,12 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
           })
         }
       },
-      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
-      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+      parts: {
+        host: {
+          requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+      }
     }
     const pass = () =>
       syncDefaultBotHomePermissions(
@@ -251,10 +259,13 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         }
       },
       parts: {
+        host: {
+          requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+        },
+
         orchestration: { getExistingOrchestrationDbForReceipts: () => db },
         chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
-      },
-      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
     setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)

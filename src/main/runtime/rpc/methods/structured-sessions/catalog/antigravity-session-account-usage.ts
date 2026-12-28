@@ -79,7 +79,7 @@ export const readAntigravityAccountUsage: SessionAccountUsageReader = async ({
   let method
   try {
     method = resolveAntigravityChatAuthConfig(
-      runtime.requireStore().getSettings().antigravityChatAuth
+      runtime.parts.host.requireStore().getSettings().antigravityChatAuth
     ).method
   } catch (error) {
     if (error instanceof AntigravityChatAuthConfigError) {

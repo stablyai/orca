@@ -305,7 +305,14 @@ describe('bots.items.owner.show', () => {
     })
     const dispatcher = new RpcDispatcher({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime fake for unary dispatch trace test.
-      runtime: { getRuntimeId: () => 'rt-1', parts: { browser: noClientBrowserPages } } as never,
+      runtime: {
+        parts: {
+          host: {
+            getRuntimeId: () => 'rt-1'
+          },
+          browser: noClientBrowserPages
+        }
+      } as never,
       methods: [slowMethod]
     })
     const replies: RpcResponse[] = []

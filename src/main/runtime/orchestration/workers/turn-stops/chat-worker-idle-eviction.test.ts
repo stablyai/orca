@@ -219,9 +219,12 @@ async function startWorker(options?: { asleep?: boolean }) {
   const readDock = () => {
     const party = `orca_session_id:${COORDINATOR_SESSION}`
     refreshWorkerDockActivity(database, party, {
-      readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' }),
       getTerminalProcessIncarnation: () => null,
       parts: {
+        host: {
+          readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' })
+        },
+
         agents: {
           readAgentStatusOfPanes: () => [],
           getAgentStatusTerminalHandleForPaneKey: () => undefined

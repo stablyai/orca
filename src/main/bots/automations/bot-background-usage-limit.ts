@@ -23,6 +23,9 @@ export function botBackgroundUsageLimit(runtime: OrcaRuntimeService): {
       }
     },
     selectedAccount: (agent) =>
-      selectedSavedAccount(agent, runtime.requireStore().getSettings().antigravityChatAuth)
+      selectedSavedAccount(
+        agent,
+        runtime.parts.host.requireStore().getSettings().antigravityChatAuth
+      )
   }
 }

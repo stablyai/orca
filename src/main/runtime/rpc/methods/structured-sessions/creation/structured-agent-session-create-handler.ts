@@ -278,7 +278,7 @@ export async function handleStructuredAgentSessionCreateSupport(
   }
   // Capability probes also come from Settings. Only a handoff signals launch intent.
   if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
-    void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
+    void ctx.runtime.parts.host.openAgentSessionRecordStore().catch(() => {})
   }
   const seedOptions = support.supported
     ? ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(

@@ -1,11 +1,9 @@
-import { RUNTIME_HOST_API } from '../construction/runtime-host-contract'
 import { TERMINAL_RECORDS_API } from '../terminal/records/terminal-records-contract'
 import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import type { RuntimeParts } from './runtime-part-list'
 
 /** What each part still offers by name on the service, for callers that do not name the part yet. */
 export const RUNTIME_API = {
-  host: RUNTIME_HOST_API,
   records: TERMINAL_RECORDS_API,
   bots: RUNTIME_BOTS_API
 } as const satisfies { [Name in keyof RuntimeParts]?: readonly (keyof RuntimeParts[Name])[] }
