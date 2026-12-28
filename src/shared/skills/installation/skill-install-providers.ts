@@ -287,8 +287,8 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
   {
     id: 'empryo',
     displayName: 'Empryo',
-    globalSegments: ['.empryo', 'skills'],
-    workspaceSegments: ['.empryo', 'skills']
+    globalSegments: null,
+    workspaceSegments: null
   }
 ] satisfies SkillInstallProviderEntry[])
 

@@ -118,7 +118,8 @@ const HOME_SKILL_FOLDERS: readonly (readonly [AgentType, string, readonly string
   ['qoder', 'Qoder home', ['.qoder', 'skills']],
   ['prime-agent', 'Prime Agent home', ['.prime', 'agent', 'skills']],
   ['copilot', 'Copilot home', ['.copilot', 'skills']],
-  ['dsh', 'DSH home', ['.dsh', 'skills']]
+  ['dsh', 'DSH home', ['.dsh', 'skills']],
+  ['empryo', 'Empryo home', ['.empryo', 'skills']]
 ]
 
 // Project folders these agents also read; they install into the canonical `.agents/skills` root.
@@ -132,7 +133,8 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['prime-agent', '.prime/agent', ['agent-skills']],
   ['omp', '.omp', ['agent-skills']],
   ['dsh', '.dsh', ['agent-skills']],
-  ['qwen-code', '.qwen', ['agent-skills']]
+  ['qwen-code', '.qwen', ['agent-skills']],
+  ['empryo', '.empryo', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
