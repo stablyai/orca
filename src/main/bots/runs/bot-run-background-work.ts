@@ -102,8 +102,30 @@ export function resolveRunBackgroundWork(
     const r = structuredAgentSessionTurnReply(items, id)
     return (o === 'success' ? r.botProse : undefined) || r.prose || ''
   }
+  /** How a turn that did not succeed ends the run; null when it did, or has no such verdict. */
+  const failureOf = (entry: typeof sent) => {
+    const outcome = readAgentJournalTurnOutcome(entry.turn)
+    // Another message taking over a joined turn is no failure of the run's work.
+    const takenOver = outcome === 'superseded' && isJoined(entry)
+    if (!outcome || outcome === 'success' || takenOver) {
+      return null
+    }
+    return {
+      outcome,
+      message: isMixed(entry) || isJoined(entry) ? '' : replyOf(entry.itemId, outcome),
+      ...(outcome === 'failure'
+        ? {
+            error: structuredAgentSessionTurnFailureLine(items, entry.itemId),
+            providerDetail: structuredAgentSessionTurnFailureDetail(items, entry.itemId)
+          }
+        : {})
+    }
+  }
   const success = () => {
-    let joined: { unavailable: 'shared' | 'unattributed' } | undefined
+    let joined:
+      | { unavailable: 'shared' | 'unattributed' }
+      | NonNullable<ReturnType<typeof failureOf>>
+      | undefined
     for (const entry of chain.toReversed()) {
       if (entry.turn.state === 'running') {
         continue
@@ -115,7 +137,7 @@ export function resolveRunBackgroundWork(
       }
       if (isJoined(entry)) {
         // At the wait cap, the run still ends as timed out with its own latest text.
-        joined ??= active ? undefined : end
+        joined ??= active ? undefined : (failureOf(entry) ?? end)
         continue
       }
       // Only an earlier wake turn's finished answer outranks a joined turn; "Started..." does not.
@@ -149,23 +171,9 @@ export function resolveRunBackgroundWork(
     return { waitingSince }
   }
   const last = chain.at(-1)!
-  const lastOutcome =
-    chain.length > 1 && last.turn.state !== 'running'
-      ? readAgentJournalTurnOutcome(last.turn)
-      : null
-  // Another message taking over a joined turn is no failure of the run's work.
-  const takenOver = lastOutcome === 'superseded' && isJoined(last)
-  if (lastOutcome && lastOutcome !== 'success' && !takenOver) {
-    return {
-      outcome: lastOutcome,
-      message: isMixed(last) || isJoined(last) ? '' : replyOf(last.itemId, lastOutcome),
-      ...(lastOutcome === 'failure'
-        ? {
-            error: structuredAgentSessionTurnFailureLine(items, last.itemId),
-            providerDetail: structuredAgentSessionTurnFailureDetail(items, last.itemId)
-          }
-        : {})
-    }
+  const failed = chain.length > 1 && last.turn.state !== 'running' ? failureOf(last) : null
+  if (failed) {
+    return failed
   }
   const ended = success()
   return active && 'outcome' in ended ? { ...ended, backgroundTimedOut: true as const } : ended
