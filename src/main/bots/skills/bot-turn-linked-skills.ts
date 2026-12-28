@@ -49,8 +49,7 @@ export type BotTurnSkills = {
 export const linkedProjectsKey = (
   ids: readonly string[] | null,
   disabledSkills: ReadonlySet<string> | undefined,
-  /** The section says who does the code work, so a change of that counts as one too; undefined for
-   *  a worker, which always does its own. */
+  /** Named in the section; undefined for a worker, which always does its own. */
   codeWork: BotWorkChoices['codeWork'] | undefined
 ): string | null => {
   if (!ids) {

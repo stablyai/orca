@@ -1,4 +1,5 @@
-// Changes only a person makes, which they may also ask an agent for in chat. No proof is a no.
+// Changes only a person makes, or asks an agent for in chat. This keeps an agent from making them
+// unasked; it is no wall against a program that goes out of its way, as a shell outside Orca is trusted.
 import type { Bot } from '#shared/bot-types'
 import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
 import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker'
@@ -88,5 +89,9 @@ async function fromOwnersTerminal(context: RpcContext): Promise<boolean> {
   const { records, agents } = runtime.parts
   // A restart gives the pane a new handle; its shell keeps the old one.
   const handle = (paneKey && records.getTerminalHandleForPaneKey(paneKey)) || terminalHandle
-  return !records.teammateOfTerminalHandle(handle) && !(await agents.isTerminalRunningAgent(handle))
+  return (
+    !records.teammateOfTerminalHandle(handle) &&
+    !runtime.getOrchestrationDb().dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) &&
+    !(await agents.isTerminalRunningAgent(handle))
+  )
 }

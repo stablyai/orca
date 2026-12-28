@@ -61,7 +61,7 @@ export type BotActingTurn = {
   /** The owner typed every message this turn took at the host's own window: it acts for the owner,
    *  whomever its conversation acts for. */
   typedByOwner?: true
-  /** People typed every message this turn took, in Orca: proof for what only a person may ask. */
+  /** People typed every message this turn took, in Orca, as only a person's request needs. */
   typedByPerson?: true
   /** A paired device Orca can't place as the owner typed a message this turn took: it never acts
    *  for the owner, though its conversation does (Home Chat, a chat the owner started). */

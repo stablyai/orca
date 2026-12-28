@@ -9,6 +9,8 @@ import type {
 import { readBotActingTurn } from '../../../../../bots/access/bot-request-asker'
 import { journalSubmission } from '../../../../../bots/chats/bot-journal-submission.test-fixture'
 import { botGroupTurnBody } from '../../../../../bots/groups/bot-group-turn-body'
+import { readOrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
+import { combinedQueueBody } from '../../../../../native-chat/agent-session-journal/queued-messages/journal-domain-queue-batch-body'
 import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import type { RpcContext } from '../../../core'
 import { ownersRequestOnly, turnAskedByOwner } from './owner-turn'
@@ -41,6 +43,9 @@ const teammate = (accountId: string): Sent =>
   typed({ typedBy: { by: 'device', deviceId: `d-${accountId}`, accountId, own: false } })
 /** Handed over from the queue, after the assistant was busy. */
 const queued = ([body]: Sent): Sent => [body, { ...HOST, queuedMessageId: 'card-1' }]
+/** Several queued messages the person sent as one, with "Send all". */
+const sentTogether = (...cards: Sent[]): Sent =>
+  queued([combinedQueueBody(cards.map(([body]) => ({ body }))), PERSON])
 const ownerOn = (source: 'slack' | 'github'): Sent => [
   says({
     origin: 'connector',
@@ -139,7 +144,33 @@ describe('who may change how a bot works by asking it', () => {
       false,
       false
     ],
+    ['the owner, sent together', [sentTogether(typed(), typed())], true, true],
+    [
+      'the owner and a teammate, sent together',
+      [sentTogether(typed(), teammate('sam'))],
+      false,
+      false
+    ],
+    [
+      'two teammates, sent together',
+      [sentTogether(teammate('sam'), teammate('ann'))],
+      false,
+      false
+    ],
+    [
+      "the owner and an agent's command line, sent together",
+      [sentTogether(typed(), typed({ typedBy: { by: 'agent' } }))],
+      false,
+      false
+    ],
+    [
+      'the owner and an unknown sender, sent together',
+      [sentTogether(typed(), [says(), PERSON])],
+      false,
+      false
+    ],
     ['a teammate who joined', [teammate('sam')], true, false],
+    ['that teammate, sent together', [sentTogether(teammate('sam'), teammate('sam'))], true, false],
     ['a teammate invited to the changed bot, not joined', [teammate('ann')], false, false],
     ['someone on a device Orca cannot name', [teammate('zoe')], false, false],
     ['the owner in Slack', [ownerOn('slack')], false, false],
@@ -175,6 +206,12 @@ describe('who may change it from outside a chat', () => {
       {
         caller: LOCAL_CLI_RPC_CALLER,
         runtime: {
+          getOrchestrationDb: () => ({
+            dispatchLookup: {
+              getActiveDispatchForTerminal: (handle: string) =>
+                handle === 'term-worker' ? { id: 'ctx_1' } : undefined
+            }
+          }),
           parts: {
             records: {
               getTerminalHandleForPaneKey: () => null,
@@ -203,6 +240,16 @@ describe('who may change it from outside a chat', () => {
 
   it.each<[string, Partial<RpcContext>]>([
     ['a terminal an agent runs in', from('term-agent')],
+    ["a worker's terminal, before Orca sees its agent run", from('term-worker')],
+    [
+      'an agent whose commands lose every name with TOKEN in it',
+      {
+        orchestrationCompatibilityEvidence: readOrchestrationCompatibilityEvidence({
+          ORCA_TERMINAL_HANDLE: 'term-shell',
+          ORCA_AGENT_LAUNCH: 'token'
+        })
+      }
+    ],
     [
       'an agent Orca started, before Orca sees it run',
       {

@@ -1,4 +1,3 @@
-// A line about workers or items goes in the tables of `bot-work-choice-texts.ts`.
 // What every session in a bot's home is told before its first message: how it works, who it is, and what it remembers.
 import { join } from 'node:path'
 import {
