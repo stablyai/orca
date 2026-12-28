@@ -71,7 +71,8 @@ export function attachScreencastBinaryControl(args: {
         viewportWidth: message.viewportWidth,
         viewportHeight: message.viewportHeight,
         deviceScaleFactor: message.deviceScaleFactor,
-        mobile: message.mobile
+        mobile: message.mobile,
+        fitMobileViewport: subscriber.viewport.fitMobileViewport
       })
       const hasViewportSize = hasScreencastViewportSize(nextViewport)
       const isCurrentOwner = active.viewportOwnerSubscriptionId === subscriptionId

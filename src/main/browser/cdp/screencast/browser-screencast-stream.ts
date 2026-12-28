@@ -221,6 +221,10 @@ export async function startBrowserScreencast(
     }
     if (!sessionId) {
       handlePageEvent(method, params)
+      // A live frame can cancel the navigation snapshot before the new document's viewport is read.
+      if (method === 'Page.loadEventFired' && options.mobile && options.fitMobileViewport) {
+        void reemulateScheduler.reemulate('clamp').catch(() => {})
+      }
     }
   }
 

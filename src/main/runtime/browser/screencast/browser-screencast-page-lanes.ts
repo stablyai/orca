@@ -116,9 +116,16 @@ export function screencastLaneViewers(
   }
   return {
     onFrame,
-    // A held frame waits for frame credit or a backed-up socket.
+    // A held frame can also be waiting for the initial credit window to grow on a high-RTT link.
     isViewerBacklogged: () =>
-      Array.from(viewers).some((id) => record.subscribers.get(id)?.pendingFrame != null)
+      Array.from(viewers).some((id) => {
+        const subscriber = record.subscribers.get(id)
+        return (
+          subscriber?.pendingFrame != null &&
+          (subscriber.pendingFrameRetry !== null ||
+            subscriber.frameCredit?.credit.isCongested?.() !== false)
+        )
+      })
   }
 }
 

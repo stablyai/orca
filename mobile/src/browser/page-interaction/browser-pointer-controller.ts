@@ -17,6 +17,7 @@ import {
 import { createBrowserWheelBatcher, type BrowserWheelEmitter } from './browser-wheel-batcher'
 
 const TAP_SLOP = 16
+const TOUCH_SCROLL_START_SLOP = 6
 const SCROLL_START_SLOP = 14
 const LONG_PRESS_MS = 550
 
@@ -214,7 +215,8 @@ export function createBrowserPointerController(
     const zoom = deps.getZoom()
     const zoomed = isBrowserZoomed(zoom) && geometry !== null
     touchAnchor = touch && !zoomed ? latchBrowserTouchAnchor(touchAnchor, point, geometry) : null
-    if (!scrolling && moved <= (zoomed ? TAP_SLOP : SCROLL_START_SLOP)) {
+    const slop = touch ? TOUCH_SCROLL_START_SLOP : SCROLL_START_SLOP
+    if (!scrolling && moved <= (zoomed ? TAP_SLOP : slop)) {
       return
     }
     const anchor = prev ?? point

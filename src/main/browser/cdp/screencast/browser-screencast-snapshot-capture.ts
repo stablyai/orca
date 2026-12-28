@@ -1,7 +1,8 @@
 import { screencastHostViewportSize } from './browser-screencast-guest-view-limit'
 import { captureOffscreenPage } from '../../backends/offscreen-page-viewport-capture-gate'
 import { Buffer } from 'node:buffer'
-import type { Debugger, WebContents } from 'electron'
+import type { Debugger, NativeImage, WebContents } from 'electron'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import {
   createDeferredCleanMarkTracker,
   isCleanMarkExpired,
@@ -11,6 +12,7 @@ import { readBrowserScreencastImageSize } from './browser-screencast-image-size'
 import { runDebuggerCommandWithTimeout } from './browser-screencast-debugger-command'
 import { holdPaintUntilCdpCaptureSettles } from '../debugger/guest-paint-hold'
 import type {
+  BrowserScreencastFrameBudget,
   BrowserScreencastOptions,
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
@@ -27,8 +29,45 @@ const SNAPSHOT_CAPTURE_TIMEOUT_MS = 10_000
 const CLEAN_FRAME_NATIVE_CAPTURE_TIMEOUT_MS = 2_000
 const LAYOUT_METRICS_TIMEOUT_MS = 1_000
 const MAX_UNCONFIRMED_APPLY_RETRIES = 3
+const STILL_JPEG_QUALITY = 88
+const STILL_PIXEL_LIMIT = 2_500_000
+
+function encodeSnapshot(
+  image: NativeImage,
+  options: BrowserScreencastOptions,
+  still: boolean
+): Buffer {
+  const limit = options.maxStillFrameBytes
+  if (still && options.format === 'jpeg' && limit) {
+    const { width, height } = image.getSize()
+    const scale = Math.min(1, Math.sqrt(STILL_PIXEL_LIMIT / (width * height)))
+    const capture = scale < 1 ? image.resize({ width: Math.floor(width * scale) }) : image
+    const sharp = capture.toJPEG(Math.max(options.quality, STILL_JPEG_QUALITY))
+    if (sharp.byteLength > 0 && sharp.byteLength <= limit) {
+      return sharp
+    }
+    // Estimate a fitting area from the JPEG before falling back to live resolution.
+    const retryScale = sharp.byteLength > limit ? scale * Math.sqrt(limit / sharp.byteLength) : 0
+    if (width * retryScale > options.maxWidth || height * retryScale > options.maxHeight) {
+      const retryWidth = Math.ceil(width * retryScale)
+      const resized =
+        retryWidth === width ? image : image.resize({ width: retryWidth, quality: 'better' })
+      const retry = resized.toJPEG(options.quality)
+      if (retry.byteLength > 0 && retry.byteLength <= limit) {
+        return retry
+      }
+    }
+  }
+  const capture = scaleSnapshotToFit(image, options)
+  return options.format === 'png' ? capture.toPNG() : capture.toJPEG(options.quality)
+}
 
 export type CleanSnapshotOptions = CleanMarkDeadline
+
+type StillFrame = {
+  metadata: BrowserScreencastFrameMetadata
+  budget: BrowserScreencastFrameBudget
+}
 
 type BrowserScreencastSnapshotCaptureDeps = {
   webContents: WebContents
@@ -57,7 +96,7 @@ export type BrowserScreencastSnapshotCapture = {
     cleanOptions?: CleanSnapshotOptions
   ) => Promise<boolean>
   /** A capture that a newer live frame makes stale, so it never replaces one. */
-  emitStillFrame: () => Promise<void>
+  emitStillFrame: (still: StillFrame) => Promise<void>
   scheduleNavigationFrameCapture: (reason?: 'navigation' | 'viewport-recovery') => void
   clearNavigationCaptureTimer: () => void
   bumpGeneration: () => void
@@ -140,7 +179,8 @@ export function createBrowserScreencastSnapshotCapture(
     initialOnly: boolean,
     generation?: number,
     cleanMark?: number,
-    cleanOptions?: CleanSnapshotOptions
+    cleanOptions?: CleanSnapshotOptions,
+    still?: StillFrame
   ): Promise<boolean> => {
     // Capture resize epoch at enqueue time so superseding resizes abort queued captures immediately.
     const resizeSignal = deps.getResizeAbortSignal?.()
@@ -150,7 +190,7 @@ export function createBrowserScreencastSnapshotCapture(
       )
     }
     return deps.runExclusive(() =>
-      captureSnapshotFrame(initialOnly, generation, cleanMark, resizeSignal, cleanOptions)
+      captureSnapshotFrame(initialOnly, generation, cleanMark, resizeSignal, cleanOptions, still)
     )
   }
 
@@ -159,7 +199,8 @@ export function createBrowserScreencastSnapshotCapture(
     generation?: number,
     cleanMark?: number,
     resizeSignal?: AbortSignal,
-    cleanOptions?: CleanSnapshotOptions
+    cleanOptions?: CleanSnapshotOptions,
+    still?: StillFrame
   ): Promise<boolean> => {
     let needsConfirmedMetrics = false
     const isStale = (): boolean =>
@@ -198,6 +239,7 @@ export function createBrowserScreencastSnapshotCapture(
       }
       const viewportWidth = positiveInteger(options.viewportWidth)
       const viewportHeight = positiveInteger(options.viewportHeight)
+      const encoding = still ? { ...options, ...still.budget } : options
       needsConfirmedMetrics = !!(viewportWidth && viewportHeight)
       const offscreen = webContents.isOffscreen?.() === true
       if (viewportWidth && viewportHeight && typeof webContents.capturePage === 'function') {
@@ -230,9 +272,7 @@ export function createBrowserScreencastSnapshotCapture(
             isStale
           })
           if (nativeImage && !isStale()) {
-            const capture = scaleSnapshotToFit(nativeImage, options)
-            const buffer =
-              options.format === 'png' ? capture.toPNG() : capture.toJPEG(options.quality)
+            const buffer = encodeSnapshot(nativeImage, encoding, !!still)
             if (buffer.byteLength > 0) {
               // Avoid copying dedicated large PNG/JPEG allocations while still detaching slices of Node's shared pool.
               image =
@@ -259,7 +299,7 @@ export function createBrowserScreencastSnapshotCapture(
         // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.
         // A failure must still reach the stale check, which hands a live clean mark to the superseding resize.
         const data = await captureScreencastCdpScreenshot(
-          options,
+          encoding,
           (method, params) =>
             method === 'Page.captureScreenshot'
               ? runDebuggerCommandWithTimeout(method, () =>
@@ -288,6 +328,9 @@ export function createBrowserScreencastSnapshotCapture(
       if (bailedBeforeQueue !== null) {
         return bailedBeforeQueue
       }
+      if (still && options.maxStillFrameBytes && image.byteLength > options.maxStillFrameBytes) {
+        return false
+      }
       const effectiveCleanMark = deferredCleanMarks.resolveEffective(cleanMark)
       navigationRetryCount = 0
       const imageSize = readBrowserScreencastImageSize(image, options.format)
@@ -301,6 +344,12 @@ export function createBrowserScreencastSnapshotCapture(
         // Include dimensions so mobile clients do not stretch static-page fallback frames.
         metadata: {
           ...baseMetadata,
+          ...(still && {
+            pageScaleFactor: still.metadata.pageScaleFactor,
+            scrollOffsetX: still.metadata.scrollOffsetX,
+            scrollOffsetY: still.metadata.scrollOffsetY,
+            offsetTop: still.metadata.offsetTop
+          }),
           ...(imageSize ? { imageWidth: imageSize.width, imageHeight: imageSize.height } : {}),
           ...(effectiveCleanMark === undefined ? {} : { cleanMark: effectiveCleanMark })
         },
@@ -316,8 +365,8 @@ export function createBrowserScreencastSnapshotCapture(
 
   return {
     emitSnapshotFrame,
-    emitStillFrame: async () => {
-      await emitSnapshotFrame(false, advanceGeneration())
+    emitStillFrame: async (still) => {
+      await emitSnapshotFrame(false, advanceGeneration(), undefined, undefined, still)
     },
     scheduleNavigationFrameCapture: (reason) => scheduleNavigationFrameCapture(reason),
     clearNavigationCaptureTimer,

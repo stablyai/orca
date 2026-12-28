@@ -6,6 +6,7 @@ import {
   type Owner
 } from '../debugger/guest-cdp-input-scale'
 import type { Debugger, WebContents } from 'electron'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   DEBUGGER_COMMAND_TIMEOUT_MS,
   runDebuggerCommandWithTimeout,
@@ -26,6 +27,22 @@ import {
   screencastHostViewportScale,
   screencastHostViewportSize
 } from './browser-screencast-guest-view-limit'
+
+const MOBILE_VIEWPORT_WORLD_ID = 1_214
+
+// Chromium defaults to a 980px layout without a viewport tag. Keep the pane width without editing the page.
+async function needsPaneWidth(webContents: WebContents): Promise<boolean> {
+  if (!/^(?:https?|file):/.test(webContents.getURL())) {
+    return false
+  }
+  const probe = webContents.executeJavaScriptInIsolatedWorld(MOBILE_VIEWPORT_WORLD_ID, [
+    {
+      code: `document.contentType === 'text/html' && document.readyState !== 'loading' &&
+        !document.querySelector('meta[name="viewport" i]')`
+    }
+  ])
+  return (await withTimeout(probe, 100, false)) === true
+}
 
 export type BrowserScreencastDeviceMetricsApplyOptions = {
   deadlineAt?: number
@@ -57,6 +74,7 @@ type AppliedDeviceMetrics = {
   height: number
   deviceScaleFactor: number
   mobile: boolean
+  fitMobileViewport?: boolean
 }
 
 export function createBrowserScreencastDeviceMetrics(
@@ -198,7 +216,8 @@ export function createBrowserScreencastDeviceMetrics(
       appliedMetrics.height === viewportHeight &&
       appliedMetrics.hostDeviceScaleFactor === (options.readHostDeviceScaleFactor?.() ?? 1) &&
       appliedMetrics.deviceScaleFactor === deviceScaleFactor &&
-      appliedMetrics.mobile === mobile
+      appliedMetrics.mobile === mobile &&
+      appliedMetrics.fitMobileViewport === viewport.fitMobileViewport
     )
   }
 
@@ -218,11 +237,14 @@ export function createBrowserScreencastDeviceMetrics(
     }
     const deviceScaleFactor = positiveNumber(options.deviceScaleFactor) ?? 1
     const mobile = options.mobile === true
+    const fitMobileViewport = options.fitMobileViewport
+    const localNavigationEpoch = navigationInvalidationEpoch
+    const emulateMobile = mobile && !(fitMobileViewport && (await needsPaneWidth(webContents)))
     const captureSettled = await waitForOffscreenCaptureBeforeViewportChange(
       webContents,
       opts?.deadlineAt
     )
-    if (opts?.isCancelled?.()) {
+    if (opts?.isCancelled?.() || localNavigationEpoch !== navigationInvalidationEpoch) {
       return false
     }
     if (!captureSettled) {
@@ -236,7 +258,6 @@ export function createBrowserScreencastDeviceMetrics(
     const viewport = { viewportWidth, viewportHeight, deviceScaleFactor, mobile }
     const hostViewportScale = screencastHostViewportScale(viewport, hostDeviceScaleFactor)
     const hostViewportSize = screencastHostViewportSize(viewport, hostDeviceScaleFactor)!
-    const localNavigationEpoch = navigationInvalidationEpoch
     const localGeneration = metricsGeneration
     const epochBefore = readGuestDeviceMetricsEpoch(webContents)
     // Navigation can drop emulation; restore client viewport metrics before fallback captures.
@@ -249,7 +270,7 @@ export function createBrowserScreencastDeviceMetrics(
             width: viewportWidth,
             height: viewportHeight,
             deviceScaleFactor,
-            mobile,
+            mobile: emulateMobile,
             // Scale the view without pinning its viewport to the document origin.
             scale: hostViewportScale
           },
@@ -259,7 +280,7 @@ export function createBrowserScreencastDeviceMetrics(
         ),
       commandTimeoutMs
     )
-    mobileEmulated = mobile
+    mobileEmulated = emulateMobile
     const epochAfter = readGuestDeviceMetricsEpoch(webContents)
     const noConcurrentWriter = epochAfter === epochBefore + 1
     const noNavigationInvalidation =
@@ -281,7 +302,8 @@ export function createBrowserScreencastDeviceMetrics(
         width: viewportWidth,
         height: viewportHeight,
         deviceScaleFactor,
-        mobile
+        mobile,
+        fitMobileViewport
       }
     }
     return confirmed

@@ -1,40 +1,48 @@
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import type {
   BrowserScreencastFrameBudget,
-  BrowserScreencastOptions,
-  ScreencastImageSize
+  BrowserScreencastOptions
 } from './browser-screencast-stream-types'
 
 // Live frames this close together mean the page is scrolling or animating.
 const MOTION_FRAME_GAP_MS = 100
 // The page counts as still once no live frame came for this long.
 const MOTION_QUIET_MS = 150
-const MOTION_QUALITY = 50
+// Wait out the gap between the last scroll and the overlay scrollbar fading.
+const SHARP_FRAME_QUIET_MS = 500
+// Give a congested link longer to drain before a large still competes with another drag.
+const CONGESTED_QUIET_MS = 850
+// Avoid switching back mid-swipe as soon as the smaller frames clear the queue.
+const RECOVERY_MS = 1_500
+const MOTION_QUALITY = 62
+const MOTION_SCALE = 0.58
 // Page.startScreencast's smallest useful cap, as the budget normalizer clamps it.
 const MOTION_MIN_WIDTH = 320
 const MOTION_MIN_HEIGHT = 240
 
 export type BrowserScreencastMotionQuality = {
-  noteLiveFrame: (imageSize: ScreencastImageSize | null) => void
+  noteLiveFrame: (metadata: BrowserScreencastFrameMetadata) => void
   /** The viewers' budget changed; while in motion only its pace applies at once. */
   setFullBudget: (budget: BrowserScreencastFrameBudget) => void
   dispose: () => void
 }
 
-/**
- * While the page moves and a viewer's link holds frames back, encode at half size and lower
- * quality so motion stays fluid; once it is still, restore the full budget and send a sharp frame.
- */
+/** Reduce the live bitrate during congestion and recover even on pages that never go still. */
 export function createBrowserScreencastMotionQuality(deps: {
   /** What Chromium encodes now; this module lowers and restores its size and quality. */
   options: BrowserScreencastOptions
   isBacklogged: () => boolean
   restartScreencast: () => void
-  sendSharpFrame: () => void
+  sendSharpFrame: (
+    metadata: BrowserScreencastFrameMetadata,
+    budget: BrowserScreencastFrameBudget
+  ) => void
 }): BrowserScreencastMotionQuality {
   const { options } = deps
   let full: BrowserScreencastFrameBudget = pickBudget(options)
   let lowered: Pick<BrowserScreencastFrameBudget, 'maxWidth' | 'maxHeight'> | null = null
   let lastLiveFrameAt = 0
+  let recoveredMs = 0
   let quietTimer: ReturnType<typeof setTimeout> | null = null
 
   const applyLowered = (): void => {
@@ -48,43 +56,60 @@ export function createBrowserScreencastMotionQuality(deps: {
     })
   }
 
-  const armQuietTimer = (): void => {
+  const restore = (): void => {
+    lowered = null
+    recoveredMs = 0
+    Object.assign(options, full)
+    deps.restartScreencast()
+  }
+
+  const armQuietTimer = (metadata: BrowserScreencastFrameMetadata): void => {
     if (quietTimer) {
       clearTimeout(quietTimer)
     }
-    const motionGapMs = Math.max(MOTION_FRAME_GAP_MS, options.minFrameIntervalMs + 50)
-    const quietMs = Math.max(MOTION_QUIET_MS, motionGapMs + 50)
+    const stillDelay = lowered ? CONGESTED_QUIET_MS : SHARP_FRAME_QUIET_MS
+    const quietMs = Math.max(
+      full.maxStillFrameBytes ? stillDelay : MOTION_QUIET_MS,
+      options.minFrameIntervalMs + 100
+    )
     quietTimer = setTimeout(() => {
       quietTimer = null
-      lowered = null
-      Object.assign(options, full)
-      deps.restartScreencast()
-      // The last frames the viewers got were the lowered ones.
-      deps.sendSharpFrame()
+      // Restarting a live encoder also sends a frame, which would overwrite the sharper still.
+      if (lowered && !full.maxStillFrameBytes) {
+        restore()
+      }
+      recoveredMs = 0
+      deps.sendSharpFrame(metadata, full)
     }, quietMs)
   }
 
   return {
-    noteLiveFrame: (imageSize) => {
+    noteLiveFrame: (metadata) => {
       const now = Date.now()
-      // Pace-relative gap ensures adaptive motion quality still engages when minFrameIntervalMs paces ACKs.
       const motionGapMs = Math.max(MOTION_FRAME_GAP_MS, options.minFrameIntervalMs + 50)
-      const inMotion = now - lastLiveFrameAt < motionGapMs
+      const gap = now - lastLiveFrameAt
       lastLiveFrameAt = now
+      const { imageWidth, imageHeight } = metadata
       if (lowered) {
-        armQuietTimer()
-        return
+        // Sparse animations must also recover, but idle time doesn't measure throughput.
+        recoveredMs = deps.isBacklogged() ? 0 : recoveredMs + Math.min(gap, motionGapMs)
+        if (recoveredMs >= RECOVERY_MS) {
+          restore()
+        }
+      } else if (gap < motionGapMs && imageWidth && imageHeight && deps.isBacklogged()) {
+        lowered = {
+          maxWidth: Math.max(MOTION_MIN_WIDTH, Math.ceil(imageWidth * MOTION_SCALE)),
+          maxHeight: Math.max(MOTION_MIN_HEIGHT, Math.ceil(imageHeight * MOTION_SCALE))
+        }
+        applyLowered()
+        deps.restartScreencast()
       }
-      if (!inMotion || !imageSize || !deps.isBacklogged()) {
-        return
+      if (lowered || full.maxStillFrameBytes) {
+        armQuietTimer(metadata)
+      } else if (quietTimer) {
+        clearTimeout(quietTimer)
+        quietTimer = null
       }
-      lowered = {
-        maxWidth: Math.max(MOTION_MIN_WIDTH, Math.ceil(imageSize.width / 2)),
-        maxHeight: Math.max(MOTION_MIN_HEIGHT, Math.ceil(imageSize.height / 2))
-      }
-      applyLowered()
-      deps.restartScreencast()
-      armQuietTimer()
     },
     setFullBudget: (budget) => {
       full = pickBudget(budget)
@@ -105,6 +130,7 @@ function pickBudget(budget: BrowserScreencastFrameBudget): BrowserScreencastFram
     quality: budget.quality,
     maxWidth: budget.maxWidth,
     maxHeight: budget.maxHeight,
+    maxStillFrameBytes: budget.maxStillFrameBytes,
     everyNthFrame: budget.everyNthFrame,
     minFrameIntervalMs: budget.minFrameIntervalMs
   }

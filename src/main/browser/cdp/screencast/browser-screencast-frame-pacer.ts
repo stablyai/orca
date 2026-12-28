@@ -264,10 +264,8 @@ export function createBrowserScreencastFramePacer(
     }
 
     // Retain the newest throttled frame: a static page may never emit another.
-    clearPendingDuplicateAck(true)
-    if (pendingFrame?.sessionId !== frame.sessionId) {
-      ackScreencastFrame(pendingFrame?.sessionId)
-    }
+    // Replaced frames also consume a credit each, even within the same CDP session.
+    paceDuplicateAck(pendingFrame?.sessionId)
     pendingFrame = frame
     if (pendingFrameTimer) {
       return

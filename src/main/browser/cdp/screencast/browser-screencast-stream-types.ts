@@ -9,10 +9,13 @@ export type BrowserScreencastOptions = {
   quality: number
   maxWidth: number
   maxHeight: number
+  /** When set, a still may exceed the live dimensions if it fits this encoded byte limit. */
+  maxStillFrameBytes?: number
   viewportWidth?: number
   viewportHeight?: number
   deviceScaleFactor?: number
   mobile?: boolean
+  fitMobileViewport?: boolean
   everyNthFrame: number
   minFrameIntervalMs: number
   onFrame: (bytes: Uint8Array<ArrayBufferLike>) => boolean | void
@@ -35,12 +38,17 @@ export type BrowserScreencastOptions = {
 
 export type BrowserScreencastViewport = Pick<
   BrowserScreencastOptions,
-  'viewportWidth' | 'viewportHeight' | 'deviceScaleFactor' | 'mobile'
+  'viewportWidth' | 'viewportHeight' | 'deviceScaleFactor' | 'mobile' | 'fitMobileViewport'
 >
 
 export type BrowserScreencastFrameBudget = Pick<
   BrowserScreencastOptions,
-  'quality' | 'maxWidth' | 'maxHeight' | 'everyNthFrame' | 'minFrameIntervalMs'
+  | 'quality'
+  | 'maxWidth'
+  | 'maxHeight'
+  | 'maxStillFrameBytes'
+  | 'everyNthFrame'
+  | 'minFrameIntervalMs'
 >
 
 export type BrowserScreencastLaneViewers = Pick<

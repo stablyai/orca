@@ -107,33 +107,51 @@ export function createBrowserScreencastLane(
     invalidateDeviceMetrics: deps.invalidateDeviceMetrics,
     runExclusive: deps.runExclusiveCapture
   })
-  const restartScreencast = (): Promise<void> =>
-    enqueue(async () => {
-      if (!isClosed() && !isStopping()) {
-        await startScreencast()
+  const restartScreencast = async (): Promise<void> => {
+    if (isClosed() || isStopping()) {
+      return
+    }
+    try {
+      // Chromium rejects Page.startScreencast while the previous encoder is active.
+      await sendCommand('Page.stopScreencast')
+      if (isClosed() || isStopping()) {
+        return
       }
-    })
+      await startScreencast()
+    } catch (error) {
+      if (!isClosed() && !isStopping()) {
+        options.onError?.('Could not restart the browser stream.')
+      }
+      throw error
+    }
+  }
+  let latestLiveFrame: BrowserScreencastFrameMetadata | null = null
   const motionQuality = createBrowserScreencastMotionQuality({
     options,
     isBacklogged: () => options.isViewerBacklogged?.() === true,
-    restartScreencast: () => void restartScreencast().catch(() => {}),
-    sendSharpFrame: () => void enqueue(() => snapshotCapture.emitStillFrame())
+    restartScreencast: () => void enqueue(restartScreencast).catch(() => {}),
+    sendSharpFrame: (metadata, budget) => {
+      void enqueue(async () => {
+        if (latestLiveFrame === metadata) {
+          await snapshotCapture.emitStillFrame({ metadata, budget })
+        }
+      })
+    }
   })
   const handleFrame = createBrowserScreencastFrameHandler({
     options,
     isClosed,
     isStopping,
     queueFrame: (frame) => {
-      const { imageWidth, imageHeight } = frame.metadata
-      motionQuality.noteLiveFrame(
-        imageWidth && imageHeight ? { width: imageWidth, height: imageHeight } : null
-      )
+      latestLiveFrame = frame.metadata
+      motionQuality.noteLiveFrame(frame.metadata)
       framePacer.queueFrame(frame)
     },
     isDuplicateRawLiveFrame: framePacer.isDuplicateRawLiveFrame,
     ackScreencastFrame: framePacer.ackFrame,
     ackDuplicateScreencastFrame: framePacer.paceDuplicateAck,
     scheduleNavigationFrameCapture: (reason) => {
+      latestLiveFrame = null
       if (reason === 'viewport-recovery') {
         deps.invalidateDeviceMetrics?.()
       }
@@ -165,7 +183,7 @@ export function createBrowserScreencastLane(
         }
         motionQuality.setFullBudget(budget)
         // Chromium needs a restart for frame caps; the pacer reads its interval live.
-        await startScreencast()
+        await restartScreencast()
       }),
     stop: () => {
       if (isClosed() || stopping) {
@@ -199,7 +217,10 @@ export function createBrowserScreencastLane(
       })
     },
     handleFrame,
-    scheduleNavigationFrameCapture: () => snapshotCapture.scheduleNavigationFrameCapture(),
+    scheduleNavigationFrameCapture: () => {
+      latestLiveFrame = null
+      snapshotCapture.scheduleNavigationFrameCapture()
+    },
     emitCleanFrame: async (cleanMark, cleanOptions) => {
       if (isClosed() || isStopping() || cleanOptions?.signal?.aborted) {
         return false
@@ -227,6 +248,7 @@ export function createBrowserScreencastLane(
       await snapshotCapture.emitSnapshotFrame(false)
     },
     setViewport: (viewport) => {
+      latestLiveFrame = null
       Object.assign(options, viewport)
       framePacer.invalidateRawDuplicateCache()
     },
