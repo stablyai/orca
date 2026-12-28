@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { LocalTask } from '../../../../../shared/work-items/local-task'
+import type { LocalTask } from '#shared/work-items/local-task'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TaskPageGroups } from '../task-page-groups'
 import { useLocalTasks } from './use-local-tasks'

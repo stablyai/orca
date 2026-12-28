@@ -10,7 +10,6 @@ import {
   type WorkspaceIntentName,
   type WorkspaceIntentWorkItem
 } from '../workspace/naming/workspace-name'
-import { isLocalTaskUrl } from '../work-items/local-task'
 import { isWorkItemLookupText } from './work-item-lookup-text'
 
 export type WorkspaceSourceProvider = FolderWorkspaceLinkedTask['provider']
@@ -79,9 +78,6 @@ function isJiraIssueUrl(url: string): boolean {
 export function getWorkspaceSourceProvider(item: WorkspaceSourceItemLike): WorkspaceSourceProvider {
   if (item.provider) {
     return item.provider
-  }
-  if (isLocalTaskUrl(item.url)) {
-    return 'local'
   }
   if (item.linearIdentifier) {
     return 'linear'

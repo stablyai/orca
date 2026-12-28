@@ -6,7 +6,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { WorkspaceSourceSelectionKind } from '../../../../../shared/new-workspace/workspace-source'
+import type { WorkspaceSourceSelectionKind } from '#shared/new-workspace/workspace-source'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type {
   SmartNameMode,

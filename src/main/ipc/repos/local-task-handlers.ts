@@ -1,25 +1,29 @@
 import * as z from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { LOCAL_TASK_STATUSES } from '#shared/work-items/local-task'
 import type { Store } from '../../persistence/loading-store/store'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
-const ProjectId = z.string().min(1)
-const TaskId = z.number().int().positive()
-
-const ListArgs = z.object({ projectId: ProjectId })
-const CreateArgs = z.object({
-  projectId: ProjectId,
-  title: z.string(),
-  description: z.string().optional()
-})
-const UpdateArgs = z.object({
-  projectId: ProjectId,
-  id: TaskId,
-  title: z.string().optional(),
-  description: z.string().optional(),
-  status: z.enum(LOCAL_TASK_STATUSES).optional()
-})
-const DeleteArgs = z.object({ projectId: ProjectId, id: TaskId })
+const ListArgs = lazyZodSchema(() => z.object({ projectId: z.string().min(1) }))
+const CreateArgs = lazyZodSchema(() =>
+  z.object({
+    projectId: z.string().min(1),
+    title: z.string(),
+    description: z.string().optional()
+  })
+)
+const UpdateArgs = lazyZodSchema(() =>
+  z.object({
+    projectId: z.string().min(1),
+    id: z.number().int().positive(),
+    title: z.string().optional(),
+    description: z.string().optional(),
+    status: z.enum(LOCAL_TASK_STATUSES).optional()
+  })
+)
+const DeleteArgs = lazyZodSchema(() =>
+  z.object({ projectId: z.string().min(1), id: z.number().int().positive() })
+)
 
 export function registerLocalTaskHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   const { localTasks } = store.parts

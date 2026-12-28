@@ -4,7 +4,7 @@ import type {
   LocalTaskCreateInput,
   LocalTaskPatch,
   LocalTaskStatus
-} from '../../../../../shared/work-items/local-task'
+} from '#shared/work-items/local-task'
 
 /** `tasks` is null when the saved tasks could not be read. */
 type LoadedLocalTasks = { projectId: string; tasks: LocalTask[] | null }

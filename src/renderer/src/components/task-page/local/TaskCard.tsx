@@ -3,7 +3,7 @@ import {
   LOCAL_TASK_STATUSES,
   type LocalTask,
   type LocalTaskStatus
-} from '../../../../../shared/work-items/local-task'
+} from '#shared/work-items/local-task'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,

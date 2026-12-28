@@ -4,7 +4,7 @@ import {
   LOCAL_TASK_STATUSES,
   type LocalTask,
   type LocalTaskStatus
-} from '../../../../../shared/work-items/local-task'
+} from '#shared/work-items/local-task'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'

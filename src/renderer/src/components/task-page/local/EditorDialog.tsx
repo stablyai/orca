@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LOCAL_TASK_STATUSES, isLocalTaskStatus } from '../../../../../shared/work-items/local-task'
+import { LOCAL_TASK_STATUSES, isLocalTaskStatus } from '#shared/work-items/local-task'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,

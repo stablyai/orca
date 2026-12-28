@@ -1,4 +1,4 @@
-import type { LocalTaskStatus } from '../../../../../shared/work-items/local-task'
+import type { LocalTaskStatus } from '#shared/work-items/local-task'
 import type { Translate } from '@/i18n/use-translate'
 
 export function localTaskStatusLabel(status: LocalTaskStatus, t: Translate): string {
