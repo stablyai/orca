@@ -68,6 +68,8 @@ export type MobileNativeChatTailFollow = {
     pinnedTurn: () => boolean
     onSendPinned: () => void
     onSentRowGone: (fromEnd: number) => void
+    onLeaveTail: () => void
+    onReturnToTail: () => void
   }
   showJumpToTail: boolean
   pinToTail: (event?: LayoutChangeEvent) => void
@@ -349,7 +351,9 @@ export function useMobileNativeChatTailFollow(args: {
       onPlaceRestored,
       pinnedTurn: pinned.active,
       onSendPinned,
-      onSentRowGone
+      onSentRowGone,
+      onLeaveTail: releaseFollow,
+      onReturnToTail: jumpToTail
     },
     showJumpToTail,
     pinToTail,

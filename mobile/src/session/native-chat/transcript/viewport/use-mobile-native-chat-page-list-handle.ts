@@ -32,6 +32,8 @@ export function useMobileNativeChatPageListHandle<
     isFollowing: () => boolean
     unhold: () => void
     redraw: () => void
+    /** Going to the end ends a status-bar tap's trip to the top. */
+    cancelTopTrip: () => void
   }
 ): void {
   const {
@@ -45,11 +47,13 @@ export function useMobileNativeChatPageListHandle<
     touching,
     isFollowing,
     unhold,
-    redraw
+    redraw,
+    cancelTopTrip
   } = args
   useImperativeHandle(ref, () => {
     const toEnd = (eased: boolean) => {
       sendPin.interrupt()
+      cancelTopTrip()
       const { rowKeys, keys, first, last, n } = latest.current
       const pinned = sendPin.pinnedRow()
       // The room below a pinned row is measured from it, so a jump must not undraw that row.
@@ -98,6 +102,7 @@ export function useMobileNativeChatPageListHandle<
       }
     }
   }, [
+    cancelTopTrip,
     isFollowing,
     latest,
     notePlace,
