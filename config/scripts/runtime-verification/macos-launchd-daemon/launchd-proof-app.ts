@@ -57,6 +57,8 @@ export const JIT_VERSION = process.env.NEW ?? ''
 export const INSTALLED_VERSION = JIT_VERSION.includes('-')
   ? '1.4.325-adhoc.20260101000000'
   : '1.4.324'
+/** Always later than JIT_VERSION: a fixed one silently became the version under test. */
+export const NEXT_VERSION = JIT_VERSION.replace(/\d+$/, (n) => String(Number(n) + 1))
 const assets = process.env.ORCA_PROOF_ASSETS ?? ''
 export const report: Record<string, unknown> = {}
 export const fallbacks: string[] = []

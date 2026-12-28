@@ -82,3 +82,6 @@ HOSTCRASH Added before any run. v1.4.326, macOS 15 Apple silicon and Intel. The 
           Bun is worse if anything of its lasts over 10 s longer than Node's longest in that situation, or if more is left after 10 crashes.
           Harness fault, run 52390942223: HOSTCRASH lacked an import and stopped before any crash. The run was cancelled minutes in, before any
           other job had finished, to stay at 4 Macs; all of it starts again.
+          Harness fault, run 52392221395: the proof's pretend next version was a fixed 1.4.326, now the version under test, so delivery, lifecycle
+          and strike-planted could not pass on any of the four Macs. Now always one after NEW. No bar changed; only `identity proof` is
+          rerun, on all four, and both runs are reported.

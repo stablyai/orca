@@ -14,6 +14,7 @@ import {
   freshProfile,
   INSTALLED_VERSION,
   JIT_VERSION,
+  NEXT_VERSION,
   launch,
   prepareCopy,
   profile,
@@ -98,11 +99,11 @@ export async function proveDelivery(): Promise<void> {
   )
   const { execPath } = describeMacDaemonCopy(copy ?? '', 'bun-jit')
   releaseMacDaemonCopy(copy ?? '')
-  await removeUnusedMacDaemonJitCopies(root, '1.4.326', 'on')
+  await removeUnusedMacDaemonJitCopies(root, NEXT_VERSION, 'on')
   check(existsSync(execPath), 'a copy that a live daemon runs from is not deleted')
   await stop(updated.session)
   await delay(500)
-  await removeUnusedMacDaemonJitCopies(root, '1.4.326', 'on')
+  await removeUnusedMacDaemonJitCopies(root, NEXT_VERSION, 'on')
   check(!existsSync(execPath), 'it is deleted once nothing runs from it')
   quitApp()
 }

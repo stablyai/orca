@@ -30,6 +30,7 @@ import {
   freshProfile,
   INSTALLED_VERSION,
   JIT_VERSION,
+  NEXT_VERSION,
   launch,
   phase,
   plantBrokenJitCopy,
@@ -128,7 +129,7 @@ async function lifecycle(): Promise<void> {
   kept.session.release()
 
   // The next update is what returns it to Node, with the same terminal.
-  profile.version = '1.4.326'
+  profile.version = NEXT_VERSION
   const downgraded = await launch()
   await proveIdentity(downgraded.session, 'node')
   await downgraded.session.openShell('kept')

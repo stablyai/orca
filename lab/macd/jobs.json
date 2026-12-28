@@ -1,63 +1,22 @@
 {
-  "adhoc": "1.4.326",
-  "helper_run": "",
-  "check": [
-    {
-      "os": "macos-15",
-      "part": "hostcrash",
-      "again": 1
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "hostcrash"
-    },
-    {
-      "os": "macos-15",
-      "part": "fresh switchoff update updater"
-    },
-    {
-      "os": "macos-26",
-      "part": "fresh switchoff update updater"
-    },
-    {
-      "os": "xcode-27",
-      "part": "fresh switchoff update updater"
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "fresh switchoff update updater"
-    },
-    {
-      "os": "macos-15",
-      "part": "identity proof"
-    },
-    {
-      "os": "macos-26",
-      "part": "identity proof"
-    },
-    {
-      "os": "xcode-27",
-      "part": "identity proof"
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "identity proof"
-    },
-    {
-      "os": "macos-15",
-      "part": "privacy"
-    },
-    {
-      "os": "macos-26",
-      "part": "privacy"
-    },
-    {
-      "os": "xcode-27",
-      "part": "privacy"
-    },
-    {
-      "os": "macos-15-intel",
-      "part": "privacy"
-    }
-  ]
+ "adhoc": "1.4.326",
+ "helper_run": "",
+ "check": [
+  {
+   "os": "macos-15-intel",
+   "part": "identity proof"
+  },
+  {
+   "os": "macos-15",
+   "part": "identity proof"
+  },
+  {
+   "os": "macos-26",
+   "part": "identity proof"
+  },
+  {
+   "os": "xcode-27",
+   "part": "identity proof"
+  }
+ ]
 }

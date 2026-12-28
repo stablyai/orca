@@ -25,6 +25,7 @@ import {
   freshProfile,
   INSTALLED_VERSION,
   JIT_VERSION,
+  NEXT_VERSION,
   launch,
   plantBrokenJitCopy,
   profile,
@@ -99,7 +100,7 @@ export async function proveOneStrike(kind: 'exits' | 'hangs' | 'planted'): Promi
   const second = await launch()
   await proveIdentity(second.session, 'node')
   await stop(second.session)
-  await startApp('1.4.326')
+  await startApp(NEXT_VERSION)
   check(daemonJitSelection() === 'on', 'the next app version tries it again')
   quitApp()
   report[`strike-${kind}`] = { refusedAfterMs, firstMs: first.readyMs, secondMs: second.readyMs }
