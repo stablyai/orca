@@ -72,7 +72,7 @@ async function wakeStoppedManagedOrcadForTunnel(input: OrcadTunnelPortInput): Pr
   }
 }
 
-const REDIAL_PORT_READ_TIMEOUT_MS = 15_000
+const REDIAL_PORT_READ_TIMEOUT_MS = 5_000
 
 /** Bounded, so a half-dead SSH link can't hold the redial; null dials the tunnel as it is. */
 export function readPublishedPortBeforeRedial(

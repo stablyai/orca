@@ -100,6 +100,7 @@ function setup() {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -209,4 +210,17 @@ it('looks again once the port is readable after another Orca answered on the gue
   readPublishedPort.mockResolvedValue(6801)
   await rebuild()
   expect(opened).toEqual([6768, 6801])
+})
+
+it('keeps the tunnel when the port read never answers, for the redial and a request that joined it', async () => {
+  const { rebuild, ensure, opened, readPublishedPort } = setup()
+  await rebuild()
+  vi.useFakeTimers()
+  readPublishedPort.mockReturnValue(Promise.withResolvers<number | null>().promise)
+  const redial = rebuild()
+  const request = ensure()
+  await vi.advanceTimersByTimeAsync(5_000)
+  await Promise.all([redial, request])
+  expect(readPublishedPort).toHaveBeenCalledTimes(1)
+  expect(opened).toEqual([6768])
 })
