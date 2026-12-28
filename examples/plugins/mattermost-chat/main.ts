@@ -256,8 +256,10 @@ class Reader {
     limit: number,
     signal: AbortSignal
   ): Promise<Incoming[]> {
+    const until = before && (await this.api.call<Post>(`/posts/${before}`, { signal })).create_at
+    const from = before ? `&fromPost=${before}&fromCreateAt=${until}` : ''
     const path = thread
-      ? `/posts/${thread}/thread?direction=up&perPage=${limit}&fromPost=${before ?? ''}`
+      ? `/posts/${thread}/thread?direction=up&perPage=${limit}${from}`
       : `/channels/${chat}/posts?per_page=${limit * 2}&before=${before ?? ''}`
     const { posts } = await this.api.call<{ posts: Record<string, Post> }>(path, { signal })
     const said = Object.values(posts)
