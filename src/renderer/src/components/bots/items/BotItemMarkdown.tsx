@@ -31,6 +31,9 @@ export const BotItemMarkdown = memo(function BotItemMarkdown({
       renderCodeBlock={NativeChatDeferredCodeBlock}
       linkifyFilePaths
       renderImage={renderImage}
+      // Comment images only resolve against the comment's own attachments, so the shared host-link
+      // preview node would be rejected and its link peek suppressed with no inline image to show.
+      linkedImagePreviews={renderImage === undefined}
       className={cn(ITEM_DENSITY, className)}
     />
   )

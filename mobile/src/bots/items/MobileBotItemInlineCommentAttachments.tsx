@@ -11,10 +11,7 @@ import {
   type LayoutChangeEvent
 } from 'react-native'
 import { botItemCommentImages } from '../../../../src/shared/bots/items/bot-items'
-import {
-  collectBotItemInlineImageMatches,
-  matchBotItemCommentImage
-} from '../../../../src/shared/bots/bot-item-inline-images'
+import { matchBotItemCommentImage } from '../../../../src/shared/bots/bot-item-inline-image-match'
 import { botItemCommentFiles } from '../../../../src/shared/bots/items/bot-item-comment-files'
 import { classifyRemoteChatImageUrl } from '../../../../src/shared/native-chat/media/remote-chat-image-url'
 import type { MarkdownImageRender } from '../../components/markdown/blocks/mobile-markdown-blocks'
@@ -39,7 +36,10 @@ import {
   useBotItemCommentHostImages,
   useWebCommentImageGridVisible
 } from './use-bot-item-comment-images'
-import { mobileRenderedInlineImagePaths } from './mobile-inline-image-placement'
+import {
+  mobileInlineImageGalleryImages,
+  mobileRenderedInlineImagePaths
+} from './mobile-inline-image-placement'
 
 const INLINE_MAX_HEIGHT = 240
 const INLINE_TABLE_MAX_HEIGHT = 140
@@ -129,17 +129,17 @@ export function MobileBotItemInlineCommentAttachments({
   const { files } = botItemCommentFiles(typeof data.text === 'string' ? data.text : '')
   const imageSource = useMemo(() => (client ? { client, worktreeId: '' } : null), [client])
   const bodyText = text ?? mobileBotItemCommentWords(data)
-  const inlineMatches = useMemo(
-    () => collectBotItemInlineImageMatches(bodyText, images),
-    [bodyText, images]
-  )
   const renderedInlinePaths = useMemo(
     () => mobileRenderedInlineImagePaths(bodyText, images),
     [bodyText, images]
   )
   const galleryImages = useMemo(
-    () => toMobileCommentImages(inlineMatches.galleryImages, attachedImageLabel),
-    [attachedImageLabel, inlineMatches.galleryImages]
+    () =>
+      toMobileCommentImages(
+        mobileInlineImageGalleryImages(images, renderedInlinePaths),
+        attachedImageLabel
+      ),
+    [attachedImageLabel, images, renderedInlinePaths]
   )
   const bottomImages = useMemo(
     () =>

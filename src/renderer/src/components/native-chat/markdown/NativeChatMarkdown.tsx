@@ -108,6 +108,11 @@ type NativeChatMarkdownProps = Omit<
   chatSyntax?: boolean
   /** Optional surface-specific Markdown image override; return undefined to keep default rendering. */
   renderImage?: NativeChatMarkdownImageRenderer
+  /**
+   * Draw host-image links as inline previews and suppress their link peek. Turn off when the
+   * surface's image renderer rejects the rewritten file-href preview nodes (Bot Item comments).
+   */
+  linkedImagePreviews?: boolean
 }
 
 const NO_CHAT_SYNTAX: CommentMarkdownExtension = {
@@ -140,7 +145,8 @@ function withFileDestinations(
     slackMentions,
     slackPeople,
     invocations
-  }: NativeChatMentionOptions
+  }: NativeChatMentionOptions,
+  linkedImagePreviews = true
 ): CommentMarkdownExtension {
   const names = mentionNames ?? (slackMentions || slackPeople || invocations ? NO_NAMES : null)
   const mentions = names
@@ -160,7 +166,7 @@ function withFileDestinations(
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
       remarkCodexFileCitations,
-      remarkNativeChatFileDestinations,
+      [remarkNativeChatFileDestinations, { linkedImagePreviews }],
       ...(mentions?.remarkPlugins ?? []),
       ...items.remarkPlugins
     ],
@@ -224,10 +230,13 @@ function createNativeChatImageExtension(
   renderImages: boolean,
   chatSyntax: boolean,
   documentVariant: boolean,
-  renderImage?: NativeChatMarkdownImageRenderer
+  renderImage?: NativeChatMarkdownImageRenderer,
+  linkedImagePreviews = true
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
-  const chat = chatSyntax ? withFileDestinations(visualExtension, mentions) : NO_CHAT_SYNTAX
+  const chat = chatSyntax
+    ? withFileDestinations(visualExtension, mentions, linkedImagePreviews)
+    : NO_CHAT_SYNTAX
   const base = documentVariant && chatSyntax ? withInsightCallouts(chat) : chat
   return {
     ...base,
@@ -321,6 +330,7 @@ export function NativeChatMarkdown({
   extension: callerExtension,
   githubRepo: callerRepo,
   renderImage,
+  linkedImagePreviews = true,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
@@ -341,7 +351,8 @@ export function NativeChatMarkdown({
       renderImages,
       chatSyntax,
       variant === 'document',
-      renderImage
+      renderImage,
+      linkedImagePreviews
     )
     return withCallerExtension(imageCount ? withImageTags(base, imageCount) : base, callerExtension)
   }, [
@@ -353,6 +364,7 @@ export function NativeChatMarkdown({
     mentionNames,
     onLinkClick,
     renderImage,
+    linkedImagePreviews,
     renderImages,
     slackMentions,
     slackPeople,

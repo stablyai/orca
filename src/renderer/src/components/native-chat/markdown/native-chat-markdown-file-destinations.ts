@@ -133,7 +133,8 @@ function fileRewrite(url: string | undefined): FileRewrite | null {
  */
 function rewriteFileDestinations(
   node: MarkdownNode,
-  definitions: Map<string, ResolvedDefinition>
+  definitions: Map<string, ResolvedDefinition>,
+  linkedImagePreviewsEnabled: boolean
 ): void {
   const definition =
     (node.type === 'linkReference' || node.type === 'imageReference') && node.identifier
@@ -158,8 +159,11 @@ function rewriteFileDestinations(
   // One pass builds the new child list, so many previewing paragraphs stay linear.
   let children: MarkdownNode[] | undefined
   node.children.forEach((child, index) => {
-    const previews = child.type === 'paragraph' ? linkedImagePreviews(child, definitions) : null
-    rewriteFileDestinations(child, definitions)
+    const previews =
+      linkedImagePreviewsEnabled && child.type === 'paragraph'
+        ? linkedImagePreviews(child, definitions)
+        : null
+    rewriteFileDestinations(child, definitions, linkedImagePreviewsEnabled)
     if (previews && !children) {
       children = node.children!.slice(0, index)
     }
@@ -174,7 +178,19 @@ function rewriteFileDestinations(
   }
 }
 
-export function remarkNativeChatFileDestinations(): (tree: MarkdownNode) => void {
+export type NativeChatFileDestinationsOptions = {
+  /**
+   * Draw host-image links as inline images below their paragraph and mark the link previewed. A
+   * surface whose image renderer rejects rewritten file-href nodes (Bot Item comments resolve only
+   * their own attachments) turns this off so the link keeps its independent link preview.
+   */
+  linkedImagePreviews?: boolean
+}
+
+export function remarkNativeChatFileDestinations(
+  options: NativeChatFileDestinationsOptions = {}
+): (tree: MarkdownNode) => void {
+  const linkedImagePreviewsEnabled = options.linkedImagePreviews ?? true
   return (tree) => {
     const definitions = new Map<string, ResolvedDefinition>()
     function collectDefinitions(node: MarkdownNode): void {
@@ -193,6 +209,6 @@ export function remarkNativeChatFileDestinations(): (tree: MarkdownNode) => void
       }
     }
     collectDefinitions(tree)
-    rewriteFileDestinations(tree, definitions)
+    rewriteFileDestinations(tree, definitions, linkedImagePreviewsEnabled)
   }
 }

@@ -228,7 +228,42 @@ describe('collectBotItemInlineImageMatches', () => {
 
     const entity = collectBotItemInlineImageMatches('![x](a&amp;b.png)', [AMPERSAND_FILE])
     expect(entity.referencedImages).toEqual([AMPERSAND_FILE])
-    expect(matchBotItemCommentImage('a&amp;b.png', [AMPERSAND_FILE])).toBe(AMPERSAND_FILE)
+    // The parser boundary already decoded the entity; the matcher takes that decoded destination.
+    expect(matchBotItemCommentImage('a&b.png', [AMPERSAND_FILE])).toBe(AMPERSAND_FILE)
+  })
+
+  it('does not decode character references a second time and match a sibling attachment', () => {
+    const literalEntityFile: BotItemCommentImage = {
+      path: '/host/agent-session-attachments/66666666-7777-8888-9999-000000000004/a&amp;b.png',
+      name: 'a&amp;b.png',
+      bytes: 90
+    }
+    // The Markdown parser decodes `&amp;amp;` once to `a&amp;b.png`; a second decode would wrongly
+    // satisfy the sibling attachment literally named `a&b.png`.
+    const result = collectBotItemInlineImageMatches('![x](a&amp;amp;b.png)', [
+      AMPERSAND_FILE,
+      literalEntityFile
+    ])
+    expect(result.referencedImages).toEqual([literalEntityFile])
+    expect(result.unreferencedImages).toEqual([AMPERSAND_FILE])
+  })
+
+  it('does not treat image syntax inside chat math as an image reference', () => {
+    const inlineMath = collectBotItemInlineImageMatches('$![x](option-a.png)$', [COMMITTED_A])
+    expect(inlineMath.referencedImages).toEqual([])
+    expect(inlineMath.unreferencedImages).toEqual([COMMITTED_A])
+
+    const displayMath = collectBotItemInlineImageMatches('$$![x](option-a.png)$$', [COMMITTED_A])
+    expect(displayMath.referencedImages).toEqual([])
+
+    const escapedParenMath = collectBotItemInlineImageMatches('\\(![x](option-a.png)\\)', [
+      COMMITTED_A
+    ])
+    expect(escapedParenMath.referencedImages).toEqual([])
+
+    // An unclosed math delimiter renders as ordinary text, so the image still counts.
+    const unclosed = collectBotItemInlineImageMatches('$![x](option-a.png)', [COMMITTED_A])
+    expect(unclosed.referencedImages).toEqual([COMMITTED_A])
   })
 
   it('does not treat images inside container code fences as references', () => {
