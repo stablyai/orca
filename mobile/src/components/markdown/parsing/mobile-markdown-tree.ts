@@ -142,7 +142,7 @@ function summaryPhrasing(html: string, env: MathEnv): PhrasingContent[] {
 /** markdown-it's flat token stream as the mdast tree the renderer draws. */
 function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
   const root: Root = { type: 'root', children: [] }
-  const lines = source.split('\n')
+  const lines = source.includes('\r') ? source.split(/\r\n?|\n/) : source.split('\n')
   const stack: Parent[] = [root]
   let table: Table | undefined
   const open = (node: Parent & RootContent): void => {
