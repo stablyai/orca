@@ -127,8 +127,12 @@ function hiddenRowsOf(
     if (!tab) {
       return []
     }
-    const { worktreeId, hostId, name } = tab
-    const { runtimeOwnerEnvironmentId } = state.getKnownWorktreeById(worktreeId, hostId) ?? {}
+    const { worktreeId, name } = tab
+    // The workspace names both its host and its server, as the listed rows do.
+    const { hostId, runtimeOwnerEnvironmentId } = state.getKnownWorktreeById(
+      worktreeId,
+      tab.hostId
+    ) ?? { hostId: tab.hostId }
     const origin = { worktreeId, hostId, runtimeOwnerEnvironmentId, session: key }
     return [{ ...activitySourceKeys(state, bots, origin), name }]
   })
