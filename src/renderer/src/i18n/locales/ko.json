@@ -15288,9 +15288,9 @@
           "noServers": "서버 없음",
           "makeLocalDefault": "새 프로젝트를 이 컴퓨터에서 열기",
           "updateArrow": "→ {{version}}",
-          "wslProjectsMoved": "일부 WSL 프로젝트는 해당 컴퓨터의 Orca 앱에서만 열립니다.",
+          "wslProjectsMoved": "일부 WSL 프로젝트는 해당 컴퓨터의 Orca 앱에서만 열립니다",
           "wslProjectsMovedHelp": "해당 컴퓨터의 Orca 앱이 일부 프로젝트를 WSL 호스트로 이동했지만 orca serve에서는 열 수 없습니다. 거기서 orca serve를 중지하고 Orca 앱을 열어 사용하세요.",
-          "wslProjectsNeedApp": "해당 WSL 프로젝트에는 Orca 앱이 필요합니다.",
+          "wslProjectsNeedApp": "해당 WSL 프로젝트에는 Orca 앱이 필요합니다",
           "wslProjectsNeedAppHelp": "이 서버에는 WSL 배포판 내부에 프로젝트가 있습니다. WSL 호스트는 Orca 앱에서만 실행되므로 이 프로젝트에는 orca serve 대신 해당 컴퓨터의 Orca 앱을 서버로 사용하세요.",
           "sharedLinks_other": "공유됨 · 링크 {{count}}개",
           "sharedLinks_one": "공유됨 · 링크 {{count}}개"
