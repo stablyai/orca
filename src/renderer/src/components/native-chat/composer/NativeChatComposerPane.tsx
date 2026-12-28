@@ -77,6 +77,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     )
     const caretState = useNativeChatComposerCaret(draftScopeKey, draft.length)
     const { caret, setCaret, activeSuggestion, setActiveSuggestion } = caretState
+    const onCaret = launchPrompt?.toolbar?.onCaret
+    useLayoutEffect(() => onCaret?.(draft, caret), [onCaret, draft, caret])
     useNativeChatLaunchDraftAdoption({
       terminalTabId,
       agent,
@@ -148,10 +150,11 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       [targetPtyId]
     )
 
+    const acceptsImages = structuredTransport?.acceptsImages !== false
     const attachments = useNativeChatComposerAttachments({
       attachmentScopeKey: draftScopeKey,
       allowWithoutTarget: Boolean(structuredTransport),
-      acceptsImages: structuredTransport?.acceptsImages !== false,
+      acceptsImages,
       imageReferences: Boolean(structuredTransport),
       caret,
       disabled,
@@ -177,6 +180,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       disabled,
       attachResolvedPaths,
       pendingChips: attachments.pendingChips,
+      // Terminal chats send images separately and have no inline image reference to place.
+      scopeEditor: structuredTransport ? attachments.scopeEditor : undefined,
+      imageSlot: acceptsImages && !editSession && !launchPrompt,
       setNotice
     })
 
@@ -185,7 +191,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
       attachmentScopeKey: draftScopeKey,
-      acceptsImages: structuredTransport?.acceptsImages !== false,
+      acceptsImages,
       textareaRef,
       isComposing: imeEnterGesture.isComposing,
       caret,
@@ -245,6 +251,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     })
 
     const ptyCommandRouting = {
+      draftScopeKey,
       ...ptyCommandTarget,
       ...sessionOptions.ptyCommandRouting,
       answerCommandLocally,
@@ -254,7 +261,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       setNotice
     }
     const sendPty = useNativeChatPtyComposerSend({
-      draftScopeKey,
       ...ptyCommandRouting,
       draft,
       imageAttachments,
@@ -275,6 +281,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       disabled,
       ...mentions.submitHold,
+      preparingDrop: fileDrops.preparingDrop,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -289,6 +296,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       messageDelivery: submission.messageDelivery,
       imageAttachments,
       pastedTextSaving: attachments.pastedTextSaving,
+      preparingDrop: fileDrops.preparingDrop,
       disabled,
       structuredTransport,
       editSession,
@@ -342,16 +350,18 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       recall: editSession ? undefined : recall.recall,
       isComposing: imeEnterGesture.isComposing,
       completePickerItem: editSession ? chooseEditItem : goalMode.interceptPick(completeItem),
-      dispatchPickerCommand: editSession
-        ? chooseEditItem
-        : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
+      // Like an edit, a drop awaiting its first chip may complete text but cannot dispatch it.
+      dispatchPickerCommand:
+        editSession || fileDrops.preparingDrop
+          ? chooseEditItem
+          : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
       send: sendDraft,
-      hasAttachments: imageAttachments.length > 0,
+      hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),
-      chordSteersHead: sendButton.chordSteersHead,
-      alternateSend: sendButton.alternateSend,
+      ...sendButton,
+      onPageEscape: launchPrompt?.toolbar?.onEscape,
       chordHold: steerChord.hold,
       setActiveSuggestion: picker.navigateSuggestion,
       setDraft,
@@ -397,6 +407,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             activeSuggestion={mentions.activeIndex ?? activeSuggestion}
             notices={up.notices}
             numberImages={Boolean(structuredTransport)}
+            acceptsImages={acceptsImages}
             attachmentEnvironmentId={structuredTransport?.runtimeEnvironmentId ?? undefined}
             terminalHost={structuredTransport ? undefined : imageOwner?.runtimeContext}
             {...sendButton}

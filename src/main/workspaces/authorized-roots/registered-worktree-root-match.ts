@@ -4,7 +4,7 @@ import {
   isDescendantOrEqualExact
 } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { hasLocalTaskFolderRoot } from '../../filesystem/access/local-task-folder-roots'
 

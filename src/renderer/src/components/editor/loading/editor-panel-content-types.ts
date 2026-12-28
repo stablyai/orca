@@ -64,6 +64,8 @@ export type DiffContent = GitDiffResult & {
   loadError?: string
   /** The failure was the offline WSL bridge; `loadError` is translated, so it can't tell. */
   refusedOffline?: true
+  /** The stopped WSL distro (lower-cased) that refused it. */
+  refusedByStoppedDistro?: string
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
 }

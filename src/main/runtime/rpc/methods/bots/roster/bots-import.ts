@@ -2,16 +2,13 @@
 // cards the new bot puts in its chat (`orca bot import plan|done`).
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import {
-  botImportDoneBody,
-  botImportPlanBody
-} from '../../../../../../shared/bots/create/bot-import-cards'
-import type { AgentJournalPlainStatusItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { botImportDoneBody, botImportPlanBody } from '#shared/bots/create/bot-import-cards'
+import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   BotImportDoneCard,
   BotImportPlanCard,
   BotImportSources
-} from '../../../../../../shared/rpc-contract/bots-import-params'
+} from '#shared/rpc-contract/bots-import-params'
 import { findBotImportSources } from '../../../../../bots/create/bot-import-sources'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'

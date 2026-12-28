@@ -1,6 +1,6 @@
 // Authoritative host provenance extraction for target-selection and bot-setup changes.
-import type * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection as TargetSel } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type * as ps from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection as TargetSel } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { botOfCaller, botOfToken, type BotCallerRuntime } from '../../../bots/access/bot-of-caller'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RpcContext } from '../core'

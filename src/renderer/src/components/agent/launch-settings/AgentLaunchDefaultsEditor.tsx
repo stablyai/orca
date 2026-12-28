@@ -183,6 +183,10 @@ export function AgentDefaultArgsInput({
                 event.currentTarget.blur()
               }
               if (event.key === 'Escape') {
+                if (argsDraft !== argsOverride || onDiscardArgs) {
+                  // Settings closes on an Escape nothing has handled.
+                  event.preventDefault()
+                }
                 setDraft(null)
                 onDiscardArgs?.()
               }
@@ -304,6 +308,9 @@ export function AgentDefaultEnvInput({
               event.currentTarget.blur()
             }
             if (event.key === 'Escape') {
+              if (envDraft !== draftSeed) {
+                event.preventDefault()
+              }
               setDraft(null)
               setEnvDraftError(null)
             }

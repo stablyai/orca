@@ -4,9 +4,9 @@ import {
   getLocalProjectWorktreeGitOptions,
   type LocalProjectWorktreeGitOptions
 } from './project-runtime-git-options'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { comparableLocalPath } from '../../filesystem/comparable-local-path'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 function getCandidateLocalWorktreePaths(
   worktreePath: string,

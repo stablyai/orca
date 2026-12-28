@@ -20,6 +20,7 @@ import {
   trustHostKey,
   type TrustedHostKeyEvidence
 } from './ssh-host-key-store'
+import { revokedKnownHostsKeys } from './ssh-known-hosts'
 import {
   loadKnownHostsEvidence,
   resolveKnownHostsFiles,
@@ -104,10 +105,20 @@ export async function installSsh2HostKeyVerification(
     await host.loadTrustSources(sshGSuppressedSiteConfig)
   const siteConfigSuppressed = siteMayRestrict
   const knownHostsEntries = knownHostsEvidence.entries
-  const storedKeyTypes = storedKeyTypesForEndpoint(
+  const port = config.port ?? 22
+  const storedKeyTypes = storedKeyTypesForEndpoint(trustedHostKeys.records, hostKeyLookupHost, port)
+  const revokedKeys = revokedKnownHostsKeys(
+    knownHostsEntries,
+    hostKeyLookupHost,
+    port,
+    isHostKeyAlias
+  )
+  // Exclude exact stored keys revoked by known_hosts so negotiation does not prefer a revoked type over a trusted alternative.
+  const activeStoredKeyTypes = storedKeyTypesForEndpoint(
     trustedHostKeys.records,
     hostKeyLookupHost,
-    config.port ?? 22
+    port,
+    (key) => revokedKeys.some((revoked) => revoked.equals(key))
   )
   // If ssh2's own algorithm list is unreadable, keep its defaults rather than guessing a reorder.
   const defaultServerHostKeyAlgorithms = getDefaultServerHostKeyAlgorithms()
@@ -115,10 +126,11 @@ export async function installSsh2HostKeyVerification(
     ? orderServerHostKeyAlgorithms(
         knownHostsEntries,
         hostKeyLookupHost,
-        config.port ?? 22,
+        port,
         defaultServerHostKeyAlgorithms,
-        storedKeyTypes,
-        isHostKeyAlias
+        activeStoredKeyTypes,
+        isHostKeyAlias,
+        revokedKeys
       )
     : undefined
   // Keep denial attempt-local and retain original ssh2 error codes so stale attempts and transient failures stay distinguishable.
@@ -131,7 +143,7 @@ export async function installSsh2HostKeyVerification(
   // Accepted server fingerprints isolate shared-home relay locks across hosts; preserve mixed-version format and leave hostHash unset.
   config.hostVerifier = createHostKeyVerifier({
     host: hostKeyLookupHost,
-    port: config.port ?? 22,
+    port,
     // Print the lookup host in ssh-keygen -R guidance; the Orca label would remove no trusted entry.
     displayHost: hostKeyLookupHost,
     hostKeyStoreFile: boundSshHostKeyStoreFile() ?? undefined,
