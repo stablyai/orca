@@ -227,7 +227,8 @@ it('redacts forward-slash Windows drive and home paths without touching tilde pr
   )
   expect(sanitizeCrashReportString(homeOut, 4_000)).toBe(homeOut)
 
-  const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
+  const prose =
+    'created ~/.codex, bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
   expect(sanitizeCrashReportString(prose, 4_000)).toBe(prose)
 })
 

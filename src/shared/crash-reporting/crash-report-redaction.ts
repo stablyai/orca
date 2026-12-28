@@ -64,7 +64,8 @@ const PATH_PATTERNS = [
 ]
 
 // `C:/` and `~` paths, also when a rule above already took the part after `C:` or `~`.
-const HOME_OR_DRIVE = String.raw`(?:(?<![A-Za-z0-9._/+~-])~(?:[\\/]|\[redacted-path)|(?<![A-Za-z0-9])[A-Z]:(?:\/|\[redacted-path))`
+// A dot folder such as `~/.codex` names no user, and failure messages point to it.
+const HOME_OR_DRIVE = String.raw`(?:(?<![A-Za-z0-9._/+~-])~(?:[\\/](?!\.)|\[redacted-path)|(?<![A-Za-z0-9])[A-Z]:(?:\/|\[redacted-path))`
 // Run last: a path that took a secret's key first would leave its value in plain text.
 const LATE_PATH_PATTERNS = [
   new RegExp(String.raw`(["'\x60])${HOME_OR_DRIVE}(?:(?!\1)[^<>\n\r])+\1`, 'gi'),
