@@ -152,6 +152,7 @@ export function SidebarProjectFilterPanel({
   return (
     <Command
       filter={projectCommandFilter}
+      value={highlightedRepoId}
       onValueChange={setHighlightedRepoId}
       className="bg-transparent"
     >
