@@ -19,7 +19,7 @@ import {
   readOrcadRuntimeFallbackState
 } from '../activation/orcad-runtime-fallback-store'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
-import { ORCAD_PID_FILENAME } from '../install/orcad-remote-host-support'
+import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
 import { orcadNodeSlotRuntimeCommand } from '../install/orcad-remote-runtime'
 import { withReclaimableOrcadFence } from './orcad-managed-wake'
 import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
@@ -90,7 +90,8 @@ export async function leaveFailedBunServer(
   )
 }
 
-/** Asked on the host itself, so a slow or broken tunnel never counts as a stuck server; nor does a paused one. */
+/** Asked on the host itself, so a slow or broken tunnel never counts as a stuck server; nor does a paused one.
+ *  Silence counts only at the port it published itself: `options.port` may be one it never served. */
 async function silentBunServerPid(
   options: OrcadSlotOptions,
   bunDir: string,
@@ -101,18 +102,23 @@ async function silentBunServerPid(
     `const until = Date.now() + ${SILENT_FOR_MS};`,
     `const done = (word) => { console.log(word); process.exit(0); };`,
     `const pid = fs.readFileSync(process.argv[1], 'utf8').trim();`,
+    `const ownPort = () => { try { for (const line of fs.readFileSync(process.argv[2], 'utf8').split(String.fromCharCode(10))) {`,
+    `try { const ready = JSON.parse(line); if (ready.type === 'orca_server_ready') return String(ready.health.pid) === pid ? Number(new URL(ready.boundEndpoint).port) : 0; } catch {} } } catch {} return 0; };`,
+    `const port = ownPort(); if (!port) done('OTHER');`,
     `const stuck = () => { try { const stat = fs.readFileSync('/proc/' + pid + '/stat', 'utf8').replace(/^.*[)] /su, '').split(' ');`,
     `return !'TtZX'.includes(stat[0]) && Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]) - stat[19] / 100 >= ${MAY_STILL_START_SECONDS}; } catch { return false; } };`,
     `const ask = () => { if (!stuck()) done('OTHER');`,
-    `const request = http.get({ host: '127.0.0.1', port: ${options.port}, timeout: 15000 }, () => done('ANSWERED'));`,
+    `const request = http.get({ host: '127.0.0.1', port, timeout: 15000 }, () => done('ANSWERED'));`,
     `request.on('timeout', () => request.destroy(new Error('silent')));`,
     `request.on('error', () => Date.now() >= until ? done(stuck() ? 'SILENT ' + pid : 'OTHER') : setTimeout(ask, 1000)); };`,
     `ask();`
   ].join(' ')
-  const pidFile = joinRemotePath(options.host, bunDir, ORCAD_PID_FILENAME)
+  const files = [ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME]
+    .map((name) => quotePosixShell(joinRemotePath(options.host, bunDir, name)))
+    .join(' ')
   const output = await execCommand(
     options.conn,
-    `${orcadNodeSlotRuntimeCommand(options.host, nodeDir)}"$orcad_runtime" -e ${quotePosixShell(script)} ${quotePosixShell(pidFile)}`,
+    `${orcadNodeSlotRuntimeCommand(options.host, nodeDir)}"$orcad_runtime" -e ${quotePosixShell(script)} ${files}`,
     { signal: options.signal, timeoutMs: SILENT_FOR_MS + 45_000 }
   )
   const pid = /^SILENT (\d+)$/u.exec(output.trim())?.[1]
