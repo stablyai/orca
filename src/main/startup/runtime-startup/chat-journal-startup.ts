@@ -1,5 +1,6 @@
 import { app } from 'electron'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
 import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { mainProcessState as state } from '../main-process-state'
@@ -17,10 +18,9 @@ let windowFence: Promise<unknown> = Promise.resolve()
 
 /** Serve boots the saved-chat writer now; desktop waits for the first-window fence, so window creation keeps the disk. */
 export function beginChatJournalStartup(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'beginStructuredAgentSessionStartupOpen' | 'terminalUpdateAdmission'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'terminalUpdateAdmission'> & {
+    parts: { chats: Pick<ChatTabsPart, 'beginStructuredAgentSessionStartupOpen'> }
+  },
   serveMode: boolean
 ): void {
   // Detection counts Orca's copies from launch, before the release reclaim in chatJournalHostServing.
@@ -35,7 +35,7 @@ export function beginChatJournalStartup(
       bots: () => state.store?.getBots() ?? null,
       admitSpawn: admitOrcadProviderRelaySpawn
     })
-    runtime.beginStructuredAgentSessionStartupOpen(serving.promise)
+    runtime.parts.chats.beginStructuredAgentSessionStartupOpen(serving.promise)
     return
   }
   windowFence = state.firstWindowStartupServicesReady
@@ -43,7 +43,7 @@ export function beginChatJournalStartup(
     () => {
       // A fence that settles after quit or failed startup committed must not open past teardown.
       if (!isHostShuttingDown()) {
-        runtime.beginStructuredAgentSessionStartupOpen(serving.promise)
+        runtime.parts.chats.beginStructuredAgentSessionStartupOpen(serving.promise)
       }
     },
     () => {}

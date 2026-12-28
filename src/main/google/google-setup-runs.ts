@@ -148,10 +148,11 @@ export class GoogleSetupRuns {
     }
   }
 
-  /** Called after every change, with the run as saved. When `replay` is `'on-load'`, also
-   *  replays saved runs once the store loads (including after a transient read failure). */
-  onChange(listener: (run: GoogleSetupRun) => void, replay?: 'on-load'): () => void {
-    this.listeners.add(listener)
+  /** Announces changes as saved. Optional replay includes initial runs, or delivers only those. */
+  onChange(listener: (run: GoogleSetupRun) => void, replay?: 'on-load' | 'load-only'): () => void {
+    if (replay !== 'load-only') {
+      this.listeners.add(listener)
+    }
     if (replay && !this.file.isLoaded()) {
       this.file.initialListeners.add(listener)
     }

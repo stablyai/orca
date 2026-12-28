@@ -3554,7 +3554,6 @@
     },
     "workspaceOptionControls": {
       "agentActivity": "Ajan etkinliği",
-      "agentActivityLayout": "Ajan etkinliği düzeni",
       "agentActivitySort": "Ajan Etkinliği",
       "agentActivitySortDescription": "Önce ilgilenilmesi gereken ajanlar, ardından en son etkinlik.",
       "agentStatuses": "Ajan durumları",
@@ -3565,11 +3564,9 @@
       "branchName": "Branch adı",
       "compact": "Kompakt",
       "detailed": "Ayrıntılı",
-      "fullList": "Tam liste",
       "githubIssues": "GitHub sorunları",
       "githubTicket": "GitHub sorunu",
       "host": "Sunucu",
-      "hover": "Üzerine gelme",
       "jiraIssue": "Jira sorunu",
       "jiraIssues": "Jira sorunları",
       "linearIssue": "Linear sorunu",
@@ -4726,6 +4723,7 @@
     "useCloseActions": {
       "closeFailed": "Sekme kapatılamadı. Tekrar deneyin.",
       "closeFailedDesktopNotReady": "Sekme kapatılamadı. Orca bilgisayarınızda hâlâ yükleniyor. Birazdan tekrar deneyin.",
+      "closeFailedPinned": "Bu sekmeyi burada kapatmak için önce bilgisayarınızda sabitlemeyi kaldırın.",
       "chatNameEmpty": "Sohbet adı boş olamaz",
       "chatRenameChangedElsewhere": "Sohbet başka bir yerde yeniden adlandırıldı.",
       "chatRenameNotConfirmed": "Tekrar deneyin."
@@ -6845,7 +6843,8 @@
       "noFilterMatches": "Filtrelerle eşleşen çalışma alanı yok",
       "reopen": "Güncellemek için yeniden açın",
       "reopenDetail": "Bu sunucu, çalışma alanlarını bu sayfanın henüz tanımadığı bir biçimde listeliyor.",
-      "loading": "Çalışma alanları bulunuyor…"
+      "loading": "Çalışma alanları bulunuyor…",
+      "computerOffline": "Bu bilgisayar çevrimdışı"
     },
     "workspaceListSections": {
       "all": "Tümü",
@@ -10711,6 +10710,20 @@
       "placeholder": "E-posta",
       "title": "İş e-postanızı girin",
       "unknownCompany": "Bu e-posta şirketle oturum açma için ayarlanmamış."
+    },
+    "signedOut": {
+      "title": "Oturumunuz kapalı",
+      "message": "Bilgisayarlarınızı görmek için yeniden oturum açın.",
+      "line": "Orca oturumunuz kapatıldı.",
+      "signIn": "Oturum aç"
+    },
+    "computers": {
+      "unreachable": "Orca’ya ulaşılamıyor",
+      "unreachableDetail": "İnternet bağlantınızı kontrol edin.",
+      "tryAgain": "Tekrar dene",
+      "companyRule": "{{name}} açılamıyor",
+      "companyRuleDetail": "Şirketiniz telefondan açılmasına izin vermiyor.",
+      "online": "Çevrimiçi"
     }
   },
   "github": {
