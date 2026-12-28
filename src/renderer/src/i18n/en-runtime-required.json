@@ -3811,7 +3811,9 @@
         "moved_other": "Moved {{count}} old lines to memory/archive.md",
         "readChats_one": "read {{count}} chat",
         "readChats_other": "read {{count}} chats"
-      }
+      },
+      "trackTasks": "Track tasks and questions",
+      "useWorkers": "Use worker agents"
     },
     "browser": {
       "passwords": {
