@@ -203,6 +203,8 @@ use {
     )
     const commentMarkerInRawString = 'note!(r#"quote " /* refund"#);\nuse crate::billing::refund;'
     expect(resolve(commentMarkerInRawString, 'refund')?.candidates).toContain('src/billing.rs')
+    const emojiCharLiteral = `m!(['😀','"'], "/*", refund);\nuse crate::billing::refund;`
+    expect(resolve(emojiCharLiteral, 'refund')?.candidates).toContain('src/billing.rs')
 
     const moduleAndItemAlias = 'mod net;\nuse {net as entry, crate::billing::refund as entry};'
     expect(resolve(moduleAndItemAlias, 'entry')).toMatchObject({

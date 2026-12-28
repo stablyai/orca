@@ -107,7 +107,7 @@ function resolveRustLocalSegments(
 
 // Strings and char literals are matched so that a comment marker inside them is left alone.
 const RUST_NON_CODE =
-  /\b[bc]?r(#*)"[\s\S]*?(?:"\1|$)|"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[^\r\n]{1,12}?|[^'\\\r\n])'|\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/g
+  /\b[bc]?r(#*)"[\s\S]*?(?:"\1|$)|"(?:\\[\s\S]|[^"\\])*"?|'(?:\\[^\r\n]{1,12}?|[^'\\\r\n])'|\/\/[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/gu
 
 function stripRustComments(source: string): string {
   return source.replace(RUST_NON_CODE, (match) => (match.startsWith('/') ? ' ' : match))
