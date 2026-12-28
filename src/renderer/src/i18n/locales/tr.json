@@ -2741,7 +2741,7 @@
       "enableOnHostDescription": "Eşleştirilmiş cihazlar üzerinden {{host}} üzerindeki bot mesajlarına ve otomasyonlara izin verin. Kapatmak botları her yerde gizler, {{host}} üzerindeki dosyaları, hafızayı ve sohbetleri korur.",
       "composioKeyOnHost": "{{host}} üzerindeki tüm botlar bu anahtarı paylaşır. Uygulama oturumlarınızı Composio saklar.",
       "serverEnableFailed": "{{host}} üzerindeki bot ayarları değiştirilemedi.",
-      "composioEventsElsewhere": "Bu anahtarın Composio olayları {{holder}} adresine gidiyor. {{host}} üzerinde ayrı bir anahtar kullanın.",
+      "composioEventsElsewhere": "Bu anahtara ait Composio olaylarının hedefi: {{holder}}. {{host}} üzerinde ayrı bir anahtar kullanın.",
       "composioEventsAnotherComputer": "başka bir bilgisayar",
       "editMemory": "Düzenle",
       "addMemoryPlaceholder": "Yeni bir bilgi hatırla…",
@@ -4064,7 +4064,7 @@
             "319d7cf39b": "Bulut profili oluşturuldu",
             "d6e764e7db": "Bu profili yeniden bağla",
             "f0c9e11a6d": "Bulut profili oluşturulamadı",
-            "8b8fa73174": "Orca Cloud oturum açma yapılandırılmamış",
+            "8b8fa73174": "Orca Cloud'da oturum açma özelliği yapılandırılmamış",
             "33290e88ed": "Profil bağlanamadı",
             "9fcb07a796": "Profil bağlandı",
             "2f6c78a039": "Profil kimlik doğrulaması yenilenemedi",
@@ -15660,7 +15660,7 @@
         "orcaAccount": {
           "connected": "Bağlı",
           "reconnectRequired": "Oturumunuzun süresi doldu. Bulut özelliklerini kullanmak için tekrar oturum açın.",
-          "unavailable": "Orca oturum açma bu sürümde kullanılamıyor.",
+          "unavailable": "Bu sürümde Orca'da oturum açılamıyor.",
           "signedOut": "Artifacts, Orca Relay ve diğer bulut özelliklerini kullanmak için oturum açın.",
           "checking": "Hesap durumu kontrol ediliyor…",
           "account": "Orca hesabı",
@@ -28899,7 +28899,7 @@
       "reading": "Kullanım okunuyor…",
       "failed": "Orca bu hesabın kullanımını okuyamadı",
       "signInHold": "Kullanımını okumak için bu hesapta yeniden oturum açın",
-      "unsupportedSignIn": "Kullanım yalnızca Google oturum açmalarında gösterilir",
+      "unsupportedSignIn": "Kullanım yalnızca Google ile oturum açılan hesaplarda gösterilir",
       "oldAgy": "Bu hesabın kullanımını okumak için agy'yi güncelleyin",
       "notReadInactive": "Bu hesap etkinken güncellenir"
     },
@@ -32294,7 +32294,7 @@
       "category": {
         "coding": "Kodlama",
         "chat": "Sohbet",
-        "monitoring": "İzleniyor",
+        "monitoring": "İzleme",
         "docs": "Belgeler ve projeler",
         "mail": "E-posta ve toplantılar",
         "sales": "Satış ve destek",
@@ -32360,7 +32360,7 @@
         "moreLinks": "{{count}} bağlantı daha"
       },
       "activity": {
-        "linked": "{{links}} bağlantılarını bağladı",
+        "linked": "bağlantı ekledi: {{links}}",
         "you": "Siz",
         "canceled": "bunu iptal etti",
         "changed": "{{field}} alanını değiştirdi",
@@ -32474,7 +32474,7 @@
         "showLess": "Daha az göster",
         "thisServer": "Bu sunucu",
         "replyOrPick": "Yanıtlayın veya seçenek seçin",
-        "replyingTo": "Şunu yanıtlıyor:",
+        "replyingTo": "Yanıtlanan:",
         "hideReplyingTo": "Gizle",
         "replyingToShow": "Yanıtlanan soru: {{question}}. Soruyu göster",
         "replyingToSelected": "“Yanıtlanan” seçildi. Gizlemek için yeniden Backspace'e basın.",
@@ -32590,7 +32590,7 @@
         "fileOpenFailed": "{{file}} açılamadı"
       },
       "menu": {
-        "waiting": "Bekleniyor…"
+        "waiting": "Bekliyor…"
       },
       "pill": {
         "clear": "Seçimi temizle",
@@ -32644,7 +32644,7 @@
       "signIn": "Oturum açmanız gerekiyor",
       "access": "Erişim istedi",
       "review": "İncele",
-      "openHome": "{{name}} için Home bölümünü aç",
+      "openHome": "{{name}} için Ana sayfa bölümünü aç",
       "needsYouHeading_one": "1 konu sizi bekliyor",
       "needsYouHeading_other": "Sizi bekleyen {{count}} konu",
       "moreAsks_one": "+{{count}} istek daha",
@@ -32658,7 +32658,7 @@
       "loading": "Sohbetler yükleniyor…",
       "readFailed": "Bu botun sohbetleri okunamadı.",
       "searchRetry": "Tekrar dene",
-      "personHome": "Home ({{name}})",
+      "personHome": "Ana sohbet ({{name}})",
       "replying": "Yanıtlanıyor…",
       "replyingState": "Yanıtlıyor",
       "kindSlack": "Slack konuşma dizisi",
@@ -33115,9 +33115,9 @@
       "allBots": "Tüm botlar",
       "onlyWhenMentioned": "Yalnızca bahsedildiğinde",
       "stopValue": "{{value0}} öğesini durdur",
-      "replyToValue": "{{value0}} kullanıcısına yanıtla",
+      "replyToValue": "{{value0}} botuna yanıt ver",
       "manageMembersMenu": "Üyeleri yönet…",
-      "removingDefault": "{{name}} kaldırılırsa “Yanıtlar” ayarı “Yalnızca bottan bahsedildiğinde” olarak değişir.",
+      "removingDefault": "{{name}} kaldırılırsa “Yanıtlar” ayarı “Yalnızca bahsedildiğinde” olarak değişir.",
       "unavailableBot": "Bot kullanılamıyor",
       "allBotsCount": "Tüm botlar · {{count}}",
       "mentionedCount": "{{count}} bottan bahsedildi",
@@ -33155,7 +33155,7 @@
       "suggestThree": "{{a}}, {{b}} ve {{c}}",
       "suggestMore": "{{a}}, {{b}} ve {{count}} tane daha",
       "save": "Kaydet",
-      "tabKey": "Sekme",
+      "tabKey": "Tab",
       "pickOne": "Bir bot seçin",
       "newThread": "{{name}} içinde yeni ileti dizisi",
       "newThreadHint": "sıfırdan başlar",
@@ -33174,7 +33174,7 @@
         "sourceBotSettings": "Bot ayarları"
       },
       "panel": {
-        "membersMore": "Üyeler: {{names}} ve {{count}} kişi daha",
+        "membersMore": "Üyeler: {{names}} ve {{count}} bot daha",
         "membersNamed": "Üyeler: {{names}}",
         "settings": "Grup ayarları…",
         "members": "Üyeler",
@@ -33874,7 +33874,7 @@
         "note": "Botlarınızın bu hizmeti kullanabilmesi için bir kez daha oturum açın. Bu sırada {{have}} çalışmaya devam eder.",
         "turnOn": "Ekibinizin Google uygulamasını siz kurduysanız yeni hizmetleri ekip için etkinleştirin.",
         "openGoogle": "Google'ı aç",
-        "signIn": "Yeniden oturum açın. Ekibiniz için hâlâ kapalı olan her hizmetin yanında “Etkinleştir” düğmesi görünür.",
+        "signIn": "Yeniden oturum açın. Ekibiniz için hâlâ kapalı olan her hizmetin yanında “Aç” düğmesi görünür.",
         "notNow": "Şimdi değil",
         "signInButton": "Yeniden oturum aç"
       },
@@ -34437,7 +34437,7 @@
         "who": "{{workspace}} çalışma alanında {{name}}",
         "button": "Linear'ı bağla",
         "waiting": "Linear oturumunu açma işlemini tarayıcınızda tamamlayın…",
-        "turnOn": "{{name}} özelliğini aç",
+        "turnOn": "{{name}} botunu etkinleştir",
         "connected": "Linear bağlandı.",
         "stuck": "Linear’da “Could not find OAuth client” hatasını mı görüyorsunuz? Orca’nın Linear uygulaması henüz bu çalışma alanına açık değil. Uygulamanın sahibi olan çalışma alanının bir yöneticisi, uygulamayı herkese açık hâle getirmeli.",
         "another": "Başka bir çalışma alanı kullan",
@@ -34596,8 +34596,8 @@
       "notYou": "Siz değil misiniz?",
       "signOut": {
         "twoBots": "{{first}} ve {{second}}",
-        "botsAndOneOther": "{{first}}, {{second}} ve 1 kişi daha",
-        "botsAndOthers": "{{first}}, {{second}} ve {{others}} kişi daha",
+        "botsAndOneOther": "{{first}}, {{second}} ve 1 bot daha",
+        "botsAndOthers": "{{first}}, {{second}} ve {{others}} bot daha",
         "action": "Oturumu kapat"
       }
     },
@@ -34907,7 +34907,7 @@
       "homeDetail": "Ana sohbet: Botun temel sohbetidir. Belleği, otomasyonları ve başkalarından gelen istekler burada yer alır.",
       "sideDetail": "Yan sohbet: Bu botla ayrı bir konuyu konuşabileceğiniz sohbet.",
       "teammateHomeDetail": "Ana sohbet: Bu ajanla temel sohbetiniz. İstekleriniz ve ajanın size verdiği yanıtlar burada yer alır.",
-      "personHomeDetail": "Home ({{name}}): Bu ajanla kişinin temel sohbeti.",
+      "personHomeDetail": "Ana sohbet ({{name}}): Bu ajanla kişinin temel sohbeti.",
       "homeBanner": "{{name}} sayfasını aç",
       "homeTitle": "Ana sayfa"
     },
@@ -35008,7 +35008,7 @@
       "give": {
         "files": "Komut çalıştırabilir ve tüm dosyalarınızı değiştirebilir",
         "accounts": "GitHub ve Google gibi hesaplarınızı kullanabilir",
-        "chats": "{{name}} adlı kişinin tüm sohbetlerini, sizinkiler de dahil, okuyabilir",
+        "chats": "{{name}} adlı botun tüm sohbetlerini, sizinkiler de dahil, okuyabilir",
         "titleOne": "Bilgisayarınızdaki {{name}} için {{person}} adlı kişiye erişim verilsin mi?",
         "titleMany": "Bilgisayarınızdaki {{name}} için {{count}} kişiye erişim verilsin mi?",
         "confirm": "Erişim ver",
@@ -35139,11 +35139,11 @@
     "connectorBrowser": {
       "openIn": "Şurada aç…",
       "regularBrowser": "Bu bilgisayardaki normal tarayıcı",
-      "regularSignIn": "Normal tarayıcınızda {{service}} oturumu açma.",
+      "regularSignIn": "{{service}} oturumu normal tarayıcınızda açılır.",
       "localOrcaBrowser": "Bu bilgisayardaki Orca tarayıcısı",
-      "localOrcaSignIn": "Bu bilgisayardaki Orca'da {{service}} oturumu açma.",
+      "localOrcaSignIn": "{{service}} oturumu bu bilgisayardaki Orca'da açılır.",
       "pairedOrcaBrowser": "{{host}} üzerindeki Orca tarayıcısı",
-      "pairedOrcaSignIn": "{{host}} için Orca'da {{service}} oturumu açma.",
+      "pairedOrcaSignIn": "{{service}} oturumu {{host}} için Orca'da açılır.",
       "copyLink": "Bağlantıyı kopyala",
       "copyLinkDetail": "Başka bir tarayıcıda veya cihazda açın."
     },
@@ -35298,7 +35298,7 @@
         "step1Tail": "ve <strong>{{name}}</strong> adıyla <strong>Create Custom App</strong> seçeneğine tıklayın veya mevcut bir uygulamayı kullanın.",
         "step2": "<strong>Add Features</strong> bölümünde <strong>Bot</strong> özelliğini etkinleştirin. <strong>Permissions & Scopes</strong> bölümünde bu izinler JSON'unu toplu olarak içe aktarın:",
         "copyPermissions": "İzinler JSON'unu kopyala",
-        "step3": "<strong>Credentials & Basic Info</strong> bölümünden <strong>App ID</strong> ve <strong>App Secret</strong> değerlerini aşağıya yapıştırın, ardından <strong>Connect</strong> düğmesine tıklayın.",
+        "step3": "<strong>Credentials & Basic Info</strong> bölümünden <strong>App ID</strong> ve <strong>App Secret</strong> değerlerini aşağıya yapıştırın, ardından <strong>Bağlan</strong> düğmesine tıklayın.",
         "back": "Geri",
         "appId": "App ID",
         "appSecret": "App Secret",
@@ -35478,7 +35478,7 @@
       "expired": "Bu kod artık geçerli değil.",
       "ready": "{{owner}} adresinden {{login}} adresine mesaj gönderin.",
       "try": "{{login}} adresine kendinize mesaj gönderin. “Derleme nasıl geçti?” diye deneyin.",
-      "awake": "Bu oturum etkinken {{host}} aygıtını uyanık tutun.",
+      "awake": "Hem {{host}} aygıtını uyanık hem de bu oturumu etkin tutun.",
       "error": "Bu Mac’te Mesajlar doğrulanamadı. Mesajlar’ı açıp yeniden deneyin.",
       "disconnect": "Bağlantıyı kes",
       "finish": "Bitti",
