@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -16,6 +16,7 @@ import {
   agentSessionSignInDisplayCommand
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { formatCustomAcpArgsText } from '#shared/acp/custom-acp-agents'
+import { readHostSettings } from '@/components/settings/host-scope/host-settings-read'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionSetupFailureKind } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
@@ -184,10 +185,51 @@ function useNativeChatSignIn(
     input.failure,
     signInFailureRows
   )
-  const customLoginCommand = useAppStoreKey('settings', (settings) => {
+  const localCustomLoginCommand = useAppStoreKey('settings', (settings) => {
+    if (input.target.kind !== 'local' || isTuiAgent(input.agent)) {
+      return null
+    }
     const custom = settings?.customAcpAgents?.find((entry) => entry.id === input.agent)
     return custom?.loginCommand?.length ? formatCustomAcpArgsText(custom.loginCommand) : null
   })
+  const remoteEnvironmentId =
+    input.target.kind === 'environment' && !isTuiAgent(input.agent)
+      ? input.target.environmentId
+      : null
+  const [remoteCustomLogin, setRemoteCustomLogin] = useState<{
+    key: string
+    command: string | null
+  } | null>(null)
+  const remoteLoginKey = remoteEnvironmentId ? `${remoteEnvironmentId}:${input.agent}` : null
+  useEffect(() => {
+    if (!remoteEnvironmentId || !remoteLoginKey) {
+      return
+    }
+    let cancelled = false
+    const read = readHostSettings(remoteEnvironmentId)
+    void read.result
+      .then(({ settings }) => {
+        if (cancelled) {
+          return
+        }
+        const custom = settings.customAcpAgents?.find((entry) => entry.id === input.agent)
+        const nextCommand = custom?.loginCommand?.length
+          ? formatCustomAcpArgsText(custom.loginCommand)
+          : null
+        setRemoteCustomLogin({ key: remoteLoginKey, command: nextCommand })
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+      read.release()
+    }
+  }, [input.agent, remoteEnvironmentId, remoteLoginKey])
+  const customLoginCommand =
+    input.target.kind === 'local'
+      ? localCustomLoginCommand
+      : remoteCustomLogin?.key === remoteLoginKey
+        ? remoteCustomLogin.command
+        : null
   // Why local only: a remote host's Command setting lives in that host's settings.
   const commandOverride = useAppStoreKey('settings', (settings) =>
     input.target.kind === 'local' && isTuiAgent(input.agent)

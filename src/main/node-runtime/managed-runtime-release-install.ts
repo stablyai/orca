@@ -84,7 +84,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     if (whole) {
       await validate(input, folder)
       signal.throwIfAborted()
-      if (!receiptCurrent()) {
+      if (!(await receiptCurrent())) {
         // Complete members without a valid receipt need repair to escape damaged status.
         await rm(join(folder, RUNTIME_RELEASE_RECEIPT), { force: true })
         await writeRuntimeReleaseReceipt(folder, pin)

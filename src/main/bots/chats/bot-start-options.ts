@@ -1,4 +1,5 @@
 // The model and options a bot's new conversation starts on.
+import { customAcpAgentPermissionModes } from '#shared/acp/custom-acp-agents'
 import type { Bot } from '../../../shared/bot-types'
 import {
   newChatPermissionMode,
@@ -52,9 +53,11 @@ export function botEffectivePermissionMode(
   settings: NewChatPermissionSettings | null,
   bot: Pick<Bot, 'permissionMode'> & { agent: string }
 ): AgentChatPermissionChoice | undefined {
+  const customConfig = settings?.customAcpAgents?.find((entry) => entry.id === bot.agent)
+  const declaredModes = customConfig ? customAcpAgentPermissionModes(customConfig) : undefined
   return (
     (bot.permissionMode
-      ? newChatPermissionMode(bot.agent, bot.permissionMode)
+      ? newChatPermissionMode(bot.agent, bot.permissionMode, declaredModes)
       : newChatPermissionModeForSettings(bot.agent, settings)) ?? undefined
   )
 }
