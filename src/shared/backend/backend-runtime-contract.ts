@@ -35,7 +35,10 @@ import {
   BACKEND_ORCA_PROFILES_HOST_SEND_CHANNELS,
   BACKEND_ORCA_PROFILES_IPC_INVOKE_CHANNELS
 } from './backend-orca-profiles-ipc-channels'
-import { BACKEND_SKILLS_IPC_INVOKE_CHANNELS } from './backend-skills-ipc-channels'
+import {
+  BACKEND_SKILLS_HOST_SEND_CHANNELS,
+  BACKEND_SKILLS_IPC_INVOKE_CHANNELS
+} from './backend-skills-ipc-channels'
 import { BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS } from './backend-window-graph-ipc-channels'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
@@ -162,6 +165,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:awakeLease',
   'preflight:wslDistroRunning',
   ...BACKEND_ORCA_PROFILES_HOST_SEND_CHANNELS,
+  ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
