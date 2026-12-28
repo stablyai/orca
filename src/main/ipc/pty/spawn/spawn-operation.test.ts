@@ -15,9 +15,13 @@ it('cannot steal a plain restore binding after the worktree lease yields', async
   const deps = {
     runtime: {
       windowOwnership,
-      acquireWorktreeTerminalSpawn: async () => {
-        held = false
-        return () => {}
+      parts: {
+        ptyHost: {
+          acquireWorktreeTerminalSpawn: async () => {
+            held = false
+            return () => {}
+          }
+        }
       }
     },
     getLocalPtyStartupPromise: () => undefined,
@@ -58,7 +62,10 @@ function freshSpawnState() {
         registry: { beginPtyRegistration: () => ({}), cancelPendingPtyRegistration: () => {} },
         resume: {},
         output: { getPtyOutputSequence: () => 0 },
-        ptyHost: { ptyExecutionContexts: { prepare: () => undefined } }
+        ptyHost: {
+          acquireWorktreeTerminalSpawn: async () => () => {},
+          ptyExecutionContexts: { prepare: () => undefined }
+        }
       }
     },
     getLocalPtyStartupPromise: () => undefined,
