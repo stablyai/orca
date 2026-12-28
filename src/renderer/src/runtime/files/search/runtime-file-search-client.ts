@@ -181,6 +181,8 @@ export async function searchRuntimeFilePaths(
     requestToken?: string
     signal?: AbortSignal
     refresh?: boolean
+    /** Root-relative folder; only paired hosts apply it. */
+    scopePath?: string
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
@@ -207,7 +209,7 @@ export async function searchRuntimeFilePaths(
   }
   const worktreeSelector = toRuntimeWorktreeSelector(context.worktreeId)
   const limit = args.limit ?? 32
-  const searchLegacy = () =>
+  const searchLegacy = (scopedFallback = false) =>
     searchLegacyQuickOpenInventory({
       target,
       worktreeSelector,
@@ -215,6 +217,8 @@ export async function searchRuntimeFilePaths(
       limit,
       worktreePath: context.worktreePath,
       excludePaths: args.excludePaths,
+      scopePath: args.scopePath,
+      scopedFallback,
       signal: args.signal
     })
   const searchLegacyOrRequireUpdate = async () => {
@@ -248,6 +252,7 @@ export async function searchRuntimeFilePaths(
         query: args.query,
         limit,
         excludePaths: args.excludePaths,
+        ...(args.scopePath ? { scopePath: args.scopePath } : {}),
         ...(args.includeIgnored === undefined ? {} : { includeIgnored: args.includeIgnored }),
         ...(args.followSymlinks === undefined ? {} : { followSymlinks: args.followSymlinks }),
         ...(args.allowLegacyIncludeIgnored ? { allowLegacyIncludeIgnored: true } : {}),
@@ -280,12 +285,15 @@ export async function searchRuntimeFilePaths(
     context.worktreePath ?? result.rootPath,
     args.excludePaths
   )
-  return {
-    files: result.files
-      .map((entry) => entry.relativePath)
-      .filter((relativePath) => !shouldExcludeQuickOpenRelPath(relativePath, excludePrefixes)),
-    truncated: result.truncated
+  const files = result.files
+    .map((entry) => entry.relativePath)
+    .filter((relativePath) => !shouldExcludeQuickOpenRelPath(relativePath, excludePrefixes))
+  // Why: older hosts drop `scopePath`, so a cut-off reply can hold none of the folder's matches.
+  if (args.scopePath && (result.quickOpenSearchVersion ?? 0) < 4 && result.truncated) {
+    const listed = await searchLegacy(true)
+    return { files: [...new Set([...files, ...listed.files])], truncated: true }
   }
+  return { files, truncated: result.truncated }
 }
 
 /** Best-effort cancel old-workspace scans on switch; abandoned SSH trees starve relay readDir/stat (#7721). */

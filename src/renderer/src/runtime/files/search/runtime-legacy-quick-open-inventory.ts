@@ -70,13 +70,15 @@ function scheduleInventoryExpiry(): void {
 function cacheKey(
   target: EnvironmentTarget,
   worktreeSelector: string,
-  worktreePath: string | null | undefined
+  worktreePath: string | null | undefined,
+  scopedFallback = false
 ): string {
   return JSON.stringify([
     target.environmentId,
     getRuntimeEnvironmentRevision(target.environmentId) ?? 'unknown',
     worktreeSelector,
-    worktreePath ?? null
+    worktreePath ?? null,
+    scopedFallback
   ])
 }
 
@@ -104,6 +106,7 @@ export function invalidateLegacyQuickOpenInventory(
   worktreePath: string | null | undefined
 ): void {
   inventoryCache.delete(cacheKey(target, worktreeSelector, worktreePath))
+  inventoryCache.delete(cacheKey(target, worktreeSelector, worktreePath, true))
 }
 
 async function loadLegacyQuickOpenInventory(
@@ -111,9 +114,10 @@ async function loadLegacyQuickOpenInventory(
   worktreeSelector: string,
   worktreePath: string | null | undefined,
   signal?: AbortSignal,
-  refreshSettled = false
+  refreshSettled = false,
+  scopedFallback = false
 ): Promise<RuntimeFileListResult> {
-  const key = cacheKey(target, worktreeSelector, worktreePath)
+  const key = cacheKey(target, worktreeSelector, worktreePath, scopedFallback)
   const now = Date.now()
   const expectedEnvironmentPairingRevision = getRuntimeEnvironmentRevision(target.environmentId)
   const cached = inventoryCache.get(key)
@@ -227,20 +231,29 @@ export async function searchLegacyQuickOpenInventory(args: {
   limit: number
   worktreePath: string | null | undefined
   excludePaths: string[] | undefined
+  scopePath?: string
+  /** Set when the host still serves `files.searchPaths`, so this list must not replace it. */
+  scopedFallback?: boolean
   signal?: AbortSignal
 }): Promise<{ files: string[]; truncated: boolean }> {
   const result = await loadLegacyQuickOpenInventory(
     args.target,
     args.worktreeSelector,
     args.worktreePath,
-    args.signal
+    args.signal,
+    false,
+    args.scopedFallback
   )
   const excludePrefixes = buildExcludePathPrefixes(
     args.worktreePath ?? result.rootPath,
     args.excludePaths
   )
   const ranker = new QuickOpenPathRanker(args.query, args.limit)
+  const scopePrefix = args.scopePath ? `${args.scopePath}/` : ''
   for (const entry of result.files) {
+    if (!entry.relativePath.startsWith(scopePrefix)) {
+      continue
+    }
     if (!shouldExcludeQuickOpenRelPath(entry.relativePath, excludePrefixes)) {
       ranker.consider(entry.relativePath)
     }

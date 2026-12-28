@@ -52,6 +52,7 @@ export async function searchQuickOpenFilePaths(
     query: string
     limit: number
     excludePaths?: string[]
+    scopePath?: string
     signal?: AbortSignal
   }
 ): Promise<QuickOpenFilePathSearchResult> {
@@ -94,6 +95,7 @@ export async function searchQuickOpenFilePaths(
       excludePathPrefixes,
       wslDistro,
       ranker,
+      scopePrefix: args.scopePath ? `${args.scopePath}/` : '',
       signal: args.signal,
       wslDistroForOutput
     })
@@ -126,6 +128,7 @@ function scanRipgrepPaths(args: {
   excludePathPrefixes: readonly string[]
   wslDistro?: string
   ranker: QuickOpenPathRanker
+  scopePrefix: string
   signal?: AbortSignal
   wslDistroForOutput?: string
 }): Promise<void> {
@@ -173,6 +176,7 @@ function scanRipgrepPaths(args: {
       }
       parseablePathCount++
       if (
+        relPath.startsWith(args.scopePrefix) &&
         shouldIncludeQuickOpenPath(relPath) &&
         !shouldExcludeQuickOpenRelPath(relPath, args.excludePathPrefixes)
       ) {

@@ -77,7 +77,8 @@ export function useRuntimeFileListForWorktree({
   query,
   whenCapped,
   recentPaths,
-  refreshNonce = 0
+  refreshNonce = 0,
+  scopePath
 }: {
   enabled: boolean
   worktreeId: string | null
@@ -88,6 +89,8 @@ export function useRuntimeFileListForWorktree({
   whenCapped?: 'filter-on-host' | 'search-host'
   /** Bump to force a fresh directory listing even when query and scope stay unchanged. */
   refreshNonce?: number
+  /** Root-relative folder a paired host's path search is limited to. */
+  scopePath?: string
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
@@ -162,7 +165,7 @@ export function useRuntimeFileListForWorktree({
   })
   const eligibilityKey = `${listingKey}\n${recentKey}`
   const eligibleRecentCache = useQuickOpenRecentCache(enabled, eligibilityKey)
-  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
+  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}\n${scopePath ?? ''}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
   // Hide results immediately on request-key changes, before passive effects start the replacement request.
   const currentListing = listing.requestKey === requestKey ? listing : NO_LISTING
   const startsRequest =
@@ -244,6 +247,7 @@ export function useRuntimeFileListForWorktree({
               query: remoteQuery,
               limit: 32,
               excludePaths,
+              scopePath,
               ...(connectionId ? { requestToken } : {}),
               refresh,
               signal: requestAbortController.signal
@@ -346,7 +350,8 @@ export function useRuntimeFileListForWorktree({
     isRemoteHost,
     usesRuntimePathSearch,
     whenCapped,
-    refreshNonce
+    refreshNonce,
+    scopePath
   ])
 
   const visibleLoadError =
