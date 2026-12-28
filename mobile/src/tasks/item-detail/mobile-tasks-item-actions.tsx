@@ -1,6 +1,8 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { RefreshCw, X, GitBranch } from 'lucide-react-native'
 import { taskStatusActionLabel, isGitHubPrMergeBlocked } from './mobile-tasks-item-comments'
+import { itemMergeHead } from '../hosted-review/merge-head'
+import { getMergeWaitsHint } from '../hosted-review/mobile-tasks-hosted-review'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 
 /** The detail page's status and merge actions, in the lower group of its ⋯ menu. */
@@ -9,6 +11,7 @@ export function mobileTasksItemMenuActions(
 ): ActionSheetAction[] {
   const {
     actionItem,
+    detailPayload,
     mutatingStatus,
     setLinearStatusPickerItem,
     setMergeMethodTaskItem,
@@ -19,6 +22,7 @@ export function mobileTasksItemMenuActions(
     return []
   }
   const actions: ActionSheetAction[] = []
+  const mergeWaitsHint = getMergeWaitsHint(t)
   if (actionItem.provider === 'github' && actionItem.source.state !== 'merged') {
     const closing = actionItem.source.state !== 'closed'
     actions.push({
@@ -39,14 +43,17 @@ export function mobileTasksItemMenuActions(
     actionItem.source.state === 'open'
   ) {
     const blocked = isGitHubPrMergeBlocked(actionItem)
+    const head = itemMergeHead(actionItem, detailPayload)
     actions.push({
       label: t('tasks.itemActions.mergePullRequest', 'Merge pull request'),
       icon: GitBranch,
-      disabled: mutatingStatus || blocked,
+      disabled: mutatingStatus || blocked || !head,
       hint: blocked
         ? t('tasks.itemActions.mergeConflicts', 'GitHub reports merge conflicts.')
-        : undefined,
-      onPress: () => setMergeMethodTaskItem(actionItem)
+        : head
+          ? undefined
+          : mergeWaitsHint,
+      onPress: () => (head ? setMergeMethodTaskItem({ item: actionItem, ...head }) : undefined)
     })
   }
   if (
@@ -72,11 +79,13 @@ export function mobileTasksItemMenuActions(
     actionItem.source.type === 'mr' &&
     actionItem.source.state === 'opened'
   ) {
+    const head = itemMergeHead(actionItem, detailPayload)
     actions.push({
       label: t('tasks.itemActions.mergeMergeRequest', 'Merge merge request'),
       icon: GitBranch,
-      disabled: mutatingStatus,
-      onPress: () => setMergeMethodTaskItem(actionItem)
+      disabled: mutatingStatus || !head,
+      hint: head ? undefined : mergeWaitsHint,
+      onPress: () => (head ? setMergeMethodTaskItem({ item: actionItem, ...head }) : undefined)
     })
   }
   if (actionItem.provider === 'linear') {
