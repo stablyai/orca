@@ -4,7 +4,6 @@ import type {
   CliStatusResult,
   RuntimeStatus
 } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { runtimeHostConnectionState } from '../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   isDurableMutation,
   isOrchestrationMutation,
@@ -13,9 +12,8 @@ import {
 } from '../../shared/orchestration/orchestration-rpc-contract'
 import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { getDefaultUserDataPath } from './profile/metadata'
-import { getCliStatus, getOfflineRuntimeAdmission } from './status/status'
+import { getCliStatus, getOfflineRuntimeAdmission, projectRemoteCliStatus } from './status/status'
 import type { OfflineRuntimeAdmission } from './status/status'
-import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
 import { attachMutationRecovery } from './connection/client-error-recovery'
@@ -206,6 +204,7 @@ export class RuntimeClient {
           signal: options?.signal,
           envelope,
           requestSelection: options?.requestSelection,
+          expectedRuntimeSource: options?.expectedRuntimeSource,
           statusProbe: options?.statusProbe === true
         })
       } catch (error) {
@@ -225,6 +224,7 @@ export class RuntimeClient {
       timeoutMs: resolveLocalReplyTimeoutMs(method, effectiveTimeoutMs, options),
       envelope,
       requestSelection: options?.requestSelection,
+      expectedRuntimeSource: options?.expectedRuntimeSource,
       pinnedRuntimeId: options?.preflightRuntimeId ?? options?.terminalPromptPreflight?.runtimeId,
       recover
     })
@@ -244,37 +244,7 @@ export class RuntimeClient {
         options?.probe ? { statusProbe: true } : undefined
       )
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
-      const graphState = response.result.graphStatus
-      return {
-        id: response.id,
-        ok: true,
-        result: {
-          target: {
-            kind: 'environment',
-            environment: this.environmentSelector ?? 'pairing-code'
-          },
-          app: projectRemoteAppStatus(response.result),
-          runtime: {
-            state: graphState === 'ready' ? 'ready' : 'graph_not_ready',
-            reachable: true,
-            connectionState: runtimeHostConnectionState({
-              hasStatusEntry: true,
-              status: response.result
-            }),
-            runtimeId: response.result.runtimeId,
-            ...(response.result.appVersion ? { appVersion: response.result.appVersion } : {}),
-            ...(response.result.remoteUpdateSupport
-              ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
-              : {}),
-            ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
-            ...(response.result.degradations ? { degradations: response.result.degradations } : {})
-          },
-          graph: {
-            state: graphState
-          }
-        },
-        _meta: response._meta
-      }
+      return projectRemoteCliStatus(response, this.environmentSelector)
     }
     return getCliStatus(this.userDataPath)
   }

@@ -34,7 +34,12 @@ export class SharedControlRequests {
     signal?: AbortSignal,
     send?: Pick<
       Parameters<typeof requestSharedControl>[0],
-      'beforeSend' | 'onDispatched' | 'prepareRequest' | 'idlePassive' | 'binaryChannel'
+      | 'beforeSend'
+      | 'onDispatched'
+      | 'prepareRequest'
+      | 'expectedRuntimeSource'
+      | 'idlePassive'
+      | 'binaryChannel'
     > & {
       prepareGuard?: RuntimeRequestGuard
       /** Bounds the whole request while socket readiness keeps timeoutMs, so an unreachable host fails fast. */

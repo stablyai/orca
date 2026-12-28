@@ -7,6 +7,7 @@ import {
 import { prepareRemoteRuntimeRequest } from './remote-runtime-prepared-request-admission'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type {
+  ExpectedRuntimeSource,
   RuntimeOrchestrationEnvelope,
   RuntimeRequestPreparation,
   RuntimeRequestGuard
@@ -77,7 +78,8 @@ export function prepareRuntimeSocketRequest(
   envelope: RuntimeOrchestrationEnvelope | undefined,
   prepareRequest: RuntimeRequestPreparation | undefined,
   validateStatus: boolean,
-  selectAfterStatus: boolean
+  selectAfterStatus: boolean,
+  expectedRuntimeSource?: ExpectedRuntimeSource
 ) {
   const requestId = randomUUID()
   const statusRequestId = validateStatus ? randomUUID() : null
@@ -98,6 +100,7 @@ export function prepareRuntimeSocketRequest(
             method,
             params: selected,
             envelope: selectedEnvelope,
+            expectedRuntimeSource,
             maxBytes: prepareRequest ? undefined : REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES
           }),
         selectedParams,

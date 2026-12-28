@@ -12,6 +12,7 @@ import {
 import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
 import { withRemoteRuntimeRequestUnsent } from '../remote-runtime-client-error'
 import type {
+  ExpectedRuntimeSource,
   RuntimeOrchestrationEnvelope,
   RuntimeRequestPreparation,
   RuntimeRpcResponse
@@ -30,6 +31,7 @@ export function requestSharedControl<TResult>(args: {
   params: unknown
   timeoutMs: number
   envelope?: RuntimeOrchestrationEnvelope
+  expectedRuntimeSource?: ExpectedRuntimeSource
   /** Picks the params actually sent, e.g. the prefix of a batch that fits the host's request bound. */
   prepareRequest?: RuntimeRequestPreparation
   ensureReady: () => Promise<void>
@@ -64,6 +66,7 @@ export function requestSharedControl<TResult>(args: {
             method: args.method,
             params,
             envelope,
+            expectedRuntimeSource: args.expectedRuntimeSource,
             idlePassive: args.idlePassive,
             binaryChannel: args.binaryChannel,
             // Why: prepareRequest measures oversized candidates, then picks params that fit.

@@ -5,6 +5,7 @@ import {
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type {
+  ExpectedRuntimeSource,
   RuntimeRequestSelection,
   RuntimeOrchestrationEnvelope,
   RuntimeRpcResponse
@@ -37,6 +38,7 @@ import {
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeClientError, RuntimeConnectionLostError, RuntimeNeverConnectedError } from './types'
+import { AGENT_REQUEST_CLI_CAPABILITIES } from '../../agents/agent-request-capabilities'
 import { isRequestUnsentData } from './client-error-recovery'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
@@ -76,7 +78,22 @@ const AGENT_READ_CLIENT_CAPABILITIES = [
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
 ] as const
 
+const AGENT_REQUEST_METHODS = new Set([
+  'session.tabs.list',
+  'agentSession.history',
+  'agentSession.currentRequests',
+  'agentSession.respondToQuestion',
+  'agentSession.respondToApproval'
+])
+const AGENT_REQUEST_CLIENT_CAPABILITIES = [
+  ...CLI_CLIENT_CAPABILITIES,
+  ...AGENT_REQUEST_CLI_CAPABILITIES
+]
+
 function clientCapabilitiesFor(method: string) {
+  if (AGENT_REQUEST_METHODS.has(method)) {
+    return AGENT_REQUEST_CLIENT_CAPABILITIES
+  }
   if (method === 'agentSession.modelCatalog' || method === 'preflight.agentModels') {
     return [...AGENT_READ_CLIENT_CAPABILITIES, AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY]
   }
@@ -92,7 +109,8 @@ export async function sendWebSocketRequest<TResult>(
   timeoutMs: number,
   envelope?: RuntimeOrchestrationEnvelope,
   signal?: AbortSignal,
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  expectedRuntimeSource?: ExpectedRuntimeSource
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -108,7 +126,9 @@ export async function sendWebSocketRequest<TResult>(
       undefined,
       undefined,
       undefined,
-      responseTimeoutMs
+      responseTimeoutMs,
+      undefined,
+      expectedRuntimeSource
     ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
@@ -125,7 +145,8 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   envelope?: RuntimeOrchestrationEnvelope,
   requestSelection?: RuntimeRequestSelection,
   signal?: AbortSignal,
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  expectedRuntimeSource?: ExpectedRuntimeSource
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -141,7 +162,9 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       undefined,
       undefined,
       undefined,
-      responseTimeoutMs
+      responseTimeoutMs,
+      undefined,
+      expectedRuntimeSource
     ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {

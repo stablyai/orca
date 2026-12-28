@@ -1,4 +1,5 @@
 import type {
+  ExpectedRuntimeSource,
   RuntimeOrchestrationEnvelope,
   RuntimeRequestGuard,
   RuntimeRequestPreparation,
@@ -146,6 +147,7 @@ export type SharedControlRawRequest = <TResult>(
   send?: {
     beforeSend?: () => void
     onDispatched?: () => void
+    expectedRuntimeSource?: ExpectedRuntimeSource
     prepareRequest?: RuntimeRequestPreparation
     prepareGuard?: RuntimeRequestGuard
     responseTimeoutMs?: number

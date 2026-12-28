@@ -133,6 +133,8 @@ export const AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY =
 // Question-answer params are strict: older hosts need packed optionId instead of structured answers.
 export const AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY =
   'agent-session.question-answers.v1' as const
+export const AGENT_SESSION_RESPONSE_REPLAY_ONLY_RUNTIME_CAPABILITY =
+  'agent-session.response-replay-only.v1' as const
 // Question answers may carry files (answers[].attachments); older hosts' strict params refuse them.
 export const AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY =
   'agent-session.question-answer-attachments.v1' as const
@@ -256,6 +258,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_CLOSE_LOST_SEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_RESPONSE_REPLAY_ONLY_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,

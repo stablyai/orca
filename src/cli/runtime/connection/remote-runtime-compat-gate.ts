@@ -12,6 +12,7 @@ import {
   RUNTIME_PROTOCOL_VERSION
 } from '../../../shared/remote-runtime/protocol/protocol-version'
 import type {
+  ExpectedRuntimeSource,
   RuntimeRequestSelection,
   RuntimeOrchestrationEnvelope,
   RuntimeRpcResponse
@@ -61,6 +62,7 @@ export class RemoteRuntimeCompatGate {
     signal?: AbortSignal
     envelope?: RuntimeOrchestrationEnvelope
     requestSelection?: RuntimeRequestSelection
+    expectedRuntimeSource?: ExpectedRuntimeSource
     /** `orca status` on a WSL host: a probe that never wakes or reconnects it. */
     statusProbe?: boolean
   }): Promise<RuntimeRpcResponse<TResult>> {
@@ -128,7 +130,8 @@ export class RemoteRuntimeCompatGate {
         args.timeoutMs,
         args.envelope,
         args.signal,
-        args.responseTimeoutMs
+        args.responseTimeoutMs,
+        args.expectedRuntimeSource
       )
     }
     return args.transport.sendWebSocketRequestWithStatusPreflight<TResult>(
@@ -146,7 +149,8 @@ export class RemoteRuntimeCompatGate {
       args.envelope,
       args.requestSelection,
       args.signal,
-      args.responseTimeoutMs
+      args.responseTimeoutMs,
+      args.expectedRuntimeSource
     )
   }
 
@@ -282,7 +286,8 @@ export class RemoteRuntimeCompatGate {
       call.selection,
       args.signal,
       // Status and wake reads reuse these args; only the call itself may wait longer.
-      call.method === args.method ? args.responseTimeoutMs : undefined
+      call.method === args.method ? args.responseTimeoutMs : undefined,
+      call.method === args.method ? args.expectedRuntimeSource : undefined
     )
     return relayedRefusalForCli(response, { name, runtimeId: machineRuntimeId })
   }

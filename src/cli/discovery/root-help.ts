@@ -81,6 +81,11 @@ export const ROOT_HELP_GROUP_ROWS: LabeledRow[] = [
     summary: 'Read and write Google Sheets cells'
   },
   {
+    label: 'agent requests list|get|answer',
+    section: 'Agents',
+    summary: 'Inspect or answer native requests in one workspace and session'
+  },
+  {
     label: 'agent hooks',
     section: 'Agents',
     summary: 'Inspect and toggle Orca agent lifecycle hooks'
