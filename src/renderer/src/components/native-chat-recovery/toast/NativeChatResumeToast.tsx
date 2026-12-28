@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { AlertCircle, CheckCircle2, ChevronDown, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { ResumeToastRow, ResumeToastView } from './native-chat-resume-toast-view'
@@ -192,17 +193,15 @@ export function NativeChatResumeToast({
         )}
       </div>
       {hasList && (
-        <div id={listId} hidden={!expanded}>
-          {/* Mounted only while open, so a closed report over hundreds of agents renders no rows. */}
-          {expanded && (
-            <NativeChatResumeToastList
-              rows={listed}
-              rowName={rowName}
-              onOpen={onOpen}
-              onDismissAll={offering ? onDismissAll : undefined}
-            />
-          )}
-        </div>
+        <Collapse id={listId} open={expanded}>
+          {/* Mounted only while open or closing, so a closed report over hundreds of agents renders no rows. */}
+          <NativeChatResumeToastList
+            rows={listed}
+            rowName={rowName}
+            onOpen={onOpen}
+            onDismissAll={offering ? onDismissAll : undefined}
+          />
+        </Collapse>
       )}
     </section>
   )
