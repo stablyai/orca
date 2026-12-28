@@ -10,7 +10,7 @@ import { nativeChatImageLabel } from './native-chat-image-label'
 import {
   resolveNativeChatTileGeometry,
   resolveThumbnailImageClassName,
-  shouldContainCoverThumbnail,
+  useContainCoverImage,
   useNativeChatImageThumbnail
 } from './native-chat-image-thumbnail'
 import { useOtherImageVersion } from './transcript-image-saved-copy'
@@ -163,11 +163,6 @@ function NativeChatImageTileContent({
     width: number
     height: number
   } | null>(null)
-  const [loadedDimensions, setLoadedDimensions] = useState<{
-    src: string
-    width: number
-    height: number
-  } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
   if (!paneVisible && near) {
     setNear(false)
@@ -228,18 +223,14 @@ function NativeChatImageTileContent({
         : label
 
   const isCoverTile = /\bobject-cover\b/.test(imageClassName)
-  const contain =
-    isCoverTile &&
-    (thumbnail.contain ||
-      (renderedSrc !== undefined &&
-        loadedDimensions?.src === renderedSrc &&
-        shouldContainCoverThumbnail(
-          loadedDimensions.width,
-          loadedDimensions.height,
-          thumbnailGeometry.targetWidth,
-          thumbnailGeometry.targetHeight
-        )))
-  const resolvedImageClassName = resolveThumbnailImageClassName(imageClassName, contain)
+  const coverFit = useContainCoverImage(
+    renderedSrc,
+    thumbnail.contain,
+    isCoverTile,
+    thumbnailGeometry.targetWidth,
+    thumbnailGeometry.targetHeight
+  )
+  const resolvedImageClassName = resolveThumbnailImageClassName(imageClassName, coverFit.contain)
   useEffect(() => {
     const element = paneVisible ? ref.current : null
     if (!element) {
@@ -368,16 +359,7 @@ function NativeChatImageTileContent({
           {...imageExport.imageProps}
           onLoad={(event) => {
             imageExport.imageProps.onLoad(event)
-            if (isCoverTile && renderedSrc) {
-              const { naturalWidth: width, naturalHeight: height } = event.currentTarget
-              if (width > 0 && height > 0) {
-                setLoadedDimensions((prev) =>
-                  prev && prev.src === renderedSrc && prev.width === width && prev.height === height
-                    ? prev
-                    : { src: renderedSrc, width, height }
-                )
-              }
-            }
+            coverFit.onLoad(event)
           }}
           onError={() => {
             if (displaySrc && renderedSrc !== displaySrc) {

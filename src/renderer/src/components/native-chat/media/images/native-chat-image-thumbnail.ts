@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import {
   formatThumbnailGeometryKey,
@@ -14,11 +14,7 @@ import {
   type ThumbnailJobResult
 } from './native-chat-image-thumbnail-queue'
 
-export {
-  resolveNativeChatTileGeometry,
-  resolveThumbnailImageClassName,
-  shouldContainCoverThumbnail
-}
+export { resolveNativeChatTileGeometry, resolveThumbnailImageClassName }
 
 const MAX_THUMBNAIL_CACHE_ENTRIES = 128
 const MAX_THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024
@@ -312,4 +308,38 @@ export function useNativeChatImageThumbnail(
     }
   }
   return { src: undefined, blocked: false, contain: false }
+}
+
+/** Tracks natural dimensions after load so SVGs, remote URLs, and pending previews also switch strips to contain. */
+export function useContainCoverImage(
+  src: string | undefined,
+  thumbnailContain: boolean,
+  enabled = true,
+  targetWidth = 1,
+  targetHeight = 1
+): {
+  contain: boolean
+  onLoad: (event: SyntheticEvent<HTMLImageElement>) => void
+} {
+  const [loaded, setLoaded] = useState<{ src: string; width: number; height: number } | null>(null)
+  const contain =
+    enabled &&
+    (thumbnailContain ||
+      (src !== undefined &&
+        loaded?.src === src &&
+        shouldContainCoverThumbnail(loaded.width, loaded.height, targetWidth, targetHeight)))
+  const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
+    if (!enabled || !src) {
+      return
+    }
+    const { naturalWidth: width, naturalHeight: height } = event.currentTarget
+    if (width > 0 && height > 0) {
+      setLoaded((prev) =>
+        prev && prev.src === src && prev.width === width && prev.height === height
+          ? prev
+          : { src, width, height }
+      )
+    }
+  }
+  return { contain, onLoad }
 }
