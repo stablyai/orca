@@ -36,7 +36,6 @@ import {
   runTargetLifecycle,
   targetLifecycleInFlight
 } from '../../ssh/targets/ssh-target-lifecycle-queue'
-import { isOpenSshConfigBackedTarget } from '../../ssh/system-transport/system-ssh-args'
 import { fingerprintRuntimeSshTarget } from '../../ssh/runtime-access/runtime-ssh-target-fingerprint'
 import { removeRegisteredSshTarget } from '../../ssh/application/ssh-session-teardown'
 import { prepareSshProjectRemoval, type ConfirmedSshProjects } from './ssh-target-project-removal'
@@ -182,9 +181,7 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
   if (
     environmentId &&
     updated &&
-    (!before ||
-      isOpenSshConfigBackedTarget(before) !== isOpenSshConfigBackedTarget(updated) ||
-      fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
+    (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
   ) {
     const redial = !allowsDirectSshRelay(updated)
     void runTargetLifecycle(id, async () => {
