@@ -1,4 +1,5 @@
 import { hash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -492,7 +493,11 @@ async function reportPluginCatalog(root, catalog, pluginCatalogPath) {
   return interpolationMismatches.length > 0 ? 1 : 0
 }
 
-export async function collectLocalizationReferences(root, roots = LOCALIZATION_SOURCE_ROOTS) {
+export async function collectLocalizationReferences(
+  root,
+  roots = LOCALIZATION_SOURCE_ROOTS,
+  onSource
+) {
   const sourceRoots = roots.map((sourceRoot) => path.join(root, sourceRoot))
   const references = []
   const rawElementViolations = []
@@ -506,7 +511,8 @@ export async function collectLocalizationReferences(root, roots = LOCALIZATION_S
   for (const sourceRoot of sourceRoots) {
     const files = await collectSourceFiles(root, sourceRoot)
     for (const filePath of files) {
-      const sourceText = await fs.readFile(filePath, 'utf8')
+      const sourceText = readFileSync(filePath, 'utf8')
+      onSource?.(filePath, sourceText)
       if (!LOCALIZATION_NAME_RE.test(sourceText)) {
         continue
       }
