@@ -14,13 +14,20 @@ import {
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import {
+  editLoadableHookTrustConfig,
   readHookTrustEntries,
-  upsertHookTrustEntries,
   type CodexEventLabel,
-  type CodexHookTrustWrite
+  type CodexHookTrustState,
+  type CodexHookTrustWrite,
+  type CodexTrustEntry
 } from '../toml/config-toml-trust'
+import { upsertHookTrustContent } from '../toml/config-toml-hook-trust-edit'
+import { readHookTrustContent } from '../toml/config-toml-hook-trust-read'
 import {
   codexTrustSourcePathsEqual as codexHookSourcePathsEqual,
+  computeCodexTrustKey as computeTrustKey,
+  computeCodexTrustedHash as computeTrustedHash,
+  getCodexTrustHashToWrite,
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
   normalizeCodexTrustSourcePath as normalizeCodexHookSourcePath,
   normalizeCodexHookTrustLookupKey as normalizeHookTrustKeyForLookup,
@@ -237,8 +244,176 @@ function promoteCodexRuntimeHookApprovalsToSystemUnsafe(runtimeHomePath: string)
     )
   }
   if (promotions.length > 0) {
-    upsertHookTrustEntries(join(systemHomePath, 'config.toml'), promotions)
+    const systemHooks = systemConfig.hooks
+    editLoadableHookTrustConfig(join(systemHomePath, 'config.toml'), 'seed', (existing) =>
+      upsertHookTrustContent(
+        existing,
+        preserveDisplacedSystemCommandHookTrust(
+          existing,
+          systemHooksPath,
+          systemHooks,
+          isManagedCommand,
+          promotions
+        )
+      )
+    )
   }
+}
+
+// Re-key already-trusted command hooks before a promotion overwrites the old position holding their hash.
+function preserveDisplacedSystemCommandHookTrust(
+  existingTomlContent: string,
+  systemHooksPath: string,
+  systemHooks: Record<string, HookDefinition[]>,
+  isManagedCommand: (command: string | undefined) => boolean,
+  promotions: readonly CodexHookTrustWrite[]
+): CodexHookTrustWrite[] {
+  if (!existingTomlContent) {
+    return [...promotions]
+  }
+  const systemTrust = readHookTrustContent(existingTomlContent)
+  if (systemTrust.size === 0) {
+    return [...promotions]
+  }
+
+  const affectedEvents = new Set(promotions.map((entry) => entry.eventLabel))
+  const beforeHashesByEvent = getSystemHookHashesByEvent(systemHooksPath, systemTrust)
+  const trustedCommandHooks: {
+    entry: CodexTrustEntry
+    lookupKey: string
+    expectedHash: string
+    enabled: boolean
+  }[] = []
+
+  for (const [eventName, definitions] of Object.entries(systemHooks)) {
+    if (!Array.isArray(definitions)) {
+      continue
+    }
+    definitions.forEach((definition, groupIndex) => {
+      const hooks = Array.isArray(definition.hooks) ? definition.hooks : []
+      hooks.forEach((hook, handlerIndex) => {
+        if (isManagedCommand(hook.command)) {
+          return
+        }
+        const entry = createCodexUserHookEntry(
+          systemHooksPath,
+          eventName,
+          groupIndex,
+          handlerIndex,
+          definition,
+          hook
+        )
+        if (!entry || entry.command === undefined || !affectedEvents.has(entry.eventLabel)) {
+          return
+        }
+        const expectedHash = computeTrustedHash(entry)
+        const lookupKey = normalizeHookTrustKeyForLookup(computeTrustKey(entry))
+        const enabled = resolveCommandHookTrustedEnabled(
+          lookupKey,
+          entry.eventLabel,
+          expectedHash,
+          systemTrust,
+          beforeHashesByEvent
+        )
+        if (enabled === undefined) {
+          return
+        }
+        trustedCommandHooks.push({ entry, lookupKey, expectedHash, enabled })
+      })
+    })
+  }
+
+  if (trustedCommandHooks.length === 0) {
+    return [...promotions]
+  }
+
+  const plannedWrites = new Map<string, CodexHookTrustWrite>()
+  const simulatedTrust = new Map<string, CodexHookTrustState>(systemTrust)
+  for (const write of promotions) {
+    const lookupKey = normalizeHookTrustKeyForLookup(computeTrustKey(write))
+    const existing = simulatedTrust.get(lookupKey)
+    plannedWrites.set(lookupKey, write)
+    simulatedTrust.set(lookupKey, {
+      trustedHash: getCodexTrustHashToWrite(write),
+      enabled: write.enabled ?? existing?.enabled
+    })
+  }
+
+  // Follow multi-hop chains when re-keying one hook overwrites another shifted hook's old slot.
+  let added = true
+  while (added) {
+    added = false
+    const simulatedHashesByEvent = getSystemHookHashesByEvent(systemHooksPath, simulatedTrust)
+    for (const item of trustedCommandHooks) {
+      if (plannedWrites.has(item.lookupKey)) {
+        continue
+      }
+      const afterEnabled = resolveCommandHookTrustedEnabled(
+        item.lookupKey,
+        item.entry.eventLabel,
+        item.expectedHash,
+        simulatedTrust,
+        simulatedHashesByEvent
+      )
+      if (afterEnabled === item.enabled) {
+        continue
+      }
+      const preserved: CodexHookTrustWrite = {
+        ...item.entry,
+        trustedHash: item.expectedHash,
+        enabled: item.enabled
+      }
+      plannedWrites.set(item.lookupKey, preserved)
+      simulatedTrust.set(item.lookupKey, {
+        trustedHash: item.expectedHash,
+        enabled: item.enabled
+      })
+      added = true
+    }
+  }
+
+  return [...plannedWrites.values()]
+}
+
+function resolveCommandHookTrustedEnabled(
+  lookupKey: string,
+  eventLabel: CodexEventLabel,
+  expectedHash: string,
+  trustEntries: ReadonlyMap<string, CodexHookTrustState>,
+  hashesByEvent: ReadonlyMap<CodexEventLabel, Map<string, boolean>>
+): boolean | undefined {
+  const state = trustEntries.get(lookupKey)
+  if (state?.trustedHash === expectedHash) {
+    return state.enabled !== false
+  }
+  return hashesByEvent.get(eventLabel)?.get(expectedHash)
+}
+
+function getSystemHookHashesByEvent(
+  systemHooksPath: string,
+  trustEntries: ReadonlyMap<string, CodexHookTrustState>
+): Map<CodexEventLabel, Map<string, boolean>> {
+  const hashesByEvent = new Map<CodexEventLabel, Map<string, boolean>>()
+  const canonicalSystemHooksPath = normalizeCodexHookSourcePath(systemHooksPath)
+  for (const [key, state] of trustEntries) {
+    const parsed = parseTrustKey(key)
+    if (!parsed || !state.trustedHash) {
+      continue
+    }
+    if (!codexHookSourcePathsEqual(parsed.sourcePath, canonicalSystemHooksPath)) {
+      continue
+    }
+    let hashes = hashesByEvent.get(parsed.eventLabel)
+    if (!hashes) {
+      hashes = new Map()
+      hashesByEvent.set(parsed.eventLabel, hashes)
+    }
+    const enabled = state.enabled !== false
+    if (enabled || !hashes.has(state.trustedHash)) {
+      hashes.set(state.trustedHash, enabled)
+    }
+  }
+  return hashesByEvent
 }
 
 // Match by content because runtime positions differ; promote to every identical system hook.

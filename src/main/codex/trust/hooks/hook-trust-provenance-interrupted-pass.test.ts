@@ -179,6 +179,256 @@ describe.each([
 
     expect(systemHookEnabled()).toBe(true)
   })
+
+  it('keeps shifted trusted hooks trusted when promoting another hook overwrites their old position', () => {
+    const hookX = { type: 'command', command: 'echo hook-x' }
+    const hookR = { type: 'command', command: 'echo hook-r' }
+    const hookS = { type: 'command', command: 'echo hook-s' }
+    const hookSEdited = { type: 'command', command: 'echo hook-s-v2' }
+    const hookT = { type: 'command', command: 'echo hook-t' }
+    const hookU = { type: 'command', command: 'echo hook-u' }
+    const hookUEdited = { type: 'command', command: 'echo hook-u-v2' }
+    const revokedMcp = { type: 'mcp_tool', server: 'demo', tool: 'audit' }
+    const recordedMcpHash = 'sha256:recorded-mcp-approval'
+    const systemHooksPath = join(systemHome(), 'hooks.json')
+    const runtimeHooksPath = join(runtimeHome(), 'hooks.json')
+    const entryFor = (sourcePath: string, groupIndex: number, command: string) => ({
+      sourcePath,
+      eventLabel: 'session_start' as const,
+      groupIndex,
+      handlerIndex: 0,
+      command
+    })
+
+    // Initial layout: [X, R(disabled), S, T, U, mcp] all approved in ~/.codex.
+    writeFileSync(
+      systemHooksPath,
+      JSON.stringify({
+        hooks: {
+          SessionStart: [
+            { hooks: [hookX] },
+            { hooks: [hookR] },
+            { hooks: [hookS] },
+            { hooks: [hookT] },
+            { hooks: [hookU] },
+            { hooks: [revokedMcp] }
+          ]
+        }
+      })
+    )
+    upsertHookTrustEntries(join(systemHome(), 'config.toml'), [
+      {
+        ...entryFor(systemHooksPath, 0, hookX.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 0, hookX.command)),
+        enabled: true
+      },
+      {
+        ...entryFor(systemHooksPath, 1, hookR.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 1, hookR.command)),
+        enabled: false
+      },
+      {
+        ...entryFor(systemHooksPath, 2, hookS.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 2, hookS.command)),
+        enabled: true
+      },
+      {
+        ...entryFor(systemHooksPath, 3, hookT.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 3, hookT.command)),
+        enabled: true
+      },
+      {
+        ...entryFor(systemHooksPath, 4, hookU.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 4, hookU.command)),
+        enabled: true
+      },
+      {
+        sourcePath: systemHooksPath,
+        eventLabel: 'session_start',
+        groupIndex: 5,
+        handlerIndex: 0,
+        trustedHash: recordedMcpHash,
+        enabled: true
+      }
+    ])
+    runPass(runtimeHome())
+
+    // Revoke the mcp_tool approval in ~/.codex, remove X, and edit S and U so R shifts to 0 and S' to 1.
+    writeFileSync(join(systemHome(), 'config.toml'), 'model = "m"\n')
+    upsertHookTrustEntries(join(systemHome(), 'config.toml'), [
+      {
+        ...entryFor(systemHooksPath, 0, hookX.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 0, hookX.command)),
+        enabled: true
+      },
+      {
+        ...entryFor(systemHooksPath, 1, hookR.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 1, hookR.command)),
+        enabled: false
+      },
+      {
+        ...entryFor(systemHooksPath, 2, hookS.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 2, hookS.command)),
+        enabled: true
+      },
+      {
+        ...entryFor(systemHooksPath, 3, hookT.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 3, hookT.command)),
+        enabled: true
+      },
+      {
+        ...entryFor(systemHooksPath, 4, hookU.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 4, hookU.command)),
+        enabled: true
+      }
+    ])
+    writeFileSync(
+      systemHooksPath,
+      JSON.stringify({
+        hooks: {
+          SessionStart: [
+            { hooks: [hookR] },
+            { hooks: [hookSEdited] },
+            { hooks: [hookT] },
+            { hooks: [hookUEdited] },
+            { hooks: [revokedMcp] }
+          ]
+        }
+      })
+    )
+    runPass(runtimeHome())
+
+    // Approve S' in the managed runtime home (group 1).
+    const runtimeSEdited = entryFor(runtimeHooksPath, 1, hookSEdited.command)
+    const hashSEdited = computeCodexTrustedHash(runtimeSEdited)
+    upsertHookTrustEntries(join(runtimeHome(), 'config.toml'), [
+      { ...runtimeSEdited, trustedHash: hashSEdited, enabled: true }
+    ])
+
+    // Next pass promotes S' into system slot 1 without losing R's hash or trusting U' / revokedMcp.
+    runPass(runtimeHome())
+
+    const hashR = computeCodexTrustedHash(entryFor(systemHooksPath, 0, hookR.command))
+    const hashT = computeCodexTrustedHash(entryFor(systemHooksPath, 2, hookT.command))
+    const hashUEdited = computeCodexTrustedHash(entryFor(systemHooksPath, 3, hookUEdited.command))
+    const runtimeTrust = readHookTrustEntries(join(runtimeHome(), 'config.toml'))
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:0:0`)).toEqual({
+      trustedHash: hashR,
+      enabled: false
+    })
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:1:0`)).toEqual({
+      trustedHash: hashSEdited,
+      enabled: true
+    })
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:2:0`)).toEqual({
+      trustedHash: hashT,
+      enabled: true
+    })
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:3:0`)?.trustedHash).not.toBe(
+      hashUEdited
+    )
+    expect([...runtimeTrust.values()].map((state) => state.trustedHash)).not.toContain(
+      recordedMcpHash
+    )
+
+    const systemTrust = readHookTrustEntries(join(systemHome(), 'config.toml'))
+    expect(systemTrust.get(`${systemHooksPath}:session_start:0:0`)).toEqual({
+      trustedHash: hashR,
+      enabled: false
+    })
+    expect(systemTrust.get(`${systemHooksPath}:session_start:1:0`)).toEqual({
+      trustedHash: hashSEdited,
+      enabled: true
+    })
+    expect(systemTrust.get(`${systemHooksPath}:session_start:3:0`)?.trustedHash).not.toBe(
+      hashUEdited
+    )
+    expect([...systemTrust.values()].map((state) => state.trustedHash)).not.toContain(
+      recordedMcpHash
+    )
+  })
+
+  it('preserves a multi-hop chain of shifted command hook hashes on promotion', () => {
+    const hookA = { type: 'command', command: 'echo chain-a' }
+    const hookB = { type: 'command', command: 'echo chain-b' }
+    const hookC = { type: 'command', command: 'echo chain-c' }
+    const hookD = { type: 'command', command: 'echo chain-d' }
+    const systemHooksPath = join(systemHome(), 'hooks.json')
+    const runtimeHooksPath = join(runtimeHome(), 'hooks.json')
+    const entryFor = (sourcePath: string, groupIndex: number, command: string) => ({
+      sourcePath,
+      eventLabel: 'session_start' as const,
+      groupIndex,
+      handlerIndex: 0,
+      command
+    })
+
+    writeFileSync(
+      systemHooksPath,
+      JSON.stringify({
+        hooks: { SessionStart: [{ hooks: [hookA] }, { hooks: [hookB] }, { hooks: [hookC] }] }
+      })
+    )
+    upsertHookTrustEntries(join(systemHome(), 'config.toml'), [
+      {
+        ...entryFor(systemHooksPath, 0, hookA.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 0, hookA.command)),
+        enabled: true
+      },
+      {
+        ...entryFor(systemHooksPath, 1, hookB.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 1, hookB.command)),
+        enabled: true
+      },
+      {
+        ...entryFor(systemHooksPath, 2, hookC.command),
+        trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 2, hookC.command)),
+        enabled: true
+      }
+    ])
+    runPass(runtimeHome())
+
+    // Rotate [A, B, C] -> [B, C, D, A] so approving D at slot 2 cascades through slots 1 -> 0 -> 3.
+    writeFileSync(
+      systemHooksPath,
+      JSON.stringify({
+        hooks: {
+          SessionStart: [
+            { hooks: [hookB] },
+            { hooks: [hookC] },
+            { hooks: [hookD] },
+            { hooks: [hookA] }
+          ]
+        }
+      })
+    )
+    runPass(runtimeHome())
+
+    const runtimeD = entryFor(runtimeHooksPath, 2, hookD.command)
+    const hashD = computeCodexTrustedHash(runtimeD)
+    upsertHookTrustEntries(join(runtimeHome(), 'config.toml'), [
+      { ...runtimeD, trustedHash: hashD, enabled: true }
+    ])
+    runPass(runtimeHome())
+
+    const runtimeTrust = readHookTrustEntries(join(runtimeHome(), 'config.toml'))
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:0:0`)).toEqual({
+      trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 0, hookB.command)),
+      enabled: true
+    })
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:1:0`)).toEqual({
+      trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 1, hookC.command)),
+      enabled: true
+    })
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:2:0`)).toEqual({
+      trustedHash: hashD,
+      enabled: true
+    })
+    expect(runtimeTrust.get(`${runtimeHooksPath}:session_start:3:0`)).toEqual({
+      trustedHash: computeCodexTrustedHash(entryFor(systemHooksPath, 3, hookA.command)),
+      enabled: true
+    })
+  })
 })
 
 describe.each(['refresh', 'install'] as const)('guarded %s pass', (mode) => {
