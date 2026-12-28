@@ -23,6 +23,30 @@ export async function pathStatFingerprint(hostPath: string): Promise<string> {
   }
 }
 
+/**
+ * Like `pathStatFingerprint`, but as Git sees the path: nothing exists beyond a linked folder.
+ * Git for Windows can write through a junction, so there the file behind the link counts.
+ */
+export async function gitPathFingerprint(entry: {
+  hostBaseDir: string
+  hostPath: string
+  wslDistro?: string | null
+}): Promise<string> {
+  const { hostBaseDir, hostPath, wslDistro } = entry
+  if (process.platform === 'win32' && !wslDistro) {
+    return pathStatFingerprint(hostPath)
+  }
+  let folder = path.dirname(hostPath)
+  while (folder !== hostBaseDir && folder !== path.dirname(folder)) {
+    const info = await lstat(folder).catch(() => null)
+    if (info?.isSymbolicLink()) {
+      return 'absent'
+    }
+    folder = path.dirname(folder)
+  }
+  return pathStatFingerprint(hostPath)
+}
+
 /** Verify `targetPath`'s parent directory resolves inside `rootDir` (rejecting symlink escapes). */
 export async function assertParentContainedInRoot(
   rootDir: string,
@@ -250,6 +274,7 @@ export async function isEmptyDirectoryTree(hostPath: string): Promise<boolean> {
 export type RollbackCandidateEntry = {
   kind: 'absent' | 'file' | 'moved' | 'symlink'
   baseDir: string
+  hostBaseDir: string
   relPath: string
   hostPath: string
   wslDistro?: string | null
@@ -264,7 +289,10 @@ export type RollbackCandidateEntry = {
 export async function canSafelyOverwriteForRollback(
   entry: RollbackCandidateEntry
 ): Promise<'overwrite' | 'already-original' | 'conflict'> {
-  const currentFingerprint = await pathStatFingerprint(entry.hostPath)
+  const currentFingerprint =
+    entry.kind === 'absent'
+      ? await gitPathFingerprint(entry)
+      : await pathStatFingerprint(entry.hostPath)
   if (entry.kind === 'moved' && !entry.expectedBlobOid) {
     return currentFingerprint === 'absent' ? 'overwrite' : 'conflict'
   }

@@ -5,6 +5,7 @@ import {
   assertParentContainedInRoot,
   copyFileNoFollow,
   filesHaveSameBytes,
+  gitPathFingerprint,
   pathStatFingerprint,
   resolveContainedHostTarget,
   snapshotDirectoryTree,
@@ -79,6 +80,10 @@ export class RawWorkspaceBackup {
       ...(blockingAncestor ? { blockingAncestor: true } : {})
     }
     if (!blockingAncestor && (await this.captureBlockingAncestor(baseDir, relPath, wslDistro))) {
+      // Refuse before recording it as absent: rollback deletes what it finds at an absent path.
+      if ((await gitPathFingerprint(loc)) !== 'absent') {
+        throw new Error(`Refused to restore through a linked folder: ${relPath}`)
+      }
       this.entries.set(hostPath, {
         ...loc,
         kind: 'absent',
@@ -252,7 +257,10 @@ export class RawWorkspaceBackup {
       if (entry.kind === 'moved') {
         continue
       }
-      const current = await pathStatFingerprint(entry.hostPath)
+      const current =
+        entry.kind === 'absent'
+          ? await gitPathFingerprint(entry)
+          : await pathStatFingerprint(entry.hostPath)
       const expected = entry.kind === 'absent' ? 'absent' : entry.preFingerprint
       if (current !== expected) {
         throw new Error(`Workspace file changed concurrently before restore: ${entry.hostPath}`)
