@@ -1,14 +1,12 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import {
-  mintAgentStatusFleetEvidence,
-  type AgentStatusRuntimeEnrichment
-} from '../../../agent-hooks/observations/agent-status-ipc-boundary'
+import { mintAgentStatusFleetEvidence } from '../../../agent-hooks/observations/agent-status-ipc-boundary'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import {
   readAgentOrchestrationProjectionRecords,
-  readCapturedOrchestrationFleetAgentStatusSnapshot
+  readCapturedOrchestrationFleetAgentStatusSnapshot,
+  type TerminalStatusReads
 } from '../addressing/orchestration-fleet-agent-status-snapshot'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { RuntimeOrchestrationDeps } from '../runtime-orchestration-contract'
@@ -23,11 +21,6 @@ type ReadsDeps = Pick<RuntimeOrchestrationDeps, 'mainSurfaces' | 'host' | 'recor
     context?: TerminalIdentityReadContext
   ): OrchestrationCompatibilityTerminalAuthority | null
 }
-
-type TerminalStatusReads = Pick<
-  AgentStatusRuntimeEnrichment,
-  'getAgentStatusTerminalHandleForPaneKey' | 'getTerminalProcessIncarnation'
->
 
 /** What placing agents on their Dispatches reads of terminals: live, or all from one identity context. */
 export class AgentOrchestrationReads {
@@ -130,10 +123,16 @@ export class AgentOrchestrationReads {
       mintAgentStatusFleetEvidence(
         entry,
         {
-          ...terminalReads,
-          getAgentStatusOrchestrationContextForPaneKey:
-            contextForPane ??
-            ((pane) => this.deps.agents().getAgentStatusOrchestrationContextForPaneKey(pane))
+          getTerminalProcessIncarnation: terminalReads.getTerminalProcessIncarnation,
+          parts: {
+            agents: {
+              getAgentStatusTerminalHandleForPaneKey:
+                terminalReads.getAgentStatusTerminalHandleForPaneKey,
+              getAgentStatusOrchestrationContextForPaneKey:
+                contextForPane ??
+                ((pane) => this.deps.agents().getAgentStatusOrchestrationContextForPaneKey(pane))
+            }
+          }
         },
         inputs.readObservedAgentStatusPaneIdentity(paneKey)
       )
