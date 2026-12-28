@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 type Phone = {
   platform: { OS: string; Version: number | string }
+  photosAccess: 'undetermined' | 'granted' | 'denied'
   files: Set<string>
   folders: string[]
   // Each holds one native step open until the test lets it finish.
@@ -17,6 +18,7 @@ type Phone = {
 
 const phone = vi.hoisted((): Phone => ({
   platform: { OS: 'android', Version: 34 },
+  photosAccess: 'undetermined',
   files: new Set(),
   folders: [],
   copying: null,
@@ -45,6 +47,13 @@ vi.mock('../../transport/connection/host-client-hooks', () => ({
 
 vi.mock('../../transport/connection/client-context.web', () => ({
   usePageBridgeClient: () => page.client
+}))
+
+vi.mock('expo-image-picker', () => ({
+  PermissionStatus: { DENIED: 'denied' },
+  getMediaLibraryPermissionsAsync: async (writeOnly = false) => ({
+    status: writeOnly ? phone.photosAccess : 'granted'
+  })
 }))
 
 vi.mock('expo-file-system', () => {
@@ -176,6 +185,7 @@ async function expectBusy() {
 
 beforeEach(() => {
   Object.assign(phone.platform, { OS: 'android', Version: 34 })
+  phone.photosAccess = 'undetermined'
   phone.files.clear()
   phone.copying = null
   phone.publishing = null
@@ -249,7 +259,7 @@ describe('one video save at a time', () => {
 
 describe('who can save a video', () => {
   it.each([
-    ['ios', '18.0', false],
+    ['ios', '18.0', true],
     ['android', 28, false],
     ['android', 29, true]
   ] as const)('%s %s: %s', async (OS, Version, supported) => {
@@ -282,6 +292,19 @@ describe('who can save a video', () => {
       await expect(saving).rejects.toMatchObject({ code: 'native_verb_ungranted' })
       expect(touched()).toEqual([[], [], [], []])
     }
+  })
+
+  it('reads nothing from the computer once iPhone refused Photos, and frees the slot', async () => {
+    Object.assign(phone.platform, { OS: 'ios', Version: '18.0' })
+    phone.photosAccess = 'denied'
+    await expect(newSaver().serve(open('a.mp4'))).rejects.toMatchObject({
+      code: 'native_image_permission_denied'
+    })
+    expect(touched()).toEqual([[], [], [], []])
+
+    phone.photosAccess = 'granted'
+    await newSaver().serve(open('a.mp4'))
+    expect(phone.published).toHaveLength(1)
   })
 
   it('takes only workspace video paths, and only from a page holding the grant', () => {
