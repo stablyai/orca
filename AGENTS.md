@@ -32,7 +32,7 @@ CI runs everything on every push, and this machine is shared with other agents. 
 
 - Keep render pure, including memo factories. Derive values directly, update state in the owning event, and use `CollapsePresence` from `@/components/ui/collapse` to retain content while closing. A fresh object can defeat a conditional setter on every retry (#89180).
 - Measure an independent container or hidden sizing row. If a layout choice affects its own inputs, bound the number of synchronous retries. Preserve snapshot identity for unchanged store data.
-- `pnpm check:render-write-ratchet` rejects new render writes except simple, self-disabling guards (for example, a boolean latch or a comparison with a fixed string or boolean parameter). Avoid moving a loop into an effect. After removing a flagged write, run it with `--prune`.
+- `pnpm check:render-write-ratchet` rejects `if (value !== last) setLast(value)` in render when `value` is a new object each time. Compare an id or revision instead; don't move the loop into an effect.
 
 # Renderer store
 

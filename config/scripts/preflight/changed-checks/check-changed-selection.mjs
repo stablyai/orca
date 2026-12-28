@@ -489,7 +489,6 @@ const FILE_COUNT_RATCHETS = [
   'check-render-path-translate-ratchet.mjs'
 ]
 const CLONE_CACHED_RATCHETS = [
-  'check-render-write-ratchet.mjs',
   ...FILE_COUNT_RATCHETS,
   ...MAIN_BLOCKING_RATCHETS,
   'check-mobile-react-compiler-hazard-ratchet.mjs',
@@ -534,7 +533,8 @@ const RATCHET_SHARED_MODULES = {
     'check-main-blocking-helper-ratchet.mjs'
   ],
   'config/scripts/static-analysis/ratchets/react-compiler/mobile-module-graph.mjs': [
-    'check-mobile-react-compiler-hazard-ratchet.mjs'
+    'check-mobile-react-compiler-hazard-ratchet.mjs',
+    'check-render-write-ratchet.mjs'
   ],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-render-ownership-hazards.mjs':
     ['check-mobile-react-compiler-hazard-ratchet.mjs'],

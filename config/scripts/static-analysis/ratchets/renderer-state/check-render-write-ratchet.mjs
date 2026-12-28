@@ -1,360 +1,359 @@
-import { hash } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
-import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
 import ts from 'typescript-api'
 import {
   evaluatesDuringRender,
-  functionName,
   isFunctionLike,
-  reactFunctionKind,
-  scopeDeclares
+  parseSource,
+  reactFunctionKind
 } from '../../../localization/reactive-translate/render-path-translate.mjs'
 import {
   isProductTypeScriptPath,
   readTrackedSourcesMatching,
-  runCountRatchet
+  runStrictCheck
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { moduleFunctions } from '../react-compiler/mobile-module-graph.mjs'
 
-export const header = [
-  '# Existing synchronous render writes by file, owner, command and call fingerprint.',
-  '# Remove only. Run pnpm check:render-write-ratchet --prune after a fix.'
-]
+// `if (value !== last) setLast(value)` in render never settles when `value` is rebuilt by each attempt (React #301).
 
-const hooks = ['useState', 'useReducer']
-const stores = ['appStoreActions', 'useAppStore']
+const SCAN_ROOTS = ['src/renderer/src', 'mobile/src']
+const COPYING_METHODS = new Set(
+  'map filter slice concat flatMap flat toSorted toReversed toSpliced with split'.split(' ')
+)
+const COPYING_STATICS = new Set(
+  'Object.keys Object.values Object.entries Object.fromEntries Array.from Array.of structuredClone'.split(
+    ' '
+  )
+)
+const EXTENSIONS = ['.ts', '.tsx', '/index.ts', '/index.tsx']
+const USE_STATE = /^(?:React\.)?useState$/
+const MAX_CALL_DEPTH = 3
 
-// A component retries with the same props. Hook arguments can change on each retry, and NaN !== NaN.
-function fixedInput(owner, name) {
-  if (reactFunctionKind(owner) !== 'component') {
-    return false
+function unwrap(node) {
+  let current = node
+  while (
+    ts.isParenthesizedExpression(current) ||
+    ts.isAsExpression(current) ||
+    ts.isSatisfiesExpression(current) ||
+    ts.isNonNullExpression(current)
+  ) {
+    current = current.expression
   }
-  function reassigned(node) {
-    if (
-      ts.isBinaryExpression(node) &&
-      ts.isAssignmentOperator(node.operatorToken.kind) &&
-      node.left.getText() === name
-    ) {
-      return true
-    }
-    return ts.forEachChild(node, reassigned)
-  }
-  if (reassigned(owner.body)) {
-    return false
-  }
-  for (const param of owner.parameters) {
-    if (param.initializer || !param.type) {
-      continue
-    }
-    const primitive = (type) =>
-      type?.kind === ts.SyntaxKind.BooleanKeyword || type?.kind === ts.SyntaxKind.StringKeyword
-    if (ts.isIdentifier(param.name) && param.name.text === name) {
-      return primitive(param.type)
-    }
-    if (!ts.isObjectBindingPattern(param.name)) {
-      continue
-    }
-    const binding = param.name.elements.find(
-      (item) => ts.isIdentifier(item.name) && item.name.text === name
-    )
-    if (!binding || binding.initializer || binding.dotDotDotToken) {
-      continue
-    }
-    let shape = param.type
-    if (ts.isTypeReferenceNode(shape)) {
-      const ref = shape.typeName.getText()
-      const decl = owner
-        .getSourceFile()
-        .statements.find(
-          (item) =>
-            (ts.isTypeAliasDeclaration(item) || ts.isInterfaceDeclaration(item)) &&
-            item.name.text === ref
-        )
-      shape = decl && ts.isTypeAliasDeclaration(decl) ? decl.type : decl
-    }
-    const key = (binding.propertyName ?? binding.name).getText()
-    return (
-      shape?.members?.some(
-        (member) =>
-          ts.isPropertySignature(member) && member.name.getText() === key && primitive(member.type)
-      ) ?? false
-    )
-  }
-  return false
+  return current
 }
 
-function disablesGuard(expr, state, value, owner) {
-  if (ts.isParenthesizedExpression(expr)) {
-    return disablesGuard(expr.expression, state, value, owner)
+/** The const initializer or parameter that binds `name` at the top of `owner`. */
+function bindingOf(owner, name) {
+  const declarations = ts.isBlock(owner.body)
+    ? owner.body.statements
+        .filter(ts.isVariableStatement)
+        .filter((item) => item.declarationList.flags & ts.NodeFlags.Const)
+        .flatMap((item) => [...item.declarationList.declarations])
+    : []
+  for (const decl of [...declarations, ...owner.parameters]) {
+    if (ts.isIdentifier(decl.name)) {
+      if (decl.name.text === name) {
+        return { source: decl.initializer }
+      }
+      continue
+    }
+    for (const element of decl.name.elements) {
+      if (ts.isBindingElement(element) && element.name.getText() === name) {
+        return {
+          source: decl.initializer,
+          fallback: element.initializer,
+          key: ts.isObjectBindingPattern(decl.name)
+            ? (element.propertyName ?? element.name).getText()
+            : null,
+          rest: Boolean(element.dotDotDotToken)
+        }
+      }
+    }
   }
-  if (ts.isBinaryExpression(expr)) {
-    if (expr.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+  return null
+}
+
+function isStateValue(node, owner) {
+  const source = ts.isIdentifier(node) && bindingOf(owner, node.text)?.source
+  return Boolean(
+    source && ts.isCallExpression(source) && USE_STATE.test(source.expression.getText())
+  )
+}
+
+function returnedExpressions(fn) {
+  if (!ts.isBlock(fn.body)) {
+    return [fn.body]
+  }
+  const found = []
+  const visit = (node) => {
+    if (ts.isReturnStatement(node) && node.expression) {
+      found.push(node.expression)
+    } else if (!isFunctionLike(node)) {
+      ts.forEachChild(node, visit)
+    }
+  }
+  visit(fn.body)
+  return found
+}
+
+export function createFreshValueCheck(readSource) {
+  const modules = new Map()
+  function moduleOf(file) {
+    if (!modules.has(file)) {
+      const text = readSource(file)
+      const sf = text === null ? null : parseSource(file, text)
+      modules.set(file, sf && { sf, functions: moduleFunctions(sf) })
+    }
+    return modules.get(file)
+  }
+  function calledFunction(call, file) {
+    if (!ts.isIdentifier(call.expression)) {
+      return null
+    }
+    const name = call.expression.text
+    const module = moduleOf(file)
+    const local = module?.functions.get(name)
+    if (local) {
+      return { fn: local, file }
+    }
+    for (const item of module?.sf.statements ?? []) {
+      const bindings = ts.isImportDeclaration(item) && item.importClause?.namedBindings
+      const match =
+        bindings &&
+        ts.isNamedImports(bindings) &&
+        bindings.elements.find((element) => element.name.text === name)
+      if (!match) {
+        continue
+      }
+      const specifier = item.moduleSpecifier.text
+      const base = specifier.startsWith('@/')
+        ? path.posix.join(
+            file.startsWith('mobile/') ? 'mobile/src' : 'src/renderer/src',
+            specifier.slice(2)
+          )
+        : specifier.startsWith('.')
+          ? path.posix.join(path.posix.dirname(file), specifier)
+          : null
+      const target = base && EXTENSIONS.map((ext) => base + ext).find((rel) => moduleOf(rel))
+      const fn = target && moduleOf(target).functions.get((match.propertyName ?? match.name).text)
+      return fn ? { fn, file: target } : null
+    }
+    return null
+  }
+
+  /** Whether `expr` (or its property `key`) is a new object each time `owner` runs. */
+  function isFresh(expr, owner, file, key = null, depth = 0) {
+    const node = unwrap(expr)
+    const again = (next, nextKey = key) => isFresh(next, owner, file, nextKey, depth)
+    if (ts.isConditionalExpression(node)) {
+      // `same ? state : { ...next }` returns the state once it is written.
+      if ([node.whenTrue, node.whenFalse].some((branch) => isStateValue(unwrap(branch), owner))) {
+        return false
+      }
+      return again(node.whenTrue) || again(node.whenFalse)
+    }
+    if (ts.isBinaryExpression(node)) {
+      const operator = node.operatorToken.kind
+      if (operator === ts.SyntaxKind.AmpersandAmpersandToken) {
+        return again(node.right)
+      }
       return (
-        disablesGuard(expr.left, state, value, owner) ||
-        disablesGuard(expr.right, state, value, owner)
+        (operator === ts.SyntaxKind.BarBarToken ||
+          operator === ts.SyntaxKind.QuestionQuestionToken) &&
+        (again(node.left) || again(node.right))
       )
     }
-    if (expr.operatorToken.kind !== ts.SyntaxKind.ExclamationEqualsEqualsToken) {
-      return false
-    }
-    const input =
-      expr.left.getText() === state ? expr.right : expr.right.getText() === state ? expr.left : null
-    return (
-      input?.getText() === value.getText() &&
-      (ts.isStringLiteral(value) ||
-        value.kind === ts.SyntaxKind.TrueKeyword ||
-        value.kind === ts.SyntaxKind.FalseKeyword ||
-        value.kind === ts.SyntaxKind.NullKeyword ||
-        (ts.isIdentifier(value) && fixedInput(owner, value.text)))
-    )
-  }
-  if (value.kind === ts.SyntaxKind.FalseKeyword) {
-    return expr.getText() === state
-  }
-  return (
-    value.kind === ts.SyntaxKind.TrueKeyword &&
-    ts.isPrefixUnaryExpression(expr) &&
-    expr.operator === ts.SyntaxKind.ExclamationToken &&
-    expr.operand.getText() === state
-  )
-}
-
-function converges(call, owner, state) {
-  if (!state || call.arguments.length !== 1 || !ts.isExpressionStatement(call.parent)) {
-    return false
-  }
-  const branch = ts.isBlock(call.parent.parent) ? call.parent.parent : call.parent
-  const value = call.arguments[0]
-  if (ts.isIdentifier(value) && scopeDeclares(branch, value.text)) {
-    return false
-  }
-  const guard = branch.parent
-  return (
-    ts.isIfStatement(guard) &&
-    guard.parent === owner.body &&
-    guard.thenStatement === branch &&
-    disablesGuard(guard.expression, state, value, owner)
-  )
-}
-
-export function renderWrites(file, text) {
-  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)
-  const setters = new Map()
-  const calls = []
-  const stateNames = new Map()
-  const reducers = new Set(['useReducer'])
-  const stateHooks = new Set(hooks)
-  const actions = new Set(['appStoreActions'])
-  const store = new Set(['useAppStore'])
-  for (const stmt of source.statements) {
-    if (!ts.isImportDeclaration(stmt)) {
-      continue
-    }
-    const imports = stmt.importClause?.namedBindings
-    if (!imports || !ts.isNamedImports(imports)) {
-      continue
-    }
-    for (const item of imports.elements) {
-      const name = (item.propertyName ?? item.name).text
-      if (hooks.includes(name)) {
-        stateHooks.add(item.name.text)
+    if (key !== null && ts.isObjectLiteralExpression(node)) {
+      const property = node.properties.find((item) => item.name?.getText() === key)
+      if (!property) {
+        return false
       }
-      if (name === 'useReducer') {
-        reducers.add(item.name.text)
-      }
-      if (name === 'appStoreActions') {
-        actions.add(item.name.text)
-      }
-      if (name === 'useAppStore') {
-        store.add(item.name.text)
-      }
+      return ts.isShorthandPropertyAssignment(property)
+        ? again(property.name, null)
+        : !ts.isPropertyAssignment(property) || again(property.initializer, null)
     }
-  }
-  function isActions(node) {
-    return (
-      actions.has(node.getText()) ||
-      (ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.name.text === 'getState' &&
-        store.has(node.expression.expression.getText()))
-    )
-  }
-  function isCommand(node) {
-    return (
-      ts.isPropertyAccessExpression(node) &&
-      (isActions(node.expression) ||
-        (node.name.text === 'setState' && store.has(node.expression.getText())))
-    )
-  }
-  function visit(node, parentOwner) {
-    let owner = parentOwner
-    if (ts.isClassLike(node)) {
-      owner = null
-    } else if (
-      ts.isMethodDeclaration(node) &&
-      node.name.getText() === 'render' &&
-      ts.isClassLike(node.parent)
-    ) {
-      owner = node
-    } else if (
-      isFunctionLike(node) &&
-      (reactFunctionKind(node) || /^[A-Z]/.test(functionName(node) ?? ''))
-    ) {
-      owner = node
+    if (ts.isIdentifier(node)) {
+      const binding = bindingOf(owner, node.text)
+      if (!binding) {
+        return false
+      }
+      if (binding.rest || (key === null && binding.fallback && again(binding.fallback))) {
+        return key === null
+      }
+      if (!binding.source || binding.key === null || (binding.key && key !== null)) {
+        return false
+      }
+      return again(binding.source, binding.key ?? key)
     }
-    if (owner && ts.isVariableDeclaration(node) && node.initializer) {
-      const init = node.initializer
-      const names = setters.get(owner) ?? new Set()
-      if (
-        ts.isArrayBindingPattern(node.name) &&
-        ts.isCallExpression(init) &&
-        stateHooks.has(
-          ts.isPropertyAccessExpression(init.expression)
-            ? init.expression.name.text
-            : init.expression.getText()
+    if (ts.isPropertyAccessExpression(node)) {
+      return (
+        key === null && ts.isIdentifier(node.expression) && again(node.expression, node.name.text)
+      )
+    }
+    if (ts.isCallExpression(node)) {
+      // A reducer-style helper handed the state can return it unchanged.
+      if (node.arguments.some((arg) => isStateValue(unwrap(arg), owner))) {
+        return false
+      }
+      const callee = node.expression.getText()
+      if (/^(?:React\.)?useMemo$/.test(callee)) {
+        const deps = node.arguments[1]
+        // A property of a memo result can be a primitive, so only the result itself counts.
+        return (
+          key === null &&
+          (!deps ||
+            (ts.isArrayLiteralExpression(deps) && deps.elements.some((dep) => again(dep, null))))
         )
+      }
+      if (
+        key === null &&
+        (COPYING_STATICS.has(callee) ||
+          (ts.isPropertyAccessExpression(node.expression) &&
+            COPYING_METHODS.has(node.expression.name.text)))
       ) {
-        const setter = node.name.elements[1]?.name
-        if (setter) {
-          names.add(setter.getText())
-          const current = node.name.elements[0]?.name
-          const hook = ts.isPropertyAccessExpression(init.expression)
-            ? init.expression.name
-            : init.expression
-          if (
-            current &&
-            ts.isIdentifier(current) &&
-            !reducers.has(hook.getText()) &&
-            node.parent.parent.parent === owner.body &&
-            node.parent.flags & ts.NodeFlags.Const
-          ) {
-            const states = stateNames.get(owner) ?? new Map()
-            states.set(setter.getText(), current.text)
-            stateNames.set(owner, states)
-          }
-        }
-      } else if (ts.isIdentifier(node.name) && (isCommand(init) || names.has(init.getText()))) {
-        names.add(node.name.text)
-      } else if (ts.isObjectBindingPattern(node.name) && isActions(init)) {
-        for (const binding of node.name.elements) {
-          names.add(binding.name.getText())
-        }
+        return true
       }
-      if (names.size) {
-        setters.set(owner, names)
-      }
+      const target = depth < MAX_CALL_DEPTH ? calledFunction(node, file) : null
+      const results = target ? returnedExpressions(target.fn) : []
+      return (
+        results.length > 0 &&
+        results.every((result) => isFresh(result, target.fn, target.file, key, depth + 1))
+      )
     }
-    if (owner && ts.isCallExpression(node)) {
-      calls.push([node, owner])
-    }
-    ts.forEachChild(node, (child) => visit(child, owner))
+    return (
+      key === null &&
+      (ts.isObjectLiteralExpression(node) ||
+        ts.isArrayLiteralExpression(node) ||
+        ts.isNewExpression(node) ||
+        ts.isArrowFunction(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isJsxElement(node) ||
+        ts.isJsxSelfClosingElement(node) ||
+        ts.isJsxFragment(node))
+    )
   }
-  visit(source)
-  const writes = []
-  const seen = new Set()
-  const repeated = new Set()
-  for (const [call, owner] of calls) {
-    if (!(
-      setters.get(owner)?.has(call.expression.getText()) ||
-      isCommand(call.expression) ||
-      (ts.isMethodDeclaration(owner) && call.expression.getText() === 'this.setState')
-    )) {
-      continue
-    }
-    if (!evaluatesDuringRender(call, owner)) {
-      continue
-    }
-    const inputs = [call.getText()]
-    let shadowed = false
-    for (
-      let parent = call.parent;
-      parent && parent !== owner && parent !== owner.body;
-      parent = parent.parent
-    ) {
-      if (ts.isIdentifier(call.expression) && scopeDeclares(parent, call.expression.text)) {
-        shadowed = true
-        break
-      }
-      if (ts.isIfStatement(parent) || ts.isConditionalExpression(parent)) {
-        inputs.push(parent.expression.getText())
-      }
-    }
-    if (shadowed) {
-      continue
-    }
-    const state = stateNames.get(owner)?.get(call.expression.getText())
-    const slot = state && [owner.pos, state].join(':')
-    if (slot) {
-      if (seen.has(slot)) {
-        repeated.add(slot)
-      }
-      seen.add(slot)
-    }
-    const signature = hash('sha256', inputs.join('\n').replaceAll('\r\n', '\n')).slice(0, 12)
-    const key = [
-      file,
-      ts.isMethodDeclaration(owner) ? owner.parent.name?.getText() : functionName(owner),
-      call.expression.getText().replace(/\s/g, ''),
-      signature
-    ].join(':')
-    writes.push({
-      key,
-      exempt: converges(call, owner, state) ? slot : null,
-      line: source.getLineAndCharacterOfPosition(call.getStart()).line + 1
-    })
-  }
-  return writes
-    .filter((write) => !write.exempt || repeated.has(write.exempt))
-    .map(({ key, line }) => ({ key, line }))
+  return { isFresh, moduleOf }
 }
 
-export function collect(root, locations = new Map()) {
-  const cache = openCloneResultCache(root, {
-    name: 'render-writes',
-    disableVariable: 'ORCA_RENDER_WRITE_CACHE',
-    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
-    maxEntries: 30000
-  })
-  const counts = new Map()
-  for (const [file, text] of readTrackedSourcesMatching(
-    root,
-    ['src/renderer/src', 'mobile/src'],
-    [...hooks, ...stores, 'this.setState'],
-    isProductTypeScriptPath
-  )) {
-    const digest = hash('sha256', `${file}\0${text}`)
-    let writes = cache.get(digest)
-    if (!writes) {
-      writes = renderWrites(file, text)
-      cache.set(digest, writes)
+/** `state`, `state.x` or `state?.x`. */
+function stateRoot(node) {
+  let current = unwrap(node)
+  while (ts.isPropertyAccessExpression(current)) {
+    current = unwrap(current.expression)
+  }
+  return ts.isIdentifier(current) ? current.text : null
+}
+
+export function freshComparisonWrites(file, check) {
+  const module = check.moduleOf(file)
+  const found = []
+  if (!module) {
+    return found
+  }
+  function inspect(guard, owner, states) {
+    const written = new Set()
+    const collect = (node) => {
+      if (
+        ts.isCallExpression(node) &&
+        states.has(node.expression.getText()) &&
+        evaluatesDuringRender(node, owner)
+      ) {
+        written.add(states.get(node.expression.getText()))
+      }
+      ts.forEachChild(node, collect)
     }
-    for (const { key, line } of writes) {
-      counts.set(key, (counts.get(key) ?? 0) + 1)
-      locations.set(key, `${file}:${line}`)
+    collect(guard.thenStatement)
+    const compare = (raw) => {
+      const node = unwrap(raw)
+      if (ts.isIdentifier(node)) {
+        const source = bindingOf(owner, node.text)?.source
+        if (source && ts.isBinaryExpression(unwrap(source))) {
+          compare(source)
+        }
+        return
+      }
+      if (!ts.isBinaryExpression(node)) {
+        return
+      }
+      if (node.operatorToken.kind !== ts.SyntaxKind.ExclamationEqualsEqualsToken) {
+        compare(node.left)
+        compare(node.right)
+        return
+      }
+      for (const [state, value] of [
+        [node.left, node.right],
+        [node.right, node.left]
+      ]) {
+        if (written.has(stateRoot(state)) && check.isFresh(value, owner, file)) {
+          const { line } = module.sf.getLineAndCharacterOfPosition(node.getStart())
+          found.push(
+            `${file}:${line + 1}: "${value.getText()}" is a new value on every render, so this guard never settles.`
+          )
+        }
+      }
+    }
+    if (written.size > 0) {
+      compare(guard.expression)
     }
   }
-  cache.save()
-  return counts
+  function visit(node, parentOwner, parentStates) {
+    let owner = parentOwner
+    let states = parentStates
+    if (isFunctionLike(node) && reactFunctionKind(node)) {
+      owner = node
+      states = new Map()
+    }
+    if (
+      owner &&
+      ts.isVariableDeclaration(node) &&
+      ts.isArrayBindingPattern(node.name) &&
+      node.initializer &&
+      ts.isCallExpression(node.initializer) &&
+      USE_STATE.test(node.initializer.expression.getText())
+    ) {
+      const [state, setter] = node.name.elements
+      if (state?.name && setter?.name) {
+        states.set(setter.name.getText(), state.name.getText())
+      }
+    }
+    if (owner && ts.isIfStatement(node)) {
+      inspect(node, owner, states)
+    }
+    ts.forEachChild(node, (child) => visit(child, owner, states))
+  }
+  visit(module.sf, null, new Map())
+  return found
+}
+
+export function findFreshComparisonWrites(root) {
+  const sources = readTrackedSourcesMatching(
+    root,
+    SCAN_ROOTS,
+    ['useState'],
+    isProductTypeScriptPath
+  )
+  const check = createFreshValueCheck((rel) => {
+    try {
+      return sources.get(rel) ?? fs.readFileSync(path.join(root, rel), 'utf8')
+    } catch {
+      return null
+    }
+  })
+  return [...sources.keys()].flatMap((file) => freshComparisonWrites(file, check))
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const locations = new Map()
   process.exit(
-    runCountRatchet(
-      {
-        name: 'render-write',
-        baselinePath: 'config/render-write-baseline.txt',
-        header,
-        collect: (root) => collect(root, locations),
-        detail: (key) => locations.get(key),
-        unit: 'render-time write(s)',
-        fix: [
-          'Unproven render write. Only direct, self-disabling state guards qualify for an exemption. Derive values directly, update in the event handler, or use CollapsePresence for exit content.'
-        ]
-      },
-      process.cwd(),
-      process.argv[2]
-    )
+    runStrictCheck({
+      name: 'render-write ratchet',
+      violations: findFreshComparisonWrites(process.cwd()),
+      fix: [
+        'React retries the render after this state update, sees another new value and stops with error #301.',
+        'Compare a stable field (an id or revision), keep the value in state or a memo with stable inputs,',
+        'or use CollapsePresence to hold content while it closes.'
+      ]
+    })
   )
 }
