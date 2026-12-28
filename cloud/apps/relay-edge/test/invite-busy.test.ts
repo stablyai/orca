@@ -73,6 +73,18 @@ describe('an invite after a failed try', () => {
     expect(invite()).toMatchObject({ state: 'invalidated', attempt_count: 5 })
   })
 
+  // The phone redials once, 2.3 s after a busy answer; an invite held for its full lease ends the pairing.
+  it('takes the next dial after its rest when the phone dropped before it was paired', async () => {
+    const { h, dial, invite } = await ownerOnEdge()
+    const { connId, answer } = await dial()
+    expect((await h.relay.confirmSplice(connId, answer.ok ? answer.generation : 0)).ok).toBe(true)
+    await h.relay.spliceClosed(connId)
+    expect((await dial()).code).toBe(4429)
+    elapse(2 * SECOND)
+    expect((await dial()).code).toBe('admitted')
+    expect(invite()).toMatchObject({ state: 'reserved', attempt_count: 2 })
+  })
+
   it.each<[string, (edge: Edge) => Promise<unknown>]>([
     ['expired', async () => elapse(10 * 60 * SECOND)],
     [
