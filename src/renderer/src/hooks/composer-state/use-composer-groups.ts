@@ -70,6 +70,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState
   })
   const agentRows = resolveComposerAgentRows({ initialTargetState, runtimeTargetSelection })
+  // Stays before the slug, presets and agent detection: this sends a paired server its first request.
   const disabledTuiAgents = useDisabledAgents(
     agentRows?.target.workspace ?? { kind: 'floating' },
     composerTargetStore.settings
