@@ -107,7 +107,7 @@ const chatSurfaces = (
   reopenClosedMobileSessionTab: (...tab) =>
     runtime.parts.tabEdits.reopenClosedMobileSessionTab(...tab),
   resolveLocalStructuredSessionSnapshotWorktreeId: (id) =>
-    runtime.resolveLocalStructuredSessionSnapshotWorktreeId(id),
+    runtime.parts.chats.resolveLocalStructuredSessionSnapshotWorktreeId(id),
   hydrateHeadlessMobileSessionTabsFromWorkspaceSession: (...list) =>
     runtime.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(...list)
 })
