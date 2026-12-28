@@ -1,5 +1,5 @@
 import {
-  normalizeUsagePercentageDisplayByProvider,
+  decodeStoredUsageOverrides,
   resolveUsagePercentageDisplay,
   type UsagePercentageDisplayByProvider,
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
@@ -21,20 +21,15 @@ export const { useValue: useDefaultUsageDisplay, setValue: setUsagePercentageDis
     saveFailedMessage: 'Usage percentage display could not be saved'
   })
 
-export const { useValue: useUsageOverrides, setValue: setUsageOverrides } =
-  createStoredPreference<UsagePercentageDisplayByProvider>({
-    key: 'orca:usagePercentageDisplayByProvider',
-    initial: {},
-    decode(raw) {
-      try {
-        return normalizeUsagePercentageDisplayByProvider(JSON.parse(raw ?? '{}'))
-      } catch {
-        return {}
-      }
-    },
-    encode: JSON.stringify,
-    saveFailedMessage: 'Usage overrides could not be saved'
-  })
+export const { useValue: useUsageOverrides, setValue: setUsageOverrides } = createStoredPreference<
+  UsagePercentageDisplayByProvider | undefined
+>({
+  key: 'orca:usagePercentageDisplayByProvider',
+  initial: undefined,
+  decode: decodeStoredUsageOverrides,
+  encode: JSON.stringify,
+  saveFailedMessage: 'Usage overrides could not be saved'
+})
 
 export function useUsagePercentageDisplay(provider?: string): UsagePercentageDisplay {
   return resolveUsagePercentageDisplay(useDefaultUsageDisplay(), useUsageOverrides(), provider)

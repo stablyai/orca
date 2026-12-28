@@ -60,7 +60,7 @@ export function UsagePreviewDescription(props: {
       const out = template
         ? renderUsageFormatTemplate(
             template,
-            buildUsageFormatValues(p, { display, now, locale, t })
+            buildUsageFormatValues(p, { display, showUnit: true, now, locale, t })
           ).trim()
         : ''
       const sections = template ? [] : getStatusBarUsageSections(p, mode, t, now)

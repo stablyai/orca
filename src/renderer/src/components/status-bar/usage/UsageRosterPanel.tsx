@@ -291,8 +291,8 @@ export function UsageRosterPanel({
   )
   const mixedDisplays =
     new Set(
-      providers
-        .filter((provider) => getUsageWindowSections(provider).length > 0)
+      sorted
+        .filter((provider) => getUsageWindowSections(provider).some(({ window }) => window != null))
         .map((provider) => resolveDisplay(provider.provider))
     ).size > 1
 

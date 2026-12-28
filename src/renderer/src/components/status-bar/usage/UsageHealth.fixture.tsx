@@ -1,4 +1,8 @@
-import { useUsagePercentageDisplayResolver } from './use-usage-percentage-display'
+import { usageChipShowsPercentage } from './usage-unit-label'
+import {
+  useUsagePercentageDisplay,
+  useUsagePercentageDisplayResolver
+} from './use-usage-percentage-display'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,8 +27,6 @@ import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageRosterPanel } from './UsageRosterPanel'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageDisplayToggle } from './usage-meter'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 
 const NOW = Date.now()
 const MIN = 60_000
@@ -93,28 +95,33 @@ function roster(preset: Preset, claudeExtra?: Partial<ProviderRateLimits>): Prov
 
 const noop = (): void => {}
 
-// Why read the store: the header toggle flips the persisted setting, like the real status bar.
-function useFixtureDisplay(): UsagePercentageDisplay {
-  return normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
-}
-
 // Why: previews follow the live setting so flipping the Used/Left switch updates every number.
 function LiveIdentityCard(
   props: Omit<React.ComponentProps<typeof ProviderIdentityCard>, 'usagePercentageDisplay'>
 ): React.JSX.Element {
-  return <ProviderIdentityCard {...props} usagePercentageDisplay={useFixtureDisplay()} />
+  return (
+    <ProviderIdentityCard
+      {...props}
+      usagePercentageDisplay={useUsagePercentageDisplay(props.p?.provider ?? '')}
+    />
+  )
 }
 
 function LiveProviderPanel(
   props: Omit<React.ComponentProps<typeof ProviderPanel>, 'usagePercentageDisplay'>
 ): React.JSX.Element {
-  return <ProviderPanel {...props} usagePercentageDisplay={useFixtureDisplay()} />
+  return (
+    <ProviderPanel
+      {...props}
+      usagePercentageDisplay={useUsagePercentageDisplay(props.p?.provider ?? '')}
+    />
+  )
 }
 
 function LiveProviderSegment(
   props: Omit<React.ComponentProps<typeof ProviderSegment>, 'display'>
 ): React.JSX.Element {
-  return <ProviderSegment {...props} display={useFixtureDisplay()} />
+  return <ProviderSegment {...props} display={useUsagePercentageDisplay(props.p?.provider ?? '')} />
 }
 
 function RosterHarness({
@@ -127,7 +134,12 @@ function RosterHarness({
   width: number
 }): React.JSX.Element {
   const resolveDisplay = useUsagePercentageDisplayResolver()
-  const mixed = new Set(providers.map((p) => resolveDisplay(p.provider))).size > 1
+  const mixed =
+    new Set(
+      providers
+        .filter((p) => usageChipShowsPercentage(p, mode))
+        .map((p) => resolveDisplay(p.provider))
+    ).size > 1
   return (
     <div className="flex h-[520px] flex-col gap-3 bg-background p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap rounded border border-border px-2 py-1 text-xs">

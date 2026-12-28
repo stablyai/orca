@@ -59,7 +59,7 @@ export default function AppearanceSettingsScreen() {
   const providerOptions = USAGE_DISPLAY_PROVIDERS.map((id) => ({
     value: id,
     label: getProviderDisplayName(id),
-    subtitle: choices.find((option) => option.value === overrides[id])?.label ?? defaultLabel
+    subtitle: choices.find((option) => option.value === overrides?.[id])?.label ?? defaultLabel
   }))
   const compactFolders = useFileExplorerCompactFolders()
   const compactFoldersLabel = t('settings.appearance.files.compactFolders', 'Compact folders')
@@ -111,6 +111,7 @@ export default function AppearanceSettingsScreen() {
       <SettingsSection>
         <ListRow
           title={agents}
+          disabled={!overrides}
           picker
           value={provider ? getProviderDisplayName(provider) : undefined}
           onPress={() => setChoosing(true)}
@@ -124,7 +125,7 @@ export default function AppearanceSettingsScreen() {
         onSelect={setProvider}
         onClose={() => setChoosing(false)}
       />
-      {provider ? (
+      {provider && overrides ? (
         <SettingsSection radioGroup title={getProviderDisplayName(provider)}>
           {choices.map(({ value, label }) => (
             <ListRow

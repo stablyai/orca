@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getDisplayedUsagePercentage,
   type UsagePercentageDisplay
@@ -82,10 +81,8 @@ export function UsageDisplayToggle({
 }): React.JSX.Element {
   const t = useTranslate()
   const display = useUsagePercentageDisplay(provider)
-  const fallback = useAppStoreKey('usagePercentageDisplay')
-  // Choosing the default again drops the override, so the provider keeps following Settings.
   const setDisplay = (value: UsagePercentageDisplay): void =>
-    appStoreActions.setProviderUsagePercentageDisplay(provider, value === fallback ? null : value)
+    appStoreActions.setProviderUsagePercentageDisplay(provider, value)
   const label = useUsageDisplayLabel(display)
   const next: UsagePercentageDisplay = display === 'used' ? 'remaining' : 'used'
   const actionLabel =

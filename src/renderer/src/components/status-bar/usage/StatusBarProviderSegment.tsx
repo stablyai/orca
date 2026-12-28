@@ -190,11 +190,13 @@ function CustomUsageText({
   template,
   limits,
   display,
+  showUnit,
   now
 }: {
   template: string
   limits: ProviderRateLimits
   display: UsagePercentageDisplay
+  showUnit: boolean
   now?: number
 }): React.JSX.Element {
   const locale = useIntlLocale()
@@ -203,7 +205,7 @@ function CustomUsageText({
     <span className="whitespace-pre tabular-nums">
       {renderUsageFormatTemplate(
         template,
-        buildUsageFormatValues(limits, { display, now, locale, t })
+        buildUsageFormatValues(limits, { display, showUnit, now, locale, t })
       )}
     </span>
   )
@@ -399,7 +401,13 @@ export function ProviderSegment({
         />
       ) : null}
       {template ? (
-        <CustomUsageText template={template} limits={p} display={display} now={activeNow} />
+        <CustomUsageText
+          showUnit={showUnit}
+          template={template}
+          limits={p}
+          display={display}
+          now={activeNow}
+        />
       ) : showGroupedPools ? (
         <GroupedPoolUsage
           visibleBuckets={groupedBuckets}

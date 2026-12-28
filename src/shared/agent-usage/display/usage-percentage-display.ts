@@ -25,6 +25,26 @@ export function normalizeUsagePercentageDisplayByProvider(
   )
 }
 
+// Only a successful read of a missing key means there are no overrides to preserve.
+export function decodeStoredUsageOverrides(
+  raw: string | null | undefined
+): UsagePercentageDisplayByProvider | undefined {
+  if (raw === null) {
+    return {}
+  }
+  if (!raw) {
+    return undefined
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? normalizeUsagePercentageDisplayByProvider(parsed)
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function resolveUsagePercentageDisplay(
   fallback: unknown,
   byProvider: UsagePercentageDisplayByProvider | undefined,

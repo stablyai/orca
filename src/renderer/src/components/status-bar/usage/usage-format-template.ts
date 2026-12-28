@@ -13,6 +13,7 @@ import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usa
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
+import { formatUsagePercentageLabel } from './usage-percentage-label'
 import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 
 export type UsageFormatValues = Record<string, string>
@@ -44,6 +45,7 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
 
 export type UsageFormatValueOptions = {
   display: UsagePercentageDisplay
+  showUnit?: boolean
   now?: number
   t: Translate
   /** Test hook; production uses the viewer's zone. */
@@ -114,7 +116,13 @@ export function getUsageFormatResetTimestamps(
 }
 
 /** Window percentage in the user's Used/Remaining preference. */
-function percent(window: RateLimitWindow, display: UsagePercentageDisplay): string {
+function percent(
+  window: RateLimitWindow,
+  { display, showUnit, t }: UsageFormatValueOptions
+): string {
+  if (showUnit) {
+    return formatUsagePercentageLabel(window.usedPercent, display, t)
+  }
   return `${getDisplayedUsagePercentage(window.usedPercent, display)}%`
 }
 
@@ -148,7 +156,7 @@ export function buildUsageFormatValues(
   }
   for (const [key, minutes, pick] of WINDOW_KEYS) {
     const window = resolveTemplateWindow(p, minutes, pick)
-    values[key] = window ? percent(window, options.display) : ''
+    values[key] = window ? percent(window, options) : ''
     // Why: Intl date formatting throws on an unrepresentable time; treat it as a missing reset.
     const resetsAt = window ? validResetAt(window.resetsAt) : null
     values[`${key}.reset`] =
@@ -156,7 +164,7 @@ export function buildUsageFormatValues(
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
   }
   values.buckets = (p.buckets ?? [])
-    .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
+    .map((bucket) => `${bucket.name} ${percent(bucket, options)}`)
     .join(' · ')
   values.balance = p.prepaidBalance ? formatPrepaidBalanceSummary(p.prepaidBalance) : ''
   return values

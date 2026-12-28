@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  decodeStoredUsageOverrides,
   normalizeUsagePercentageDisplayByProvider,
   resolveUsagePercentageDisplay,
   getDisplayedUsagePercentage
@@ -17,4 +18,11 @@ it('preserves pinned providers across a profile round trip while legacy and malf
   ).toEqual([82, 18, 82, 82])
   expect(resolveUsagePercentageDisplay('used', restored, 'first')).toBe('remaining')
   expect(resolveUsagePercentageDisplay('remaining', undefined, 'first')).toBe('remaining')
+})
+
+it('distinguishes a missing preference from an unreadable map before allowing replacement', () => {
+  expect(decodeStoredUsageOverrides(null)).toEqual({})
+  expect(decodeStoredUsageOverrides(undefined)).toBeUndefined()
+  expect(decodeStoredUsageOverrides('{"first":')).toBeUndefined()
+  expect(decodeStoredUsageOverrides('{"first":"used"}')).toEqual({ first: 'used' })
 })
