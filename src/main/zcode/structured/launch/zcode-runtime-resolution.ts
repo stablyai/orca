@@ -115,7 +115,7 @@ async function bundledRuntimeCandidates(): Promise<string[]> {
   return ['/opt/ZCode/resources/glm/zcode.cjs', '/usr/share/zcode/resources/glm/zcode.cjs']
 }
 
-export async function findBundledZcodeRuntime(): Promise<string | null> {
+async function findBundledZcodeRuntime(): Promise<string | null> {
   for (const candidate of await bundledRuntimeCandidates()) {
     if (await fileExists(candidate)) {
       return candidate
