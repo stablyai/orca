@@ -58,7 +58,8 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { buildMessageEntries } from './activity-inbox-message-entries'
-import { useOwnerMessages } from './owner-messages'
+import { useOwnerMessageReadFailures, useOwnerMessages } from './owner-messages'
+import { ActivityInboxMessagesReadFailed } from './ActivityInboxMessagesReadFailed'
 import { ActivityInboxViewBar } from './ActivityInboxViewBar'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { orderActivityInboxEntries } from './activity-inbox-order'
@@ -205,6 +206,9 @@ export default function ActivityInbox({
   const messagesOnly = view === 'messages'
   const [archiveOpen, setArchiveOpen] = useState(false)
   const archiveShown = archiveOpen && messagesOnly
+  // A computer whose messages could not be read says so; an empty list would claim there are none.
+  const messageReadFailures = useOwnerMessageReadFailures()
+  const messagesUnknown = view !== 'chats' && messageReadFailures.length > 0
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -404,6 +408,9 @@ export default function ActivityInbox({
         archiveShown={archiveShown}
         onArchiveOpenChange={setArchiveOpen}
       />
+      {messagesUnknown && !archiveShown ? (
+        <ActivityInboxMessagesReadFailed hosts={messageReadFailures} />
+      ) : null}
       {(hasRows || statusApplied) && !archiveShown ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
@@ -459,7 +466,7 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : itemsPending && !messagesOnly ? null : (
+        ) : (itemsPending && !messagesOnly) || messagesUnknown ? null : (
           <ActivityInboxEmpty
             messagesOnly={messagesOnly}
             onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}

@@ -2,12 +2,12 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-bound
 import type { CommandSpec } from '../discovery/command-spec'
 
 const QUESTION_NOTES = [
-  'Run it from an agent Orca started in a terminal pane or chat on this computer. Your owner answers in Activity; the answer reaches only you, as mail from orca:questions that `orca orchestration check` reads.',
+  "Run it from an agent in an Orca terminal pane or chat on this computer: one Orca launched, or one typed into an Orca terminal by hand (macOS and Linux) that runs this command itself. A plain shell, or another program holding the pane's variables, is refused. Your owner answers in Activity; the answer reaches only you, as mail from orca:questions that `orca orchestration check` reads.",
   '--context-file and --note-file read a file or - (stdin), so quotes and backticks need no escaping. --body and --body-file are the same as --context and --context-file.'
 ]
 
 const NOTE_NOTES = [
-  'Run it from an agent Orca started in a terminal pane or chat on this computer. A note is news for your owner to read in Activity; it asks nothing and sends you no mail. To ask something, use `orca question add`.',
+  "Run it from an agent in an Orca terminal pane or chat on this computer: one Orca launched, or one typed into an Orca terminal by hand (macOS and Linux) that runs this command itself. A plain shell, or another program holding the pane's variables, is refused. A note is news for your owner to read in Activity; it asks nothing and sends you no mail. To ask something, use `orca question add`.",
   '--body-file reads a file or - (stdin), so quotes and backticks need no escaping.'
 ]
 

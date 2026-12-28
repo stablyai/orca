@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS owner_messages (
   body             TEXT NOT NULL DEFAULT '',
   created_at       INTEGER NOT NULL,
   closed_at        INTEGER,
+  agent            TEXT,
+  model            TEXT,
   closed_by        TEXT CHECK(closed_by IN ('agent', 'owner'))
 );
 CREATE INDEX IF NOT EXISTS idx_owner_messages_open ON owner_messages(created_at)
@@ -73,15 +75,20 @@ function deletionFilter(which: OwnerMessageArchiveDeletion): [string, (string | 
 export class OwnerMessageStore extends OrchestrationStore {
   add(
     author: OwnerMessageAuthor,
-    message: { kind: OwnerMessageKind; title: string; body: string; replies?: OwnerQuestionReplies }
+    message: {
+      kind: OwnerMessageKind
+      title: string
+      body: string
+      replies?: OwnerQuestionReplies
+    } & Pick<OwnerMessage, 'agent' | 'model'>
   ): OwnerMessage {
     const id = generateId(message.kind)
     const now = Date.now()
     this.db
       .prepare(
         `INSERT INTO owner_messages (id, kind, worktree_id, pane_key, orca_session_id, title, body,
-           ask_json, created_at, updated_at, asker_incarnation, asker_launch_hash, asker_host)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           ask_json, created_at, updated_at, asker_incarnation, asker_launch_hash, asker_host, agent, model)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -96,7 +103,9 @@ export class OwnerMessageStore extends OrchestrationStore {
         now,
         author.processIncarnation,
         author.launchTokenHash,
-        author.askerHost
+        author.askerHost,
+        message.agent,
+        message.model
       )
     return this.get(id)!
   }

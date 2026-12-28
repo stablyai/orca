@@ -40,8 +40,6 @@ export function ActivityInboxRow({
   title,
   timestamp,
   line,
-  lineInFull = false,
-  detail,
   contextIcon,
   context,
   contextEnd,
@@ -63,10 +61,6 @@ export function ActivityInboxRow({
   title: string
   timestamp?: number
   line: string | null
-  /** Never cut the line short. */
-  lineInFull?: boolean
-  /** Below the row's button, for text with its own links and buttons. */
-  detail?: React.ReactNode
   contextIcon: React.ReactNode
   context: React.ReactNode
   /** Sits at the right edge of the context line and never truncates. */
@@ -262,8 +256,7 @@ export function ActivityInboxRow({
             {line ? (
               <span
                 className={cn(
-                  'min-w-0 break-words text-[13px] leading-5',
-                  !lineInFull && 'line-clamp-2',
+                  'line-clamp-2 min-w-0 break-words text-[13px] leading-5',
                   read ? 'text-foreground/70' : 'text-foreground'
                 )}
               >
@@ -280,7 +273,6 @@ export function ActivityInboxRow({
           </span>
         </span>
       </button>
-      {detail ? <div className="min-w-0 break-words pr-1.5 pb-1.5 pl-7">{detail}</div> : null}
       {pick ? (
         <span
           className={cn(
@@ -329,7 +321,7 @@ export function RowTimeLeft({
 }
 
 // Plain text, not EventTime's button: the whole row is the button, and buttons can't nest.
-function RowTime({
+export function RowTime({
   timestamp,
   read,
   coveredOnHover

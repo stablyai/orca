@@ -1,5 +1,5 @@
-// `orca question …` and `orca note …`: what an agent asks or tells its owner. The host verifies the calling
-// agent, so no session flag is sent.
+// `orca question …` and `orca note …`: what an agent writes for its owner. The host verifies the calling agent;
+// a hand-typed agent's call is traced from this process's id.
 import type { OwnerMessage, OwnerMessageKind } from '#shared/owner-messages/owner-message'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readTextOrFileFlag } from '../arguments/command-body-input'
@@ -50,7 +50,8 @@ function handlersFor(kind: OwnerMessageKind): Record<string, CommandHandler> {
         kind,
         title,
         ...optional('body', await bodyOf(kind, context)),
-        ...optional('replies', replies)
+        ...optional('replies', replies),
+        callerProcessId: process.pid
       })
       printResult(response, json, ({ message }) => message.id)
     },
@@ -62,7 +63,8 @@ function handlersFor(kind: OwnerMessageKind): Record<string, CommandHandler> {
         id: getRequiredStringFlag(flags, 'id'),
         ...optional('title', getOptionalStringFlag(flags, 'title')),
         ...optional('body', await bodyOf(kind, context)),
-        ...optional('replies', replies)
+        ...optional('replies', replies),
+        callerProcessId: process.pid
       })
       printResult(response, json, ({ message }) => formatMessage(message))
     },
@@ -72,14 +74,16 @@ function handlersFor(kind: OwnerMessageKind): Record<string, CommandHandler> {
       const response = await client.call<{ message: OwnerMessage }>('ownerMessages.remove', {
         kind,
         id: getRequiredStringFlag(flags, 'id'),
-        ...optional('note', note)
+        ...optional('note', note),
+        callerProcessId: process.pid
       })
       printResult(response, json, ({ message }) => formatMessage(message))
     },
     [`${kind} list`]: async ({ client, flags, json }) => {
       const response = await client.call<{ messages: OwnerMessage[] }>('ownerMessages.list', {
         kind,
-        ...(flags.has('all') ? { all: true } : {})
+        ...(flags.has('all') ? { all: true } : {}),
+        callerProcessId: process.pid
       })
       printResult(response, json, ({ messages }) =>
         messages.length === 0 ? `No ${kind}s.` : messages.map(formatListed).join('\n')

@@ -22,6 +22,7 @@ import { ownerOnly } from '../bots/access/caller-gates'
 import { authorOf } from './owner-message-author'
 import { askerHandleOf } from './owner-question-answer-delivery'
 import { OWNER_QUESTION_ANSWER_METHODS } from './owner-question-answer-method'
+import { authorAgentOf } from './owner-message-author-agent'
 
 const CALLERS = { phone: 'refused', teammate: 'refused' } as const
 const OWNER_ONLY = 'Only your owner reads and clears these, in Orca.'
@@ -46,8 +47,8 @@ export const OWNER_MESSAGE_METHODS = [
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesAdd,
-    handler: ({ kind, title, body, replies }, context) => {
-      const author = authorOf(context)
+    handler: async ({ kind, title, body, replies, callerProcessId }, context) => {
+      const author = await authorOf(context, callerProcessId)
       if (replies && kind !== 'question') {
         throw new InvalidArgumentError('Only a question takes --option.')
       }
@@ -72,9 +73,14 @@ export const OWNER_MESSAGE_METHODS = [
           { effectsApplied: false }
         )
       }
-      const message = context.runtime
-        .getOrchestrationDb()
-        .ownerMessages.add(author, { kind, title, body: body ?? '', replies })
+      const message = context.runtime.getOrchestrationDb().ownerMessages.add(author, {
+        kind,
+        title,
+        // A body file written on Windows reads the same as any other.
+        body: (body ?? '').replace(/\r\n?/g, '\n'),
+        replies,
+        ...authorAgentOf(context.runtime, author)
+      })
       changed(context)
       return { message }
     }
@@ -84,8 +90,8 @@ export const OWNER_MESSAGE_METHODS = [
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesUpdate,
-    handler: ({ kind, id, title, body, replies }, context) => {
-      const author = authorOf(context)
+    handler: async ({ kind, id, title, body, replies, callerProcessId }, context) => {
+      const author = await authorOf(context, callerProcessId)
       if (replies && kind !== 'question') {
         throw new InvalidArgumentError('Only a question takes --option.')
       }
@@ -101,21 +107,25 @@ export const OWNER_MESSAGE_METHODS = [
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesList,
-    handler: ({ kind, all }, context) => ({
-      messages: context.runtime
-        .getOrchestrationDb()
-        .ownerMessages.listOf(authorOf(context), kind, all === true)
-    })
+    handler: async ({ kind, all, callerProcessId }, context) => {
+      const author = await authorOf(context, callerProcessId)
+      return {
+        messages: context.runtime
+          .getOrchestrationDb()
+          .ownerMessages.listOf(author, kind, all === true)
+      }
+    }
   }),
   defineMethod({
     name: 'ownerMessages.remove',
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesRemove,
-    handler: ({ kind, id, note }, context) => {
+    handler: async ({ kind, id, note, callerProcessId }, context) => {
+      const author = await authorOf(context, callerProcessId)
       const message = context.runtime
         .getOrchestrationDb()
-        .ownerMessages.removeOwn(kind, id, authorOf(context), note)
+        .ownerMessages.removeOwn(kind, id, author, note)
       changed(context)
       // `id` is what an older CLI prints.
       return { id: message.id, message }

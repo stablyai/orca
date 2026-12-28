@@ -63,6 +63,9 @@ export type OwnerMessage = {
   answerText: string | null
   /** The agent's words when it removed a question. */
   closeNote: string | null
+  /** The agent and model that wrote it, as raw ids noted when it did; display only. */
+  agent: string | null
+  model: string | null
 }
 
 /** A message that is closed: the owner cleared it or its agent removed it. How else it ended is a further field here. */

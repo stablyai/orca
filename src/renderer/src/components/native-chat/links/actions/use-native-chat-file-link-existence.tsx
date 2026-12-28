@@ -9,6 +9,7 @@ import {
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentRevisionsChanged
@@ -94,10 +95,15 @@ export function useNativeChatTabFileLinkExistence(
   const cwd = context?.pathBase ?? worktreePath
   const runtimeEnvironmentId = context?.runtimeEnvironmentId ?? null
   const wslMove = context?.wslMove
-  const connectionId = useAppStoreFields(
+  const hostId = context?.hostId
+  const storedConnectionId = useAppStoreFields(
     ['folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
     (s) => (worktreeId ? getConnectionIdFromState(s, worktreeId) : null)
   )
+  // A named host decides the connection, whichever host is active.
+  const named = parseExecutionHostId(hostId)
+  const connectionId =
+    named?.kind === 'local' ? null : named?.kind === 'ssh' ? named.targetId : storedConnectionId
   const rawExistence = useMemo(
     () =>
       worktreeId && worktreePath && cwd && wslMove?.isProjectListed !== false
@@ -106,11 +112,12 @@ export function useNativeChatTabFileLinkExistence(
             worktreeId,
             worktreePath,
             runtimeEnvironmentId,
+            hostId,
             connectionId,
             ...(wslMove ? { wslMove } : {})
           })
         : null,
-    [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath, wslMove]
+    [connectionId, cwd, hostId, runtimeEnvironmentId, worktreeId, worktreePath, wslMove]
   )
   const isVisibleRef = useRef(isVisible)
   const pendingRecheckForRef = useRef<NativeChatFileLinkExistence | null>(null)

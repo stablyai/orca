@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   buildHttpLinkActions,
   httpLinkDestinationLabel
@@ -50,6 +51,8 @@ export type TerminalFileLinkActionDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
+  /** The computer the file is on, when the caller names one. */
+  hostId?: ExecutionHostId
   wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
@@ -111,7 +114,8 @@ async function lookUpLiveCwdPath(deps: LiveCwdLink, paneCwdPath: string): Promis
   const context = getTerminalFileContext(
     deps.worktreeId,
     deps.worktreePath,
-    deps.runtimeEnvironmentId
+    deps.runtimeEnvironmentId,
+    deps.hostId
   )
   try {
     // Why a deadline here: the call's own timeout skips time spent queued or joining a slow host check.
@@ -148,7 +152,8 @@ export function buildFileLinkActions(
   const fileContext = getTerminalFileContext(
     deps.worktreeId,
     deps.worktreePath,
-    deps.runtimeEnvironmentId
+    deps.runtimeEnvironmentId,
+    deps.hostId
   )
   const worktreeRoot = deps.confineTo
     ? null

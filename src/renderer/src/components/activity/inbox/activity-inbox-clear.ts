@@ -84,15 +84,15 @@ export function clearActivityInboxEntries(
   // Entries were already judged clearable: a quiet ask is clearable here though "Clear completed" skips it.
   const plan = planClearCompletedActivity(threads, state, Date.now(), () => true)
   const items = clearable.filter((entry): entry is ItemEntry => entry.kind === 'item')
-  const messageIds = clearable.flatMap((entry) =>
-    entry.kind === 'message' ? [entry.message.id] : []
+  const messages = clearable.flatMap((entry) =>
+    entry.kind === 'message' ? [{ hostId: entry.host.hostId, id: entry.message.id }] : []
   )
-  const count = plan.clearedThreadCount + items.length + messageIds.length
+  const count = plan.clearedThreadCount + items.length + messages.length
   if (count === 0) {
     return 0
   }
-  if (messageIds.length > 0) {
-    clearOwnerMessages(messageIds)
+  if (messages.length > 0) {
+    clearOwnerMessages(messages)
   }
   const covered = clearBotItemsThrough(items, itemsByBot, state.botItemActivityMarks)
   const itemPatch: Record<string, BotItemActivityMark> = {}

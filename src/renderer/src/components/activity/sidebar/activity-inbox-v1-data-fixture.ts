@@ -1,6 +1,6 @@
 // Sample rows for activity-inbox-v1.fixture.tsx: agents waiting, blocked and finished, and two bots.
-import { fixtureOwnerMessages } from './activity-inbox-owner-message-fixture'
 import { buildMessageEntries } from '../inbox/activity-inbox-message-entries'
+import { fixtureOwnerMessages } from './activity-inbox-messages-data-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -210,11 +210,9 @@ const accessRequest = {
   expiresAt: now + 3 * 60 * MIN
 } as unknown as HostAccessRequest
 
-const MESSAGES = fixtureOwnerMessages(now, THREADS[0].paneKey)
-
 /** The inbox as ActivityInbox builds it: one list, newest first. The Triage bot's finished chat turn is left out. */
 const UNSORTED_ENTRIES: ActivityInboxEntry[] = [
-  ...buildMessageEntries(MESSAGES, THREADS),
+  ...buildMessageEntries(fixtureOwnerMessages(THREADS[0].paneKey, now), THREADS),
   ...THREADS.flatMap((entry): ActivityInboxEntry[] => {
     const kind = activityInboxKind(entry)
     if (!kind) {

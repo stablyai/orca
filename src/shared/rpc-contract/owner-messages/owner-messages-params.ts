@@ -59,13 +59,17 @@ export const OwnerQuestionRepliesSchema = lazyZodSchema(() =>
     )
 )
 
+// The calling orca process, so a hand-typed agent's call can be traced to that agent.
+const CallerProcessId = () => z.number().int().positive().optional()
+
 export const OwnerMessagesAdd = lazyZodSchema(() =>
   z.object({
     kind: Kind(),
     title: requiredString('Missing --title').pipe(Title()),
     body: OptionalString.pipe(Body('body')),
     // Only a question takes quick replies.
-    replies: OwnerQuestionRepliesSchema.optional()
+    replies: OwnerQuestionRepliesSchema.optional(),
+    callerProcessId: CallerProcessId()
   })
 )
 
@@ -77,16 +81,22 @@ export const OwnerMessagesUpdate = lazyZodSchema(() =>
     title: OptionalString.pipe(Title().optional()),
     // An empty body clears it.
     body: OptionalPlainString.pipe(Body('body')),
-    replies: OwnerQuestionRepliesSchema.optional()
+    replies: OwnerQuestionRepliesSchema.optional(),
+    callerProcessId: CallerProcessId()
   })
 )
 
 export const OwnerMessagesList = lazyZodSchema(() =>
-  z.object({ kind: Kind(), all: OptionalBoolean })
+  z.object({ kind: Kind(), all: OptionalBoolean, callerProcessId: CallerProcessId() })
 )
 
 export const OwnerMessagesRemove = lazyZodSchema(() =>
-  z.object({ kind: Kind(), id: MessageId(), note: OptionalString.pipe(Body('note')) })
+  z.object({
+    kind: Kind(),
+    id: MessageId(),
+    note: OptionalString.pipe(Body('note')),
+    callerProcessId: CallerProcessId()
+  })
 )
 
 const QuestionRevision = () =>
