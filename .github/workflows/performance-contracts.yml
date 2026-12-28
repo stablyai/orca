@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare folder import checks using disk and a shared snapshot
+run-name: Measure verified repeat launches and exercise bounded file reads
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare folder imports and verify diagnostics
+    name: Compare the desktop and CLI builds on one runner
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
@@ -25,20 +25,20 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 0f56abfade432dba48272f0f1a4a3da179afe451
+          ref: 85f7feeec8533e030f9dca38dafb52b11343c9c6
           fetch-depth: 3
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Check unmerged paths, moves and cycles, then compare both modes
+      - name: Check freshness and compare first, repeat and repaired launches
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 0f56abfade432dba48272f0f1a4a3da179afe451
+          test "$(git rev-parse HEAD)" = 85f7feeec8533e030f9dca38dafb52b11343c9c6
           cpus=$(python3 -c "import os; print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-          export RUNDIR="$RUNNER_TEMP/cycles"
+          export RUNDIR="$RUNNER_TEMP/launch"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -84,241 +84,323 @@ jobs:
           PROBE
           cat > "$RUNDIR/report.py" <<'PROBE'
           from pathlib import Path
-          import os,json,statistics
+          import os,json
           d=Path(os.environ['RUNDIR'])
-          rows=[json.loads(row)for row in (d/'metrics').read_text().splitlines()]
-          assert len(rows)==8
-          out=['### Folder cycle scan on one runner','','| File source | Version | Elapsed s | CPU s | Peak tree MiB | Max RSS MiB |','|---|---|---:|---:|---:|---:|']
-          for kind in ['snap','direct']:
-           summary={}
-           for version in ['before','after']:
-            group=[r for r in rows if r['kind']==kind and r['label'].startswith(version)]
-            assert len(group)==2
-            metrics={k:statistics.median(r[k]for r in group)for k in ['wall','cpu','pss','rss']}
-            summary[version]=metrics
-            out.append(f"| {kind} | {version} | {metrics['wall']:.3f} | {metrics['cpu']:.3f} | {metrics['pss']:.1f} | {metrics['rss']:.1f} |")
-           for k in ['cpu','wall','pss']:
-            assert summary['after'][k]<summary['before'][k],(k,summary)
-          out+=['','The same two CPUs ran both versions in ABBA order. Each cell is the median of two runs. Both snapshot and direct reads returned exactly the same diagnostics, checked against the same parent. Snapshot creation happens once before timing. Peak tree samples include proportional anonymous memory, shared memory and swap.','']
+          rows=[json.loads(x) for x in (d/'metrics').read_text().splitlines()]
+          assert [r['label'] for r in rows]==['base','base-repeat','modified','modified-repeat','repaired']
+          out=['### Background development launch through renderer server startup','','| Run | Wall s | CPU s | Peak tree MiB | Writes MiB |','|---|---:|---:|---:|---:|']
+          for row in rows:
+           out.append(f"| {row['label']} | {row['wall']:.3f} | {row['cpu']:.3f} | {row['pss']:.1f} | {row['writes']:.2f} |")
+          a,b,c,e,h=rows
+          count=len((d/'base.files').read_text().splitlines())
+          assert count>5000
+          out+=['',f'The repeated build used {b["cpu"]/e["cpu"]:.1f}x less CPU and completed {b["wall"]/e["wall"]:.1f}x faster. Verified byte hashes for all {count} CLI, shared, main, preload and package files on every run. Checked the CLI wrapper, rebuilt after tampering with main and refused reuse under CI.','',
+           'Both revisions ran on the same two CPUs with the same commit ID. One initial and one repeat run each. A stand-in replaces the Electron executable after Vite starts its development server. The measured section includes the real CLI and electron-vite builds and excludes dependency setup, workspace package compilation, the native preparation step and the Electron UI. Simulated developer launches unset CI only in the launch subprocess. Peak tree samples account for proportional anonymous memory, shared memory and swap. Writes use process block I/O.','']
           text='\n'.join(out)
           print(text)
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(text+'\n')
+          assert e['cpu']<b['cpu'] and e['wall']<b['wall'] and e['pss']<b['pss']
           PROBE
-          cat > "$RUNDIR/compare.mjs" <<'PROBE'
-          import { resolve } from 'node:path'
-          import { pathToFileURL } from 'node:url'
-          import { spawnSync } from 'node:child_process'
-          import { deepStrictEqual, ok } from 'node:assert'
-          import { readFileSync } from 'node:fs'
-          import { availableParallelism } from 'node:os'
-          const d=process.env.RUNDIR
-          const root=process.cwd()
-          const tsa=resolve('config/scripts/static-analysis')
-          const filename=resolve(tsa,'process-boundaries/check-folder-cycle-ratchet.mjs')
-          const {createTreeSnapshot}=await import(pathToFileURL(resolve(tsa,'tree-snapshot/tree-snapshot.mjs')))
-          const {listTrackedFiles}=await import(pathToFileURL(resolve(tsa,'ratchet-baseline/ratchet-baseline.mjs')))
-          ok(availableParallelism()<=2)
-          const files=listTrackedFiles(root,[])
-          const env=await createTreeSnapshot(root,files)
-          console.log(files.length,'tracked paths')
-          const results=new Map()
-          for (const mode of ['snap','direct']) {
-            const orders = process.env.STUDY_LOCAL_RUN?['before','after']:['before','after','after','before']
-            for(const [index,version] of orders.entries()){
-              const label=version+'-'+mode+'-'+index
-              const result=spawnSync('python3',[d+'/meter.py',mode,label,process.execPath,'--import',d+'/load.mjs',filename],{encoding:'utf8',env:{...process.env,VERSION:version,...mode==='snap'?env:{}}})
-              if(result.status!==0)throw Error(result.stderr+' '+result.stdout)
-              const out=result.stdout.split('\n').filter(l=>!l.startsWith("{'kind':"))
-              if(!results.has(mode))results.set(mode,out)
-              deepStrictEqual(out,results.get(mode))
-              if(index===0)console.log(out.join('\n').trim())
-              console.log(result.stdout.split('\n').find(l=>l.startsWith("{'kind':")))
-            }
-          }
-          deepStrictEqual(results.get('snap'),results.get('direct'))
-          console.log("PASS all folder results identical")
-          PROBE
-          cat > "$RUNDIR/load.mjs" <<'PROBE'
-          import {registerHooks} from 'node:module'
-          import {pathToFileURL} from 'node:url'
-          import {resolve} from 'node:path'
-          import {readFileSync} from 'node:fs'
-          const root='config/scripts/static-analysis'
-          const files=new Map(['process-boundaries/check-folder-cycle-ratchet.mjs','ratchet-baseline/ratchet-baseline.mjs','tree-snapshot/tree-snapshot.mjs'].map((name,i)=>[pathToFileURL(resolve(root,name)).href,['folder-old','baseline14-old','tree-old'][i]+'.mjs']))
-          registerHooks({load(url,ctx,next) {
-           const file=files.get(url)
-           if(!file)return next(url,ctx)
-           const path=process.env.VERSION==='before'?process.env.RUNDIR+'/'+file:new URL(url)
-           return {shortCircuit:true,format:'module',source:readFileSync(path,'utf8')}
-          }})
-          PROBE
-          cat > "$RUNDIR/proof.mjs" <<'PROBE'
-          import {pathToFileURL} from 'node:url'
-          import path from 'node:path'
-          import {execFileSync} from 'node:child_process'
+          cat > "$RUNDIR/edge.mjs" <<'PROBE'
+          import { strict as assert } from 'node:assert'
+          import { execFileSync } from 'node:child_process'
           import fs from 'node:fs'
-          import {registerHooks} from 'node:module'
-          import assert from 'node:assert/strict'
-          const s=process.env.STUDY
-          const cwd=process.cwd()
-          const script=path.resolve('config/scripts/static-analysis/process-boundaries/check-folder-cycle-ratchet.mjs')
-          const main=pathToFileURL(script)
-          const oldBaseline=pathToFileURL(path.resolve('config/scripts/static-analysis/ratchet-baseline/ratchet-baseline.mjs'))
-          const oldTree=pathToFileURL(path.resolve('config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'))
-          const oldSources=pathToFileURL(path.resolve('config/scripts/git/pr-diff-base/changed-sources.mjs'))
-          const loader=registerHooks({load(url,cx,next){
-           if(url===main.href+'?old')return {format:'module',source:fs.readFileSync(s+'/folder-old.mjs','utf8').replace('ratchet-baseline.mjs','ratchet-baseline.mjs?old').replace('changed-sources.mjs','changed-sources.mjs?old'),shortCircuit:true}
-           if(url===oldBaseline.href+'?old')return {format:'module',source:fs.readFileSync(s+'/baseline14-old.mjs','utf8').replace('tree-snapshot.mjs','tree-snapshot.mjs?old'),shortCircuit:true}
-           if(url===oldTree.href+'?old')return {format:'module',source:fs.readFileSync(s+'/tree-old.mjs','utf8'),shortCircuit:true}
-           if(url===oldSources.href+'?old')return {format:'module',source:fs.readFileSync(s+'/changed14-old.mjs','utf8'),shortCircuit:true}
-           return next(url,cx)
-          }})
-          const before=await import(main.href+'?old')
-          const originalTree=await import(oldTree.href+'?old')
-          const originalBaseline=await import(oldBaseline.href+'?old')
-          loader.deregister()
-          const after=await import(main.href)
-          const {readTrackedSources,listTrackedFiles,trackedSourceEntries}=await import(oldBaseline)
-          const {createTreeSnapshot,openTreeSnapshot}=await import(path.resolve('config/scripts/static-analysis/tree-snapshot/tree-snapshot.mjs'))
-          const root=fs.mkdtempSync(path.join(process.env.TMPDIR,'folder-parity-'))
-          const git=(...args)=>execFileSync('git',args,{cwd:root,env:{...process.env,GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1',GIT_AUTHOR_NAME:'Fixtures',GIT_AUTHOR_EMAIL:'fixtures@example.invalid',GIT_COMMITTER_NAME:'Fixtures',GIT_COMMITTER_EMAIL:'fixtures@example.invalid'},encoding:'utf8'}).trim()
-          const write=(file,txt)=>{fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});fs.writeFileSync(path.join(root,file),txt)}
-          const content=(file)=>fs.readFileSync(path.join(root,file),'utf8')
-          const capture=(mod)=>{
-            const saved={log:console.log,error:console.error},out=[]
-            try{
-             console.log=(...p)=>out.push(['log',...p])
-             console.error=(...p)=>out.push(['error',...p])
-             return {exit:mod.main(root),out}
-            }finally{Object.assign(console,saved)}
-          }
-          let count=0
-          async function check(key,exit,pattern){
-           delete process.env.ORCA_RATCHET_TREE_SNAPSHOT
-           const files=listTrackedFiles(root,['src'])
-           const all=readTrackedSources(root,['src'])
-           const expected=capture(before)
-           assert.equal(expected.exit,exit,key+JSON.stringify(expected.out))
-           if(pattern)assert.match(JSON.stringify(expected.out),pattern,key)
-           for(const mode of ['direct','snapshot']){
-            if(mode==='snapshot')Object.assign(process.env,await createTreeSnapshot(root,files))
-            const actual=capture(after)
-            assert.deepEqual(actual,expected,key+' '+mode)
-            assert.deepEqual([...originalBaseline.readTrackedSources(root,['src'])],[...all])
-            if(mode==='snapshot'){
-             const input=[...files].reverse().concat(files[0],files.at(-1),'none')
-             const lhs=originalTree.openTreeSnapshot(root)
-             const rhs=openTreeSnapshot(root)
-             assert.equal(openTreeSnapshot(cwd),null);const {read}=rhs;assert.deepEqual([...read(files)],[...all])
-             for(const needles of [undefined,[],['🚩','import'],['beta','require'],['missing'],['']]){
-               assert.deepEqual([...lhs.read(input,needles)],[...rhs.read(input,needles)])
-             }
-             const fd=()=>process.platform==='linux'?fs.readdirSync('/proc/self/fd').length:0
-             const c=fd()
-             for(const step of ['return','throw','break']){
-              if(step==='break'){for(const entry of trackedSourceEntries(root,['src'])){assert(entry);break};continue}
-              const iter=trackedSourceEntries(root,['src'])
-              assert(!iter.next().done)
-              if(step==='throw')assert.throws(()=>iter.throw(new Error('stop')),/stop/)
-              else iter.return()
-             }
-             assert.equal(c,fd())
-            }
-            assert.deepEqual([...trackedSourceEntries(root,['src'])],[...all])
-            count++
+          import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {setTimeout as delay} from 'node:timers/promises'
+          const original=process.cwd()
+          const {planDevBuild,withDevBundleRecorder}=await import(pathToFileURL(path.join(original,'config/build-plugins/dev-bundle-cache.mjs')))
+          const tmp=fs.mkdtempSync(path.join(process.env.RUNDIR,'new checkout '))
+          const git=(...args)=>execFileSync('git',['-c','user.email=fixture@example.test','-c','user.name=fixture',...args],{timeout:8000,stdio:'pipe'}).toString()
+          const env={ORCA_BACKGROUND_LAUNCH:'1',ORCA_DEV_MAIN_SOURCEMAPS:'0',ORCA_POSTHOG_WRITE_KEY:'mock-setting-22',ORCA_AGENT_SESSION_ID:'seed'}
+          const record='.cache/vite/dev-bundles.json'
+          const basic={main:{plugins:[]},preload:{},renderer:{plugins:[{name:'preserve'}]}}
+          const write=(file,data='ok')=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data)}
+          const plan=(mods={},args=[])=>planDevBuild(tmp,args,{...env,...mods})
+          const hit=()=>plan()?.reuse===true
+          const stable=()=>delay(145)
+          let steps=0
+          async function run({missing,watch,extra,change,foreign}={}) {
+           const base=plan()
+           assert.equal(typeof base?.record,'function')
+           const context={...env,...base.record()}
+           const config=withDevBundleRecorder(basic,context)
+           assert.equal(context.ORCA_DEV_BUNDLE_RECORD,undefined)
+           assert(config.renderer.plugins.flat().find(p=>p?.name==='preserve'))
+           if(change)change()
+           for(const stage of ['main','preload']){
+             if(stage===missing)continue
+             const instance=config[stage].plugins.flat().find(p=>p?.name==='orca-dev-bundle-capture')
+             const ids=[path.resolve('src/main/main.ts')+'?raw',path.resolve('node_modules/pkg/index.js'),'node:path']
+             if(foreign)ids.push(path.resolve('else/unknown.ts'))
+             instance.buildEnd.call({getModuleIds(){return ids[Symbol.iterator]()}})
+             const bundle={'index.js':{type:'chunk',fileName:'index.js',code:stage}}
+             if(stage==='main')bundle['a.png']={type:'asset',fileName:'a.png',source:Buffer.from('ok')}
+             if(extra)bundle['extra.js']={type:'asset',fileName:'extra.js',source:'no'}
+             instance.writeBundle.call({meta:{watchMode:!!watch}},{},bundle)
            }
+           config.renderer.plugins.flat().find(p=>p?.name==='orca-dev-bundle-record').config()
+           assert.equal(fs.existsSync(record),!missing&&!watch&&!extra&&!change&&!foreign)
+           steps++
           }
-          try{
-           git('init','-q','-b','main')
-           write('src/main/alpha/start.ts',"import './local'; import '../beta/view'; import type { A } from '../beta/types';\n// require('../gamma/x')\n")
-           write('src/main/beta/view.ts',"// import '../alpha/start'\n/* require('../alpha/start') */\nexport const view = '/* hi';\n")
-           write('src/main/gamma/nested.ts',"import '../alpha/start'\n")
-           write('src/main/alpha/local.ts',"export const foo = 1\n")
-           write('src/main/beta/types.ts','export type A = string\n')
-           write('src/shared/beta/view.ts',"import '#shared/alpha/page'\n")
-           write('src/shared/alpha/page.ts',"export const x = 2\n")
-           write('src/renderer/src/lib/tools/index.ts',"import '@/views/UI/example'\n")
-           write('src/renderer/src/views/UI/example.tsx',"export const title = 'hello'\n")
-           write('src/main/beta/ignore.test.ts',"import '../alpha/start'\n")
-           write('src/main/beta/ignore-test-support.ts',"import '../alpha/start'\n")
-           write('src/main/beta/empty.ts','')
-           write('src/main/gamma/space file 🧪.ts','// 🚩\n')
-           git('add','src');git('commit','-qm','fixture')
-           process.env.ORCA_CODE_QUALITY_BASE=git('rev-parse','HEAD')
-           await check('unchanged',0,/0 pairs/)
-          const conflicted='src/main/beta/view.ts'
-          const originalView=content(conflicted)
-          const id=git('rev-parse','HEAD:'+conflicted)
-          const otherId=git('rev-parse','HEAD:src/main/alpha/local.ts')
-          const thirdId=git('rev-parse','HEAD:src/main/beta/types.ts')
-          const stages=[[0,'0'.repeat(id.length),''],['100644',id,' 1'],['100644',otherId,' 2'],['100644',thirdId,' 3']]
-          const input=stages.map(([mode,oid,stage])=>mode+' '+oid+stage+'\t'+conflicted+'\n').join('')
-          execFileSync('git',['update-index','--index-info'],{cwd:root,input})
-          write(conflicted,"import '../alpha/local'\nimport '../alpha/local'\n")
-          assert.equal(listTrackedFiles(root,['src']).filter(f=>f===conflicted).length,3)
-          await check('three unmerged index stages and two real imports',1,/beta -> alpha \(2\)/)
-          git('restore','--source=HEAD','--staged','--worktree','--',conflicted)
-          assert.equal(content(conflicted),originalView)
-
-
-           write('src/main/beta/view.ts',content('src/main/beta/view.ts')+"import { foo } from '../alpha/local'\n")
-           write('src/main/alpha/start.ts',"import '../beta/new';import '../beta/types'\n"+content('src/main/alpha/start.ts'))
-           await check('pair',1,/beta\/new \(new\)/)
-           write('src/renderer/src/views/UI/example.tsx',"export const x = import('@renderer/lib/tools')\n")
-           write('src/shared/alpha/page.ts',"export const x = require('#shared/beta/view')\n")
-           await check('aliases',1,/lib\/tools <-> views\/UI/)
-           git('mv','src/main/beta/types.ts','src/main/alpha/new-file.ts')
-           git('mv','src/main/gamma/nested.ts','src/main/beta/nested.ts')
-           fs.unlinkSync(path.join(root,'src/main/beta/view.ts'))
-           write('src/main/beta/untracked.ts',"import '../alpha/local'\n")
-           await check('moves+deletions',1,/nested\.ts/)
-           git('add','src')
-           git('commit','-qm','new fixture base')
-           process.env.ORCA_CODE_QUALITY_BASE=git('rev-parse','HEAD')
-           fs.unlinkSync(path.join(root,'src/shared/alpha/page.ts'))
-           write('src/main/beta/nested.ts','// deleted\n')
-           write('src/main/beta/untracked.ts','// deleted\n')
-           write('src/main/gamma/replacement.ts',"import '../beta/types'")
-           write('src/main/beta/reverse.ts',"import '../gamma/replacement'")
-           git('add','src')
-           await check('pair count decreases or replaced',0,/1 before/)
-           write('src/shared/alpha/extra.ts',"import '#shared/beta/view'\n")
-           write('src/shared/alpha/page.ts',"import '#shared/beta/view'\n")
-           write('src/shared/alpha/third.ts',"import '#shared/beta/view'\n")
-           write('src/shared/alpha/fourth.ts',"import '#shared/beta/view'\n")
-           git('add','src')
-           await check('many added edges with prior lines',0,/pairs/)
-           git('mv','src/shared/beta/view.ts','src/other.ts')
-           git('mv','src/main/alpha/new-file.ts','src/shared/beta/view.ts')
-           write('src/shared/beta/view.ts',"// a type\nimport type {Page} from '#shared/alpha/page'\n")
-           await check('rename across roots',0,/pairs/)
-           write('src/main/alpha/depth.ts',"import '../gamma/page'\n")
-           write('src/main/gamma/page.ts',"import '../alpha/depth'\n")
-           git('add','src')
-           await check('more pairs',1,/alpha <-> gamma/)
-           delete process.env.ORCA_RATCHET_TREE_SNAPSHOT
-           write('src/main/alpha/large.ts','A'.repeat(4*1024*1024+1)+'🚩')
-           const out=['src/main/alpha/large.ts','src/main/alpha/start.ts','src/shared/beta/view.ts','missing']
-           Object.assign(process.env,await createTreeSnapshot(root,out))
-           write('src/main/alpha/start.ts','// edited')
-           write('src/main/alpha/large.ts','B'.repeat(4*1024*1024+1)+'🚩')
-           const snapshot=openTreeSnapshot(root)
-           assert(!snapshot.read(out).get(out[1]).includes('// edited'))
-           assert.equal(snapshot.read(out,['🚩']).get(out[0]),content(out[0]))
-           assert.deepEqual([...snapshot.read(out)],[...originalTree.openTreeSnapshot(root).read(out)])
-           console.log(count+' folder scans exact outcomes and diagnostics, including added lines, aliases, replacement, comments, copies, moved and deleted paths, early close, needles and large-file fallback')
-          } finally {fs.rmSync(root,{recursive:true,force:true})}
+          try {
+           process.chdir(tmp)
+           git('init','-q')
+           git('commit','-q','--allow-empty','-m','fixture')
+           for(const file of ['src/main/main.ts','src/preload/pre.ts','src/shared/ipc.ts','src/renderer/src/app.ts','src/packages/host/dist.js','src/cli/main.ts','src/types/globals.d.ts','cloud/packages/contract.ts','native/windows-security/index.d.ts','resources/icon.png','config/build-plugins/guard.ts','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','tsconfig.json','electron.vite.config.ts','node_modules/.pnpm/lock.yaml','node_modules/.modules.yaml','node_modules/electron/package.json','node_modules/tsrs/package.json','node_modules/pkg/index.js','node_modules/pkg/package.json','src/packages/host/node_modules/@foo/bar/package.json','out/main/a.png','out/cli/index.js','out/shared/ipc.js','out/package.json','else/unknown.ts'])write(file)
+           for (const stage of ['main','preload'])write('out/'+stage+'/index.js',stage)
+           for(const size of [0,131071,131072,131073,262145])write('src/shared/'+size+'.dat',Buffer.alloc(size,0x9e))
+           await stable()
+           assert(!hit())
+           for (const spec of [{missing:'main'},{missing:'preload'},{watch:true},{extra:true},{foreign:true}])await run(spec)
+           await run({change:()=>{write('src/main/main.ts','no');write('src/main/main.ts')}})
+           await stable()
+           await run()
+           assert(hit())
+           assert(!fs.readFileSync(record,'utf8').includes('mock-setting-22'))
+           for (const mod of [{CI:'true'},{ORCA_BUILD_IDENTITY:'rc'},{ORCA_BUILD_OUTPUT_CACHE:'0'},{ORCA_BACKGROUND_LAUNCH:'0'},{ORCA_ELECTRON_VITE_CLI:'test'},{ORCA_DEV_MAIN_SOURCEMAPS:'1'},{MAIN_VITE_A:'1'},{PRELOAD_VITE_B:'1'},{VITE_C:'1'},{ORCA_SIDEBAR_INPUTS:'main'},{ORCA_SKIP_DEV_CLI_PREPARE:'1'}]){
+             assert(!plan(mod)?.reuse,JSON.stringify(mod));steps++
+           }
+           for(const flag of ['--watch','-w','--mode=development','--help','--version','--rendererOnly','--config']){
+             assert.equal(plan({},[flag]),null);steps++
+           }
+           for (const file of ['src/shared/0.dat','src/shared/131071.dat','src/shared/131072.dat','src/shared/131073.dat','src/shared/262145.dat','src/main/main.ts','src/preload/pre.ts','src/shared/ipc.ts','src/packages/host/dist.js','src/cli/main.ts','config/build-plugins/guard.ts','config/added.ts','node_modules/pkg/package.json','src/packages/host/node_modules/@foo/bar/package.json','node_modules/.pnpm/lock.yaml','node_modules/pkg/index.js','out/main/index.js','out/preload/index.js','out/main/a.png','out/cli/index.js','out/shared/ipc.js','out/package.json','out/main/extraneous.js','out/main/node_modules/fake/index.js','.env.development.local','src/renderer/.env.local']){
+              const old=fs.existsSync(file)?[fs.readFileSync(file),fs.statSync(file)]:null
+              write(file,'x'.repeat(old?.[0].length||3));if(old)fs.utimesSync(file,old[1].atime,old[1].mtime)
+              await stable();assert(!hit(),file)
+              if(old)write(file,old[0]);else fs.unlinkSync(file)
+              await stable();assert(hit(),'restored '+file)
+              steps++
+           }
+           for(const file of ['out/cli/index.js','out/main/index.js','out/preload/index.js','node_modules/pkg/index.js']){
+             const old=fs.readFileSync(file)
+             fs.unlinkSync(file);assert(!hit());write(file,old)
+             await stable();assert(hit());steps++
+           }
+           if(process.platform!=='win32'){
+            for(const file of ['node_modules/pkg','src/main','resources','out/main','out/shared']){
+             fs.renameSync(file,'else/original')
+             fs.symlinkSync(path.resolve('else/original'),file,'dir')
+             await stable();assert(!hit(),file+' relinked')
+             fs.unlinkSync(file);fs.renameSync('else/original',file)
+             await stable();assert(hit(),file+' restored after relinking');steps++
+            }
+            const orig=fs.readSync
+            try {
+             fs.readSync=()=>0
+             assert(!hit(),'short read should be rejected');steps++
+            } finally {fs.readSync=orig}
+            const mode=fs.statSync('out/cli/index.js').mode
+            fs.chmodSync('out/cli/index.js',mode^0o100)
+            await stable();assert(!hit());fs.chmodSync('out/cli/index.js',mode)
+            await stable();assert(hit());steps++
+           }
+           const manifest=fs.readFileSync(record)
+           for(const invalid of ['{','null','{}',JSON.stringify({files:null})]){
+             write(record,invalid);assert(!hit());steps++
+           }
+           write(record,manifest)
+           git('commit','-q','--allow-empty','-m','advance')
+           assert(!hit());steps++
+           console.log('PASS dev bundle freshness',steps,'checks')
+          }finally{
+           process.chdir(original)
+           fs.rmSync(tmp,{recursive:true,force:true})
+          }
+          PROBE
+          cat > "$RUNDIR/stub" <<'PROBE'
+          #!/bin/sh
+          set -eu
+          test "$ORCA_BACKGROUND_LAUNCH" = 1
+          test -n "$ELECTRON_RENDERER_URL"
+          test -s out/main/index.js
+          test -s out/preload/index.js
+          echo "[probe] served main and preload"
           PROBE
 
-          export STUDY="$RUNDIR" TMPDIR="$RUNDIR"
-          tsa=config/scripts/static-analysis
-          git show HEAD~2:"$tsa/process-boundaries/check-folder-cycle-ratchet.mjs" > "$RUNDIR/folder-old.mjs"
-          git show HEAD~2:"$tsa/ratchet-baseline/ratchet-baseline.mjs" > "$RUNDIR/baseline14-old.mjs"
-          git show HEAD~2:"$tsa/tree-snapshot/tree-snapshot.mjs" > "$RUNDIR/tree-old.mjs"
-          git show HEAD~2:config/scripts/git/pr-diff-base/changed-sources.mjs > "$RUNDIR/changed14-old.mjs"
-          test "$(git diff --name-only HEAD~2 HEAD | wc -l)" = 3
-          timeout 115s taskset -c "$cpus" pnpm run build:packages
-          timeout 45s taskset -c "$cpus" node "$RUNDIR/proof.mjs"
-          export ORCA_CODE_QUALITY_BASE=$(git rev-parse HEAD~2)
-          timeout 112s taskset -c "$cpus" node "$RUNDIR/compare.mjs"
+          timeout 60s taskset -c "$cpus" node "$RUNDIR/edge.mjs"
+          timeout 130s taskset -c "$cpus" pnpm run build:packages
+          files=(config/build-plugins/dev-bundle-cache.mjs config/build-plugins/dev-serve-config.ts config/scripts/development/launch/{dev-cli-build.mjs,run-electron-vite-dev.mjs})
+          test "$(git diff --name-only HEAD~2 HEAD | wc -l)" = 4
+          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
+          node --input-type=module -e 'import {planDevBuild} from "./config/build-plugins/dev-bundle-cache.mjs"; if (planDevBuild(process.cwd(),[],process.env)!==null) throw Error("CI must do a real build")'
+          export ELECTRON_EXEC_PATH="$RUNDIR/stub"
+          chmod +x "$ELECTRON_EXEC_PATH"
+          export ORCA_SKIP_DEV_STORAGE_RECLAIM=1 ORCA_SKIP_DEV_ELECTRON_APP_PREPARE=1 ORCA_SKIP_DEV_WEB_PREPARE=1 ORCA_DEV_WEB_PREPARE=0
+          export HOME="$RUNDIR/home" XDG_CONFIG_HOME="$RUNDIR/home/.config"
+          mkdir -p "$XDG_CONFIG_HOME"
+          launch() {
+            local label="$1"
+            timeout 185s taskset -c "$cpus" python3 "$RUNDIR/meter.py" launch "$label" env -u CI node config/scripts/development/launch/run-electron-vite-dev.mjs --worktree-profile >"$RUNDIR/$label.log" 2>&1 || { tail -22 "$RUNDIR/$label.log";exit 1; }
+            grep -E 'built in |^\[probe\]|skipped building|built successfully' "$RUNDIR/$label.log" |tail -7
+            tail -1 "$RUNDIR/$label.log"
+            grep -q '^\[probe\] served main and preload' "$RUNDIR/$label.log"
+            if grep -q 'CLI build failed' "$RUNDIR/$label.log";then tail -20 "$RUNDIR/$label.log";exit 1;fi
+            if [[ "$label" == modified-repeat ]];then
+              grep -q 'skipped building main process and preload' "$RUNDIR/$label.log"
+            else
+              grep -q 'electron main process built successfully' "$RUNDIR/$label.log"
+              grep -q 'electron preload scripts built successfully' "$RUNDIR/$label.log"
+            fi
+            timeout 25s taskset -c "$cpus" node config/scripts/cli-build/verify-cli-bin.mjs --run-help
+            timeout 25s taskset -c "$cpus" out/bin/orca-dev --help > "$RUNDIR/$label.help"
+            (cd out; find cli shared main preload package.json -type f -print0 | LC_ALL=C sort -z |xargs -0 -r sha256sum >"$RUNDIR/$label.files")
+            if [[ "$label" != base ]];then
+              cmp "$RUNDIR/base.help" "$RUNDIR/$label.help"
+              diff -u "$RUNDIR/base.files" "$RUNDIR/$label.files" >"$RUNDIR/diff" || { head -18 "$RUNDIR/diff";exit 1; }
+            fi
+          }
+          git restore --source=HEAD~2 --worktree -- "${files[@]}"
+          test ! -e "${files[0]}"
+          launch base
+          launch base-repeat
+          git restore --source=HEAD --worktree -- "${files[@]}"
+          mv out "$RUNDIR/before"
+          git diff --exit-code -- "${files[@]}"
+          launch modified
+          test -s .cache/vite/dev-bundles.json
+          launch modified-repeat
+          printf '// removed in the rebuild\n' > out/main/index.js
+          launch repaired
+          echo 'PASS matching outputs and CLI help, reuse only on verified repeat, repaired a corrupted entry'
           python3 "$RUNDIR/report.py"
+  platform:
+    if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
+    name: Check input and output changes on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [windows-2022, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      VERIFY: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+          ref: 85f7feeec8533e030f9dca38dafb52b11343c9c6
+          sparse-checkout: |
+            config/build-plugins
+            config/scripts/build-identity
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify background launch freshness
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RUNDIR="$RUNNER_TEMP"
+          cat > "$RUNDIR/edge.mjs" <<'PROBE'
+          import { strict as assert } from 'node:assert'
+          import { execFileSync } from 'node:child_process'
+          import fs from 'node:fs'
+          import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
+          import {setTimeout as delay} from 'node:timers/promises'
+          const original=process.cwd()
+          const {planDevBuild,withDevBundleRecorder}=await import(pathToFileURL(path.join(original,'config/build-plugins/dev-bundle-cache.mjs')))
+          const tmp=fs.mkdtempSync(path.join(process.env.RUNDIR,'new checkout '))
+          const git=(...args)=>execFileSync('git',['-c','user.email=fixture@example.test','-c','user.name=fixture',...args],{timeout:8000,stdio:'pipe'}).toString()
+          const env={ORCA_BACKGROUND_LAUNCH:'1',ORCA_DEV_MAIN_SOURCEMAPS:'0',ORCA_POSTHOG_WRITE_KEY:'mock-setting-22',ORCA_AGENT_SESSION_ID:'seed'}
+          const record='.cache/vite/dev-bundles.json'
+          const basic={main:{plugins:[]},preload:{},renderer:{plugins:[{name:'preserve'}]}}
+          const write=(file,data='ok')=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data)}
+          const plan=(mods={},args=[])=>planDevBuild(tmp,args,{...env,...mods})
+          const hit=()=>plan()?.reuse===true
+          const stable=()=>delay(145)
+          let steps=0
+          async function run({missing,watch,extra,change,foreign}={}) {
+           const base=plan()
+           assert.equal(typeof base?.record,'function')
+           const context={...env,...base.record()}
+           const config=withDevBundleRecorder(basic,context)
+           assert.equal(context.ORCA_DEV_BUNDLE_RECORD,undefined)
+           assert(config.renderer.plugins.flat().find(p=>p?.name==='preserve'))
+           if(change)change()
+           for(const stage of ['main','preload']){
+             if(stage===missing)continue
+             const instance=config[stage].plugins.flat().find(p=>p?.name==='orca-dev-bundle-capture')
+             const ids=[path.resolve('src/main/main.ts')+'?raw',path.resolve('node_modules/pkg/index.js'),'node:path']
+             if(foreign)ids.push(path.resolve('else/unknown.ts'))
+             instance.buildEnd.call({getModuleIds(){return ids[Symbol.iterator]()}})
+             const bundle={'index.js':{type:'chunk',fileName:'index.js',code:stage}}
+             if(stage==='main')bundle['a.png']={type:'asset',fileName:'a.png',source:Buffer.from('ok')}
+             if(extra)bundle['extra.js']={type:'asset',fileName:'extra.js',source:'no'}
+             instance.writeBundle.call({meta:{watchMode:!!watch}},{},bundle)
+           }
+           config.renderer.plugins.flat().find(p=>p?.name==='orca-dev-bundle-record').config()
+           assert.equal(fs.existsSync(record),!missing&&!watch&&!extra&&!change&&!foreign)
+           steps++
+          }
+          try {
+           process.chdir(tmp)
+           git('init','-q')
+           git('commit','-q','--allow-empty','-m','fixture')
+           for(const file of ['src/main/main.ts','src/preload/pre.ts','src/shared/ipc.ts','src/renderer/src/app.ts','src/packages/host/dist.js','src/cli/main.ts','src/types/globals.d.ts','cloud/packages/contract.ts','native/windows-security/index.d.ts','resources/icon.png','config/build-plugins/guard.ts','package.json','pnpm-lock.yaml','pnpm-workspace.yaml','tsconfig.json','electron.vite.config.ts','node_modules/.pnpm/lock.yaml','node_modules/.modules.yaml','node_modules/electron/package.json','node_modules/tsrs/package.json','node_modules/pkg/index.js','node_modules/pkg/package.json','src/packages/host/node_modules/@foo/bar/package.json','out/main/a.png','out/cli/index.js','out/shared/ipc.js','out/package.json','else/unknown.ts'])write(file)
+           for (const stage of ['main','preload'])write('out/'+stage+'/index.js',stage)
+           for(const size of [0,131071,131072,131073,262145])write('src/shared/'+size+'.dat',Buffer.alloc(size,0x9e))
+           await stable()
+           assert(!hit())
+           for (const spec of [{missing:'main'},{missing:'preload'},{watch:true},{extra:true},{foreign:true}])await run(spec)
+           await run({change:()=>{write('src/main/main.ts','no');write('src/main/main.ts')}})
+           await stable()
+           await run()
+           assert(hit())
+           assert(!fs.readFileSync(record,'utf8').includes('mock-setting-22'))
+           for (const mod of [{CI:'true'},{ORCA_BUILD_IDENTITY:'rc'},{ORCA_BUILD_OUTPUT_CACHE:'0'},{ORCA_BACKGROUND_LAUNCH:'0'},{ORCA_ELECTRON_VITE_CLI:'test'},{ORCA_DEV_MAIN_SOURCEMAPS:'1'},{MAIN_VITE_A:'1'},{PRELOAD_VITE_B:'1'},{VITE_C:'1'},{ORCA_SIDEBAR_INPUTS:'main'},{ORCA_SKIP_DEV_CLI_PREPARE:'1'}]){
+             assert(!plan(mod)?.reuse,JSON.stringify(mod));steps++
+           }
+           for(const flag of ['--watch','-w','--mode=development','--help','--version','--rendererOnly','--config']){
+             assert.equal(plan({},[flag]),null);steps++
+           }
+           for (const file of ['src/shared/0.dat','src/shared/131071.dat','src/shared/131072.dat','src/shared/131073.dat','src/shared/262145.dat','src/main/main.ts','src/preload/pre.ts','src/shared/ipc.ts','src/packages/host/dist.js','src/cli/main.ts','config/build-plugins/guard.ts','config/added.ts','node_modules/pkg/package.json','src/packages/host/node_modules/@foo/bar/package.json','node_modules/.pnpm/lock.yaml','node_modules/pkg/index.js','out/main/index.js','out/preload/index.js','out/main/a.png','out/cli/index.js','out/shared/ipc.js','out/package.json','out/main/extraneous.js','out/main/node_modules/fake/index.js','.env.development.local','src/renderer/.env.local']){
+              const old=fs.existsSync(file)?[fs.readFileSync(file),fs.statSync(file)]:null
+              write(file,'x'.repeat(old?.[0].length||3));if(old)fs.utimesSync(file,old[1].atime,old[1].mtime)
+              await stable();assert(!hit(),file)
+              if(old)write(file,old[0]);else fs.unlinkSync(file)
+              await stable();assert(hit(),'restored '+file)
+              steps++
+           }
+           for(const file of ['out/cli/index.js','out/main/index.js','out/preload/index.js','node_modules/pkg/index.js']){
+             const old=fs.readFileSync(file)
+             fs.unlinkSync(file);assert(!hit());write(file,old)
+             await stable();assert(hit());steps++
+           }
+           if(process.platform!=='win32'){
+            for(const file of ['node_modules/pkg','src/main','resources','out/main','out/shared']){
+             fs.renameSync(file,'else/original')
+             fs.symlinkSync(path.resolve('else/original'),file,'dir')
+             await stable();assert(!hit(),file+' relinked')
+             fs.unlinkSync(file);fs.renameSync('else/original',file)
+             await stable();assert(hit(),file+' restored after relinking');steps++
+            }
+            const orig=fs.readSync
+            try {
+             fs.readSync=()=>0
+             assert(!hit(),'short read should be rejected');steps++
+            } finally {fs.readSync=orig}
+            const mode=fs.statSync('out/cli/index.js').mode
+            fs.chmodSync('out/cli/index.js',mode^0o100)
+            await stable();assert(!hit());fs.chmodSync('out/cli/index.js',mode)
+            await stable();assert(hit());steps++
+           }
+           const manifest=fs.readFileSync(record)
+           for(const invalid of ['{','null','{}',JSON.stringify({files:null})]){
+             write(record,invalid);assert(!hit());steps++
+           }
+           write(record,manifest)
+           git('commit','-q','--allow-empty','-m','advance')
+           assert(!hit());steps++
+           console.log('PASS dev bundle freshness',steps,'checks')
+          }finally{
+           process.chdir(original)
+           fs.rmSync(tmp,{recursive:true,force:true})
+          }
+          PROBE
+
+          node "$RUNDIR/edge.mjs"
