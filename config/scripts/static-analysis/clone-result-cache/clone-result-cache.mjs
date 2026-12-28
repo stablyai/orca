@@ -9,6 +9,7 @@ const MAX_AGE_DAYS = 7
 // A renewed stamp rewrites the file, so renew only when an entry is well on its way to expiry.
 const RENEW_DAYS = 2
 const MAX_FILES = 4
+const BASE64URL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 const MAX_BYTES = 64 * 1024 * 1024
 
 /** The clone's shared cache directory, or null when it must not be used. */
@@ -34,9 +35,9 @@ function fileStamp(file) {
 }
 
 /** Entries by key as `[day, value]`; a missing, partial or corrupt file reads as empty. */
-function readEntries(file) {
+function readEntries(file, maxBytes) {
   try {
-    if (fs.statSync(file).size > MAX_BYTES) {
+    if (fs.statSync(file).size > maxBytes) {
       return new Map()
     }
     const text = fs.readFileSync(file, 'utf8')
@@ -47,24 +48,28 @@ function readEntries(file) {
   }
 }
 
-function writeEntries(file, entries) {
+function writeEntries(file, entries, maxBytes) {
   // Joining the checksum to a large Unicode string can create a second UTF-16 copy.
   const body = Buffer.from(JSON.stringify(entries))
+  if (body.length + 65 > maxBytes) {
+    return false
+  }
   const header = Buffer.from(`${hash('sha256', body)}\n`)
   const staging = `${file}.${randomUUID()}`
   try {
     fs.writeFileSync(staging, Buffer.concat([header, body]), { flag: 'wx', mode: 0o600 })
     fs.renameSync(staging, file)
+    return true
   } finally {
     fs.rmSync(staging, { force: true })
   }
 }
 
 // Other analysis versions' files, and staging files a killed run left behind.
-function removeOldFiles(directory, current) {
+function removeOldFiles(directory, current, prefix) {
   const others = fs
     .readdirSync(directory)
-    .filter((name) => name !== current)
+    .filter((name) => name !== current && name.startsWith(prefix))
     .map((name) => path.join(directory, name))
     .map((file) => ({ file, at: fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0 }))
     .sort((a, b) => b.at - a.at)
@@ -75,24 +80,19 @@ function removeOldFiles(directory, current) {
   }
 }
 
-/**
- * Results by key, shared by every worktree of the clone. Cache trouble only ever costs a recompute.
- * `signature` names the cache file: whatever, besides a key's own input, decides its result.
- */
-export function openCloneResultCache(root, { name, disableVariable, signature, maxEntries }) {
+function openCacheFile(file, prefix, maxEntries, maxBytes) {
   const today = Math.floor(Date.now() / DAY_MS)
-  let file = null
   let loadedStamp = null
   let entries = new Map()
-  try {
-    const directory = sharedCacheDirectory(root, name, disableVariable)
-    if (directory) {
-      file = path.join(directory, `${signature()}.json`)
+  if (file) {
+    try {
       loadedStamp = fileStamp(file)
-      entries = readEntries(file)
+      if (loadedStamp) {
+        entries = readEntries(file, maxBytes)
+      }
+    } catch {
+      file = null
     }
-  } catch {
-    file = null
   }
   const used = new Map()
   let dirty = false
@@ -100,7 +100,7 @@ export function openCloneResultCache(root, { name, disableVariable, signature, m
     get(key) {
       const entry = entries.get(key)
       if (entry && !used.has(key)) {
-        used.set(key, [today, entry[1]])
+        used.set(key, entry[0] === today ? entry : [today, entry[1]])
         dirty ||= today - entry[0] >= RENEW_DAYS
       }
       return (entry ?? used.get(key))?.[1]
@@ -109,25 +109,82 @@ export function openCloneResultCache(root, { name, disableVariable, signature, m
       used.set(key, [today, value])
       dirty = true
     },
+    get dirty() {
+      return dirty
+    },
     save() {
       if (!file || !dirty) {
         return
       }
       try {
-        // An edit or checkout mid-run may have loaded newer code than this file is named for.
-        if (path.basename(file) !== `${signature()}.json`) {
-          return
-        }
         // Keep what other worktrees published meanwhile; losing a race only drops their newest entries.
-        const others = fileStamp(file) === loadedStamp ? entries : readEntries(file)
+        const others = fileStamp(file) === loadedStamp ? entries : readEntries(file, maxBytes)
         const merged = [...others].filter(
           ([key, [day]]) => !used.has(key) && today - day < MAX_AGE_DAYS
         )
         merged.sort(([, [a]], [, [b]]) => b - a)
-        writeEntries(file, [...used, ...merged].slice(0, maxEntries))
-        removeOldFiles(path.dirname(file), path.basename(file))
+        const entriesToSave = [...used, ...merged].slice(0, maxEntries)
+        if (!writeEntries(file, entriesToSave, maxBytes) && used.size < entriesToSave.length) {
+          // Prefer the current tree when older checkouts fill this file's byte budget.
+          writeEntries(file, [...used], maxBytes)
+        }
+        removeOldFiles(path.dirname(file), path.basename(file), prefix)
       } catch {
         // Another process may hold or have removed the file.
+      }
+    }
+  }
+}
+
+/**
+ * Results by key, shared by every worktree of the clone. Cache trouble only ever costs a recompute.
+ * For large caches, shard by the first character of a base64url digest so one edit rewrites only one file.
+ */
+export function openCloneResultCache(
+  root,
+  { name, disableVariable, signature, maxEntries, shardByBase64Prefix }
+) {
+  let directory
+  let version
+  try {
+    directory = sharedCacheDirectory(
+      root,
+      shardByBase64Prefix ? `${name}-shards` : name,
+      disableVariable
+    )
+    if (directory) {
+      version = signature()
+    }
+  } catch {
+    directory = null
+  }
+  if (!directory) {
+    return openCacheFile(null, '', maxEntries, MAX_BYTES)
+  }
+  const count = shardByBase64Prefix ? BASE64URL.length : 1
+  // Numeric filenames keep upper and lowercase prefixes distinct on case-insensitive disks.
+  const parts = Array.from({ length: count }, (_, index) => {
+    const prefix = shardByBase64Prefix ? `${index}-` : ''
+    const file = path.join(directory, `${prefix}${version}.json`)
+    return openCacheFile(file, prefix, Math.ceil(maxEntries / count), MAX_BYTES / count)
+  })
+  const part = (key) => parts[BASE64URL.indexOf(key[0])]
+  return {
+    get: shardByBase64Prefix ? (key) => part(key).get(key) : parts[0].get,
+    set: shardByBase64Prefix ? (key, value) => part(key).set(key, value) : parts[0].set,
+    save() {
+      if (!parts.some((item) => item.dirty)) {
+        return
+      }
+      try {
+        // A checkout mid-run may have loaded newer analysis code.
+        if (version === signature()) {
+          for (const item of parts) {
+            item.save()
+          }
+        }
+      } catch {
+        // Analysis code may have disappeared during a checkout.
       }
     }
   }
