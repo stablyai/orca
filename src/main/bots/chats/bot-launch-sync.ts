@@ -172,7 +172,8 @@ export function syncBotLaunchOptions(
         if (rec.provider !== bot.agent) {
           return [{ sessionId, targetSelection: defaultTarget }]
         }
-        return isExternalStagedTarget(rec.stagedTargetSelection) ||
+        return rec.confirmedHomeKey ||
+          isExternalStagedTarget(rec.stagedTargetSelection) ||
           rec.defaultSwitchDismissedAt !== undefined
           ? [{ sessionId, targetSelection: null }]
           : []
