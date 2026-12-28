@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 
 import {

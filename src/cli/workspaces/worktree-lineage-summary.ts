@@ -1,7 +1,7 @@
-import type {
-  RuntimeWorktreeCreateResult,
-  RuntimeWorktreeRecord
-} from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import type { CrossStoreWorkspaceLineage, WorkspaceLineage } from '#shared/worktree/lineage-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function getLineageSourceLabel(source: string): string {
   switch (source) {
@@ -23,21 +23,17 @@ function getLineageSourceLabel(source: string): string {
 }
 
 /** The summary line for a parent saved in another Orca store. */
-export function formatCrossStoreParentLine(
-  lineage: NonNullable<RuntimeWorktreeCreateResult['crossStoreLineage']>
-): string {
+export function formatCrossStoreParentLine(lineage: CrossStoreWorkspaceLineage): string {
   return `parent: ${lineage.parent.workspaceKey} on another machine (${lineage.capture.confidence} from ${getLineageSourceLabel(lineage.capture.source)})`
 }
 
-export function formatFolderParentLine(
-  lineage: NonNullable<RuntimeWorktreeCreateResult['workspaceLineage']>
-): string {
+export function formatFolderParentLine(lineage: WorkspaceLineage): string {
   return `parent: ${lineage.parentWorkspaceKey} (folder workspace)`
 }
 
 /** The parent `worktree set` attached; same-store lineage fields stay null for both kinds. */
 export function printSetParentLine(
-  worktree: RuntimeWorktreeRecord,
+  worktree: RpcResultByMethod['worktree.set']['worktree'],
   parentFields: { crossStoreParent?: unknown; parentWorktree?: string }
 ): void {
   if (parentFields.crossStoreParent && worktree.crossStoreLineage) {
@@ -48,8 +44,8 @@ export function printSetParentLine(
 }
 
 export function printLineageSummary(
-  result: Pick<RuntimeWorktreeCreateResult, 'lineage' | 'workspaceLineage'> &
-    Partial<Pick<RuntimeWorktreeCreateResult, 'warnings' | 'crossStoreLineage'>>,
+  result: Pick<ShownWorktree, 'lineage' | 'workspaceLineage' | 'crossStoreLineage'> &
+    Pick<CreateWorktreeResult, 'warnings'>,
   json: boolean
 ): void {
   if (json) {

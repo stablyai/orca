@@ -1,45 +1,87 @@
 import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
-// `$1,200.50`, `-$5`, `$-5`, `12%`. A leading 0 (`0,750`) means the comma is a decimal point.
-const FORMATTED_NUMBER = /^([+-]?)([$€£¥]?)([+-]?)((?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?)(%?)$/
+// `1,200.50`. A leading 0 (`0,750`) means the comma is a decimal point.
+const GROUPED_NUMBER = /^[+-]?(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?$/
+// Amounts that sorted by value before units could also follow: `-$5`, `12%`.
+const FORMATTED_NUMBER = /^[+-]?[$€£¥]?[+-]?[\d.,]+%?$/
+// How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`.
+const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|EUR|GBP|USD`
+const SPACE = '[ \\u00a0\\u2009\\u202f]'
+const AMOUNT = new RegExp(
+  String.raw`^(\()?([-+−]?)${SPACE}?(${UNIT})?${SPACE}?(\()?([-+−]?)(\d{1,3}(?:${SPACE}\d{3})+(?:[.,]\d+)?|[\d.,]*\d)${SPACE}?(${UNIT})?(\))?$`,
+  'u'
+)
+// Skips a second parse of text such as `Smith, John`.
+const MAYBE_COMMA_NUMBER = /^[-+$€£¥\d.]*,[-+\d.,e%]*$/i
 export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
 
-function csvNumber(cell: string): { value: number; unit: string } | null {
-  if (PLAIN_NUMBER.test(cell)) {
-    return { value: Number(cell), unit: '' }
+/** The number in an amount without its unit, spaces or parentheses; other text comes back as it is. */
+function csvAmount(cell: string): { text: string; unit: string; bracketed?: boolean } {
+  // Skips the slower AMOUNT pattern for ordinary numbers.
+  if (/^-?\d+(?:\.\d+)?$/.test(cell)) {
+    return { text: cell, unit: '' }
   }
-  const [, sign, currency, innerSign, digits, percent] = FORMATTED_NUMBER.exec(cell) ?? []
-  return digits && !(sign && innerSign)
-    ? {
-        value: Number(`${sign}${innerSign}${digits.replaceAll(',', '')}`),
-        unit: currency + percent
-      }
+  const [match, open, sign, before = '', innerOpen, innerSign, digits, after = '', close] =
+    AMOUNT.exec(cell) ?? []
+  const signs = [open, sign, innerOpen, innerSign].filter(Boolean)
+  if (
+    !match ||
+    !digits ||
+    signs.length > 1 ||
+    (before && after) ||
+    !!(open || innerOpen) !== !!close
+  ) {
+    return { text: cell, unit: '' }
+  }
+  const negative = signs.length > 0 && signs[0] !== '+'
+  return {
+    text: `${negative ? '-' : ''}${digits.replace(/\s/g, '')}`,
+    unit: before + after,
+    bracketed: !!close
+  }
+}
+
+function csvNumber(text: string): number | null {
+  return PLAIN_NUMBER.test(text) || GROUPED_NUMBER.test(text)
+    ? Number(text.replaceAll(',', ''))
     : null
 }
 
-/** A numeric cell without rounding: `digits` shifted `scale` places right of the point. */
-function exactAmount(cell: string): { digits: bigint; scale: number } {
+/** `1.250,50` as `1,250.50`. */
+function swapCsvSeparators(cell: string): string {
+  return cell.replace(/[.,]/g, (mark) => (mark === ',' ? '.' : ','))
+}
+
+// Count places before the decimal point without expanding a potentially huge power of ten.
+function exactAmount(cell: string): { sign: number; digits: string; point: bigint } {
   const [, whole = '', part = '', exponent = '0'] =
-    /(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(cell.replace(/[,%\s]/g, '')) ?? []
-  const digits = BigInt(whole + part)
-  // Doubles end near e±324; a larger exponent would only build a huge integer.
-  const shift = Math.max(-400, Math.min(400, Number(exponent)))
-  return { digits: /^[^\d.]*-/.test(cell) ? -digits : digits, scale: part.length - shift }
+    /^[+-]?(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(cell.replaceAll(',', '')) ?? []
+  const digits = (whole + part).replace(/^0+/, '')
+  const sign = digits === '' ? 0 : cell.startsWith('-') ? -1 : 1
+  return { sign, digits, point: BigInt(exponent) + BigInt(digits.length - part.length) }
 }
 
 function compareExactly(a: string, b: string): number {
   if (a === b) {
     return 0
   }
-  const [left, right] = [exactAmount(a), exactAmount(b)]
-  const scale = Math.max(left.scale, right.scale)
-  const x = left.digits * 10n ** BigInt(scale - left.scale)
-  const y = right.digits * 10n ** BigInt(scale - right.scale)
-  return x === y ? 0 : x < y ? -1 : 1
+  const left = exactAmount(a)
+  const right = exactAmount(b)
+  if (left.sign !== right.sign || left.sign === 0) {
+    return left.sign - right.sign
+  }
+  if (left.point !== right.point) {
+    return left.point < right.point ? -left.sign : left.sign
+  }
+  const width = Math.max(left.digits.length, right.digits.length)
+  const x = left.digits.padEnd(width, '0')
+  const y = right.digits.padEnd(width, '0')
+  return x === y ? 0 : x < y ? -left.sign : left.sign
 }
 
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
@@ -51,18 +93,51 @@ function compareNumericColumn(
   delimiter?: string
 ): ((a: number, b: number) => number) | null {
   const units = new Set<string>()
-  const values = rows.map((row, index) => {
-    const cell = index === 0 ? '' : (row[column] ?? '').trim()
-    // Files separated by semicolons write decimals with a comma.
-    const number = delimiter === ';' && cell.includes(',') ? null : csvNumber(cell)
-    if (number?.unit) {
-      units.add(number.unit)
+  const amounts = rows.map((row, index) => csvAmount(index === 0 ? '' : (row[column] ?? '').trim()))
+  const written = amounts.map(({ text }) => text)
+  // One cell that is a number only with a decimal comma (`1,25`) settles how the column is written.
+  const parsed: ReturnType<typeof csvNumber>[] = []
+  const decimalComma = written.some((cell, index) => {
+    if (!MAYBE_COMMA_NUMBER.test(cell)) {
+      return false
     }
-    return number ? number.value : cell
+    parsed[index] = csvNumber(cell)
+    return parsed[index] === null && csvNumber(swapCsvSeparators(cell)) !== null
+  })
+  const cells = decimalComma ? written.map(swapCsvSeparators) : written
+  // In a file separated by semicolons, `1,500` alone could be 1500 or 1.5; `1,200.50` settles it.
+  const mayBeDecimalComma =
+    delimiter === ';' &&
+    !decimalComma &&
+    !written.some((cell, index) => /,\d{3}[.,]/.test(cell) && parsed[index])
+  // Beside `(961)` or `99 €`, `2.050` may be 2050 or 2.05 until a cell such as `5.25` settles it.
+  const unclearPoint =
+    !decimalComma &&
+    amounts.some(
+      ({ bracketed, unit }, index) =>
+        bracketed || (unit && !FORMATTED_NUMBER.test((rows[index]![column] ?? '').trim()))
+    ) &&
+    written.some((cell) => /^-?[1-9]\d{0,2}\.\d{3}$/.test(cell)) &&
+    !written.some((cell) => /,\d{3}\.|^-?0?\.\d|^-?0\.|^-?\d+\.(?:\d{1,2}|\d{4,})$/.test(cell))
+  const values = cells.map((cell, index) => {
+    const ambiguous = mayBeDecimalComma && cell.includes(',')
+    const number = ambiguous
+      ? null
+      : !decimalComma && index in parsed
+        ? parsed[index]
+        : csvNumber(cell)
+    const unit = amounts[index]!.unit
+    if (number !== null && number !== undefined && unit) {
+      units.add(unit)
+    }
+    return number ?? cell
   })
   if (
     // Amounts in different units don't compare by number.
     units.size > 1 ||
+    unclearPoint ||
+    // `(5)` is a negative amount only beside others; a column of nothing else holds notes or labels.
+    !amounts.some(({ text, bracketed }) => /\d/.test(text) && !bracketed) ||
     !values.some((value) => typeof value === 'number') ||
     values.some((value) => typeof value === 'string' && /\d/.test(value))
   ) {
@@ -80,7 +155,7 @@ function compareNumericColumn(
         return left < right ? -1 : 1
       }
       // Long amounts can share a double.
-      return compareExactly(rows[a]![column]!, rows[b]![column]!)
+      return compareExactly(cells[a]!, cells[b]!)
     }
     return ranks[a]! - ranks[b]!
   }
@@ -96,10 +171,10 @@ export function csvInspectionRows(
   if (!filter && !sort) {
     return null
   }
-  const query = filter.toLocaleLowerCase()
+  const query = foldSearchText(filter)
   const result: number[] = []
   for (let row = 1; row < rows.length; row += 1) {
-    if (!query || rows[row]!.some((cell) => cell.toLocaleLowerCase().includes(query))) {
+    if (!query || rows[row]!.some((cell) => foldSearchText(cell).includes(query))) {
       result.push(row)
     }
   }

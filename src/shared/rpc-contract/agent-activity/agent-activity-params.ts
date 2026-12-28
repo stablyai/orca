@@ -35,6 +35,8 @@ export const AgentActivityOrchestrationParams = lazyZodSchema(() =>
 export type AgentActivityOrchestrationResult =
   | {
       contexts: Record<string, AgentStatusOrchestrationContext>
+      /** Nesting-only lineage; apart because older clients read every entry of `contexts` as live work. */
+      restoredContexts?: Record<string, AgentStatusOrchestrationContext>
       revision?: number
       unchanged?: false
     }

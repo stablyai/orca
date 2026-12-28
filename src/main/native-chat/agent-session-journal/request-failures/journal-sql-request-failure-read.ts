@@ -2,15 +2,15 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { JournalDomainRequestFailure } from './journal-domain-request-failure'
 import { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalRequestFailureRead, JournalRequestMark } from './journal-request-failure'
 import { SEND_ANSWERED_TURN_SQL } from '../database/journal-submission-window-indexes'
-import { nativeChatUsageLimitOfRow } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { nativeChatUsageLimitOfRow } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readUsageLimitChain } from '../journal-sql-status-cuts'
 
 export type JournalRequestFailureSnapshot = AgentJournalSnapshot & {

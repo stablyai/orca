@@ -1,6 +1,6 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
   collectOwnedTabAndLeafIds,

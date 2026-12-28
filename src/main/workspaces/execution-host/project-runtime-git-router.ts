@@ -8,7 +8,7 @@
  */
 import { win32 } from 'node:path'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   buildProjectRuntimeGitRoutes,
   type ProjectRuntimeGitRouterStore,

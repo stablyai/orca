@@ -1,11 +1,11 @@
-import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { withStartupUpdatePromptSuppressionEnv } from '../../../../shared/agent-launch/startup/agent-startup-update-prompt'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { withStartupUpdatePromptSuppressionEnv } from '#shared/agent-launch/startup/agent-startup-update-prompt'
 import {
   agentLaunchQuotingShell,
   type AgentLaunchRuntime
-} from '../../../../shared/agent-launch/startup/agent-launch-runtime'
-import { withPowerShellCallOperator } from '../../../../shared/agent-launch/startup/powershell-call-operator'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+} from '#shared/agent-launch/startup/agent-launch-runtime'
+import { withPowerShellCallOperator } from '#shared/agent-launch/startup/powershell-call-operator'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 

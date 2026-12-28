@@ -845,7 +845,7 @@ const ORCA_CLI_COMPOSIO_REFERENCE_MARKDOWN = [
   "5. \"connect answered: <slug> not connected\": the sign-in didn't finish. Offer to try again with `ORCA bot composio setup --app <slug>`.",
   "6. \"key answered: not now\": stop. They can pick the app again in Add connector.",
   "",
-  "Your `composio` tool can't connect apps itself; Orca's Connect card does. When it says an app has no active connection (even when it says to call COMPOSIO_MANAGE_CONNECTIONS) or its sign-in expired, run `ORCA bot composio setup --app <slug>`, so your owner gets the Connect card in Orca. Never pass on a Composio link.",
+  "Your `composio` tool can't connect apps itself; Orca's Connect card does. When it says an app has no active connection (even when it says to call COMPOSIO_MANAGE_CONNECTIONS) or its sign-in expired, or the app refuses a call for its sign-in or key, run `ORCA bot composio setup --app <slug>`, so your owner gets the card to sign in, in Orca. Never pass on a Composio link.",
   "",
   "## Using an app",
   "",

@@ -65,6 +65,8 @@ type PullDownMenuProps = {
   /** Optional read-only caption below the last group; on a top-anchored menu, late updates never shift rows. */
   footer?: string | null
   align?: 'end' | 'center'
+  /** Labels wrap rather than cut off: a permission's scope can be its last words. */
+  wrapLabels?: boolean
   onClose: () => void
 }
 
@@ -75,6 +77,7 @@ export function PullDownMenu({
   groups,
   footer,
   align,
+  wrapLabels = false,
   onClose
 }: PullDownMenuProps) {
   const colors = useMobileColors()
@@ -215,7 +218,14 @@ export function PullDownMenu({
                             ]}
                           >
                             <View style={styles.labelBlock}>
-                              <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
+                              <Text
+                                style={[
+                                  styles.label,
+                                  wrapLabels && styles.labelWrapped,
+                                  { color: tint }
+                                ]}
+                                numberOfLines={wrapLabels ? undefined : 1}
+                              >
                                 {action.label}
                               </Text>
                               {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
@@ -373,6 +383,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     ...type.rowTitle,
     flexShrink: 1
   },
+  labelWrapped: { paddingVertical: spacing.sm },
   hint: {
     color: colors.textSecondary,
     fontSize: typography.metaSize

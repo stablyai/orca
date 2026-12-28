@@ -320,11 +320,11 @@ export class MessageInboxStore extends OrchestrationStore {
     return exposeMessageListTimestamps(this.db.prepare(sql).all(...args) as MessageRow[])
   }
 
-  // Resume after the outbound ask and return only replies addressed to this worker.
-  getThreadMessagesFor(threadId: string, toHandle: string, afterSequence = 0): MessageRow[] {
+  /** A null `toHandle` reads every mailbox: a follow-up's claim moves its worker's mail. */
+  getThreadMessagesFor(threadId: string, toHandle: string | null, afterSequence = 0): MessageRow[] {
     return selectMessageRows(
       this.orchestration,
-      'FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC',
+      'FROM messages WHERE thread_id = ?1 AND (?2 IS NULL OR to_handle = ?2) AND sequence > ?3 ORDER BY sequence ASC',
       threadId,
       toHandle,
       afterSequence

@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
 import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-prose'
 // Keep estimates arithmetic over cached metrics; per-measurement block scans would traverse the whole transcript.
 
@@ -21,6 +22,7 @@ export type NativeChatRowContentMetrics = {
   /** A user prompt long enough to mount folded behind "Show full message". */
   userFolds: boolean
   imageCount: number
+  viewedImages?: boolean
   toolCount: number
   /** One closed summary row per subagent group; its rows exist only once opened. */
   subagentGroupCount: number
@@ -148,6 +150,9 @@ export function nativeChatRowContentMetrics(
       agentMessageIsCompact(message) || nativeChatMessageDrawsOneLineRow(message),
     textLines,
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
+    viewedImages:
+      content.prose[0]?.type === 'text' &&
+      content.prose[0].presentation === NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION,
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
     toolCount: content.tools.length,
     subagentGroupCount: content.subagentGroups.length,
@@ -171,6 +176,7 @@ export function nativeChatWorkRunContentMetrics(
     role: 'assistant',
     textLines: headIsLead ? head.textLines : 0,
     userFolds: false,
+    viewedImages: head.viewedImages,
     imageCount: headIsLead ? head.imageCount : 0,
     toolCount: 1,
     subagentGroupCount: 0,
@@ -245,7 +251,8 @@ export function estimateNativeChatRowHeight(
       height += (USER_BUBBLE_CHROME_PX + USER_META_ROW_PX) * scale
     }
     if (content.imageCount > 0) {
-      height += IMAGE_STRIP_PX * scale
+      // The estimated line of operation text covers the filename caption.
+      height += (content.viewedImages ? 168 : IMAGE_STRIP_PX) * scale
     }
     if (content.toolCount > 0) {
       // A run is one collapsed header by default; its members only exist while open.
