@@ -1436,6 +1436,8 @@
     "bots.slack.postAs.cancel",
     "bots.slack.postAs.caption",
     "bots.slack.postAs.line",
+    "bots.slack.postAs.lineOff",
+    "bots.slack.postAs.mirrorToggle",
     "bots.slack.postAs.orcaUser",
     "bots.slack.postAs.sample",
     "bots.slack.postAs.thisComputer",

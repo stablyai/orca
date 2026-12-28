@@ -33725,6 +33725,8 @@
         "app": "앱",
         "sample": "그다음에 배포해 주세요",
         "line": "Orca에서 Slack 스레드에 답글을 달면 <picker>{{name}}</picker>(으)로 게시됩니다",
+        "lineOff": "Orca에서 Slack 스레드에 답글을 달면 <picker>Orca에만</picker> 표시됩니다.",
+        "mirrorToggle": "기본으로 Slack 스레드에 게시",
         "waitingOn": "{{name}}(으)로 바꾸려면 {{installer}}이(가) Slack에서 승인해야 합니다.",
         "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다."
       },

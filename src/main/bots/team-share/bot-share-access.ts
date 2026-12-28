@@ -118,6 +118,7 @@ export function botShareListedBots(
       paused: bot.paused,
       codeWork: bot.codeWork,
       questions: bot.questions,
+      ...(bot.slackMirror !== undefined ? { slackMirror: bot.slackMirror } : {}),
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },

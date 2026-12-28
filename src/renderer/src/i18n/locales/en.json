@@ -32066,6 +32066,8 @@
         "app": "APP",
         "sample": "Ship it after that",
         "line": "When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>",
+        "lineOff": "When you reply to a Slack thread from Orca, it stays <picker>only in Orca</picker>",
+        "mirrorToggle": "Post replies to Slack by default",
         "waitingOn": "Switching to {{name}} needs {{installer}} to approve in Slack.",
         "waiting": "Switching to {{name}} needs approval in Slack."
       },

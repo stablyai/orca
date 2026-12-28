@@ -8,6 +8,7 @@ import { Check, ChevronDown, Laptop } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Switch } from '@/components/ui/switch'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -15,6 +16,8 @@ import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { refreshBotSlack } from '@/lib/bot-slack-state'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
+import { useBots } from '@/lib/bot-catalog'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
   ConnectorBotSlackState,
@@ -24,6 +27,7 @@ import type {
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
+import { updateBotReporting } from '../settings-view/bot-update-reporting'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { SlackPersonPlaceholder } from './SlackPersonPlaceholder'
 
@@ -59,9 +63,13 @@ export function BotSlackPostAs({
   // The dialog's pick, shown while it applies.
   const [applying, setApplying] = useState<SlackPostAs | null>(null)
   const [busy, setBusy] = useState(false)
+  // The setup dialog holds the bot as it was when setup opened, so the default is read from the
+  // listed bot, which a toggle updates.
+  const listed = useBots().find((entry) => entry.id === bot.id && entry.hostId === bot.hostId)
   if (!slack.postAs) {
     return null
   }
+  const mirrorOn = (listed ?? bot).slackMirror !== false
   const current = applying ?? slack.postAs
   const waiting = [asked, slack.postAsPending].find(
     (choice): choice is SlackPostAs =>
@@ -152,19 +160,29 @@ export function BotSlackPostAs({
   return (
     <div className={cn('text-xs leading-5 text-muted-foreground', className)}>
       <Popover open={open} onOpenChange={setOpen}>
-        <Trans
-          i18n={i18n}
-          i18nKey="bots.slack.postAs.line"
-          defaults="When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
-          values={{ name: posters[current].name }}
-          shouldUnescape
-          components={{ picker: <PickerName /> }}
-        />
+        {mirrorOn ? (
+          <Trans
+            i18n={i18n}
+            i18nKey="bots.slack.postAs.line"
+            defaults="When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
+            values={{ name: posters[current].name }}
+            shouldUnescape
+            components={{ picker: <PickerName /> }}
+          />
+        ) : (
+          <Trans
+            i18n={i18n}
+            i18nKey="bots.slack.postAs.lineOff"
+            defaults="When you reply to a Slack thread from Orca, it stays <picker>only in Orca</picker>"
+            shouldUnescape
+            components={{ picker: <PickerName /> }}
+          />
+        )}
         <PopoverContent align="start" className="w-72">
           <div
             role="radiogroup"
             aria-label={t('bots.slack.postAs.caption', 'In this bot’s Slack threads')}
-            className="flex flex-col gap-1"
+            className={cn('flex flex-col gap-1', !mirrorOn && 'opacity-60')}
           >
             {(['person', 'computer'] as const).map((choice) => (
               <SlackPostPreview
@@ -175,6 +193,7 @@ export function BotSlackPostAs({
               />
             ))}
           </div>
+          <BotSlackMirrorToggle bot={bot} mirrorOn={mirrorOn} />
         </PopoverContent>
       </Popover>
       {waiting ? (
@@ -210,6 +229,46 @@ export function BotSlackPostAs({
           </Button>
         </div>
       ) : null}
+    </div>
+  )
+}
+
+/** The bot's default for whether new chats post back to their Slack thread; read-only on a shared host. */
+function BotSlackMirrorToggle({
+  bot,
+  mirrorOn
+}: {
+  bot: Bot
+  mirrorOn: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const [saving, setSaving] = useState(false)
+  const toggle = (on: boolean): void => {
+    if (saving || shared) {
+      return
+    }
+    setSaving(true)
+    // updateBotReporting reports a refusal in a toast and never rejects.
+    void updateBotReporting(bot, { slackMirror: on }).finally(() => setSaving(false))
+  }
+  return (
+    <div className="mt-1.5 border-t border-border py-2 px-3">
+      <label
+        className={cn(
+          'flex items-center justify-between gap-3 text-xs text-foreground',
+          shared ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
+        )}
+      >
+        <span>{t('bots.slack.postAs.mirrorToggle', 'Post replies to Slack by default')}</span>
+        <Switch
+          size="compact"
+          checked={mirrorOn}
+          disabled={saving || shared}
+          pending={saving ? 'saving' : undefined}
+          onCheckedChange={toggle}
+        />
+      </label>
     </div>
   )
 }
