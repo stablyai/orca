@@ -8929,7 +8929,7 @@
       "sendStep": "古いボットにこのメッセージを送ってください",
       "copyMessage": "メッセージをコピーする",
       "seeMessage": "メッセージを見る",
-      "addStep": "古いボットが作成したフォルダーを追加してください",
+      "addStep": "以前の bot が作成したフォルダーを追加してください",
       "removePath": "{{name}} を削除",
       "replyPlaceholder": "返信があれば貼り付けてください",
       "replyLabel": "その返信",
