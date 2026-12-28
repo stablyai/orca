@@ -281,6 +281,10 @@ export function beginDesktopCoreShutdown(
     { name: 'daemon', promise: daemonTeardown },
     ...browserJoins,
     { name: 'runtime-rpc', promise: rpcStopAndClear },
+    {
+      name: 'account-sign-out',
+      promise: rpcStopAndClear.then(() => core.orcaAccount?.settleSignOuts())
+    },
     { name: 'watchers', promise: watcherShutdown },
     { name: 'emulator', promise: emulatorShutdown },
     ...browserClientHostJoins,

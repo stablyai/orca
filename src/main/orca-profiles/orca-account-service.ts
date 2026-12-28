@@ -49,6 +49,7 @@ export type OrcaAccountLifecycleHooks = {
   onSignedIn?: () => void
   /** Before sign-out touches the network, so nothing keeps running as the old account. */
   onBeforeSignOut?: () => void
+  /** After local unlink, before waiting on the departing session's remote cleanup. */
   onAfterSignOut?: () => void
 }
 
@@ -79,6 +80,7 @@ export class OrcaAccountService {
   private readonly hooks: OrcaAccountLifecycleHooks
   private readonly accountBoundLinks: AccountBoundLinks | undefined
   private readonly signOutListeners = new Set<() => void>()
+  private readonly pendingSignOuts = new Set<Promise<SignOutCurrentOrcaProfileResult>>()
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
@@ -225,11 +227,18 @@ export class OrcaAccountService {
     }
   }
 
+  async settleSignOuts(): Promise<void> {
+    await Promise.allSettled(this.pendingSignOuts)
+  }
+
   async signOut(args?: SignOutCurrentOrcaProfileArgs): Promise<SignOutCurrentOrcaProfileResult> {
-    // Checked before anything stops or a pending sign-in is dropped: both may be the new account's.
-    if (args) {
+    // The destination profile may already be on disk while the old window is still open.
+    if (args || this.accountBoundLinks) {
       const auth = this.getAuthStatus()
-      if (auth.cloud?.userId !== args.expectedUserId) {
+      if (
+        (this.accountBoundLinks && this.accountBoundLinks.profileId() !== auth.activeProfileId) ||
+        (args && auth.cloud?.userId !== args.expectedUserId)
+      ) {
         return { status: 'account-changed', auth }
       }
     }
@@ -238,7 +247,12 @@ export class OrcaAccountService {
     }
     this.hooks.onBeforeSignOut?.()
     try {
-      return await signOutCurrentOrcaProfile(this.userDataPath())
+      // Local unlink runs synchronously. Only the captured session's remote cleanup remains.
+      const pending = signOutCurrentOrcaProfile(this.userDataPath())
+      this.pendingSignOuts.add(pending)
+      const remove = (): boolean => this.pendingSignOuts.delete(pending)
+      void pending.then(remove, remove)
+      return pending
     } finally {
       this.hooks.onAfterSignOut?.()
     }

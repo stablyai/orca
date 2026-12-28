@@ -257,17 +257,19 @@ describe('commitExchangedCloudSession', () => {
     ).toBe('pending')
   })
 
-  function avatarStore() {
+  function avatarStore(onAfterSignOut?: () => void) {
     vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
     const account = new OrcaAccountService({
       openBrowser: async () => {},
       userDataPath: () => userDataPath,
+      hooks: { onAfterSignOut },
       accountBoundLinks: { profileId: () => profileId, refusal: () => null }
     })
+    const session = () => account.avatarWriteSession()
     const open = () =>
       new OrcaAccountAvatarStore(
-        () => account.avatarWriteSession(),
+        session,
         () => userDataPath,
         () => true
       )
@@ -383,11 +385,8 @@ describe('commitExchangedCloudSession', () => {
     const other = await createLocalOrcaProfile({ name: 'Other' }, userDataPath)
     const first = account.signOut()
     expect(existsSync(getOrcaCloudSessionPath(profileId, userDataPath))).toBe(false)
-    expect(
-      readProfileIndex(getOrcaProfileIndexPath(userDataPath))?.profiles.find(
-        (profile) => profile.id === profileId
-      )?.kind
-    ).toBe('local')
+    const index = readProfileIndex(getOrcaProfileIndexPath(userDataPath))
+    expect(index?.profiles.find((profile) => profile.id === profileId)?.kind).toBe('local')
     const blockedIndex = `${getOrcaProfileIndexPath(userDataPath)}.tmp`
     mkdirSync(blockedIndex)
     try {
@@ -448,7 +447,8 @@ describe('commitExchangedCloudSession', () => {
       activeProfileId: other.profile.id,
       auth: { state: 'connected', cloud: { userId: 'user-b' } }
     })
-    await expect(account.signOut({ expectedUserId: 'user-a' })).resolves.toMatchObject({
+    await expect(account.signOut()).resolves.toMatchObject({ status: 'account-changed' })
+    await expect(account.signOut({ expectedUserId: 'user-b' })).resolves.toMatchObject({
       status: 'account-changed'
     })
     expect(linkedUserId()).toBe('user-b')
@@ -479,12 +479,16 @@ describe('commitExchangedCloudSession', () => {
   })
 
   it('rejects stale avatar writes after reauthentication and revocation', async () => {
-    const { account } = avatarStore()
+    let localState: string | undefined
+    const { account } = avatarStore(() => {
+      localState = getCurrentOrcaProfileAuthStatus(userDataPath).state
+    })
     const original = account.avatarWriteSession()
     expect(original).toMatchObject({ userId: 'user-a', signInOrigin: 'https://auth.example.test' })
     const leave = Promise.withResolvers<void>()
     left.mockImplementationOnce(async () => leave.promise)
     const pending = account.signOut()
+    expect(localState).toBe('local')
     const replacement = exchangeFor('user-a', 'a-new')
     await expect(commit(replacement)).resolves.toMatchObject({ status: 'committed' })
     const next = account.avatarWriteSession()
