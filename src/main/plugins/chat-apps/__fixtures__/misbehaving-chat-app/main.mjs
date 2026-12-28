@@ -33,9 +33,10 @@ const TRICKS = {
 
   // Floods
   'messages without end': {
-    open: ({ chat }) => {
+    open: ({ chat, note }) => {
+      let refused = 0
       for (let n = 0; n < 12_000; n++) {
-        chat.received(message(`m${n}`)).catch(() => {})
+        chat.received(message(`m${n}`)).catch(() => (refused += 1) === 1 && note('refused'))
       }
     }
   },
@@ -129,7 +130,12 @@ export default function activate(orca) {
     async connect({ login, chat }) {
       const trick = TRICKS[login.does] ?? {}
       const note = (line) => appendFileSync(login.log, `${process.pid} ${line}\n`)
-      const it = { chat, first: !readFileSync(login.log, 'utf8').includes(' connect'), nth: 0 }
+      const it = {
+        chat,
+        note,
+        first: !readFileSync(login.log, 'utf8').includes(' connect'),
+        nth: 0
+      }
       note('connect')
       const wrong = await trick.connect?.(it)
       if (wrong !== undefined) {

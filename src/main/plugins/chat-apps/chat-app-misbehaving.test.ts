@@ -6,7 +6,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginService } from '../plugin-service'
-import { installTestPlugin } from '../plugin-service.test-fixture'
 import type { ChatAppConnectionKeeper } from './chat-app-connection-keeper'
 import type { ChatAppOwnerNotice } from './chat-app-outbox'
 
@@ -41,7 +40,8 @@ class World {
   readonly messages: string[] = []
   /** Runs before a message counts as taken. */
   onMessage: () => Promise<void> | void = () => undefined
-  statusChanges = 0
+  /** What every open page is told to read again. */
+  redraws = 0
   service!: PluginService
   keeper!: ChatAppConnectionKeeper
   private readonly waiting = makeFakeJournal()
@@ -90,6 +90,8 @@ class World {
       outbox.close()
       state.close()
     }
+    const { BotChangeNotices } = await import('../../bots/core/bot-change-notices')
+    const notices = new BotChangeNotices({ hasBots: () => true, emit: () => (this.redraws += 1) })
     this.keeper = new Keeper({
       store: new ChatAppAccountStore(join(this.folder, 'accounts.enc')),
       botExists: () => true,
@@ -108,7 +110,7 @@ class World {
       },
       outbox,
       clearPluginData: () => undefined,
-      onStateChanged: () => (this.statusChanges += 1)
+      onStateChanged: () => notices.changed({ kinds: ['settings'] })
     })
     await this.service.initialize()
     await this.keeper.start()
@@ -118,6 +120,7 @@ class World {
   /** Another version of the pretend app, approved as the owner does it. */
   async install(version: string, source = PLUGIN): Promise<void> {
     const fields = ['does', 'log'].map((key) => ({ key, title: key }))
+    const { installTestPlugin } = await import('../plugin-service.test-fixture')
     const installed = await installTestPlugin(
       this.folder,
       {
@@ -312,8 +315,7 @@ const TABLE: Row[] = [
     see: async (world) => {
       const busy = Promise.withResolvers<void>()
       world.onMessage = () => busy.promise
-      await passed(1_000)
-      await new Promise((next) => setTimeout(next, 0))
+      await until(() => expect(world.seen('refused')).toHaveLength(1))
       busy.resolve()
       await eventually(() => expect(world.seen('connect').length).toBeGreaterThan(1))
       expect(world.messages.length).toBeGreaterThanOrEqual(10_000)
@@ -335,7 +337,7 @@ const TABLE: Row[] = [
     see: async (world) => {
       await until(() => expect(world.messages).toEqual(['after']))
       expect(world.keeper.list()[0]?.text).toBe('report 4999')
-      expect(world.statusChanges).toBeLessThan(100)
+      expect(world.redraws).toBeLessThan(100)
     }
   },
   {
@@ -419,9 +421,6 @@ const TABLE: Row[] = [
     orca: 'takes nothing from it, and it does not end the new one',
     trick: 'talks after the end',
     see: async (world) => {
-      await passed(100)
-      await until(() => expect(world.seen('open')).toHaveLength(1))
-      await new Promise((next) => setTimeout(next, 0))
       await reconnect(world)
       await eventually(() => expect(world.seen('open')).toHaveLength(2))
       await until(() => expect(world.state).toBe('connected'))
