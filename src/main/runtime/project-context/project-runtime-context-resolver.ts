@@ -190,6 +190,17 @@ export function mergeProjectEnvDefaults(
   }
 }
 
+/** Only the project's allowed envVars. Session defaults never include resolved secrets. */
+export function projectEnvironmentDefaults(project: Project): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
+    if (isAllowedProjectSecretEnvName(key)) {
+      env[key] = value
+    }
+  }
+  return env
+}
+
 export async function resolveProjectRuntimeContext(
   args: ResolveProjectRuntimeContextArgs
 ): Promise<ResolvedProjectRuntimeContext> {
@@ -214,12 +225,7 @@ export async function resolveProjectRuntimeContext(
   )
   const effectiveDeclarations = filterDeclarationsForPrincipal(mergedDeclarations, args.principal)
 
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key)) {
-      env[key] = value
-    }
-  }
+  const env = projectEnvironmentDefaults(project)
 
   const context: ResolvedProjectRuntimeContext = {
     project,

@@ -10,11 +10,11 @@ import type { BotSessionPlace } from '../turns/bot-orca-cli-command'
 import { botSessionPreamble, type BotRulesOwner } from '../turns/bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotTurnContext } from '../turns/bot-turn-context'
-import type { BotProjectRuntimeEnvStore } from '../workspaces/bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
-  buildBotBoundProjectInstructions
+  type BotSessionStore
 } from '../workspaces/bot-project-session-context'
+import type { PinSessionProject } from '../workspaces/bot-launch-project'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isStructuredWorkerSession } from '../../runtime/orchestration/addressing/orchestration-party'
 import type { SessionPartyReader } from '../../runtime/orchestration/addressing/session-party-reader'
@@ -78,7 +78,8 @@ export function isWorkerSession(
 export function createBotSessionInstructionsResolver(
   context: Pick<BotTurnContext, 'launched' | 'workerLaunched' | 'linkedSkillsLaunched'>,
   deps: {
-    store: () => BotProjectRuntimeEnvStore
+    store: () => BotSessionStore
+    rootOfSession?: (id: string) => string
     imessageBotId?: () => string | null
     orchestrationDb?: () => SessionPartyReader | null
   }
@@ -89,10 +90,11 @@ export function createBotSessionInstructionsResolver(
           Partial<Pick<Bot, 'skillProjects' | 'projectId'>> &
           BotRulesOwner)
       | null,
-    record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>,
+    record: AgentSessionRecord,
     launchDirectory: string,
     linkedSkills: string | null = null,
-    instructionsEachStart = false
+    instructionsEachStart = false,
+    pinProject?: PinSessionProject
   ): Promise<string | null> => {
     if (bot && isWorkerSession(record.sessionId, deps.orchestrationDb)) {
       context.workerLaunched(
@@ -105,9 +107,15 @@ export function createBotSessionInstructionsResolver(
           linkedSkills
         )
       )
-      return linkedSkills
-        ? appendBotBoundProjectInstructions(linkedSkills, bot, deps.store())
-        : buildBotBoundProjectInstructions(bot, deps.store())
+      // Workers retain the bound project and configured path, never owner Home discovery.
+      return appendBotBoundProjectInstructions(
+        linkedSkills,
+        bot,
+        deps.store,
+        null,
+        undefined,
+        pinProject
+      )
     }
     const instructions = await botSessionInstructions(
       context,
@@ -116,7 +124,14 @@ export function createBotSessionInstructionsResolver(
       launchDirectory,
       linkedSkills
     )
-    return appendBotBoundProjectInstructions(instructions, bot, deps.store())
+    return appendBotBoundProjectInstructions(
+      instructions,
+      bot,
+      deps.store,
+      record,
+      deps.rootOfSession,
+      pinProject
+    )
   }
 }
 

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import { _internals as githubCache } from '../../persistence/loading-store/github-cache/github-cache-persistence'
 import type { Store } from '../../persistence/loading-store/store'
 import { BOT_AVATAR_FILE, mascotAvatar } from '../../../shared/bot-avatar'
 import { RuntimeProjectGroupController } from '../../runtime/repositories/runtime-project-group-controller'
@@ -69,6 +70,69 @@ describe('BotController', () => {
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
     rmSync(osHome.dir, { recursive: true, force: true })
+  })
+
+  it('revokes and processes the next bot edit while a disposable cache save is pending', async () => {
+    const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
+    const other = await bots.create({ name: 'Scout', avatar: mascotAvatar('A1') })
+    const grant = {
+      projectId: 'A',
+      repoId: 'repo',
+      path: '/repo',
+      addedAt: 1,
+      checkoutId: 'linux1-1-2-3'
+    }
+    store.saveBot({ ...bot, projectId: 'A', loadProjectAgentsMd: grant })
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    githubCache.setOffMainWriterForTests(() => {
+      started.resolve()
+      return release.promise
+    })
+    store.setGitHubCache(store.getGitHubCache())
+    const flush = store.flushPendingOrThrowAsync()
+    try {
+      await started.promise
+      const off = bots.update(bot.id, { loadProjectAgentsMd: false })
+      const pause = bots.update(other.id, { paused: true })
+      expect((await off).loadProjectAgentsMd).toBe(false)
+      expect((await pause).paused).toBe(true)
+    } finally {
+      release.resolve()
+      githubCache.setOffMainWriterForTests(null)
+      await flush
+    }
+  })
+
+  it('keeps the old project with discovery off until revocation persists, including on retry', async () => {
+    const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
+    const grant = {
+      projectId: 'A',
+      repoId: 'repo',
+      path: '/repo',
+      addedAt: 1,
+      checkoutId: 'linux1-1-2-3'
+    }
+    store.saveBot({ ...bot, projectId: 'A', loadProjectAgentsMd: grant })
+    await store.flushPendingOrThrowAsync()
+    const flush = vi.spyOn(store, 'flushPendingOrThrowAsync')
+    try {
+      const edit = { projectId: 'B', name: 'Scout' }
+      for (const updates of [edit, edit, { loadProjectAgentsMd: false as const }]) {
+        flush.mockRejectedValueOnce(new Error('save failed'))
+        await expect(bots.update(bot.id, updates)).rejects.toThrow('save failed')
+        expect(bots.list()[0]).toMatchObject({
+          projectId: 'A',
+          name: 'Reviewer',
+          loadProjectAgentsMd: false
+        })
+      }
+      const saved = await bots.update(bot.id, edit)
+      expect(saved.projectId).toBe('B')
+      expect(saved.loadProjectAgentsMd).toBeUndefined()
+    } finally {
+      flush.mockRestore()
+    }
   })
 
   describe('avatar revision', () => {

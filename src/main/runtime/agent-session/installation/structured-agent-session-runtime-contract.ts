@@ -1,3 +1,4 @@
+import type { PinSessionProject } from '../../../bots/workspaces/bot-launch-project'
 import type { ApprovalCoordinator } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { StructuredAgentLaunchSources } from '../launch/structured-agent-launch-composition'
@@ -108,7 +109,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     record: AgentSessionRecord,
     launchDirectory: string,
     linkedSkills: string | null,
-    eachStart: boolean
+    eachStart: boolean,
+    pinProject?: PinSessionProject
   ) => Promise<string | null>
   /** See `StructuredAgentLaunchSources.readOnlySession`. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
@@ -116,12 +118,13 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   suggestFromLook?: StructuredAgentLaunchSources['suggestFromLook']
   /** See `StructuredAgentLaunchSources.prepareLaunch`. */
   prepareSessionLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
-  /** See `StructuredAgentLaunchSources.resolveToolServers`. */
+  /** The bot’s own tools and the host list. Only terminal daemon launches may use relays. */
   resolveSessionToolServers?: (
     record: AgentSessionRecord,
     launchDirectory: string,
     relays: boolean,
-    spawnToken?: string
+    spawnToken?: string,
+    pinProject?: PinSessionProject
   ) => Promise<SessionMcpTools>
   /** See `StructuredAgentLaunchSources.resolveLinkedSkills`. */
   resolveSessionLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>

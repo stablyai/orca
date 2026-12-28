@@ -110,6 +110,7 @@ function stub(bot: Bot = builder): void {
       inherited: ['linear', 'github', 'notion', 'context7', 'local-notes'].map((name) => ({ name }))
     }),
     'bots.tools.problems': () => ({ problems: {} }),
+    'bots.projectAgentsMd.status': () => (bot.loadProjectAgentsMd ? 'approved' : 'available'),
     'bots.skillProjects.scan': (params) => ({
       projects: (Array.isArray(params.repoIds) ? params.repoIds : []).map((id) => ({
         repoId: String(id),
@@ -181,7 +182,7 @@ const payments: Project = {
   id: 'payments',
   displayName: 'payments-reconciliation-service',
   badgeColor: '#737373',
-  sourceRepoIds: [],
+  sourceRepoIds: ['orca'],
   createdAt: 1,
   updatedAt: 1
 }

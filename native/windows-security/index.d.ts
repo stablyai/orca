@@ -1,5 +1,11 @@
 /** Every call throws an Error whose message names the Win32 call and its error code. */
 
+/** Pass null to identify the verified root, or its identity to read up to 32 KiB. Both deny with null. */
+export declare function projectAgentsMdBoundAsync(
+  root: string,
+  expected: string | null
+): Promise<string | Uint8Array | null>
+
 export type GrantAccessOptions = {
   /** Children inherit the grant (OI|CI). Only meaningful on a directory. */
   inheritable: boolean

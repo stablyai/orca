@@ -49,17 +49,24 @@ function localityOf(kind: DriveLetterKind | undefined): DriveLocality {
  * that failed or is backing off (an older answer may predate a remap), or a letter Windows won't
  * name without opening it. Undecided pins nothing.
  */
-export async function freshDriveLocality(
+export async function freshDriveKind(
   letter: string,
   deps: DriveLookupDeps = defaultDeps
-): Promise<DriveLocality> {
+): Promise<DriveLetterKind | undefined> {
   const startedAt = deps.now()
   const kinds = await deps.classify([letter], startedAt).catch((error: unknown) => {
     console.debug('[wsl] Drive lookup for a new project failed:', error)
     return []
   })
   if ((deps.classifiedAt(letter) ?? -1) < startedAt) {
-    return 'unknown'
+    return undefined
   }
-  return localityOf(kinds.find((candidate) => candidate.letter === letter))
+  return kinds.find((candidate) => candidate.letter === letter)
+}
+
+export async function freshDriveLocality(
+  letter: string,
+  deps: DriveLookupDeps = defaultDeps
+): Promise<DriveLocality> {
+  return localityOf(await freshDriveKind(letter, deps))
 }
