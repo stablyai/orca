@@ -740,6 +740,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.teamShares.remove': { phone: 'refused', teammate: 'refused' },
   'bots.teamShares.resend': { phone: 'refused', teammate: 'refused' },
   'bots.teams.disconnect': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.teams.file': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.teams.linkMe': { phone: 'refused', teammate: 'accountWide' },
+  'bots.teams.name': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.teams.people': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.teams.setUp': { phone: 'refused', teammate: 'accountWide' },
   'bots.teams.state': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'bots.telegram.cancelPairing': {

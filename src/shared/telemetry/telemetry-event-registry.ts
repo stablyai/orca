@@ -27,6 +27,7 @@ import {
   featureInteractionUsageBucketReachedSchema,
   repoAddedSchema,
   starNagOutcomeEventSchema,
+  usageMachineSwitchOutcomeSchema,
   workspaceCreatedSchema
 } from './schemas/telemetry-app-event-schemas'
 import {
@@ -154,6 +155,7 @@ export const eventSchemas = {
   agent_dashboard_opened: agentDashboardOpenedSchema,
   ...appEventSchemas,
   activity_bar_position_changed: activityBarPositionChangedSchema,
+  usage_machine_switch_outcome: usageMachineSwitchOutcomeSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
   feature_interaction_usage_bucket_reached: featureInteractionUsageBucketReachedSchema,

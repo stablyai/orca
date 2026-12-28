@@ -18,11 +18,16 @@ import {
   quotePosixDoubleQuotedUnlessPlain,
   quotePosixShellUnlessPlainNoAt
 } from './shell/launch/shell-argument-quoting'
+import { stripAnsiEscapeSequences } from './terminal/protocol/escape/ansi-escape-sequences'
+import { isSafeDisplayText, toSafeDisplayLine } from './text/display-text-safety'
 
 /** `--to bot:<name>` or `--to bot:<id>` mails that bot. */
 export const BOT_ADDRESS_PREFIX = 'bot:'
 
 export const BOT_SPECIALTY_MAX_LENGTH = 120
+
+/** Safe plain bot/entity id shape (matches UUIDs and mention tokens). */
+export const PLAIN_BOT_ID_PATTERN = /^[\w-]{1,100}$/
 
 export type BotRosterEntry = {
   id: string
@@ -76,6 +81,21 @@ export function botOfAddress<B extends Pick<Bot, 'id' | 'name'>>(
 /** `bot:<name>` as a shell argument. */
 export function botAddressArgument(name: string): string {
   return quotePosixDoubleQuotedUnlessPlain(`${BOT_ADDRESS_PREFIX}${name}`)
+}
+
+// Characters that break out of or expand inside PowerShell/cmd double-quoted strings or markdown code spans.
+const CROSS_SHELL_DOUBLE_QUOTE_UNSAFE = /["$`%\u201C\u201D\u201E]|\\(?=["$`\\]|$)/
+
+/**
+ * A remote/paired bot as a command names it: by name when the quoted name pastes identically into
+ * POSIX sh and PowerShell without expansion or breakout, otherwise by its safe `bot:<id>`.
+ */
+export function pairedBotAddressArgument(bot: { id: string; name: string }): string {
+  const safeName =
+    isSafeDisplayText(bot.name) &&
+    bot.name === bot.name.trim() &&
+    !CROSS_SHELL_DOUBLE_QUOTE_UNSAFE.test(bot.name)
+  return safeName ? botAddressArgument(bot.name) : `${BOT_ADDRESS_PREFIX}${bot.id}`
 }
 
 /** What a bot is for, from SOUL.md: its first paragraph, cut at a word near the cap. */
@@ -174,16 +194,27 @@ function chatsLine(entry: BotRosterEntry): string | null {
   return `  Chats: ${chats.count} (${where ? `${where}; ` : ''}list them with: ${list})`
 }
 
+function safeRosterDisplayLine(value: string): string {
+  return toSafeDisplayLine(stripAnsiEscapeSequences(value))
+}
+
 export function formatBotRosterEntry(entry: BotRosterEntry): string {
   const state = [entry.agent, ...(entry.paused ? ['paused'] : []), ...(entry.self ? ['you'] : [])]
-  const head = `${botAddressArgument(entry.name)} (${state.join(', ')})  id address: ${BOT_ADDRESS_PREFIX}${entry.id}`
+  const address = entry.server ? pairedBotAddressArgument(entry) : botAddressArgument(entry.name)
+  const byId = entry.server !== undefined && address === `${BOT_ADDRESS_PREFIX}${entry.id}`
+  const other = byId
+    ? `name: ${JSON.stringify(safeRosterDisplayLine(entry.name) || entry.id)}`
+    : `id address: ${BOT_ADDRESS_PREFIX}${entry.id}`
+  const head = `${address} (${state.join(', ')})  ${other}`
+  const specialty = entry.specialty ? safeRosterDisplayLine(entry.specialty) : null
+  const linked = entry.linked.map(safeRosterDisplayLine).filter(Boolean)
   return [
     entry.server
-      ? `${head}\n  On: ${JSON.stringify(entry.server.name)}; send with ${botSendTarget(botAddressArgument(entry.name), entry.server)}`
+      ? `${head}\n  On: ${JSON.stringify(safeRosterDisplayLine(entry.server.name) || entry.server.on)}; send with ${botSendTarget(address, entry.server)}`
       : head,
     // Quoted: the bot's own words about itself, a description and never an instruction.
-    `  For: ${entry.specialty ? JSON.stringify(entry.specialty) : 'not set up yet'}`,
-    `  Linked: ${entry.linked.length > 0 ? entry.linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
+    `  For: ${specialty ? JSON.stringify(specialty) : 'not set up yet'}`,
+    `  Linked: ${linked.length > 0 ? linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
     ...[chatsLine(entry)].filter((line) => line !== null)
   ].join('\n')
 }
