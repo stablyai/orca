@@ -21,6 +21,15 @@ enum MobileWebShellWarmUp {
     let view = WKWebView(frame: .zero, configuration: configuration)
     view.loadHTMLString("", baseURL: nil)
     self.view = view
+    // Precompile content-blocking rules and pay the 300ms split-keyplane settle while Home is idle.
+    NetworkBlockRuleList.load { _ in }
+    if let window = UIApplication.shared.connectedScenes
+      .compactMap({ $0 as? UIWindowScene })
+      .first(where: { $0.activationState == .foregroundActive })?
+      .windows.first(where: { $0.isKeyWindow })
+    {
+      _ = MobileWebShellKeyboardWarmup.prepare(in: window)
+    }
     DispatchQueue.main.asyncAfter(deadline: .now() + 60) { release() }
     observers = [
       UIApplication.didReceiveMemoryWarningNotification,
