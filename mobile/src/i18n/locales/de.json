@@ -8733,6 +8733,7 @@
       "reachDiscord": "Als {{name}} in Discord posten",
       "reachTelegram": "Als {{name}} in Telegram posten",
       "reachLark": "Als {{name}} in Feishu / Lark posten",
+      "reachChatApp": "In dieser Chat-App als {{name}} posten",
       "titleManyGroups": "{{count}} Gruppen Zugriff auf {{name}} geben?",
       "titleManyRoles": "{{count}} Rollen Zugriff auf {{name}} geben?",
       "titleMixed": "Zugriff auf {{name}} geben?",
@@ -9263,6 +9264,7 @@
       "kindGithub": "GitHub-Thread",
       "kindAutomation": "Automatisierungslauf",
       "kindSide": "Nebenchat",
+      "kindPlugin": "Chat-App",
       "replyingState": "Antwortet",
       "showMoreWorkers_one": "{{count}} weiteren Worker anzeigen",
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
@@ -10317,6 +10319,11 @@
         "search": "Personen in Telegram suchen",
         "heading": "Personen in Telegram",
         "noMatch": "Keine Person für „{{query}}“ gefunden"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "Personen können hier hinzugefügt werden, sobald sie {{name}} in {{app}} geschrieben haben."
       }
     },
     "lark": {

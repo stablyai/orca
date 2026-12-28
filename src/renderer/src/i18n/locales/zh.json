@@ -32635,6 +32635,7 @@
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
+      "kindPlugin": "聊天应用",
       "waiting": "等待你处理",
       "closedOn": "关闭于 {{date}}",
       "sayHi": "跟 {{name}} 打个招呼",
@@ -34366,7 +34367,8 @@
       "actsAsYou": "他们会以你的身份在 {{computer}} 上操作",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
-      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息"
+      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "reachChatApp": "以 {{name}} 的身份在此聊天应用中发送消息"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
@@ -35353,6 +35355,17 @@
         "notYet": "重新连接 Telegram 以添加用户。"
       },
       "setupTitle": "设置 Telegram"
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "成员在 {{app}} 中给 {{name}} 发过消息后，即可在此添加。"
+      },
+      "removeTitle": "移除 {{app}}？",
+      "removeNote": "其登录信息将被删除，之后任何人都无法在那里向 {{name}} 提问。插件仍保持安装。",
+      "removeConfirm": "移除",
+      "removeFailed": "无法移除 {{app}}。",
+      "through": "通过插件 {{plugin}}",
+      "removeAction": "移除 {{app}}…"
     },
     "lark": {
       "setup": {

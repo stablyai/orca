@@ -53,6 +53,7 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
     case 'telegram':
     case 'imessage':
     case 'lark':
+    case 'plugin':
     case 'webhooks':
       return null
   }

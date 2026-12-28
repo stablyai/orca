@@ -9325,6 +9325,7 @@
       "kindGithub": "Ветка GitHub",
       "kindAutomation": "Запуск автоматизации",
       "kindSide": "Побочный чат",
+      "kindPlugin": "Чат-приложение",
       "replyingState": "Отвечает",
       "showMoreWorkers_one": "Показать ещё {{count}} исполнителя",
       "showMoreWorkers_other": "Показать ещё {{count}} исполнителя",
@@ -9977,6 +9978,7 @@
       "reachDiscord": "Публиковать сообщения в Discord от имени {{name}}",
       "reachTelegram": "Публиковать сообщения в Telegram от имени {{name}}",
       "reachLark": "Публиковать сообщения в Feishu / Lark от имени {{name}}",
+      "reachChatApp": "Публиковать сообщения в этом чат-приложении от имени {{name}}",
       "titleManyGroups": "Предоставить группам ({{count}}) доступ к {{name}}?",
       "titleManyRoles": "Предоставить ролям ({{count}}) доступ к {{name}}?",
       "titleMixed": "Предоставить доступ к {{name}}?",
@@ -10555,6 +10557,11 @@
         "search": "Поиск пользователей в Telegram",
         "heading": "Пользователи в Telegram",
         "noMatch": "Нет пользователей по запросу «{{query}}»"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "Людей можно добавить сюда после того, как они напишут {{name}} в {{app}}."
       }
     },
     "lark": {

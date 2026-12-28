@@ -9,6 +9,7 @@ import { BOT_LINEAR_METHODS } from './bots/connectors/bots-linear'
 import { BOT_GITHUB_METHODS } from './bots/connectors/bots-github'
 import { BOT_DISCORD_METHODS } from './bots/connectors/bots-discord'
 import { BOT_TEAMS_METHODS } from './bots/connectors/bots-teams'
+import { BOT_PLUGIN_METHODS } from './bots/connectors/bots-plugin'
 import { BOT_TELEGRAM_METHODS } from './bots/connectors/bots-telegram'
 import { BOT_LARK_METHODS } from './bots/connectors/bots-lark'
 import { BOT_CONNECT_METHODS } from './bots/connectors/bots-connect'
@@ -56,6 +57,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_TEAMS_METHODS,
   BOT_IMESSAGE_SETUP,
   ...BOT_TELEGRAM_METHODS,
+  ...BOT_PLUGIN_METHODS,
   ...BOT_LARK_METHODS,
   ...BOT_CONNECT_METHODS,
   ...BOT_LOOK_AROUND_METHODS,

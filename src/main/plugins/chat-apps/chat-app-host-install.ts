@@ -13,6 +13,8 @@ import type {
 export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnectionKeeper> & {
   /** Rejects when it could not be written down that the bot's accounts go; then they stay. */
   forgetBot: (botId: string) => Promise<void>
+  /** The same for one account, by its id in the bot's record. */
+  disconnect: (botId: string, id: string) => Promise<void>
 }
 
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
@@ -20,7 +22,7 @@ export function installChatAppHost(options: {
   userDataPath: string
   deps: Pick<
     ChatAppConnectionKeeperDeps,
-    'botExists' | 'botBeingDeleted' | 'received' | 'onStateChanged'
+    'botExists' | 'botBeingDeleted' | 'listAccounts' | 'received' | 'onStateChanged'
   >
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
@@ -74,6 +76,7 @@ export function installChatAppHost(options: {
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
+    disconnect: (botId, id) => forget((keeper) => keeper.disconnectListed(botId, id)),
     stop: () => {
       stopRemoving()
       installed.stop()

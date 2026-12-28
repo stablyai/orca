@@ -8,12 +8,14 @@ import {
   botLarkApps,
   botLarkServiceName,
   botLinearWorkspaces,
+  botPluginAccounts,
   botTelegramBots,
   botTelegramHandle,
   type Bot,
   type BotDiscordServer,
   type BotLarkApp,
   type BotLinear,
+  type BotPluginAccount,
   type BotTelegramLink
 } from '../../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../../bot-tools'
@@ -62,6 +64,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
+  | { kind: 'plugin'; account: BotPluginAccount }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -126,6 +129,7 @@ type ConnectorBot = Pick<
   | 'discordServers'
   | 'telegramBots'
   | 'larkApps'
+  | 'pluginAccounts'
   | 'members'
   | 'github'
   | 'google'
@@ -251,6 +255,12 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         place: app.tenantName ?? null,
         hints: [app.botName, app.appId]
       }
+    )
+  }
+  for (const account of botPluginAccounts(bot)) {
+    add(
+      { kind: 'plugin', key: `plugin:${account.id}`, account, needsOwner: false },
+      { service: account.appName, place: account.name ?? null, hints: [account.pluginKey] }
     )
   }
   if (bot.github) {

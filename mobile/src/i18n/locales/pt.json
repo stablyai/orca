@@ -8926,6 +8926,7 @@
       "reachDiscord": "Publicar no Discord como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}",
+      "reachChatApp": "Publicar neste app de chat como {{name}}",
       "titleManyGroups": "Conceder a {{count}} grupos acesso a {{name}}?",
       "titleManyRoles": "Conceder a {{count}} cargos acesso a {{name}}?",
       "titleMixed": "Conceder acesso a {{name}}?",
@@ -9459,6 +9460,7 @@
       "kindGithub": "Thread do GitHub",
       "kindAutomation": "Execução de automação",
       "kindSide": "Chat paralelo",
+      "kindPlugin": "App de chat",
       "replyingState": "Respondendo",
       "showMoreWorkers_many": "Mostrar mais {{count}} workers",
       "showMoreWorkers_one": "Mostrar mais {{count}} worker",
@@ -10522,6 +10524,11 @@
         "search": "Buscar pessoas no Telegram",
         "heading": "Pessoas no Telegram",
         "noMatch": "Nenhuma pessoa corresponde a “{{query}}”"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "Você poderá adicionar pessoas aqui depois que elas escreverem para {{name}} no {{app}}."
       }
     },
     "lark": {

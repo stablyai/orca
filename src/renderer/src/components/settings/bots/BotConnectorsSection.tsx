@@ -25,6 +25,7 @@ import { BotTelegramCard } from '@/components/bots/telegram/BotTelegramCard'
 import { BotGoogleCard } from '@/components/bots/google/BotGoogleCard'
 import { BotLarkCard } from '@/components/bots/lark/BotLarkCard'
 import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
+import { BotPluginChatCard } from '@/components/bots/plugin-chat/BotPluginChatCard'
 import { BotSlackCard } from '@/components/bots/slack/BotSlackCard'
 import { BotWebhooksCard } from '@/components/bots/webhooks/BotWebhooksCard'
 import { BotCloudSignInNotice } from '@/components/bots/connectors/BotCloudSignInNotice'
@@ -76,6 +77,8 @@ function BotConnectorEntryCard({
       return <BotTelegramCard bot={bot} link={entry.telegram} title={title} />
     case 'lark':
       return <BotLarkCard bot={bot} app={entry.lark} title={title} />
+    case 'plugin':
+      return <BotPluginChatCard bot={bot} account={entry.account} title={title} />
     case 'github':
       return <BotGitHubCard bot={bot} installation={entry.installation} title={title} />
     case 'google':

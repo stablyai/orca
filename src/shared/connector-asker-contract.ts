@@ -15,7 +15,8 @@ export const CONNECTOR_ASKER_PLACE_KINDS = [
 export type ConnectorAskerPlaceKind = (typeof CONNECTOR_ASKER_PLACE_KINDS)[number]
 
 const createPersonFields = () => ({
-  userId: z.string().min(1).max(128),
+  // A plugin's chat app may have ids of up to 512 characters.
+  userId: z.string().min(1).max(512),
   name: z.string().min(1).max(200).optional()
 })
 
@@ -123,7 +124,9 @@ export const ConnectorAsker = lazyZodSchema(() =>
     viaAccount: z.string().min(1).max(128).optional().catch(undefined),
     // Orca's own lines on where it was asked (GitHub: the branch, how to post there): the agent reads
     // them after the message, and the chat doesn't show them.
-    note: z.string().min(1).max(4000).optional().catch(undefined)
+    note: z.string().min(1).max(4000).optional().catch(undefined),
+    // A plugin's chat app only: its own name.
+    appName: z.string().min(1).max(120).optional().catch(undefined)
   })
 )
 export type ConnectorAsker = z.infer<typeof ConnectorAsker>

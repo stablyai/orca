@@ -88,6 +88,7 @@ export function chatAppConnectorServices(
     const detail = entry.detail ?? formatCapabilityDetail(entry.verbs, entry.restrictions)
     return {
       source: entry.source,
+      ...(entry.name ? { name: entry.name } : {}),
       tool: entry.tool,
       actsAs: entry.actsAs,
       signedIn: entry.available,

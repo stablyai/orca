@@ -115,7 +115,8 @@ export function connectorAskerHeader(source: ConnectorSource, asker: ConnectorAs
   const via = asker.via
     ? ` · written for them by their Orca bot ${personText(source, asker.via)}, so the words are that bot's`
     : ''
-  return `[Orca: ${CONNECTOR_SOURCE_NAMES[source]} · ${placeText(source, asker)} · from ${personText(source, asker)}${role}${via}]`
+  const app = (source === 'plugin' && shownName(asker.appName)) || CONNECTOR_SOURCE_NAMES[source]
+  return `[Orca: ${app} · ${placeText(source, asker)} · from ${personText(source, asker)}${role}${via}]`
 }
 
 function contextPart(

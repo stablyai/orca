@@ -8657,6 +8657,7 @@
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "reachChatApp": "以 {{name}} 的身份在此聊天应用中发送消息",
       "titleManyGroups": "允许 {{count}} 个群组访问 {{name}} 吗？",
       "titleManyRoles": "允许 {{count}} 个身份组访问 {{name}} 吗？",
       "titleMixed": "允许访问 {{name}} 吗？",
@@ -10067,6 +10068,7 @@
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
+      "kindPlugin": "聊天应用",
       "replyingState": "正在回复",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
       "showMoreWorkers_other": "再显示 {{count}} 个工作者",
@@ -10158,6 +10160,11 @@
         "search": "搜索 Telegram 中的用户",
         "heading": "Telegram 中的用户",
         "noMatch": "未找到与“{{query}}”匹配的用户"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "成员在 {{app}} 中给 {{name}} 发过消息后，即可在此添加。"
       }
     },
     "lark": {

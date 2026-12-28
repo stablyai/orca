@@ -241,6 +241,13 @@ export function botTelegramCalls(hostId: ExecutionHostId) {
   }
 }
 
+export function botPluginCalls(hostId: ExecutionHostId) {
+  return {
+    disconnect: (args: { botId: string; accountId: string }) =>
+      call<undefined>(hostId, 'bots.plugin.disconnect', args)
+  }
+}
+
 export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call<ConnectorLinksResponse>(hostId, 'bots.links.list'),

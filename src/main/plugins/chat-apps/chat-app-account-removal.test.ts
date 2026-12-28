@@ -2,6 +2,8 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import type { Bot } from '#shared/bot-types'
+import type { BotController } from '../../bots/core/bot-controller'
 import type { BotMessagingHosts } from '../../runtime/agent-session/bots/bot-removal'
 import { installTestPlugin } from '../plugin-service.test-fixture'
 import { APP, chatAppTestWorld } from './chat-app-accounts.test-fixture'
@@ -130,7 +132,7 @@ describe('Removing the accounts of a chat app', () => {
     await world.setTestSecrets()
     const { installChatAppAccounts } =
       await import('../../startup/plugin-startup/install-chat-app-accounts')
-    const { BotController } = await import('../../bots/core/bot-controller')
+    const { BotController: Controller } = await import('../../bots/core/bot-controller')
     const { localBotHomeFilesystem } = await import('../../bots/workspaces/bot-home')
     const { uninstallInstalledPlugin } = await import('../installation/plugin-uninstall')
     const { bindChatAppPlugins } = await import('./chat-app-plugin-slot')
@@ -139,6 +141,7 @@ describe('Removing the accounts of a chat app', () => {
     const bots = [makeTestBot({ id: 'bot-1', folder: 'scout' })]
     const store = {
       getBots: () => bots,
+      saveBot: (bot: Bot) => (bots[0] = bot),
       removeBot: () => bots.splice(0),
       getSettings: () => ({}),
       getFolderWorkspaces: () => [],
@@ -146,10 +149,20 @@ describe('Removing the accounts of a chat app', () => {
       flushPendingOrThrowAsync: async () => undefined
     }
     const messaging: Partial<BotMessagingHosts> = {}
-    const runtime = { parts: { bots: messaging }, notifyBotsChanged: vi.fn() }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the accounts read only these members.
-    installChatAppAccounts(runtime as never, store as never, world.folder)
-    const host = messaging.chatAppHostLifecycle!
+    const runtime = {
+      parts: { bots: messaging },
+      bots: {
+        update: (...input: Parameters<BotController['update']>) => controller.update(...input)
+      },
+      notifyBotsChanged: vi.fn()
+    }
+    const host = () => messaging.chatAppHostLifecycle!
+    const start = () => {
+      messaging.chatAppHostLifecycle?.stop()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the accounts read only these members.
+      installChatAppAccounts(runtime as never, store as never, world.folder)
+    }
+    start()
     // An update took the chat app out of the plugin; its accounts are still saved.
     const installed = await installTestPlugin(world.folder, { id: 'my-app' }, {})
     const service = new PluginService({
@@ -169,7 +182,7 @@ describe('Removing the accounts of a chat app', () => {
       findApprovedPlugin: (key: string) => approved() && findApprovedPlugin(key)
     } as never)
     const connect = async (token: string) => {
-      const started = await host.ensureStarted()
+      const started = await host().ensureStarted()
       if (started.status !== 'ready') {
         throw new Error(started.status)
       }
@@ -184,17 +197,20 @@ describe('Removing the accounts of a chat app', () => {
     const deps = {
       getStore: () => store,
       notifyBotsWritten: () => undefined,
-      forgetLogins: host.forgetBot,
+      forgetLogins: (botId: string) => host().forgetBot(botId),
       deleteBotAutomations: async () => undefined,
       botsRoot: () => world.folder,
       slackIconsRoot: () => world.folder,
       filesystem: localBotHomeFilesystem
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleting a bot calls only these members.
-    const controller = new BotController(deps as never)
-    world.quitOrca = async () => host.stop()
+    const controller: BotController = new Controller(deps as never)
+    world.quitOrca = async () => host().stop()
     return {
       bots,
+      update: runtime.bots.update,
+      host,
+      start,
       connect,
       deps,
       file: chatAppAccountsPath(world.folder),
@@ -228,6 +244,45 @@ describe('Removing the accounts of a chat app', () => {
     expect(await uninstalled).toBe(true)
     await vi.waitFor(() => expect(existsSync(file)).toBe(false))
     expect(world.plugin.tries.map(({ closed }) => closed)).toEqual([true, true])
+  })
+
+  // The people of an account must neither outlive it nor reach another one.
+  it('lists an account and its people in the record of the bot until it is disconnected', async () => {
+    const { bots, connect, host, update } = await startApp()
+    await connect('first')
+    await connect('a/b:c')
+    const [first, second] = bots[0]!.pluginAccounts!
+    expect(first).toEqual({
+      id: 'samples.my-app/my-app/chat.example.com/first',
+      pluginKey: 'samples.my-app',
+      appName: 'My App',
+      name: 'first'
+    })
+    expect(second!.id).toBe('samples.my-app/my-app/chat.example.com/a%2Fb%3Ac')
+    // As Who can ask adds them.
+    const maya = { id: 'maya', name: 'Maya', source: 'plugin' }
+    const members = [first!, second!].map(({ id }) => ({ ...maya, workspaceId: id }))
+    await update('bot-1', { addMembers: members })
+    await host().disconnect('bot-1', first!.id)
+    await vi.waitFor(() => expect(bots[0]!.pluginAccounts).toEqual([second]))
+    expect(bots[0]!.members).toEqual([members[1]])
+    // An add that was on its way lets nobody in.
+    await update('bot-1', { addMembers: [members[0]!] })
+    expect(bots[0]!.members).toEqual([members[1]])
+    expect(await connect('first')).toMatchObject({ ok: true })
+    expect(bots[0]!.pluginAccounts).toEqual([second, first])
+  })
+
+  it('lists the accounts again after a restart, and a deletion does not wait for that', async () => {
+    const { bots, connect, deleteBot, file, start, update } = await startApp()
+    await connect('first')
+    const { pluginAccounts } = bots[0]!
+    await update('bot-1', { pluginAccounts: [] })
+    start()
+    await vi.waitFor(() => expect(bots[0]!.pluginAccounts).toEqual(pluginAccounts))
+    start()
+    await deleteBot()
+    await vi.waitFor(() => expect(existsSync(file)).toBe(false))
   })
 
   it('stops an uninstall and a deletion while the logins cannot be deleted', async () => {
@@ -297,7 +352,12 @@ describe('Removing the accounts of a chat app', () => {
     data.set('own', 1)
     const host = installChatAppHost({
       userDataPath: world.folder,
-      deps: { botExists: () => true, botBeingDeleted: () => false, received: async () => undefined }
+      deps: {
+        botExists: () => true,
+        botBeingDeleted: () => false,
+        listAccounts: async () => undefined,
+        received: async () => undefined
+      }
     })
     await vi.waitFor(() => expect(existsSync(file)).toBe(false))
     expect(data.keys()).toEqual(['own'])

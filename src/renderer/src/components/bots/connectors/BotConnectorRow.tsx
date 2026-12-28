@@ -133,7 +133,7 @@ export function BotConnectorDetails({
 export function BotConnectorRow(props: {
   bot: Bot
   /** Drawn with the same brand logo as Add to <bot>. */
-  connector: Pick<BotConnector, 'id' | 'Icon'>
+  connector: Pick<BotConnector, 'Icon'> & { id: BotConnector['id'] | 'plugin' }
   name: string | BotConnectorTitle
   description: React.ReactNode
   /** Null while all is well: a row shows a status only when something needs the owner. */

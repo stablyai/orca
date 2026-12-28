@@ -33430,6 +33430,7 @@
       "kindGithub": "GitHub スレッド",
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
+      "kindPlugin": "チャットアプリ",
       "waiting": "あなたの操作待ち",
       "closedOn": "{{date}} にクローズ",
       "sayHi": "{{name}} に挨拶する",
@@ -33967,7 +33968,8 @@
       "yourComputer": "自分のコンピュータ",
       "reachDiscord": "{{name}} として Discord に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
-      "reachLark": "{{name}} として Feishu / Lark に投稿"
+      "reachLark": "{{name}} として Feishu / Lark に投稿",
+      "reachChatApp": "このチャットアプリに {{name}} として投稿"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -35496,6 +35498,17 @@
         "notYet": "ユーザーを追加するには Telegram に再接続してください。"
       },
       "setupTitle": "Telegram をセットアップ"
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}} で {{name}} にメッセージを送った人をここに追加できます。"
+      },
+      "removeTitle": "{{app}} を削除しますか？",
+      "removeNote": "ログイン情報が削除され、そこからは誰も {{name}} に依頼できなくなります。プラグインはインストールされたままです。",
+      "removeConfirm": "削除",
+      "removeFailed": "{{app}} を削除できませんでした。",
+      "through": "プラグイン {{plugin}} 経由",
+      "removeAction": "{{app}} を削除…"
     },
     "lark": {
       "setup": {

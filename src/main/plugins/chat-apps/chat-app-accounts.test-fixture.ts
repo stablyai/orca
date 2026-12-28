@@ -145,6 +145,7 @@ class ChatAppTestWorld {
       store,
       botExists: (botId) => bots.includes(botId),
       botBeingDeleted: () => false,
+      listAccounts: async () => undefined,
       received: async () => undefined,
       clearPluginData: (pluginKey, account) => {
         if (this.clearFails) {

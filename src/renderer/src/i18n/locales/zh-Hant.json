@@ -33196,6 +33196,7 @@
       "kindGithub": "GitHub 討論串",
       "kindAutomation": "自動化執行",
       "kindSide": "側邊聊天",
+      "kindPlugin": "聊天應用程式",
       "waiting": "等待你處理",
       "closedOn": "{{date}} 已關閉",
       "sayHi": "向 {{name}} 打招呼",
@@ -33684,6 +33685,7 @@
       "reachDiscord": "以 {{name}} 的身分在 Discord 發文",
       "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
       "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文",
+      "reachChatApp": "以 {{name}} 的身分在此聊天應用程式中發文",
       "titleManyGroups": "要授予 {{count}} 個群組存取 {{name}} 的權限嗎？",
       "titleManyRoles": "要授予 {{count}} 個身分組存取 {{name}} 的權限嗎？",
       "titleMixed": "要授予存取 {{name}} 的權限嗎？",
@@ -35357,6 +35359,17 @@
         "notYet": "請重新連線 Telegram 以新增人員。"
       },
       "setupTitle": "設定 Telegram"
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "成員在 {{app}} 中傳訊息給 {{name}} 後，即可在此新增。"
+      },
+      "removeTitle": "要移除 {{app}} 嗎？",
+      "removeNote": "其登入資訊將會刪除，之後任何人都無法在那裡向 {{name}} 提問。外掛程式仍會保持安裝。",
+      "removeConfirm": "移除",
+      "removeFailed": "無法移除 {{app}}。",
+      "through": "透過外掛程式 {{plugin}}",
+      "removeAction": "移除 {{app}}…"
     },
     "lark": {
       "setup": {

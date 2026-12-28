@@ -2,7 +2,7 @@
 // own chats and threads, else what it waits for; a wait is passive and can last days, so it never hides activity.
 // The desktop sidebar and the phone's Bots list both pick it here, each reading its own agent rows.
 import {
-  CONNECTOR_SOURCE_NAMES,
+  connectorSourceName,
   type ConnectorSource,
   type ExternalConversationLink
 } from '../../connectors/external-conversation-link'
@@ -42,7 +42,7 @@ export type BotRowLine =
 /** What the line reads of a thread's link: which pane is the thread's, and where it is. */
 export type BotRowLineLink = Pick<
   ExternalConversationLink,
-  'source' | 'sessionId' | 'paneKey' | 'title' | 'place' | 'lastTurn'
+  'source' | 'appName' | 'sessionId' | 'paneKey' | 'title' | 'place' | 'lastTurn'
 >
 
 /** One of the bot's own side chats or group chat seats, as its host classed it (`bots.chats.own`). */
@@ -101,7 +101,7 @@ const LINEAR_KEY = /^[A-Z][A-Z0-9]*-\d+\b/
 /** Its kept place, else what an older link can say: a Linear key, or the service's name. */
 function threadPlace(link: BotRowLineLink): BotRowPlace {
   const key = link.source === 'linear' ? LINEAR_KEY.exec(link.title ?? '')?.[0] : undefined
-  return { source: link.source, label: link.place ?? key ?? CONNECTOR_SOURCE_NAMES[link.source] }
+  return { source: link.source, label: link.place ?? key ?? connectorSourceName(link) }
 }
 
 /** Paused; else what needs the owner, its chats' or threads' first, then the rest's; else what is

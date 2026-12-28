@@ -10,6 +10,7 @@ import {
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
+  botPluginAccounts,
   botTelegramBots
 } from '../../../../src/shared/bot-types'
 import {
@@ -59,6 +60,7 @@ export function connectorNames(bot: PhoneBot, hasHooks: boolean, t: Translate): 
     discord: botDiscordServers(bot).map(() => CONNECTOR_SOURCE_NAMES.discord),
     telegram: botTelegramBots(bot).map(() => CONNECTOR_SOURCE_NAMES.telegram),
     lark: botLarkApps(bot).map(botLarkServiceName),
+    plugin: botPluginAccounts(bot).map(({ appName }) => appName),
     github: bot.github ? [BOT_CONNECTOR_NAMES.github] : []
   }
   return [
@@ -293,6 +295,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
       case 'discord':
       case 'telegram':
       case 'lark':
+      case 'plugin':
         rows.push(
           <ListRow
             key={entry.key}

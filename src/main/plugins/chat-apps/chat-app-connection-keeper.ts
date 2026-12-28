@@ -4,6 +4,8 @@ import type { ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { LocalConnectorHostService } from '../../connector-cloud/local-connector-host-lifecycle'
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
+import type { BotPluginAccount } from '#shared/bot-types'
+import { pluginAccountId } from '#shared/connectors/plugin-chat-accounts'
 import type { ChatAppAccount } from './chat-app-account-store'
 import {
   ChatAppLine,
@@ -20,11 +22,16 @@ export type ChatAppConnectionKeeperDeps = Pick<
 > & {
   /** From before `forgetBot` until the bot is gone: no login may come after the mark. */
   botBeingDeleted: (botId: string) => boolean
+  listAccounts: (botId: string, accounts: BotPluginAccount[]) => Promise<void>
   onStateChanged?: () => void
 }
 
 export type ChatAppAccountStatus = Omit<ChatAppAccount, 'login' | 'halted' | 'leaving'> &
-  ChatAppLineStatus
+  ChatAppLineStatus & { listedId: string }
+
+/** Its id in the bot's record; null until it is known who it is. */
+const listedId = ({ me, ...row }: ChatAppAccount): string | null =>
+  me ? pluginAccountId({ ...row, me }) : null
 
 /**
  * Keeps every account of a chat app plugin connected, on this computer. The file says what is wanted,
@@ -50,6 +57,25 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         this.follow(row)
       }
     }
+    for (const botId of new Set(Object.values(store.rows).map((row) => row.botId))) {
+      // Not awaited: a deletion of the bot may be waiting for this start.
+      void this.updateBot(botId).catch((error: unknown) =>
+        console.warn('[chat-apps] could not list the accounts of a bot', error)
+      )
+    }
+  }
+
+  private async updateBot(botId: string): Promise<void> {
+    if (this.deps.botExists(botId)) {
+      const accounts = Object.values(this.deps.store.rows).flatMap((row) => {
+        const { pluginKey, app, appName = app, me } = row
+        const id = listedId(row)
+        return row.botId === botId && !row.leaving && id
+          ? [{ id, pluginKey, appName, ...(me?.name ? { name: me.name } : {}) }]
+          : []
+      })
+      await this.deps.listAccounts(botId, accounts)
+    }
   }
 
   stop(): void {
@@ -61,11 +87,12 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   list(): ChatAppAccountStatus[] {
     return [...this.lines.values()].flatMap(({ record, status }) => {
       // Who it is, is written with a proven login.
-      if (!record?.me) {
+      const id = record && listedId(record)
+      if (!id) {
         return []
       }
       const { login: _login, halted: _halted, leaving: _leaving, ...shown } = record
-      return { ...shown, ...status }
+      return { ...shown, ...status, listedId: id }
     })
   }
 
@@ -123,6 +150,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   /** Done once it is written; the account then stays as `removing` until everything is deleted. */
   disconnect(account: string): Promise<void> {
     return this.remove((row) => row.account === account)
+  }
+
+  /** By the id that the bot's record has for it. */
+  disconnectListed(botId: string, id: string): Promise<void> {
+    return this.remove((row) => row.botId === botId && listedId(row) === id)
   }
 
   forgetBot(botId: string): Promise<void> {
@@ -207,6 +239,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       ...this.deps,
       plugin: runningChatApp,
       log: logChatApp,
+      updateBot: (botId) => this.updateBot(botId),
       onStatus: () => this.deps.onStateChanged?.()
     })
     this.lines.set(row.account, line)

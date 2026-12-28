@@ -1,9 +1,11 @@
-// Who can ask the bot, every connector at once: each Slack workspace, Linear workspace, Discord server, Telegram bot, Feishu/Lark app and GitHub org's own whole list.
+// Who can ask the bot, every connector at once: each workspace's, server's, account's or org's own whole list.
+import { Plug } from 'lucide-react'
 import type {
   Bot,
   BotDiscordServer,
   BotLarkApp,
   BotLinear,
+  BotPluginAccount,
   BotTelegramLink
 } from '../../../../../shared/bot-types'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
@@ -17,12 +19,13 @@ import { useGitHubCard } from '../github/BotGitHubCard'
 import { LarkHearAppsNote } from '../lark/LarkHearAppsNote'
 import { useLarkWhoCanAsk } from '../lark/use-lark-who-can-ask'
 import { useLinearCard } from '../linear/BotLinearCard'
+import { usePluginWhoCanAsk } from '../plugin-chat/use-plugin-who-can-ask'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
 import { useTelegramWhoCanAsk } from '../telegram/use-telegram-who-can-ask'
 
 type PeopleEntry = Extract<
   BotConnectorEntry,
-  { kind: 'slack' | 'linear' | 'discord' | 'telegram' | 'lark' | 'github' }
+  { kind: 'slack' | 'linear' | 'discord' | 'telegram' | 'lark' | 'plugin' | 'github' }
 >
 
 function ConnectorPeople({
@@ -36,11 +39,14 @@ function ConnectorPeople({
   people: BotWhoCanAskService
   note?: React.ReactNode
 }): React.JSX.Element {
-  const connector = ACCOUNT_CONNECTORS.find((candidate) => candidate.id === entry.kind)
+  const Icon =
+    entry.kind === 'plugin'
+      ? Plug
+      : ACCOUNT_CONNECTORS.find((candidate) => candidate.id === entry.kind)?.Icon
   return (
     <section className="flex min-w-0 flex-col gap-2">
       <h3 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        {connector ? <connector.Icon className="size-3.5 shrink-0" /> : null}
+        {Icon ? <Icon className="size-3.5 shrink-0" /> : null}
         <span className="min-w-0 truncate">{botConnectorTitleText(entry.title)}</span>
       </h3>
       <div className="rounded-[10px] bg-foreground/[0.035] p-3">
@@ -110,6 +116,12 @@ function LarkPeople({
   )
 }
 
+function PluginPeople(p: { bot: Bot; entry: PeopleEntry; account: BotPluginAccount }) {
+  return (
+    <ConnectorPeople bot={p.bot} entry={p.entry} people={usePluginWhoCanAsk(p.bot, p.account)} />
+  )
+}
+
 function GitHubPeople({
   bot,
   entry,
@@ -132,6 +144,7 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
       entry.kind === 'discord' ||
       entry.kind === 'telegram' ||
       entry.kind === 'lark' ||
+      entry.kind === 'plugin' ||
       entry.kind === 'github'
   )
   if (entries.length === 0) {
@@ -151,6 +164,8 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             return <TelegramPeople key={entry.key} bot={bot} entry={entry} link={entry.telegram} />
           case 'lark':
             return <LarkPeople key={entry.key} bot={bot} entry={entry} app={entry.lark} />
+          case 'plugin':
+            return <PluginPeople key={entry.key} bot={bot} entry={entry} account={entry.account} />
           case 'github':
             return (
               <GitHubPeople

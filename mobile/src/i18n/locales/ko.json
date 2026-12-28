@@ -9236,6 +9236,7 @@
       "reachDiscord": "{{name}} 이름으로 Discord에 게시",
       "reachTelegram": "{{name}} 이름으로 Telegram에 게시",
       "reachLark": "{{name}} 이름으로 Feishu / Lark에 게시",
+      "reachChatApp": "이 채팅 앱에 {{name}} 이름으로 게시",
       "titleManyGroups": "그룹 {{count}}개에 {{name}}에 대한 접근 권한을 줄까요?",
       "titleManyRoles": "역할 {{count}}개에 {{name}}에 대한 접근 권한을 줄까요?",
       "titleMixed": "{{name}}에 대한 접근 권한을 줄까요?",
@@ -9797,6 +9798,7 @@
       "kindGithub": "GitHub 스레드",
       "kindAutomation": "자동화 실행",
       "kindSide": "사이드 채팅",
+      "kindPlugin": "채팅 앱",
       "replyingState": "답변 중",
       "showMoreWorkers_one": "워커 {{count}}개 더 보기",
       "showMoreWorkers_other": "워커 {{count}}개 더 보기",
@@ -10313,6 +10315,11 @@
         "search": "Telegram에서 사람 검색",
         "heading": "Telegram의 사람",
         "noMatch": "“{{query}}”와(과) 일치하는 사람이 없습니다"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}}에서 {{name}}에게 메시지를 보낸 사람을 여기에 추가할 수 있습니다."
       }
     },
     "lark": {

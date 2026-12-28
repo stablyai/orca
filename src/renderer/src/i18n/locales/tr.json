@@ -32636,6 +32636,7 @@
       "kindGithub": "GitHub konuşma dizisi",
       "kindAutomation": "Otomasyon çalıştırması",
       "kindSide": "Yan sohbet",
+      "kindPlugin": "Sohbet uygulaması",
       "waiting": "Sizi bekliyor",
       "closedOn": "kapanış: {{date}}",
       "sayHi": "{{name}} ile tanış",
@@ -32844,7 +32845,8 @@
       "yourComputer": "bilgisayarınız",
       "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
-      "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap"
+      "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
+      "reachChatApp": "Bu sohbet uygulamasında {{name}} olarak paylaşım yap"
     },
     "automations": {
       "failed": "Başarısız",
@@ -35216,6 +35218,17 @@
         "notYet": "Kişi eklemek için Telegram'a yeniden bağlanın."
       },
       "setupTitle": "Telegram'ı kur"
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}} uygulamasında {{name}} ile yazışan kişiler buraya eklenebilir."
+      },
+      "removeTitle": "{{app}} kaldırılsın mı?",
+      "removeNote": "Oturum bilgileri silinir ve artık kimse orada {{name}} ile iletişime geçemez. Eklenti yüklü kalır.",
+      "removeConfirm": "Kaldır",
+      "removeFailed": "{{app}} kaldırılamadı.",
+      "through": "{{plugin}} eklentisi üzerinden",
+      "removeAction": "{{app}} uygulamasını kaldır…"
     },
     "lark": {
       "setup": {

@@ -13,6 +13,7 @@ import { parseSlackPlace, SLACK_ID, SLACK_TS } from '../../shared/connectors/sla
 const ExternalConversationLinkSchema = lazyZodSchema(() =>
   z.object({
     source: z.enum(CONNECTOR_SOURCES),
+    appName: z.string().min(1).max(120).optional().catch(undefined),
     externalId: z.string(),
     slackPlace: z
       .object({

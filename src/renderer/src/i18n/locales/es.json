@@ -34009,6 +34009,7 @@
       "kindGithub": "Hilo de GitHub",
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat lateral",
+      "kindPlugin": "App de chat",
       "waiting": "Esperándote",
       "closedOn": "cerrado el {{date}}",
       "sayHi": "Saluda a {{name}}",
@@ -34553,7 +34554,8 @@
       "yourComputer": "tu equipo",
       "reachDiscord": "Publicar en Discord como {{name}}",
       "reachTelegram": "Publicar en Telegram como {{name}}",
-      "reachLark": "Publicar en Feishu / Lark como {{name}}"
+      "reachLark": "Publicar en Feishu / Lark como {{name}}",
+      "reachChatApp": "Publicar en esta app de chat como {{name}}"
     },
     "accessRequest": {
       "toast": "{{person}} ha pedido acceso a {{name}}",
@@ -36087,6 +36089,17 @@
         "notYet": "Vuelve a conectar Telegram para agregar personas."
       },
       "setupTitle": "Configurar Telegram"
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "Podrás añadir personas aquí cuando hayan escrito a {{name}} en {{app}}."
+      },
+      "removeTitle": "¿Quitar {{app}}?",
+      "removeNote": "Se elimina el inicio de sesión y nadie podrá preguntar allí a {{name}}. El plugin sigue instalado.",
+      "removeConfirm": "Quitar",
+      "removeFailed": "No se pudo quitar {{app}}.",
+      "through": "Mediante el plugin {{plugin}}",
+      "removeAction": "Quitar {{app}}…"
     },
     "lark": {
       "setup": {

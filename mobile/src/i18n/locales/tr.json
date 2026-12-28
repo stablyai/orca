@@ -7580,6 +7580,7 @@
       "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
       "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
+      "reachChatApp": "Bu sohbet uygulamasında {{name}} olarak paylaşım yap",
       "titleManyGroups": "{{count}} gruba {{name}} botuna erişim izni verilsin mi?",
       "titleManyRoles": "{{count}} role {{name}} botuna erişim izni verilsin mi?",
       "titleMixed": "{{name}} botuna erişim izni verilsin mi?",
@@ -9593,6 +9594,7 @@
       "kindGithub": "GitHub konuşma dizisi",
       "kindAutomation": "Otomasyon çalıştırması",
       "kindSide": "Yan sohbet",
+      "kindPlugin": "Sohbet uygulaması",
       "replyingState": "Yanıtlıyor",
       "showMoreWorkers_one": "{{count}} çalışan daha göster",
       "showMoreWorkers_other": "{{count}} çalışan daha göster",
@@ -10162,6 +10164,11 @@
         "search": "Telegram'da kişi ara",
         "heading": "Telegram'daki kişiler",
         "noMatch": "“{{query}}” ile eşleşen kişi yok"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}} uygulamasında {{name}} ile yazışan kişiler buraya eklenebilir."
       }
     },
     "lark": {

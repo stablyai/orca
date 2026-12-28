@@ -8723,6 +8723,7 @@
       "reachDiscord": "{{name}} として Discord に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
+      "reachChatApp": "このチャットアプリに {{name}} として投稿",
       "titleManyGroups": "{{count}} 個のグループに {{name}} へのアクセスを許可しますか？",
       "titleManyRoles": "{{count}} 個のロールに {{name}} へのアクセスを許可しますか？",
       "titleMixed": "{{name}} へのアクセスを許可しますか？",
@@ -9253,6 +9254,7 @@
       "kindGithub": "GitHub スレッド",
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
+      "kindPlugin": "チャットアプリ",
       "replyingState": "返信中",
       "showMoreWorkers_other": "さらに {{count}} 件のワーカーを表示",
       "moreMatches_other": "ほかに {{count}} 件が一致しています。名前をもう少し長く入力すると絞り込めます。",
@@ -10307,6 +10309,11 @@
         "search": "Telegram のユーザーを検索",
         "heading": "Telegram のユーザー",
         "noMatch": "「{{query}}」に一致するユーザーが見つかりません"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}} で {{name}} にメッセージを送った人をここに追加できます。"
       }
     },
     "lark": {

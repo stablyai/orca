@@ -129,6 +129,19 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   })
 )
 
+/** An account of a chat app that a plugin connects on this computer (contains zero secrets). */
+const BotPluginAccountSchema = lazyZodSchema(() =>
+  z.object({
+    /** `pluginAccountId`. */
+    id: z.string().min(1),
+    pluginKey: z.string().min(1),
+    /** The app's own name, also for when the plugin is gone. */
+    appName: z.string().min(1),
+    /** What the account is called there. */
+    name: z.string().optional()
+  })
+)
+
 /** A Microsoft company the bot's own Teams app is in or being set up in, as the cloud last said. */
 const BotTeamsCompanySchema = lazyZodSchema(() =>
   z.object({
@@ -240,6 +253,8 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
+    /** Accounts connected through plugins; absent on older records. Only the host writes them. */
+    pluginAccounts: salvagingArray(BotPluginAccountSchema).optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
@@ -339,3 +354,4 @@ export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
 export type BotTeamsLink = z.infer<typeof BotTeamsLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>
+export type BotPluginAccount = z.infer<typeof BotPluginAccountSchema>
