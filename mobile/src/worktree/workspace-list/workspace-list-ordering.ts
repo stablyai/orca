@@ -31,9 +31,11 @@ const repoSortLabel = (w: Worktree): string => (isFolderWorkspace(w) ? '' : w.re
 
 export function sortActivityAt(w: Worktree): number {
   const lastActivityAt = finiteOr(w.lastActivityAt, 0)
-  return isFolderWorkspace(w)
-    ? folderWorkspaceActivityAt(lastActivityAt, w.createdAt)
-    : lastActivityAt
+  if (isFolderWorkspace(w)) {
+    return folderWorkspaceActivityAt(lastActivityAt, w.createdAt)
+  }
+  // Host metadata can carry a recorded creation time with a zero activity stamp; do not sort that row at epoch.
+  return lastActivityAt > 0 ? lastActivityAt : finiteOr(w.createdAt, 0)
 }
 
 function stampRow(worktree: Worktree): StampOrderRow {
