@@ -43,7 +43,7 @@ index 064b48bb372074df29f961ff8d79e7caba8520c5..b0b73ecba1f42a7789ede064aa83f4ae
  {
    _dictationRecognizing = YES;
 diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
-index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..d3f9562cb7a478ee599a8360a9eea7ccce860518 100644
+index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..f9bede5327bcb7d99e658f43da77334161f0c7a7 100644
 --- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
 +++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
 @@ -124,6 +124,10 @@ RCTSendScrollEventForNativeAnimations_DEPRECATED(UIScrollView *scrollView, NSInt
@@ -66,7 +66,19 @@ index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..d3f9562cb7a478ee599a8360a9eea7cc
    // Reset zoom scale to default
    _scrollView.zoomScale = 1.0;
    // Invalidate cached content size so that updateState: recalculates the
-@@ -771,12 +777,38 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+@@ -747,6 +753,11 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+ 
+ - (void)scrollViewDidScroll:(UIScrollView *)scrollView
+ {
++  // More than a screen from the top, the reader is reading somewhere new: there is no place to go back to.
++  if (_placeBeforeScrollToTop > 0 && !_isScrollingToTop &&
++      scrollView.contentOffset.y + scrollView.adjustedContentInset.top > scrollView.bounds.size.height) {
++    _placeBeforeScrollToTop = 0;
++  }
+   auto scrollMetrics = [self _scrollViewMetrics];
+ 
+   [self _updateStateWithContentOffset];
+@@ -771,12 +782,38 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
  
  - (BOOL)scrollViewShouldScrollToTop:(UIScrollView *)scrollView
  {
@@ -74,11 +86,11 @@ index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..d3f9562cb7a478ee599a8360a9eea7cc
 -  return YES;
 +  const UIEdgeInsets inset = scrollView.adjustedContentInset;
 +  const CGFloat above = scrollView.contentOffset.y + inset.top;
-+  if (above > 1 && !_isScrollingToTop) {
-+    // Less than a screen from the top still counts as there, so the place left before it is kept.
-+    if (_placeBeforeScrollToTop <= 0 || above > scrollView.bounds.size.height) {
-+      _placeBeforeScrollToTop = above;
++  if (_placeBeforeScrollToTop <= 0) {
++    if (above <= 1) {
++      return NO;
 +    }
++    _placeBeforeScrollToTop = above;
 +    _isScrollingToTop = YES;
 +    _isUserTriggeredScrolling = YES;
 +    return YES;
@@ -107,7 +119,7 @@ index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..d3f9562cb7a478ee599a8360a9eea7cc
    if (!_eventEmitter) {
      return;
    }
-@@ -788,6 +820,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+@@ -788,6 +825,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
  
  - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
  {

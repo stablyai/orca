@@ -11,13 +11,16 @@ const PROBE_Y = [0.5, 0.3, 0.7]
 
 /**
  * `back` is how far down the reader was, and `mark` what they were looking at there, which still finds
- * the place after older rows load above it. A trip whose way back was taken is over once it lands.
+ * the place after rows load above it. A trip lasts until the reader is back or scrolls off elsewhere.
  */
 type Trip = {
   back: number
   mark: ReturnType<typeof lineOnScreen>
   heading: 'top' | 'back'
   stopGlide: (() => void) | null
+  /** Where the last glide left the reader. */
+  restedAt: number
+  end: () => void
 }
 const trips = new WeakMap<HTMLElement, Trip>()
 
@@ -60,42 +63,59 @@ function glide(node: HTMLElement, trip: Trip): void {
   const stop = (): void => {
     cancel()
     trip.stopGlide = null
+    trip.restedAt = node.scrollTop
     READER_INPUT.forEach((type) => node.removeEventListener(type, stop))
   }
   trip.stopGlide = stop
   READER_INPUT.forEach((type) => node.addEventListener(type, stop, { passive: true }))
-  const target = trip.heading === 'top' ? 0 : wayBack(node, trip)
+  const target = (): number => (trip.heading === 'top' ? 0 : wayBack(node, trip))
   cancel = glideScroll({
-    distance: target - node.scrollTop,
+    distance: target() - node.scrollTop,
     viewHeight: node.clientHeight,
     place: (left) => {
       statusBarTapScroller(node)?.scrolling?.()
-      node.scrollTop = target - left
+      node.scrollTop = target() - left
     },
-    done: stop
+    done: () => {
+      stop()
+      if (trip.heading === 'back') {
+        trip.end()
+      }
+    }
   })
 }
 
-function tapScroller(node: HTMLElement): void {
-  const above = node.scrollTop
-  const known = trips.get(node)
-  const gliding = known?.stopGlide != null
-  if (known?.heading === 'top' && (above <= 1 || gliding)) {
-    known.heading = 'back'
-    glide(node, known)
-    return
+function startTrip(node: HTMLElement): Trip {
+  const trip: Trip = {
+    back: node.scrollTop,
+    mark: lineOnScreen(node),
+    heading: 'top',
+    stopGlide: null,
+    restedAt: node.scrollTop,
+    end: () => {
+      node.removeEventListener('scroll', scrolled)
+      trips.delete(node)
+    }
   }
-  if (above <= 1) {
-    return
+  // More than a screen from where the trip left them, the reader is reading somewhere new.
+  function scrolled(): void {
+    if (!trip.stopGlide && Math.abs(node.scrollTop - trip.restedAt) > node.clientHeight) {
+      trip.end()
+    }
   }
-  // Less than a screen from the top still counts as there, so the place left before it is kept.
-  const kept = known && (gliding || (known.heading === 'top' && above <= node.clientHeight))
-  const trip: Trip = kept
-    ? known
-    : { back: above, mark: lineOnScreen(node), heading: 'top', stopGlide: null }
-  trip.heading = 'top'
+  node.addEventListener('scroll', scrolled, { passive: true })
   trips.set(node, trip)
-  glide(node, trip)
+  return trip
+}
+
+function tapScroller(node: HTMLElement): void {
+  const known = trips.get(node)
+  if (known) {
+    known.heading = known.heading === 'top' ? 'back' : 'top'
+    glide(node, known)
+  } else if (node.scrollTop > 1) {
+    glide(node, startTrip(node))
+  }
 }
 
 /** iOS scrolls a native list to its top on this tap; the page does the same, and a second tap goes back. */

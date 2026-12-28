@@ -74,7 +74,7 @@ type Trip = {
   holds: boolean
   climbs: number
   touched: boolean
-  /** How far the reader has scrolled from where the trip left them; within a screen, the way back stays open. */
+  /** How far the reader has scrolled from where the trip left them; past a screen, the trip is over. */
   strayed: number
 }
 
@@ -240,7 +240,7 @@ function createTopTrip(deps: () => Deps) {
     if (trip?.scope !== rowKeys.scope) {
       trip = null
     }
-    if (trip && Math.abs(trip.strayed) <= s.clientHeight) {
+    if (trip) {
       // A tap on the way back turns round.
       ;(trip.heading === 'top' ? goBack : goUp)(trip)
       return
@@ -306,6 +306,10 @@ function createTopTrip(deps: () => Deps) {
     readerScrolled: (by: number) => {
       if (trip?.phase === 'resting' && trip.touched) {
         trip.strayed += by
+        const screen = deps().scroller()?.clientHeight ?? 0
+        if (Math.abs(trip.strayed) > screen) {
+          cancel()
+        }
       }
     },
     /** A finger on the list stops it where it is, as it stops any scroll. */

@@ -1,18 +1,27 @@
 // A little apart, so a gap between two paragraphs at one height is text at another.
 const HEIGHTS = [0.33, 0.36, 0.4, 0.45, 0.5, 0.6, 0.25]
 
-/** Something in the scroller that starts on screen, so what resizes above it moves it; null when nothing does. */
-export function lineOnScreen(scroller: HTMLElement): { element: Element; top: number } | null {
+type Line = { element: Element; top: number }
+
+/** What starts nearest above or on the screen, so whatever resizes above it moves it too. */
+export function lineOnScreen(scroller: HTMLElement): Line | null {
   const view = scroller.getBoundingClientRect()
+  let nearest: Line | null = null
   for (const height of HEIGHTS) {
     const element = document.elementFromPoint(
       view.left + view.width / 2,
       view.top + view.height * height
     )
-    const top = element ? element.getBoundingClientRect().top - view.top : -1
-    if (element && top >= 0 && element !== scroller && scroller.contains(element)) {
+    if (!element || element === scroller || !scroller.contains(element)) {
+      continue
+    }
+    const top = element.getBoundingClientRect().top - view.top
+    if (top >= 0) {
       return { element, top }
     }
+    if (!nearest || top > nearest.top) {
+      nearest = { element, top }
+    }
   }
-  return null
+  return nearest
 }
