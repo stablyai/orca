@@ -61,6 +61,7 @@ const NOT_PARAMETERS =
 const NOT_GENERIC_HEADER = /[={;]|^\s*(?:return|#\s*define)\b|\b(?:new|export\s+default)\b/
 const TYPE_ALIAS_PREFIX = /^\s*(?:(?:export|declare|pub(?:\([^)]*\))?)\s+)*(?:type|using)\b/
 const SINGLE_COLON = /(?<!:):(?!:)/
+const RETURN_GENERIC_PREFIX = /^\s*(?::|->)[A-Za-z0-9_$.,:|\s[\]&?]+$/
 
 type SignatureHeaderBounds = {
   genericListEnd: number
@@ -105,6 +106,22 @@ function stripTrailingGenericArguments(prefix: string): string {
   return prefix
 }
 
+function findBalancedAngleClose(code: string, openIndex: number): number {
+  let depth = 1
+  for (let i = openIndex + 1; i < code.length; i += 1) {
+    const ch = code[i]
+    if (ch === '<' && code[i + 1] !== '=') {
+      depth += 1
+    } else if (ch === '>' && code[i - 1] !== '=' && code[i - 1] !== '-') {
+      depth -= 1
+      if (depth === 0) {
+        return i + 1
+      }
+    }
+  }
+  return -1
+}
+
 function findMultilineGenericList(
   code: string,
   firstLineEnd: number
@@ -114,50 +131,72 @@ function findMultilineGenericList(
     return null
   }
   let parenDepth = 0
-  let angleDepth = 0
-  let start = 0
-  let end = 0
-
-  for (let i = 0; i < code.length; i += 1) {
-    if (angleDepth === 0 && i > firstLineEnd) {
-      break
-    }
+  let i = 0
+  while (i <= firstLineEnd) {
     const ch = code[i]
-    if (angleDepth === 0) {
-      if (ch === '(') {
-        parenDepth += 1
-      } else if (ch === ')' && parenDepth > 0) {
-        parenDepth -= 1
-      } else if (
-        ch === '<' &&
-        parenDepth === 0 &&
-        code[i + 1] !== '=' &&
-        code[i + 1] !== '<' &&
-        code[i - 1] !== '<'
-      ) {
-        start = i
-        angleDepth = 1
-        end = 0
+    if (ch === '(') {
+      parenDepth += 1
+    } else if (ch === ')' && parenDepth > 0) {
+      parenDepth -= 1
+    } else if (
+      ch === '<' &&
+      parenDepth === 0 &&
+      code[i + 1] !== '=' &&
+      code[i + 1] !== '<' &&
+      code[i - 1] !== '<'
+    ) {
+      const end = findBalancedAngleClose(code, i)
+      if (end === -1) {
+        return null
       }
+      if (end > firstLineEnd) {
+        return code[end - 2] === '/' ? null : { start: i, end }
+      }
+      i = end
       continue
     }
-    if (ch === '<' && code[i + 1] !== '=') {
-      angleDepth += 1
-    } else if (ch === '>' && code[i - 1] !== '=' && code[i - 1] !== '-') {
-      angleDepth -= 1
-      if (angleDepth === 0) {
-        end = i + 1
-        if (end > firstLineEnd) {
-          break
-        }
-      }
-    }
+    i += 1
   }
+  return null
+}
 
-  if (angleDepth !== 0 || end <= firstLineEnd || code[end - 2] === '/') {
-    return null
+function withReturnGeneric(
+  code: string,
+  genericListEnd: number,
+  parameterListEnd: number,
+  family: LanguageFamilyId
+): SignatureHeaderBounds {
+  if (!GENERIC_ANGLE_FAMILIES.has(family)) {
+    return { genericListEnd, parameterListEnd }
   }
-  return { start, end }
+  const lineBreak = code.indexOf('\n', parameterListEnd)
+  const lineEnd = lineBreak === -1 ? code.length : lineBreak
+  const openIndex = code.indexOf('<', parameterListEnd)
+  if (
+    openIndex === -1 ||
+    openIndex >= lineEnd ||
+    code[openIndex + 1] === '=' ||
+    code[openIndex + 1] === '<'
+  ) {
+    return { genericListEnd, parameterListEnd }
+  }
+  const prefix = code.slice(parameterListEnd, openIndex)
+  if (prefix.includes('=>') || !RETURN_GENERIC_PREFIX.test(prefix)) {
+    return { genericListEnd, parameterListEnd }
+  }
+  const closeEnd = findBalancedAngleClose(code, openIndex)
+  // `<<` is a shift (`Buffer<(1 << 2)>`), so the angle count cannot be trusted.
+  if (
+    closeEnd <= lineEnd ||
+    code[closeEnd - 2] === '/' ||
+    code.slice(openIndex, closeEnd).includes('<<')
+  ) {
+    return { genericListEnd, parameterListEnd }
+  }
+  return {
+    genericListEnd: Math.max(genericListEnd, closeEnd),
+    parameterListEnd: closeEnd
+  }
 }
 
 function scanParentheses(
@@ -238,7 +277,7 @@ export function findSignatureHeaderBounds(
           code.slice(generic.end, parens.start).trim() === '' &&
           /^\s*(?:=>|:|\{)/.test(code.slice(parens.end))
         return isGenericFunctionValue
-          ? { genericListEnd: generic.end, parameterListEnd: parens.end }
+          ? withReturnGeneric(code, generic.end, parens.end, family)
           : { genericListEnd: 0, parameterListEnd: 0 }
       }
 
@@ -255,7 +294,7 @@ export function findSignatureHeaderBounds(
       if (parens) {
         const beforeParameters = genericPrefix + code.slice(generic.end, parens.start)
         if (isParameterListPrefix(beforeParameters, code.slice(parens.end), family)) {
-          return { genericListEnd: generic.end, parameterListEnd: parens.end }
+          return withReturnGeneric(code, generic.end, parens.end, family)
         }
       }
       return { genericListEnd: generic.end, parameterListEnd: 0 }
@@ -267,6 +306,6 @@ export function findSignatureHeaderBounds(
     return { genericListEnd: 0, parameterListEnd: 0 }
   }
   return isParameterListPrefix(code.slice(0, parens.start), code.slice(parens.end), family)
-    ? { genericListEnd: 0, parameterListEnd: parens.end }
+    ? withReturnGeneric(code, 0, parens.end, family)
     : { genericListEnd: 0, parameterListEnd: 0 }
 }

@@ -225,7 +225,6 @@ export function useFileExplorerTreePaneState({
     worktreePath: visibleFilesWorktreePath,
     worktreeId: activeWorktreeId,
     refreshDir,
-    clearNativeDragState: dragDrop.clearNativeDragState,
     setSelectedPath: setSingleSelectedPath,
     operationOwner: rootCache?.operationOwner
   })
