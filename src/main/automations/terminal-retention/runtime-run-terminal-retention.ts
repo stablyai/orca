@@ -165,7 +165,9 @@ export function createRuntimeRunTerminalRetention(
     viewedNow: (run) =>
       isChatRun(run)
         ? chats.viewedNow(run)
-        : Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId)),
+        : Boolean(
+            run.terminalPtyId && runtime.parts.views.hasRawTerminalViewSubscriber(run.terminalPtyId)
+          ),
     closeRunTab: async (run, reason, observed) => {
       if (isChatRun(run)) {
         return (await chats.close(run, reason, observed)) && 'closed'
@@ -194,7 +196,9 @@ export function createRuntimeRunTerminalRetention(
           !current.typedByUser &&
           current.phase === observed.phase &&
           current.since === observed.since &&
-          !(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId))
+          !(
+            run.terminalPtyId && runtime.parts.views.hasRawTerminalViewSubscriber(run.terminalPtyId)
+          )
         )
       }
       if (!unchanged()) {
