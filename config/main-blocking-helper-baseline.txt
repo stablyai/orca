@@ -807,7 +807,6 @@
 13 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts # one-shot CLI reclaim tool: +1 for the ended-PID-namespace verdict a normal WSL host start would reach
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
 5 src/main/orcad/launcher.cjs # runs once before a server exists: the old service command's process checks its slot and hands off
-10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
 1 src/main/orcad/migration/orcad-migration-destination-capabilities.ts
 3 src/main/orcad/migration/orcad-migration-wsl-destination.ts
 2 src/main/orcad/native-runtime/node-pty-prebuilt-slot.ts
