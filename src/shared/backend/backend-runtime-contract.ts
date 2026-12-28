@@ -1,4 +1,8 @@
 import {
+  BACKEND_ACCOUNTS_HOST_SEND_CHANNELS,
+  BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS
+} from './backend-accounts-ipc-channels'
+import {
   BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS
 } from './backend-filesystem-ipc-channels'
@@ -102,6 +106,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'agentStatus:hasVerifiableAgentProcess',
   'agentStatus:getMigrationUnsupportedSnapshot',
   'agentStatus:hasRestartOffers',
+  ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
@@ -155,6 +160,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:restartOffersChanged',
   'agentStatus:awakeLease',
   'preflight:wslDistroRunning',
+  ...BACKEND_ACCOUNTS_HOST_SEND_CHANNELS,
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
@@ -314,7 +320,12 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       action: BackendWindowHostActionSchema
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
-    z.object({ op: z.literal('shownVisibleWindow') })
+    z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({
+      op: z.literal('openAccountSignInLink'),
+      provider: z.enum(['claude', 'codex']),
+      signInLink: z.string().min(1).max(16_384)
+    })
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>

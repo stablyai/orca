@@ -1,6 +1,7 @@
 import type { AgentUsageLimitsPart } from '../../runtime/agent-session/agent-usage-limits-part'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { RuntimeConstructionDependencies } from '../../runtime/construction/runtime-construction-dependencies'
+import type { RuntimeAccountServices } from '../../runtime/agent-session/environment/runtime-account-services'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type {
@@ -29,6 +30,7 @@ type StructuredLaunchInput = Parameters<
 >[0]
 
 type OrcadAccountServices = {
+  services: RuntimeAccountServices
   codexRuntimeHome: CodexRuntimeAuthSync
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
   prepareClaudeAuth: PrepareClaudeAuth
@@ -96,7 +98,13 @@ export function createOrcadAccountServices(args: {
         .adapters.get('codex')
         ?.advanceBlockedSelectionForResume?.(input)) ?? false
   })
+  const accountServices: RuntimeAccountServices = {
+    claudeAccounts: services.claudeAccounts,
+    codexAccounts: services.codexAccounts,
+    rateLimits: services.rateLimits
+  }
   return {
+    services: accountServices,
     codexRuntimeHome,
     prepareCodexHome,
     prepareClaudeAuth,
@@ -150,11 +158,7 @@ export function createOrcadAccountServices(args: {
     listCodexSessionHomes: () => codexRuntimeHome.getHostCodexHomePathsForSessionDiscovery(),
     attachToRuntime: (runtime) => {
       usageLimits = runtime.parts.usageLimits
-      runtime.setAccountServices({
-        claudeAccounts: services.claudeAccounts,
-        codexAccounts: services.codexAccounts,
-        rateLimits: services.rateLimits
-      })
+      runtime.setAccountServices(accountServices)
       runtime.setCommitMessageAgentEnvironmentResolvers({
         prepareForCodexLaunch: prepareCodexHome,
         prepareForClaudeLaunch: prepareClaudeAuth,

@@ -7,6 +7,7 @@ import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { CodexRuntimeAuthSync } from '../providers/accounts/agent-auth-restart-preservation'
+import type { RuntimeAccountServices } from '../runtime/agent-session/environment/runtime-account-services'
 import type { StatsCollector } from '../stats/collector'
 import { activateBackendServices, type BackendServiceCleanup } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
@@ -16,6 +17,7 @@ export type BackendExposedCoreServices = {
   automations: AutomationService
   getAdditionalCodexHomePaths: () => readonly string[]
   codexRuntimeHome?: CodexRuntimeAuthSync | null
+  accountServices?: RuntimeAccountServices | null
 }
 
 export type BackendCoreHost = {
