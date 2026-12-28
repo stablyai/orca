@@ -1,5 +1,6 @@
 import { createHash, hash, randomUUID } from 'node:crypto'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { resolveBuildSourceCommit } from '../scripts/build-identity/build-source-commit.mjs'
 
@@ -115,6 +116,10 @@ function sources(since) {
   for (const name of INPUTS) {
     add(name)
   }
+  // The CLI inherits settings from this small package outside both Vite module graphs.
+  const fromCli = createRequire(path.resolve('config/tsconfig.cli.json'))
+  const nodeConfig = fromCli.resolve('@electron-toolkit/tsconfig/tsconfig.node.json')
+  visit(path.dirname(nodeConfig), add, since)
   packages('node_modules', key, since)
   for (const dir of SOURCE_DIRS) {
     visit(dir, add, since, key)
