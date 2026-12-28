@@ -11,7 +11,10 @@ import {
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
 import { listQuickOpenFiles } from '../../../filesystem/search/filesystem-list-files'
-import { searchQuickOpenFilePaths as searchHostQuickOpenFilePaths } from '../../../filesystem/search/filesystem-search-file-paths'
+import {
+  searchQuickOpenFilePaths as searchHostQuickOpenFilePaths,
+  type QuickOpenFilePathSearchResult
+} from '../../../filesystem/search/filesystem-search-file-paths'
 import { isMobileBinaryPath, isSafeMobileRelativePath } from '../mobile-file-kind'
 import {
   requireRuntimeFileProvider,
@@ -89,7 +92,8 @@ export class RuntimeFileSearch {
   async searchMobileFilePaths(
     worktreeSelector: string,
     query: string,
-    limit: number
+    limit: number,
+    signal?: AbortSignal
   ): Promise<RuntimeFileListResult> {
     const store = this.host.requireStore()
     const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
@@ -114,25 +118,43 @@ export class RuntimeFileSearch {
       return {
         paths: safePaths.slice(0, MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT),
         totalCount: safePaths.length,
-        truncated: safePaths.length > MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT
+        truncated: listed.length > MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT
       }
     })
-    // The prepared index and prefix narrowing are keyed by this cached array, so a reloaded inventory starts fresh.
-    const matches = rankQuickOpenFilesWithTotalCount(
-      query,
-      getPreparedQuickOpenFiles(inventory.paths),
-      limit
-    )
+    const rankInventory = (): QuickOpenFilePathSearchResult => {
+      // The prepared index and prefix narrowing are keyed by this cached array, so a reloaded inventory starts fresh.
+      const matches = rankQuickOpenFilesWithTotalCount(
+        query,
+        getPreparedQuickOpenFiles(inventory.paths),
+        limit
+      )
+      return {
+        paths: matches.results.map(({ path }) => path),
+        totalCount: matches.totalCount,
+        truncated: inventory.truncated || matches.totalCount > limit
+      }
+    }
+    // A capped inventory misses files; if the full scan fails, its own matches are better than none.
+    const found =
+      inventory.truncated && query.trim()
+        ? await searchHostQuickOpenFilePaths(worktree.path, store, {
+            query,
+            limit,
+            signal
+          }).catch(rankInventory)
+        : rankInventory()
     return {
       worktree: worktree.id,
       rootPath: worktree.path,
-      files: matches.results.map(({ path: relativePath }) => ({
-        relativePath,
-        basename: getRuntimePathBasename(relativePath, 'posix'),
-        kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
-      })),
-      totalCount: matches.totalCount,
-      truncated: inventory.truncated || matches.totalCount > limit
+      files: found.paths
+        .filter((relativePath) => isSafeMobileRelativePath(relativePath))
+        .map((relativePath) => ({
+          relativePath,
+          basename: getRuntimePathBasename(relativePath, 'posix'),
+          kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
+        })),
+      totalCount: found.totalCount,
+      truncated: found.truncated
     }
   }
 

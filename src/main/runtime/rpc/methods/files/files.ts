@@ -70,7 +70,7 @@ export const FILE_METHODS = [
     params: FilePathSearch,
     handler: async (params, { runtime, signal, clientKind, requestId }) => {
       if (params.mode !== 'quick-open') {
-        return runtime.searchMobileFilePaths(params.worktree, params.query, params.limit)
+        return runtime.searchMobileFilePaths(params.worktree, params.query, params.limit, signal)
       }
       const result = await runtime.searchQuickOpenFilePaths(
         params.worktree,
