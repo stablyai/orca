@@ -77,6 +77,44 @@ function ensureMuseManagedHooksForPty(
   }
 }
 
+function applyMimoCodeStatusEnv(
+  id: string,
+  baseEnv: Record<string, string>,
+  opts: BuildPtyHostEnvOptions & PtyHookSelection,
+  command: string | undefined
+): void {
+  // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
+  restoreOrStripOverlayEnv(baseEnv, {
+    primary: 'MIMOCODE_HOME',
+    overlay: 'ORCA_MIMOCODE_HOME',
+    source: 'ORCA_MIMOCODE_SOURCE_HOME'
+  })
+  restoreOrStripOverlayEnv(baseEnv, {
+    primary: 'MIMOCODE_CONFIG_DIR',
+    overlay: 'ORCA_MIMOCODE_CONFIG_DIR',
+    source: 'ORCA_MIMOCODE_SOURCE_CONFIG_DIR',
+    preserveExplicitPrimary: true
+  })
+  const mimoSourceConfigDir = resolveMimocodeSourceConfigDir(baseEnv)
+  if (
+    !opts.isWsl &&
+    opts.agentStatusHooksEnabled &&
+    (opts.launchAgent === 'mimo-code' || isMimoLaunchCommand(command))
+  ) {
+    mimoCodeHookService.carryOverLegacyAuth({ ...process.env, ...baseEnv })
+    const overlay = opts.allowLocalHook?.('mimo-code')
+      ? mimoCodeHookService.buildPtyEnv(id, mimoSourceConfigDir).MIMOCODE_CONFIG_DIR
+      : undefined
+    if (overlay && overlay !== mimoSourceConfigDir) {
+      baseEnv.MIMOCODE_CONFIG_DIR = overlay
+      baseEnv.ORCA_MIMOCODE_CONFIG_DIR = overlay
+      if (mimoSourceConfigDir) {
+        baseEnv.ORCA_MIMOCODE_SOURCE_CONFIG_DIR = mimoSourceConfigDir
+      }
+    }
+  }
+}
+
 export async function preparePtyHookEnv(
   env: Record<string, string>,
   hooks: ReturnType<typeof ptyHookSettings>,
@@ -146,36 +184,7 @@ export function buildPtyHostEnv(
       : resolveScopedPiAgentSourceDir(baseEnv, 'prime-agent')
 
   const openCodeAgent = applyOpenCodeStatusPluginEnv(id, baseEnv, openCode, hookOptions)
-  // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
-  restoreOrStripOverlayEnv(baseEnv, {
-    primary: 'MIMOCODE_HOME',
-    overlay: 'ORCA_MIMOCODE_HOME',
-    source: 'ORCA_MIMOCODE_SOURCE_HOME'
-  })
-  restoreOrStripOverlayEnv(baseEnv, {
-    primary: 'MIMOCODE_CONFIG_DIR',
-    overlay: 'ORCA_MIMOCODE_CONFIG_DIR',
-    source: 'ORCA_MIMOCODE_SOURCE_CONFIG_DIR',
-    preserveExplicitPrimary: true
-  })
-  const mimoSourceConfigDir = resolveMimocodeSourceConfigDir(baseEnv)
-  if (
-    !opts.isWsl &&
-    opts.agentStatusHooksEnabled &&
-    (hookOptions.launchAgent === 'mimo-code' || isMimoLaunchCommand(command))
-  ) {
-    mimoCodeHookService.carryOverLegacyAuth({ ...process.env, ...baseEnv })
-    const overlay = allowLocalHook?.('mimo-code')
-      ? mimoCodeHookService.buildPtyEnv(id, mimoSourceConfigDir).MIMOCODE_CONFIG_DIR
-      : undefined
-    if (overlay && overlay !== mimoSourceConfigDir) {
-      baseEnv.MIMOCODE_CONFIG_DIR = overlay
-      baseEnv.ORCA_MIMOCODE_CONFIG_DIR = overlay
-      if (mimoSourceConfigDir) {
-        baseEnv.ORCA_MIMOCODE_SOURCE_CONFIG_DIR = mimoSourceConfigDir
-      }
-    }
-  }
+  applyMimoCodeStatusEnv(id, baseEnv, hookOptions, command)
 
   // Remove inherited hook coordinates before injecting the owning pane's receiver.
   claude.stripInheritedClaudePluginDir(baseEnv, CLAUDE_HOOK_PLUGIN_DIR_ENV)
