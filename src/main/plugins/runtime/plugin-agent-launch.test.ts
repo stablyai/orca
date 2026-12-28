@@ -29,12 +29,15 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     getRuntimeId: () => 'fixture-runtime',
     requireStore: () => ({ getSettings: () => ({ nativeChatProviders: { codex: true } }) }),
     getStructuredAgentSessionCreateSupport: async () => ({ supported: true }),
-    showTerminalWorkspaceLaunchScope: async () => {
+    resolveManagedTerminalWorkspaceTarget: async () => {
       if (pauseBeforeSpawn) {
         paused.resolve()
         await resume.promise
       }
-      return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
+      return {
+        scope: { id: workspaceId, path: '/fixture-worktree', connectionId: null },
+        managedWorktree: { id: workspaceId }
+      }
     },
     bots: { list: () => [] },
     parts: {

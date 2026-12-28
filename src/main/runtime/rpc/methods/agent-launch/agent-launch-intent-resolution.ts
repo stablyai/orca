@@ -1,3 +1,4 @@
+import { pluginWorkspaceId } from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import { decideAgentLaunchIntentMode } from '../../../../agent-launch/agent-launch-intent-mode'
 /** Resolve selectors and validate terminal reuse without creating a surface. */
 
@@ -24,15 +25,27 @@ type ResolvedAgentLaunchIntent = Omit<AgentLaunchIntent, 'sessionOptions'> & {
  * Use launch scope: floating workspaces have no Git worktree record, and folder rows are synthetic. */
 async function agentLaunchTarget(
   params: AgentLaunchParams,
-  runtime: Pick<OrcaRuntimeService, 'showTerminalWorkspaceLaunchScope'>
+  runtime: Pick<OrcaRuntimeService, 'resolveManagedTerminalWorkspaceTarget'>
 ): Promise<AgentLaunchTarget> {
   if (params.target.kind !== 'existing') {
     return { kind: params.target.kind, create: { ...params.target.create } }
   }
-  const workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
+  // Take the identity from the selected host's row before launching. The raw id can name
+  // another host's checkout, or a different occupant by the time a prompt settles.
+  const { scope: workspace, managedWorktree } = await runtime.resolveManagedTerminalWorkspaceTarget(
+    params.target.worktree
+  )
   return {
     kind: 'existing',
     worktree: workspace.id,
+    ...(params.launchSource === 'cli' && managedWorktree
+      ? {
+          workspaceListId: pluginWorkspaceId({
+            id: workspace.id,
+            identityKey: managedWorktree.identity?.key
+          })
+        }
+      : {}),
     workspacePath: workspace.path,
     connectionId: workspace.connectionId
   }

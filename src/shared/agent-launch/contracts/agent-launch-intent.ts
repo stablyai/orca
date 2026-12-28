@@ -22,6 +22,8 @@ export type AgentLaunchTarget =
   | {
       kind: 'existing'
       worktree: string
+      /** The plugin list ID of the workspace resolved by the host for a CLI launch. */
+      workspaceListId?: string
       /** Host-resolved workspace root; never caller-set because it determines whether cwd is outside the root. */
       workspacePath?: string
       /** Host-resolved SSH connection; transcript accessibility decides which view opens. */
@@ -107,6 +109,8 @@ export type AgentLaunchResult = {
   outcome: AgentLaunchOutcome
   /** The workspace the agent runs in, resolved or created. */
   worktreeId: string
+  /** The id from plugin workspace.list, when the host resolved a listed workspace for the CLI. */
+  workspaceListId?: string
   /** Keep partial workspace/surface failures in one top-level warning for both launch modes; callers must surface incomplete creation. */
   warning?: string
   /** The create skipped setup because the created branch's commands differ from the approved ones. */
@@ -177,6 +181,7 @@ export function isAgentLaunchResult(value: unknown): value is AgentLaunchResult 
   return (
     isAgentLaunchOutcome(result.outcome) &&
     typeof result.worktreeId === 'string' &&
+    (result.workspaceListId === undefined || typeof result.workspaceListId === 'string') &&
     isAgentLaunchModeReceipt(result.receipt) &&
     (result.warning === undefined || typeof result.warning === 'string') &&
     (result.prompt === undefined || isAgentLaunchPromptReceipt(result.prompt)) &&
