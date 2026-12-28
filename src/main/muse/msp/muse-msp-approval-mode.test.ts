@@ -93,4 +93,66 @@ describe('Muse approval mode over real stdio MSP JSON-RPC', () => {
       await live.adapter.closeAll()
     }
   })
+
+  it('rejects a mismatched resumed session id before sending session/setApprovalMode', async () => {
+    const h = createFakeMuseHarness('resumed-wrong-session', { resumeSessionId: 'muse-s1' })
+    try {
+      await expect(acquireAndOpen(h)).rejects.toThrow(/different session id/i)
+      expect(approvalModesSet(h.transitions)).toEqual([])
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
+  it('rejects open when Muse returns a clamped effectiveMode on session/setApprovalMode', async () => {
+    const env: Record<string, string> = {
+      FAKE_MUSE_SCENARIO: 'resumed-allowAll',
+      FAKE_MUSE_SET_APPROVAL_EFFECTIVE_MODE: 'allowAll'
+    }
+    for (const [key, value] of Object.entries(process.env)) {
+      if (value !== undefined && !(key in env)) {
+        env[key] = value
+      }
+    }
+    const h = createFakeMuseHarness('resumed-allowAll', {
+      resumeSessionId: 'muse-s1',
+      env
+    })
+    try {
+      await expect(acquireAndOpen(h)).rejects.toThrow(/approval mode/i)
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
+
+  it('aborts approval wait on dispatch cancellation and releases heldSends without cancelling the update', async () => {
+    const h = createFakeMuseHarness('refuses-mode-changes', FULL_ACCESS_LAUNCH)
+    try {
+      await acquireAndOpen(h)
+      const { sessionId } = IDENTITY
+      const heldUpdate = h.adapter.applyPermissionMode({
+        sessionId,
+        fence: 1,
+        mode: 'full-access'
+      })
+      await waitUntil(() => approvalModesSet(h.transitions).includes('allowAll'))
+      const ac = new AbortController()
+      const waiting = h.adapter.dispatch({
+        sessionId,
+        fence: 1,
+        clientMessageId: 'aborted-during-wait',
+        signal: ac.signal,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] }
+      })
+      await waitUntil(() => h.adapter.heldSends(sessionId)?.has('aborted-during-wait') === true)
+      ac.abort()
+      await expect(waiting).rejects.toMatchObject({ name: 'AbortError' })
+      expect(h.adapter.heldSends(sessionId)?.has('aborted-during-wait')).toBe(false)
+      // Release the held allowAll reply via promptUnmatched; allowAll still resolves cleanly.
+      void h.adapter.applyPermissionMode({ sessionId, fence: 1, mode: 'auto' }).catch(() => {})
+      await expect(heldUpdate).resolves.toBeUndefined()
+    } finally {
+      await h.adapter.closeAll()
+    }
+  })
 })

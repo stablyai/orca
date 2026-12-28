@@ -7,7 +7,9 @@ import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions
 import type { MspConnection } from './msp-connection'
 import { museApprovalModeForPermission } from './msp-launch'
 import {
+  isMspRecord,
   mspModelListResultSchema,
+  parseMspApprovalMode,
   type MspApprovalMode,
   type MspModelCatalogEntry,
   type MspReasoningEffort
@@ -160,6 +162,41 @@ export async function applyMuseMspOption(input: {
   throw new Error(`Unsupported Muse session option: ${key}`)
 }
 
+function verifyMuseApprovalModeResult(result: unknown, requested: MspApprovalMode): void {
+  if (!isMspRecord(result)) {
+    throw new Error(`Muse returned an invalid approval mode response for ${requested}`)
+  }
+  if (result.ok === false) {
+    throw new Error(`Muse rejected approval mode ${requested}`)
+  }
+  if (
+    result.status !== undefined &&
+    result.status !== 'accepted' &&
+    result.status !== 'completed'
+  ) {
+    throw new Error(`Muse rejected approval mode ${requested} (status: ${String(result.status)})`)
+  }
+  if (result.applyOutcome !== undefined && result.applyOutcome !== 'completed') {
+    throw new Error(
+      `Muse did not apply approval mode ${requested} (outcome: ${String(result.applyOutcome)})`
+    )
+  }
+  if ('effectiveMode' in result || 'approvalMode' in result || 'mode' in result) {
+    const reportedRaw =
+      result.effectiveMode !== undefined && result.effectiveMode !== null
+        ? result.effectiveMode
+        : result.approvalMode !== undefined && result.approvalMode !== null
+          ? result.approvalMode
+          : result.mode
+    const effective = parseMspApprovalMode(reportedRaw)
+    if (effective !== requested) {
+      throw new Error(
+        `Muse approval mode ${effective ?? 'unknown'} does not match requested ${requested}`
+      )
+    }
+  }
+}
+
 export async function applyMuseMspApprovalMode(input: {
   connection: MspConnection
   sessionId: string
@@ -170,7 +207,7 @@ export async function applyMuseMspApprovalMode(input: {
   if (!wireMode) {
     return undefined
   }
-  await input.connection.command(
+  const { result } = await input.connection.command(
     'session/setApprovalMode',
     {
       sessionId: input.sessionId,
@@ -178,6 +215,7 @@ export async function applyMuseMspApprovalMode(input: {
     },
     { signal: input.signal }
   )
+  verifyMuseApprovalModeResult(result, wireMode)
   return wireMode
 }
 

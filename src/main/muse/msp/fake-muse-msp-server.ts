@@ -7,6 +7,7 @@ const scenario = process.env.FAKE_MUSE_SCENARIO || 'core';
 const resumedMode = scenario.startsWith('resumed-') ? scenario.slice('resumed-'.length) : 'onRequest';
 const received = [];
 let staleRetryCount = 0;
+const heldAllowAllReplyIds = [];
 
 function send(msg) {
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');
@@ -108,22 +109,26 @@ rl.on('line', (line) => {
       }
       reply(msg.id, {
         session: {
-          sessionId: msg.params?.sessionId || 'muse-s1',
+          sessionId: scenario === 'resumed-wrong-session' ? 'muse-other-session' : (msg.params?.sessionId || 'muse-s1'),
           model: { modelId: 'muse-opus' },
           reasoningEffort: 'medium',
-          approvalMode: resumedMode === 'none' ? null : { effectiveMode: resumedMode }
+          approvalMode: scenario === 'resumed-wrong-session' ? { mode: 'allowAll' } : (resumedMode === 'none' ? null : { effectiveMode: resumedMode })
         },
         viewCursor: 'cur-resumed-1'
       });
       return;
     }
     case 'session/setApprovalMode':
+      if (scenario === 'refuses-mode-changes' && msg.params.mode === 'promptUnmatched') {
+        while (heldAllowAllReplyIds.length > 0) reply(heldAllowAllReplyIds.shift(), { ok: true });
+      }
       if (scenario === 'refuses-mode-changes' && msg.params.mode !== 'allowAll') {
         replyError(msg.id, -32030, 'Mode change refused');
         return;
       }
       send({ method: 'item/completed', params: { sessionId: 'muse-s1', item: { itemId: 'approval-mode-' + msg.id, kind: 'systemNotice', text: 'approval-mode:' + msg.params.mode } } });
-      setTimeout(() => reply(msg.id, { ok: true }), scenario === 'refuses-mode-changes' ? 100 : 0);
+      if (scenario === 'refuses-mode-changes') { heldAllowAllReplyIds.push(msg.id); return; }
+      reply(msg.id, { commandId: msg.params?.commandId, status: 'accepted', applyOutcome: 'completed', effectiveMode: { mode: process.env.FAKE_MUSE_SET_APPROVAL_EFFECTIVE_MODE || msg.params.mode, source: 'approvalReconfigure', lastCommandId: msg.params?.commandId } });
       return;
     case 'subagent/list':
       reply(msg.id, { subagents: [] });

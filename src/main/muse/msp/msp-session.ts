@@ -306,7 +306,7 @@ export class MuseMspSession {
       heldSends: this.heldSends,
       pendingTurnItems: this.pendingTurnItems,
       getCurrentOptions: () => this.currentRanOptions(),
-      approvalModeSettled: () => this.approval.settled(),
+      approvalModeSettled: (signal) => this.approval.settled(signal),
       applyOption: (key, value, signal) => this.setOption(key, value, signal)
     })
   }
