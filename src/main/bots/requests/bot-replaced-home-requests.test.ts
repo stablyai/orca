@@ -85,7 +85,7 @@ beforeEach(() => {
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow runtime for the replacement path.
   runtime = {
-    ensureStructuredAgentSessionHost: async () => {},
+    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } },
     bots: { list: () => [bot] },
     getExistingOrchestrationDb: () => db,
     getOrchestrationDb: () => db,

@@ -112,7 +112,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const reply =
         pickedAgent === undefined
           ? await host.reads.readCommands(sessionId, clientRequestsCommands(ctx))
-          : await readPickedAgentCommands(host, ctx.runtime, sessionId, pickedAgent)
+          : await readPickedAgentCommands(host, ctx.runtime.parts.chatHost, sessionId, pickedAgent)
       return ctx.clientKind === 'mobile' ? projectCommandsReplyForMobile(reply) : reply
     }
   }),
@@ -163,7 +163,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const read = async (): Promise<AgentSessionModelCatalogResult> => {
         const catalog = host
           ? host.deps.modelCatalog
-          : await ctx.runtime.structuredAgentModelCatalog()
+          : await ctx.runtime.parts.chatHost.structuredAgentModelCatalog()
         if (!catalog) {
           return { origin: 'unknown' }
         }

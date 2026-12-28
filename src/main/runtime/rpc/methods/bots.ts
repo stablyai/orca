@@ -102,7 +102,7 @@ export const BOT_METHODS = [
           : null
       const roster = await runtime.bots.roster()
       if (records && roster.some((entry) => records.has(entry.id))) {
-        await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+        await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       }
       const own: BotRosterEntry[] = []
       for (const rosterEntry of roster) {

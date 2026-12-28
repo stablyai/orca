@@ -132,8 +132,8 @@ beforeEach(async () => {
   runtime = {
     getOrchestrationDb: () => mail,
     getExistingOrchestrationDb: () => mail,
-    ensureStructuredAgentSessionHost: async () => {},
     parts: {
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' }
     },
     notifyMessageArrived: () => {},

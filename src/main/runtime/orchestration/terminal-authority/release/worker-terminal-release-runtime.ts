@@ -5,6 +5,7 @@ import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queri
 import type { StructuredSessionSurfaceRuntime } from '../../../agent-session/lifecycle/structured-agent-session-close'
 import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
+import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat-host-contract'
 import type { SessionTabLists } from '../../../session-tabs/publication/session-tab-lists-contract'
 import type { RuntimeWorkspacesPart } from '../../../workspaces/runtime-workspaces-part'
 import type { AgentWorkersPart } from '../../workers/agent-workers-part'
@@ -20,15 +21,15 @@ export type WorkerObservationRuntime = Pick<
   | 'getTerminalPaneKey'
   | 'getTerminalProcessIncarnation'
   | 'getOrchestrationDispatchAuthority'
-  | 'ensureStructuredAgentSessionHost'
-> & {
-  parts: {
-    agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
-    ptyHost: Pick<PtyHostPart, 'inspectTerminalProcessIncarnationLiveness'>
-    queries: Pick<TerminalQueriesPart, 'showTerminal'>
-    registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
+> &
+  ChatHostRuntime & {
+    parts: {
+      agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
+      ptyHost: Pick<PtyHostPart, 'inspectTerminalProcessIncarnationLiveness'>
+      queries: Pick<TerminalQueriesPart, 'showTerminal'>
+      registry: Pick<PtyRegistryPart, 'getTerminalLivenessVerdict'>
+    }
   }
-}
 
 /** Closes the terminals bound to a worker: its setup, its configured tabs and those it created. */
 export type BoundTerminalCloseRuntime = Pick<

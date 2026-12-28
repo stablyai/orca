@@ -191,7 +191,6 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
     bots: { list: options?.botList ?? (() => [bot]), setHome: async () => bot },
     getOrchestrationDb: () => db,
     getExistingOrchestrationDb: () => db,
-    ensureStructuredAgentSessionHost: async () => {},
     notifyMessageArrived: (to: string, type: string) => woke.push({ to, type }),
     lookAround: {
       botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
@@ -207,7 +206,10 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
       }
       throw new Error(`unexpected showAutomation(${id})`)
     },
-    parts: { chats: { hasPublishedStructuredAgentSessionTab: () => true } }
+    parts: {
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      chats: { hasPublishedStructuredAgentSessionTab: () => true }
+    }
   } as never
 }
 

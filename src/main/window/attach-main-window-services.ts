@@ -206,7 +206,7 @@ export async function attachMainWindowServices(
         import('../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
       ])
     await ensureStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
     return getAgentSessionAttachmentStore()
   })
