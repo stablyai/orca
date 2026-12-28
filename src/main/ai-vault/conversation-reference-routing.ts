@@ -2,13 +2,12 @@ import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   parseConversationReferenceUri,
-  ConversationReferenceSchema,
+  parseCreatedConversationReference,
   ConversationReferencePageSchema,
   type ConversationReference,
   type ConversationReferencePage,
   type ConversationReferenceCreate,
-  type ConversationReferenceRead,
-  type ConversationReferenceRetarget
+  type ConversationReferenceRead
 } from '#shared/conversation-reference'
 
 import type { ConversationReferenceForwardOptions } from '../runtime/construction/runtime-desktop-surface'
@@ -19,12 +18,12 @@ export function forwardConversationReference(
   options?: ConversationReferenceForwardOptions
 ): Promise<ConversationReferencePage>
 export function forwardConversationReference(
-  method: 'conversation.createReference' | 'conversation.retargetReference',
-  request: ConversationReferenceCreate | ConversationReferenceRetarget
+  method: 'conversation.createReference',
+  request: ConversationReferenceCreate
 ): Promise<ConversationReference>
 export async function forwardConversationReference(
-  method: 'conversation.createReference' | 'conversation.read' | 'conversation.retargetReference',
-  request: ConversationReferenceCreate | ConversationReferenceRead | ConversationReferenceRetarget,
+  method: 'conversation.createReference' | 'conversation.read',
+  request: ConversationReferenceCreate | ConversationReferenceRead,
   options?: ConversationReferenceForwardOptions
 ): Promise<unknown> {
   const hostId =
@@ -91,14 +90,14 @@ export async function forwardConversationReference(
         : response.error.message
     )
   }
-  if ('reference' in request && !('follow' in request)) {
+  if ('reference' in request) {
     const page = ConversationReferencePageSchema.parse(response.result)
     if (page.reference.uri !== request.reference) {
       throw new Error('The source conversation changed.')
     }
     return page
   }
-  const reference = ConversationReferenceSchema.parse(response.result)
+  const reference = parseCreatedConversationReference(response.result)
   if (parseConversationReferenceUri(reference.uri)?.hostId !== hostId) {
     throw new Error('The source host changed.')
   }

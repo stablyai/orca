@@ -28,20 +28,6 @@ export const ConversationSourceSchema = lazyZodSchema(() =>
   ])
 )
 
-/** Whole turns of a structured chat: from one user message's turn through another's, as read
- *  in `epoch`. */
-export const ConversationReferenceRangeSchema = lazyZodSchema(() =>
-  z
-    .object({
-      fromItemId: z.string().min(1).max(512),
-      toItemId: z.string().min(1).max(512),
-      epoch: z.string().min(1).max(512)
-    })
-    .strict()
-)
-
-export type ConversationReferenceRange = z.infer<typeof ConversationReferenceRangeSchema>
-
 export const ConversationReferenceCreateParams = lazyZodSchema(() =>
   z
     .object({
@@ -51,8 +37,7 @@ export const ConversationReferenceCreateParams = lazyZodSchema(() =>
         .string()
         .max(4096)
         .refine((value) => parseExecutionHostId(value) !== null, 'Invalid conversation host')
-        .optional(),
-      range: ConversationReferenceRangeSchema.optional()
+        .optional()
     })
     .strict()
 )
@@ -70,6 +55,8 @@ export const ConversationReferenceReadParams = lazyZodSchema(() =>
         .string()
         .regex(/^[a-f0-9]{64}$/)
         .optional(),
+      // A citation verifies the version as it stood when the agent read it.
+      versionThrough: z.number().int().positive().optional(),
       textOffset: z.number().int().nonnegative().optional(),
       activity: z
         .object({
@@ -102,20 +89,6 @@ export const ConversationSelectionSchema = lazyZodSchema(() =>
 )
 export type ConversationSelection = z.infer<typeof ConversationSelectionSchema>
 const revision = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{64}$/))
-
-/** Another reference to an existing one's source: live, or a snapshot of the source as it is now. */
-export const ConversationReferenceRetargetParams = lazyZodSchema(() =>
-  z
-    .object({
-      reference: z.string().min(1).max(8192),
-      follow: z.enum(['live', 'snapshot']),
-      selection: ConversationSelectionSchema.optional(),
-      version: revision.optional()
-    })
-    .strict()
-)
-
-export type ConversationReferenceRetarget = z.infer<typeof ConversationReferenceRetargetParams>
 
 export type ConversationSource = z.infer<typeof ConversationSourceSchema>
 export type ConversationReferenceCreate = z.infer<typeof ConversationReferenceCreateParams>
@@ -165,6 +138,18 @@ export const ConversationReferencePageSchema = lazyZodSchema(() =>
 export type ConversationReference = z.infer<typeof ConversationReferenceSchema>
 export type ConversationReferenceMessage = z.infer<typeof ConversationReferenceMessageSchema>
 export type ConversationReferencePage = z.infer<typeof ConversationReferencePageSchema>
+
+/** A host still creating fixed links cannot provide a new live reference. */
+export function parseCreatedConversationReference(result: unknown): ConversationReference {
+  const reference = ConversationReferenceSchema.parse(result)
+  if (
+    conversationReferenceSnapshotCount(reference.uri) !== null ||
+    conversationReferenceRangeStart(reference.uri) !== null
+  ) {
+    throw new Error('Update the source Orca host to create live conversation references.')
+  }
+  return reference
+}
 
 /**
  * `at` and `from` are display-only: where a snapshot reference stops, and for a range where it

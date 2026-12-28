@@ -59,31 +59,18 @@ function referenceDirectory(): string {
 export async function saveConversationReference(
   source: ConversationReferenceCreate,
   agent: string,
-  cut?: ConversationReferenceCut,
-  guard?: ConversationSourceGuard,
-  first?: number
+  guard: ConversationSourceGuard
 ): Promise<ConversationReference> {
   const id = randomUUID()
   const directory = referenceDirectory()
-  const uri = conversationReferenceUri(
-    id,
-    source.executionHostId,
-    cut?.messageCount ?? (guard?.follow === 'snapshot' ? guard.through : undefined),
-    cut?.fromMessage ?? first
-  )
+  const uri = conversationReferenceUri(id, source.executionHostId)
   await mkdir(directory, { recursive: true })
-  // Written first: a reference saved without its cut would read live, a cut alone reads nothing.
-  if (cut) {
-    await writeFile(join(directory, `${id}.cut.json`), JSON.stringify(cut), {
-      flag: 'wx',
-      mode: 0o600
-    })
-  }
   await writeFile(
     join(directory, `${id}.json`),
     JSON.stringify({
       source: source.source,
-      ...(guard ? { guard, uri } : {}),
+      guard,
+      uri,
       title: source.title,
       agent
     }),

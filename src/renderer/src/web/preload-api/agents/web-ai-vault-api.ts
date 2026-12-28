@@ -3,6 +3,7 @@ import {
   unavailableSessionSearchStatus
 } from '../../../../../shared/ai-vault/search/ai-vault-search-client'
 import type { PreloadApi } from '../../../../../preload/api-types'
+import { parseCreatedConversationReference } from '../../../../../shared/conversation-reference'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   runtimeAiVaultResumeParams,
@@ -53,11 +54,11 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
       ) {
         return Promise.reject(new Error('The source conversation belongs to another host.'))
       }
-      return callRuntimeResult('conversation.createReference', request)
+      return callRuntimeResult('conversation.createReference', request).then(
+        parseCreatedConversationReference
+      )
     },
     readConversationReference: (request) => callRuntimeResult('conversation.read', request),
-    retargetConversationReference: (request) =>
-      callRuntimeResult('conversation.retargetReference', request),
     // A browser searches only its selected paired runtime.
     searchSessions: (request, executionHostScope) =>
       addressesOwnRuntime(executionHostScope)

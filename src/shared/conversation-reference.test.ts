@@ -29,6 +29,7 @@ describe('conversation reference text', () => {
       `${example} ${token}`,
       `${token} changed ${example}`,
       `${token} changed ${example}`,
+      `[Saved](${uri}&at=4&from=2) edited`,
       example
     ]) {
       const edited = queuedMessageWithEdit(body, { text, images: [] })

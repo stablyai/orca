@@ -181,23 +181,26 @@ describe('cross-agent source conversation reads', () => {
 
   it('keeps both ends of a fixed provider excerpt through appends and rejects edited prefixes', async () => {
     const input = await transcript('cursor', ['outside', 'see repeat then repeat', 'after'])
-    const current = await readConversationTranscript(input)
-    const scoped = await readConversationTranscript({
+    const current = await readConversationTranscript({ ...input, scope: { creating: true } })
+    expect(current).toMatchObject({ selection: { kind: 'all' }, follow: 'live' })
+    const pinned = {
       ...input,
       scope: {
-        change: {
-          version: current.version,
-          follow: 'snapshot',
-          selection: { kind: 'excerpt', message: 1, start: 16, end: 22 }
+        guard: {
+          ...current.guard!,
+          follow: 'snapshot' as const,
+          selection: { kind: 'excerpt' as const, message: 1, start: 16, end: 22 }
         }
       }
-    })
+    }
+    const scoped = await readConversationTranscript(pinned)
     expect(scoped.messages).toMatchObject([{ messageIndex: 1, textOffset: 16, text: 'repeat' }])
-    const pinned = { ...input, scope: { guard: scoped.guard } }
     await appendFile(
       input.source.filePath,
       `${JSON.stringify({ role: 'assistant', content: 'another repeat' })}\n`
     )
+    const live = await readConversationTranscript({ ...input, scope: { guard: current.guard } })
+    expect(live.messages.at(-1)?.text).toBe('another repeat')
     const found = await readConversationTranscript({
       ...pinned,
       request: { ...input.request, query: 'repeat', fromMessage: 0 }

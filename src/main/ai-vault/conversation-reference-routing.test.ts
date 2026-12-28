@@ -13,6 +13,24 @@ const reference = conversationReferenceUri(
 )
 
 describe('remote conversation references', () => {
+  it('refuses an old host silently pinning a new reference but can still read the old link', async () => {
+    const pinned = { uri: `${reference}&at=2`, title: 'Source', agent: 'codex' }
+    remote.call.mockResolvedValueOnce({ ok: true, result: pinned })
+    await expect(
+      forwardConversationReference('conversation.createReference', {
+        source: { kind: 'structured', sessionId: 'source', workspaceId: 'workspace' },
+        executionHostId: 'runtime:source-host',
+        title: 'Source'
+      })
+    ).rejects.toThrow('Update the source Orca host')
+    remote.call.mockResolvedValueOnce({
+      ok: true,
+      result: { reference: pinned, messages: [], warnings: [], nextCursor: null }
+    })
+    await expect(
+      forwardConversationReference('conversation.read', { reference: pinned.uri })
+    ).resolves.toMatchObject({ reference: pinned })
+  })
   it('reports old hosts instead of silently reading a broader source', async () => {
     remote.call.mockResolvedValue({
       ok: false,

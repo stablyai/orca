@@ -24,6 +24,7 @@ const receipt = lazyZodSchema(() =>
     call: z.string().uuid(),
     state: z.enum(['read', 'failed', 'unavailable', 'retry']),
     version: z.string().optional(),
+    versionThrough: z.number().int().positive().optional(),
     retry: ConversationReferenceReadParams.optional(),
     parts: z.array(
       z.object({
@@ -160,6 +161,7 @@ async function showActivity(
       const page = await read({
         reference,
         version: event.version,
+        ...(event.versionThrough ? { versionThrough: event.versionThrough } : {}),
         fromMessage: hit.message,
         textOffset: hit.offset,
         limit: 1
@@ -232,7 +234,11 @@ export async function readWithConversationActivity(
         m.citation = `[Source #${m.messageIndex + 1} · ${sourceId}](${request.reference}&cite=${id})`
         return { id, position: m.position!, message: m.messageIndex, offset: m.textOffset }
       })
-    await record(path, { call, state: 'read', version: page.version, parts })
+    const versionThrough =
+      page.follow === 'live' && page.selection?.kind === 'all' && page.last !== undefined
+        ? page.last + 1
+        : undefined
+    await record(path, { call, state: 'read', version: page.version, versionThrough, parts })
     return page
   } catch (error) {
     await record(path, { call, state: failed(error), retry: request, parts: [] })

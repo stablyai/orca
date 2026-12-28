@@ -3,13 +3,11 @@ import type { AiVaultListArgs, AiVaultListResult } from '#shared/ai-vault/contra
 import type {
   ConversationReferenceCreate,
   ConversationReferenceRead,
-  ConversationReferenceRetarget,
   ConversationReferencePage
 } from '#shared/conversation-reference'
 import {
   createLocalConversationReference,
-  readLocalConversationReference,
-  retargetLocalConversationReference
+  readLocalConversationReference
 } from './conversation-reference-reader'
 
 export function conversationReferenceOperations({
@@ -31,13 +29,6 @@ export function conversationReferenceOperations({
         assertAccess,
         ensureHost
       )
-    },
-    async retarget(request: ConversationReferenceRetarget) {
-      const reference = await retargetLocalConversationReference(request, ensureHost, assertAccess)
-      if (!reference) {
-        throw new Error('The referenced conversation is not stored on this host.')
-      }
-      return reference
     },
     async read(
       request: ConversationReferenceRead,

@@ -10,9 +10,8 @@ import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/ca
 import type { AiVaultSessionResumePreparation } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 
 const CONVERSATION_REFERENCE_IPC_CHANNELS = [
-  'conversation:createReference',
-  'conversation:retargetReference',
-  'conversation:read'
+  'aiVault:createConversationReference',
+  'aiVault:readConversationReference'
 ] as const
 
 export const AI_VAULT_IPC_CHANNELS = [

@@ -3,11 +3,11 @@ import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-s
 import {
   type ConversationReferenceCreate,
   type ConversationReferenceRead,
-  type ConversationReferenceRetarget,
   type ConversationReferencePage,
   type ConversationReference,
   type ConversationSource,
   parseConversationReferenceUri,
+  conversationReferenceRangeStart,
   conversationReferenceSnapshotCount
 } from '#shared/conversation-reference'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -24,12 +24,10 @@ import {
   historyRowOfDeletedChat,
   historyRowOwnershipLookup
 } from './structured-sessions/history-row-ownership-lookup'
-import { conversationReferenceRangeCut } from './conversation-reference-range'
 import {
   saveConversationReference,
   loadConversationReference,
-  loadConversationReferenceCut,
-  type ConversationReferenceCut
+  loadConversationReferenceCut
 } from './conversation-reference-store'
 import { readConversationReferenceJournal } from './conversation-reference-journal'
 import { readConversationTranscriptInService } from './scan-service/session-scanner-service-spawn'
@@ -167,13 +165,9 @@ async function sourcePage(
   scope: ReferenceScope,
   assertAccess?: Access,
   signal?: AbortSignal,
-  ensureHost?: () => Promise<void>,
-  range?: ConversationReferenceCreate['range']
-): Promise<SourcePage & { cut?: ConversationReferenceCut }> {
+  ensureHost?: () => Promise<void>
+): Promise<SourcePage> {
   if (source.kind === 'transcript') {
-    if (range) {
-      throw new Error('Only an Orca chat can be referenced by a range of turns.')
-    }
     await assertTranscriptAccess(source, assertAccess, ensureHost)
     if (!source.filePath) {
       throw new Error('The source file is unavailable.')
@@ -223,23 +217,8 @@ async function sourcePage(
   ) {
     throw new Error('The source changed while reading. Try again.')
   }
-  const working = tail.page.working
-  const lastAsk = working ? messages.findLastIndex((m) => m.role === 'user') : -1
-  scope.settled = lastAsk >= 0 ? lastAsk : messages.length
-  if (range) {
-    const cut = conversationReferenceRangeCut(
-      snapshot,
-      (s) => [...journalConversationMessages(s)],
-      range,
-      working
-    )
-    scope.change = {
-      follow: 'snapshot',
-      selection: { kind: 'messages', first: cut.fromMessage, last: cut.messageCount - 1 }
-    }
-  } else if (!id) {
-    scope.change = { follow: scope.settled ? 'snapshot' : 'live' }
-  }
+  // An unfinished turn can still change. Only settled messages anchor a new live link.
+  const lastAsk = tail.page.working ? messages.findLastIndex((m) => m.role === 'user') : -1
   const identity = JSON.stringify([
     record.sessionId,
     record.createdAt,
@@ -247,7 +226,10 @@ async function sourcePage(
     source.workspaceId,
     snapshot.cursor.epoch
   ])
-  const result = scopedConversationPage(id, identity, messages, request, scope)
+  const result = scopedConversationPage(id, identity, messages, request, {
+    ...scope,
+    settled: lastAsk >= 0 ? lastAsk : messages.length
+  })
   const directory =
     record.launchDirectory ??
     (await host.deps.resolveWorkspacePath?.(source.workspaceId).catch(() => undefined))
@@ -261,26 +243,7 @@ async function sourcePage(
     throw new Error('The source chat changed.')
   }
   signal?.throwIfAborted()
-  const guard = result.guard
-  if (guard?.follow !== 'snapshot') {
-    return { ...result, ...conversationProject(directory) }
-  }
-  const last = messages[guard.through - 1]
-  const item = snapshot.items.find((candidate) => candidate.itemId === last?.id)
-  if (!item) {
-    throw new Error('The source chat could not be pinned.')
-  }
-  return {
-    ...result,
-    ...conversationProject(directory),
-    cut: {
-      journalItemId: item.itemId,
-      journalEpoch: snapshot.cursor.epoch,
-      journalSequence: item.sequence,
-      messageCount: guard.through,
-      ...(guard.selection.kind === 'all' ? {} : { fromMessage: result.first })
-    }
-  }
+  return { ...result, ...conversationProject(directory) }
 }
 
 export async function createLocalConversationReference(
@@ -305,16 +268,15 @@ export async function createLocalConversationReference(
     agent,
     '',
     { reference: 'new', limit: 1 },
-    { change: { follow: 'live' } },
+    { creating: true },
     assertAccess,
     undefined,
-    source.kind === 'transcript' ? ensureHost : undefined,
-    request.range
+    source.kind === 'transcript' ? ensureHost : undefined
   )
   if (!page.guard) {
     throw new Error('Could not verify the source conversation.')
   }
-  return saveConversationReference({ ...request, source }, agent, page.cut, page.guard, page.first)
+  return saveConversationReference({ ...request, source }, agent, page.guard)
 }
 
 async function openReference(uri: string) {
@@ -327,50 +289,18 @@ async function openReference(uri: string) {
     return null
   }
   const legacy = stored.guard ? null : await loadConversationReferenceCut(identity.id)
+  const at = conversationReferenceSnapshotCount(uri)
+  const from = conversationReferenceRangeStart(uri)
   if (
     Boolean(stored.uri) !== Boolean(stored.guard) ||
     (stored.uri && stored.uri !== uri) ||
-    (!stored.guard && !legacy && conversationReferenceSnapshotCount(uri) !== null)
+    (!stored.guard && at !== null && at !== legacy?.messageCount) ||
+    (!stored.guard && from !== null && from !== legacy?.fromMessage)
   ) {
     throw new Error('The reference no longer matches its saved source.')
   }
   const scope: ReferenceScope = { guard: stored.guard, legacy: legacy ?? undefined }
   return { stored, scope, identity }
-}
-
-export async function retargetLocalConversationReference(
-  request: ConversationReferenceRetarget,
-  ensureHost?: () => Promise<void>,
-  assertAccess?: Access
-): Promise<ConversationReference | null> {
-  const opened = await openReference(request.reference)
-  if (!opened) {
-    return null
-  }
-  const { stored, scope, identity } = opened
-  if (request.selection && !request.version) {
-    throw new Error('Refresh the source before choosing a range.')
-  }
-  const page = await sourcePage(
-    stored.source,
-    stored.agent,
-    identity.id,
-    { reference: request.reference, limit: 1 },
-    { ...scope, change: request },
-    assertAccess,
-    undefined,
-    ensureHost
-  )
-  if (!page.guard) {
-    throw new Error('Could not verify the source conversation.')
-  }
-  return saveConversationReference(
-    { source: stored.source, title: stored.title, executionHostId: identity.hostId },
-    stored.agent,
-    page.cut,
-    page.guard,
-    page.first
-  )
 }
 
 export async function readLocalConversationReference(

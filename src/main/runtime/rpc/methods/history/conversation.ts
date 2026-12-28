@@ -2,7 +2,6 @@ import { sessionCallerOf } from '../../../orchestration/addressing/orchestration
 import { defineMethod, type RpcContext } from '../../core'
 import {
   ConversationReferenceCreateParams,
-  ConversationReferenceRetargetParams,
   ConversationReferenceReadParams
 } from '#shared/conversation-reference'
 import { conversationReferenceOperations } from '../../../../ai-vault/conversation-reference-operations'
@@ -19,14 +18,6 @@ function hostOperations({ runtime, signal }: RpcContext) {
 }
 
 export const CONVERSATION_METHODS = [
-  defineMethod({
-    name: 'conversation.retargetReference',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ConversationReferenceRetargetParams,
-    handler: (params, context) => hostOperations(context).retarget(params)
-  }),
   defineMethod({
     name: 'conversation.createReference',
     permission: 'workspace',

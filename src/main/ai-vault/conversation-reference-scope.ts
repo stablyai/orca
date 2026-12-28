@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import type {
   ConversationReferencePage,
   ConversationReferenceRead,
-  ConversationReferenceRetarget,
   ConversationSelection
 } from '#shared/conversation-reference'
 import type { TranscriptMessage } from './transcripts/session-transcript-consumers'
@@ -15,7 +14,7 @@ import type {
 export type SourceMessage = TranscriptMessage & { id?: string }
 export type ReferenceScope = {
   guard?: ConversationSourceGuard
-  change?: Pick<ConversationReferenceRetarget, 'follow' | 'selection' | 'version'>
+  creating?: boolean
   legacy?: ConversationReferenceCut
   settled?: number
 }
@@ -86,39 +85,31 @@ function clipped(m: SourceMessage, selection: ConversationSelection): SourceMess
   return { ...m, text: m.text.slice(start, end) }
 }
 
-function assertSubset(
-  previous: ConversationSelection,
-  selection: ConversationSelection,
-  messages: SourceMessage[],
-  stop: number,
-  first: number,
-  last: number
-): void {
-  if (previous.kind !== 'all') {
-    const old = bounds(previous, messages, stop)
-    if (previous.kind === 'excerpt' && JSON.stringify(previous) !== JSON.stringify(selection)) {
-      return changed()
-    }
-    if (
-      selection.kind === 'all' ||
-      (selection.kind === 'recent' &&
-        (previous.kind !== 'recent' || selection.turns > previous.turns))
-    ) {
-      return changed()
-    }
-    if (first < old.first || last > old.last) {
-      return changed()
-    }
-  }
-}
-
-function previousSelection({ guard, legacy }: ReferenceScope): ConversationSelection {
+function savedSelection({ guard, legacy }: ReferenceScope): ConversationSelection {
   return (
     guard?.selection ??
     (legacy?.fromMessage !== undefined
       ? { kind: 'messages', first: legacy.fromMessage, last: legacy.messageCount - 1 }
       : { kind: 'all' })
   )
+}
+
+function citationLength(request: ConversationReferenceRead, length: number): number {
+  if (request.versionThrough === undefined) {
+    return length
+  }
+  // A receipt can verify its original prefix, never continue a stale cursor or search.
+  if (
+    !request.version ||
+    request.limit !== 1 ||
+    request.fromMessage === undefined ||
+    request.textOffset === undefined ||
+    request.cursor ||
+    request.query
+  ) {
+    return changed()
+  }
+  return request.versionThrough
 }
 
 export function scopedConversationPage(
@@ -129,50 +120,26 @@ export function scopedConversationPage(
   scope: ReferenceScope,
   cursorRevision = ''
 ): SourcePage {
-  const { guard, change, legacy } = scope
+  const { guard, legacy } = scope
   if (guard && guard.digest !== digest(identity, messages, guard.through)) {
     return changed()
   }
-  const previous = previousSelection(scope)
-  const mode = guard?.follow ?? (legacy ? 'snapshot' : 'live')
-  const stop = mode === 'snapshot' ? (guard?.through ?? legacy!.messageCount) : messages.length
-  if (stop > messages.length) {
-    return changed()
-  }
-  const versionOf = (choice: ConversationSelection, n: number) =>
-    createHash('sha256')
-      .update(JSON.stringify([choice, digest(identity, messages, n)]))
-      .digest('hex')
-  const before = versionOf(previous, stop)
-  if (
-    (request.version && request.version !== before) ||
-    (change?.version && change.version !== before)
-  ) {
-    return changed()
-  }
-  const selection = change?.selection ?? previous
-  const follow = change?.follow ?? mode
-  const settled = scope.settled ?? messages.length
-  const through = change
-    ? follow === 'snapshot'
-      ? Math.min(settled, stop)
-      : messages.length
-    : stop
-  if (change && !through && follow === 'snapshot') {
+  const selection = savedSelection(scope)
+  const follow = guard?.follow ?? (legacy ? 'snapshot' : 'live')
+  const through =
+    follow === 'snapshot'
+      ? (guard?.through ?? legacy!.messageCount)
+      : selection.kind === 'all'
+        ? citationLength(request, messages.length)
+        : messages.length
+  const contents = digest(identity, messages, through)
+  const version = createHash('sha256')
+    .update(JSON.stringify([selection, contents]))
+    .digest('hex')
+  if (request.version && request.version !== version) {
     return changed()
   }
   const { first, last } = bounds(selection, messages, through)
-  if (change) {
-    assertSubset(previous, selection, messages, stop, first, last)
-  }
-  const anchored = selection.kind === 'messages' || selection.kind === 'excerpt'
-  if (change && anchored && last >= settled) {
-    return changed()
-  }
-  const pin = anchored ? last + 1 : Math.min(through, settled)
-  const version = change
-    ? versionOf(selection, follow === 'snapshot' ? pin : messages.length)
-    : before
   const page = collectConversationReferencePage(
     id,
     // File changes invalidate a continuation without moving a pinned excerpt or its citations.
@@ -191,6 +158,7 @@ export function scopedConversationPage(
       .update(JSON.stringify([identity, part.messageIndex, m.id, m.role, m.timestamp, m.text]))
       .digest('hex')
   }
+  const settled = scope.settled ?? messages.length
   return {
     ...result,
     version,
@@ -198,8 +166,15 @@ export function scopedConversationPage(
     follow,
     first,
     ...(last >= 0 ? { last } : {}),
-    ...(change
-      ? { guard: { selection, follow, through: pin, digest: digest(identity, messages, pin) } }
+    ...(scope.creating
+      ? {
+          guard: {
+            selection: { kind: 'all' as const },
+            follow: 'live' as const,
+            through: settled,
+            digest: settled === through ? contents : digest(identity, messages, settled)
+          }
+        }
       : {})
   }
 }

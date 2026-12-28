@@ -1,27 +1,28 @@
 import { readWithConversationActivity } from './conversation-reference-activity'
-import { saveConversationReference } from './conversation-reference-store'
+import { randomUUID } from 'node:crypto'
+import type { ConversationReferenceCut } from './conversation-reference-store'
 import {
+  ConversationReferenceCreateParams,
+  conversationReferenceRangeStart,
+  conversationReferenceSnapshotCount,
+  conversationReferenceUri,
   conversationReferenceToken,
+  type ConversationSelection,
   type ConversationReferenceRead
 } from '#shared/conversation-reference'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import {
-  conversationReferenceRangeStart,
-  conversationReferenceSnapshotCount
-} from '../../shared/conversation-reference'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   createLocalConversationReference,
-  readLocalConversationReference,
-  retargetLocalConversationReference
+  readLocalConversationReference
 } from './conversation-reference-reader'
 
 const said = (
@@ -39,6 +40,7 @@ const said = (
 
 let userData = ''
 let snapshot: AgentJournalSnapshot
+let target: AgentJournalSnapshot
 let working = false
 
 const at = (epoch: string, items: AgentJournalRenderItem[]): AgentJournalSnapshot => ({
@@ -60,30 +62,34 @@ beforeEach(() => {
     getAppMetrics: () => []
   })
   working = false
+  target = at('target', [])
   snapshot = at('e1', [said('a1', 'user', 'plan the map', 1), said('a2', 'assistant', 'lanes', 2)])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: references read only `deps.store.getRecord` and `history`; the rest of the host is never reached.
   setStructuredAgentSessionHost({
     deps: {
       store: {
         getRecord: (sessionId: string) =>
-          sessionId === 'claude_source'
+          sessionId === 'claude_source' || sessionId === 'claude_target'
             ? { sessionId, provider: 'claude', location: { workspaceId: 'repo::/main' } }
             : null
       }
     },
     // One history page carries the whole journal, as a short chat's does.
-    history: vi.fn(async () => ({
-      ok: true,
-      page: {
-        epoch: snapshot.cursor.epoch,
-        items: snapshot.items,
-        submissions: [],
-        window: { oldest: null, newest: snapshot.cursor, nextCursor: snapshot.cursor },
-        liveCursor: snapshot.cursor,
-        hasOlder: false,
-        working
+    history: vi.fn(async ({ sessionId }: { sessionId: string }) => {
+      const journal = sessionId === 'claude_target' ? target : snapshot
+      return {
+        ok: true,
+        page: {
+          epoch: journal.cursor.epoch,
+          items: journal.items,
+          submissions: [],
+          window: { oldest: null, newest: journal.cursor, nextCursor: journal.cursor },
+          liveCursor: journal.cursor,
+          hasOlder: false,
+          working
+        }
       }
-    }))
+    })
   } as never)
 })
 
@@ -106,122 +112,189 @@ const texts = async (uri: string) => {
   return { texts: page?.messages.map((message) => message.text), warnings: page?.warnings }
 }
 
-describe('snapshot conversation references', () => {
-  it('keeps reading what the source said when the reference was made', async () => {
+function oldReference(cut?: ConversationReferenceCut) {
+  const id = randomUUID()
+  const dir = join(userData, 'conversation-references')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, `${id}.json`),
+    JSON.stringify({
+      source: { kind: 'structured', sessionId: 'claude_source', workspaceId: 'repo::/main' },
+      title: 'Old',
+      agent: 'claude'
+    })
+  )
+  if (cut) {
+    writeFileSync(join(dir, `${id}.cut.json`), JSON.stringify(cut))
+  }
+  return conversationReferenceUri(id, 'local', cut?.messageCount, cut?.fromMessage)
+}
+
+// Before the picker was removed, the saved guard could narrow an otherwise identical prefix.
+async function oldGuard(selection: ConversationSelection, follow: 'live' | 'snapshot') {
+  const made = await create()
+  const id = new URL(made.uri).pathname.slice(1)
+  const path = join(userData, 'conversation-references', `${id}.json`)
+  const stored = JSON.parse(readFileSync(path, 'utf8'))
+  const first =
+    selection.kind === 'excerpt'
+      ? selection.message
+      : selection.kind === 'messages'
+        ? selection.first
+        : 0
+  const uri = conversationReferenceUri(
+    id,
+    'local',
+    follow === 'snapshot' ? stored.guard.through : undefined,
+    first
+  )
+  writeFileSync(
+    path,
+    JSON.stringify({ ...stored, uri, guard: { ...stored.guard, selection, follow } })
+  )
+  return uri
+}
+
+describe('whole live conversation references', () => {
+  it('includes later messages while old fixed links stop at the original turn', async () => {
     const reference = await create()
-    expect(conversationReferenceSnapshotCount(reference.uri)).toBe(2)
+    const pinned = await oldGuard({ kind: 'all' }, 'snapshot')
+    expect(conversationReferenceSnapshotCount(reference.uri)).toBeNull()
+    expect(conversationReferenceSnapshotCount(pinned)).toBe(2)
+    const before = await readLocalConversationReference({ reference: reference.uri, limit: 1 })
+    expect(before).toMatchObject({ follow: 'live', selection: { kind: 'all' } })
     snapshot = at('e1', [...snapshot.items, said('a3', 'user', 'add forks', 3)])
-    expect(await texts(reference.uri)).toEqual({ texts: ['plan the map', 'lanes'], warnings: [] })
+    expect(await texts(reference.uri)).toEqual({
+      texts: ['plan the map', 'lanes', 'add forks'],
+      warnings: []
+    })
+    expect(await texts(pinned)).toEqual({ texts: ['plan the map', 'lanes'], warnings: [] })
+    await expect(
+      readLocalConversationReference({ reference: reference.uri, cursor: before!.nextCursor! })
+    ).rejects.toThrow('changed')
+    await expect(
+      readLocalConversationReference({
+        reference: reference.uri,
+        cursor: before!.nextCursor!,
+        version: before!.version,
+        limit: 1,
+        fromMessage: 1,
+        textOffset: 0,
+        versionThrough: 2
+      })
+    ).rejects.toThrow('changed')
   })
 
-  it('leaves out the turn still running when the reference is made', async () => {
-    snapshot = at('e1', [...snapshot.items, said('a3', 'user', 'add forks', 3)])
+  it('follows an unfinished turn without pinning partial output or changing an earlier cut', async () => {
+    const pinned = oldReference({
+      journalItemId: 'a2',
+      journalSequence: 2,
+      journalEpoch: 'e1',
+      messageCount: 2
+    })
+    snapshot = at('e1', [
+      ...snapshot.items,
+      said('a3', 'user', 'add forks', 3),
+      said('a4', 'assistant', 'blue', 4)
+    ])
     working = true
     const reference = await create()
-    expect(conversationReferenceSnapshotCount(reference.uri)).toBe(2)
-    snapshot = at('e1', [...snapshot.items, said('a4', 'assistant', 'blue wires', 4)])
-    expect((await texts(reference.uri)).texts).toEqual(['plan the map', 'lanes'])
+    expect(conversationReferenceSnapshotCount(reference.uri)).toBeNull()
+    expect((await texts(reference.uri)).texts).toEqual([
+      'plan the map',
+      'lanes',
+      'add forks',
+      'blue'
+    ])
+    snapshot = at('e1', [...snapshot.items.slice(0, 3), said('a4', 'assistant', 'blue wires', 4)])
+    working = false
+    expect((await texts(reference.uri)).texts).toEqual([
+      'plan the map',
+      'lanes',
+      'add forks',
+      'blue wires'
+    ])
+    expect((await texts(pinned)).texts).toEqual(['plan the map', 'lanes'])
   })
 
-  it('makes a live reference beside a snapshot, and pins a live one where the source is now', async () => {
-    const snapshot0 = await create()
-    snapshot = at('e1', [...snapshot.items, said('a3', 'user', 'add forks', 3)])
-    const live = await retargetLocalConversationReference({
-      reference: snapshot0.uri,
-      follow: 'live'
-    })
-    expect(conversationReferenceSnapshotCount(live!.uri)).toBeNull()
-    expect((await texts(live!.uri)).texts).toHaveLength(3)
-    // The snapshot the message was made with still reads what it did.
-    expect((await texts(snapshot0.uri)).texts).toHaveLength(2)
-    const pinned = await retargetLocalConversationReference({
-      reference: live!.uri,
-      follow: 'snapshot'
-    })
-    expect(conversationReferenceSnapshotCount(pinned!.uri)).toBe(3)
-  })
-
-  it('refuses a replacement conversation after a rewind past the snapshot', async () => {
+  it('refuses a replacement conversation after a rewind', async () => {
     const reference = await create()
+    const pinned = await oldGuard({ kind: 'all' }, 'snapshot')
     snapshot = at('e2', [said('b1', 'user', 'start over', 1)])
     await expect(texts(reference.uri)).rejects.toThrow('changed')
+    await expect(texts(pinned)).rejects.toThrow('changed')
   })
 })
 
-describe('range conversation references', () => {
-  const turns = () =>
-    at('e1', [
-      said('a1', 'user', 'plan the map', 1),
-      said('a2', 'assistant', 'lanes', 2),
+describe('old range references', () => {
+  it('preserves both ends of legacy cuts and guarded ranges across appends and search', async () => {
+    snapshot = at('e1', [
+      ...snapshot.items,
       said('a3', 'user', 'add forks', 3),
-      said('a4', 'assistant', 'blue wires', 4),
+      said('a4', 'assistant', 'blue wires', 4)
+    ])
+    const old = oldReference({
+      journalItemId: 'a4',
+      journalSequence: 4,
+      journalEpoch: 'e1',
+      messageCount: 4,
+      fromMessage: 2
+    })
+    const pinned = await oldGuard({ kind: 'messages', first: 2, last: 3 }, 'snapshot')
+    snapshot = at('e1', [
+      ...snapshot.items,
       said('a5', 'user', 'add merges', 5),
       said('a6', 'assistant', 'two sources', 6)
     ])
-  const ranged = (fromItemId: string, toItemId: string, epoch = 'e1') =>
-    createLocalConversationReference(
-      {
-        source: { kind: 'structured', sessionId: 'claude_source', workspaceId: 'repo::/main' },
-        title: 'Plan',
-        range: { fromItemId, toItemId, epoch }
-      },
-      async () => ({ sessions: [], issues: [], scannedAt: '' })
-    )
-
-  it('reads only the turns it was cut to, and retains both ends when repinned', async () => {
-    snapshot = turns()
-    const reference = await ranged('a3', 'a3')
-    expect(conversationReferenceRangeStart(reference.uri)).toBe(2)
-    expect(conversationReferenceSnapshotCount(reference.uri)).toBe(4)
-    expect((await texts(reference.uri)).texts).toEqual(['add forks', 'blue wires'])
-    const followed = await retargetLocalConversationReference({
-      reference: reference.uri,
-      follow: 'snapshot'
-    })
-    expect(conversationReferenceRangeStart(followed!.uri)).toBe(2)
-    expect((await texts(followed!.uri)).texts).toEqual(['add forks', 'blue wires'])
+    for (const reference of [old, pinned]) {
+      expect(conversationReferenceRangeStart(reference)).toBe(2)
+      expect(conversationReferenceSnapshotCount(reference)).toBe(4)
+      expect((await texts(reference)).texts).toEqual(['add forks', 'blue wires'])
+      expect(
+        (
+          await readLocalConversationReference({ reference, fromMessage: 0, query: 'add' })
+        )?.messages.map((m) => m.text)
+      ).toEqual(['add forks'])
+    }
+    await expect(texts(pinned.replace('&from=2', ''))).rejects.toThrow('no longer matches')
+    await expect(texts(old.replace('&from=2', '&from=3'))).rejects.toThrow('no longer matches')
+    await expect(texts(old.replace('&at=4', '&at=3'))).rejects.toThrow('no longer matches')
+    snapshot = at('e2', snapshot.items)
+    await expect(texts(old)).rejects.toThrow('rewound')
   })
 
-  it('refuses a range that ends in a running turn, runs backwards, or was read before a rewind', async () => {
-    snapshot = turns()
-    working = true
-    await expect(ranged('a3', 'a5')).rejects.toThrow('still running')
-    expect((await texts((await ranged('a1', 'a3')).uri)).texts).toHaveLength(4)
-    working = false
-    await expect(ranged('a5', 'a1')).rejects.toThrow('ends before it starts')
-    await expect(ranged('a1', 'a3', 'e0')).rejects.toThrow('changed since')
+  it('rejects stale creation options instead of widening an old client request', () => {
+    const input = {
+      source: { kind: 'structured', sessionId: 'claude_source', workspaceId: 'repo::/main' },
+      title: 'Plan'
+    }
+    for (const range of [
+      { fromItemId: 'a3', toItemId: 'a5', epoch: 'e1' },
+      { fromItemId: 'a5', toItemId: 'a1', epoch: 'e1' },
+      { fromItemId: 'a1', toItemId: 'a3', epoch: 'e0' }
+    ]) {
+      expect(ConversationReferenceCreateParams.safeParse({ ...input, range }).success).toBe(false)
+    }
+    expect(
+      ConversationReferenceCreateParams.safeParse({ ...input, follow: 'snapshot' }).success
+    ).toBe(false)
   })
 })
 
 describe('source boundaries', () => {
-  it('clips before search and never lets cursors or a follow change widen a selection', async () => {
+  it('clips before search and never lets a link edit widen a selection', async () => {
     snapshot = at('e1', [
       said('1', 'user', 'private', 1),
       said('2', 'assistant', 'same secret same', 2),
       said('3', 'user', 'next', 3)
     ])
-    const { uri } = await create()
-    const version = (await readLocalConversationReference({ reference: uri }))!.version
-    const narrow = await retargetLocalConversationReference({
-      reference: uri,
-      version,
-      follow: 'live',
-      selection: { kind: 'excerpt', message: 1, start: 12, end: 16 }
-    })
-    const reference = narrow!.uri
+    const reference = await oldGuard({ kind: 'excerpt', message: 1, start: 12, end: 16 }, 'live')
     const page = await readLocalConversationReference({ reference })
     expect(page?.messages).toMatchObject([{ messageIndex: 1, textOffset: 12, text: 'same' }])
     expect(
       (await readLocalConversationReference({ reference, query: 'secret' }))?.messages
     ).toEqual([])
-    await expect(
-      retargetLocalConversationReference({
-        reference,
-        version: page!.version,
-        follow: 'snapshot',
-        selection: { kind: 'all' }
-      })
-    ).rejects.toThrow('changed')
+    await expect(texts(reference.replace('&from=1', ''))).rejects.toThrow('no longer matches')
     snapshot = at('e1', [
       said('1', 'user', 'private', 1),
       said('2', 'assistant', 'same secret else', 2),
@@ -235,14 +308,7 @@ describe('source boundaries', () => {
       said('3', 'user', 'new', 3),
       said('4', 'assistant', 'answer', 4)
     ])
-    const { uri } = await create()
-    const version = (await readLocalConversationReference({ reference: uri }))!.version
-    const { uri: reference } = (await retargetLocalConversationReference({
-      reference: uri,
-      version,
-      follow: 'live',
-      selection: { kind: 'recent', turns: 1 }
-    }))!
+    const reference = await oldGuard({ kind: 'recent', turns: 1 }, 'live')
     const page = await readLocalConversationReference({ reference, limit: 1 })
     const forged = JSON.parse(Buffer.from(page!.nextCursor!, 'base64url').toString())
     forged.message = 0
@@ -264,13 +330,9 @@ describe('source boundaries', () => {
     ).rejects.toThrow('changed')
   })
   it('reads old live links, then rejects a permission loss during a read', async () => {
-    const { uri: reference } = await saveConversationReference(
-      {
-        source: { kind: 'structured', sessionId: 'claude_source', workspaceId: 'repo::/main' },
-        title: 'Old'
-      },
-      'claude'
-    )
+    const reference = oldReference()
+    await expect(texts(`${reference}&at=2`)).rejects.toThrow('no longer matches')
+    await expect(texts(`${reference}&from=1`)).rejects.toThrow('no longer matches')
     expect((await texts(reference)).texts).toEqual(['plan the map', 'lanes'])
     let allowed = true
     await expect(
@@ -291,8 +353,8 @@ describe('source boundaries', () => {
   it('counts only distinct returned messages for this user turn, and verifies citation and retry provenance', async () => {
     const ref = await create()
     const reference = ref.uri
-    const sessionId = 'claude_source'
-    snapshot = at('e1', [...snapshot.items, said('3', 'user', conversationReferenceToken(ref), 3)])
+    const sessionId = 'claude_target'
+    target = at('target', [said('3', 'user', conversationReferenceToken(ref), 3)])
     const read = async (req: ConversationReferenceRead) =>
       (await readLocalConversationReference(req))!
     const check = () => {}
@@ -351,7 +413,8 @@ describe('source boundaries', () => {
     expect(await status()).toEqual({ state: 'read', count: 2 })
     const link = first.messages[0]!.citation!
     const citation = link.split('&cite=')[1]!.slice(0, -1)
-    snapshot = at('e1', [...snapshot.items, said('4', 'assistant', link, 4)])
+    target = at('target', [...target.items, said('4', 'assistant', link, 4)])
+    snapshot = at('e1', [...snapshot.items, said('a3', 'user', 'append', 3)])
     const jump = { reference, activity: { sessionId, messageId: '4', citation } }
     expect(
       (await readWithConversationActivity(jump, read, check)).messages.map((m) => m.text)
@@ -363,5 +426,7 @@ describe('source boundaries', () => {
         check
       )
     ).rejects.toThrow('does not match')
+    snapshot = at('e1', [said('a1', 'user', 'replaced', 1), ...snapshot.items.slice(1)])
+    await expect(readWithConversationActivity(jump, read, check)).rejects.toThrow('changed')
   })
 })

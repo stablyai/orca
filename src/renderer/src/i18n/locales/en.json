@@ -25826,6 +25826,16 @@
         "open": "New chat there"
       },
       "conversationReference": {
+        "noProject": "Unknown project",
+        "history": "Conversations",
+        "reading": "Reading…",
+        "missing": "Source unavailable",
+        "failed": "Read failed",
+        "count": "{{count}} read",
+        "added": "Added",
+        "fixed": "Fixed version",
+        "changed": "Source unavailable or changed. Retry or attach it again.",
+        "historyFailed": "Conversation history unavailable",
         "source": "Referenced conversation",
         "remove": "Remove conversation reference",
         "differentHost": "This agent cannot reach the conversation on its source host. Open the chat on that host to reference it.",
