@@ -119,11 +119,17 @@ export function startLaunchPicture(): void {
       const giveUpAt = performance.now() + PRESS_WITHIN_MS
       let movedOn = false
       window.addEventListener('pointerdown', () => (movedOn = true), { once: true, capture: true })
+      let { focused } = facts()
+      // Another screen can cover Home without a touch here, as when a notification opens.
+      onFacts((next) => {
+        movedOn ||= focused && !next.focused
+        focused = next.focused
+      })
       const attempt = (held: readonly Target[]): void => {
         if (movedOn) {
           return
         }
-        if (!pressSameTarget(tap, held) && performance.now() < giveUpAt) {
+        if (!(focused && pressSameTarget(tap, held)) && performance.now() < giveUpAt) {
           setTimeout(() => attempt(held), 60)
         }
       }
