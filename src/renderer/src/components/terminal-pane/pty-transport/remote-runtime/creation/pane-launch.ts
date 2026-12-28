@@ -1,5 +1,5 @@
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RuntimeEnsureAgentSessionResult } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   hostedAgentPromptHostFacts,
@@ -132,7 +132,7 @@ export class PaneLaunch {
       'agent-session',
       (timeoutMs) =>
         providerSession
-          ? hostCalls.callForCreate<RuntimeEnsureAgentSessionResult>(
+          ? hostCalls.callForCreate<RpcResultByMethod['terminal.ensureAgentSession']>(
               'terminal.ensureAgentSession',
               ensureAgentSessionRequest(
                 this.inputs,
@@ -140,7 +140,10 @@ export class PaneLaunch {
                 providerSession,
                 terminalOptions,
                 sourcePaneOptions
-              ),
+              ) satisfies Omit<
+                Extract<RpcSendParams<'terminal.ensureAgentSession'>, { kind: 'explicit' }>,
+                'agent'
+              >,
               timeoutMs
             )
           : hostCalls.callForCreate(
