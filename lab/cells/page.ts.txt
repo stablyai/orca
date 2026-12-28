@@ -26,21 +26,22 @@ void (async () => {
   const seen: Record<string, number> = {}, ops: Record<string, () => unknown> = {}
   for (const k of KINDS) {
     ops[`parse ${k}`] = () => feed(terms[k], [...data[k], ...data[k]])
-    ops[`read ${k}`] = () => { for (let i = 0; i < 20; i++) seen[k] = readAll(terms[k]) }
+    ops[`read ${k}`] = () => { for (let i = 0; i < (k === 'tui' ? 400 : 20); i++) seen[k] = readAll(terms[k]) }
   }
   ops['resize logs'] = () => { terms.logs.resize(30, ROWS); terms.logs.resize(COLS, ROWS) }
   ops.open = () => { for (let i = 0; i < 50; i++) { new Terminal({ cols: COLS, rows: ROWS, scrollback: 5000, allowProposedApi: true }).dispose() } }
   const s = (window as any).require('net').connect(+P.env.BENCH_PORT, '127.0.0.1')
-  s.on('data', async () => {
+  s.on('data', async (d: any) => {
     const out: Record<string, number[]> = {}
     for (const [name, run] of Object.entries(ops)) {
+      if (P.env.OPS && !P.env.OPS.split(',').includes(name)) continue
       const c0 = P.cpuUsage(), t0 = performance.now()
       await run()
       const c = P.cpuUsage(c0)
       out[name] = [(c.user + c.system) / 1000, performance.now() - t0]
       await new Promise((r) => setTimeout(r, 0))
     }
-    s.write(JSON.stringify({ out, hash: KINDS.map((k) => seen[k]).join('|') }) + '\n')
+    s.write(JSON.stringify({ out, hash: d[0] === 104 ? KINDS.map((k) => readAll(terms[k])).join('|') : '' }) + '\n')
   })
   s.on('close', () => report({ closed: true }))
 })().catch((e) => report({ err: String(e?.stack ?? e) }))

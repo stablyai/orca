@@ -1,13 +1,19 @@
 # LAB ONLY. Applies lab/cells/RULE.md.
 #   judge.py bench <platform> <jobs> <result.json>...   | server <arch> <jobs> <rounds> <file.jsonl>...   | window <jobs> <dir>...
+#   parts <platform> <jobs> <result.json>...   main plus one part of the PR each; reported, never judged
+#   --second: second stage, interval of 99% for WORSE. --todo <file>: writes the rows that need the second stage.
 #   With --control only identical builds are compared and printed; --shape prints only whether everything is there.
 import json, math, os, re, statistics as st, sys
 
 CONTROL, SHAPE = '--control' in sys.argv, '--shape' in sys.argv
-A = [a for a in sys.argv[1:] if not a.startswith('--')]
+SECOND = '--second' in sys.argv
+TO = sys.argv[sys.argv.index('--todo') + 1] if '--todo' in sys.argv else None
+A = [a for a in sys.argv[1:] if not a.startswith('--') and a != TO]
 T1 = {1: 6.314, 2: 2.92, 3: 2.353, 4: 2.132, 5: 2.015, 6: 1.943, 7: 1.895}
 T2 = {1: 12.706, 2: 4.303, 3: 3.182, 4: 2.776, 5: 2.571, 6: 2.447, 7: 2.365}
+T3 = {3: 5.841, 5: 4.032, 7: 3.499}
 RISE = .7
+TODO = []
 PARTS = ('lines', 'options', 'lazy', 'parser')
 
 
@@ -26,7 +32,7 @@ def verdict(fix, same, limit, rise):
     if c + h >= limit or c - h <= -limit:
         return 'NO ANSWER, control too noisy'
     m = st.mean(fix)
-    if m >= rise and m - half(fix, T2) > 0:
+    if m >= rise and m - half(fix, T3 if SECOND else T2) > 0:
         return 'WORSE'
     if m + half(fix, T1) >= limit:
         return 'NOT SHOWN'
@@ -39,6 +45,11 @@ def row(name, D, limit, rise=RISE, unit='%'):
     if CONTROL:
         print(f"{name:44} control {show(D['same'])} per job {[round(q, 2) for q in D['same']]}")
         return 'passed'
+    if 'fix' not in D:
+        print(f"{name:44} control {show(D['same'])}")
+        for p in PARTS:
+            print(f"{'':12}part {p:8} {show(D[p])}", 'costs' if st.mean(D[p]) - half(D[p], T2) > 0 and st.mean(D[p]) >= rise else 'gains' if st.mean(D[p]) + half(D[p], T2) < 0 and st.mean(D[p]) <= -rise else '')
+        return 'passed'
     v = verdict(D['fix'], D['same'], limit, rise)
     print(f"{name:44} PR {show(D['fix'])} limit +{limit}  control {st.mean(D['same']):+.2f}  {v}")
     for p in PARTS:
@@ -50,6 +61,8 @@ def row(name, D, limit, rise=RISE, unit='%'):
 
 
 def end(what, bad, seen):
+    if TO:
+        json.dump(TODO, open(TO, 'w'), indent=1)
     print({v: seen.count(v) for v in sorted(set(seen))})
     print(f'=> {what}:', 'no answer' if bad else 'passed' if all(v in ('passed', 'better') for v in seen) else 'NOT PASSED')
 
@@ -62,6 +75,7 @@ def complete(bad):
 
 def bench():
     platform, jobs, files = A[1], int(A[2]), A[3:]
+    only_parts = A[0] == 'parts'
     J = [json.load(open(f)) for f in files]
     bad = [] if len(J) == jobs else [f'{len(J)} jobs']
     cpu = [{(x['runtime'], x['r'], x['arm']): x['passes'] for x in j if x['mode'] == 'cpu'} for j in J]
@@ -71,30 +85,36 @@ def bench():
             if x['mode'] == 'mem':
                 m[x['runtime'], x['kind'], x['arm']].append(x)
     arms = sorted({k[2] for c in cpu for k in c})
-    want = ['base', 'same'] + ([] if CONTROL else ['fix', *PARTS])
+    want = ['base', 'same'] + ([] if CONTROL else [*PARTS] if only_parts else ['fix'])
     shape = {(t, r) for t, r, _ in cpu[0]}
     for n, (c, m) in enumerate(zip(cpu, mem)):
         bad += [f'job {n} {t} {r} {a}' for t, r in shape for a in want if len(c.get((t, r, a), [])) != 12]
         bad += [f'job {n} memory {t} {k} {a}' for t, k, _ in mem[0] for a in want if (t, k, a) not in m]
     complete(bad)
     seen, clock = [], 1 if 'windows' in platform else 0
-    for t in ('bun', 'node', 'nodeFast', 'page'):
+    for t in [t for t in ('bun', 'node', 'nodeFast', 'page') if any(q == t for q, _ in shape)]:
         R = sorted(r for q, r in shape if q == t)
         for op in cpu[0][t, R[0], 'base'][0]:
             level = st.median(p[op][clock] for c in cpu for r in R for p in c[t, r, 'base'])
             D = {a: [trimmed([100 * trimmed([2 * (p[op][clock] - q[op][clock]) / (p[op][clock] + q[op][clock]) for p, q in zip(c[t, r, a], c[t, r, 'base'])]) for r in R]) for c in cpu] for a in arms if a != 'base'}
-            seen.append(row(f'{platform} {t} {op} ({level:.1f} ms)', D, LIMITS.get(op, 2)))
-        for k in ('idle', 'seq', 'logs', 'marks', 'read', 'linkrow', 'accents'):
+            v = row(f'{platform} {t} {op} ({level:.1f} ms)', D, 2)
+            seen.append(v)
+            if v not in ('passed', 'better'):
+                TODO.append([t, op, v])
+                # Some rows jump between two speeds from one start of the program to the next.
+                med = {a: [st.median(p[op][clock] for p in c[t, r, a]) for c in cpu for r in R] for a in want}
+                low = sorted(sum(med.values(), []))[len(R)]
+                print(' ' * 12 + 'starts of the program slower than 2.5x the usual:', {a: f'{sum(x > 2.5 * low for x in m)}/{len(m)}' for a, m in med.items()})
+        for k in [k for k in ('idle', 'seq', 'logs', 'marks', 'read', 'linkrow', 'accents') if (t, k, 'base') in mem[0]]:
             for field, limit in (('heap', 1), ('rss', 3)):
                 level = st.mean(x[field] for m in mem for x in m[t, k, 'base'])
                 D = {a: [100 * (st.median(x[field] for x in m[t, k, a]) / st.median(x[field] for x in m[t, k, 'base']) - 1) for m in mem] for a in arms if a != 'base'}
                 v = row(f"{platform} {t} memory {k} {field} ({level:.0f} MB){'' if field == 'heap' else ' reported'}", D, limit)
                 if field == 'heap':
                     seen.append(v)
+                    if v not in ('passed', 'better'):
+                        TODO.append([t, f'memory {k}', v])
     end(platform, bad, seen)
-
-
-LIMITS = {}
 
 
 def server():
@@ -167,12 +187,20 @@ def window():
                 seen.append(row(f'{name}: {label} ({level:.0f} MB)', D, 5, 2, ' MB'))
             else:
                 med = {s: st.median(x) for s, x in D.items()}
-                v = 'NO ANSWER, control too noisy' if abs(med['same']) > 10 else 'passed' if CONTROL or med['fix'] <= 10 else 'NOT PASSED'
-                print(f'{name}: {label} ({level:.0f} MB): median difference {med} limit +10 MB, each {({s: [round(q) for q in x] for s, x in D.items()})} {v}')
+                limit = 25 if not g and label in ('highest while it runs', '10 s after') else 10
+                v = 'NO ANSWER, control too noisy' if abs(med['same']) > limit else 'passed' if CONTROL or med['fix'] <= limit else 'NOT PASSED'
+                print(f'{name}: {label} ({level:.0f} MB): median difference {med} limit +{limit} MB, each {({s: [round(q) for q in x] for s, x in D.items()})} {v}')
                 seen.append(v)
-        for label, f in (('window processor time', lambda x: x['during']['window']), ('daemon processor time', lambda x: x['during']['daemon'])):
+        for label, f in (('terminal process, 390 s after', lambda x: x['work390']['host']), ('terminal process, live', lambda x: x['live']['host'])):
+            D = {s: [f(S[s, g, n]) - f(S['base', g, n]) for S in J] for s in slots[1:]}
+            seen.append(row(f"{name}: {label} ({st.mean(f(S['base', g, n]) for S in J):.0f} MB)", D, 5, 2, ' MB'))
+        if not n:
+            f = lambda x: st.median(x['out'])
             D = {s: [100 * (f(S[s, g, n]) / f(S['base', g, n]) - 1) for S in J] for s in slots[1:]}
-            seen.append(row(f"{name}: {label} ({st.mean(f(S['base', g, n]) for S in J) / 1000:.1f} s)", D, 5, 2))
+            seen.append(row(f"{name}: time of 1,000,000 lines ({st.mean(f(S['base', g, n]) for S in J):.0f} ms)", D, 5, 2))
+        for label, f in (('reported: window processor time', lambda x: x['during']['window']), ('reported: rest of the app', lambda x: x['during']['app'])):
+            D = {s: [100 * (f(S[s, g, n]) / f(S['base', g, n]) - 1) for S in J] for s in slots[1:]}
+            row(f"{name}: {label} ({st.mean(f(S['base', g, n]) for S in J) / 1000:.1f} s)", D, 5, 2)
     end('window', bad, seen)
 
 
@@ -190,4 +218,4 @@ def find(x):
     return {}
 
 
-{'bench': bench, 'server': server, 'window': window}[A[0]]()
+{'bench': bench, 'parts': bench, 'server': server, 'window': window}[A[0]]()

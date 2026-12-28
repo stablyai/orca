@@ -60,7 +60,7 @@ const cpu = (p) => {
 }
 const watched = async (f) => {
   const w = pids(/--type=renderer/).sort((a, b) => anon(b) - anon(a))[0],
-    s = pids(/daemon-entry/),
+    s = pids(/worker-thread-child-process-entry|^(?!.*--type=).*--remote-debugging-port/),
     c = () => [cpu(w), s.reduce((t, p) => t + cpu(p), 0)]
   let peak = 0,
     on = true
@@ -78,7 +78,7 @@ const watched = async (f) => {
     await t
   }
   const b = c()
-  return { peak: Math.round(peak), window: b[0] - a[0], daemon: b[1] - a[1], daemons: s.length }
+  return { peak: Math.round(peak), window: b[0] - a[0], app: b[1] - a[1], processes: s.length }
 }
 const linux = (label) => {
   const r = spawnSync('python3', ['-I', `${d.HERE}/../mem/smaps.py`, 'orca'], {
@@ -128,6 +128,7 @@ const read = async (label, n) => {
         : /^(?!.*--type=).*--remote-debugging-port/
     ),
     gpu: own(/--type=gpu-process/),
+    host: own(/worker-thread-child-process-entry/),
     ...(await heap())
   }
   d.log(label, n[label])

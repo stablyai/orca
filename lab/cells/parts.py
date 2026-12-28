@@ -1,6 +1,6 @@
 # LAB ONLY. parts.py <arm>   in a checkout: sets src/packages/xterm to main (base), the PR (fix) or main plus one part of the PR.
 import re, subprocess, sys
-BASE, FIX, X = '2017aa53d8e', '4f221054030', 'src/packages/xterm/'
+BASE, FIX, X = '936d16c9b179710a104ad5d117e773a95efef05b', 'e771668370112e1ac4f8abfa259a58676eebc413', 'src/packages/xterm/'
 arm = sys.argv[1]
 git = lambda *a: subprocess.run(('git',) + a, check=True, capture_output=True, encoding='utf-8').stdout
 S = X + 'src/common/'

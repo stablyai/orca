@@ -52,7 +52,7 @@ jobs:
           }
   test:
     needs: [plan, build]
-    if: always() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped')
+    if: always() && needs.plan.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && fromJSON(needs.plan.outputs.j).rounds[0] != null
     strategy:
       {
         fail-fast: false,

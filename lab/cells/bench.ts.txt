@@ -31,7 +31,9 @@ function setup() {
   }
   ops['resize logs'] = () => { terms.logs.resize(30, ROWS); terms.logs.resize(COLS, ROWS) }
   ops.open = () => { for (let i = 0; i < 100; i++) make().dispose() }
-  return { ops, ansi, terms }
+  for (const k of KINDS) ansi[k] = terms[k].getSnapshot().snapshotAnsi
+  const only = process.env.OPS?.split(',')
+  return { ops: Object.fromEntries(Object.entries(ops).filter(([k]) => !only || only.includes(k))), ansi, terms }
 }
 void (async () => {
   if (mode === 'mem') await memory()
@@ -39,7 +41,7 @@ void (async () => {
     const { ops, ansi, terms } = setup()
     await new Promise<void>((done) => {
       const s = connect(+process.env.BENCH_PORT!, '127.0.0.1')
-      s.on('data', async () => {
+      s.on('data', async (d) => {
         const out: Record<string, number[]> = {}
         for (const [name, run] of Object.entries(ops)) {
           const c0 = process.cpuUsage(), t0 = performance.now()
@@ -48,7 +50,7 @@ void (async () => {
           out[name] = [(c.user + c.system) / 1000, performance.now() - t0]
           await new Promise((r) => setImmediate(r))
         }
-        const hash = createHash('sha256').update(KINDS.map((k) => ansi[k] + terms[k].getSnapshot().snapshotAnsi).join('|')).digest('hex').slice(0, 16)
+        const hash = d[0] !== 104 ? '' : createHash('sha256').update(KINDS.map((k) => ansi[k] + terms[k].getSnapshot().snapshotAnsi).join('|')).digest('hex').slice(0, 16)
         s.write(JSON.stringify({ out, hash }) + '\n')
       })
       s.on('close', () => done()); s.on('error', () => done())

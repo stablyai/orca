@@ -1,11 +1,11 @@
 {
   "from": "",
-  "trial": "1",
+  "trial": "",
   "arch": ["x64", "arm64"],
-  "rounds": [1],
-  "arms": ["base@gpu", "same@gpu", "base", "same", "base@gpu~", "same@gpu~"],
+  "rounds": [],
+  "arms": [],
   "builds": [
-    { "name": "base", "sha": "2017aa53d8e16f2bb0d232d0fec29d2e5f40974d" },
-    { "name": "fix", "sha": "4f221054030096eb321982e499e5e0b5936bb8c2" }
+    { "name": "base", "sha": "936d16c9b179710a104ad5d117e773a95efef05b" },
+    { "name": "fix", "sha": "e771668370112e1ac4f8abfa259a58676eebc413" }
   ]
 }

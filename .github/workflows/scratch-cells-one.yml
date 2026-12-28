@@ -32,6 +32,7 @@ jobs:
           set -euo pipefail
           from=$(jq -r .from <<<"$PLAN"); gh run download "${from:-$GITHUB_RUN_ID}" -R "$GITHUB_REPOSITORY" -n "cells-${{ inputs.runner }}" -D dl; tar -C ~ -xzf dl/w.tar.gz
           cp lab/cells/{run.py,electron-main.cjs,rounds.json} ~/w/; cd ~/w
+          export ONLY=$(jq -c '.only // empty' <<<"$PLAN")
           r=$(jq -r .rounds <<<"$PLAN"); [ "$r" != rule ] || r="${{ inputs.runner }}"; date
           $(command -v python3 || command -v python) run.py "$r" "$(jq -r .memory <<<"$PLAN")" "cells-${{ inputs.runner }}-${{ inputs.n }}.json" "$(jq -r .arms <<<"$PLAN")"; date
       - if: always()

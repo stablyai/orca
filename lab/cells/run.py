@@ -10,6 +10,10 @@ ROUNDS = dict.fromkeys(RUNTIMES, int(sys.argv[1])) if sys.argv[1].isdigit() else
 KIND = {'same': 'base'}
 
 
+# Second stage only: the rows to measure, by runtime.
+ONLY = json.loads(os.environ.get('ONLY') or 'null')
+if ONLY:
+    ROUNDS = {k: v for k, v in ROUNDS.items() if k in ONLY}
 WARM, PASSES = 6, 12
 LOGS = os.path.join(HERE, 'logs')
 os.makedirs(LOGS, exist_ok=True)
@@ -52,6 +56,7 @@ def turns(runtime, arms):
                     folder = os.path.join(d, arm)
                     os.mkdir(folder)
                     cmd, env = command(runtime, arm, 'cpu', 'all', folder)
+                    env.update({'OPS': ONLY[runtime]} if ONLY else {})
                     env['BENCH_PORT'] = str(server.getsockname()[1])
                     # Outside the temporary folder, so a failed job still has it.
                     log = open(os.path.join(LOGS, f'{runtime}-{arm}.log'), 'wb')
@@ -62,7 +67,7 @@ def turns(runtime, arms):
             got, hashes = {arm: [] for arm in arms}, set()
             for i in range(WARM + PASSES):
                 for arm in random.sample(arms, len(arms)):
-                    S[arm].sendall(b'x')
+                    S[arm].sendall(b'h' if i % 6 == 5 else b'x')
                     line = b''
                     while not line.endswith(b'\n'):
                         part = S[arm].recv(4096)
