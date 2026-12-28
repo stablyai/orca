@@ -243,6 +243,7 @@ export async function resolveSetParentFields(
   client: RuntimeClient
 ): Promise<{
   crossStoreParent?: CrossStoreParentRef
+  crossStoreParentIsBotHome?: true
   botOwner?: WorkspaceBotOwner
   parentWorktree?: string
   matchFolderWorkspaces?: true

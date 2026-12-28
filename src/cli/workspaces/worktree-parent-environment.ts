@@ -268,7 +268,11 @@ export async function resolveCrossEnvironmentParentWithOwner(
 export async function resolveCrossEnvironmentSetParent(
   client: RuntimeClient,
   args: { flags: Map<string, string | boolean>; cwd: string; environment: ParentEnvironment }
-): Promise<{ crossStoreParent: CrossStoreParentRef; botOwner?: WorkspaceBotOwner }> {
+): Promise<{
+  crossStoreParent: CrossStoreParentRef
+  crossStoreParentIsBotHome?: true
+  botOwner?: WorkspaceBotOwner
+}> {
   const { crossStoreParent } = await resolveCrossEnvironmentParentWithOwner(client, args)
   const parent = parseWorkspaceKey(crossStoreParent.workspaceKey)
   if (!crossStoreParent.botOwned || parent?.type !== 'folder') {
@@ -285,7 +289,12 @@ export async function resolveCrossEnvironmentSetParent(
   const { installationId } = crossStoreParent
   return {
     crossStoreParent,
-    ...(bot ? { botOwner: { installationId, botId: bot.id, how: 'handed-over' } } : {})
+    ...(bot
+      ? {
+          crossStoreParentIsBotHome: true as const,
+          botOwner: { installationId, botId: bot.id, how: 'handed-over' as const }
+        }
+      : {})
   }
 }
 
