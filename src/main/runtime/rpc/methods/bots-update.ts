@@ -5,7 +5,7 @@ import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-con
 import { ownerOnly } from './bots/access/caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
-import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
+import { isAgentRpcCaller, isPersonRpcCaller } from '../callers/rpc-caller-identity'
 import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
@@ -32,6 +32,9 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
+  if (u.allowChatDeletion !== undefined && (isTeammate || !isPersonRpcCaller(context))) {
+    throw new InvalidArgumentError('Only the owner can allow a bot to delete chats in Orca.')
+  }
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)

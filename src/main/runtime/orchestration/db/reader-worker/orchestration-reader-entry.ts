@@ -1,6 +1,8 @@
 // The orchestration reader thread: read-only queries over the orchestration database, off the runtime's
 // thread. One request at a time (the client serializes them); each read's snapshot begins when it
 // arrives, so it sees every commit main finished before sending it.
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { CLIENT_ENVIRONMENT_PREFIX } from '../../federation/client-asks/client-ask-environment'
 import { parentPort } from 'node:worker_threads'
 import Database from '../../../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../../../sqlite/row-cache/sqlite-idle-shrink-timer'
@@ -138,6 +140,45 @@ function runRead(
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),
         reasons: readWorkerDockReasons(connection, request.args.reasonDispatchIds)
       }
+    case 'botChatPendingMail': {
+      // Check the whole lineage in one snapshot. A read handoff can belong to a Run
+      // the chat coordinates, even when it was not sent to the chat directly.
+      const { botId, ids } = request.args
+      return Boolean(
+        connection.db
+          .prepare(
+            `WITH targets AS (SELECT value AS id, ?2 || value AS handle FROM json_each(?1))
+           SELECT 1 FROM peer_questions_out
+           WHERE awaiting = 1 AND asker IN (SELECT handle FROM targets)
+           UNION ALL
+           SELECT 1 FROM federation_relay_items i
+           JOIN peer_mail_conversations c ON c.conversation_id = i.dispatch_id
+           WHERE i.direction = 'to_worker' AND i.kind = 'client_ask' AND i.acked_at IS NULL
+             AND c.role = 'home' AND c.environment_id LIKE ?3
+             AND c.local_party IN (SELECT handle FROM targets)
+           UNION ALL
+           SELECT 1 FROM open_bot_requests obr
+           CROSS JOIN bot_requests r ON r.message_id = obr.message_id
+           JOIN messages m ON m.id = r.message_id
+           LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+           WHERE r.to_bot_id = ?4 AND r.purpose = 'handoff' AND o.message_id IS NULL
+             AND (EXISTS (SELECT 1 FROM targets WHERE substr(m.to_handle, -length(id)) = id)
+               OR (m.read = 1 AND m.to_handle IN (
+                 SELECT 'run:' || h.run_id FROM run_coordinator_handles h
+                 JOIN runs t ON t.id = h.run_id
+                 JOIN targets s ON h.terminal_handle = s.handle
+                 WHERE t.coordinator_orca_session_id IS NULL OR t.coordinator_orca_session_id = s.id
+               )))
+           LIMIT 1`
+          )
+          .get(
+            JSON.stringify(ids),
+            ORCA_SESSION_ADDRESS_PREFIX,
+            `${CLIENT_ENVIRONMENT_PREFIX}%`,
+            botId
+          )
+      )
+    }
     case 'botItemCommentMail': {
       const row = connection.db
         .prepare('SELECT to_handle, read FROM messages WHERE id = ?')

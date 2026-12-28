@@ -142,6 +142,7 @@ export type BotRpcResults = {
   'bots.chats': { bot: string; chats: BotChatRow[] }
   'bots.chats.adoptContinuedHome': { adopted: boolean }
   'bots.chats.close': { bot: string; chats: BotChatCloseOutcome[] }
+  'bots.chats.delete': { chatId: string }
   'bots.chats.open': {
     bot: string
     chatId: string

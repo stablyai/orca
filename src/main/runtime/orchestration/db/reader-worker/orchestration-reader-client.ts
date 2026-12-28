@@ -90,6 +90,9 @@ const IN_PLACE: {
     reports: batchDispatchReports(connection, args.reportDispatchIds),
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
+  botChatPendingMail: () => {
+    throw new Error('botChatPendingMail needs an orchestration database file')
+  },
   botItemCommentMail: () => {
     throw new Error('botItemCommentMail needs an orchestration database file')
   },

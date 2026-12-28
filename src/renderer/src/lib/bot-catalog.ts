@@ -1,4 +1,12 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import {
+  captureRuntimeEnvironmentMachine,
+  getRuntimeEnvironmentRegistration
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { keepBotHostList, readKeptBotHostList } from './bot-host-kept-lists'
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
@@ -50,7 +58,7 @@ import {
   refreshBotHost,
   refreshBots
 } from './bot-host-refresh'
-import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
+import { botHostTarget, botRefKey, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -322,25 +330,69 @@ export async function createBot(
   return stampBotHost(listedHostId, bot)
 }
 
-/** Shown at once, so a second change made before the first lands builds on it. */
+const deletionPermissionUpdates = new Map<string, Promise<void>>()
+
+/** Show ordinary edits at once, but only show deletion permission confirmed by the host. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+  const { allowChatDeletion, ...optimistic } = updates
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
-  publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
-    undefined,
-    hostId
-  )
+  const host = botHostTarget(hostId)
+  const environmentId =
+    allowChatDeletion !== undefined && host.kind === 'environment'
+      ? pairingEnvironmentId(host.environmentId)
+      : undefined
+  const registration = environmentId && getRuntimeEnvironmentRegistration(environmentId)
+  const machine = environmentId ? captureRuntimeEnvironmentMachine(environmentId) : null
+  const checkPairing = () => {
+    if (
+      environmentId &&
+      (!registration || getRuntimeEnvironmentRegistration(environmentId) !== registration)
+    ) {
+      throw runtimeEnvironmentPairingChangedError()
+    }
+  }
+  const edit = (bots: readonly Bot[], change: (bot: Bot) => Bot) =>
+    bots.map((entry) => (entry.id === target.id ? change(entry) : entry))
+  if (Object.keys(optimistic).length) {
+    publish(
+      edit(readHostBots(hostId), (entry) => applyBotUpdates(entry, optimistic)),
+      undefined,
+      hostId
+    )
+  }
+  const save = async (): Promise<Bot> => {
+    checkPairing()
+    const { bot } = await callBotRpc(
+      target,
+      'bots.update',
+      { botId: target.id, updates },
+      registration
+        ? { expectedEnvironmentPairingRevision: registration.revision, beforeSend: checkPairing }
+        : undefined
+    )
+    if (allowChatDeletion !== undefined) {
+      if (bot.allowChatDeletion !== allowChatDeletion) {
+        throw new Error('This host did not confirm the chat deletion permission.')
+      }
+      if (machine && !machine.isProven()) {
+        throw runtimeEnvironmentPairingChangedError()
+      }
+      const confirmed = (entry: Bot) => ({ ...entry, allowChatDeletion: bot.allowChatDeletion })
+      const kept = environmentId && readKeptBotHostList(hostId)
+      if (kept) {
+        keepBotHostList(hostId, { bots: edit(kept.bots, confirmed) })
+      }
+      publish(edit(readHostBots(hostId), confirmed), undefined, hostId)
+    }
+    return stampBotHost(hostId, bot)
+  }
   markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
   try {
-    const { bot } = await callBotRpc(target, 'bots.update', {
-      botId: target.id,
-      updates
-    })
-    return stampBotHost(hostId, bot)
+    return allowChatDeletion === undefined
+      ? await save()
+      : await runKeyedSerializedOperation(deletionPermissionUpdates, botRefKey(target), save)
   } catch (error) {
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     const refused = {

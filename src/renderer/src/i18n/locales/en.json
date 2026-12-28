@@ -2578,7 +2578,9 @@
       "defaultSaveFailed": "Couldn’t save this setting for your bots.",
       "trackTasksDescription": "Bots list them under Needs you and In progress. When off, they are only in the chat.",
       "onlyForBot": "Only for {{name}}",
-      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}."
+      "permissionDefaultTooltipTeamDisabled": "{{configured}} is turned off by your team, so it starts in {{mode}}.",
+      "allowChatDeletion": "Allow chat deletion",
+      "allowChatDeletionDetail": "Let this bot permanently delete its own inactive side chats without asking you."
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
