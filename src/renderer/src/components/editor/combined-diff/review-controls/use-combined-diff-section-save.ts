@@ -60,17 +60,21 @@ export function useCombinedDiffSectionSave({
         return undefined
       }
       const modifiedEditor = modifiedEditorsRef.current.get(index)
-      if (!modifiedEditor && !section.dirty) {
-        return undefined
-      }
-
-      const absolutePath = joinGitFilePath(file.filePath, section.path)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.
       // Why first: a save earlier in this section's chain wrote it, maybe before state caught up.
       const previousWrite = writtenBySectionRef.current.get(section.key)
       const writtenContent =
         previousWrite?.operation === operation ? previousWrite.content : undefined
+      if (
+        !modifiedEditor &&
+        !section.dirty &&
+        (writtenContent === undefined || writtenContent === section.modifiedContent)
+      ) {
+        return 'written'
+      }
+
+      const absolutePath = joinGitFilePath(file.filePath, section.path)
       const loadedResult =
         section.diffResult?.kind === 'text' && !isPrunedTextDiffResult(section.diffResult)
           ? section.diffResult

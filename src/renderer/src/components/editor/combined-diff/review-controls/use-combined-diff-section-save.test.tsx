@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import type { editor } from 'monaco-editor'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -166,7 +165,10 @@ it.each([
 })
 
 // Data loss: the commit got text that was undone while Cmd+S was still writing it.
-it('lets Stage read the undone text when an earlier save is still writing', async () => {
+it.each([
+  { shown: 'on disk\n', name: 'undone since' },
+  { shown: 'typed, not saved\n', name: 'unchanged' }
+])('lets Stage read a section whose earlier save is still writing: $name', async ({ shown }) => {
   let finishWrite = (): void => {}
   const writing = new Promise<void>((resolve) => (finishWrite = resolve))
   const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
@@ -174,15 +176,9 @@ it('lets Stage read the undone text when an earlier save is still writing', asyn
   const { result } = renderSectionSave(() => {})
   const save = result.current.handleSectionSaveRef.current(0)
   await vi.waitFor(() => expect(disk.writeFile).toHaveBeenCalled())
-  const undone = { getValue: () => 'on disk\n', getModel: () => null }
-  result.current.modifiedEditorsRef.current.set(
-    0,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the save calls only getValue and getModel.
-    undone as unknown as editor.IStandaloneCodeEditor
-  )
   act(() =>
     result.current.setSections((prev) =>
-      prev.map((s) => ({ ...s, modifiedContent: 'on disk\n', dirty: false }))
+      prev.map((s) => ({ ...s, modifiedContent: shown, dirty: false }))
     )
   )
 
@@ -190,7 +186,7 @@ it('lets Stage read the undone text when an earlier save is still writing', asyn
   finishWrite()
   await Promise.all([save, stage])
 
-  expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+  expect(disk.files.get('/repo/edited.ts')).toBe(shown)
 })
 
 // Data loss: converting a file to UTF-8 can't be undone, so Stage must not offer or do it.
