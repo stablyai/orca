@@ -24,6 +24,7 @@ import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAt
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
 import { useTranslate } from '@/i18n/use-translate'
+import { chatReadAloudSourceId, useReadingAloud } from '@/lib/speech/read-aloud-player'
 import { NativeChatGalleryMessageContext } from '../../media/images/gallery/native-chat-image-gallery-context'
 
 function messageIsStreaming(
@@ -54,6 +55,7 @@ export function NativeChatAssistantMessageRow({
   const {
     message,
     activeTurnIsWorking,
+    awaitsReader,
     trailingRun,
     continuesTurn = false,
     endsResponse,
@@ -86,13 +88,16 @@ export function NativeChatAssistantMessageRow({
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
   const inSheet = useContext(NativeChatInSubagentSheet)
+  // A reply being read keeps its row, or a resumed turn would take away Stop.
+  const reading = useReadingAloud(chatReadAloudSourceId(message.id))
   const showControls =
     !isSystem &&
     !isNarration &&
     !inSheet &&
-    (endsResponse ?? (words.length > 0 && !continuesTurn)) &&
     (words.length > 0 || hasImages) &&
-    activeTurnIsWorking !== true
+    (reading ||
+      ((endsResponse ?? (words.length > 0 && !continuesTurn)) &&
+        (activeTurnIsWorking !== true || awaitsReader === true)))
 
   return (
     <div

@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '../../../../lib/class-names'
+import { chatReadAloudSourceId } from '@/lib/speech/read-aloud-player'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { NativeChatCopyButton } from './NativeChatCopyButton'
 import { NativeChatReadAloudButton } from './NativeChatReadAloudButton'
@@ -53,7 +54,7 @@ export function NativeChatAgentControls({
       ) : null}
       {markdown.length > 0 ? (
         <NativeChatReadAloudButton
-          sourceId={`chat:${messageId ?? markdown}`}
+          sourceId={chatReadAloudSourceId(messageId ?? markdown)}
           markdown={withoutNativeChatVisualDirectiveLines(markdown)}
           className={ROW_ACTION_TONE}
         />

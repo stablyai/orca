@@ -72,6 +72,8 @@ export type NativeChatMessageSlot = {
   turnKey: string | undefined
   /** The row's own turn is the one still running, so its tools stay live. */
   activeTurnIsWorking: boolean
+  /** That turn waits on the reader and this row's words are complete, so it offers its actions. */
+  awaitsReader?: boolean
   /** Only newer speech/actions settle the trailing run; reasoning stays in the batch. */
   trailingRun: boolean
   /** Resolved approval/question stands in for the message it answered. */
@@ -255,6 +257,12 @@ export function buildNativeChatTranscript(
         message,
         turnKey,
         activeTurnIsWorking: workingRows[index]!,
+        // Codex can ask while it keeps writing, so trailing words may still grow.
+        ...(input.awaitingReader &&
+          workingRows[index] &&
+          !(index === trailingRunIndex && message.blocks.at(-1)?.type === 'text') && {
+            awaitsReader: true
+          }),
         trailingRun: index === trailingRunIndex,
         receipt,
         status: status ?? undefined,

@@ -94,6 +94,8 @@ export type MessageRowProps = {
   revealedDiff?: NativeChatDiffReveal
   expandSignal: boolean
   activeTurnIsWorking?: boolean
+  /** The working turn waits on the reader and this row's words are complete. */
+  awaitsReader?: boolean
   /** This row's tool run is the turn's last, so it is the one still live. */
   trailingRun?: boolean
   /** Response controls would overlap the next row. */

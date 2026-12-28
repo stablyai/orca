@@ -176,7 +176,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
         'flex flex-col gap-4',
         slot.continuesTurn &&
           !slot.endsBlock &&
-          !(slot.endsResponse && !slot.activeTurnIsWorking) &&
+          !(slot.endsResponse && (!slot.activeTurnIsWorking || slot.awaitsReader)) &&
           !newRowsMarkerBelow &&
           '-mb-2',
         // Into the row gap (gap-4) all but the one-line rows' own gap (gap-1.5,
@@ -235,6 +235,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           }
           expandSignal={context.expandSignal}
           activeTurnIsWorking={slot.activeTurnIsWorking}
+          awaitsReader={slot.awaitsReader}
           trailingRun={slot.trailingRun}
           continuesTurn={slot.continuesTurn}
           inAutomationTurn={slot.inAutomationTurn === true}

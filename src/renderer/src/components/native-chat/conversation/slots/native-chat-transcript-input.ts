@@ -31,6 +31,8 @@ export type NativeChatTranscriptSlotsInput = {
   queueSendsNext?: boolean
   /** Session-level lifecycle, which outlives a transcript that never said "done". */
   lifecycleWorking: boolean
+  /** The running turn is stopped on a question or approval for the reader. */
+  awaitingReader?: boolean
   /** Only where `/btw` listens: find the newest response that offers Fork. */
   forkOffer?: NativeChatSideChatForkOffer
   /** Whether a pure usage-limit notice row still renders in the transcript (e.g. Antigravity sign-in recovery). */
