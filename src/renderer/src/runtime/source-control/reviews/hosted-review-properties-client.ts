@@ -89,12 +89,14 @@ type HostedReviewPropertiesCacheEntry = {
   error: boolean
   reviewVersion: string | null
   pendingVersion?: string | null
+  retiredSeq?: number
   fetchedAt: number
   pending?: Promise<HostedReviewAccess | null>
 }
 
 export const hostedReviewPropertiesCache = new Map<string, HostedReviewPropertiesCacheEntry>()
 const hostedReviewPropertiesListeners = new Map<string, Set<() => void>>()
+let hostedReviewPropertiesRetirementSeq = 0
 
 export function subscribeHostedReviewPropertiesKey(
   key: string | null,
@@ -303,7 +305,8 @@ export function patchHostedReviewPropertiesLabels(
       ...current,
       access: { ...current.access, labels },
       pending: undefined,
-      pendingVersion: undefined
+      pendingVersion: undefined,
+      retiredSeq: current.pending ? ++hostedReviewPropertiesRetirementSeq : current.retiredSeq
     })
   } else if (current.pending) {
     // Drop the empty entry so an active hook or next visit starts a replacement read.

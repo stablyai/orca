@@ -141,6 +141,14 @@ function setupHarness(options?: {
       upstreamStatus: upstream
     }
   }
+  const eligibility = {
+    provider: 'github' as const,
+    review: { number: 42, url: 'https://github.com/acme/app/pull/42' },
+    canCreate: false,
+    blockedReason: 'existing_review' as const,
+    nextAction: 'open_existing_review' as const,
+    reviewLookupOutcome: 'found' as const
+  }
   vi.stubGlobal('api', {
     ...window.api,
     gh: {
@@ -175,32 +183,26 @@ function setupHarness(options?: {
     },
     hostedReview: {
       ...window.api?.hostedReview,
-      getCreationEligibility: vi.fn(async () => ({
-        provider: 'github' as const,
-        review: { number: 42, url: 'https://github.com/acme/app/pull/42' },
-        canCreate: false,
-        blockedReason: 'existing_review' as const,
-        nextAction: 'open_existing_review' as const,
-        reviewLookupOutcome: 'found' as const
-      })),
-      forBranch: vi.fn(async () =>
-        options?.hostedReviewForBranch ? options.hostedReviewForBranch() : null
-      )
+      getCreationEligibility: vi.fn(async () => eligibility),
+      forBranch: vi.fn(async () => options?.hostedReviewForBranch?.() ?? null)
     },
     runtime: {
       call: vi.fn(async ({ method }: { method: string }) => {
         if (method === 'hostedReview.properties') {
           c.props += 1
-          const result = heldProps
-            ? await heldProps.promise
-            : options?.propertiesDelay
-              ? await options.propertiesDelay()
-              : PROPS
+          const result = await (heldProps?.promise ?? options?.propertiesDelay?.() ?? PROPS)
           return { id: 'prop', ok: true, result }
         }
-        const result =
-          method === 'git.status' ? statusFor() : method === 'git.upstreamStatus' ? upstream : null
-        return { id: '1', ok: true, result }
+        return {
+          id: '1',
+          ok: true,
+          result:
+            method === 'git.status'
+              ? statusFor()
+              : method === 'git.upstreamStatus'
+                ? upstream
+                : null
+        }
       })
     }
   })
@@ -214,7 +216,14 @@ function setupHarness(options?: {
   }
 }
 
-function seedStore(worktrees: Worktree[], prs: [string, PRInfo | null][]): void {
+function seedStore(
+  worktrees: Worktree[],
+  prs: [string, PRInfo | null][],
+  hostedReviewCache: Record<
+    string,
+    { data: HostedReviewInfo; fetchedAt: number; providerReadGeneration: number }
+  > = {}
+): void {
   const fetchedAt = Date.now()
   useAppStore.setState({
     repos: [REPO],
@@ -222,9 +231,24 @@ function seedStore(worktrees: Worktree[], prs: [string, PRInfo | null][]): void 
     prCache: Object.fromEntries(prs.map(([b, pr]) => [prKey(b), { data: pr, fetchedAt }])),
     checksCache: {},
     commentsCache: {},
-    hostedReviewCache: {},
+    hostedReviewCache,
     prRefreshStates: {}
   })
+}
+const seedSingle = (id: string, pr = makePR(42)) => {
+  const wt = makeWt(id, 'feature-42')
+  seedStore([wt], [['feature-42', pr]])
+  return { wt, obs: makeObs() }
+}
+const seedMany = (n: number, wtPfx: string, brPfx: string, firstPr: number, headPfx?: string) => {
+  const wts = Array.from({ length: n }, (_, i) =>
+    makeWt(`${wtPfx}-${i + 1}`, `${brPfx}-${i + 1}`, headPfx ? `${headPfx}-${i + 1}` : undefined)
+  )
+  seedStore(
+    wts,
+    wts.map((_w, i): [string, PRInfo] => [`${brPfx}-${i + 1}`, makePR(firstPr + i)])
+  )
+  return wts
 }
 
 type Obs = {
@@ -234,21 +258,16 @@ type Obs = {
 }
 const makeObs = (): Obs => ({ sk: [0, 0, 0, 0], groups: null, access: null })
 
+const usePanel = (wt: Worktree) =>
+  useChecksPanelGroups({ isPanelVisible: true, activeWorktree: wt, activeWorktreeId: wt.id })
+
 function PanelOnlyProbe({ wt, obs }: { wt: Worktree; obs: Obs }): null {
-  obs.groups = useChecksPanelGroups({
-    isPanelVisible: true,
-    activeWorktree: wt,
-    activeWorktreeId: wt.id
-  })
+  obs.groups = usePanel(wt)
   return null
 }
 
 function CombinedProbe({ wt, obs }: { wt: Worktree; obs: Obs }): null {
-  const groups = useChecksPanelGroups({
-    isPanelVisible: true,
-    activeWorktree: wt,
-    activeWorktreeId: wt.id
-  })
+  const groups = usePanel(wt)
   const { workspace, panel, checksRead, commentsRead, review, eligibility } = groups
   const ghPr = review.activeReview?.provider === 'github' ? review.pr : null
   const details = usePullRequestSidebarDetails(
@@ -265,20 +284,14 @@ function CombinedProbe({ wt, obs }: { wt: Worktree; obs: Obs }): null {
   )
   obs.groups = groups
   obs.access = access
-  const sk0 = Boolean(
-    ghPr && review.prNumber && !checksRead.checksLoaded && !checksRead.checksError
-  )
-  const sk1 = Boolean(
-    ghPr && review.prNumber && !commentsRead.commentsLoaded && !commentsRead.commentsError
-  )
-  const sk2 = Boolean(ghPr && details.loading)
-  const sk3 = Boolean(ghPr && access.loading)
+  const hasPr = Boolean(ghPr && review.prNumber)
+  const s0 = Number(hasPr && !checksRead.checksLoaded && !checksRead.checksError)
+  const s1 = Number(hasPr && !commentsRead.commentsLoaded && !commentsRead.commentsError)
+  const s2 = Number(Boolean(ghPr && details.loading))
+  const s3 = Number(Boolean(ghPr && access.loading))
   useLayoutEffect(() => {
-    obs.sk[0] += Number(sk0)
-    obs.sk[1] += Number(sk1)
-    obs.sk[2] += Number(sk2)
-    obs.sk[3] += Number(sk3)
-  }, [sk0, sk1, sk2, sk3, obs])
+    obs.sk = [obs.sk[0] + s0, obs.sk[1] + s1, obs.sk[2] + s2, obs.sk[3] + s3]
+  }, [s0, s1, s2, s3, obs])
   return null
 }
 
@@ -314,39 +327,38 @@ const updatePr = (branch: string, pr: PRInfo) =>
     }))
   )
 
-function trackEvents() {
+const trackEvents = () => {
   const counts = [0, 0]
   const spies = (
     [
       [window, 'focus', 0],
       [document, 'visibilitychange', 1]
     ] as const
-  ).flatMap(([target, name, idx]) => {
-    const add = target.addEventListener.bind(target)
-    const rem = target.removeEventListener.bind(target)
+  ).flatMap(([t, n, i]) => {
+    const [add, rem] = [t.addEventListener.bind(t), t.removeEventListener.bind(t)]
     return [
-      vi.spyOn(target, 'addEventListener').mockImplementation((t, l, o) => {
-        counts[idx] += Number(t === name)
-        return add(t, l, o)
-      }),
-      vi.spyOn(target, 'removeEventListener').mockImplementation((t, l, o) => {
-        counts[idx] -= Number(t === name)
-        return rem(t, l, o)
-      })
+      vi
+        .spyOn(t, 'addEventListener')
+        .mockImplementation((k, l, o) => ((counts[i] += Number(k === n)), add(k, l, o))),
+      vi
+        .spyOn(t, 'removeEventListener')
+        .mockImplementation((k, l, o) => ((counts[i] -= Number(k === n)), rem(k, l, o)))
     ]
   })
   return { counts, restore: () => spies.forEach((s) => s.mockRestore()) }
 }
 
-beforeAll(async () => {
-  await import('@/store/github/github-async-actions')
-})
+const clearCaches = () => {
+  workItemDetailsCache.clear()
+  hostedReviewPropertiesCache.clear()
+}
+
+beforeAll(() => import('@/store/github/github-async-actions').then(() => undefined))
 
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-16T12:00:00Z'))
-  workItemDetailsCache.clear()
-  hostedReviewPropertiesCache.clear()
+  clearCaches()
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -356,8 +368,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
-  workItemDetailsCache.clear()
-  hostedReviewPropertiesCache.clear()
+  clearCaches()
   useAppStore.setState(initialStoreState, true)
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -408,11 +419,8 @@ describe('pull request sidebar properties revisit caching and scale contract', (
 
   it('dedupes overlapping cold mounts, skips unchanged past-15s returns, re-reads once on updatedAt, and caps caches at 50', async () => {
     const { c, holdDetails, releaseDetails, holdProps, releaseProps } = setupHarness()
-    const [dDef, pDef] = [holdDetails(), holdProps()]
-    const wt = makeWt('wt-overlap', 'feature-42')
-    const pr = makePR(42)
-    const obs = makeObs()
-    seedStore([wt], [['feature-42', pr]])
+    const [dDef, pDef, pr] = [holdDetails(), holdProps(), makePR(42)]
+    const { wt, obs } = seedSingle('wt-overlap', pr)
     renderProbes([
       ['p1', wt, obs],
       ['p2', wt, makeObs()]
@@ -436,21 +444,16 @@ describe('pull request sidebar properties revisit caching and scale contract', (
     await advance(10)
     expect([c.details, c.props, obs.sk[2], obs.sk[3]]).toEqual([2, 2, 0, 0])
 
-    const wts = Array.from({ length: 60 }, (_, i) => makeWt(`wt-${i + 1}`, `branch-${i + 1}`))
-    seedStore(
-      wts,
-      wts.map((_w, i): [string, PRInfo] => [`branch-${i + 1}`, makePR(i + 1)])
-    )
-    for (let i = 0; i < 50; i += 1) {
-      renderProbe(wts[i], obs)
-      await advance(5)
+    const wts = seedMany(60, 'wt', 'branch', 1)
+    const visit = async (from: number, to: number) => {
+      for (let i = from; i < to; i += 1) {
+        renderProbe(wts[i], obs)
+        await advance(5)
+      }
     }
-    renderProbe(wts[0], obs)
-    await advance(5)
-    for (let i = 50; i < 60; i += 1) {
-      renderProbe(wts[i], obs)
-      await advance(5)
-    }
+    await visit(0, 50)
+    await visit(0, 1)
+    await visit(50, 60)
     expect([
       workItemDetailsCache.size,
       hostedReviewPropertiesCache.size,
@@ -463,9 +466,7 @@ describe('pull request sidebar properties revisit caching and scale contract', (
     'issues 0 properties reads and 0 listener broadcasts across %d unobserved manual Refreshes',
     async (clicks) => {
       const { c } = setupHarness()
-      const wt = makeWt('wt-unobs', 'feature-42')
-      seedStore([wt], [['feature-42', makePR(42)]])
-      const obs = makeObs()
+      const { wt, obs } = seedSingle('wt-unobs')
       const otherListener = vi.fn()
       const unsub = subscribeHostedReviewPropertiesKey(ghPropKey(999), otherListener)
       try {
@@ -486,6 +487,7 @@ describe('pull request sidebar properties revisit caching and scale contract', (
   )
 
   it('settles visible manual Refresh immediately while properties stay pending on GitHub and GitLab, warms cache when observed, and keeps raw reads live', async () => {
+    const glProject = { host: 'gitlab.example.com', path: 'acme/app' }
     const glReview: HostedReviewInfo = {
       provider: 'gitlab',
       number: 77,
@@ -496,13 +498,9 @@ describe('pull request sidebar properties revisit caching and scale contract', (
       updatedAt: '2026-12-16T10:00:00Z',
       mergeable: 'MERGEABLE',
       headSha: 'gl-sha-1',
-      gitlabProject: { host: 'gitlab.example.com', path: 'acme/app' }
+      gitlabProject: glProject
     }
-    const glTarget = {
-      provider: 'gitlab' as const,
-      number: 77,
-      projectRef: { host: 'gitlab.example.com', path: 'acme/app' }
-    }
+    const glTarget = { provider: 'gitlab' as const, number: 77, projectRef: glProject }
     let hostedReply: HostedReviewInfo | null = null
     const { c, holdProps, releaseProps } = setupHarness({
       hostedReviewForBranch: async () => hostedReply
@@ -510,6 +508,7 @@ describe('pull request sidebar properties revisit caching and scale contract', (
     const checkRefresh = async (obs: Obs, key: string, labelName: string) => {
       const before = c.props
       const pending = holdProps()
+      const labels = [{ name: labelName, color: '0e8a16' }]
       let settled = false
       let p!: Promise<void>
       act(
@@ -525,18 +524,14 @@ describe('pull request sidebar properties revisit caching and scale contract', (
         Boolean(hostedReviewPropertiesCache.get(key)?.pending)
       ]).toEqual([true, false, false, 1, true])
       await act(async () => {
-        pending.resolve({ ...PROPS, labels: [{ name: labelName, color: '0e8a16' }] })
+        pending.resolve({ ...PROPS, labels })
         await Promise.resolve()
       })
-      expect(hostedReviewPropertiesCache.get(key)?.access).toMatchObject({
-        labels: [{ name: labelName, color: '0e8a16' }]
-      })
+      expect(hostedReviewPropertiesCache.get(key)?.access).toMatchObject({ labels })
       releaseProps()
     }
 
-    const wt = makeWt('wt-refresh', 'feature-42')
-    seedStore([wt], [['feature-42', makePR(42)]])
-    const obs = makeObs()
+    const { wt, obs } = seedSingle('wt-refresh')
     renderProbe(wt, obs)
     await advance(10)
     await checkRefresh(obs, ghPropKey(42), 'gh-warmed')
@@ -558,13 +553,8 @@ describe('pull request sidebar properties revisit caching and scale contract', (
       REPO.executionHostId,
       true
     )
-    useAppStore.setState({
-      repos: [REPO],
-      worktreesByRepo: { [REPO.id]: [wtGl] },
-      prCache: {},
-      hostedReviewCache: {
-        [hostedKey]: { data: glReview, fetchedAt: Date.now(), providerReadGeneration: 1 }
-      }
+    seedStore([wtGl], [], {
+      [hostedKey]: { data: glReview, fetchedAt: Date.now(), providerReadGeneration: 1 }
     })
     renderProbe(wtGl, obs)
     await advance(10)
@@ -579,15 +569,9 @@ describe('pull request sidebar properties revisit caching and scale contract', (
     let deferred: PromiseWithResolvers<HostedReviewPropertiesResult> | null = null
     const { c } = setupHarness({
       propertiesDelay: () =>
-        deferred
-          ? deferred.promise
-          : fail
-            ? Promise.reject(new Error('err'))
-            : Promise.resolve(PROPS)
+        deferred?.promise ?? (fail ? Promise.reject(new Error('err')) : Promise.resolve(PROPS))
     })
-    const wt = makeWt('wt-fail', 'feature-42')
-    seedStore([wt], [['feature-42', makePR(42)]])
-    const obs = makeObs()
+    const { wt, obs } = seedSingle('wt-fail')
     renderProbe(wt, obs)
     await advance(1_000)
     expect([c.props, obs.access?.error]).toEqual([1, true])
@@ -620,52 +604,33 @@ describe('pull request sidebar properties revisit caching and scale contract', (
   })
 
   it('bounds reads, skeletons, timers, and listeners across 10 workspaces switched round-robin 100 times inside and past 15s', async () => {
-    const W = 10
-    const S = 100
-    const STALE = S / 2
+    const [W, S, STALE] = [10, 100, 50]
     const ev = trackEvents()
     try {
       const { c, getActiveMutated } = setupHarness({
         onEnqueuePRRefresh: async ({ candidate }) => {
-          if (!candidate?.cacheKey) {
-            return
+          const k = candidate?.cacheKey
+          if (k) {
+            await Promise.resolve()
+            useAppStore.setState((s) => {
+              const cur = s.prCache[k]
+              return cur ? { prCache: { ...s.prCache, [k]: { ...cur, fetchedAt: Date.now() } } } : s
+            })
           }
-          await Promise.resolve()
-          useAppStore.setState((s) => {
-            const cur = s.prCache[candidate.cacheKey!]
-            return cur
-              ? {
-                  prCache: {
-                    ...s.prCache,
-                    [candidate.cacheKey!]: { data: cur.data, fetchedAt: Date.now() }
-                  }
-                }
-              : s
-          })
         }
       })
-      const wts = Array.from({ length: W }, (_, i) =>
-        makeWt(`wt-rr-${i + 1}`, `feature-rr-${i + 1}`, `head-rr-${i + 1}`)
-      )
-      seedStore(
-        wts,
-        wts.map((_w, i): [string, PRInfo] => [`feature-rr-${i + 1}`, makePR(101 + i)])
-      )
+      const wts = seedMany(W, 'wt-rr', 'feature-rr', 101, 'head-rr')
       const obs = makeObs()
       const res = () => [vi.getTimerCount(), ...ev.counts, getActiveMutated()]
       let baseRes = [0, 0, 0, 0]
       for (let i = 0; i < W; i += 1) {
         renderProbe(wts[i], obs)
         await advance(1_000)
-        if (i === 0) {
-          baseRes = res()
-        }
+        baseRes = i === 0 ? res() : baseRes
       }
       const cold = [c.checks, c.comments, c.details, c.props]
       obs.sk = [0, 0, 0, 0]
-      const inside = [0, 0, 0]
-      const past = [0, 0, 0]
-      const peak = [...baseRes]
+      const [inside, past, peak] = [[0, 0, 0], [0, 0, 0], [...baseRes]]
       for (let step = 0; step < S; step += 1) {
         const b0 = { ...c }
         renderProbe(wts[step % W], obs)
@@ -677,31 +642,22 @@ describe('pull request sidebar properties revisit caching and scale contract', (
         res().forEach((v, i) => (peak[i] = Math.max(peak[i], v)))
       }
       renderProbe(null, obs)
-      expect([
-        cold,
-        obs.sk,
-        inside,
-        past,
-        c.card <= W + STALE && c.checks <= W + STALE && c.comments <= W + STALE,
-        c.details,
-        c.props,
-        workItemDetailsCache.size,
-        hostedReviewPropertiesCache.size,
-        peak,
-        res()
-      ]).toEqual([
+      const bounded = c.card <= W + STALE && c.checks <= W + STALE && c.comments <= W + STALE
+      expect([cold, obs.sk, inside, past, peak, res()]).toEqual([
         [W, W, W, W],
         [0, 0, 0, 0],
         [0, 0, 0],
         [STALE, STALE, STALE],
-        true,
-        W,
-        W,
-        W,
-        W,
         baseRes,
         [0, 0, 0, 0]
       ])
+      expect([
+        bounded,
+        c.details,
+        c.props,
+        workItemDetailsCache.size,
+        hostedReviewPropertiesCache.size
+      ]).toEqual([true, W, W, W, W])
     } finally {
       ev.restore()
     }

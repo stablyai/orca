@@ -75,14 +75,17 @@ function deriveAccessView(
   visible: boolean,
   cachedEntry: ReturnType<typeof hostedReviewPropertiesCache.get>
 ) {
-  const needsRead = Boolean(
-    visible &&
-    reviewKey &&
-    (!cachedEntry ||
-      (!cachedEntry.pending &&
-        !cachedEntry.error &&
-        (cachedEntry.access === null || cachedEntry.reviewVersion !== reviewVersion)))
-  )
+  const retirementToken =
+    !visible || !reviewKey
+      ? 0
+      : !cachedEntry
+        ? -1
+        : !cachedEntry.pending &&
+            !cachedEntry.error &&
+            cachedEntry.reviewVersion !== reviewVersion &&
+            cachedEntry.retiredSeq
+          ? cachedEntry.retiredSeq
+          : 0
   // Without an exact target there is nothing to ask, so the existing writes stay offered as before.
   const unresolved =
     Boolean(repo) && !reviewKey && repo?.kind !== 'folder' && isForge(review?.provider)
@@ -90,7 +93,7 @@ function deriveAccessView(
   const access: HostedReviewAccess | null = unresolved ? 'legacy' : (cachedEntry?.access ?? null)
   const error = Boolean(visible && reviewKey && cachedEntry && !pending && cachedEntry.error)
   const loading = Boolean(visible && reviewKey && !access && (pending || !cachedEntry?.error))
-  return { needsRead, access, error, loading }
+  return { retirementToken, access, error, loading }
 }
 
 /** The viewer's access to the exact review on its owner host, cached outside the component across revisits. */
@@ -130,7 +133,7 @@ export function useHostedReviewAccess(
       [reviewKey]
     )
   )
-  const { needsRead, access, error, loading } = deriveAccessView(
+  const { retirementToken, access, error, loading } = deriveAccessView(
     repo,
     review,
     reviewKey,
@@ -139,17 +142,24 @@ export function useHostedReviewAccess(
     cachedEntry
   )
   const live = useRef({ repo: boundRepo, target: boundTarget })
+  const lastReadInputRef = useRef<string | null>(null)
   useEffect(() => {
     live.current = { repo: boundRepo, target: boundTarget }
   })
 
+  const readInput = JSON.stringify([visible, reviewKey, reviewVersion, hasFreshnessStamp])
   useEffect(() => {
+    const inputChanged = lastReadInputRef.current !== readInput
+    lastReadInputRef.current = readInput
+    if (!inputChanged && !retirementToken) {
+      return
+    }
     const { repo: r, target: t } = live.current
     if (!visible || !reviewKey || !r || !t) {
       return
     }
     void readHostedReviewPropertiesCached(r, t, { reviewVersion, hasFreshnessStamp })
-  }, [visible, reviewKey, reviewVersion, hasFreshnessStamp, needsRead])
+  }, [visible, reviewKey, reviewVersion, hasFreshnessStamp, readInput, retirementToken])
 
   // Bind callbacks to the originating review and account so async completions never hit a newer review.
   const reload = useCallback(() => {
