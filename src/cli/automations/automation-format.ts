@@ -216,12 +216,6 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
   ].join('\n')
 }
 
-export function formatAutomationRemoved(result: { removed: boolean; id: string }): string {
-  return result.removed
-    ? `Removed automation ${result.id}.`
-    : `Automation ${result.id} not removed.`
-}
-
 function formatAutomationRunAcknowledgement(run: { id: string; status: string }): string {
   switch (run.status) {
     case 'pending':
