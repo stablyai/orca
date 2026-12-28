@@ -100,7 +100,7 @@
                 },
                 {
                   "el": "LineElapsed",
-                  "when": "!vars.hasWindowMarker && place.lineStartedAt != null",
+                  "when": "place.lineStartedAt != null",
                   "props": { "startedAt": "=place.lineStartedAt" }
                 },
                 {
