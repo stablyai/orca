@@ -289,7 +289,24 @@ export class RuntimeProjectGroupController {
       throw new Error('runtime_unavailable')
     }
     assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
-    const existing = store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
+    const move = options.relocateStatus
+    const selected =
+      move || options.statusOwner
+        ? resolveQualifiedFolderWorkspaceResult(
+            folderCatalogOf(store),
+            folderWorkspaceId,
+            options.statusOwner?.hostId
+          )
+        : undefined
+    if (selected && selected.kind !== 'selected') {
+      return null
+    }
+    const existing =
+      selected?.value.workspace ??
+      store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
+    if (options.statusOwner && existing?.createdAt !== options.statusOwner.createdAt) {
+      return null
+    }
     if (
       existing &&
       isLocalWslMoveRow(existing) &&
@@ -298,7 +315,7 @@ export class RuntimeProjectGroupController {
       return existing
     }
     if (typeof updates.folderPath === 'string' && updates.folderPath.trim().length > 0) {
-      const workspace = store.getFolderWorkspaces().find((entry) => entry.id === folderWorkspaceId)
+      const workspace = existing
       if (!workspace) {
         return null
       }
@@ -317,25 +334,16 @@ export class RuntimeProjectGroupController {
       // The path check awaited; a twin added meanwhile must not receive this update.
       assertUniqueIdWhenRequired(store, folderWorkspaceId, options)
     }
-    const move = options.relocateStatus
     if (move) {
-      const selected = resolveQualifiedFolderWorkspaceResult(
-        folderCatalogOf(store),
-        folderWorkspaceId
-      )
-      if (
-        selected.kind !== 'selected' ||
-        (options.statusOwner && selected.value.hostId !== options.statusOwner.hostId)
-      ) {
+      if (!existing) {
         return null
       }
-      const current = selected.value.workspace
       if (
-        current.createdAt !== move.createdAt ||
-        (current.workspaceStatusRevision ?? 0) !== (move.revision ?? 0) ||
-        current.workspaceStatus !== move.from
+        existing.createdAt !== move.createdAt ||
+        (existing.workspaceStatusRevision ?? 0) !== (move.revision ?? 0) ||
+        existing.workspaceStatus !== move.from
       ) {
-        return current
+        return existing
       }
       assertRelocationDestination(move, store.getUI?.().workspaceStatuses)
       updates = { ...updates, workspaceStatus: move.to }

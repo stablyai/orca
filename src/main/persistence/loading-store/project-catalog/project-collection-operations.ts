@@ -179,8 +179,10 @@ export class ProjectCollectionOperations {
     return this.folders().getFolderWorkspaces()
   }
 
-  getFolderWorkspace(id: string): FolderWorkspace | undefined {
-    return this.folders().getFolderWorkspace(id)
+  getFolderWorkspace(
+    ...args: Parameters<FolderWorkspacePersistenceOperations['getFolderWorkspace']>
+  ): FolderWorkspace | undefined {
+    return this.folders().getFolderWorkspace(...args)
   }
 
   createFolderWorkspace(

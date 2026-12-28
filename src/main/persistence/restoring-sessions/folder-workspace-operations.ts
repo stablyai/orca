@@ -52,9 +52,15 @@ export class FolderWorkspacePersistenceOperations {
     )
   }
 
-  /** Keyed, not a scan (`findFolderWorkspace`). */
-  getFolderWorkspace(id: string): FolderWorkspace | undefined {
-    return findFolderWorkspace(this.state.folderWorkspaces ?? [], id)
+  /** Keep unqualified reads indexed. Status edits must resolve the physical row on its owner. */
+  getFolderWorkspace(id: string, owner?: FolderWorkspaceStatusOwner): FolderWorkspace | undefined {
+    if (!owner) {
+      return findFolderWorkspace(this.state.folderWorkspaces ?? [], id)
+    }
+    const selected = resolveQualifiedFolderWorkspaceResult(this.state, id, owner.hostId)
+    return selected.kind === 'selected' && selected.value.workspace.createdAt === owner.createdAt
+      ? selected.value.workspace
+      : undefined
   }
 
   createFolderWorkspace(input: {
@@ -161,22 +167,15 @@ export class FolderWorkspacePersistenceOperations {
       DiffCommentBaseMutation,
     options?: { statusOwner?: FolderWorkspaceStatusOwner; operationId?: string }
   ): FolderWorkspace | null {
-    const workspace = findFolderWorkspace(this.state.folderWorkspaces ?? [], id, true)
     const owner = options?.statusOwner
-    if (
-      !workspace ||
-      (owner &&
-        (workspace.createdAt !== owner.createdAt ||
-          resolveQualifiedFolderWorkspaceResult(
-            {
-              folderWorkspaces: [workspace],
-              projectGroups: this.state.projectGroups,
-              repos: this.state.repos
-            },
-            id,
-            owner.hostId
-          ).kind !== 'selected'))
-    ) {
+    const workspace = owner
+      ? this.getFolderWorkspace(id, owner)
+      : findFolderWorkspace(this.state.folderWorkspaces ?? [], id, true)
+    if (!workspace) {
+      return null
+    }
+    const statusOnly = updates.workspaceStatus !== undefined && Object.keys(updates).length === 1
+    if (owner && !statusOnly && !findFolderWorkspace(this.state.folderWorkspaces ?? [], id, true)) {
       return null
     }
     const { isUnread, isArchived, folderPath } = workspace

@@ -49,8 +49,34 @@ it('preserves local and SSH twins across restart and refuses an unqualified stat
   ssh.workspaceStatus = 'qa'
   expect(store.updateFolderWorkspace('same', { workspaceStatus: 'completed' })).toBeNull()
   expect(
-    store.updateFolderWorkspace('same', { workspaceStatus: 'completed' }, { statusOwner })
+    store.updateFolderWorkspace(
+      'same',
+      { workspaceStatus: 'completed' },
+      {
+        statusOwner: { ...statusOwner, createdAt: local.createdAt - 1 }
+      }
+    )
   ).toBeNull()
+  expect(
+    store.updateFolderWorkspace(
+      'same',
+      { workspaceStatus: 'completed', name: 'wrong' },
+      { statusOwner }
+    )
+  ).toBeNull()
+  expect(
+    store.updateFolderWorkspace('same', { workspaceStatus: 'completed' }, { statusOwner })
+  ).toBe(local)
+  expect(ssh.workspaceStatus).toBe('qa')
+  expect(
+    store.updateFolderWorkspace(
+      'same',
+      { workspaceStatus: 'in-review' },
+      {
+        statusOwner: { hostId: 'ssh:box', createdAt: ssh.createdAt }
+      }
+    )
+  ).toBe(ssh)
   expect(store.removeFolderWorkspace('same')).toBe(false)
   await store.flushPendingOrThrowAsync()
   await closeTestStores()
@@ -61,12 +87,20 @@ it('preserves local and SSH twins across restart and refuses an unqualified stat
     expect.arrayContaining([
       expect.objectContaining({
         connectionId: null,
-        workspaceStatus: 'todo',
-        workspaceStatusRevision: 1
+        workspaceStatus: 'completed',
+        workspaceStatusRevision: 2
       }),
-      expect.objectContaining({ connectionId: 'box', workspaceStatus: 'qa' })
+      expect.objectContaining({
+        connectionId: 'box',
+        workspaceStatus: 'in-review',
+        workspaceStatusRevision: 1
+      })
     ])
   )
+  reopened.createFolderWorkspace(input)
+  expect(
+    reopened.updateFolderWorkspace('same', { workspaceStatus: 'todo' }, { statusOwner })
+  ).toBeNull()
 })
 
 it('refuses a folder listing exactly while another host claims one of its rows', () => {

@@ -76,7 +76,10 @@ export function registerFolderWorkspaceHandlers(
         rawArgs,
         'invalid_folder_workspace_update_args'
       )
-      const existing = store.getFolderWorkspace(args.folderWorkspaceId)
+      const existing = store.getFolderWorkspace(args.folderWorkspaceId, args.statusOwner)
+      if (args.statusOwner && !existing) {
+        return null
+      }
       const ref = { folderWorkspaceId: args.folderWorkspaceId }
       if (
         existing &&
@@ -89,7 +92,7 @@ export function registerFolderWorkspaceHandlers(
         typeof args.updates.folderPath === 'string' &&
         args.updates.folderPath.trim().length > 0
       ) {
-        const workspace = store.getFolderWorkspace(args.folderWorkspaceId)
+        const workspace = existing
         if (!workspace) {
           return null
         }

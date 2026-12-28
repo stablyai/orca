@@ -245,7 +245,9 @@ export function createFolderWorkspaceMutationActions(
                     folderWorkspaceId,
                     updates: relocateStatus ? {} : updates,
                     relocateStatus,
-                    ...(statusOwner ? { statusOwner, requireUniqueId: true } : {})
+                    statusOwner,
+                    requireUniqueId:
+                      statusOwner && Object.keys(updates).length > 1 ? true : undefined
                   },
                   { timeoutMs: 15_000, expectedEnvironmentRuntimeId }
                 )
