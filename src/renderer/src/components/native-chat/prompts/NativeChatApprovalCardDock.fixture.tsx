@@ -36,7 +36,7 @@ function Pane({ height }: { height: number }) {
   return (
     <div
       data-native-chat-root="true"
-      className="native-chat-appearance relative flex flex-col overflow-hidden bg-chat-pane"
+      className="native-chat-appearance relative flex flex-col overflow-hidden bg-chat-pane [container-type:size]"
       style={{ ...nativeChatAppearanceStyle({}), height }}
     >
       <NativeChatSubagentSheetLayer paneKey="fixture:approval-dock" sessionKey="fixture">

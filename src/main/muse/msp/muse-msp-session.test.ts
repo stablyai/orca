@@ -465,12 +465,11 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         expect(steered.answeredInTurn?.via).toBe('steer')
       }
 
-      // Steer rejected with -32030 falls back cleanly to turn/start.
+      // Ordinary send whose opportunistic steer is rejected with -32030 falls back cleanly to turn/start.
       const fallback = await h.adapter.dispatch({
         sessionId: IDENTITY.sessionId,
         fence: 1,
         clientMessageId: 'cm-c3',
-        liveTurnId: 'turn-1',
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'fallback-steer' }] }
       })
       expect(fallback.state).toBe('accepted')
