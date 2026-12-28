@@ -54,7 +54,7 @@ export function sendBackendBootstrap(
   isCurrent: () => boolean,
   role: BackendSupervisorRole,
   readWindowRestore: BackendSupervisorOptions['readWindowRestore'],
-  onError: (error: unknown) => void
+  onFailure: () => void
 ): () => void {
   const backendRestarted = role === 'runtime' && hasBootstrappedRuntime
   if (role === 'runtime') {
@@ -76,7 +76,7 @@ export function sendBackendBootstrap(
       desktopOwner && watchHandle
         ? { ...desktopOwner, socketPath: watchHandle.socketPath }
         : desktopOwner
-    const req = role ? backendBootstrapRequirements(role) : undefined
+    const req = backendBootstrapRequirements(role)
     const preferredSystemLanguages =
       role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
         ? app.getPreferredSystemLanguages().slice(0, 32)
@@ -105,12 +105,12 @@ export function sendBackendBootstrap(
       [port]
     )
   })
-  void bootstrap.catch((error) => {
+  void bootstrap.catch(() => {
     ownerWatch?.close()
     ownerWatch = undefined
     port.close()
     if (!closed && isCurrent()) {
-      onError(error)
+      onFailure()
     }
   })
   return () => ((closed = true), ownerWatch?.close(), (ownerWatch = undefined))
