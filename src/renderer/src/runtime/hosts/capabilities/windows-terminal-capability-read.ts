@@ -17,7 +17,7 @@ async function readSshHostCapabilities(
   target: RuntimeClientTarget,
   connectionId: string
 ): Promise<WindowsTerminalCapabilities> {
-  const capabilities = await callRuntimeRpc<Omit<WindowsTerminalCapabilities, 'isLoading'>>(
+  const capabilities = await callRuntimeRpc(
     target,
     'preflight.detectRemoteWindowsTerminalCapabilities',
     { connectionId },
@@ -50,9 +50,7 @@ export async function readWindowsTerminalCapabilities(
   const [wslAvailable, wslDistros, pwshAvailable, gitBashAvailable, hostPlatform] =
     await Promise.all([
       isAvailable('host.wsl.isAvailable'),
-      callRuntimeRpc<string[]>(target, 'host.wsl.listDistros', undefined, READ_OPTIONS).catch(
-        () => []
-      ),
+      callRuntimeRpc(target, 'host.wsl.listDistros', undefined, READ_OPTIONS).catch(() => []),
       isAvailable('host.pwsh.isAvailable'),
       isAvailable('host.gitBash.isAvailable'),
       readHostPlatform(target).catch(() => null)
