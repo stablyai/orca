@@ -50,18 +50,6 @@ function isNumberField(property: Property): boolean {
   return property.type === 'number' || property.type === 'integer'
 }
 
-// The card uses a text box. Show limits even when the server only supplied them in the schema.
-function fieldTitle(key: string, property: Property): string | undefined {
-  const { title, minimum, maximum } = property
-  if (!isNumberField(property)) {
-    return title
-  }
-  const lower = typeof minimum === 'number' ? `${minimum} ≤ ` : ''
-  const upper = typeof maximum === 'number' ? ` ≤ ${maximum}` : ''
-  const label = `${lower}${title || key}${upper}`
-  return property.type === 'integer' ? `${label} (integer)` : label
-}
-
 // Number() also accepts hexadecimal, binary and octal literals. Only decimal answers belong here.
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 
@@ -215,10 +203,9 @@ export function acpFormElicitationPresentation(
     const writeIn = writeIns && !otherKey && property.type !== 'boolean'
     const id = `q${index + 1}`
     const defaults = defaultChoiceValues(property)
-    const ownText = [fieldTitle(key, property), property.description].filter(Boolean)
+    const ownText = [property.title, property.description].filter(Boolean)
     // The form message is shared context, so it opens only the first card (or stands in for a bare field).
-    const shared =
-      message && (index === 0 || (!property.title && !property.description)) ? [message] : []
+    const shared = message && (index === 0 || ownText.length === 0) ? [message] : []
     const question: AgentJournalQuestion = {
       id,
       question: [...new Set([...shared, ...ownText])].join('\n\n'),
@@ -297,9 +284,7 @@ export function acpFormElicitationPresentation(
         if (question.multiSelect) {
           content[key] = values
         } else if (values[0] !== undefined) {
-          const property = properties[key]!
-          content[key] =
-            property.type === 'boolean' ? values[0] === 'true' : textFieldValue(property, values[0])
+          content[key] = properties[key]!.type === 'boolean' ? values[0] === 'true' : values[0]
         }
         if (otherKey && answer.other?.trim()) {
           content[otherKey] = answer.other
