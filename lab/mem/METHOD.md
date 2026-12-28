@@ -19,3 +19,7 @@ WORTH IT linux-server alone is worth it for memory only if its need is at least 
 CHANGED after trial round 9 (script checks only, its numbers are not used), before any counted round: the page cache is emptied before each host and each desktop session
 starts, because program pages cached earlier were charged to no limit and looked free; the daemon switch file must be on the host before the restart; the desktop
 limits go on to 24 16 12 8 MB, because Bun passed the lowest one. A limit that the kernel refuses to set counts as not enough.
+
+CONTROL, added before any counted round: every job runs Node twice (node, node2), so four setups in rotated order. Setups run one at a time, each in its own
+container whose server files are uploaded anew, so no two setups map the same files. The two Node sessions must agree within 8 % on own memory, program file
+pages and the container total, and within one limit step on need; else that job's memory is reported as unproven.

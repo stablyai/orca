@@ -53,10 +53,11 @@ async function reopen(v) {
     const l = await count(); n.lines = sum(l); n.shown = l.join(' ')
     n.mbAfter = mb(); n.disk = sum(disk())
     n.log = [...new Set(d.appLog().split('\n').filter((x) => /\[history\]/.test(x)).map((x) => x.replace(/:? [\w-]+::.*/, '').slice(0, 120)))]
-    if (v === 'after') must(n.lines.short === 0, `${n.lines.short} short`)
+    d.log('overlay', v, d.appLog().split('\n').filter((x) => /\[overlay\]/.test(x)).slice(0, 60).map((x) => x.replace('[overlay] ', '')).join(' | '))
+    if (v !== 'before') must(n.lines.short === 0, `${n.lines.short} short`)
   })
 }
-for (const v of ['before', 'before', 'after', 'after', 'before', 'after', 'before', 'after']) await reopen(v)
+for (const v of ['before', 'before', 'fifo', 'shown', 'before', 'shown', 'fifo', 'fifo', 'before', 'shown', 'before', 'fifo', 'shown']) await reopen(v)
 await step('daemon killed, app opened again: history read from disk', async (n) => {
   await d.quit(); const x = d.daemon().list[0]; process.kill(x.pid, 'SIGKILL'); await sleep(1500)
   await d.start(); await d.openProject(); await d.term().waitFor({ timeout: 30000 }); await sleep(12000); await d.clear()
