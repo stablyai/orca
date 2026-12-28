@@ -64,8 +64,14 @@ export function createBackendDesktopCoreCalls(
       senderId: 0,
       args: [call]
     }
-    return call.call === 'restoreTerminals' && signal
-      ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
+    return call.call === 'restoreTerminals' ||
+      call.call === 'getSshTarget' ||
+      call.call === 'listLocalSshTargetIds'
+      ? backend.readRuntimeControl(
+          BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+          params,
+          signal ?? AbortSignal.timeout(60_000)
+        )
       : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
   }
 

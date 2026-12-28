@@ -57,6 +57,7 @@ export function startBackendBrowserStartup(
   let extensionChange = Promise.resolve()
   let connectionGeneration = 0
   let disposed = false
+  let disposeSsh: (() => void) | undefined
 
   setAgentBrowserUseEnabledResolver(
     () =>
@@ -110,6 +111,15 @@ export function startBackendBrowserStartup(
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
+      const { installHostedSshBrowserRoutes } =
+        await import('../backend-desktop/backend-hosted-ssh-route')
+      if (disposed) {
+        return
+      }
+      disposeSsh = installHostedSshBrowserRoutes(coreCalls, async (targetId) => {
+        const { clearTargetBrowserStorage } = await import('../ipc/ssh/ssh-electron-desktop-host')
+        await clearTargetBrowserStorage(targetId)
+      })
       await whenBackendTeamCapabilitiesReady()
       await applyExtensions(false)
       await hub.initializeBrowserSessionsForApp({
@@ -192,6 +202,7 @@ export function startBackendBrowserStartup(
         return
       }
       disposed = true
+      disposeSsh?.()
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)

@@ -1,3 +1,4 @@
+import { openHostedSshRoute } from './backend-hosted-ssh-route'
 import {
   HOSTED_BROWSER_EVENT,
   type HostedCall,
@@ -37,6 +38,7 @@ type Handle = {
   abort: AbortController
   stop: () => void
   subscription?: RemoteRuntimeTransportSubscription
+  ssh?: Awaited<ReturnType<typeof openHostedSshRoute>>
   route?: PairedRuntimeBrowserNetworkRoute
 }
 
@@ -57,7 +59,7 @@ export function createHostedBrowserSockets(
     handle.stop()
     handle.abort.abort()
     handle.subscription?.close()
-    await handle.route?.close()
+    await (handle.ssh ?? handle.route)?.close()
   }
 
   async function resolve({ environmentId, pairingRevision }: HostedServer, signal: AbortSignal) {
@@ -106,6 +108,7 @@ export function createHostedBrowserSockets(
     const { id } = call
     const current = handles.get(id)
     switch (call.op) {
+      case 'sshRoute':
       case 'lease':
       case 'route':
         break
@@ -123,9 +126,17 @@ export function createHostedBrowserSockets(
             }
             throw error
           })
+      case 'probe':
+        if (!current?.ssh) {
+          throw new Error('Browser route closed')
+        }
+        return current.ssh.probeForwarding()
       case 'suspend':
         return current?.route?.suspend()
       case 'reconnect':
+        if (current?.ssh) {
+          return current.ssh.listen()
+        }
         if (!current?.route) {
           throw new Error('Browser route closed')
         }
@@ -141,27 +152,27 @@ export function createHostedBrowserSockets(
         .catch(() => close(id))
         .catch(() => {})
     }
-    // First control connection after restart also advances transport generation, without retiring the pairing.
-    const incarnation = getRuntimeEnvironmentCapabilityIncarnation(call.environmentId)
-    const retire = (environmentId: string) => {
-      if (environmentId === call.environmentId) {
-        void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
-        void close(id).catch(() => {})
+    const handle: Handle = { abort, stop() {} }
+    if (call.op !== 'sshRoute') {
+      // First control connection after restart also advances transport generation, without retiring the pairing.
+      const incarnation = getRuntimeEnvironmentCapabilityIncarnation(call.environmentId)
+      const retire = (environmentId: string) => {
+        if (environmentId === call.environmentId) {
+          void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
+          void close(id).catch(() => {})
+        }
       }
-    }
-    const offRemoval = onRuntimeEnvironmentRemoved(retire)
-    const offGeneration = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-      if (
-        retired === call.environmentId &&
-        (getRuntimeEnvironmentCapabilityIncarnation(retired) !== incarnation ||
-          isRuntimeEnvironmentManuallyDisconnected(retired))
-      ) {
-        retire(retired)
-      }
-    })
-    const handle: Handle = {
-      abort,
-      stop() {
+      const offRemoval = onRuntimeEnvironmentRemoved(retire)
+      const offGeneration = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
+        if (
+          retired === call.environmentId &&
+          (getRuntimeEnvironmentCapabilityIncarnation(retired) !== incarnation ||
+            isRuntimeEnvironmentManuallyDisconnected(retired))
+        ) {
+          retire(retired)
+        }
+      })
+      handle.stop = () => {
         offRemoval()
         offGeneration()
       }
@@ -171,6 +182,14 @@ export function createHostedBrowserSockets(
     signal.addEventListener('abort', cancel, { once: true })
     try {
       signal.throwIfAborted()
+      if (call.op === 'sshRoute') {
+        handle.ssh = await openHostedSshRoute(call.targetId, abort.signal)
+        if (!handle.ssh) {
+          await close(id)
+          return { gone: true }
+        }
+        return await handle.ssh.listen(call.port)
+      }
       if (call.op === 'route') {
         const route = new PairedRuntimeBrowserNetworkRoute({
           environmentId: call.environmentId,
@@ -237,7 +256,7 @@ export function createHostedBrowserSockets(
     } catch (error) {
       await close(id)
       if (
-        call.op === 'route' &&
+        call.op !== 'lease' &&
         call.port &&
         error instanceof Error &&
         'code' in error &&

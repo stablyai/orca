@@ -1,10 +1,7 @@
-import type { HostedServer } from '#shared/backend/backend-hosted-browser'
-import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
-import type { BrowserHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { HostedServer, HostedRoute } from '#shared/backend/backend-hosted-browser'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PairedRuntimeTunnelSubscribe } from '../browser/network/execution-routes/paired-runtime-browser-network-transport'
-import type { BrowserClientNetworkRoute } from '../browser/network/client-routes/browser-client-network-route-registry'
 import {
   assertBrowserClientNetworkRouteAddress,
   sameBrowserClientNetworkRouteAddress,
@@ -12,6 +9,7 @@ import {
 } from '../browser/network/client-routes/browser-client-network-route-address'
 import {
   setBrowserRouteProxy,
+  verifyBrowserRouteProxy,
   type BrowserRouteViewer
 } from '../browser/routing/sessions/browser-route-session-policy'
 import { cutBrowserSession } from '../browser/sessions/requests/browser-session-request-gate'
@@ -88,12 +86,11 @@ export function hostedLease({
 }
 
 export function hostedRoute(
-  { environmentId, pairingRevision }: HostedServer,
-  lease: BrowserHostLeaseAuthority,
-  executionHost: BrowserNetworkExecutionHost,
+  request: HostedRoute,
   unavailable: (error: Error) => void,
-  viewer: BrowserRouteViewer = 'own-computer'
-): BrowserClientNetworkRoute {
+  viewer: BrowserRouteViewer = 'own-computer',
+  ssh?: { gone(): void; closeGuests(sessions: Iterable<Electron.Session>): void }
+) {
   let handle: ReturnType<typeof openHostedHandle> | undefined
   let address: Address | undefined
   let pending: Promise<Address> | undefined
@@ -120,7 +117,7 @@ export function hostedRoute(
       cut(session)
     }
   }
-  async function connect() {
+  async function connect(): Promise<Address> {
     if (closed) {
       throw new Error('Browser route closed')
     }
@@ -140,19 +137,32 @@ export function hostedRoute(
     }
     const owner = handle!
     try {
-      const next = await owner.call<Address | { occupied: true }>(
-        existing
-          ? { op: 'reconnect' }
-          : {
-              op: 'route',
-              environmentId,
-              pairingRevision,
-              lease,
-              executionHost,
-              port: address?.port
-            }
+      const next = await owner.call<Address | { occupied: true } | { gone: true }>(
+        existing ? { op: 'reconnect' } : { ...request, port: address?.port }
       )
+      const assertCurrent = () => {
+        if (closed || !owner.live() || owner !== handle || generation !== attempt) {
+          throw new Error('Browser route superseded')
+        }
+      }
+      assertCurrent()
+      if ('gone' in next) {
+        if (next.gone === true && request.op === 'sshRoute') {
+          closed = true
+          ssh?.gone()
+        }
+        throw new Error('browser_local_route_target_invalid')
+      }
       if ('occupied' in next) {
+        if (ssh && next.occupied !== true) {
+          throw new Error('Invalid browser route response')
+        }
+        if (ssh && address) {
+          ssh.closeGuests(sessions.keys())
+          address = undefined
+          void owner.close().catch(() => {})
+          return connect()
+        }
         const error = new Error('Browser network route port is already in use')
         if (!closed && owner.live() && generation === attempt) {
           closed = true
@@ -164,16 +174,14 @@ export function hostedRoute(
       if (address && !sameBrowserClientNetworkRouteAddress(address, next)) {
         throw new Error('browser_client_network_route_address_changed')
       }
-      const assertCurrent = () => {
-        if (closed || !owner.live() || owner !== handle || generation !== attempt) {
-          throw new Error('Browser route superseded')
-        }
-      }
-      assertCurrent()
       if (held) {
         for (const session of sessions.keys()) {
           await setBrowserRouteProxy(session, next.port, viewer)
           assertCurrent()
+          if (ssh && !address) {
+            await verifyBrowserRouteProxy(session, next, viewer)
+            assertCurrent()
+          }
         }
       }
       address = next
@@ -207,8 +215,29 @@ export function hostedRoute(
   return {
     start,
     reconnect: start,
-    bindSession(session) {
-      sessions.set(session, undefined)
+    port() {
+      if (closed || held || !address) {
+        throw new Error('Browser route unavailable')
+      }
+      return address.port
+    },
+    async probeForwarding() {
+      const result = await handle?.call<unknown>({ op: 'probe' })
+      if (result !== 'ok' && result !== 'forwarding-blocked' && result !== 'ssh-unavailable') {
+        throw new Error('browser_local_route_ssh_unavailable')
+      }
+      return result
+    },
+    async resume() {
+      if (held) {
+        await start()
+      }
+    },
+    bindSession(session: Electron.Session) {
+      // Revisit a session rebound while a different profile's proxy is being restored.
+      const release = sessions.get(session)
+      sessions.delete(session)
+      sessions.set(session, release)
       if (held) {
         cut(session)
       }

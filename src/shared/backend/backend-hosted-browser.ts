@@ -10,6 +10,14 @@ export type HostedPages = {
   environments: { environmentId: string; pages: string[]; viewHost?: string }[]
 }
 export type HostedServer = { environmentId: string; pairingRevision: number }
+export type HostedRoute =
+  | { op: 'sshRoute'; targetId: string; port?: number }
+  | ({
+      op: 'route'
+      lease: BrowserHostLeaseAuthority
+      executionHost: BrowserNetworkExecutionHost
+      port?: number
+    } & HostedServer)
 export type HostedCall = { id: string } & (
   | ({
       op: 'lease'
@@ -17,14 +25,9 @@ export type HostedCall = { id: string } & (
       timeoutMs: number
       clientCapabilities?: readonly string[]
     } & HostedServer)
-  | ({
-      op: 'route'
-      lease: BrowserHostLeaseAuthority
-      executionHost: BrowserNetworkExecutionHost
-      port?: number
-    } & HostedServer)
+  | HostedRoute
   | { op: 'request'; method: string; params: unknown; timeoutMs: number; idlePassive?: boolean }
-  | { op: 'suspend' | 'reconnect' | 'close' }
+  | { op: 'probe' | 'suspend' | 'reconnect' | 'close' }
 )
 
 export type HostedEvent = { id: string } & (

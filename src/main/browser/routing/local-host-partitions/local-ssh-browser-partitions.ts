@@ -21,10 +21,11 @@ import {
   boundLocalSshBrowserPartitionsForProfile,
   deriveLocalSshBrowserPartition
 } from './local-ssh-browser-partition-bindings'
-import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
+import { browserSshTargetIds } from './local-ssh-browser-targets'
 import {
   closeLocalSshBrowserRouteForTarget,
   probeLocalSshBrowserRouteForwarding,
+  resumeLocalSshBrowserRoute,
   retainLocalSshBrowserRoute
 } from './local-ssh-browser-route'
 
@@ -44,6 +45,7 @@ type PendingLocalSshPartition = {
 
 const preparedByIdentityKey = new Map<string, PendingLocalSshPartition>()
 const preparedByPartition = new Map<string, PreparedLocalSshPartition>()
+const releaseByPartition = new Map<string, () => void>()
 const partitionBySession = new WeakMap<Session, string>()
 
 export function isLocalSshBrowserPartition(partition: string): boolean {
@@ -119,6 +121,10 @@ export async function prepareLocalSshBrowserPartition(input: {
     })
   }
   const prepared = await pending.promise
+  await resumeLocalSshBrowserRoute(input.targetId)
+  if (preparedByIdentityKey.get(identityKey) !== pending) {
+    throw new Error('browser_local_route_target_invalid')
+  }
   browserSessionRegistry.requireRouteBrowserProfile(input.browserProfileId)
   return { partition: prepared.partition }
 }
@@ -162,10 +168,16 @@ async function prepareFresh(
     proxyEndpoint,
     dependencies: {
       getSession: (partition) => session.fromPartition(partition),
-      setupPolicies: ({ partition, browserProfileId }) =>
-        browserSessionRegistry.setupRoutePartitionPolicies(partition, browserProfileId),
+      setupPolicies: ({ partition, browserProfileId, bindSession }) => {
+        if (bindSession) {
+          releaseByPartition.set(partition, bindSession(session.fromPartition(partition)))
+        }
+        return browserSessionRegistry.setupRoutePartitionPolicies(partition, browserProfileId)
+      },
       clearPolicies: ({ partition }) => {
-        browserSessionRegistry.clearRoutePartitionPolicies(partition)
+        if (!hasOtherRecord(partition, storage)) {
+          clearPartitionPolicies(partition)
+        }
       }
     }
   })
@@ -179,6 +191,21 @@ async function prepareFresh(
   partitionBySession.set(session.fromPartition(derived.partition), derived.partition)
   ensureLocalSshWebRtcGuard()
   return prepared
+}
+
+function hasOtherRecord(partition: string, storage: PendingLocalSshPartition['storage']): boolean {
+  for (const pending of preparedByIdentityKey.values()) {
+    if (pending.storage !== storage && pending.storage.partition === partition) {
+      return true
+    }
+  }
+  return false
+}
+
+function clearPartitionPolicies(partition: string): void {
+  releaseByPartition.get(partition)?.()
+  releaseByPartition.delete(partition)
+  browserSessionRegistry.clearRoutePartitionPolicies(partition)
 }
 
 export function enforceLocalSshWebRtcPolicyForGuest(guest: WebContents): void {
@@ -227,6 +254,9 @@ async function releasePreparedPartitions(
       }
       if (prepared) {
         preparedByIdentityKey.delete(identityKey)
+        if (hasOtherRecord(prepared.partition, pending.storage)) {
+          continue
+        }
         preparedByPartition.delete(prepared.partition)
         // Close guests before clearing storage so they cannot recreate cookies after bindings are removed.
         const partitionSession = session.fromPartition(prepared.partition)
@@ -246,7 +276,7 @@ async function releasePreparedPartitions(
           }
         }
         try {
-          browserSessionRegistry.clearRoutePartitionPolicies(prepared.partition)
+          clearPartitionPolicies(prepared.partition)
         } catch (error) {
           failure ??= error
         }
@@ -275,7 +305,7 @@ browserSessionRegistry.onProfileDeleted = async (profileId) => {
   } finally {
     // A jar an earlier launch or a Settings import bound has no prepared record; find it by host.
     // Runs even when a prepared jar failed to release, so the profile's other jars still go.
-    const targetIds = (getSshTargetRegistryStore()?.listTargets() ?? []).map((target) => target.id)
+    const targetIds = await browserSshTargetIds()
     for (const bound of boundLocalSshBrowserPartitionsForProfile(targetIds, profileId)) {
       partitions.add(bound)
     }

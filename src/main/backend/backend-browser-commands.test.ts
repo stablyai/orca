@@ -278,14 +278,17 @@ it('ignores a stale close after a hosted page reclaims its port on a replacement
   const first = boot()
   const server = { environmentId: 'server', pairingRevision: 1 }
   const route = hostedRoute(
-    server,
     {
-      authorityRuntimeId: 'runtime',
-      authorityEpoch: 'epoch',
-      browserHostClientId: 'client',
-      browserHostGeneration: 1
+      op: 'route',
+      ...server,
+      lease: {
+        authorityRuntimeId: 'runtime',
+        authorityEpoch: 'epoch',
+        browserHostClientId: 'client',
+        browserHostGeneration: 1
+      },
+      executionHost: { kind: 'native', runtimeId: 'runtime', revision: 1 }
     },
-    { kind: 'native', runtimeId: 'runtime', revision: 1 },
     () => void route.close()
   )
   try {
@@ -323,6 +326,65 @@ it('ignores a stale close after a hosted page reclaims its port on a replacement
     }
   } finally {
     first.stop()
+  }
+})
+
+it('holds a rebound SSH partition until the replacement core confirms its listener', async () => {
+  const { hostedRoute } = await import('../backend-desktop/backend-hosted-browser')
+  const { hostedBrowserReady, hostedBrowserDisconnected } =
+    await import('../backend-desktop/backend-hosted-browser-control')
+  const { installBrowserSessionRequestGate, removeBrowserSessionRequestGate } =
+    await import('../browser/sessions/requests/browser-session-request-gate')
+  const address = { host: '127.0.0.1', port: 42123 }
+  const confirmation = Promise.withResolvers<typeof address>()
+  let proxy = ''
+  let gated = false
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The real request gate and route need only these session methods.
+  const session = {
+    async setProxy(config: Electron.ProxyConfig) {
+      proxy = config.proxyRules ?? ''
+    },
+    async closeAllConnections() {},
+    webRequest: {
+      onBeforeRequest(listener: unknown) {
+        gated = listener !== null
+      }
+    }
+  } as Electron.Session
+  function boot(reply: Promise<typeof address>) {
+    const { port1, port2 } = new MessageChannel()
+    const desktop = new BackendPortRpc(wrap(port1), 'desktop', async () => null)
+    const core = new BackendPortRpc(wrap(port2), 'core', () => reply)
+    hostedBrowserReady(desktop)
+    return () => {
+      hostedBrowserDisconnected(desktop)
+      desktop.close()
+      core.close()
+    }
+  }
+  const route = hostedRoute({ op: 'sshRoute', targetId: 'ssh' }, () => {})
+  let stop = boot(Promise.resolve(address))
+  installBrowserSessionRequestGate(session)
+  try {
+    await route.start()
+    route.bindSession(session)
+    stop()
+    stop = boot(confirmation.promise)
+    const opening = route.start()
+    // A second prepare can write the remembered proxy just before binding again.
+    await session.setProxy({ proxyRules: 'socks5://127.0.0.1:42123' })
+    const release = route.bindSession(session)
+    expect(proxy).toBe('socks5://127.0.0.1:0')
+    expect(gated).toBe(true)
+    confirmation.resolve(address)
+    await opening
+    expect(proxy).toBe('socks5://127.0.0.1:42123')
+    expect(gated).toBe(false)
+    release()
+  } finally {
+    confirmation.resolve(address)
+    stop()
+    removeBrowserSessionRequestGate(session)
   }
 })
 

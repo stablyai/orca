@@ -1,3 +1,4 @@
+import { browserSshTarget } from '../../browser/routing/local-host-partitions/local-ssh-browser-targets'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { readBrowserGuestMetadata } from '../../browser/guest-lifecycle/navigation/browser-guest-metadata'
 import { webContents } from 'electron'
@@ -159,11 +160,10 @@ export function registerBrowserHandlers(
       if (typeof args?.targetId !== 'string' || args.targetId.length === 0) {
         throw new Error('browser_local_route_target_invalid')
       }
-      const { getSshConnectionStore } = await import('../ssh/ssh')
       const { requireLocalSshBrowserRouteTarget } =
         await import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
       requireLocalSshBrowserRouteTarget(
-        getSshConnectionStore()?.getTarget(args.targetId),
+        await browserSshTarget(args.targetId),
         args.expectedSshTargetGeneration
       )
       const { prepareLocalSshBrowserPartition } =

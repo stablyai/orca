@@ -26,11 +26,16 @@ export function hostedBrowserDisconnected(control: BackendPortRpc): void {
   }
 }
 
+export const hostedSshRoutes = new Set<() => void>()
+
 export function hostedBrowserReady(control: BackendPortRpc): void {
   if (current && current !== control) {
     hostedBrowserDisconnected(current)
   }
   current = control
+  for (const restart of hostedSshRoutes) {
+    restart()
+  }
   if (readPages) {
     publishPages()
   }

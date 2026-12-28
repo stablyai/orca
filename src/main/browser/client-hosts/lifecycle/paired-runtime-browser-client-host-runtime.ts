@@ -1,5 +1,4 @@
-import type { HostedPages } from '#shared/backend/backend-hosted-browser'
-import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
+import type { HostedPages, HostedRoute } from '#shared/backend/backend-hosted-browser'
 import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
@@ -93,9 +92,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
       hostedPagesChanged(read: () => HostedPages): void
       hostedLease(server: PairedRuntimeBrowserClientHostStart): PairedRuntimeTunnelSubscribe
       hostedRoute(
-        server: PairedRuntimeBrowserClientHostStart,
-        authority: BrowserClientHostLeaseAuthority,
-        executionHost: BrowserNetworkExecutionHost,
+        request: HostedRoute,
         unavailable: (error: Error) => void,
         viewer: BrowserRouteViewer
       ): BrowserClientNetworkRoute
@@ -347,7 +344,17 @@ function createNetworkRoutes(
     authorityStorageKey,
     viewer,
     createRoute: (executionHost) =>
-      input.sockets?.hostedRoute(input, authority, executionHost, onUnavailable, viewer) ??
+      input.sockets?.hostedRoute(
+        {
+          op: 'route',
+          environmentId: input.environmentId,
+          pairingRevision: input.pairingRevision,
+          lease: authority,
+          executionHost
+        },
+        onUnavailable,
+        viewer
+      ) ??
       new PairedRuntimeBrowserNetworkRoute({
         environmentId,
         connection,

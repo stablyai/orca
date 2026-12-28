@@ -1,3 +1,4 @@
+import { isRegisteredSshTarget } from '../../browser/routing/local-host-partitions/local-ssh-browser-targets'
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
@@ -7,11 +8,6 @@ import type {
 import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isPlainRecord } from '#shared/validation/plain-record'
-
-async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
-  const { getSshConnectionStore } = await import('../ssh/ssh')
-  return getSshConnectionStore()?.getTarget(targetId) !== undefined
-}
 
 export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {

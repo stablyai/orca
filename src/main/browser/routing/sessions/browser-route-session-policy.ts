@@ -56,6 +56,21 @@ export function setBrowserRouteProxy(
   })
 }
 
+export async function verifyBrowserRouteProxy(
+  session: BrowserRouteElectronSession,
+  endpoint: { host: string; port: number },
+  viewer: BrowserRouteViewer
+): Promise<void> {
+  const socks = `SOCKS5 ${endpoint.host}:${endpoint.port}`
+  const [loopback, other] = await Promise.all([
+    session.resolveProxy(LOOPBACK_PROBE_URL),
+    session.resolveProxy(PROXY_PROBE_URL)
+  ])
+  if (loopback.trim() !== socks || other.trim() !== (viewer === 'teammate' ? 'DIRECT' : socks)) {
+    throw new Error('browser_route_partition_proxy_verification_failed')
+  }
+}
+
 export async function prepareBrowserRouteSessionPolicy(input: {
   profileMetadata?: BrowserClientProfileMetadata
   partition: string
@@ -80,14 +95,7 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     })
     await proxySetup
     await session.closeAllConnections()
-    const socks = `SOCKS5 ${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`
-    const [loopback, other] = await Promise.all([
-      session.resolveProxy(LOOPBACK_PROBE_URL),
-      session.resolveProxy(PROXY_PROBE_URL)
-    ])
-    if (loopback.trim() !== socks || other.trim() !== (viewer === 'teammate' ? 'DIRECT' : socks)) {
-      throw new Error('browser_route_partition_proxy_verification_failed')
-    }
+    await verifyBrowserRouteProxy(session, input.proxyEndpoint, viewer)
   } catch (error) {
     await proxySetup?.catch(() => {})
     try {
