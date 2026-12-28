@@ -53,6 +53,10 @@ const assetSchema = z.looseObject({
   kind: z.string().optional().catch(undefined)
 })
 
+function assetBytes(manifest: Parameters<typeof mobileWebBundleAssets<{ byteLength: number }>>[0]) {
+  return mobileWebBundleAssets(manifest).reduce((sum, asset) => sum + asset.byteLength, 0)
+}
+
 // Read unknown schema versions as numbers so compatibility can name the required update.
 // Reuse this loose reader for cached manifests too; strict reloads would redownload on every added host field.
 export const MobileWebBundleManifestReadSchema = z
@@ -82,13 +86,16 @@ export const MobileWebBundleManifestReadSchema = z
       .optional()
       .catch(undefined)
   })
+  // Too much for the phone together, the computer's own screens still open.
+  .transform((manifest) =>
+    manifest.app !== undefined && assetBytes(manifest) > MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES
+      ? { ...manifest, app: undefined }
+      : manifest
+  )
   // Check allocation limits before content-id hashing to avoid hashing a manifest already known to be oversized.
   .superRefine((manifest, context) => {
     // Bound the sum of asset lengths, which drives buffer allocation; declared totalBytes is untrusted.
-    if (
-      mobileWebBundleAssets(manifest).reduce((sum, asset) => sum + asset.byteLength, 0) >
-      MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES
-    ) {
+    if (assetBytes(manifest) > MOBILE_WEB_BUNDLE_MAX_TOTAL_BYTES) {
       context.addIssue({
         code: 'custom',
         path: ['assets'],
