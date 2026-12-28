@@ -73,7 +73,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       ...BOT_NOTES,
       "Run from a bot's chat it lists that bot's own chats, this one marked; --bot lists another bot's. Each row starts with the chat's id, the only thing --chat takes; the title only helps match your owner's words.",
       'Closed chats, such as earlier Home Chats and chats Orca closed once finished or quiet, take no mail and are hidden; --all shows them too.',
-      '`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the Home Chat, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, and with no --chat it lands in the Home Chat; only the chat you send from is refused.',
+      'From a group room, send questions and handoffs to another member with `--to bot:<name>`. Omit --chat or give the id of their chat in that room. Orca refuses --chat new and any other chat, including their Home Chat.',
+      'Outside a group room, `orca orchestration send --to bot:<name> --type question|handoff` defaults to the Home Chat. Use --chat <id> to choose an existing chat or --chat new to start one titled from --subject. You can also mail your own other chats. Replies come back by mail.',
       "A group room's chat (`bot-group-member-...`) is your seat in that room: mail to it from your own chats with your owner, not from another room's seat, shows in the room as your own request and you answer there, and from outside the room no other bot, worker or process can reach it. An automation with `--runs-in chat:<that id>` posts there on a schedule."
     ]
   },
