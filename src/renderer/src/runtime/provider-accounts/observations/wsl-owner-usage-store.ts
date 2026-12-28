@@ -96,7 +96,8 @@ function systemDefaultEntryForStore(
   key: string,
   usage: WslProviderUsage,
   now: number,
-  retryAt: number
+  retryAt: number,
+  retainPrevious: boolean
 ): WslProviderUsageEntry {
   const existing = entries.get(key)
   const reading = usage.kind === 'read' ? usage.reading : undefined
@@ -125,6 +126,15 @@ function systemDefaultEntryForStore(
   }
   const errorStreak = (existing?.errorStreak ?? 0) + 1
   const backoffMs = Math.min(ERROR_BACKOFF_BASE_MS * 2 ** (errorStreak - 1), MAX_ERROR_BACKOFF_MS)
+  if (!retainPrevious) {
+    return {
+      usage,
+      expiresAt: Math.max(now + backoffMs, retryAt),
+      retryAt,
+      attempts: 0,
+      errorStreak
+    }
+  }
   // Preserve last ok reading across transient outages (e.g. wake before network) for the same login.
   const prevReading = existing?.usage.kind === 'read' ? existing.usage.reading : null
   const prevOk = prevReading?.status === 'ok'
@@ -151,7 +161,7 @@ function store(
   key: string,
   usage: WslProviderUsage,
   touched: Set<string>,
-  manualLogin?: ManualUsageLogin
+  options?: { manualLogin?: ManualUsageLogin; retainPrevious?: boolean }
 ): number {
   const now = Date.now()
   const retryAt = boundedRetryAt(usage, now)
@@ -164,8 +174,14 @@ function store(
   const entry = unsupported
     ? { usage, expiresAt: Infinity, retryAt, attempts: 0, errorStreak: 0 }
     : isSystemDefaultUsageProvider(provider)
-      ? systemDefaultEntryForStore(key, usage, now, retryAt)
-      : { usage, expiresAt: Math.max(now + TTL_MS, retryAt), retryAt, attempts: 0, manualLogin }
+      ? systemDefaultEntryForStore(key, usage, now, retryAt, options?.retainPrevious ?? true)
+      : {
+          usage,
+          expiresAt: Math.max(now + TTL_MS, retryAt),
+          retryAt,
+          attempts: 0,
+          manualLogin: options?.manualLogin
+        }
   entries.set(key, entry)
   touched.add(key)
   return retryAt
@@ -297,7 +313,10 @@ function readWslUsageBatch(
             const usage: WslProviderUsage = attributed.probeFailed
               ? { kind: 'failed', reason: 'unreachable' }
               : { kind: 'read', reading }
-            const retryAt = store(provider, key, usage, touched, manualLogin)
+            const retryAt = store(provider, key, usage, touched, {
+              manualLogin,
+              retainPrevious: !attributed.probeFailed
+            })
             if (key !== requested) {
               // Why carry retryAt: a 429 for that account still applies to the next read.
               markUnattributed(requested, touched, retryAt)
