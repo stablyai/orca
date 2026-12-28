@@ -22,15 +22,20 @@ function cardLinkHref(rec: LarkRawRecord): string | undefined {
   if (rec.tag === 'a') {
     return asLarkString(rec.href)
   }
-  if (rec.tag !== 'button') {
+  if (rec.tag === 'column_set' || rec.tag === 'column') {
+    const action = asLarkRecord(rec.action)
+    return asLarkString(asLarkRecord(action?.multi_url)?.url)
+  }
+  if (rec.tag !== 'button' && rec.tag !== 'interactive_container') {
     return undefined
   }
   const behaviors = Array.isArray(rec.behaviors) ? rec.behaviors.map(asLarkRecord) : []
-  return (
-    asLarkString(behaviors.find((behavior) => behavior?.type === 'open_url')?.default_url) ??
-    asLarkString(rec.url) ??
-    asLarkString(asLarkRecord(rec.multi_url)?.url)
-  )
+  const openUrl = behaviors.find((behavior) => behavior?.type === 'open_url')
+  const href = asLarkString(openUrl?.default_url)
+  if (href !== undefined || rec.tag !== 'button') {
+    return href
+  }
+  return asLarkString(rec.url) ?? asLarkString(asLarkRecord(rec.multi_url)?.url)
 }
 
 function extractCardNodeText(node: unknown): string {
