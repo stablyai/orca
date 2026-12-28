@@ -91,6 +91,9 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // A long PDF's text extraction would freeze the window on the main thread.
   'google-pdf-text-worker-entry': resolve('src/main/google/google-pdf-text-worker-entry.ts'),
+  'browser-extension-manifest-worker-entry': resolve(
+    'src/main/browser/extensions/installation/browser-extension-manifest-worker-entry.ts'
+  ),
   // Tiled screenshot decoding, stitching, and PNG encoding would otherwise stall main.
   'cdp-screenshot-stitch-worker-entry': resolve(
     'src/main/browser/cdp/commands/cdp-screenshot-stitch-worker-entry.ts'

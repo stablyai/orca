@@ -3,6 +3,7 @@ export type WorkerThreadRole =
   | 'orca-agent-identity'
   | 'orca-imessage'
   | 'orca-bots-db'
+  | 'orca-browser-extension-manifest'
   | 'orca-child-process-spawner'
   | 'orca-claude-profile-setup'
   | 'orca-claude-rewind-transcript'

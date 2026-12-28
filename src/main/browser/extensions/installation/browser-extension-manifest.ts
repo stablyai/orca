@@ -1,5 +1,11 @@
 import { readFile, stat } from 'node:fs/promises'
 import { extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { asPlainRecord as asRecord } from '#shared/validation/plain-record'
+import {
+  fileTooLargeError,
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../../filesystem/local-file-io/local-regular-file-read'
 import { parseBrowserExtensionJson } from './browser-extension-json'
 
 export type BrowserExtensionManifestSummary = {
@@ -21,12 +27,6 @@ const ICON_MIME_BY_EXTENSION: Record<string, string> = {
 }
 const MAX_ICON_BYTES = 512 * 1024
 const PREFERRED_ICON_SIZE = 128
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? Object.fromEntries(Object.entries(value))
-    : null
-}
 
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : []
@@ -70,61 +70,93 @@ export function resolveInsideExtensionDirectory(
   return rel && !isAbsolute(rel) && !referencesParentDirectory(rel) ? target : null
 }
 
-async function readJson(path: string): Promise<unknown> {
-  return parseBrowserExtensionJson(await readFile(path, 'utf8'))
+const MAX_MANIFEST_BYTES = 8 * 1024 * 1024
+const MAX_MESSAGES_BYTES = 2 * 1024 * 1024
+const MAX_LOCALIZED_NAME_CHARS = 4096
+const MESSAGE_TOKEN = /__MSG_(?!__)([\w@]+?)__/g
+
+async function readMetadata(path: string, limit: number): Promise<Record<string, unknown> | null> {
+  const { handle, stats } = await openLocalRegularFile(path)
+  try {
+    if (stats.size > limit) {
+      throw fileTooLargeError(stats.size, limit)
+    }
+    const bytes = await readLocalFileBounded(handle, limit, stats.size)
+    return asRecord(parseBrowserExtensionJson(bytes.toString('utf8')))
+  } finally {
+    await handle.close()
+  }
 }
 
-// Chrome's MessageBundle ends each token at the first closing `__`.
-const MESSAGE_TOKEN_PATTERN = /__MSG_([A-Za-z0-9_@]+?)__/g
-
-function expandLocalizedMessage(entry: unknown): string | null {
-  const record = asRecord(entry)
-  if (typeof record?.message !== 'string') {
-    return null
-  }
-  const placeholders = new Map(
-    Object.entries(asRecord(record.placeholders) ?? {}).map(([name, placeholder]) => [
-      name.toLowerCase(),
-      asRecord(placeholder)?.content
-    ])
-  )
-  return record.message.replace(/\$([\w@]+)\$/g, (whole, name: string) => {
-    const content = placeholders.get(name.toLowerCase())
-    return typeof content === 'string' ? content : whole
+// A tiny name can repeat a large message, which can itself repeat a large placeholder.
+function substitute(value: string, pattern: RegExp, values: ReadonlyMap<string, unknown>): string {
+  let remaining = MAX_LOCALIZED_NAME_CHARS - value.length
+  return value.replace(pattern, (token: string, key: string) => {
+    const replacement = values.get(key.toLowerCase())
+    if (typeof replacement !== 'string') {
+      return token
+    }
+    remaining += token.length - replacement.length
+    if (remaining < 0) {
+      throw new Error('Extension name expansion is too large')
+    }
+    return replacement
   })
 }
 
-/** Why: store manifests name themselves with `__MSG_key__` tokens; Settings must show the real name even when unloaded. */
-export async function localizeManifestString(
-  directory: string,
-  manifest: Record<string, unknown>,
-  value: string
-): Promise<string> {
-  const locale = manifest.default_locale
-  if (value.search(MESSAGE_TOKEN_PATTERN) === -1 || typeof locale !== 'string') {
+// Chromium resolves case collisions in key order, regardless of file order.
+function messageKeys(
+  source: Record<string, unknown>,
+  wanted?: ReadonlySet<string>
+): Map<string, string> {
+  const keys = new Map<string, string>()
+  for (const key of Object.keys(source)) {
+    if (!/^[\w@]+$/.test(key)) {
+      continue
+    }
+    const name = key.toLowerCase()
+    if ((!wanted || wanted.has(name)) && key > (keys.get(name) ?? '')) {
+      keys.set(name, key)
+    }
+  }
+  return keys
+}
+
+/** Settings also needs the name before Chromium has loaded the extension. */
+async function localizedName(directory: string, locale: unknown, value: string): Promise<string> {
+  if (typeof locale !== 'string' || value.length > MAX_LOCALIZED_NAME_CHARS) {
     return value
   }
-  const messagesPath = resolveInsideExtensionDirectory(
-    directory,
-    join('_locales', locale, 'messages.json')
-  )
-  if (!messagesPath) {
+  const wanted = new Set([...value.matchAll(MESSAGE_TOKEN)].map((match) => match[1].toLowerCase()))
+  if (!wanted.size) {
+    return value
+  }
+  const path = resolveInsideExtensionDirectory(directory, join('_locales', locale, 'messages.json'))
+  if (!path) {
     return value
   }
   try {
-    const messages = new Map(
-      Object.entries(asRecord(await readJson(messagesPath)) ?? {}).map(([key, entry]) => [
-        key.toLowerCase(),
-        entry
-      ])
-    )
-    return value.replace(MESSAGE_TOKEN_PATTERN, (whole, key: string) => {
-      return expandLocalizedMessage(messages.get(key.toLowerCase())) ?? whole
-    })
+    const catalog = (await readMetadata(path, MAX_MESSAGES_BYTES)) ?? {}
+    const messages = new Map<string, string>()
+    for (const [name, key] of messageKeys(catalog, wanted)) {
+      const record = asRecord(catalog[key])
+      if (typeof record?.message !== 'string') {
+        continue
+      }
+      if (record.message.length > MAX_LOCALIZED_NAME_CHARS) {
+        return value
+      }
+      const entries = asRecord(record.placeholders) ?? {}
+      const placeholders = new Map<string, unknown>()
+      for (const [id, spelling] of messageKeys(entries)) {
+        placeholders.set(id, asRecord(entries[spelling])?.content)
+      }
+      messages.set(name, substitute(record.message, /\$([\w@]+)\$/g, placeholders))
+    }
+    return substitute(value, MESSAGE_TOKEN, messages)
   } catch {
-    // Fall back to the raw key.
+    return value
   }
-  return value
 }
 
 function pickIconPath(manifest: Record<string, unknown>): string | null {
@@ -144,7 +176,7 @@ function pickIconPath(manifest: Record<string, unknown>): string | null {
 export async function readBrowserExtensionManifest(
   directory: string
 ): Promise<BrowserExtensionManifestSummary> {
-  const manifest = asRecord(await readJson(join(directory, 'manifest.json')))
+  const manifest = await readMetadata(join(directory, 'manifest.json'), MAX_MANIFEST_BYTES)
   if (!manifest || typeof manifest.name !== 'string' || typeof manifest.version !== 'string') {
     throw new Error('manifest.json needs a name and a version')
   }
@@ -157,7 +189,7 @@ export async function readBrowserExtensionManifest(
         ? manifest.options_page
         : null
   return {
-    name: await localizeManifestString(directory, manifest, manifest.name),
+    name: await localizedName(directory, manifest.default_locale, manifest.name),
     version: manifest.version,
     iconPath: pickIconPath(manifest),
     // MV2 lists hosts among permissions; MV3 moved them to host_permissions.

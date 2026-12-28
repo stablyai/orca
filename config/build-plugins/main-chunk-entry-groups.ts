@@ -68,6 +68,7 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'workspace-space-scan-worker-entry',
   'worktree-stat-worker-entry',
   'worker-thread-child-process-entry',
+  'browser-extension-manifest-worker-entry',
   'cdp-screenshot-stitch-worker-entry'
 ] as const
 
@@ -154,6 +155,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}workers-desktop`, priority: 37 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers`, priority: 35 },
   { name: 'packed-worker-light', priority: 32 },
+  { name: 'packed-worker-extensions', priority: 32 },
   { name: 'packed-worker-watchdog', priority: 31.5 },
   { name: 'packed-worker-stt', priority: 31.2 },
   { name: 'packed-worker-zodfree', priority: 31 },

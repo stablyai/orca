@@ -16,10 +16,8 @@ import {
   forgetPreparedBrowserExtensionDirectory,
   refuseOrcaFileCollisions
 } from './browser-extension-load-directory'
-import {
-  readBrowserExtensionManifest,
-  type BrowserExtensionManifestSummary
-} from './browser-extension-manifest'
+import type { BrowserExtensionManifestSummary } from './browser-extension-manifest'
+import { readBrowserExtensionManifestViaWorker } from './browser-extension-manifest-client'
 import { summarizeManifestPermissions } from '../permissions/browser-extension-permission-summary'
 import type { BrowserExtensionAccessLists as BrowserExtensionPermissionSummary } from '#shared/browser/extensions/browser-extension-permission-warnings'
 import {
@@ -102,7 +100,7 @@ export async function stageWebStoreExtension(crx: VerifiedCrx): Promise<StagedWe
       extensionId: crx.extensionId,
       version: String(manifest.version),
       directory,
-      summary: await readBrowserExtensionManifest(directory),
+      summary: await readBrowserExtensionManifestViaWorker(directory),
       access: summarizeManifestPermissions(manifest)
     }
   } catch (error) {

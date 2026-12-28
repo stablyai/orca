@@ -14,7 +14,6 @@ import {
   shortcutMatchesInput
 } from '../actions/browser-extension-commands'
 import { grantBrowserExtensionActiveTab } from '../permissions/browser-extension-active-tab'
-import { localizeManifestString } from '../installation/browser-extension-manifest'
 import {
   defineBrowserExtensionMethod,
   registerBrowserExtensionNamespace
@@ -93,20 +92,12 @@ export function observeBrowserExtensionCommands(contents: Electron.WebContents):
 export function registerCommandsNamespace(): void {
   registerBrowserExtensionNamespace('commands', {
     methods: {
-      getAll: defineBrowserExtensionMethod(z.tuple([]), async (caller) => {
-        const manifest = caller.extension.manifest
-        return Promise.all(
-          readBrowserExtensionCommands(manifest, process.platform).map(async (command) => ({
-            name: command.name,
-            description: await localizeManifestString(
-              caller.extension.path,
-              manifest ?? {},
-              command.description
-            ),
-            shortcut: command.shortcut
-          }))
+      // Electron has already localized this manifest. A second pass would rewrite literal tokens.
+      getAll: defineBrowserExtensionMethod(z.tuple([]), (caller) =>
+        readBrowserExtensionCommands(caller.extension.manifest, process.platform).map(
+          ({ name, description, shortcut }) => ({ name, description, shortcut })
         )
-      })
+      )
     },
     events: ['onCommand']
   })
