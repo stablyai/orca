@@ -4,7 +4,8 @@ import { detectMonacoFilenameLanguage } from './monaco-filename-language'
 function extname(filePath: string): string {
   const lastDot = filePath.lastIndexOf('.')
   const lastSep = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
-  if (lastDot <= lastSep) {
+  // Why: a leading dot on a basename (e.g. `.pre-commit`) marks a hidden dotfile, not an extension.
+  if (lastDot <= lastSep + 1) {
     return ''
   }
   return filePath.slice(lastDot)
