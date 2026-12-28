@@ -4,7 +4,7 @@ import { DIGIT_INDEX_KEY_PATTERN } from '#shared/keybindings/definitions-support
 import { getEffectiveKeybindingsForAction } from '#shared/keybindings/effective'
 import { formatKeybinding } from '#shared/keybindings/formatting'
 import { parseKeybinding } from '#shared/keybindings/parser'
-import type { KeybindingOverrides } from '#shared/keybindings/types'
+import type { KeybindingMatchOptions, KeybindingOverrides } from '#shared/keybindings/types'
 import type { MainKeyInput } from '#shared/keybindings/main-key-input'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -32,7 +32,8 @@ const HIDDEN: IndexShortcutHints = { 'workspace.selectByIndex': false, 'tab.sele
 export function heldIndexShortcutActions(
   held: HeldModifiers,
   platform: NodeJS.Platform,
-  keybindings: KeybindingOverrides | undefined
+  keybindings: KeybindingOverrides | undefined,
+  options: KeybindingMatchOptions = {}
 ): IndexShortcutHints {
   // Copied field by field: a KeyboardEvent's modifier flags are prototype getters that a spread drops.
   const input = {
@@ -44,7 +45,7 @@ export function heldIndexShortcutActions(
     shiftKey: held.shiftKey
   }
   const fires = (action: IndexShortcutAction): boolean =>
-    matchKeybindingDigitIndex(action, input, platform, keybindings) !== null
+    matchKeybindingDigitIndex(action, input, platform, keybindings, options) !== null
   const workspace = fires('workspace.selectByIndex')
   // A chord bound to both jumps workspaces, as main resolves it, so only that one is advertised.
   return {
@@ -85,12 +86,19 @@ function hide(): void {
   publish(HIDDEN)
 }
 
+// Same context main matches the digit in, so terminal-first never advertises a jump a focused terminal keeps.
+function heldNow(held: HeldModifiers): IndexShortcutHints {
+  const { keybindings, settings } = useAppStore.getState()
+  return heldIndexShortcutActions(held, getShortcutPlatform(), keybindings, {
+    context: document.activeElement?.classList.contains('xterm-helper-textarea')
+      ? 'terminal'
+      : 'app',
+    terminalShortcutPolicy: settings?.terminalShortcutPolicy
+  })
+}
+
 function onModifiersChanged(event: KeyboardEvent): void {
-  const held = heldIndexShortcutActions(
-    event,
-    getShortcutPlatform(),
-    useAppStore.getState().keybindings
-  )
+  const held = heldNow(event)
   let next = shown
   for (const action of ACTIONS) {
     if (!held[action]) {
@@ -129,11 +137,7 @@ function releaseUnheld(held: HeldModifiers): void {
   if (!ACTIONS.some((action) => shown[action] || showTimers.has(action))) {
     return
   }
-  const stillHeld = heldIndexShortcutActions(
-    held,
-    getShortcutPlatform(),
-    useAppStore.getState().keybindings
-  )
+  const stillHeld = heldNow(held)
   let next = shown
   for (const action of ACTIONS) {
     if (!stillHeld[action]) {
