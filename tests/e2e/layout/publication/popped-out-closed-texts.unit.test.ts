@@ -173,7 +173,7 @@ function openWindows(hostId: ExecutionHostId) {
       ],
       ownerByWorkspace: {},
       splitByWorkspace: {
-        [workspaceIdentityOf(hostId, WS)]: [{ windowKey: POP_OUT, groupIds: ['g2'] }]
+        [workspaceIdentityOf(hostId, WS)]: [{ windowKey: POP_OUT, tabIds: ['g2-0', 'g2-1'] }]
       }
     },
     { hydrated: true }

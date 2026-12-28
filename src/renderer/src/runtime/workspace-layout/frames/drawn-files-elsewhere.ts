@@ -1,7 +1,7 @@
 // Which files other windows showed in the layout this window last drew. A frame overwrites the cached layout before the flush that draws it.
 
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 type DrawnList = { readonly hostId: ExecutionHostId; readonly files: readonly string[] }
 
