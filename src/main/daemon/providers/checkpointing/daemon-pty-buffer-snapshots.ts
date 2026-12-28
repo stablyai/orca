@@ -18,6 +18,7 @@ import type {
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
+import { attachingRendererViewPtys } from '../../../providers/pty/attaching-views'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
@@ -127,7 +128,15 @@ export class DaemonPtyBufferSnapshots {
       return liveSnapshot
     }
     // Reserve before enqueueing: simultaneous mounts and abandoned waits must count until writes settle.
-    if (!this.parts.admission.tryAdmit(sessionId)) {
+    // Wait for a slot: the live snapshot alone holds only the last DAEMON_SESSION_SCROLLBACK_ROWS rows.
+    const startedAt = performance.now()
+    const admitted = await this.parts.admission.admitWithin(
+      sessionId,
+      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
+      attachingRendererViewPtys.has(sessionId)
+    )
+    if (!admitted) {
+      this.reportOverlayDeadline(sessionId)
       return liveSnapshot
     }
     // Bound this session's reattach wait; timed-out compaction still commits durable history.
@@ -141,17 +150,17 @@ export class DaemonPtyBufferSnapshots {
           this.parts.admission.overlayDeadlineWarned.delete(sessionId)
         }
       },
-      DURABLE_HISTORY_OVERLAY_DEADLINE_MS,
+      Math.max(0, DURABLE_HISTORY_OVERLAY_DEADLINE_MS - (performance.now() - startedAt)),
       liveSnapshot,
-      {
-        onDeadline: () => {
-          if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
-            this.parts.admission.overlayDeadlineWarned.add(sessionId)
-            console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
-          }
-        }
-      }
+      { onDeadline: () => this.reportOverlayDeadline(sessionId) }
     )
+  }
+
+  private reportOverlayDeadline(sessionId: string): void {
+    if (!this.parts.admission.overlayDeadlineWarned.has(sessionId)) {
+      this.parts.admission.overlayDeadlineWarned.add(sessionId)
+      console.warn('[history] durable snapshot overlay deadline exceeded:', sessionId)
+    }
   }
 
   private async compactDurableRestoreSnapshot(
