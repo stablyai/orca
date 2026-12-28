@@ -116,6 +116,9 @@ export function ensureJournalBotBudgetSchema(db: Database.Database, now = Date.n
       'INSERT OR IGNORE INTO bot_budget_session_owners(bot_id,session_id) SELECT DISTINCT bot_id,session_id FROM bot_budget_admissions'
     )
   }
-  db.prepare('INSERT OR IGNORE INTO bot_budget_coverage(id,started_at) VALUES(1,?)').run(now)
+  // Even an ignored insert fails on a database opened read-only.
+  if (!db.prepare('SELECT 1 FROM bot_budget_coverage WHERE id=1').get()) {
+    db.prepare('INSERT INTO bot_budget_coverage(id,started_at) VALUES(1,?)').run(now)
+  }
   ensureBotBudgetLineageSchema(db)
 }
