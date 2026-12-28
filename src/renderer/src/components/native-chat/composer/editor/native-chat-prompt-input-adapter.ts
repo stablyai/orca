@@ -39,6 +39,7 @@ import {
   sideChatEnabled,
   syncSideChatPill
 } from './native-chat-side-chat-node'
+import { resyncSourcePill } from './native-chat-source-node'
 import type { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 
 type TextPositions = ReturnType<typeof useNativeChatPromptOpeningState>['textPositions']
@@ -188,6 +189,7 @@ export function createNativeChatPromptInput({
       if (stored || !value) {
         editor.commands.setContent(openingPromptContent(stored, ''), { emitUpdate: false })
         syncSideChatPill(editor, sideChatEnabled(editor))
+        resyncSourcePill(editor)
         applyPosition(previousRange)
         // Orca empties the box for a send or a command it took: Undo must not refill it.
         if (!value) {
@@ -220,6 +222,7 @@ export function createNativeChatPromptInput({
         tr.setMeta('preventUpdate', true)
         return true
       })
+      resyncSourcePill(editor)
       applyPosition(previousRange)
     },
     get disabled() {
