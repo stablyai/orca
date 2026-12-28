@@ -4,6 +4,7 @@ export type PluginListProjectionContext = Pick<
   PluginService,
   'getDiscovered' | 'activationState' | 'workerState' | 'activationError' | 'captureLog'
 > & {
+  hookSkips?: Pick<PluginService['hookSkips'], 'count'>
   options: Pick<
     PluginService['options'],
     | 'getPluginConsents'

@@ -20,7 +20,7 @@ import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resid
 export type PluginHookHostContext = Pick<
   PluginEventDeliveryContext,
   'plugins' | 'isRuntimeApproved' | 'ensureWorker' | 'logWarning'
-> & { isEnabled: () => boolean }
+> & { isEnabled: () => boolean; onHookSkipped?: (plugin: ValidDiscoveredPlugin) => void }
 
 /** Plugins Orca waits on for `event`: installed ones by key (stable on every platform), then
  *  development folders in the order they were added. */
@@ -96,6 +96,13 @@ export function createPluginHookRunner(context: PluginHookHostContext): PluginHo
         },
         log: (pluginKey, line) => context.logWarning(pluginKey)(line),
         now: () => performance.now(),
+        onSkipped: (pluginKey) => {
+          const plugin = participants.get(pluginKey)
+          // Disabling or updating a plugin also rejects its running hook; that is not a skip.
+          if (plugin && isSamePluginStillEnabled(plugin, context)) {
+            context.onHookSkipped?.(plugin)
+          }
+        },
         failsClosed: (pluginKey) =>
           participants
             .get(pluginKey)
@@ -109,7 +116,7 @@ export function createPluginHookRunner(context: PluginHookHostContext): PluginHo
 
 /** Points Orca's hook sites at this service's plugins, through the same path events take. */
 export function installPluginHookRunner(
-  service: Pick<PluginService, 'eventDelivery' | 'options'>,
+  service: Pick<PluginService, 'eventDelivery' | 'options' | 'hookSkips'>,
   runtime?: { getTerminalHandleForPaneKey(paneKey: string): string | null }
 ): void {
   setAgentToolHookTerminalResolver(
@@ -117,7 +124,8 @@ export function installPluginHookRunner(
   )
   const context = {
     ...service.eventDelivery,
-    isEnabled: () => service.options.isPluginSystemEnabled()
+    isEnabled: () => service.options.isPluginSystemEnabled(),
+    onHookSkipped: (plugin: ValidDiscoveredPlugin) => service.hookSkips.add(plugin)
   }
   setPluginHookRunner(createPluginHookRunner(context))
 }

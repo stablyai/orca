@@ -185,6 +185,7 @@ export async function buildPluginList(
         path !== undefined && plugin.manifest.manifestVersion === 2
           ? { icon: pluginInstalledImageUrl(plugin.pluginKey, plugin.contentHash ?? 'dev', slot) }
           : {}
+      const hooksSkipped = service.hookSkips?.count(plugin) ?? 0
       const bundled = lockEntry?.source.kind === 'bundled'
       const managedByTeams =
         lockEntry?.source.kind === 'marketplace'
@@ -281,6 +282,7 @@ export async function buildPluginList(
           commands: listPluginVmRecipeCommands(recipe)
         })),
         restarts: worker.restarts,
+        ...(hooksSkipped > 0 ? { hooksSkipped } : {}),
         ...(killListEntry
           ? {
               blockedByKillList: {

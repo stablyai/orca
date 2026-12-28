@@ -14,6 +14,7 @@ import {
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from './discovery/plugin-discovery'
+import { PluginHookSkips } from './hooks/plugin-hook-skips'
 import { PluginAuditLog, type PluginAuditEntry } from './logging/plugin-audit-log'
 import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
 import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
@@ -61,6 +62,7 @@ export class PluginService {
   readonly panelBridge: LazyPluginPanelBridge
   private readonly hostCall: PluginServiceHostCall
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
+  readonly hookSkips = new PluginHookSkips(() => this.notifyChanged(false))
   private readonly discovery = new PluginDiscoveryTracker()
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null

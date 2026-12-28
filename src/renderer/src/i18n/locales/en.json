@@ -16535,6 +16535,8 @@
           "newerTitle": "Newer version available",
           "newerBody": "The catalog changed while you were here.",
           "showNewer": "Show newer",
+          "hooksSkippedTitle": "Hooks skipped since Orca started: {{value0}}",
+          "hooksSkippedBody": "A hook failed or took too long, so Orca went on without it. The log has the details.",
           "stoppedDataBody": "Couldn’t load its files. Restart to try again.",
           "alsoListedBy": "Also listed by {{value0}}. Updates come only from the catalog it was installed from; to switch, remove it and install it again."
         },
