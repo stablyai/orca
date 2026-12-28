@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_CHAT_METHOD_PICKER_RUNTIME_CAPABILITY } from '../../../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileNativeChatModelDiscovery } from './use-mobile-native-chat-model-discovery'
 import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
@@ -174,6 +175,13 @@ export function useMobileNativeChatSessionOptionController(args: {
         ? structuredController
           ? {
               controller: structuredController,
+              antigravityHost:
+                agent === 'antigravity' &&
+                client &&
+                args.connected &&
+                args.hostCapabilities?.includes(ANTIGRAVITY_CHAT_METHOD_PICKER_RUNTIME_CAPABILITY)
+                  ? { client, hostId }
+                  : null,
               isWorking,
               ...(structured.harnessSwitch
                 ? {
@@ -194,6 +202,7 @@ export function useMobileNativeChatSessionOptionController(args: {
           : null,
     [
       activeChatStructured,
+      agent,
       args.connected,
       args.hostCapabilities,
       client,

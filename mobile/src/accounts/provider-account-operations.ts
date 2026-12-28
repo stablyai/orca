@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { AntigravityChatMethodStateSchema } from '../../../src/shared/rpc-contract/accounts/antigravity-accounts-params'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -42,6 +43,16 @@ export const listAntigravityAccounts = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('accounts', AntigravityAccountStateSchema)
+  })
+)
+
+export const antigravityChatMethod = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'accounts.antigravity-chat-method',
+    method: 'accounts.antigravityChatMethod',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('method', AntigravityChatMethodStateSchema)
   })
 )
 

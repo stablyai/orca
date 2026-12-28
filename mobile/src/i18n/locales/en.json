@@ -4204,6 +4204,12 @@
       "unsent": "Unsent"
     },
     "sessionOptionPickers": {
+      "notDetected": "Not detected on this host",
+      "signInScope": "Sign-in for all Antigravity chats on this host",
+      "retrySignInMethod": "Couldn’t confirm sign-in method. Tap to retry.",
+      "gateway": "Configured gateway",
+      "googleAccount": "Google account",
+      "geminiApiKey": "Gemini API key",
       "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",
       "title": "Chat options",
       "modelFullAccessLabel": "Model, {{value}}, full access",

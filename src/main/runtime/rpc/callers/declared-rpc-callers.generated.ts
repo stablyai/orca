@@ -14,6 +14,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'accounts.antigravityChatAuthApply': { phone: 'refused', teammate: 'refused' },
   'accounts.antigravityChatAuthDetect': { phone: 'refused', teammate: 'refused' },
   'accounts.antigravityChatAuthGet': { phone: 'refused', teammate: 'refused' },
+  'accounts.antigravityChatMethod': { phone: 'execution-host', teammate: 'refused' },
   'accounts.antigravityChatSignInCancel': { phone: 'refused', teammate: 'refused' },
   'accounts.antigravityChatSignInComplete': { phone: 'refused', teammate: 'refused' },
   'accounts.antigravityChatSignInStart': { phone: 'refused', teammate: 'refused' },

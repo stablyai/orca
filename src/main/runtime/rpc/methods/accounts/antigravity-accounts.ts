@@ -264,6 +264,35 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       chatSignIn.completeAntigravityChatSignIn(signInOwner(ctx), flowId, callbackUrl)
   }),
   defineMethod({
+    name: 'accounts.antigravityChatMethod',
+    ...notShared('accounts-admin'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: paramsSchema.AntigravityChatMethodParams,
+    handler: async ({ method }, { runtime }): Promise<paramsSchema.AntigravityChatMethodState> => {
+      const detected = await detectChatAuth(runtime)
+      const store = runtime.requireStore()
+      const current = chatAuth.readAntigravityChatAuthConfig(store)
+      // Leave Enterprise and Agent Platform configurations under desktop control.
+      if (current?.method !== 'oauth-personal' && current?.method !== 'gemini-api-key') {
+        return null
+      }
+      const gateway = detected.gateway?.available === true
+      const google = gateway || detected.googleSignIn.personal
+      const apiKey = detected.apiKey.available
+      if (method && method !== current.method) {
+        if (!(method === 'oauth-personal' ? google : apiKey)) {
+          throw new Error('This sign-in method is unavailable on the host.')
+        }
+        await chatAuth.applyAntigravityChatAuthConfig(
+          store,
+          { ...current, method },
+          releaseIdleAuthChats
+        )
+      }
+      return { method: method ?? current.method, google, apiKey, gateway }
+    }
+  }),
+  defineMethod({
     name: 'accounts.antigravityChatAuthGet',
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
