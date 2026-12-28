@@ -155,6 +155,9 @@ function patchTextFromToolInput(
   if (typeof value.patch === 'string') {
     return { text: value.patch, headerLineIndices: NO_HEADER_LINES }
   }
+  if (typeof value.patchText === 'string') {
+    return { text: value.patchText, headerLineIndices: NO_HEADER_LINES }
+  }
   if (typeof value.diff === 'string') {
     return { text: value.diff, headerLineIndices: NO_HEADER_LINES }
   }

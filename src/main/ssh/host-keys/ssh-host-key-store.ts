@@ -235,9 +235,20 @@ export function trustedHostKeysForEndpoint(
 export function storedKeyTypesForEndpoint(
   records: readonly TrustedHostKeyRecord[],
   host: string,
-  port: number
+  port: number,
+  excludeKey?: (key: Buffer) => boolean
 ): string[] {
-  return trustedHostKeysForEndpoint(records, host, port).map((record) => record.keyType)
+  const keyTypes = new Set<string>()
+  for (const record of trustedHostKeysForEndpoint(records, host, port)) {
+    if (excludeKey) {
+      const decoded = decodeStoredKey(record)
+      if (!decoded || excludeKey(decoded)) {
+        continue
+      }
+    }
+    keyTypes.add(record.keyType)
+  }
+  return [...keyTypes]
 }
 
 export async function isTrusted(

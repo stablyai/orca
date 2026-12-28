@@ -18,8 +18,12 @@ export function parseExtensionMatchPattern(pattern: string): ExtensionMatchPatte
     return null
   }
   const [, scheme, host = '', port = '*', path] = match
-  // Chrome rejects a numeric port on the * scheme, which has no default port.
-  if (scheme === '*' && port !== '*') {
+  // Chrome requires a host for every scheme except file://, and rejects numeric ports on * or file://.
+  if (
+    (scheme !== 'file' && host === '') ||
+    ((scheme === '*' || scheme === 'file') && port !== '*') ||
+    (port !== '*' && Number(port) > 65535)
+  ) {
     return null
   }
   return { scheme, host, port, path }
@@ -46,11 +50,11 @@ export function matchesExtensionMatchPattern(pattern: string, rawUrl: string): b
   if (pattern === '<all_urls>') {
     return ['http', 'https', 'ws', 'wss', 'ftp'].includes(scheme)
   }
-  const match = MATCH_PATTERN.exec(pattern)
-  if (!match) {
+  const parsed = parseExtensionMatchPattern(pattern)
+  if (!parsed) {
     return false
   }
-  const [, patternScheme, patternHost = '', patternPort = '*', patternPath] = match
+  const { scheme: patternScheme, host: patternHost, port: patternPort, path: patternPath } = parsed
   const schemeMatches =
     patternScheme === '*'
       ? ['http', 'https', 'ws', 'wss'].includes(scheme)
@@ -65,10 +69,7 @@ export function matchesExtensionMatchPattern(pattern: string, rawUrl: string): b
     (wantedHost.startsWith('*.')
       ? host === wantedHost.slice(2) || host.endsWith(wantedHost.slice(1))
       : host === wantedHost)
-  // Chrome rejects a numeric port on the * scheme, which has no default port, so it matches nothing.
-  const portMatches =
-    patternPort === '*' ||
-    (patternScheme !== '*' && patternPort === (url.port || DEFAULT_PORTS[scheme]))
+  const portMatches = patternPort === '*' || patternPort === (url.port || DEFAULT_PORTS[scheme])
   const path = `${url.pathname}${url.search}`
   return (
     hostMatches &&
