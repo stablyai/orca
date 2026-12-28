@@ -87,6 +87,29 @@ export class DaemonLaunchNotes {
     return pty
   }
 
+  /** Adopts an armed, non-handed-over note on main's own attach without promoting launchAgent. */
+  recordMainAttach(
+    ptyId: string,
+    attach: {
+      incarnationId?: PtyIncarnationId
+      launchNote?: DaemonLaunchNote | null
+      launchAgent?: TuiAgent
+    }
+  ): void {
+    const pty = this.host.getPty(ptyId)
+    const { incarnationId, launchNote, launchAgent } = attach
+    if (
+      !pty ||
+      !incarnationId ||
+      pty.incarnationId !== incarnationId ||
+      !launchNote ||
+      launchNote.handoverPgid !== undefined
+    ) {
+      return
+    }
+    this.recordReattached(pty, incarnationId, launchNote, launchAgent)
+  }
+
   /** An unretired note is held only while its agent still holds the foreground. Main can't tell when
    *  the host keeps no notes (an older daemon) or the foreground is unreadable (Windows). */
   recordReattached(
