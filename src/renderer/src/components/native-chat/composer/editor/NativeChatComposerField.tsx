@@ -1,4 +1,5 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+import { removeComposerAttachment } from './native-chat-attachment-removal'
 import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
@@ -36,24 +37,19 @@ function noop(): void {}
 function ComposerAttachmentRow({
   children,
   hasImages,
-  previewEnabled,
   hint
 }: {
   children: React.ReactNode
   hasImages: boolean
-  previewEnabled: boolean
   hint: NativeChatFileDropHint | null
-}): React.JSX.Element | null {
-  if (!hasImages && !previewEnabled) {
-    return null
-  }
+}): React.JSX.Element {
   const slot = hint?.kind === 'image' || hint?.kind === 'preparing' ? hint : null
   const visible = hasImages || slot !== null
   return (
     <div
       data-native-chat-composer-attachments={visible ? '' : undefined}
       className={cn(
-        'flex w-full flex-wrap gap-2 px-1',
+        'relative flex w-full flex-wrap content-start gap-2 px-1',
         visible && 'mb-2 pt-1.5',
         !hasImages && [
           'overflow-hidden motion-safe:transition-[height,margin,padding] motion-safe:duration-150 motion-safe:ease-out',
@@ -182,8 +178,27 @@ export function NativeChatComposerField({
     !launchPrompt && !editSession && !goalMode?.active && placeholderHint == null && !disabled
   const placeholderSuggestion = allowHints ? suggestion : undefined
   const showsIdleHint = allowHints && idleHint != null && suggestion == null
+  const stepEffort = useRef<((direction: 1 | -1) => boolean) | null>(null)
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
+    if (
+      event.shiftKey &&
+      (event.key === 'ArrowUp' || event.key === 'ArrowDown') &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.defaultPrevented &&
+      !disabled &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229 &&
+      !imeEnterGesture.isComposing() &&
+      autocomplete.mode === 'none' &&
+      stepEffort.current?.(event.key === 'ArrowUp' ? 1 : -1)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
@@ -264,6 +279,9 @@ export function NativeChatComposerField({
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
   const card = useRef<HTMLDivElement>(null)
+  const removeAttachment = useLatestHandler((id: string) =>
+    removeComposerAttachment(card.current, () => onRemoveImageAttachment(id))
+  )
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
 
@@ -330,8 +348,7 @@ export function NativeChatComposerField({
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
             <ComposerAttachmentRow
               hasImages={imageAttachments.length > 0}
-              previewEnabled={docked && acceptsImages}
-              hint={dropHint}
+              hint={docked && acceptsImages ? dropHint : null}
             >
               {imageAttachments.map((attachment, index) => (
                 <NativeChatImageAttachmentPreview
@@ -343,7 +360,7 @@ export function NativeChatComposerField({
                   number={numberImages ? index + 1 : undefined}
                   canReorder={!disabled && (acceptsImages || !attachment.pending)}
                   reorderHint={reorderHint}
-                  onRemove={onRemoveImageAttachment}
+                  onRemove={removeAttachment}
                 />
               ))}
             </ComposerAttachmentRow>
@@ -453,6 +470,7 @@ export function NativeChatComposerField({
                 steerInterrupts={steerInterrupts}
                 onSteerPreview={runSteerPreview}
                 onStop={onStop ? stop : undefined}
+                stepEffortRef={stepEffort}
                 sessionOptionsSurface={sessionOptionsSurface}
                 sessionOptionsSnapshot={sessionOptionsSnapshot}
                 contextUsage={contextUsage}

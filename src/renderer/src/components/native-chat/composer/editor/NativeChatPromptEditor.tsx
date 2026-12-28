@@ -16,7 +16,7 @@ import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/n
 import { isHistoryTransaction } from '@tiptap/pm/history'
 import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { TextSelection } from '@tiptap/pm/state'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, use, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { shallow } from '@/store/shallow'
 import { EditorContent } from '@tiptap/react'
 import {
@@ -26,11 +26,16 @@ import {
   useNativeChatComposerEditor
 } from './native-chat-composer-editor-owner'
 import Placeholder from '@tiptap/extension-placeholder'
+import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { NativeChatRoomContext } from '../../native-chat-room-context'
+import { groupMentionSeparators } from '#shared/native-chat/input/composer/dom/group-mention-separators'
 import {
   pastePromptContent,
   promptLeafText,
   promptText,
-  promptTextPosition
+  promptTextPosition,
+  promptTextPositions
 } from './native-chat-prompt-document'
 import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
@@ -123,9 +128,15 @@ function NativePromptEditor({
     }
   }
   const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
+  const group = scopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
+  const room = group ? use(NativeChatRoomContext) : null
+  const members = useLatestHandler(() => room?.mentions)
   const { editor, historyPaths, selection } = useNativeChatComposerEditor(scopeKey ?? '', {
     extensions: [
       ...nativeChatPromptExtensions(),
+      ...(group
+        ? [groupMentionSeparators({ promptText, promptTextPositions }, 'preventUpdate', members)]
+        : []),
       // A disabled box still says why it is disabled, as the plain text box's placeholder does.
       Placeholder.configure({
         placeholder: ({ editor }) => {

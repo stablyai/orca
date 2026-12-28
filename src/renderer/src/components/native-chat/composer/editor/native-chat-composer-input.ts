@@ -175,22 +175,15 @@ export function applyNativeChatMention(
     return { draft: text, caret: at }
   }
   // A file goes in as its plain `@path`; a member's token through the editor.
-  const result = replaceMentionRange(text, start, at, token ?? formatNativeChatFileReference(path))
+  const result = replaceMentionRange(
+    text,
+    start,
+    at,
+    token ?? formatNativeChatFileReference(path),
+    path
+  )
   if (token && result.draft !== text) {
-    insertMentionToken(input, text, start, at, token, agent)
+    input?.insertMention?.(start, result.replacedEnd, token, agent, mentionLead(text, start))
   }
   return result
-}
-
-function insertMentionToken(
-  input: NativeChatComposerInput | null,
-  text: string,
-  from: number,
-  to: number,
-  token: string,
-  agent?: OrchestrationAgentReference
-): void {
-  // The draft swallows one space after the caret, as the inserted token brings one.
-  const end = text.startsWith(' ', to) ? to + 1 : to
-  input?.insertMention?.(from, end, token, agent, mentionLead(text, from))
 }

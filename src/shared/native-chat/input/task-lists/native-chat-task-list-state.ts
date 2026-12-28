@@ -11,7 +11,9 @@ export function nativeChatTaskListFromCall(
   call: NativeChatToolCallBlock
 ): NativeChatTaskList | null {
   if (!callSnapshots.has(call)) {
-    callSnapshots.set(call, normalizeNativeChatTaskList(call.name, call.input))
+    const list = normalizeNativeChatTaskList(call.name, call.input)
+    // A validated snapshot that no longer fits still supersedes the previous plan.
+    callSnapshots.set(call, list ?? (call.taskInputShortened ? { tasks: [] } : null))
   }
   return callSnapshots.get(call) ?? null
 }

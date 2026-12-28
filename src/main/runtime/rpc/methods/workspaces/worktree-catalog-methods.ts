@@ -4,7 +4,10 @@ import { getLocalWorktreeCatalogVersion } from '../../../../workspaces/catalog/l
 import { defineMethod, type RpcContext } from '../../core'
 import type { CallerStopRemovalOutcome } from '../../../workspaces/removal/reply-before-caller-stop'
 import { BoundedMap } from '../../../../../shared/collections/bounded-map'
-import type { RemoveWorktreeResult } from '../../../../../shared/worktree/create-types'
+import type {
+  PreservedWorktreeBranch,
+  RemoveWorktreeResult
+} from '../../../../../shared/worktree/create-types'
 import { readCallerStoreInstallationId } from '../../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../../persistence/loading-store/user-data-path'
 import {
@@ -41,11 +44,21 @@ function receiptKey(context: RpcContext, id: string): string {
   return JSON.stringify([context.pairedDeviceId, id])
 }
 
+// Older clients may apply always-delete to any saved commit, even on a recovered reply.
+function legacyPreservedBranch<T extends PreservedWorktreeBranch>(branch: T) {
+  if (branch.reason !== 'unverified') {
+    return branch
+  }
+  const { head: _head, cleanupId: _cleanupId, ...rest } = branch
+  return rest
+}
+
 export async function worktreeRemovalReply(
   context: RpcContext,
   worktree: string | { selector: string; receiptId?: string },
   hostId: string | undefined,
-  removal: Promise<CallerStopRemovalOutcome<RemoveWorktreeResult>>
+  removal: Promise<CallerStopRemovalOutcome<RemoveWorktreeResult>>,
+  supportsManualBranchRetry = false
 ) {
   const selector = typeof worktree === 'string' ? worktree : worktree.selector
   // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
@@ -56,11 +69,20 @@ export async function worktreeRemovalReply(
       return { ...outcome.fields, removed: false, removing: true, stopsCaller: true } as const
     }
     const { result } = outcome
+    const { preservedBranch, nestedPreservedBranches } = result
     return {
       removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
       ...result,
-      ...(result.preservedBranch
-        ? { preservedBranchRuntimeId: context.runtime.getRuntimeId() }
+      ...(preservedBranch
+        ? {
+            preservedBranchRuntimeId: context.runtime.getRuntimeId(),
+            preservedBranch: supportsManualBranchRetry
+              ? preservedBranch
+              : legacyPreservedBranch(preservedBranch)
+          }
+        : {}),
+      ...(!supportsManualBranchRetry && nestedPreservedBranches
+        ? { nestedPreservedBranches: nestedPreservedBranches.map(legacyPreservedBranch) }
         : {}),
       ...(repoId ? { catalogVersion: getLocalWorktreeCatalogVersion(repoId) } : {})
     }
