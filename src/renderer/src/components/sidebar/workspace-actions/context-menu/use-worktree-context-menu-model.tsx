@@ -2,7 +2,7 @@ import { sidebarRepos } from '#shared/project/groups/project-group-membership-ov
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { useWorktreeMenuData } from './use-worktree-menu-data'
@@ -66,7 +66,7 @@ export function useWorktreeContextMenuModel({
   const projectGroups = useAppStoreKey('projectGroups')
   const createProjectGroup = appStoreActions.createProjectGroup
   const moveProjectToGroup = appStoreActions.moveProjectToGroup
-  const nativeRepo = useAppStoreKey('repos', (repos) => resolveReviewRepository(repos, worktree))
+  const nativeRepo = useAppStoreKey('repos', (repos) => findRepoOfTwinSafeWorktree(repos, worktree))
   const projectGroupMembershipOverrides = useAppStoreKey('projectGroupMembershipOverrides')
   const repo = useMemo(
     () =>
