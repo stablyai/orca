@@ -1,5 +1,5 @@
 import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
-import { ephemeralVmFailure } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { ephemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,

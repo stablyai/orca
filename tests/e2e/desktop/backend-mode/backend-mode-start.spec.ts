@@ -197,14 +197,17 @@ test(
       expect(await pending).toBeNull()
       const list = () => page.evaluate(() => window.api.ephemeralVm.listRuntimes())
       await expect
-        .poll(list, { timeout: 30000 })
+        .poll(list, { timeout: 30_000 })
         .toMatchObject([
           { recipeId: 'fixture', status: 'failed', cleanupLastErrorCode: 'provisionInterrupted' }
         ])
       const [record] = await list()
+      if (!record) {
+        throw new Error('Missing interrupted VM')
+      }
       const cleaned = await page.evaluate(
         (runtimeId) => window.api.ephemeralVm.cleanup({ runtimeId }),
-        record!.id
+        record.id
       )
       expect(cleaned.status).toBe('cleaned')
       expect(existsSync(path.join(repoPath, 'destroyed'))).toBe(true)

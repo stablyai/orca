@@ -18,7 +18,9 @@ export function registerBackendEphemeralVmHandlers({
 }): void {
   registerLazyEphemeralVmHandlers(store, registrar, {
     getPluginService: () => services.plugins?.pluginService ?? undefined,
-    ensurePluginsInitialized: services.plugins?.ensurePluginsInitialized ?? undefined
+    // A failed plugin startup must not prevent running project recipes.
+    ensurePluginsInitialized: async () =>
+      services.plugins?.ensurePluginsInitialized?.().catch(() => null) ?? null
   })
   registerEphemeralVmLifecycleHandlers(runtime, registrar)
 }
