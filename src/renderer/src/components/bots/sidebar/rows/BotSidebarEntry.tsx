@@ -7,7 +7,7 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { useAppStoreFields, useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatWorkspaceLink } from '../../../../shared/bots/bot-chat-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
