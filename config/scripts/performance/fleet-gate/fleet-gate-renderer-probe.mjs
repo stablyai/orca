@@ -161,6 +161,14 @@ function installPageCounters() {
     resetLoad() {
       load = { start: performance.now(), terms: [], chats: [] }
     },
+    memoryLoad(at) {
+      const center = at - performance.timeOrigin
+      const nearby = (events) => events.filter(([time]) => Math.abs(time - center) <= 500)
+      return {
+        terminals: new Set(nearby(load.terms).map(([, id]) => id)).size,
+        chats: new Set(nearby(load.chats).map(([, id]) => id)).size
+      }
+    },
     readLoad(parts) {
       const elapsed = performance.now() - load.start
       const slices = Array.from({ length: parts }, () => ({ terms: [], chats: [] }))

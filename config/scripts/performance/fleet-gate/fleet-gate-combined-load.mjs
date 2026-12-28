@@ -540,7 +540,13 @@ export async function runCombinedLoad({ app, page, windowMs, runDir, stub, measu
       }
       await prove('before memory')
       await resetLoad()
-      memory = await sampleUnderLoad(app)
+      memory = await sampleUnderLoad(app, async (center) => {
+        const load = await page.evaluate(
+          (at) => globalThis.__fleetGateRenderer.memoryLoad(at),
+          center
+        )
+        return load.terminals === COMBINED_TERMINALS && load.chats >= 3
+      })
       await recordLoad('during memory', 1)
       await prove('after memory')
     }
