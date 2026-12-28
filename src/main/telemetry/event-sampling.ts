@@ -137,6 +137,23 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
   return typeof value === 'string' ? value : undefined
 }
 
+const CHAT_OUTCOME_DAY_KEYS: Partial<Record<EventName, 'switch' | 'lateModel'>> = {
+  native_chat_switch_outcome: 'switch',
+  native_chat_late_model_outcome: 'lateModel'
+}
+
+function savedChatMessageDay(
+  key: ChatClient | 'switch' | 'lateModel',
+  savedTelemetry: () => TelemetrySettings | undefined
+): number {
+  let day = chatMessageSentDay.get(key)
+  if (day === undefined) {
+    day = savedTelemetry()?.chatMessageSentDays?.[key] ?? -1
+    chatMessageSentDay.set(key, day)
+  }
+  return day
+}
+
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
@@ -145,13 +162,10 @@ export function telemetryEventSampleRate(
   savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.01 | 0.001 | 0 | 1 {
   if (name === 'native_chat_message_sent') {
-    const client = chatClient(props)
-    let day = chatMessageSentDay.get(client)
-    if (day === undefined) {
-      day = savedTelemetry()?.chatMessageSentDays?.[client] ?? -1
-      chatMessageSentDay.set(client, day)
-    }
-    return day === utcDayNumber(now) ? 0.1 : 1
+    return savedChatMessageDay(chatClient(props), savedTelemetry) === utcDayNumber(now) ? 0.1 : 1
+  }
+  if (name === 'native_chat_late_model_outcome') {
+    return savedChatMessageDay('lateModel', savedTelemetry) === utcDayNumber(now) ? 0 : 1
   }
   if (
     name === 'agent_prompt_sent' ||
@@ -253,13 +267,7 @@ export function noteTelemetryEventQueued(
     return
   }
   const client =
-    name === 'native_chat_message_sent'
-      ? chatClient(props)
-      : name === 'native_chat_switch_outcome'
-        ? 'switch'
-        : name === 'native_chat_late_model_outcome'
-          ? 'lateModel'
-          : null
+    name === 'native_chat_message_sent' ? chatClient(props) : CHAT_OUTCOME_DAY_KEYS[name]
   if (!client) {
     return
   }

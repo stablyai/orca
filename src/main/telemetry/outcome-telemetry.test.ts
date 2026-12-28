@@ -27,7 +27,11 @@ import {
   readOrchestrationDailyOutcomes
 } from '../runtime/orchestration/db/telemetry/orchestration-outcomes-daily-read'
 import { setDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
-import { telemetryEventSampleRate } from './event-sampling'
+import {
+  noteTelemetryEventQueued,
+  resetEventSamplingForSession,
+  telemetryEventSampleRate
+} from './event-sampling'
 import {
   createAutomationRunsDailyOutcomeReporter,
   createOrchestrationDailyOutcomeReporter
@@ -160,6 +164,26 @@ describe('outcome telemetry invariants', () => {
         telemetryEventSampleRate('native_chat_reset_continue', p, 0, () => undefined)
       )
     ).toEqual([1, 1, 0.1])
+
+    resetEventSamplingForSession()
+    const disk = makeDiskStore()
+    const day1 = Date.parse(DAY1_START)
+    const day2 = Date.parse(DAY2_START)
+    const readTel = () => disk.read().telemetry
+    expect(telemetryEventSampleRate('native_chat_late_model_outcome', {}, day1, readTel)).toBe(1)
+    noteTelemetryEventQueued('native_chat_late_model_outcome', {}, day1, {
+      getSettings: disk.read,
+      updateSettings: (partial: Partial<GlobalSettings>) =>
+        disk.write({ ...disk.read(), ...partial })
+    } as never)
+    expect(telemetryEventSampleRate('native_chat_late_model_outcome', {}, day1, readTel)).toBe(0)
+    expect(telemetryEventSampleRate('native_chat_late_model_outcome', {}, day2, readTel)).toBe(1)
+    resetEventSamplingForSession()
+    expect(telemetryEventSampleRate('native_chat_late_model_outcome', {}, day1, readTel)).toBe(0)
+    resetEventSamplingForSession()
+    expect(
+      telemetryEventSampleRate('native_chat_late_model_outcome', {}, day1, () => undefined)
+    ).toBe(1)
   })
 
   it('classifies operator_close, worktree_create, malformed start_options, and excludes 23:45 mail regardless of prune time', async () => {

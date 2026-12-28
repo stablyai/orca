@@ -1,9 +1,4 @@
-import {
-  acpEffortOption,
-  acpSelectByCategory,
-  acpSelectChoices,
-  acpWithCurrentMode
-} from './acp-select-choices'
+import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
 import * as menu from './acp-model-menu'
 import { AcpSessionModelListing } from './acp-session-model-listing'
 export type { AcpOptionWrite } from './acp-model-menu'
@@ -61,7 +56,7 @@ export class AcpStructuredOptions {
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
   private openedAt: number | null = null
-  private readonly modelWaiters = new Set<(ended: boolean) => void>()
+  private modelWait: ((ended: boolean) => void) | null = null
 
   /** Later controls and prompts wait for it, and its key is re-sent once it settles. */
   holdUntilSettled(native: Promise<unknown>, key: string): void {
@@ -101,8 +96,7 @@ export class AcpStructuredOptions {
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
-    this.endModelWait()
-    this.openedAt = performance.now()
+    this.openedAt = this.dialect.waitsForLateModel ? performance.now() : null
     this.configOptions = response.configOptions ?? []
     this.models = response.models ?? null
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
@@ -217,7 +211,7 @@ export class AcpStructuredOptions {
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
-    this.modelWaiters.forEach((wake) => wake(false))
+    this.modelWait?.(false)
     if (
       applied &&
       this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
@@ -275,45 +269,53 @@ export class AcpStructuredOptions {
 
   endModelWait(): void {
     this.openedAt = null
-    this.modelWaiters.forEach((wake) => wake(true))
+    this.modelWait?.(true)
   }
 
-  /** Waits up to 3s from session open for `model` (or its base before `#`) to appear in the model select. */
-  async whenModelListed(model: string, signal?: AbortSignal): Promise<boolean> {
-    if (signal?.aborted || this.listsModel(model)) {
-      return !signal?.aborted
-    }
-    const remaining =
+  /** Waits up to 3s from open for `model` (wire id or base before `#`); `null` past 3s. */
+  whenModelListed(model: string, signal?: AbortSignal): Promise<boolean | null> {
+    const left = () =>
       this.openedAt === null ? 0 : LATE_MODEL_WAIT_MS - (performance.now() - this.openedAt)
-    if (remaining <= 0) {
-      return false
+    const ms = left()
+    if (ms <= 0) {
+      return Promise.resolve(null)
     }
+    if (this.listsModel(model)) {
+      return Promise.resolve(true)
+    }
+    this.modelWait?.(true)
     return new Promise((resolve) => {
-      const finish = (listed: boolean) => {
+      const done = (listed: boolean) => {
         clearTimeout(timer)
         signal?.removeEventListener('abort', onAbort)
-        this.modelWaiters.delete(wake)
+        if (this.modelWait === wake) {
+          this.modelWait = null
+        }
         resolve(listed)
       }
-      const onAbort = () => finish(false)
+      const onAbort = () => done(false)
       const wake = (ended: boolean) => {
-        if (ended || this.listsModel(model)) {
-          finish(!ended)
+        if (ended || left() <= 0) {
+          done(false)
+        } else if (this.listsModel(model)) {
+          done(true)
         }
       }
-      const timer = setTimeout(() => finish(false), remaining)
+      const timer = setTimeout(() => done(false), ms)
       signal?.addEventListener('abort', onAbort, { once: true })
-      this.modelWaiters.add(wake)
+      this.modelWait = wake
     })
   }
 
   private listsModel(model: string): boolean {
-    const option = this.select('model')
-    const hash = model.indexOf('#')
-    const base = hash > 0 ? model.slice(0, hash) : undefined
-    return (
-      option !== null &&
-      acpSelectChoices(option).some(({ value }) => value === model || value === base)
+    const mapped = this.dialect.chatModelIds?.get(model) ?? model
+    const hash = mapped.indexOf('#')
+    const base = hash > 0 ? mapped.slice(0, hash) : undefined
+    const wire =
+      base && this.dialect.chatModelSplitsVariant ? `${base}/${mapped.slice(hash + 1)}` : undefined
+    return menu.acpSelectHasValue(
+      this.select('model'),
+      (value) => value === model || value === mapped || value === base || value === wire
     )
   }
 

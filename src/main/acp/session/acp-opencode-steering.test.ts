@@ -6,6 +6,12 @@ import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/tes
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
+import {
+  OPENCODE_ACP_DIALECT,
+  OPENCODE_REACTIVE_ACP_DIALECT
+} from '../acp-dialects/opencode-dialect'
+import { DSH_ACP_DIALECT } from '../acp-dialects/dsh-dialect'
+import * as telemetryClient from '../../telemetry/client'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
@@ -39,6 +45,7 @@ const notifyModels = (agent: AcpScriptedAgent, models: readonly string[], curren
   })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   vi.useRealTimers()
   await cleanup()
   cleanup = async () => {}
@@ -315,5 +322,144 @@ it('ends the late-model wait immediately when the child closes', async () => {
     expect((await rig.submission(sent.id))?.dispatchState).toBe('rejected')
   )
   expect(optionWrites()).toHaveLength(1)
+  expect(exchanged()).toHaveLength(0)
+})
+
+it('skips wait, retry and telemetry once 3s have passed since open, even when listed', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const trackSpy = vi.spyOn(telemetryClient, 'track')
+  const { rig, agent, optionWrites, exchanged } = await openOpenCodeChat(
+    modelConfig(['anthropic/claude-sonnet-4-5', 'fake/m'])
+  )
+  agent.on(SET_OPTION, (request) =>
+    agent.fail(request, -32602, 'Invalid params', { modelId: 'fake/m' })
+  )
+
+  await vi.advanceTimersByTimeAsync(10_000)
+  const sent = rig.send('Late send.', undefined, { carried: { model: 'fake/m' } })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await vi.waitFor(async () =>
+    expect((await rig.submission(sent.id))?.dispatchState).toBe('rejected')
+  )
+  expect(await rig.submission(sent.id)).toMatchObject({
+    dispatchState: 'rejected',
+    rejection: { kind: 'modelUnavailable' }
+  })
+  expect(optionWrites()).toHaveLength(1)
+  expect(exchanged()).toHaveLength(0)
+  expect(trackSpy).not.toHaveBeenCalledWith('native_chat_late_model_outcome', expect.anything())
+})
+
+it('does not retry when a late update wakes a delayed timer past the 3s deadline', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let now = 1_000
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  const { rig, agent, optionWrites, exchanged } = await openOpenCodeChat(
+    modelConfig(['anthropic/claude-sonnet-4-5'])
+  )
+  agent.on(SET_OPTION, (request) =>
+    agent.fail(request, -32602, 'Invalid params', { modelId: 'fake/m' })
+  )
+
+  const sent = rig.send('Delayed timer.', undefined, { carried: { model: 'fake/m' } })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(optionWrites()).toHaveLength(1))
+
+  now = 4_500
+  notifyModels(agent, ['anthropic/claude-sonnet-4-5', 'fake/m'])
+  await vi.waitFor(async () =>
+    expect((await rig.submission(sent.id))?.dispatchState).toBe('rejected')
+  )
+  expect(await rig.submission(sent.id)).toMatchObject({
+    dispatchState: 'rejected',
+    rejection: { kind: 'modelUnavailable' }
+  })
+  expect(optionWrites()).toHaveLength(1)
+  expect(exchanged()).toHaveLength(0)
+})
+
+it('matches the wire slash id for a #variant model and ignores a different variant', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const { rig, agent, optionWrites, exchanged, frame } = await openOpenCodeChat(
+    modelConfig(['anthropic/claude-sonnet-4-5'])
+  )
+  let calls = 0
+  agent.on(SET_OPTION, (request) => {
+    calls += 1
+    if (calls === 1) {
+      agent.fail(request, -32602, 'Invalid params', { modelId: 'fake/m/high' })
+      return
+    }
+    agent.reply(request, {
+      configOptions: modelConfig(['anthropic/claude-sonnet-4-5', 'fake/m/high'], 'fake/m/high')
+    })
+  })
+
+  const sent = rig.send('High variant.', undefined, { carried: { model: 'fake/m#high' } })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(optionWrites()).toHaveLength(1))
+
+  notifyModels(agent, ['anthropic/claude-sonnet-4-5', 'fake/m/low'])
+  await vi.advanceTimersByTimeAsync(500)
+  expect(optionWrites()).toHaveLength(1)
+  expect((await rig.submission(sent.id))?.dispatchState).toBe('pending')
+
+  notifyModels(agent, ['anthropic/claude-sonnet-4-5', 'fake/m/high'])
+  const prompt = await frame(0)
+  expect(optionWrites().map(({ params }) => params)).toEqual([
+    { sessionId: SESSION, configId: 'model', value: 'fake/m/high' },
+    { sessionId: SESSION, configId: 'model', value: 'fake/m/high' }
+  ])
+  expect(exchanged()).toHaveLength(1)
+  agent.reply(prompt, { stopReason: 'end_turn' })
+})
+
+it('uses the structured unknownModelOption matcher on reactive OpenCode only', async () => {
+  expect(OPENCODE_REACTIVE_ACP_DIALECT.waitsForLateModel).toBe(true)
+  expect(OPENCODE_ACP_DIALECT.waitsForLateModel).toBeUndefined()
+  expect(DSH_ACP_DIALECT.waitsForLateModel).toBeUndefined()
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const { rig, agent, optionWrites, exchanged } = await openOpenCodeChat(
+    modelConfig(['anthropic/claude-sonnet-4-5'])
+  )
+  agent.on(SET_OPTION, (request) =>
+    agent.fail(request, -32602, 'Invalid params: model not found: fake/m')
+  )
+
+  const sent = rig.send('Text only lookalike.', undefined, { carried: { model: 'fake/m' } })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await vi.waitFor(async () =>
+    expect((await rig.submission(sent.id))?.dispatchState).toBe('rejected')
+  )
+  expect(optionWrites()).toHaveLength(1)
+  expect(exchanged()).toHaveLength(0)
+})
+
+it('preserves a real second error while a second unknownModelOption ends as modelUnavailable', async () => {
+  const { rig, agent, optionWrites, exchanged } = await openOpenCodeChat(
+    modelConfig(['anthropic/claude-sonnet-4-5'])
+  )
+  let calls = 0
+  agent.on(SET_OPTION, (request) => {
+    calls += 1
+    if (calls === 1) {
+      agent.fail(request, -32602, 'Invalid params', { modelId: 'fake/m' })
+      setImmediate(() => notifyModels(agent, ['anthropic/claude-sonnet-4-5', 'fake/m']))
+      return
+    }
+    agent.fail(request, -32000, 'Authentication required')
+  })
+
+  const sent = rig.send('Auth on retry.', undefined, { carried: { model: 'fake/m' } })
+  expect(await sent.result).toMatchObject({ ok: true })
+  await vi.waitFor(async () =>
+    expect((await rig.submission(sent.id))?.dispatchState).toBe('rejected')
+  )
+  expect(await rig.submission(sent.id)).toMatchObject({
+    dispatchState: 'rejected',
+    rejection: { kind: 'notSignedIn' }
+  })
+  expect(optionWrites()).toHaveLength(2)
   expect(exchanged()).toHaveLength(0)
 })

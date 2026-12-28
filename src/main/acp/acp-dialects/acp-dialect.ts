@@ -395,8 +395,8 @@ export type AcpDialect = AcpDialectBase & {
   staleModelOptionError?(error: AcpAgentError, value: string): boolean
   /** The agent refused a model write as unknown; its list may be incomplete, so the model may still exist. */
   unknownModelOption?(error: AcpAgentError): boolean
-  /** The agent refused a model it may still list on a later config update. */
-  lateModelRefusal?(error: AcpAgentError): boolean
+  /** Wait briefly after session open when `unknownModelOption` refuses a model that may still be listed. */
+  waitsForLateModel?: true
   /** The agent refused to reopen this session from `cwd` because it keeps it in another folder. */
   sessionInOtherFolder?(error: AcpAgentError, sessionId: string, cwd: string): boolean
   /** Reopen refusal (such as an already-active session) that must fail instead of starting a replacement chat. */
