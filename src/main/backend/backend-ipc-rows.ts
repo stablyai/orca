@@ -1,10 +1,12 @@
-import type { BackendWindowRestore } from '#shared/backend/backend-window-host-contract'
+import type {
+  BackendWindowRestore,
+  BackendStatusBarVisibilitySnapshot
+} from '#shared/backend/backend-window-host-contract'
 import { installBackendNotifications } from './backend-notifications'
 import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
 } from '#shared/backend/backend-runtime-contract'
-import type { BackendStatusBarVisibilitySnapshot } from '#shared/backend/backend-window-host-contract'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-registration'

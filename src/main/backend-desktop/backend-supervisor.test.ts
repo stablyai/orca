@@ -150,6 +150,7 @@ vi.mock('./backend-bootstrap', () => ({
       port: unknown,
       _current: unknown,
       _role: unknown,
+      _readWindowRestore: unknown,
       _failure: unknown,
       windowRestoresTerminals: boolean
     ) => {
