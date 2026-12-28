@@ -4,8 +4,8 @@
 import {
   BOT_WORK_CHOICE_DEFAULTS,
   type BotWorkChoices
-} from '../../shared/bots/settings/bot-work-choices'
-import { botCodeWorkTexts } from '../../shared/bots/settings/bot-work-choice-texts'
+} from '#shared/bots/settings/bot-work-choices'
+import { botCodeWorkTexts } from '#shared/bots/settings/bot-work-choice-texts'
 
 export type NativeChatSkillRoot = {
   /** Holds <skill>/SKILL.md; Codex and OpenCode take this. */

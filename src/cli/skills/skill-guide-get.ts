@@ -1,4 +1,4 @@
-import { BOT_NOTED_GUIDES, botGuideNote } from '../../shared/bots/settings/bot-work-choice-texts'
+import { BOT_NOTED_GUIDES, botGuideNote } from '#shared/bots/settings/bot-work-choice-texts'
 import { readCallerBotChoices } from '../bots/bot-caller-choices'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'

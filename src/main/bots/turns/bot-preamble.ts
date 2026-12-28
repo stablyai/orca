@@ -16,12 +16,12 @@ import {
 import {
   BOT_WORK_CHOICE_DEFAULTS,
   type BotWorkChoices
-} from '../../../shared/bots/settings/bot-work-choices'
+} from '#shared/bots/settings/bot-work-choices'
 import {
   type BotWorkChoiceTexts,
   botWorkChoiceTexts,
   SAVE_WORK_CHOICE_RULE
-} from '../../../shared/bots/settings/bot-work-choice-texts'
+} from '#shared/bots/settings/bot-work-choice-texts'
 import { botNameLine } from '../../../shared/bots/turns/bot-rules-update-text'
 import { renderBotBlockWithChatApps } from '../connectors/bot-preamble-chat-apps'
 

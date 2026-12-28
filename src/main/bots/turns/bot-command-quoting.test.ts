@@ -113,6 +113,7 @@ it.each(['claude', 'codex', 'antigravity'] as const)(
     const choices = { codeWork: 'self', questions: 'chat' } as const
     const { codeWork, questions } = botWorkChoiceTexts(choices)
     const idle = { chatId: 'chat', number: 1, uid: 'item', key: 'event', since: 1 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mail reads only these fields
     const item = { uid: 'item', number: 1, title: 'Ship it', ownerBotId: 'scout' } as BotItemRecord
     const data = { text: 'Now? → Yes', answers: botItemEventId(1), skipped: ['Where?'] }
     const actor = { kind: 'owner' } as const

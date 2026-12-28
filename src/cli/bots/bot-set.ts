@@ -6,7 +6,7 @@ import {
   type BotWorkChoiceDefaults,
   type BotWorkChoicesEdit,
   BotWorkChoicesEditSchema
-} from '../../shared/bots/settings/bot-work-choices'
+} from '#shared/bots/settings/bot-work-choices'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'

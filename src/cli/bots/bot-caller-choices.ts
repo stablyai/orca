@@ -1,8 +1,9 @@
-import type { BotRosterEntry } from '../../shared/bot-roster'
+import type { BotRosterEntry } from '#shared/bot-roster'
 import {
   BOT_WORK_CHOICE_DEFAULTS,
   type BotWorkChoices
-} from '../../shared/bots/settings/bot-work-choices'
+} from '#shared/bots/settings/bot-work-choices'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { HandlerContext } from '../dispatch/dispatch'
 
@@ -15,7 +16,7 @@ export async function readCallerBot(
     return null
   }
   const answer = await client
-    .call<{ bots: BotRosterEntry[] }>(
+    .call<RpcResultByMethod['bots.roster']>(
       'bots.roster',
       { ...chat, withoutChats: true },
       { timeoutMs: 2_000 }

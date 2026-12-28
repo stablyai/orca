@@ -1,5 +1,6 @@
 // `bots.items.*` writes: only from a bot's own chat on this host, authored by that bot.
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -9,7 +10,10 @@ import {
   BotItemsSet
 } from '../../../../../../shared/rpc-contract/bots-items-params'
 
-import { botItemAskAdvice } from '../../../../../../shared/bots/items/bot-item-ask-advice'
+import {
+  botItemAskAdvice,
+  type BotItemAskAdvice
+} from '../../../../../../shared/bots/items/bot-item-ask-advice'
 import {
   dispatchStarterBotId,
   linksOutsideLinkedChains
@@ -55,6 +59,15 @@ const ADD = defineMethod({
   params: BotItemsAdd,
   handler: addItem
 })
+
+function withNeedsYouTip<T extends object>(
+  result: T,
+  advice: BotItemAskAdvice | null,
+  choices: BotWorkChoices
+): T | (T & { advice: BotItemAskAdvice }) {
+  const tip = botWorkChoiceTexts(choices).questions.needsYouTip(advice?.tip ?? null)
+  return tip ? { ...result, advice: { codes: advice?.codes ?? [], tip } } : result
+}
 
 const SET = defineMethod({
   name: 'bots.items.set',
@@ -156,17 +169,12 @@ const SET = defineMethod({
       )
     }
     // A tip back to the bot when its ask may be hard to read; the ask is already posted as written.
-    const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
-    const advice =
-      status === 'needs_you' && result.eventId !== null && !result.advice && wrote
-        ? botItemAskAdvice({ comment, ask })
-        : null
     if (status !== 'needs_you' || result.advice) {
       return result
     }
-    const { questions } = botWorkChoiceTexts(context.runtime.bots.workChoices(writer.bot))
-    const tip = questions.needsYouTip(advice?.tip ?? null)
-    return tip ? { ...result, advice: { codes: advice?.codes ?? [], tip } } : result
+    const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
+    const advice = result.eventId !== null && wrote ? botItemAskAdvice({ comment, ask }) : null
+    return withNeedsYouTip(result, advice, context.runtime.bots.workChoices(writer.bot))
   }
 })
 

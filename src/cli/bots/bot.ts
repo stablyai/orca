@@ -1,5 +1,5 @@
-import { BOT_WORK_CHOICE_DEFAULTS } from '../../shared/bots/settings/bot-work-choices'
-import { botWorkChoiceTexts } from '../../shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import type { Bot } from '../../shared/bot-types'
 import {
   botRosterCommands,

@@ -7,7 +7,7 @@ import { turnActsForOwner, type BotActingTurn } from '../../../../../bots/access
 import { botUpdateChangeOriginOf } from '../../../callers/rpc-change-origin'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
-import { readBotTurn } from '../../orchestration/messaging/bot-turn-read'
+import { readBotWriteTurn } from './write-turn'
 
 /** Whether the turn answers a message its owner wrote, or, for `shared`, a teammate it is shared with
  *  wrote in Orca: never one from anyone else, another agent, an automation or a worker's report. */
@@ -53,9 +53,8 @@ export async function ownersRequestOnly(
   if (by?.kind !== 'bot' || !by.sessionId) {
     throw new InvalidArgumentError(refusal)
   }
-  const { runtime } = context
-  const { turn } = await readBotTurn(runtime, runtime.getOrchestrationDb(), by.sessionId)
-  if (!turnAskedByOwner(turn, shared)) {
+  const asking = await readBotWriteTurn(context.runtime, by.sessionId, undefined)
+  if (!asking || !turnAskedByOwner(asking.turn, shared)) {
     throw new InvalidArgumentError(refusal)
   }
 }

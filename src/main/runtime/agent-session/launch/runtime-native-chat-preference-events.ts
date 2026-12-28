@@ -1,4 +1,4 @@
-import type { BotWorkChoiceDefaults } from '../../../../shared/bots/settings/bot-work-choices'
+import type { BotWorkChoiceDefaults } from '#shared/bots/settings/bot-work-choices'
 import { botQueueFollowUps } from '../../../../shared/bots/settings/bot-follow-up-behavior'
 import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'

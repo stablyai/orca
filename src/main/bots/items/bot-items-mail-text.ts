@@ -2,7 +2,7 @@
 // fenced, so a comment can't pose as Orca's instructions; each mail names its event for `show --after`.
 import { fenceQuotedText, inlineUntrusted } from '../../../shared/quoted-text-fence'
 import { agentSessionAttachmentUploadIdOfPath } from '../../../shared/agent-session/agent-session-attachments'
-import type { BotWorkChoiceTexts } from '../../../shared/bots/settings/bot-work-choice-texts'
+import type { BotWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
 import {
   botItemEventAssignee,
