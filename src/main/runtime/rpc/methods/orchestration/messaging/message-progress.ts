@@ -1,6 +1,7 @@
 import type { RpcContext } from '../../../core'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import {
   isPeerCoordinatorAddress,
@@ -93,9 +94,13 @@ function callerIsParty(
       .getActiveDispatchMailboxOwners(address, pane)
       .map((dispatch) => `dispatch:${dispatch.id}`)
   ]
+  // A question names only its Dispatch, which stays its worker's after it finished.
+  const asked = db.questions.getQuestion(message.id)
+  const askedBy = asked && db.dispatches.getDispatchContextById(asked.dispatch_id)
   return (
     own.includes(message.from_handle) ||
     own.includes(message.to_handle) ||
+    (!!askedBy && isDispatchAssignee(askedBy, address, pane)) ||
     (!!pane && !!message.sender_pane_key && isEquivalentPaneKey(message.sender_pane_key, pane))
   )
 }
@@ -105,12 +110,13 @@ function readDone(db: OrchestrationDb, message: MessageRow, recipient: unknown[]
   if (question) {
     return question.status === 'answered' ? yes(question.answered_at) : NO
   }
-  // Orca's own notice that nobody answered is stored as a reply too.
+  // Orca's own notice that nobody answered is stored as a reply too, and loses its mark once the bot answers.
   const replies = db.db
     .prepare(
       `SELECT from_handle, strftime('%Y-%m-%dT%H:%M:%SZ', created_at) AS at FROM messages
         WHERE thread_id = ? AND reply_to = ?
-          AND instr(COALESCE(payload, ''), '"botRequestNotice"') = 0 ORDER BY sequence`
+          AND instr(COALESCE(payload, ''), '"botRequestNotice"') = 0
+        ORDER BY instr(COALESCE(payload, ''), '"botAnswer"') = 0, sequence`
     )
     .all(message.thread_id ?? message.id, message.id)
   // Any agent may reply to plain mail, so another agent's reply proves nothing.
