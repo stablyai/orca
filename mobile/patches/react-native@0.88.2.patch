@@ -43,7 +43,7 @@ index 064b48bb372074df29f961ff8d79e7caba8520c5..b0b73ecba1f42a7789ede064aa83f4ae
  {
    _dictationRecognizing = YES;
 diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
-index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..de99ad16db21f73f6f1b279fb34b5ee8f7e823d3 100644
+index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..d3f9562cb7a478ee599a8360a9eea7ccce860518 100644
 --- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
 +++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
 @@ -124,6 +124,10 @@ RCTSendScrollEventForNativeAnimations_DEPRECATED(UIScrollView *scrollView, NSInt
@@ -66,7 +66,7 @@ index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..de99ad16db21f73f6f1b279fb34b5ee8
    // Reset zoom scale to default
    _scrollView.zoomScale = 1.0;
    // Invalidate cached content size so that updateState: recalculates the
-@@ -771,12 +777,36 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+@@ -771,12 +777,38 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
  
  - (BOOL)scrollViewShouldScrollToTop:(UIScrollView *)scrollView
  {
@@ -87,8 +87,10 @@ index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..de99ad16db21f73f6f1b279fb34b5ee8
 +  const CGFloat back = MIN(_placeBeforeScrollToTop, end);
 +  _placeBeforeScrollToTop = 0;
 +  _isScrollingToTop = NO;
++  // Orca's own scroll from here, as in scrollToOffset:animated:.
++  _isUserTriggeredScrolling = NO;
 +  if (back > 1) {
-+    _isUserTriggeredScrolling = YES;
++    [self _forceDispatchNextScrollEvent];
 +    [scrollView setContentOffset:CGPointMake(scrollView.contentOffset.x, back - inset.top) animated:YES];
 +  }
 +  return NO;
@@ -105,7 +107,7 @@ index ffd10bc6f236bc58c47fa60405c0b9bd3c923df1..de99ad16db21f73f6f1b279fb34b5ee8
    if (!_eventEmitter) {
      return;
    }
-@@ -788,6 +818,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
+@@ -788,6 +820,7 @@ static inline UIViewAnimationOptions animationOptionsWithCurve(UIViewAnimationCu
  
  - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
  {

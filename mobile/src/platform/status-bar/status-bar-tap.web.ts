@@ -8,8 +8,17 @@ const READER_INPUT = ['touchstart', 'wheel', 'pointerdown'] as const
 const PROBE_X = [0.5, 0.25, 0.75]
 const PROBE_Y = [0.5, 0.3, 0.7]
 
-/** `back` is how far down the reader was; a trip whose way back was taken is over once it lands. */
-type Trip = { back: number; heading: 'top' | 'back'; stopGlide: (() => void) | null }
+/**
+ * `back` is how far down the reader was, and `mark` what they were looking at there, which still finds
+ * the place after older rows load above it. A trip whose way back was taken is over once it lands.
+ */
+type Trip = {
+  back: number
+  mark: Mark | null
+  heading: 'top' | 'back'
+  stopGlide: (() => void) | null
+}
+type Mark = { element: Element; top: number }
 const trips = new WeakMap<HTMLElement, Trip>()
 
 const scrollsVertically = (node: HTMLElement): boolean =>
@@ -34,6 +43,25 @@ function mainScroller(): HTMLElement | null {
   return main
 }
 
+function markIn(node: HTMLElement): Mark | null {
+  const view = node.getBoundingClientRect()
+  const element = document.elementFromPoint(view.left + view.width / 2, view.top + view.height / 2)
+  return element && element !== node && node.contains(element)
+    ? { element, top: element.getBoundingClientRect().top - view.top }
+    : null
+}
+
+function wayBack(node: HTMLElement, { back, mark }: Trip): number {
+  const place =
+    mark && node.contains(mark.element)
+      ? node.scrollTop +
+        mark.element.getBoundingClientRect().top -
+        node.getBoundingClientRect().top -
+        mark.top
+      : back
+  return Math.max(0, Math.min(place, node.scrollHeight - node.clientHeight))
+}
+
 function glide(node: HTMLElement, trip: Trip): void {
   trip.stopGlide?.()
   let cancel = (): void => {}
@@ -44,8 +72,7 @@ function glide(node: HTMLElement, trip: Trip): void {
   }
   trip.stopGlide = stop
   READER_INPUT.forEach((type) => node.addEventListener(type, stop, { passive: true }))
-  const target =
-    trip.heading === 'top' ? 0 : Math.min(trip.back, node.scrollHeight - node.clientHeight)
+  const target = trip.heading === 'top' ? 0 : wayBack(node, trip)
   cancel = glideScroll({
     distance: target - node.scrollTop,
     viewHeight: node.clientHeight,
@@ -71,7 +98,9 @@ function tapScroller(node: HTMLElement): void {
   }
   // Less than a screen from the top still counts as there, so the place left before it is kept.
   const kept = known && (gliding || (known.heading === 'top' && above <= node.clientHeight))
-  const trip: Trip = kept ? known : { back: above, heading: 'top', stopGlide: null }
+  const trip: Trip = kept
+    ? known
+    : { back: above, mark: markIn(node), heading: 'top', stopGlide: null }
   trip.heading = 'top'
   trips.set(node, trip)
   glide(node, trip)

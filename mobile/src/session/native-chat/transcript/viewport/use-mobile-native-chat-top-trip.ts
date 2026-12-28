@@ -41,7 +41,7 @@ type Deps = {
   isFollowing: () => boolean
   write: (s: Scroller, to: number) => void
   setDrawn: Dispatch<SetStateAction<MobileNativeChatDrawn>>
-  sendPin: { layout: (s: Scroller) => boolean }
+  sendPin: { layout: (s: Scroller) => boolean; interrupt: () => unknown }
   notePlace: (s: Scroller) => void
   keepPlace: (s: Scroller, force?: boolean) => boolean
   forgetPlace: () => void
@@ -60,6 +60,8 @@ type Trip = {
   /** `drawing` waits for the commit that draws `drawn`, the rows it is going to. */
   phase: 'drawing' | 'gliding' | 'resting'
   drawn: MobileNativeChatDrawn | null
+  /** The reader touched the list before it set off: it stops as soon as it has. */
+  halted: boolean
   /** Stays at the top while older messages load above it, until the reader touches the list. */
   holdsTop: boolean
   climbs: number
@@ -101,7 +103,7 @@ function createTopTrip(deps: () => Deps) {
     mobileNativeChatReadingDrift(back.place, s, deps().latest.current.rowKeys, deps().roots)
 
   const draw = (going: Trip, drawn: MobileNativeChatDrawn): void => {
-    Object.assign(going, { phase: 'drawing', drawn })
+    Object.assign(going, { phase: 'drawing', drawn, halted: false })
     deps().setDrawn(drawn)
     deps().redraw()
   }
@@ -122,8 +124,18 @@ function createTopTrip(deps: () => Deps) {
     return going.holdsTop
   }
 
+  /** The place left is no longer in the chat, as after a rewind. */
+  const loseWayBack = (): void => {
+    cancel()
+    deps().onReturnToTail()
+  }
+
   const land = (s: Scroller, going: Trip): void => {
     stopGlide = null
+    if (going.heading === 'back' && going.back && drift(s, going.back) === undefined) {
+      loseWayBack()
+      return
+    }
     going.phase = 'resting'
     deps().notePlace(s)
     if (going.heading === 'back') {
@@ -145,9 +157,14 @@ function createTopTrip(deps: () => Deps) {
     })
     stopGlide = going.phase === 'gliding' ? cancelGlide : null
   }
+  const halt = (s: Scroller, going: Trip): void => {
+    stop()
+    going.phase = 'resting'
+    deps().notePlace(s)
+  }
   /** The rows it is going to are drawn: start moving. */
   const depart = (s: Scroller, going: Trip): void => {
-    const { write, onReturnToTail } = deps()
+    const { write } = deps()
     if (going.heading === 'top') {
       glide(s, going, topOf(s) - s.scrollTop, (left) => write(s, topOf(s) - left))
       return
@@ -155,9 +172,7 @@ function createTopTrip(deps: () => Deps) {
     const { back } = going
     const away = back ? drift(s, back) : undefined
     if (!back || away === undefined) {
-      // The place is gone, as after a rewind.
-      cancel()
-      onReturnToTail()
+      loseWayBack()
       return
     }
     // Always down from the top: the rows drawn meanwhile say nothing about the way back's length.
@@ -172,7 +187,6 @@ function createTopTrip(deps: () => Deps) {
 
   const goUp = (going: Trip): void => {
     Object.assign(going, { heading: 'top', holdsTop: true, climbs: 0, strayed: 0 })
-    deps().forgetPlace()
     deps().onLeaveTail()
     deps().unhold()
     drawTop(going)
@@ -184,20 +198,21 @@ function createTopTrip(deps: () => Deps) {
       return
     }
     Object.assign(going, { heading: 'back', holdsTop: false, strayed: 0 })
-    deps().forgetPlace()
     deps().unhold()
     const { place: _place, ...drawn } = going.back
     draw(going, { scope: going.scope, ...drawn })
   }
 
   const tapped = (): void => {
-    const { scroller, latest, isFollowing, notePlace } = deps()
+    const { scroller, latest, isFollowing, notePlace, sendPin } = deps()
     const s = scroller()
     const { first, n, rowKeys } = latest.current
     if (!s || n === 0 || (first === 0 && s.scrollHeight <= s.clientHeight + 1)) {
       return
     }
     stop()
+    // Like a touch, the tap takes over from a sent message's scroll or a jump to the latest.
+    sendPin.interrupt()
     if (trip?.scope !== rowKeys.scope) {
       trip = null
     }
@@ -214,6 +229,7 @@ function createTopTrip(deps: () => Deps) {
       heading: 'top',
       phase: 'drawing',
       drawn: null,
+      halted: false,
       holdsTop: true,
       climbs: 0,
       strayed: 0
@@ -229,7 +245,11 @@ function createTopTrip(deps: () => Deps) {
     }
     if (trip.phase === 'drawing') {
       if (latest.current.drawn === trip.drawn) {
-        depart(s, trip)
+        const going = trip
+        depart(s, going)
+        if (going.halted && trip === going) {
+          halt(s, going)
+        }
       }
       return true
     }
@@ -283,10 +303,9 @@ function createTopTrip(deps: () => Deps) {
         return
       }
       trip.holdsTop = false
+      trip.halted = trip.phase === 'drawing'
       if (trip.phase === 'gliding') {
-        stop()
-        trip.phase = 'resting'
-        deps().notePlace(s)
+        halt(s, trip)
       }
     }
   }
