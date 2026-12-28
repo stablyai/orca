@@ -144,6 +144,7 @@ export function useBotGroupComposerTransport(props: {
     const messageId = createBrowserUuid()
     activeRef.current = { id: messageId, decide: null }
     setPendingPost({ id: messageId, text, images })
+    onSubmitted?.()
     const message = await postToGroup(group, threadId, messageId, text, images)
     clearPending(messageId)
     return message

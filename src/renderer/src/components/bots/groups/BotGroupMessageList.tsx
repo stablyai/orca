@@ -4,7 +4,8 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
-  useRef
+  useRef,
+  type Ref
 } from 'react'
 import { elementScroll } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
@@ -35,10 +36,19 @@ type BotGroupReadingAnchor = { atEnd: true } | { atEnd: false; row: string; offs
 type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infer V> ? V : never
 
+/** Lets the message rail find and reach a loaded post's row, mounted or not. */
+export type BotGroupMessageListHandle = {
+  /** A timeline row's unclamped top in scroll coordinates, or null when it is not measured. */
+  rowTop: (index: number) => number | null
+  /** Bring the post's row to the top of the transcript. */
+  scrollToMessage: (messageId: string) => boolean
+}
+
 /** A line posted again further down is another row, so the reading position does not follow it. */
 const rowKey = ({ id, sequence }: TimelineMessage) => `${id}@${sequence}`
 
 export function BotGroupMessageList({
+  ref,
   messages,
   hostId,
   groupId,
@@ -64,6 +74,7 @@ export function BotGroupMessageList({
   scrollMessageToTop,
   unaskedOwnerIds
 }: {
+  ref?: Ref<BotGroupMessageListHandle>
   messages: readonly TimelineMessage[]
   hostId: BotGroup['hostId']
   groupId: string
@@ -262,6 +273,24 @@ export function BotGroupMessageList({
     [readingAnchorMemory]
   )
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
+  useImperativeHandle(
+    ref,
+    () => ({
+      rowTop: (index) => virtualizer.measurementsCache[index]?.start ?? null,
+      scrollToMessage: (messageId) => {
+        const index = latestMessagesRef.current.findIndex((message) =>
+          botGroupRowHolds(message, messageId)
+        )
+        if (index === -1) {
+          return false
+        }
+        leaveEnd()
+        virtualizer.scrollToIndex(index, { align: 'start' })
+        return true
+      }
+    }),
+    [leaveEnd, virtualizer]
+  )
   useImperativeHandle(
     revealRef,
     () => (messageId: string) => {
