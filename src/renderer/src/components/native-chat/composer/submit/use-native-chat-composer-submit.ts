@@ -258,7 +258,7 @@ export function useNativeChatComposerSubmit(args: {
           setGoal(intent)
         }
       } else if (!structuredTransport && agentGone) {
-        if (holdNativeChatComposerDraft(draftScopeKey, draft, imageAttachments.length)) {
+        if (holdNativeChatComposerDraft(draftScopeKey, draft, imageAttachments.length, agent)) {
           setDraft('')
           setCaret(0)
         }
@@ -276,6 +276,7 @@ export function useNativeChatComposerSubmit(args: {
     },
     [
       active,
+      agent,
       agentGone,
       submitEmpty,
       orcaCommands,
