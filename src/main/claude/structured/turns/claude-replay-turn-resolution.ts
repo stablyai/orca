@@ -181,7 +181,12 @@ function settleLiveDispatch(
   if (isUserReplay && joinsTurn) {
     session.translator?.turnCycle.confirmProviderCycle()
     // CLIs without `command_lifecycle` name a turn's opener only here, after its first output.
-    if (waiter.clientMessageId && !waiter.commandLifecycle && ownsLiveProviderCycle) {
+    if (
+      waiter.clientMessageId &&
+      !waiter.commandLifecycle &&
+      ownsLiveProviderCycle &&
+      waiter.openTurnIdAtSend !== session.translator?.currentTurnId
+    ) {
       session.translator?.turnCycle.anchorToOpeningSend({
         clientMessageId: waiter.clientMessageId,
         ...(waiter.requestedAt === null ? {} : { requestedAt: waiter.requestedAt })

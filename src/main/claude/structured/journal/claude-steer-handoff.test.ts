@@ -226,6 +226,31 @@ it.each([
   }
 )
 
+it('keeps the opener on its reply when a send made after output began is echoed first', async () => {
+  const h = openHarness()
+  await h.startSession()
+  await sendText(h, 'opener', 'What changed?')
+  h.emit(1, { type: 'system', subtype: 'init', uuid: 'init-1' })
+  h.emit(2, {
+    type: 'assistant',
+    uuid: 'asst-1',
+    message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text: 'One room reply' }] }
+  })
+  await sendText(h, 'follow-up', 'Include details')
+  emitEcho(h, 3, sentUuid(h.sent[1]), 'Include details')
+  emitEcho(h, 4, sentUuid(h.sent[0]), 'What changed?')
+  h.emit(5, { type: 'result', subtype: 'success', is_error: false, uuid: 'res-1' })
+
+  const submissions = acceptedSubmissions(h)
+  expect(submissions).toMatchObject([
+    { clientMessageId: 'follow-up', answeredInTurn: { via: 'steer' } },
+    { clientMessageId: 'opener', answeredInTurn: { via: 'start' } }
+  ])
+  const snapshot = { items: [...h.itemsById.values()], submissions }
+  expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'opener'))).toBe('One room reply')
+  expect(botGroupCompletedText(botGroupTurnItems(snapshot, 'follow-up'))).toBeNull()
+})
+
 it('credits a mid-turn send with the cycle it opens when the CLI never reports command_lifecycle', async () => {
   const h = openHarness()
   await h.startSession()
