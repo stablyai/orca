@@ -346,13 +346,28 @@ it('drops /btw side conversations via presence locks while admitting subagents, 
       payload: { state: 'working' }
     })
 
-    // 6. A different agentProcess with no lock file of its own switches providerSession.id.
+    // 6. A different agentProcess with no lock file of its own switches providerSession.id,
+    // including when its first hook prefetches a transcript without a USER_EXPLICIT header.
     expect(
       await ingest('PreInvocation', { ...headless, lastUserInput: 'Headless process' }, procB)
     ).toMatchObject({
       providerSession: { id: headless.conversationId },
       payload: { state: 'working' }
     })
+    const rawPath = join(dir, 'headless-raw.jsonl')
+    await writeFile(rawPath, '{"source":"USER","type":"REQUEST","content":"Raw prompt"}\n')
+    await ingest(
+      'Stop',
+      { conversationId: headless.conversationId, transcriptPath: rawPath, fullyIdle: true },
+      procB
+    )
+    expect(
+      await ingest(
+        'PreToolUse',
+        { conversationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', transcriptPath: rawPath },
+        { ...procB, pid: 4003 }
+      )
+    ).toMatchObject({ payload: { state: 'working', prompt: 'Raw prompt' } })
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
