@@ -42,7 +42,6 @@ export type DetailsHtmlBlock = {
   raw: string
   openingAttributes: string
   inner: string
-  titleHidClosingTag: boolean
 }
 
 export type DetailsSummaryHtml = {
@@ -148,68 +147,45 @@ export function matchDetailsHtmlBlock(
     return null
   }
 
-  const detailsTagPattern = /<\/?details\b[^>]*>|<\/summary>/gi
+  const detailsTagPattern = /<\/?details\b[^>]*>/gi
   detailsTagPattern.lastIndex = start
   const fenceRanges = precomputedFenceRanges ?? getMarkdownFenceRanges(content)
 
   const isInlineCodeTag = createInlineCodeTagCheck(content, start)
   let depth = 0
-  let checkInlineCode = true
-  let titleEnd = -1
-  let titleHidClosingTag = false
-  let isRescan = false
+  let canBeEditable = true
 
   for (;;) {
     const tagMatch = detailsTagPattern.exec(content)
     if (!tagMatch) {
-      if (!titleHidClosingTag || isRescan) {
-        return null
-      }
-      // Titles are parsed apart from their body, so a backtick in one must not hide the closing tag.
-      isRescan = true
-      checkInlineCode = true
-      depth = 0
-      titleEnd = -1
-      detailsTagPattern.lastIndex = start
-      continue
+      return null
     }
 
     const tag = tagMatch[0]
-    const isClosingTag = /^<\/details\b/i.test(tag)
-    if (tagMatch.index !== start) {
-      if (isInsideMarkdownFenceRange(tagMatch.index, fenceRanges)) {
-        continue
-      }
-      if (/^<\/summary/i.test(tag)) {
-        titleEnd = titleEnd === -1 ? tagMatch.index : titleEnd
-        continue
-      }
-      if (checkInlineCode && isInlineCodeTag(tagMatch.index)) {
-        const hiddenByTitle = isClosingTag && titleEnd !== -1 && isInlineCodeTag(titleEnd)
-        titleHidClosingTag ||= hiddenByTitle
-        if (!isRescan || !hiddenByTitle) {
-          continue
-        }
-      }
+    if (
+      tagMatch.index !== start &&
+      (isInsideMarkdownFenceRange(tagMatch.index, fenceRanges) ||
+        (canBeEditable && isInlineCodeTag(tagMatch.index)))
+    ) {
+      continue
     }
+
+    const isClosingTag = /^<\/details\b/i.test(tag)
 
     if (isClosingTag) {
       depth -= 1
-      titleEnd = -1
       if (depth === 0) {
         const closingEnd = tagMatch.index + tag.length
         return {
           raw: content.slice(start, closingEnd),
           openingAttributes: openingMatch[0].replace(/^<details\b/i, '').replace(/>$/u, ''),
-          inner: content.slice(start + openingMatch[0].length, tagMatch.index),
-          titleHidClosingTag: isRescan
+          inner: content.slice(start + openingMatch[0].length, tagMatch.index)
         }
       }
     } else {
       depth += 1
-      titleEnd = -1
       // Too deep to edit, so an unclosed section need not mask the rest of the file.
-      checkInlineCode &&= depth <= MAX_DETAILS_NESTING_LEVELS
+      canBeEditable &&= depth <= MAX_DETAILS_NESTING_LEVELS
     }
   }
 }
@@ -385,6 +361,10 @@ function hasOnlyEditableTags(
   }
 
   const bodyStart = `<details${block.openingAttributes}>`.length + summary.rawLength
+  // A title's backtick paired past the title, so the closing tag found for this section may be wrong.
+  if (maskedRaw !== null && maskedRaw[bodyStart - '</summary>'.length] !== '<') {
+    return false
+  }
   const bodyHtml = stripEditableNestedDetails(
     block.inner.slice(summary.rawLength),
     maskedRaw?.slice(bodyStart, bodyStart + block.inner.length - summary.rawLength) ?? null,
@@ -416,18 +396,10 @@ function hasOnlyEditableTags(
   return !HTML_TAG.test(allowedHtmlRemoved)
 }
 
-function hasEscapedTag(html: string): boolean {
-  return HTML_TAG.test(decodeHtmlEntities(html.replaceAll(new RegExp(HTML_TAG, 'g'), '')))
-}
-
 export function isEditableDetailsHtmlBlock(
   block: DetailsHtmlBlock,
   allowTagsInCode = true
 ): boolean {
-  // Titles drop escaped tags, so keep these sections as exact HTML.
-  if (block.titleHidClosingTag && hasEscapedTag(block.inner)) {
-    return false
-  }
   if (hasOnlyEditableTags(block, null, 1)) {
     // Opening the section would strip these tags from the nested code sample.
     return !hasTagInNestedFence(block.inner, PARAGRAPH_OR_BREAK_TAG)
