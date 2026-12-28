@@ -9,6 +9,7 @@ import {
   selectedTextTouchesCodeBlock,
   type SelectionTextOptions
 } from '../../../markdown/selection-list-markers'
+import { selectedTableCellsText } from '../../../markdown/table-cell-selection'
 import {
   clampSelectionForCopy,
   trimmedOvershootSelectionText
@@ -86,6 +87,10 @@ export function nativeChatSelectionText(
   root: Element,
   options: SelectionTextOptions = {}
 ): string {
+  const cells = selectedTableCellsText(selection)
+  if (cells !== null) {
+    return cells
+  }
   const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null
   const common = range?.commonAncestorContainer
   const commonElement = common instanceof Element ? common : (common?.parentElement ?? null)

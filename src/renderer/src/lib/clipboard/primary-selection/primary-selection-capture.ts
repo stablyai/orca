@@ -1,3 +1,4 @@
+import { selectedTableCellsText } from '#shared/markdown/table-cell-selection'
 import { PRIMARY_SELECTION_MAX_LENGTH } from './primary-selection'
 
 const TEXT_INPUT_TYPES = new Set(['', 'email', 'password', 'search', 'tel', 'text', 'url'])
@@ -88,7 +89,7 @@ function readDocumentSelection(): string | null {
   if (selectionTextLengthExceeds(selection, PRIMARY_SELECTION_MAX_LENGTH)) {
     return null
   }
-  const text = selection.toString()
+  const text = selectedTableCellsText(selection) ?? selection.toString()
   return text.length > 0 ? text : null
 }
 

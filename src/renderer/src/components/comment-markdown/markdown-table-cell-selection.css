@@ -1,0 +1,16 @@
+table[data-table-cells-selected] :is(td, th)[data-table-cell-selected] {
+  outline: 1px solid transparent; /* Forced colors hide the fill and restore the outline. */
+  outline-offset: -1px;
+  background-color: var(--chat-selection-surface);
+}
+
+table[data-table-cells-selected] :is(td, th)[data-table-cell-selected],
+table[data-table-cells-selected] [data-table-cell-selected] :is(a, code, strong, b) {
+  color: var(--chat-selection-foreground, var(--chat-source-foreground));
+}
+
+/* The text selection under the cells runs in reading order, past the rectangle's sides; cells inherit this. */
+table[data-table-cells-selected]::selection {
+  background-color: transparent;
+  color: currentColor;
+}

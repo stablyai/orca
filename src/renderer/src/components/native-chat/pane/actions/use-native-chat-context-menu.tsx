@@ -12,6 +12,7 @@ import {
   nativeChatSelectionText,
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { selectedTableCells } from '#shared/markdown/table-cell-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
 import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
 import {
@@ -349,6 +350,11 @@ function keepSelectionThroughMenuPress(event: React.PointerEvent<HTMLElement>): 
 // Native menus act on what was pressed, so a selection the press missed is not offered.
 function menuPointMissesSelection(x: number, y: number): boolean {
   const selection = window.getSelection()
+  const cells = selectedTableCells(selection)
+  if (cells) {
+    const pressed = document.elementFromPoint(x, y)
+    return !cells.some((cell) => cell.contains(pressed))
+  }
   const shadow = selection ? shadowTreeSelection(selection) : null
   // Without the shadow root named, the caret resolves to the diff card's host, outside its rows.
   const caret = document.caretPositionFromPoint?.(
