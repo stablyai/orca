@@ -68,7 +68,7 @@ const NO_SIGNALS: SlotAgentSignals['allSignals'] = []
 const NO_TARGETS: readonly SlotTarget[] = []
 const EMPTY_CHILD_REFS: readonly LineageChildRef[] = []
 const EMPTY_UNREAD: readonly boolean[] = []
-const getFalse = (): boolean => false
+const getNull = (): null => null
 const getInactiveStatus = (): WorktreeStatus => 'inactive'
 const getEmptyUnread = (): readonly boolean[] => EMPTY_UNREAD
 // Non-hook helpers so React Compiler does not treat Zustand store methods as bare hook references.
@@ -148,8 +148,7 @@ function useWorkspaceUnread(
   worktree: Worktree,
   signals: SlotAgentSignals,
   linesShown: boolean,
-  agentsMarked: boolean,
-  markedByUser: boolean
+  agentsMarked: boolean
 ): {
   visibleAgentTargets: readonly SlotTarget[]
   workspaceUnread: boolean
@@ -165,18 +164,15 @@ function useWorkspaceUnread(
     [markedAgentTargets, worktree]
   )
   const getSnapshot = useCallback(() => selectUnread(getAppStoreState()), [selectUnread])
-  const unreadOutsideAgents = useSyncExternalStore(
+  const source = useSyncExternalStore(
     worktree.isUnread ? subscribeAppStore : subscribeToNothing,
-    worktree.isUnread ? getSnapshot : getFalse,
-    getFalse
+    worktree.isUnread ? getSnapshot : getNull,
+    getNull
   )
   return {
     visibleAgentTargets: linesShown ? markedAgentTargets : NO_TARGETS,
-    workspaceUnread: linesShown ? unreadOutsideAgents : worktree.isUnread,
-    // A bell, or a flag restored after a restart, no longer names the agent that raised it.
-    unmarkedUnread:
-      unreadOutsideAgents &&
-      (markedByUser || !markedAgentTargets.some((target) => target.kind === 'unread'))
+    workspaceUnread: linesShown ? source !== null : worktree.isUnread,
+    unmarkedUnread: source === 'own'
   }
 }
 
@@ -275,8 +271,7 @@ export function WorktreeCardTitleStatusProvider({
     worktree,
     signals,
     linesShown,
-    agentsMarked,
-    markedByUser
+    agentsMarked
   )
   const slot = titleRowSlot({
     offline,

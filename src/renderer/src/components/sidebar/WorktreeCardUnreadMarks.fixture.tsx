@@ -1,4 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
+import { useAppStore } from '@/store'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import WorktreeCard from './workspace-card/surface/WorktreeCard'
 import * as agentExpansion from './workspace-card/activity/worktree-card-agents-expansion-state'
 import {
@@ -73,12 +75,23 @@ const UNREAD_MARKS: WorkspaceSeed[] = [
   }
 ]
 
+const HAND_MARKED = ['wt-marks-manual', 'wt-marks-manual-working', 'wt-marks-no-agent']
+
+function seedMarks(): void {
+  seedWorkspaces(UNREAD_MARKS, now)
+  useAppStore.setState({
+    workspacesMarkedUnreadByUser: Object.fromEntries(
+      HAND_MARKED.map((id) => [composeWorktreeHostIdentity('local', id), true as const])
+    )
+  })
+}
+
 const now = Date.now()
 const WORKTREES = UNREAD_MARKS.map((seed) => makeWorktree(seed, now))
 
 export const folded = defineFixture({
   width: 320,
-  setup: () => seedWorkspaces(UNREAD_MARKS, now),
+  setup: seedMarks,
   render: () => (
     <div className="flex flex-col gap-0.5 bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
       {WORKTREES.map((worktree) => (
@@ -101,7 +114,7 @@ export const narrow = defineFixture({ ...folded, width: 200 })
 export const expanded = defineFixture({
   ...folded,
   setup: () => {
-    seedWorkspaces(UNREAD_MARKS, now)
+    seedMarks()
     UNREAD_MARKS.forEach((seed) =>
       agentExpansion.seedWorktreeAgentExpansionStateForTests(seed.id, {
         expandedLineageParents: new Set<string>(),

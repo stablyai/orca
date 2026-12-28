@@ -153,7 +153,31 @@ function sharedChangeReaches(
   )
 }
 
-/** Whether the card's workspace unread has a source its visible agent rows don't already show. */
+/**
+ * Who the workspace's unread belongs to beyond the given agents: 'own' names another source, and
+ * 'agents' is only a bell or a restored flag that an unread agent already explains.
+ */
+type WorkspaceUnreadSource = 'own' | 'agents' | null
+
+function unreadSource(
+  remaining: readonly SlotTarget[],
+  agents: readonly SlotTarget[]
+): WorkspaceUnreadSource {
+  if (remaining.length === 0) {
+    return null
+  }
+  const unreadAgents = agents.filter((agent) => agent.kind === 'unread' && agent.paneKey !== null)
+  const agentTabs = new Set(unreadAgents.map((agent) => paneKeyTabId(agent.paneKey!)))
+  return unreadAgents.length === 0 ||
+    remaining.some(
+      (target) =>
+        target.markedByUser || (target.tabId !== undefined && !agentTabs.has(target.tabId))
+    )
+    ? 'own'
+    : 'agents'
+}
+
+/** Which source, if any, holds the card's workspace unread besides its marked agent rows. */
 export function createWorkspaceUnreadSelector(
   worktree: Worktree,
   visibleAgents: readonly SlotTarget[]
@@ -170,10 +194,10 @@ export function createWorkspaceUnreadSelector(
   let unifiedTabs: AppState['unifiedTabsByWorktree'][string] | undefined
   let hasStructuredTab = false
   let inputs: readonly unknown[] | null = null
-  let unread = false
-  return (state: AppState) => {
+  let unread: WorkspaceUnreadSource = null
+  return (state: AppState): WorkspaceUnreadSource => {
     if (!worktree.isUnread) {
-      return false
+      return null
     }
     const nextUnifiedTabs = state.unifiedTabsByWorktree[worktree.id]
     if (nextUnifiedTabs !== unifiedTabs) {
@@ -210,7 +234,10 @@ export function createWorkspaceUnreadSelector(
       !next.every((value, index) => value === inputs![index])
     ) {
       inputs = next
-      unread = workspaceUnreadTargetsOutsideAgentRows(state, target, visibleAgents).length > 0
+      unread = unreadSource(
+        workspaceUnreadTargetsOutsideAgentRows(state, target, visibleAgents),
+        visibleAgents
+      )
     }
     return unread
   }
