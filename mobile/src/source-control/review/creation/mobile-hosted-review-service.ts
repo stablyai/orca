@@ -35,6 +35,8 @@ export type MobileHostedReviewEligibilityInput = {
   linkedGitLabMR?: number | null
   /** Opening or submitting Create PR may start a stopped WSL distro. */
   wakeWslDistro?: boolean
+  /** Read the repo's review template as the body. */
+  includeTemplate?: boolean
 }
 
 export async function fetchMobileHostedReviewEligibility(
@@ -55,7 +57,8 @@ export async function fetchMobileHostedReviewEligibility(
     ...(input.behind !== undefined ? { behind: input.behind } : {}),
     linkedGitHubPR: input.linkedGitHubPR ?? null,
     linkedGitLabMR: input.linkedGitLabMR ?? null,
-    ...(input.wakeWslDistro ? { wakeWslDistro: true } : {})
+    ...(input.wakeWslDistro ? { wakeWslDistro: true } : {}),
+    ...(input.includeTemplate ? { includeTemplate: true } : {})
   })
   const eligibility = hostedReviewEligibilityRead.interpret(reply)
   return eligibility.accepted ? eligibility.value : null
@@ -88,6 +91,7 @@ export async function resolveMobileHostedReviewPrefill(
     behind?: number
     /** Opening Create PR or submitting it, once per act; a reconnect's re-read stays passive. */
     wakeWslDistro: boolean
+    includeTemplate?: boolean
   }
 ): Promise<MobileHostedReviewPrefill> {
   const fallback: MobileHostedReviewPrefill = {
@@ -107,7 +111,8 @@ export async function resolveMobileHostedReviewPrefill(
       hasUpstream: args.hasUpstream,
       ahead: args.ahead,
       behind: args.behind,
-      wakeWslDistro: args.wakeWslDistro
+      wakeWslDistro: args.wakeWslDistro,
+      includeTemplate: args.includeTemplate
     })
     if (!eligibility) {
       // Unresolved eligibility is not canCreate: false; use unavailable copy instead of claiming the branch is unready.
