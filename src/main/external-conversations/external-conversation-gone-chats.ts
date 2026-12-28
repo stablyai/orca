@@ -6,9 +6,10 @@ import type { ExternalConversationHost, UnlinkedConversation } from './external-
 import {
   findLink,
   findLinkForSession,
-  removeLink,
+  removeLinkWithStatus,
   type ExternalConversationLinkStore,
-  type LinkedConversation
+  type LinkedConversation,
+  type RemoveLinkResult
 } from './external-conversation-links'
 import { refused, type ConversationKey, type Delivery } from './external-conversation-types'
 
@@ -81,26 +82,84 @@ export class GoneChats {
       this.deps.onUnlinked?.(unlinkedOf(key, verified?.link.bot))
       return refused('agent_not_reachable')
     }
+    return this.releaseForSettle(key, verified, expectedSessionId)
+      ? delivered
+      : refused('agent_not_reachable')
+  }
+
+  private releaseForSettle(
+    key: ConversationKey,
+    verified: LinkedConversation | null,
+    expectedSessionId?: string
+  ): boolean {
+    let result: RemoveLinkResult
     try {
-      this.release(key)
+      result = removeLinkWithStatus(this.deps.store, key)
     } catch (error) {
       console.warn('[connectors] could not release gone-chat link during settle', {
         key,
         expectedSessionId,
         error
       })
-      return refused('agent_not_reachable')
+      return false
     }
-    return delivered
+    if (result.status === 'removed') {
+      this.deps.released(result.linked)
+      return true
+    }
+    if (result.status === 'not_found') {
+      if (verified) {
+        this.deps.released(verified)
+      } else {
+        this.deps.onUnlinked?.(unlinkedOf(key))
+      }
+      return true
+    }
+    if (result.status === 'unchanged') {
+      return false
+    }
+    // `ambiguous`: setter returned, then post-delete read-back threw. Reconcile once before notifying.
+    try {
+      const current = findLink(this.deps.store, key)
+      if (!current) {
+        this.deps.released(result.linked)
+        return true
+      }
+      return false
+    } catch (reconcileError) {
+      console.warn('[connectors] could not reconcile ambiguous gone-chat removal during settle', {
+        key,
+        expectedSessionId,
+        error: result.error,
+        reconcileError
+      })
+      return false
+    }
   }
 
   /** Drops a conversation's link to its deleted chat. */
   release(key: ConversationKey): void {
-    const dropped = removeLink(this.deps.store, key)
-    if (dropped) {
-      this.deps.released(dropped)
-    } else {
+    const result = removeLinkWithStatus(this.deps.store, key)
+    if (result.status === 'removed') {
+      this.deps.released(result.linked)
+      return
+    }
+    if (result.status === 'not_found') {
       this.deps.onUnlinked?.(unlinkedOf(key))
+      return
+    }
+    if (result.status === 'ambiguous') {
+      try {
+        if (!findLink(this.deps.store, key)) {
+          this.deps.released(result.linked)
+        }
+      } catch (reconcileError) {
+        console.warn('[connectors] could not reconcile ambiguous gone-chat release', {
+          key,
+          error: result.error,
+          reconcileError
+        })
+      }
     }
   }
 

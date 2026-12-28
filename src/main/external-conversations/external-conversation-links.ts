@@ -143,6 +143,21 @@ export function pinConversationLinkWrite(
   }
 }
 
+function matchesWrittenBindingAndSwitch(
+  current: ExternalConversationLink,
+  expected: ExternalConversationLink
+): boolean {
+  return (
+    sameConversation(current, expected) &&
+    current.paneKey === expected.paneKey &&
+    current.sessionId === expected.sessionId &&
+    current.bot?.kind === expected.bot?.kind &&
+    current.bot?.botId === expected.bot?.botId &&
+    current.pendingAgentSwitch?.agent === expected.pendingAgentSwitch?.agent &&
+    current.pendingAgentSwitch?.baseFence === expected.pendingAgentSwitch?.baseFence
+  )
+}
+
 /** A pane answers one conversation, so linking it takes it from any earlier one (e.g. a bot's Chat). */
 export function writeLink(
   store: ExternalConversationLinkStore,
@@ -162,6 +177,7 @@ export function writeLink(
     replaced.length !== 1 ||
     !before ||
     before.sessionId !== link.sessionId ||
+    before.bot?.kind !== link.bot?.kind ||
     before.bot?.botId !== link.bot?.botId ||
     !sameConversation(before, link)
   if (identityChanged) {
@@ -174,15 +190,14 @@ export function writeLink(
     identityChanged ||
     before?.pendingAgentSwitch?.agent !== validated.pendingAgentSwitch?.agent ||
     before?.pendingAgentSwitch?.baseFence !== validated.pendingAgentSwitch?.baseFence
+  const displaced = replaced.filter((old) => !sameConversation(old, validated))
   writeWorkspaceRecord(store, workspace, { externalConversations: [...others, validated] })
   // Keep close-pin revision tracking conservative even if post-write read-back throws.
   bumpLinkWriteRevision(store, validated)
-  for (const old of replaced) {
-    if (!sameConversation(old, validated)) {
-      bumpLinkWriteRevision(store, old)
-    }
+  for (const old of displaced) {
+    bumpLinkWriteRevision(store, old)
   }
-  const invalidateOwners = () => {
+  const invalidateTargetOwner = () => {
     if (
       switchChanged &&
       (options?.keepPendingSwitchOwner === undefined ||
@@ -190,53 +205,94 @@ export function writeLink(
     ) {
       invalidatePendingSwitchOwner(store, validated)
     }
-    for (const old of replaced) {
-      if (!sameConversation(old, validated)) {
-        invalidatePendingSwitchOwner(store, old)
-      }
+  }
+  const invalidateDisplacedOwners = (keys: readonly ExternalConversationLink[]) => {
+    for (const old of keys) {
+      invalidatePendingSwitchOwner(store, old)
     }
   }
-  // The record writer refuses ambiguous hosts or missing folders; verify that the link actually persisted.
-  let persisted = false
+  // Verify the normalized binding/switch tuple persisted and displaced rows disappeared.
+  let afterLinks: ExternalConversationLink[]
   try {
-    persisted = readLinks(store, workspace).some((current) => current.paneKey === link.paneKey)
+    afterLinks = readLinks(store, workspace)
   } catch (error) {
     // Post-write read-back threw, so durability is ambiguous; invalidate defensively before rethrowing.
-    invalidateOwners()
+    invalidateTargetOwner()
+    invalidateDisplacedOwners(displaced)
     throw error
   }
-  if (!persisted) {
+  const writtenRowPresent = afterLinks.some((current) =>
+    matchesWrittenBindingAndSwitch(current, validated)
+  )
+  const goneDisplaced = displaced.filter(
+    (old) => !afterLinks.some((current) => sameConversation(current, old))
+  )
+  const targetMatchesBefore =
+    before !== undefined &&
+    afterLinks.some((current) => matchesWrittenBindingAndSwitch(current, before))
+  if (!writtenRowPresent || goneDisplaced.length !== displaced.length) {
+    invalidateDisplacedOwners(goneDisplaced)
+    const targetChangedToOther =
+      !targetMatchesBefore &&
+      (before !== undefined || afterLinks.some((current) => sameConversation(current, validated)))
+    if (targetChangedToOther) {
+      invalidateTargetOwner()
+    }
     throw new Error('external_conversation_link_unwritten')
   }
-  invalidateOwners()
+  invalidateTargetOwner()
+  invalidateDisplacedOwners(displaced)
 }
 
-/** Drops a conversation's link, as when its chat is gone; null when there was none. */
+export type RemoveLinkResult =
+  | { status: 'not_found' }
+  | { status: 'removed'; linked: LinkedConversation }
+  | { status: 'unchanged'; linked: LinkedConversation }
+  | { status: 'ambiguous'; linked: LinkedConversation; error: unknown }
+
+/** Drops a conversation's link and reports whether removal was confirmed, absent, skipped, or ambiguous. */
+export function removeLinkWithStatus(
+  store: ExternalConversationLinkStore,
+  key: ConversationKey
+): RemoveLinkResult {
+  const linked = findLink(store, key)
+  if (!linked) {
+    return { status: 'not_found' }
+  }
+  revokeAgentSessionPublicationFences([
+    JSON.stringify(['conversation', key.source, key.externalId])
+  ])
+  const kept = readLinks(store, linked.workspace).filter((link) => !sameConversation(link, key))
+  writeWorkspaceRecord(store, linked.workspace, { externalConversations: kept })
+  bumpLinkWriteRevision(store, key)
+  let stillPresent = false
+  try {
+    stillPresent = readLinks(store, linked.workspace).some((link) => sameConversation(link, key))
+  } catch (error) {
+    // Post-delete read-back threw, so removal is ambiguous; invalidate defensively and let callers reconcile.
+    invalidatePendingSwitchOwner(store, key)
+    return { status: 'ambiguous', linked, error }
+  }
+  if (stillPresent) {
+    return { status: 'unchanged', linked }
+  }
+  invalidatePendingSwitchOwner(store, key)
+  return { status: 'removed', linked }
+}
+
+/** Drops a conversation's link, as when its chat is gone; null when none was removed. */
 export function removeLink(
   store: ExternalConversationLinkStore,
   key: ConversationKey
 ): LinkedConversation | null {
-  const linked = findLink(store, key)
-  if (linked) {
-    revokeAgentSessionPublicationFences([
-      JSON.stringify(['conversation', key.source, key.externalId])
-    ])
-    const kept = readLinks(store, linked.workspace).filter((link) => !sameConversation(link, key))
-    writeWorkspaceRecord(store, linked.workspace, { externalConversations: kept })
-    bumpLinkWriteRevision(store, key)
-    let stillPresent = false
-    try {
-      stillPresent = readLinks(store, linked.workspace).some((link) => sameConversation(link, key))
-    } catch (error) {
-      // Post-write read-back threw, so removal is ambiguous; invalidate defensively before rethrowing.
-      invalidatePendingSwitchOwner(store, key)
-      throw error
-    }
-    if (!stillPresent) {
-      invalidatePendingSwitchOwner(store, key)
-    }
+  const result = removeLinkWithStatus(store, key)
+  if (result.status === 'removed') {
+    return result.linked
   }
-  return linked
+  if (result.status === 'ambiguous') {
+    throw result.error
+  }
+  return null
 }
 
 const index = createExternalConversationLinkIndex((value) => linksOf(value))

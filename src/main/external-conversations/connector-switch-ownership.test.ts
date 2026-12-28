@@ -1,10 +1,13 @@
 // Costly-regression tests for pendingAgentSwitch owner preservation across failed competing writes (M6)
 // and conditional token release at settlement / failed-compensation outage (L6.1).
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { CHAT_GONE_REFUSAL } from '#shared/connectors/connector-cloud-contract'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { journalOpenRefusal } from '../native-chat/agent-session-journal/replay/journal-open-failure'
 import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { botChatFor } from './external-conversation-bots'
+import { chatPaneKey } from './external-conversation-chat'
+import type { UnlinkedConversation } from './external-conversation-host'
 import {
   claimPendingSwitchOwner,
   isPendingSwitchOwner,
@@ -171,6 +174,133 @@ describe('pendingAgentSwitch rollback ownership across failed writes and settlem
     ).toEqual({ outcome: 'refused', reason: 'disk_full' })
     expect(h.link()?.sessionId).toBe(SESSION)
     expect(h.link()?.pendingAgentSwitch).toBeUndefined()
+
+    // 3) Silent no-op clear on an occupied pane (M8.1): writeLink rejects unwritten tuple without revoking owner.
+    vi.spyOn(h.rig.host, 'send').mockImplementationOnce(async (_caller, params) => {
+      params.beforeRun?.()
+      expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+      const noopOnce = vi
+        .spyOn(h.linkStore, 'updateFolderWorkspace')
+        .mockImplementationOnce(() => undefined)
+      expect(() =>
+        writeLinkFact(h.linkStore, SLACK_THREAD, { pendingAgentSwitch: undefined })
+      ).toThrow('external_conversation_link_unwritten')
+      noopOnce.mockRestore()
+      expect(h.link()?.sessionId).toBe(SESSION)
+      expect(h.link()?.pendingAgentSwitch).toEqual(codexMarker)
+      return diskFullRefusal()
+    })
+
+    expect(
+      await h.seam.send(h.host, SLACK_THREAD, 'd-m81-skipped-clear', {
+        text: 'Rollback survives skipped in-place clear'
+      })
+    ).toEqual({ outcome: 'refused', reason: 'disk_full' })
+    expect(h.link()?.sessionId).toBe(SESSION)
+    expect(h.link()?.pendingAgentSwitch).toBeUndefined()
+  })
+
+  it('aligns GoneChats.settle outcomes and unlink notifications across no-op and ambiguous post-delete reads (M8.2)', async () => {
+    // 1) Proven silent no-op removal: link stays stored, settlement returns agent_not_reachable (never chat_gone),
+    //    emits zero unlink notifications, and preserves any existing rollback owner.
+    {
+      const missingSession = 'deleted-noop-settle'
+      const unlinked: UnlinkedConversation[] = []
+      const h = await createHarness({
+        initialAgent: 'claude',
+        linkOverrides: { sessionId: missingSession, paneKey: chatPaneKey(missingSession) },
+        freesGoneChats: () => true,
+        onUnlinked: (dropped) => unlinked.push(dropped)
+      })
+      await settleInitialTurn(h)
+      const ownerToken = claimPendingSwitchOwner(h.linkStore, SLACK_THREAD)
+      const noopOnce = vi
+        .spyOn(h.linkStore, 'updateFolderWorkspace')
+        .mockImplementationOnce(() => undefined)
+
+      expect(
+        await h.seam.send(h.host, SLACK_THREAD, 'd-m82-noop-settle', {
+          text: 'Silent no-op gone-chat removal'
+        })
+      ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
+      noopOnce.mockRestore()
+      expect(h.link()?.sessionId).toBe(missingSession)
+      expect(unlinked).toEqual([])
+      expect(isPendingSwitchOwner(h.linkStore, SLACK_THREAD, ownerToken)).toBe(true)
+      releasePendingSwitchOwner(h.linkStore, SLACK_THREAD, ownerToken)
+    }
+
+    // 2) Real setter deletes row + one-shot throwing post-delete read-back -> reconciliation confirms deletion,
+    //    runs released cleanup / exact unlink notification, and returns chat_gone.
+    {
+      const missingSession = 'deleted-ambiguous-recovered'
+      const unlinked: UnlinkedConversation[] = []
+      let failNextFolderRead = false
+      const h = await createHarness({
+        initialAgent: 'claude',
+        linkOverrides: { sessionId: missingSession, paneKey: chatPaneKey(missingSession) },
+        freesGoneChats: () => true,
+        onUnlinked: (dropped) => unlinked.push(dropped),
+        onFolderRead: () => {
+          if (failNextFolderRead) {
+            failNextFolderRead = false
+            throw new Error('post_delete_readback_once')
+          }
+        }
+      })
+      await settleInitialTurn(h)
+      const origUpdate = h.linkStore.updateFolderWorkspace!.bind(h.linkStore)
+      vi.spyOn(h.linkStore, 'updateFolderWorkspace').mockImplementationOnce((id, patch) => {
+        const result = origUpdate(id, patch)
+        failNextFolderRead = true
+        return result
+      })
+
+      expect(
+        await h.seam.send(h.host, SLACK_THREAD, 'd-m82-ambiguous-reconciled', {
+          text: 'Real delete with one-shot throwing read-back'
+        })
+      ).toEqual({ outcome: 'refused', reason: CHAT_GONE_REFUSAL })
+      expect(h.link()).toBeUndefined()
+      expect(unlinked).toEqual([
+        { source: SLACK_THREAD.source, externalId: SLACK_THREAD.externalId, botId: BOT_ID }
+      ])
+    }
+
+    // 3) Real setter deletes row + persistent read outage on both read-back and reconciliation ->
+    //    returns agent_not_reachable and emits zero blind unlink notifications.
+    {
+      const missingSession = 'deleted-ambiguous-unreadable'
+      const unlinked: UnlinkedConversation[] = []
+      let failAllFolderReads = false
+      const h = await createHarness({
+        initialAgent: 'claude',
+        linkOverrides: { sessionId: missingSession, paneKey: chatPaneKey(missingSession) },
+        freesGoneChats: () => true,
+        onUnlinked: (dropped) => unlinked.push(dropped),
+        onFolderRead: () => {
+          if (failAllFolderReads) {
+            throw new Error('post_delete_read_outage')
+          }
+        }
+      })
+      await settleInitialTurn(h)
+      const origUpdate = h.linkStore.updateFolderWorkspace!.bind(h.linkStore)
+      vi.spyOn(h.linkStore, 'updateFolderWorkspace').mockImplementationOnce((id, patch) => {
+        const result = origUpdate(id, patch)
+        failAllFolderReads = true
+        return result
+      })
+
+      expect(
+        await h.seam.send(h.host, SLACK_THREAD, 'd-m82-ambiguous-outage', {
+          text: 'Real delete with unreadable reconciliation'
+        })
+      ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
+      failAllFolderReads = false
+      expect(h.link()).toBeUndefined()
+      expect(unlinked).toEqual([])
+    }
   })
 
   it('releases ownership tokens conditionally on settlement and failed compensation without touching durable state (L6.1)', async () => {
