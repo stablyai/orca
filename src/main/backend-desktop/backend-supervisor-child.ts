@@ -2,6 +2,7 @@ import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { scheduleCrashpadDumpPrune } from '../crash-reporting/capture/crashpad-capture'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   desktopAppResourcesPathEnv,
@@ -218,6 +219,9 @@ export function spawnBackendChild(args: {
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
     recordUnexpectedAotStartupFailure('exit_before_ready', bridge ? bridge.rawExitCode : code)
     if (!expected) {
+      if (args.role === 'runtime' && !bridge && code !== 0) {
+        scheduleCrashpadDumpPrune()
+      }
       healthProbe.markExited(
         bridge ? { code: bridge.rawExitCode, signal: bridge.rawExitSignal } : { code, signal: null }
       )
@@ -292,22 +296,17 @@ export function spawnBackendChild(args: {
       killAndWatch()
     }
   }
-  try {
-    startupTimer.arm()
-    child.stderr?.on('data', (chunk: Buffer) =>
-      console.warn(`[backend] ${chunk.toString().slice(0, 16_384)}`)
-    )
-    closeOwnerWatch = sendBackendBootstrap(
-      child,
-      port2,
-      () => args.isCurrent(child),
-      args.role,
-      bootstrapFailed
-    )
-  } catch {
-    // The supervisor takes ownership when this function returns.
-    queueMicrotask(bootstrapFailed)
-  }
+  startupTimer.arm()
+  child.stderr?.on('data', (chunk: Buffer) =>
+    console.warn(`[backend] ${chunk.toString().slice(0, 16_384)}`)
+  )
+  closeOwnerWatch = sendBackendBootstrap(
+    child,
+    port2,
+    () => args.isCurrent(child),
+    args.role,
+    bootstrapFailed
+  )
   const stop = (deadlineMs: number): Promise<void> =>
     stopBackendUtilityChild({
       child,
