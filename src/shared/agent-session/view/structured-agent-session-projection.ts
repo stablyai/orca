@@ -122,6 +122,8 @@ export function projectStructuredItemToNativeChat(
     ? {
         ...agentJournalItemRowOrigin(item),
         ...agentJournalLinkageFields(item),
+        // Not a conditional spread: that costs every row of a chat being opened.
+        turnItemId: item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined,
         role: projected.role,
         blocks: tookOverGoalBlocks(item.body) ?? projected.blocks,
         // A send mode this build cannot name renders as an ordinary message.
