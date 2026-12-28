@@ -15,6 +15,8 @@ let reading = false
 let unread = true
 let readFailed = false
 let readAgain = false
+// A clear settled while a read was on its way: that reply may still hold the cleared message.
+let stale = false
 let stopNotices: (() => void) | null = null
 const listeners = new Set<() => void>()
 
@@ -34,6 +36,7 @@ async function read(): Promise<void> {
   reading = true
   do {
     readAgain = false
+    stale = false
     try {
       const answer = await callRuntimeRpc<{ messages: OwnerMessage[] }>(
         ownBotHost().target,
@@ -41,8 +44,9 @@ async function read(): Promise<void> {
         undefined,
         { background: true }
       )
-      // Something changed while this one was on its way; the next read has it.
-      if (!readAgain) {
+      if (stale) {
+        readAgain = true
+      } else {
         unread = false
         readFailed = false
         publish(answer.messages)
@@ -98,9 +102,11 @@ export const retryOwnerMessages = (): void => void read()
 /** Hides them at once; a refused clear brings its message back. */
 export function clearOwnerMessages(ids: readonly string[]): void {
   const before = messages
-  ids.forEach((id) => clearing.add(id))
+  // A message already being cleared is not cleared twice: two answers could disagree.
+  const fresh = ids.filter((id) => !clearing.has(id))
+  fresh.forEach((id) => clearing.add(id))
   publish(before)
-  for (const id of ids) {
+  for (const id of fresh) {
     void callRuntimeRpc(ownBotHost().target, 'ownerMessages.owner.clear', { id }).then(
       () => settleClear(id),
       (error: unknown) => {
@@ -116,6 +122,9 @@ export function clearOwnerMessages(ids: readonly string[]): void {
 
 function settleClear(id: string, refused?: OwnerMessage): void {
   clearing.delete(id)
+  if (reading) {
+    stale = true
+  }
   if (refused && !messages.some((message) => message.id === id)) {
     publish([...messages, refused].toSorted((a, b) => a.createdAt - b.createdAt))
   }
