@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { isUnreadableError, writeSecureFile } from '../../../shared/secure-storage/secure-file'
+import { writeSecureFile } from '../../../shared/secure-storage/secure-file'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import {
   PLUGIN_STORAGE_KEY_LIMIT,
@@ -36,25 +36,20 @@ export class PluginKvStore {
   /** Null means unreadable, never empty. */
   private read(): Record<string, PluginJsonValue> | null {
     try {
-      if (!existsSync(this.filePath)) {
+      const stat = statSync(this.filePath, { throwIfNoEntry: false })
+      if (!stat) {
         return {}
       }
-      if (statSync(this.filePath).size > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
+      if (stat.size > PLUGIN_STORAGE_TOTAL_MAX_BYTES) {
         // Oversize is as unprovable as a read denial: the keys beyond the cap are still in the file.
         return null
       }
       const parsed: PluginJsonValue = JSON.parse(readFileSync(this.filePath, 'utf8'))
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return parsed
-      }
-    } catch (error) {
-      // Read denial cannot prove corruption; rewriting an empty store would discard existing keys.
-      if (isUnreadableError(error)) {
-        return null
-      }
-      // Corrupt files reset to empty rather than wedging the plugin.
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+    } catch {
+      // Only a missing store is safe to initialize. Preserve unreadable files for recovery.
+      return null
     }
-    return {}
   }
 
   get(key: string): PluginJsonValue | undefined {

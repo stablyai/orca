@@ -93,12 +93,18 @@ describe('PluginSecretsStore', () => {
 })
 
 describe('PluginKvStore', () => {
-  it('refuses to overwrite an oversized store instead of treating it as empty', async () => {
+  it.each([
+    ['oversized', Buffer.alloc(PLUGIN_STORAGE_TOTAL_MAX_BYTES + 1, 'x')],
+    ['truncated', Buffer.from('{"saved":42,')],
+    ['empty', Buffer.alloc(0)],
+    ['array', Buffer.from('[1,2]')],
+    ['null', Buffer.from('null')],
+    ['scalar', Buffer.from('"saved"')]
+  ] as const)('refuses to overwrite a %s store', async (_kind, original) => {
     const root = await tempRoot()
     const storeDir = join(root, 'acme.demo')
     const storePath = join(storeDir, 'storage.json')
     await mkdir(storeDir, { recursive: true })
-    const original = Buffer.alloc(PLUGIN_STORAGE_TOTAL_MAX_BYTES + 1, 'x')
     await writeFile(storePath, original)
     const store = new PluginKvStore(root, 'acme.demo', 'storage.json')
 
