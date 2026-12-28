@@ -102,6 +102,11 @@ describe('orca bot chats close', () => {
     const runtime = asRuntime({
       bots: { list: () => bots, assertEnabled: () => {} },
       parts: {
+        host: {
+          requireStore: () => {
+            throw new Error('runtime_unavailable')
+          }
+        },
         orchestration: {
           getExistingOrchestrationDb: () => d,
           getOrchestrationDb: () => d

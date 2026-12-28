@@ -264,6 +264,7 @@ export async function runCleanupScenario(args: {
   const runtime = {
     parts: {
       host: {
+        readStoreInstallationId: async () => undefined,
         getLocalProvider: () => ({
           listProcesses: () => Promise.resolve([]),
           inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
