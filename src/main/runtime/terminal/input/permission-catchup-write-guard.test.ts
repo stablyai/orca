@@ -42,7 +42,7 @@ async function createSeededRuntime(opts?: {
   let now = 10_000
   const runtime = new OrcaRuntimeService()
   const writes: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (opts?.echoPaste !== false && data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
@@ -122,7 +122,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
     {
       label: 'PTY stop requested',
       mutate: (ctx: Awaited<ReturnType<typeof createSeededRuntime>>) =>
-        ctx.runtime.markPtyStopRequested('pty-agy'),
+        ctx.runtime.parts.ptyHost.markPtyStopRequested('pty-agy'),
       expectedError: 'terminal_not_writable'
     },
     {
@@ -164,7 +164,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
     {
       label: 'PTY stop requested',
       mutate: (ctx: Awaited<ReturnType<typeof createSeededRuntime>>) =>
-        ctx.runtime.markPtyStopRequested('pty-agy'),
+        ctx.runtime.parts.ptyHost.markPtyStopRequested('pty-agy'),
       expectedError: 'terminal_not_writable'
     },
     {

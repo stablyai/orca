@@ -25,6 +25,7 @@ import {
 import { recordPtyConnectDiagnostic } from './instrumentation/pty-connect-diagnostics'
 import { defersToMainPaneStart } from './spawn/main-pane-start-request'
 import { attachesMainStartedPane, waitsForPaneStartOwner } from './attach/main-pane-attach'
+import { waitsForVisiblePane } from './attach/visible-pane-first'
 import { findTerminalTabForPane } from './terminal-tab-id'
 import { isDeferredSplitInputHold } from './pane-transport-options'
 import { bindBuildColdRestoreAgentResumeStartup } from './startup/cold-restore-resume-startup'
@@ -213,7 +214,8 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     if (
       waitsForPaneStartOwner(session, session.runDeferredConnect) ||
       (!attachesMainStartedPane(session) &&
-        defersToMainPaneStart(session, session.runDeferredConnect))
+        defersToMainPaneStart(session, session.runDeferredConnect)) ||
+      waitsForVisiblePane(session, session.runDeferredConnect)
     ) {
       cancelScheduledConnect()
       return
