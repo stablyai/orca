@@ -8,6 +8,7 @@ import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
 import { DispatchWriteSequenceTracker } from './bot-items-linked-worker-prints'
 import type { WorkerRead } from './bot-items-link-join-deadline'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { workerStartOptions } from '../../runtime/orchestration/workers/launch/worker-launch-observation'
 import { dispatchItemUid, lineageAncestors } from './bot-item-dispatch-facts'
 import type { BotItemLinkView } from '../../../shared/bots/items/bot-items'
 import { noteBotItemWrite } from './bot-item-chat-notes'
@@ -85,12 +86,23 @@ export class BotItemWorkerLinks {
     dispatchId: string,
     lineage: readonly string[]
   ): Promise<boolean> {
-    const linked = await store.links(uid)
-    if (linked.some((entry) => entry.kind === 'dispatch' && lineage.includes(entry.ref))) {
-      return false
+    const links = await store.links(uid)
+    const linked = links.find((entry) => entry.kind === 'dispatch' && lineage.includes(entry.ref))
+    let resumeWait: number | undefined
+    if (linked) {
+      // A turn can confirm readiness after the start receipt has already gone out.
+      const worker =
+        lineage.length > 1 && this.deps.db().workerDispatches.getWorkerDispatch(dispatchId)
+      const wait =
+        worker && worker.state === 'ready' && workerStartOptions(worker.start_options).itemWaitEvent
+      if (typeof wait !== 'number' || (await store.get(uid))?.waitEvent !== wait) {
+        return false
+      }
+      resumeWait = wait
     }
     const starter = this.deps.starter(dispatchId)
-    const eventId = await store.linkStartedWorker(uid, dispatchId, {
+    const eventId = await store.linkStartedWorker(uid, linked?.ref ?? dispatchId, {
+      resumeWait,
       botId: this.deps.starterBotId(dispatchId),
       chatId: starter?.chatId ?? null
     })
