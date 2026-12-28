@@ -62,11 +62,13 @@ function toWrites(input: HeldInput, markers: boolean): HeldInput[] {
     : [{ data }]
 }
 
-/** Empties the queue in place, so what follows still waits for a chunk being sent. */
+/** Cuts the queue in place, so what follows still waits for a chunk being sent. */
 function cutHeld(held: HeldInput[]): void {
-  const [next] = held.splice(0)
+  // An agent can need two Ctrl+C, so one still waiting here stays.
+  const keys = held.filter(({ data }) => QUEUE_CLEARING_KEYS.has(data))
+  const [next] = held.splice(0, held.length, ...keys)
   if (next.isInsideMarkers) {
-    held.push({ data: BRACKETED_PASTE_END, isInsideMarkers: true })
+    held.unshift({ data: BRACKETED_PASTE_END, isInsideMarkers: true })
   }
 }
 

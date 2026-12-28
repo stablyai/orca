@@ -17,6 +17,8 @@ import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { PaneConnectionContext } from '../pane-connection-context'
 import { takePaneStartedOnServer } from '@/runtime/hosted-terminals/creation/pane-started-on-server'
+import { isTerminalInputTooLarge } from '#shared/terminal/input/terminal-input'
+import { TERMINAL_PASTE_DIRECT_MAX_BYTES } from '../../input/paste/terminal-paste-limits'
 import { withEarlyPasteQueue } from '../../input/paste/early-paste-queue'
 import { isHostSleptTerminal } from '../../pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { resolveTerminalInputHostPlatform } from '../../input/terminal-input-host-platform'
@@ -105,7 +107,10 @@ export function installPaneTransport(session: PaneTransportBootstrapSession): vo
         worktreeId: session.deps.worktreeId,
         transport
       }) === 'win32',
-    dropsPaste: (text) => dropsBlockedPaste(session, text),
+    // At a ready prompt too, a paste this large is written past the pane's checks.
+    dropsPaste: (text) =>
+      !isTerminalInputTooLarge(text, TERMINAL_PASTE_DIRECT_MAX_BYTES) &&
+      dropsBlockedPaste(session, text),
     takeStartedOnServer: () => takePaneStartedOnServer(session.pane.leafId),
     whenOutputParsed: async () => {
       await session.replayWriteQueue

@@ -233,15 +233,15 @@ describe('a paste made before the shell is ready', () => {
     expect(pane.sent).toEqual(['\x03'])
   })
 
-  it('is cut and closed by Ctrl+C while it is being sent, even when pressed twice', async () => {
+  it('is cut and closed by Ctrl+C while it is being sent, and a second key follows it', async () => {
     const pane = createStartingPane()
     await pane.paste(`${'a'.repeat(100_000)}\n`)
     pane.print(PASTE_MODE_ON)
     pane.type('\x03')
-    pane.type('\x03')
+    pane.type('\x1a')
     pane.type('y')
     await vi.advanceTimersByTimeAsync(1)
-    expect(pane.sent.slice(1)).toEqual([BRACKETED_PASTE_END, '\x03', 'y'])
+    expect(pane.sent.slice(1)).toEqual([BRACKETED_PASTE_END, '\x03', '\x1a', 'y'])
   })
 
   it('goes out in order as is when the shell stays silent, and a second paste does not wait', async () => {
