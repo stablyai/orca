@@ -20,6 +20,7 @@ import type { RpcRequest, RpcResponse } from '../core'
 import type { RpcDispatcher } from '../dispatcher'
 import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
 import type { BuildRpcError } from '../responses/rpc-response'
+import { waitForOutboundRoom } from '../transports/outbound-room'
 import type { RpcBinarySender } from '../transports/rpc-binary-sender'
 import type { ClientSockets } from './client-sockets'
 import type { LongPollAdmission } from './long-poll-admission'
@@ -165,6 +166,7 @@ export class DeviceRequests {
         pairing: socketPairingRpcContext(this.host.relayPairing.provider, authenticatedSocket),
         ...paired,
         signal,
+        ...(ws ? { waitForOutboundRoom: () => waitForOutboundRoom(ws) } : {}),
         sendBinary: channel?.sendBinary ?? sendBinary,
         registerBinaryStreamHandler: (streamId, handler) =>
           this.host.binaryStreams.onTerminalFrame(connectionId, streamId, handler),

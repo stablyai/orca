@@ -20,6 +20,10 @@ export class StructuredAgentSessionStatusSubscriptions {
     return () => this.unsubscribe(subscriber.id)
   }
 
+  has(subscriber: StructuredAgentSessionStatusSubscriber): boolean {
+    return this.subscribers.get(subscriber.id) === subscriber
+  }
+
   remove(sessions: readonly RemovedStatusSession[]): void {
     for (const session of sessions) {
       this.recentlyRemoved.set(session.sessionId, session)

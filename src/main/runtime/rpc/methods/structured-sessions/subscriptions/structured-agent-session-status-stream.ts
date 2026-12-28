@@ -118,6 +118,7 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       }
       const stopStatus = host.subscribeStatus({
         id: subscriptionId,
+        waitForRoom: ctx.waitForOutboundRoom,
         readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
         emit: (event) => {
           if (event.type === 'snapshot') {

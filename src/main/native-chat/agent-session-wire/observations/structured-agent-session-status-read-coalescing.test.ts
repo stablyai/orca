@@ -9,6 +9,9 @@ import type {
   JournalSqlWorkRead,
   JournalSqlWorkResult
 } from '../../agent-session-journal/current-work/journal-work-read'
+import type { AgentSessionConversationName } from '#shared/agent-session/agent-session-wire'
+import { applyAgentSessionConversationNames } from '#shared/agent-session/conversation-naming/agent-session-conversation-names'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { StructuredAgentSessionJournalProjections } from './structured-agent-session-status-journal-projection'
 import { StructuredAgentSessionStatusFeed } from './structured-agent-session-status-feed'
 import type { StatusFeedSession } from './structured-agent-session-status-feed-deps'
@@ -301,5 +304,52 @@ describe('status observer and work read coalescing', () => {
     stale.deferred.resolve(makeObserverResult(1, stale.input.authority))
     await oldPublish
     expect(feed.readPublished('chat-reopen')?.status).toBe('idle')
+  })
+})
+
+describe('the first list of chat names', () => {
+  // One message over 4 MiB is refused whole, which left a paired reader with no names and no status.
+  it('fits a paired connection at any size, and no part undoes a rename or delete sent before it', async () => {
+    const longName = '名'.repeat(200)
+    const chats = new Map(
+      Array.from({ length: 8_000 }, (_, index) => [
+        `chat-${index}`,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only these fields of a record.
+        {
+          sessionId: `chat-${index}`,
+          conversationName: longName,
+          provider: 'codex'
+        } as unknown as AgentSessionConversationView
+      ])
+    )
+    const feed = new StructuredAgentSessionStatusFeed({
+      sessions: new Map(),
+      getConversation: (sessionId) => chats.get(sessionId) ?? null,
+      listConversations: () => [...chats.values()],
+      now: () => 10_000,
+      logger: { warn: vi.fn(), error: vi.fn() }
+    })
+    const room = Promise.withResolvers<void>()
+    const messageBytes: number[] = []
+    const names = new Map<string, AgentSessionConversationName>()
+    feed.subscribe({
+      id: 'paired-reader',
+      waitForRoom: () => room.promise,
+      emit: (event) => {
+        messageBytes.push(Buffer.byteLength(JSON.stringify(event)))
+        applyAgentSessionConversationNames(names, event)
+      }
+    })
+
+    chats.set('chat-7999', { ...chats.get('chat-7999')!, conversationName: 'Renamed' })
+    feed.publishConversationName('chat-7999')
+    chats.delete('chat-7998')
+    feed.remove([{ sessionId: 'chat-7998', agent: 'codex' }])
+    room.resolve()
+
+    await vi.waitFor(() => expect(names.size).toBe(7_999))
+    expect(Math.max(...messageBytes)).toBeLessThan(4 * 1024 * 1024)
+    expect(names.get('chat-7999')?.conversationName).toBe('Renamed')
+    expect(names.has('chat-7998')).toBe(false)
   })
 })

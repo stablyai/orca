@@ -89,6 +89,8 @@ export type StructuredAgentSessionStatusSubscriber = {
   id: string
   emit: (event: AgentSessionStatusEvent) => void
   rowsOnly?: true
+  /** Awaited before each later part of the names; absent: one turn of the event loop. */
+  waitForRoom?: () => Promise<void>
   /** Which agents' sessions the reader is shown; a `removed` frame names only those. Absent: every agent. */
   readsAgent?: (agent: string) => boolean
 }
@@ -106,17 +108,21 @@ export type StatusPublication = {
 /** Naming activity does not depend on any readable journal or retained summary. */
 export function structuredAgentSessionNamingSnapshot(
   deps: StructuredAgentSessionStatusFeedDeps,
-  sessionId?: string
+  sessionIds: readonly string[]
 ): AgentSessionStatusEvent {
-  const record = sessionId === undefined ? null : deps.getConversation(sessionId)
-  const records =
-    sessionId === undefined ? (deps.listConversations?.() ?? []) : record ? [record] : []
-  const conversationNames = records.map((entry) => ({
-    sessionId: entry.sessionId,
-    conversationName: entry.conversationName ?? null,
-    agent: entry.provider,
-    ...structuredSummaryConversationNaming(entry, deps.namingFailure?.(entry.sessionId))
-  }))
+  const conversationNames = sessionIds.flatMap((sessionId) => {
+    const record = deps.getConversation(sessionId)
+    return record
+      ? [
+          {
+            sessionId,
+            conversationName: record.conversationName ?? null,
+            agent: record.provider,
+            ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId))
+          }
+        ]
+      : []
+  })
   return {
     type: 'snapshot',
     sessions: [],
