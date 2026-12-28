@@ -68,7 +68,8 @@ function AgentViewButton({
 }) {
   const t = useMobileTranslation()
   const { activeSessionTab, activeHandleRef } = controller.selection
-  const { activeSessionTabId, activeSessionTabIdRef, activeHandle } = controller.tabState
+  const { activeSessionTabId, activeSessionTabIdRef, activeHandle, sessionTabsRef } =
+    controller.tabState
   const { nativeChatController, nativeChatTranscriptIsLocalReadable } = controller.nativeChat
   const { sessionViewReady, showNativeChat, setTabView } = nativeChatController
   if (
@@ -78,13 +79,13 @@ function AgentViewButton({
   ) {
     return null
   }
-  const action = mobileAgentViewSwitch({
-    tab: activeSessionTab,
+  const view = {
     terminalHandle: activeHandle,
     isChat: showNativeChat,
     nativeChatTranscriptIsLocalReadable,
     t
-  })
+  }
+  const action = mobileAgentViewSwitch({ ...view, tab: activeSessionTab })
   if (!action) {
     return null
   }
@@ -92,11 +93,25 @@ function AgentViewButton({
     controller.terminalWebview.stopTerminalScroll()
     controller.terminalSend.openAfterKeyboardDismiss(() => {
       if (
-        activeSessionTabIdRef.current === activeSessionTabId &&
-        activeHandleRef.current === activeHandle
+        activeSessionTabIdRef.current !== activeSessionTabId ||
+        activeHandleRef.current !== activeHandle
       ) {
-        setTabView(activeSessionTabId, showNativeChat ? 'terminal' : 'chat')
+        return
       }
+      // The same pane can retire or switch conversations while the keyboard closes.
+      if (!showNativeChat) {
+        const tab = sessionTabsRef.current.find((candidate) => candidate.id === activeSessionTabId)
+        const current = tab?.type === 'terminal' ? mobileAgentViewSwitch({ ...view, tab }) : null
+        if (
+          !current ||
+          current.chat.agent !== action.chat.agent ||
+          current.chat.sessionId !== action.chat.sessionId ||
+          current.chat.transcriptPath !== action.chat.transcriptPath
+        ) {
+          return
+        }
+      }
+      setTabView(activeSessionTabId, showNativeChat ? 'terminal' : 'chat')
     })
   }
   return (

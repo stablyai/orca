@@ -68,13 +68,13 @@ export function createOpenCodeHistoryRefresh(args: {
     return null
   }
   let timer: ReturnType<typeof setTimeout> | undefined
-  let active: AbortController | undefined
-  let boundary: string | undefined
+  let active: { id: string; controller: AbortController } | undefined
+  let boundary: { id: string; beforeOffset: number } | undefined
   let repeat = false
   let deadline = 0
   const cancel = () => {
     clearTimeout(timer)
-    active?.abort()
+    active?.controller.abort()
     active = undefined
     boundary = undefined
     repeat = false
@@ -117,19 +117,24 @@ export function createOpenCodeHistoryRefresh(args: {
     return { messages: pages.toReversed().flat(), hasMore, beforeOffset }
   }
 
-  const read = async (id: string, beforeOffset: number) => {
+  const read = async () => {
+    clearTimeout(timer)
     deadline = 0
+    if (!boundary) {
+      return
+    }
     if (active) {
       repeat = true
       return
     }
+    repeat = false
+    const { id, beforeOffset } = boundary
     const limit = merger.indexById.get(id)
     if (!limit || merger.list[limit].transcriptOffset !== beforeOffset) {
       return
     }
-    repeat = false
     const controller = new AbortController()
-    active = controller
+    active = { id, controller }
     const page = await readPrefix(limit, beforeOffset, controller.signal)
     if (controller.signal.aborted) {
       return
@@ -137,12 +142,12 @@ export function createOpenCodeHistoryRefresh(args: {
     active = undefined
     // A concurrent prepend changed the requested range. Never drop the page the reader just fetched.
     if (merger.indexById.get(id) !== limit) {
-      void read(id, beforeOffset)
+      void read()
       return
     }
     args.publish({ ...page, messages: [...page.messages, ...merger.list.slice(limit)] })
     if (repeat) {
-      void read(id, beforeOffset)
+      void read()
     }
   }
 
@@ -158,23 +163,28 @@ export function createOpenCodeHistoryRefresh(args: {
       return
     }
     const first = frame.messages?.[0]?.id
-    const before = frame.beforeOffset
-    if (!first || before === undefined || !merger.indexById.get(first)) {
+    const firstIndex = first && merger.indexById.get(first)
+    const beforeOffset = frame.beforeOffset
+    if (!first || beforeOffset === undefined || !firstIndex) {
       cancel()
       return
     }
-    if (boundary !== first || frame.type === 'snapshot') {
-      cancel()
-      boundary = first
-    }
-    clearTimeout(timer)
     if (frame.type === 'snapshot') {
-      void read(first, before)
+      cancel()
+    } else if (active && (merger.indexById.get(active.id) ?? Infinity) > firstIndex) {
+      // A wider replacement supersedes part of the read. Keep the original burst deadline.
+      active.controller.abort()
+      active = undefined
+    }
+    boundary = { id: first, beforeOffset }
+    clearTimeout(timer)
+    if (frame.type === 'snapshot' || repeat) {
+      void read()
       return
     }
     const now = Date.now()
     deadline ||= now + MAX_WAIT_MS
-    timer = setTimeout(() => void read(first, before), Math.min(QUIET_MS, deadline - now))
+    timer = setTimeout(() => void read(), Math.min(QUIET_MS, deadline - now))
   }
 
   return { observe, cancel }
