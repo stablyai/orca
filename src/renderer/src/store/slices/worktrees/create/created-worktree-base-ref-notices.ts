@@ -57,11 +57,14 @@ export function showCreatedWorktreeBaseRefNotices(
     updateSettings: state.updateSettings,
     getSettings: () => get().settings
   })
-  showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree, {
-    updateSettings: writer.updateSettings,
-    executionHostId: creationHostId,
-    runtimeTarget: target
-  })
+  // Why: downloading history needs the remote that just failed; the next create reports it again.
+  if (!(result.staleBase && result.localBaseRefRefresh?.shallowHistory)) {
+    showLocalBaseRefRefreshToast(result.localBaseRefRefresh, result.worktree, {
+      updateSettings: writer.updateSettings,
+      executionHostId: creationHostId,
+      runtimeTarget: target
+    })
+  }
   if (result.staleBase) {
     showStaleBaseFetchToast(result.staleBase, {
       worktreeId: result.worktree.id,
