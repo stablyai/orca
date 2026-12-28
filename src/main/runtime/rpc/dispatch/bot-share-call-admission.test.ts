@@ -101,8 +101,7 @@ const envelope = (sessionId: string) => ({
   payloadFingerprint: 'a'.repeat(64)
 })
 
-let directory: string
-let db: OrchestrationDb
+let directory: string, db: OrchestrationDb
 let dispatcher: RpcDispatcher
 let runtime: OrcaRuntimeService
 let homes: { shared: string; other: string }
@@ -675,6 +674,7 @@ describe('the share guard', () => {
         'bots.chats.search',
         'bots.connection.set',
         'bots.items.owner.comment',
+        'bots.items.owner.edit',
         'bots.items.owner.list',
         'bots.items.owner.mark',
         'bots.items.owner.opened',

@@ -600,6 +600,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
+  'bots.items.owner.edit': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'bots.items.owner.list': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
