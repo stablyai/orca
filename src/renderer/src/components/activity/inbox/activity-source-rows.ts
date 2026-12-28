@@ -8,11 +8,19 @@ import { isStructuredTab } from '#shared/agent-session/view/structured-agent-ses
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import {
+  collectLayoutLeafIdsInOrder,
+  resolveRootlessTerminalLayoutLeafId
+} from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { activityThreadRowCopy } from '../threads/activity-thread-presentation'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { activityChatSessionKey, type ActivityChatSession } from './activity-session-roots'
-import { activitySourceKeys, type ActivitySourceKeys } from './activity-source-keys'
+import {
+  activitySourceKeys,
+  parseHostedSourceId,
+  type ActivitySourceKeys,
+  type ActivitySourceOrigin
+} from './activity-source-keys'
 import { activitySourceLabel } from './activity-source-label'
 import {
   activitySourceTree,
@@ -64,18 +72,31 @@ export function namedActivityRow(
   }
 }
 
+function tabHoldsLeaf(state: AppState, tabId: string, leafId: string): boolean {
+  const layout = state.terminalLayoutsByTabId[tabId]
+  return layout?.root
+    ? collectLayoutLeafIdsInOrder(layout.root).includes(leafId)
+    : Boolean(layout) && resolveRootlessTerminalLayoutLeafId(layout) === leafId
+}
+
 /** The open tab that holds the session, if any: its workspace and title. */
-function tabOfSession(state: AppState, key: string): { worktreeId: string; name: string } | null {
+function tabOfSession(
+  state: AppState,
+  key: string
+): (Pick<ActivitySourceOrigin, 'worktreeId' | 'hostId'> & { name: string }) | null {
   const id = key.slice('session:'.length)
-  const terminalTabId = parsePaneKey(id)?.tabId
   for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     const tab = tabs.find((candidate) =>
       isStructuredTab(candidate)
         ? activityChatSessionKey(candidate.entityId) === key
-        : candidate.contentType === 'terminal' && candidate.entityId === terminalTabId
+        : candidate.contentType === 'terminal' && tabHoldsLeaf(state, candidate.entityId, id)
     )
     if (tab) {
-      return { worktreeId, name: tab.customLabel ?? tab.label }
+      return {
+        worktreeId,
+        hostId: tab.executionHostId ?? undefined,
+        name: tab.customLabel ?? tab.label
+      }
     }
   }
   return null
@@ -89,7 +110,8 @@ function hiddenRowsOf(
 ): ActivitySourceRow[] {
   return Array.from(hidden).flatMap((key) => {
     if (key.startsWith('workspace:')) {
-      return [activitySourceKeys(state, bots, { worktreeId: key.slice('workspace:'.length) })]
+      const { id, hostId } = parseHostedSourceId(key.slice('workspace:'.length))
+      return [activitySourceKeys(state, bots, { worktreeId: id, hostId })]
     }
     const tab = key.startsWith('session:') ? tabOfSession(state, key) : null
     return tab

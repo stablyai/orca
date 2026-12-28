@@ -258,12 +258,17 @@ export function botHasNewNeedingYou(bot: Bot): boolean {
   return othersLast === null || othersLast > readBotItemsSeen(bot)
 }
 
-/** Whether some bot's Needs you holds something new to you. */
-export function hasActivityInboxBotAttention(
+/** The `botRefKey`s of the bots whose Needs you holds something new to you, as one primitive. */
+export function readActivityInboxNewsBotKeys(
   botsEnabled: boolean,
   isHidden: (bot: Bot) => boolean = () => false
-): boolean {
-  return botsEnabled && readBots().some((bot) => !isHidden(bot) && botHasNewNeedingYou(bot))
+): string {
+  return botsEnabled
+    ? readBots()
+        .filter((bot) => !isHidden(bot) && botHasNewNeedingYou(bot))
+        .map(botRefKey)
+        .join('\u0001')
+    : ''
 }
 
 /**

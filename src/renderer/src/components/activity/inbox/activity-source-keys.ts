@@ -1,8 +1,16 @@
 // Which group, project, workspace and agent session a row belongs to, as stable keys that survive renames.
 import type { AppState } from '@/store/types'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Bot } from '#shared/bot-types'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
@@ -27,24 +35,74 @@ export const botSourceOrigin = (bot: Bot): ActivitySourceOrigin => ({
   bot
 })
 
-function groupKey(state: AppState, groupId: string | null | undefined): string[] {
-  return groupId && state.projectGroups.some((group) => group.id === groupId)
-    ? [`group:${groupId}`]
-    : []
+/** Two hosts can hold copies under one id, so another host's copy names it; this computer's stays bare. */
+const hostedSourceId = (id: string, hostId: ExecutionHostId): string =>
+  hostId === LOCAL_EXECUTION_HOST_ID ? id : `${hostId}\0${id}`
+
+export function parseHostedSourceId(hosted: string): { id: string; hostId: ExecutionHostId } {
+  const split = hosted.indexOf('\0')
+  return {
+    id: hosted.slice(split + 1),
+    hostId: parseExecutionHostId(hosted.slice(0, Math.max(split, 0)))?.id ?? LOCAL_EXECUTION_HOST_ID
+  }
 }
 
-function workspacePath(state: AppState, worktreeId: string): string[] {
+/** The group on the member's host, else this computer's, which also holds SSH projects. */
+export function sourceGroup(
+  state: Pick<AppState, 'projectGroups'>,
+  groupId: string | null | undefined,
+  hostId: ExecutionHostId
+): AppState['projectGroups'][number] | undefined {
+  const copies = groupId ? state.projectGroups.filter((group) => group.id === groupId) : []
+  return (
+    copies.find((group) => getRepoExecutionHostId(group) === hostId) ??
+    copies.find((group) => getRepoExecutionHostId(group) === LOCAL_EXECUTION_HOST_ID)
+  )
+}
+
+function groupKey(
+  state: AppState,
+  groupId: string | null | undefined,
+  hostId: ExecutionHostId
+): string[] {
+  const group = sourceGroup(state, groupId, hostId)
+  return group ? [`group:${hostedSourceId(group.id, getRepoExecutionHostId(group))}`] : []
+}
+
+function workspacePath(
+  state: AppState,
+  worktreeId: string,
+  rowHostId: ExecutionHostId | undefined
+): string[] {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type === 'folder') {
     const id = scope.folderWorkspaceId
-    const folder = selectFolderWorkspaces(state).find((entry) => entry.id === id)
-    return [...groupKey(state, folder?.projectGroupId), `folder:${id}`]
+    const copies = selectFolderWorkspaces(state).filter((entry) => entry.id === id)
+    const hostOf = (entry: (typeof copies)[number]): ExecutionHostId =>
+      getFolderWorkspaceHostId(entry, state.projectGroups)
+    const folder =
+      copies.find((entry) => hostOf(entry) === rowHostId) ??
+      (copies.length === 1 || !rowHostId ? copies[0] : undefined)
+    const hostId = folder ? hostOf(folder) : (rowHostId ?? LOCAL_EXECUTION_HOST_ID)
+    return [
+      ...groupKey(state, folder?.projectGroupId, hostId),
+      `folder:${hostedSourceId(id, hostId)}`
+    ]
   }
   const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const repo = state.repos.find((entry) => entry.id === repoId)
+  const copies = state.repos.filter((entry) => entry.id === repoId)
+  const repo =
+    (rowHostId && findIndexedRepoOwnerForHost(state.repos, repoId, rowHostId)) ??
+    (copies.length === 1 || !rowHostId ? copies[0] : undefined)
+  const hostId = repo ? getRepoExecutionHostId(repo) : (rowHostId ?? LOCAL_EXECUTION_HOST_ID)
+  const workspace = `workspace:${hostedSourceId(worktreeId, hostId)}`
   return repo
-    ? [...groupKey(state, repo.projectGroupId), `repo:${repoId}`, `workspace:${worktreeId}`]
-    : [`workspace:${worktreeId}`]
+    ? [
+        ...groupKey(state, repo.projectGroupId, hostId),
+        `repo:${hostedSourceId(repoId, hostId)}`,
+        workspace
+      ]
+    : [workspace]
 }
 
 export function activitySourceKeys(
@@ -53,6 +111,6 @@ export function activitySourceKeys(
   { worktreeId, hostId, bot: known, session }: ActivitySourceOrigin
 ): ActivitySourceKeys {
   const bot = known === undefined ? botOfWorkspace(state, bots, { id: worktreeId, hostId }) : known
-  const path = bot ? [activityBotSourceKey(bot)] : workspacePath(state, worktreeId)
+  const path = bot ? [activityBotSourceKey(bot)] : workspacePath(state, worktreeId, hostId)
   return { path: session ? [...path, session] : path, bot }
 }

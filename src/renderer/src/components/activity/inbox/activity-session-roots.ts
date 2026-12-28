@@ -5,9 +5,11 @@ import { resolveStructuredSessionOrcaSessionId } from '@/runtime/native-chat/orc
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   formatOrcaSessionAddress,
-  isOrcaSessionId
+  isOrcaSessionId,
+  parseOrcaSessionAddress
 } from '#shared/agent-session/identity/orca-session-address'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export type ActivityChatSession = { sessionId: string; hostId: ExecutionHostId }
 
@@ -32,7 +34,23 @@ export function activityChatSessionKey(sessionId: string): string {
 
 export function activitySessionKey(paneKey: string): string {
   const sessionId = chatPaneKeySessionId(paneKey)
-  return sessionId ? activityChatSessionKey(sessionId) : `session:${paneKey}`
+  // A pane keeps its leaf when it moves to another tab.
+  return sessionId
+    ? activityChatSessionKey(sessionId)
+    : `session:${parsePaneKey(paneKey)?.leafId ?? paneKey}`
+}
+
+/** Hidden keys as rows are keyed now: a chat hidden before its root arrived is saved under its own address. */
+export function currentActivitySourceKeys(hidden: readonly string[]): readonly string[] {
+  const current = hidden.map((key) => {
+    if (!key.startsWith('session:')) {
+      return key
+    }
+    const id = key.slice('session:'.length)
+    const chat = parseOrcaSessionAddress(id)
+    return chat ? activityChatSessionKey(chat) : activitySessionKey(id)
+  })
+  return current.some((key, index) => key !== hidden[index]) ? current : hidden
 }
 
 // A host also answers a session's own address when it does not know it yet, so that answer is not final.

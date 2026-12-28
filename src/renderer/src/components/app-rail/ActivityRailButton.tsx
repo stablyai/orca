@@ -1,4 +1,4 @@
-import React, { Suspense, useId } from 'react'
+import React, { Suspense, useId, useState } from 'react'
 import { Bell } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -17,6 +17,11 @@ import {
 const ActivityInboxUnreadMarkPruner = lazyWithRetry(
   () => import('@/components/activity/inbox/ActivityInboxUnreadMarkPruner'),
   { reloadKey: 'activity-unread-mark-pruner', canRecover: () => false }
+)
+// Loaded only once a session is hidden while a bot has news.
+const ActivityInboxHiddenItemsCheck = lazyWithRetry(
+  () => import('@/components/activity/inbox/ActivityInboxHiddenItemsCheck'),
+  { reloadKey: 'activity-hidden-items-check', canRecover: () => false }
 )
 const renderNothing = (): null => null
 
@@ -71,8 +76,12 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
   id: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const { agents, bots, unreadMarkBotKeys } = useActivityInboxAttention()
-  const hasActivity = agents || bots
+  const { agents, access, newsBotKeys, unreadMarkBotKeys, hidesSessions } =
+    useActivityInboxAttention()
+  const [quietBotKeys, setQuietBotKeys] = useState('')
+  const quiet = new Set(quietBotKeys.split('\u0001'))
+  const botNews = newsBotKeys !== '' && newsBotKeys.split('\u0001').some((key) => !quiet.has(key))
+  const hasActivity = agents || access || botNews
   return (
     <>
       {/* Mounted while the inbox is open too (it stands down then), so closing the inbox re-reads nothing. */}
@@ -85,6 +94,17 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
         >
           <Suspense fallback={null}>
             <ActivityInboxUnreadMarkPruner botKeys={unreadMarkBotKeys} />
+          </Suspense>
+        </RecoverableRenderErrorBoundary>
+      ) : null}
+      {hidesSessions && newsBotKeys ? (
+        <RecoverableRenderErrorBoundary
+          boundaryId="activity-hidden-items-check"
+          surface="sidebar"
+          fallback={renderNothing}
+        >
+          <Suspense fallback={null}>
+            <ActivityInboxHiddenItemsCheck botKeys={newsBotKeys} onQuiet={setQuietBotKeys} />
           </Suspense>
         </RecoverableRenderErrorBoundary>
       ) : null}
