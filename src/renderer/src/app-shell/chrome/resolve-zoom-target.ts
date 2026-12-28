@@ -65,6 +65,9 @@ export function resolveZoomTarget(args: {
   if (focusedBrowserPageId(activeElement)) {
     return 'browser'
   }
+  if (startPageShown && terminalInputFocused) {
+    return 'terminal'
+  }
   if (activeView !== 'terminal' || startPageShown) {
     return 'ui'
   }

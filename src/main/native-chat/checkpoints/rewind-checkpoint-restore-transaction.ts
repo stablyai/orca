@@ -66,12 +66,14 @@ export async function executeRewindCheckpointRestore(input: {
   }
   const backupRoot = await resolveSameDeviceBackupRoot(row)
   let backup: RawWorkspaceBackup | null = null
+  let keptFilesOfUnknownAge = false
   try {
     backup = await RawWorkspaceBackup.create(backupRoot, input.operationId)
     const restored = await restoreGitCheckpoint(target, row.checkpointRef, {
       backup,
       assertFolderHolds,
-      capturedAtMs: row.workspaceClockMs ?? undefined
+      capturedAtMs: row.workspaceClockMs ?? null,
+      onKeptFilesOfUnknownAge: () => (keptFilesOfUnknownAge = true)
     })
     if (!restored) {
       throw new Error('checkpoint ref became unavailable during restore')
@@ -79,7 +81,7 @@ export async function executeRewindCheckpointRestore(input: {
     // The backup is the only copy of anything the last writes replaced in another folder.
     await assertFolderHolds()
     await backup.cleanup()
-    return { ok: true }
+    return { ok: true, ...(keptFilesOfUnknownAge ? { keptFilesOfUnknownAge } : {}) }
   } catch (error) {
     const reason: AgentSessionRewindReason = isGitIndexLockedError(error)
       ? 'git-index-locked'
