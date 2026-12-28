@@ -383,3 +383,24 @@ describe('redactor — URL userinfo', () => {
     }
   )
 })
+
+describe('redactor — Slack tokens', () => {
+  it.each([
+    [
+      'socket mode xapp-1-A0123456789-1234567890123-abcdef0123456789 failed',
+      'socket mode [redacted:slack-token] failed'
+    ],
+    ['bot token xoxb-1234567890-abcdef123456 failed', 'bot token [redacted:slack-token] failed'],
+    [
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev',
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev'
+    ]
+  ])(
+    'redacts Slack app-level and xox tokens without touching ordinary names %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
