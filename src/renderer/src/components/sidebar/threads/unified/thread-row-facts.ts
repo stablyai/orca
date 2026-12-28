@@ -1,0 +1,66 @@
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
+import type { SidebarThread } from '../thread-record'
+import { threadRowTitle } from './thread-list-title'
+import { threadMark, threadStarted, type ThreadMark } from './thread-mark'
+import { threadMarkWords } from './thread-mark-words'
+import { useChatHitUsageLimit } from './use-chat-usage-limit'
+import { useThreadHostName } from './use-thread-host-name'
+
+function threadStatus(
+  thread: SidebarThread,
+  archived: boolean,
+  mark: ThreadMark | undefined,
+  t: Translate
+): string {
+  if (archived) {
+    return t('threads.done', 'Done')
+  }
+  if (thread.saved) {
+    return t('threads.closed', 'Closed')
+  }
+  const words = mark && threadMarkWords(mark, t)?.[0]
+  if (words) {
+    return words
+  }
+  return threadStarted(thread) ? threadAgentStateLabel(thread, t) : t('threads.open', 'Open')
+}
+
+/** What a thread's row says, however it is laid out. */
+export function useThreadRowFacts(
+  thread: SidebarThread,
+  archived: boolean,
+  namesHomeHosts: boolean
+) {
+  const t = useTranslate()
+  const { worktree, repo } = thread
+  const workspace = isThreadHomeWorktree(worktree)
+    ? t('startPage.noProject', 'No project')
+    : worktree.displayName?.trim() || worktree.branch?.trim()
+  const host = useThreadHostName(worktree, repo, namesHomeHosts)
+  const ownMark = archived ? undefined : threadMark(thread)
+  const chatHitLimit = useChatHitUsageLimit(thread, ownMark === 'failed')
+  const mark: ThreadMark | undefined = chatHitLimit ? 'limited' : ownMark
+  const title = threadRowTitle(thread, workspace, t)
+  const agent = thread.plainTerminal
+    ? t('threads.terminal', 'Terminal')
+    : formatAgentTypeLabel(thread.agentType)
+  const status = threadStatus(thread, archived, mark, t)
+  const statusLabel =
+    !archived && thread.unread
+      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status })
+      : status
+  // A folder's own workspace goes by the project's name.
+  const fullPlace = [...new Set([repo?.displayName, workspace, host])].filter(Boolean).join(' · ')
+  return {
+    title,
+    workspace,
+    host,
+    mark,
+    agent,
+    status,
+    label: [title, agent, fullPlace, statusLabel].filter(Boolean).join(', ')
+  }
+}

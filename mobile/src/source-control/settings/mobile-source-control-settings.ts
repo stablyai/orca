@@ -19,7 +19,9 @@ export const DESKTOP_SOURCE_CONTROL_DEFAULTS: MobileSourceControlSettings = {
   compareAgainstUpstream: false,
   diffShowWhitespace: false,
   prAutoRefresh: 'default',
-  sourceControlAiEnabled: true
+  sourceControlAiEnabled: true,
+  prDraftByDefault: false,
+  prUsesTemplate: false
 }
 const DESKTOP_DEFAULTS = DESKTOP_SOURCE_CONTROL_DEFAULTS
 

@@ -203,7 +203,11 @@ beforeEach(() => {
         emit({
           type: 'snapshot',
           sessions: SESSIONS.map(({ id }) => summary(id)),
-          conversationNames: SESSIONS.map(({ id }) => ({ sessionId: id, conversationName: id })),
+          conversationNames: SESSIONS.map(({ id }) => ({
+            sessionId: id,
+            conversationName: id,
+            agent: 'claude'
+          })),
           namingActiveSessionIds: SESSIONS.map(({ id }) => id)
         })
         for (const { id } of SESSIONS) {
