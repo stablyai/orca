@@ -13,6 +13,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_MAIL_QUOTING_RULE } from '#shared/orchestration/mailbox/agent-status-rule'
 import { compactDispatchPromptForStatus } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
 import { chooseSessionDispatchPreamble, type HeldPreambleHost } from './held-dispatch-preamble'
 import {
@@ -261,6 +262,10 @@ describe('follow-up dispatch preamble (#45461)', () => {
       .find((line) => line.startsWith('Every worktree of a repository shares one `git stash`'))
     expect(stashRule).toContain('Never run a bare `git stash pop`')
     expect(text.split('\n')).toContain(stashRule)
+    // So does the quoting rule: report text reaches the shell as arguments, and a worker that lost the
+    // earlier text would otherwise leave backticks and $() in it to the shell.
+    expect(first.text).toContain(`# ${AGENT_MAIL_QUOTING_RULE}\n`)
+    expect(text).toContain(`# ${AGENT_MAIL_QUOTING_RULE}\n`)
     expect(text.endsWith('=== TASK ===\nsecond task')).toBe(true)
     expect(text.length).toBeLessThan(first.text.length / 2)
     // Status previews still read it as a dispatch with its task ID and body.
@@ -287,6 +292,7 @@ describe('follow-up dispatch preamble (#45461)', () => {
     for (const params of cases) {
       const short = buildHeldDispatchPreamble(params)
       const fullLines = new Set(buildDispatchPreamble(params).split('\n'))
+      expect(short).toContain(`  # ${AGENT_MAIL_QUOTING_RULE}\n`)
       const commands = short
         .slice(short.indexOf('an idle prompt.\n') + 'an idle prompt.\n'.length)
         .split('=== TASK ===')[0]

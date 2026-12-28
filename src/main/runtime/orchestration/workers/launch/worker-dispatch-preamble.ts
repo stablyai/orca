@@ -213,14 +213,16 @@ ${params.taskSpec}`
 
 /** A follow-up for a chat that still holds an earlier full preamble (#45461): its rules stand from
  *  there, so only the new IDs, a recap of the key rules (ask, finish, the shared `git stash`), the
- *  commands that carry the IDs and the task go. It prints the same command, sandbox and `git stash`
- *  lines as `buildDispatchPreamble`, and keeps the prefix, task ID and TASK markers status previews
- *  read. */
+ *  commands that carry the IDs and the task go. It prints the same command, sandbox, `git stash` and
+ *  argument-quoting lines as `buildDispatchPreamble`, and keeps the prefix, task ID and TASK markers
+ *  status previews read. */
 export function buildHeldDispatchPreamble(params: PreambleParams): string {
   const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
   const chat = isSessionHandle(params.workerHandle)
   const surface = chat ? 'chat' : 'terminal'
-  // The rules that matter most if the earlier ones are gone, stated here so no command is needed.
+  // The rules that matter most if the earlier ones are gone (a tools refresh whose resume opened a new
+  // conversation), stated here so no command is needed. The quoting rule stays too: the reports and
+  // questions a worker sends reach the shell as arguments.
   return `You are working inside Orca, a multi-agent IDE. This is a new task for you, the same dispatched worker.
 ${dispatchIdentityLines(params)}
 
@@ -231,7 +233,8 @@ and finish with exactly one worker_done, then return to an idle prompt.
 ${gitStashRule()}
 ${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}
 ${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
-${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  ${askCommand(cli, params)}
+${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # ${AGENT_MAIL_QUOTING_RULE}
+  ${askCommand(cli, params)}
   ${escalationCommand(cli, params)}
   ${workerDoneCommand(cli, params)}
 \`\`\`
