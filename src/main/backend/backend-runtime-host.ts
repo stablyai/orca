@@ -1,5 +1,5 @@
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
-import { startBackendSsh } from './backend-ssh'
+import { startBackendSsh } from './backend-ssh-ipc-registration'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
