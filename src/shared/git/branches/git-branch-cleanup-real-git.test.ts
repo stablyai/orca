@@ -64,7 +64,7 @@ describe('branch cleanup with real Git', () => {
 
   // Git before 2.38 has no merge-tree --write-tree, so cherry-mark twins plus the exact-diff check is the only proof.
   const runGitWithoutMergeTree: GitBranchCleanupExec = (args, options) =>
-    args[0] === 'merge-tree'
+    args.includes('merge-tree')
       ? Promise.reject(new Error("error: unknown option `write-tree'"))
       : runGit(args, options)
   const proveWithoutMergeTree = () =>
