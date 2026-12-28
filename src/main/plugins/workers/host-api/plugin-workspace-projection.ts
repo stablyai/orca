@@ -1,7 +1,8 @@
 import type { z } from 'zod'
 import {
   canonicalExecutionHostId,
-  parseRoutableExecutionHostId
+  parseRoutableExecutionHostId,
+  type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import {
   shortPluginBranchName,
@@ -42,11 +43,43 @@ export type PluginWorkspaceTerminal = {
 }
 
 /** One terminal as the runtime's `listTerminals` returns it. */
-export type PluginListedTerminal = Pick<
+type PluginListedTerminal = Pick<
   RuntimeTerminalSummary,
   'handle' | 'title' | 'paneTitle' | 'recordedPaneKey' | 'executionHostId'
 > &
   Partial<Pick<RuntimeTerminalSummary, 'tabId' | 'leafId'>>
+
+export type PluginTerminalSource = {
+  listTerminals(
+    worktreeSelector?: string,
+    limit?: number,
+    opts?: { includeVisualLayouts?: boolean; executionHostId?: ExecutionHostId }
+  ): Promise<{ terminals: PluginListedTerminal[] }>
+}
+
+function pluginWorkspaceHostId(hostId?: string): ExecutionHostId | null {
+  return hostId && hostId.length <= PLUGIN_HOST_ID_MAX_LENGTH
+    ? (parseRoutableExecutionHostId(hostId)?.id ?? null)
+    : null
+}
+
+/** Context reads and change events must select the same host before the runtime caps the list. */
+export async function listPluginWorkspaceTerminals(
+  source: PluginTerminalSource,
+  worktreeId: string,
+  hostId?: string
+): Promise<PluginWorkspaceTerminal[]> {
+  const executionHostId = pluginWorkspaceHostId(hostId)
+  if (hostId && !executionHostId) {
+    return []
+  }
+  const { terminals } = await source.listTerminals(
+    `id:${worktreeId}`,
+    PLUGIN_WORKSPACE_TERMINAL_LIMIT,
+    { includeVisualLayouts: false, ...(executionHostId ? { executionHostId } : {}) }
+  )
+  return terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
+}
 
 export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginWorkspaceTerminal {
   return {
@@ -147,10 +180,7 @@ export function projectPluginWorkspaceContext(
     id: context.worktreeId,
     identityKey: context.identityKey
   })
-  const hostId =
-    context.hostId && context.hostId.length <= PLUGIN_HOST_ID_MAX_LENGTH
-      ? (parseRoutableExecutionHostId(context.hostId)?.id ?? null)
-      : null
+  const hostId = pluginWorkspaceHostId(context.hostId)
   const owner = canonicalExecutionHostId(hostId)
   return {
     ...(workspaceId ? { workspaceId } : {}),
@@ -161,7 +191,7 @@ export function projectPluginWorkspaceContext(
     ),
     displayName: sliceAtCodeUnitLimit(context.displayName, PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
     terminals: terminals
-      // The terminal query is keyed by raw worktree id. Only attribute proven matches to a host.
+      // Only attribute proven matches to a host, even if the delegate returned an unscoped row.
       .filter(
         ({ executionHostId }) =>
           !context.hostId || (owner !== null && canonicalExecutionHostId(executionHostId) === owner)

@@ -20,6 +20,7 @@ import { inspectTerminalProcess, type TerminalInspectionOptions } from './inspec
 import { resolveTerminalPane } from './resolve-terminal-pane'
 import { showTerminal } from './show-terminal'
 import { DEFAULT_TERMINAL_LIST_LIMIT } from './terminal-list-limit'
+import type { RuntimeTerminalListOptions } from './runtime-terminal-list'
 import type { TerminalQueries, TerminalQueriesDeps } from './terminal-queries-contract'
 import { createTerminalQueryControls, type TerminalQueryControls } from './terminal-query-controls'
 import { TerminalSummaries } from './terminal-summaries'
@@ -49,13 +50,7 @@ export class TerminalQueriesPart implements TerminalQueries {
   async listTerminals(
     worktreeSelector?: string,
     limit = DEFAULT_TERMINAL_LIST_LIMIT,
-    opts: {
-      handles?: readonly string[]
-      requireFreshPtyLiveness?: boolean
-      includeVisualLayouts?: boolean
-      takes?: (filedIn: string) => boolean
-      alternateScreenGridPreviews?: boolean
-    } = {}
+    opts: RuntimeTerminalListOptions = {}
   ): Promise<RuntimeTerminalListResult> {
     return this.controls.terminalList.list(worktreeSelector, limit, opts)
   }

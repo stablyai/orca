@@ -5,7 +5,10 @@ import type {
   RuntimeTerminalListResult,
   RuntimeTerminalSummary
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  canonicalExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { PtyControllerInventory } from '../lifecycle/runtime-pty-controller-contract'
 import type { ResolvedWorktreeSnapshot } from '../../workspaces/catalog/runtime-resolved-worktree-cache'
 import type {
@@ -63,21 +66,25 @@ type RuntimeTerminalListDependencies = {
   ) => Iterable<RuntimeLeafRecord>
 }
 
+export type RuntimeTerminalListOptions = {
+  handles?: readonly string[]
+  /** A raw worktree id may be shared by multiple hosts. Scope the result before limiting it. */
+  executionHostId?: ExecutionHostId
+  requireFreshPtyLiveness?: boolean
+  includeVisualLayouts?: boolean
+  /** Whether the caller lists the terminals filed under a workspace: the host's own by default; a
+   *  teammate's own in their agent's Home, for them. */
+  takes?: (filedIn: string) => boolean
+  alternateScreenGridPreviews?: boolean
+}
+
 export class RuntimeTerminalList {
   constructor(private readonly deps: RuntimeTerminalListDependencies) {}
 
   async list(
     worktreeSelector: string | undefined,
     limit: number,
-    opts: {
-      handles?: readonly string[]
-      requireFreshPtyLiveness?: boolean
-      includeVisualLayouts?: boolean
-      /** Whether the caller lists the terminals filed under a workspace: the host's own by default; a
-       *  teammate's own in their agent's Home, for them. */
-      takes?: (filedIn: string) => boolean
-      alternateScreenGridPreviews?: boolean
-    }
+    opts: RuntimeTerminalListOptions
   ): Promise<RuntimeTerminalListResult> {
     const takes = opts.takes ?? ((filedIn: string) => windowOwns(filedIn))
     const inTarget = (filedIn: string, targetId: string | null) =>
@@ -179,9 +186,15 @@ export class RuntimeTerminalList {
       terminals.push(this.deps.buildPtySummary(pty, worktreesById))
     }
     const requestedHandles = opts.handles ? new Set(opts.handles) : null
-    const matching = requestedHandles
+    let matching = requestedHandles
       ? terminals.filter((terminal) => requestedHandles.has(terminal.handle))
       : terminals
+    if (opts.executionHostId !== undefined) {
+      const owner = canonicalExecutionHostId(opts.executionHostId)
+      matching = matching.filter(
+        (terminal) => owner !== null && canonicalExecutionHostId(terminal.executionHostId) === owner
+      )
+    }
     // Grid reads cost per pane, so only the returned rows of a preview-wanting list pay them.
     const returned = matching.slice(0, limit)
     const listed = opts.alternateScreenGridPreviews

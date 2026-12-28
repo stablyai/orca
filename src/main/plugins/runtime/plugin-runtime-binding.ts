@@ -4,7 +4,6 @@ import type { AgentStatusOrchestrationContext } from '../../../shared/agent-stat
 import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 import type { PluginAgentStatusChangedPayload } from '../../../shared/plugins/events/plugin-events'
-import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../shared/plugins/workers/plugin-host-api-workspace-context'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import type { PluginService } from '../plugin-service'
 import { installPluginHookRunner } from '../hooks/plugin-hook-participants'
@@ -24,7 +23,7 @@ import type { TerminalInputPart } from '../../runtime/terminal/input/terminal-in
 import type { TerminalQueriesPart } from '../../runtime/terminal/query/terminal-queries-part'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
 import {
-  pluginWorkspaceTerminal,
+  listPluginWorkspaceTerminals,
   projectPluginWorkspaceContext,
   terminalForPane,
   type PluginAgentStatusRow,
@@ -160,18 +159,6 @@ export function bindPluginRuntime(
   return delegate
 }
 
-async function listWorkspaceTerminals(
-  delegate: PluginRuntimeDelegate,
-  worktreeId: string
-): Promise<PluginWorkspaceTerminal[]> {
-  const { terminals } = await delegate.listTerminals(
-    `id:${worktreeId}`,
-    PLUGIN_WORKSPACE_TERMINAL_LIMIT,
-    { includeVisualLayouts: false }
-  )
-  return terminals.map(pluginWorkspaceTerminal)
-}
-
 /**
  * `agent.status.changed` with the pane's `terminalId` and title, in arrival order. The lookup runs
  * only while some plugin listens: events queued behind a slow lookup share one terminal listing per
@@ -201,7 +188,7 @@ export function createPluginAgentStatusForwarder(
           const { workspaceId } = payload
           let lookup = workspaceId ? lookups.get(workspaceId) : undefined
           if (workspaceId && !lookup) {
-            lookup = listWorkspaceTerminals(delegate, workspaceId).catch(() => [])
+            lookup = listPluginWorkspaceTerminals(delegate, workspaceId).catch(() => [])
             lookups.set(workspaceId, lookup)
           }
           const terminals = lookup ? await lookup : []
@@ -248,7 +235,9 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
 }> {
   const context = await delegate.resolveActiveWorktreeContext().catch(() => null)
   const terminals = context
-    ? await listWorkspaceTerminals(delegate, context.worktreeId).catch(() => [])
+    ? await listPluginWorkspaceTerminals(delegate, context.worktreeId, context.hostId).catch(
+        () => []
+      )
     : []
   return {
     change: { context: projectPluginWorkspaceContext(context, terminals) },

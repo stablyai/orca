@@ -71,7 +71,7 @@ export type PluginHostServices = {
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
   resolveActiveWorktreeContext(): Promise<PluginWorktreeContext | null>
-  listWorktreeTerminals(worktreeId: string): Promise<PluginWorkspaceTerminal[]>
+  listWorktreeTerminals(worktreeId: string, hostId?: string): Promise<PluginWorkspaceTerminal[]>
   listAgentStatuses(): readonly PluginAgentStatusRow[]
   /** The title of the orchestration task each pane runs, by pane key (`tabId:leafId`); absent
    *  where no runtime dispatches tasks. */
@@ -159,7 +159,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       const context = await services.resolveActiveWorktreeContext()
       // A remote host may be unreachable; its workspace context still exists, so omit only its terminals.
       const terminals = context
-        ? await services.listWorktreeTerminals(context.worktreeId).catch(() => [])
+        ? await services.listWorktreeTerminals(context.worktreeId, context.hostId).catch(() => [])
         : []
       const projected = projectPluginWorkspaceContext(context, terminals)
       return surface === 'worker' ? projected : pluginFrameWorkspaceContext(projected)
@@ -195,7 +195,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
       throw new Error('no active worktree is available for terminal input')
     }
     // Handles outlive focus changes; revalidate current workspace membership before terminal input.
-    const terminals = await services.listWorktreeTerminals(context.worktreeId)
+    const terminals = await services.listWorktreeTerminals(context.worktreeId, context.hostId)
     if (!terminals.some((terminal) => terminal.id === params.terminalId)) {
       throw new Error('terminal is outside the active worktree')
     }

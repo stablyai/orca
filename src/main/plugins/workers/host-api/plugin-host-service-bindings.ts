@@ -1,4 +1,3 @@
-import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api'
 import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
@@ -13,21 +12,16 @@ import { PluginSecretsStore, pluginSecretsProtection } from '../../storage/plugi
 import { PluginKvStore } from '../../storage/plugin-storage-store'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import {
-  pluginWorkspaceTerminal,
+  listPluginWorkspaceTerminals,
   type PluginAgentStatusRow,
-  type PluginListedTerminal,
+  type PluginTerminalSource,
   type PluginWorktreeContext
 } from './plugin-workspace-projection'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
-export type PluginRuntimeDelegate = {
+export type PluginRuntimeDelegate = PluginTerminalSource & {
   resolveActiveWorktreeContext(): Promise<(PluginWorktreeContext & { path: string }) | null>
-  listTerminals(
-    worktreeSelector?: string,
-    limit?: number,
-    opts?: { includeVisualLayouts?: boolean }
-  ): Promise<{ terminals: PluginListedTerminal[] }>
   sendTerminal(
     handle: string,
     action: { text?: string; enter?: boolean },
@@ -89,14 +83,8 @@ export function bindPluginHostServices(input: {
         displayName: context.displayName
       }
     },
-    listWorktreeTerminals: async (worktreeId) => {
-      const result = await delegate.listTerminals(
-        `id:${worktreeId}`,
-        PLUGIN_WORKSPACE_TERMINAL_LIMIT,
-        { includeVisualLayouts: false }
-      )
-      return result.terminals.slice(0, PLUGIN_WORKSPACE_TERMINAL_LIMIT).map(pluginWorkspaceTerminal)
-    },
+    listWorktreeTerminals: (worktreeId, hostId) =>
+      listPluginWorkspaceTerminals(delegate, worktreeId, hostId),
     listAgentStatuses: () => delegate.listAgentStatuses?.() ?? [],
     listAgentTaskTitles: () => {
       try {
