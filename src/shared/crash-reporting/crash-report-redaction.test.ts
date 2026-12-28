@@ -25,6 +25,14 @@ it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
 })
 
+it('redacts Slack xapp- app-level tokens', () => {
+  const token = 'xapp-1-A0123456789-1234567890123-madeupexample'
+  expect(containsSecretLike(token)).toBe(true)
+  expect(redactSecretLike(`socket ${token} closed`)).toBe('socket [redacted-secret] closed')
+  expect(sanitizeCrashReportString(`socket ${token} closed`)).toBe('socket [redacted-secret] closed')
+  expect(redactSecretLike('flag xapp-dev stays')).toBe('flag xapp-dev stays')
+})
+
 it('redacts a whole private key that follows a secret key name', () => {
   const key =
     '-----BEGIN RSA PRIVATE KEY-----\nmade-up-body\nmade-up-end\n-----END RSA PRIVATE KEY-----'
