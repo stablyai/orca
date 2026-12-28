@@ -87,7 +87,8 @@ export function AutomationProjectOptionRow({
         enteredRef.current = false
       }}
       onMouseLeave={() => {
-        if (hasHostMenu) {
+        // Without a move this row never took over, so another row's close timer must keep running.
+        if (hasHostMenu && !enteredRef.current) {
           onHostMenuHover('row', false)
         }
       }}
