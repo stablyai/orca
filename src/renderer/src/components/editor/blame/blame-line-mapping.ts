@@ -39,6 +39,19 @@ export function mapBufferLinesToHead(
   { lines, gitLines }: BlameHeadLines,
   bufferLines: string[]
 ): Int32Array | null {
+  // A diff can match an unchanged duplicate to the line we just edited.
+  if (lines.length === bufferLines.length) {
+    const changed = (line: string, i: number): boolean => line !== bufferLines[i]
+    const edited = lines.findIndex(changed)
+    if (edited === -1 || edited === lines.findLastIndex(changed)) {
+      const mapping = new Int32Array(lines.length)
+      for (let i = 0; i < lines.length; i++) {
+        mapping[i] = i === edited ? UNCOMMITTED_LINE : (gitLines?.[i] ?? i)
+      }
+      return mapping
+    }
+  }
+
   const changes = diffArrays(lines, bufferLines, { timeout: DIFF_TIMEOUT_MS })
   if (!changes) {
     return null
