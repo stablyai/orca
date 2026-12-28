@@ -21,7 +21,7 @@ export async function tellBotCardAnswer(
 ): Promise<{ sent: boolean }> {
   if (sessionId) {
     // The host may have restarted since the card drew; an absent one would read every chat as no bot's.
-    await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
     if (botOfSession(runtime.bots, sessionId)?.id !== botId) {
       throw new InvalidArgumentError("That chat isn't one of this bot's.")
     }

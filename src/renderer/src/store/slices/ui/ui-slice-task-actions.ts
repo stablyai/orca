@@ -18,9 +18,33 @@ import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import {
+  linearListExtent,
+  linearTeamIdsForHost,
+  storedLinearTeamSelection
+} from '../linear/linear-team-choice'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
+
+function prefetchLinearIssueList(state: AppState, sourceContext: TaskSourceContext | null): void {
+  // Why: TaskPage no longer exposes Linear preset filters; keep prefetch aligned with the default unsearched issue list.
+  const allTeamsList = { kind: 'list', filter: 'all' } as const
+  const tickedTeamIds = linearTeamIdsForHost(
+    state.getCachedLinearTeams(undefined, { sourceContext }) ?? [],
+    new Set(storedLinearTeamSelection(state.settings?.defaultLinearTeamSelection))
+  )
+  const extent = tickedTeamIds
+    ? linearListExtent(LINEAR_TASK_PREFETCH_LIMIT, (limit) => {
+        const cached = state.getCachedLinearIssues({ ...allTeamsList, limit }, { sourceContext })
+        return Array.isArray(cached) ? null : cached
+      })
+    : null
+  const teamIds = extent === 'truncated' ? tickedTeamIds : undefined
+  const limit = typeof extent === 'number' ? extent : LINEAR_TASK_PREFETCH_LIMIT
+  state.prefetchLinearIssues({ ...allTeamsList, limit, teamIds }, { sourceContext })
+}
 
 export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
@@ -221,15 +245,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
             { sourceContext }
           )
         } else {
-          // Why: TaskPage no longer exposes Linear preset filters; keep prefetch aligned with the default unsearched issue list.
-          state.prefetchLinearIssues(
-            {
-              kind: 'list',
-              filter: 'all',
-              limit: LINEAR_TASK_PREFETCH_LIMIT
-            },
-            { sourceContext }
-          )
+          prefetchLinearIssueList(state, sourceContext)
         }
       }
     },
