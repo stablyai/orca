@@ -231,7 +231,8 @@ export class BotController {
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
+      const stored = requireStoredBot(store, botId)
+      const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
@@ -266,7 +267,11 @@ export class BotController {
       store.saveBot(next)
       if (updates.shares) {
         // On disk before a hello tells the cloud: a crash first would take the share back everywhere.
-        await persistBotStore(store)
+        await persistBotStore(store).catch((error: unknown) => {
+          // Not changed after all, so a retried removal still ends the person's access.
+          store.saveBot(stored)
+          throw error
+        })
       }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)

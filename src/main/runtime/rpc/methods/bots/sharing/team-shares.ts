@@ -82,7 +82,7 @@ export const BOT_TEAM_SHARES_METHODS = [
       const owed = await context.runtime.bots.update(botId, (current) => ({
         shares: withBotShareEmail(current.shares ?? [], shareId, { emailOwed: true })
       }))
-      const emailed = await context.runtime.botInviteMail.send(botId, invite)
+      const emailed = await context.runtime.parts.bots.botInviteMail.send(botId, invite)
       return { bot: context.runtime.bots.list().find((bot) => bot.id === botId) ?? owed, emailed }
     }
   }),

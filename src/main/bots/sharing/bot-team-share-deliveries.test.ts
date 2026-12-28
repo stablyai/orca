@@ -285,6 +285,10 @@ describe('an invite email', () => {
     const harness = await createBotHarness(makeTestBot({ id: 'bot-1' }), dirs)
     await harness.bots.update('bot-1', { shares })
     expect(harness.flushes()).toBe(1)
+    // A removal the disk refused is not half done: the person stays listed, so removing them again ends their access.
+    harness.failFlushes(new Error('disk full'))
+    await expect(harness.bots.update('bot-1', { shares: [] })).rejects.toThrow('disk full')
+    expect(harness.bot().shares).toEqual(shares)
     dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   })
 })

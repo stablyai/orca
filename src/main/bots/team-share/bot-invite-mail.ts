@@ -61,8 +61,8 @@ export class BotInviteMail {
   private async mail(botId: string, { shareId, email }: Invite): Promise<boolean> {
     const bots = this.deps.bots()
     const bot = bots.list().find((entry) => entry.id === botId)
-    // Removed while it waited; one that signed in meanwhile is still listed, as an account.
-    if (!bot?.shares?.some((share) => share.shareId === shareId)) {
+    // Removed, or dropped by the cloud, while it waited; one that signed in is still listed, as an account.
+    if (!this.held.has(shareId) || !bot?.shares?.some((share) => share.shareId === shareId)) {
       return false
     }
     const avatar = parseBotAvatar(bot.avatar)
