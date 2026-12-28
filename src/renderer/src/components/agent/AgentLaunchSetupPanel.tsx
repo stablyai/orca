@@ -11,7 +11,7 @@ import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-la
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
-import { useHiddenAgentModels } from './use-hidden-agent-models'
+import { useHiddenAgentModelsByAgent } from './use-hidden-agent-models'
 import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
 import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
 import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
@@ -139,7 +139,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
     !flatModelList && models.some((model) => model.id === currentModel && model.isLegacy)
   )
-  const { hiddenIds, toggleHidden } = useHiddenAgentModels(entry.agent)
+  const { hiddenIdsFor, isHiddenFor, toggleHiddenFor } = useHiddenAgentModelsByAgent()
+  const hiddenIds = hiddenIdsFor(entry.agent)
   const displayModels = useMemo(
     () =>
       hiddenIds.size === 0
@@ -185,7 +186,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         current={current}
         disabled={modelPicksDisabled}
         hidden={hiddenIds.has(model.id)}
-        onToggleHidden={() => toggleHidden(model.id)}
+        onToggleHidden={() => toggleHiddenFor(entry.agent, model.id)}
         onSelect={() =>
           (!browsing && model.unlisted) || pickModel({ kind: 'choice', patch: { model: model.id } })
         }
@@ -313,6 +314,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                       disabled={disabled}
                       query={modelQuery}
                       showLegacyTag
+                      isHidden={isHiddenFor}
+                      onToggleHidden={toggleHiddenFor}
                       onPick={(setup) => {
                         if (props.optionWriteInFlight) {
                           return

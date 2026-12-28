@@ -2,6 +2,49 @@ import { Check, Eye, EyeOff } from 'lucide-react'
 import { CommandItem } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 
+/** Eye toggle shared by model lists and cross-agent search results. */
+export function AgentPickerModelVisibilityButton({
+  hidden,
+  onToggleHidden
+}: {
+  hidden?: boolean
+  onToggleHidden: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <button
+      type="button"
+      aria-label={
+        hidden ? t('agentPicker.showModel', 'Show model') : t('agentPicker.hideModel', 'Hide model')
+      }
+      title={
+        hidden ? t('agentPicker.showModel', 'Show model') : t('agentPicker.hideModel', 'Hide model')
+      }
+      data-model-visibility-toggle=""
+      className={`flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/7 hover:text-foreground ${
+        hidden ? '' : 'opacity-0 group-hover/model-row:opacity-100 focus-visible:opacity-100'
+      }`}
+      onMouseDown={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+      }}
+      onKeyDown={(event) => {
+        // Keep Enter/Space on the eye from selecting the surrounding model row.
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.stopPropagation()
+        }
+      }}
+      onClick={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        onToggleHidden()
+      }}
+    >
+      {hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+    </button>
+  )
+}
+
 /**
  * One model row in the agent picker, for every agent: the live chat's own list and every other
  * agent's catalog list render through it, so rows, highlight and check look the same.
@@ -58,34 +101,7 @@ export function AgentPickerModelRow({
         ) : null}
       </span>
       {onToggleHidden ? (
-        <button
-          type="button"
-          aria-label={
-            hidden
-              ? t('agentPicker.showModel', 'Show model')
-              : t('agentPicker.hideModel', 'Hide model')
-          }
-          title={
-            hidden
-              ? t('agentPicker.showModel', 'Show model')
-              : t('agentPicker.hideModel', 'Hide model')
-          }
-          data-model-visibility-toggle=""
-          className={`flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/7 hover:text-foreground ${
-            hidden ? '' : 'opacity-0 group-hover/model-row:opacity-100 focus-visible:opacity-100'
-          }`}
-          onMouseDown={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-          }}
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            onToggleHidden()
-          }}
-        >
-          {hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
-        </button>
+        <AgentPickerModelVisibilityButton hidden={hidden} onToggleHidden={onToggleHidden} />
       ) : null}
       {legacy ? (
         <span
