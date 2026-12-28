@@ -282,11 +282,12 @@ export class ZcodeStructuredSession {
   }
 
   async compact(command: StructuredAgentSessionCommandRun): Promise<AgentSessionCommandAdmission> {
-    if (!this._providerSessionId || !this.lane) {
+    const lane = this.lane
+    if (!this._providerSessionId || !lane || this._closing || this._rootExited) {
       return rejectedZcodeDispatch('ZCode session is not open')
     }
+    lane.beginCommand(command)
     this.activeCompactCommand = command
-    this.lane.beginCommand(command)
     try {
       await this.connection.request(
         'session/compact',
@@ -303,7 +304,7 @@ export class ZcodeStructuredSession {
       )) {
         return { state: 'unknown', reason: errorMessage(error) }
       }
-      this.lane.forgetCommand(command.turnId)
+      lane.forgetCommand(command.turnId)
       this.activeCompactCommand = null
       return rejectedZcodeDispatch(errorMessage(error))
     }
