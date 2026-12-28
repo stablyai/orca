@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -73,36 +73,43 @@ it("keeps open chats' conversations from Claude's cleanup, and older than ones i
   expect(await ageOf('closed')).toBe(31)
 })
 
-it("follows the user's own period, and leaves an administrator's alone", async () => {
+it('changes no dates when the user or an administrator set a period, or may have', async () => {
   const open = chats({ visible: ['tab'], background: [] })
-  await writeFile(join(home, 'settings.json'), '{"cleanupPeriodDays":6}')
-  await conversation('tab', 5)
-  await keepOpenClaudeConversations(open, NOW)
-  expect(await ageOf('tab')).toBe(3)
-
+  const period = '{"cleanupPeriodDays":30}'
+  // Another account's config folder that links to the same conversations.
+  const account = join(root, 'account')
+  await mkdir(account)
+  await symlink(join(home, 'projects'), join(account, 'projects'), 'junction')
+  vi.stubEnv('CLAUDE_CONFIG_DIR', account)
   await mkdir(join(root, 'managed-settings.d'))
   for (const [file, json] of [
-    [join(root, 'managed-settings.json'), '{"cleanupPeriodDays":6}'],
-    [join(root, 'managed-settings.d', '10.json'), '{"cleanupPeriodDays":6}'],
-    [join(root, 'managed-settings.d', '10.json'), '{'],
-    [join(home, 'remote-settings.json'), '{"settings":{"cleanupPeriodDays":6}}']
+    [join(home, 'settings.json'), period],
+    [join(home, 'settings.json'), '{'],
+    [join(home, 'settings.local.json'), period],
+    [join(account, 'settings.json'), period],
+    [join(home, 'remote-settings.json'), `{"settings":${period}}`],
+    [join(root, 'managed-settings.json'), period],
+    [join(root, 'managed-settings.json'), '{"policyHelper":{"path":"/opt/policy"}}'],
+    [join(root, 'managed-settings.d', '10.json'), period],
+    [join(root, 'managed-settings.d', '10.json'), '{']
   ] as const) {
     await writeFile(file, json)
-    await conversation('tab', 5)
-    await keepOpenClaudeConversations(open, NOW)
-    expect(await ageOf('tab')).toBe(5)
-    await rm(file)
-  }
-})
-
-it('changes no dates for a period Claude rejects', async () => {
-  const open = chats({ visible: ['tab'], background: [] })
-  for (const period of ['0', '-1', '1e999', '"6"']) {
-    await writeFile(join(home, 'settings.json'), `{"cleanupPeriodDays":${period}}`)
     await conversation('tab', 31)
     await keepOpenClaudeConversations(open, NOW)
-    expect(await ageOf('tab')).toBe(31)
+    expect(await ageOf('tab'), `${file} ${json}`).toBe(31)
+    await rm(file)
   }
+  await keepOpenClaudeConversations(open, NOW)
+  expect(await ageOf('tab')).toBe(15)
+})
+
+it('leaves a project folder that links outside the projects folder alone', async () => {
+  await conversation('tab', 31)
+  const outside = join(root, 'outside')
+  await rename(folder, outside)
+  await symlink(outside, folder, 'junction')
+  await keepOpenClaudeConversations(chats({ visible: ['tab'], background: [] }), NOW)
+  expect(await ageOf('tab')).toBe(31)
 })
 
 it('keeps the newest conversation the newest while it is within two thirds of the period', async () => {

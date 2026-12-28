@@ -1,4 +1,4 @@
-import { lstat, readdir, utimes } from 'node:fs/promises'
+import { lstat, lutimes, readdir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
@@ -7,19 +7,27 @@ import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import {
+  getClaudeObservedConfigDirs,
+  getClaudeProfileRouter
+} from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ChatFileCleanupEntry } from '../../native-chat/chat-files/chat-file-cleanup'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import {
   claudeManagedPolicyMatches,
-  claudeSettingsFileMatches,
-  readClaudeSettingsText
+  claudeSettingsFileMatches
 } from '../configuration/claude-managed-policy-sources'
+import { defaultClaudeConfigDir } from '../structured/launch/claude-config-dir-pin'
 
-const DAY_MS = 24 * 60 * 60_000
-const DEFAULT_CLEANUP_PERIOD_DAYS = 30
+const DEFAULT_CLEANUP_PERIOD_MS = 30 * 24 * 60 * 60_000
 
 const settingsSchema = lazyZodSchema(() => {
-  const settings = z.object({ cleanupPeriodDays: z.unknown().optional() })
+  const settings = z.object({
+    cleanupPeriodDays: z.unknown().optional(),
+    // Claude runs these programs to compute more settings, so their answer is unknown here.
+    policyHelper: z.undefined().optional(),
+    policyHelpers: z.undefined().optional()
+  })
   // Server-managed settings nest under `settings`, macOS profiles under `Settings`.
   return settings.extend({ settings: settings.optional(), Settings: settings.optional() })
 })
@@ -59,38 +67,66 @@ function setsCleanupPeriod(json: string): boolean {
   )
 }
 
-async function userCleanupPeriod(home: string): Promise<unknown> {
-  const text = await readClaudeSettingsText(join(home, 'settings.json'))
-  const { cleanupPeriodDays = DEFAULT_CLEANUP_PERIOD_DAYS } = settingsSchema.parse(
-    parseJsonWithoutByteOrderMark(text ?? '{}')
+/** Whether a config folder's own settings set a period; unreadable ones count as set. */
+async function configDirSetsCleanupPeriod(configDir: string): Promise<boolean> {
+  const set = await Promise.all(
+    ['settings.json', 'settings.local.json', 'remote-settings.json'].map((name) =>
+      claudeSettingsFileMatches(join(configDir, name), setsCleanupPeriod).catch(() => true)
+    )
   )
-  return cleanupPeriodDays
+  return set.includes(true)
 }
 
-/** Claude deletes every conversation file untouched for `cleanupPeriodDays`, soon after any session
- *  starts, and spares only its own desktop app's chats. A chat can't resume without its file, so an
- *  open one's is dated back into the period. */
+function realProjectsDir(configDir: string): Promise<string | null> {
+  return realpath(join(configDir, 'projects')).catch(() => null)
+}
+
+/** Every local config folder Claude may run with; account folders link to one `projects`. */
+async function claudeConfigDirs(chatHomes: Iterable<string>): Promise<string[]> {
+  const router = getClaudeProfileRouter()
+  const dirs = new Set([
+    ...chatHomes,
+    defaultClaudeConfigDir({}),
+    defaultClaudeConfigDir(router ? { CLAUDE_CONFIG_DIR: router.userConfigDir() } : process.env),
+    ...((await router?.accountHomesAsync({ strictErrors: true })) ?? []),
+    ...(getClaudeObservedConfigDirs()?.list() ?? [])
+  ])
+  return [...dirs].filter((dir) => !isWslUncPath(dir))
+}
+
+/** Claude deletes every conversation file untouched for 30 days, soon after any session starts,
+ *  and spares only its own desktop app's chats. A chat can't resume without its file, so an open
+ *  one's is dated back into the period. A period the user or an administrator set is left alone. */
 export async function keepOpenClaudeConversations(
   store: OpenChatStore,
   now = Date.now()
 ): Promise<void> {
-  // An administrator's period is policy, for Claude's own desktop app too; unreadable counts as set.
-  if (await claudeManagedPolicyMatches(setsCleanupPeriod).catch(() => true)) {
+  const byHome = openChatConversations(store)
+  const byProjects = new Map<string, Set<string>>()
+  for (const [home, conversations] of byHome) {
+    const projects = await realProjectsDir(home)
+    if (projects) {
+      byProjects.set(projects, new Set([...(byProjects.get(projects) ?? []), ...conversations]))
+    }
+  }
+  if (
+    byProjects.size === 0 ||
+    (await claudeManagedPolicyMatches(setsCleanupPeriod).catch(() => true))
+  ) {
     return
   }
-  for (const [home, conversations] of openChatConversations(store)) {
-    const serverManaged = join(home, 'remote-settings.json')
-    if (await claudeSettingsFileMatches(serverManaged, setsCleanupPeriod).catch(() => true)) {
-      continue
+  for (const configDir of await claudeConfigDirs(byHome.keys())) {
+    const projects = await realProjectsDir(configDir)
+    if (projects && byProjects.has(projects) && (await configDirSetsCleanupPeriod(configDir))) {
+      byProjects.delete(projects)
     }
-    const days = await userCleanupPeriod(home).catch(() => DEFAULT_CLEANUP_PERIOD_DAYS)
-    // Claude rejects any other period and then deletes nothing.
-    if (typeof days !== 'number' || !Number.isFinite(days) || days <= 0) {
-      continue
-    }
-    const projects = join(home, 'projects')
-    for (const folder of await readdir(projects).catch(() => [])) {
-      await keepWithinPeriod(join(projects, folder), conversations, days * DAY_MS, now)
+  }
+  for (const [projects, conversations] of byProjects) {
+    for (const entry of await readdir(projects, { withFileTypes: true }).catch(() => [])) {
+      // A linked folder can lead outside `projects`.
+      if (entry.isDirectory()) {
+        await keepWithinPeriod(join(projects, entry.name), conversations, now)
+      }
     }
   }
 }
@@ -101,10 +137,9 @@ export async function keepOpenClaudeConversations(
 async function keepWithinPeriod(
   folder: string,
   conversations: ReadonlySet<string>,
-  periodMs: number,
   now: number
 ): Promise<void> {
-  const oldBefore = now - (periodMs * 2) / 3
+  const oldBefore = now - (DEFAULT_CLEANUP_PERIOD_MS * 2) / 3
   const names = await readdir(folder).catch(() => [])
   const due: { path: string; mtimeMs: number }[] = []
   for (const name of names) {
@@ -125,7 +160,7 @@ async function keepWithinPeriod(
       newest = Math.max(newest, (await lstat(join(folder, name)).catch(() => null))?.mtimeMs ?? 0)
     }
   }
-  let date = now - periodMs / 2
+  let date = now - DEFAULT_CLEANUP_PERIOD_MS / 2
   if (newest >= oldBefore) {
     date = Math.min(date, newest - 1000)
   }
@@ -133,7 +168,7 @@ async function keepWithinPeriod(
     const info = await lstat(path).catch(() => null)
     // Its chat may have written to it meanwhile.
     if (info?.isFile() && info.mtimeMs < oldBefore) {
-      await utimes(path, info.atime, new Date(date)).catch(() => {})
+      await lutimes(path, info.atime, new Date(date)).catch(() => {})
       date -= 1000
     }
   }
