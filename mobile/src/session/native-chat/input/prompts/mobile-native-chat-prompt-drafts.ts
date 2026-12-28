@@ -19,6 +19,7 @@ type PromptDraft = Pick<MobileNativeChatAskDrafts, 'saved' | 'step'> & {
   /** The note typed to go with a decline. */
   words?: string
   wait?: TerminalAskWait | null
+  occurrence?: number
   /** Only questions edited while the wait was unknown can move to a different wait. */
   pending?: MobileNativeChatAskDrafts['saved']
 }
@@ -62,12 +63,36 @@ function earlierWait(
   return wait.source !== 'snapshot' && (wait.source === 'entry' || (!continuous && !draft.pending))
 }
 
+function hasEarlierAnswers(
+  draft: PromptDraft,
+  wait: TerminalAskWait | null,
+  continuous: boolean
+): boolean {
+  return (
+    earlierWait(draft, wait, continuous) &&
+    (!draft.pending ||
+      Object.entries(draft.saved ?? {}).some(
+        ([question, answer]) =>
+          !draft.pending?.[question] && (answer.picks.length > 0 || answer.other !== '')
+      ))
+  )
+}
+
+// A frozen card can miss several claims in Terminal view before it sees the current wait.
+function occurrenceOf(draft: PromptDraft, wait: TerminalAskWait | null): number {
+  return (draft.occurrence ?? 0) + (hasEarlierAnswers(draft, wait, true) ? 1 : 0)
+}
+
 function held(key: string, wait: TerminalAskWait | null): PromptDraft | undefined {
   const draft = drafts.get(key)
   if (!draft || !earlierWait(draft, wait)) {
     return draft
   }
-  return draft.pending && { saved: draft.pending, step: draft.step }
+  return {
+    saved: draft.pending,
+    step: draft.pending ? draft.step : undefined,
+    occurrence: occurrenceOf(draft, wait)
+  }
 }
 
 function save(
@@ -123,21 +148,18 @@ export function useMobileNativeChatAskCardOccurrence(
   key: string | undefined,
   wait: TerminalAskWait | null
 ): number {
-  const [card, setCard] = useState({ key, wait, occurrence: 0 })
-  if (card.key === key && card.wait === wait) {
+  const draft = key === undefined ? undefined : drafts.get(key)
+  const claimed = draft ? occurrenceOf(draft, wait) : 0
+  const [card, setCard] = useState({ key, wait, claimed, occurrence: 0 })
+  if (card.key === key && card.wait === wait && card.claimed === claimed) {
     return card.occurrence
   }
-  const draft = key !== undefined && card.key === key ? drafts.get(key) : undefined
-  const showsEarlierWait =
+  const reset =
+    card.key === key &&
     draft &&
-    earlierWait(draft, wait, card.wait !== null) &&
-    (!draft.pending ||
-      Object.entries(draft.saved ?? {}).some(
-        ([question, answer]) =>
-          !draft.pending?.[question] && (answer.picks.length > 0 || answer.other !== '')
-      ))
-  const occurrence = card.occurrence + (showsEarlierWait ? 1 : 0)
-  setCard({ key, wait, occurrence })
+    (card.claimed !== claimed || (card.wait === null && hasEarlierAnswers(draft, wait, false)))
+  const occurrence = card.occurrence + (reset ? 1 : 0)
+  setCard({ key, wait, claimed, occurrence })
   return occurrence
 }
 
@@ -163,15 +185,7 @@ export function retireMobileNativeChatPromptDrafts(
 /** Bind unresolved edits to the confirmed wait and discard answers from a previous one. */
 export function claimMobileNativeChatPromptDraft(key: string, wait: TerminalAskWait): void {
   const draft = held(key, wait)
-  if (!draft) {
-    const previous = drafts.get(key)
-    if (previous && !earlierWait(previous, wait, true)) {
-      // An ambiguous update leaves answers on screen. Keep the clock to retire them on the next wait.
-      drafts.set(key, { wait })
-    } else {
-      drafts.delete(key)
-    }
-  } else if (draft.wait !== wait || draft.pending) {
+  if (draft && (draft.wait !== wait || draft.pending)) {
     setBoundedScopeCacheEntry(drafts, key, { ...draft, wait, pending: undefined })
   }
 }
