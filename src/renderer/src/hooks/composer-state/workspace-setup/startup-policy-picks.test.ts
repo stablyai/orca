@@ -28,6 +28,7 @@ const sshKey = getRepoRowIdentity(ssh)
 /** The host's own rows; each save waits until the test answers it. */
 let saved: Record<string, RepoHookSettings>
 let waiting: ((answer: HostAnswer) => void)[]
+const { updateRepo } = useAppStore.getState()
 
 async function answer(next: HostAnswer): Promise<void> {
   await vi.waitFor(() => expect(waiting).toHaveLength(1))
@@ -57,7 +58,7 @@ beforeEach(() => {
     }
   })
   vi.spyOn(console, 'error').mockImplementation(() => {})
-  useAppStore.setState({ repos: [local, ssh] })
+  useAppStore.setState({ repos: [local, ssh], updateRepo })
 })
 
 afterEach(() => {
@@ -67,19 +68,19 @@ afterEach(() => {
 
 it('ends on the last pick when the choice is flipped while an earlier one saves', async () => {
   const picks = new StartupPolicyPicks()
-  void picks.pick(localKey, 'wait-for-setup')
+  void picks.pick(sshKey, 'wait-for-setup')
   await vi.waitFor(() => expect(waiting).toHaveLength(1))
-  void picks.pick(localKey, 'start-immediately')
-  void picks.pick(localKey, 'wait-for-setup')
-  const last = picks.pick(localKey, 'start-immediately')
-  // Any change to the project list: the row still reads as the last pick, whose save has not run.
-  picks.dropSettled()
-  expect(picks.get(localKey)).toBe('start-immediately')
+  void picks.pick(sshKey, 'start-immediately')
+  void picks.pick(sshKey, 'wait-for-setup')
+  const last = picks.pick(sshKey, 'start-immediately')
   await answer('saves')
+  // The row now reads as the first pick; the form still shows the last one.
+  await vi.waitFor(() => expect(waiting).toHaveLength(1))
+  expect(picks.get(sshKey)?.policy).toBe('start-immediately')
   await answer('saves')
   expect(await last).toBe(true)
-  expect(saved.local?.setupAgentStartupPolicy).toBe('start-immediately')
-  expect(picks.get(localKey)).toBeUndefined()
+  expect(saved['ssh:box']?.setupAgentStartupPolicy).toBe('start-immediately')
+  expect(picks.get(sshKey)).toBeUndefined()
 })
 
 it.each([
@@ -93,50 +94,59 @@ it.each([
     await vi.waitFor(() => expect(waiting).toHaveLength(1))
     const flippedAway = picks.pick(localKey, 'start-immediately')
     const flippedBack = picks.pick(localKey, 'wait-for-setup')
-    const waited = picks.saveUnsaved(localKey)
+    const create = picks.settle(localKey, picks.get(localKey))
     await answer(hostAnswer)
-    expect(await Promise.all([first, flippedBack, waited])).toEqual([outcome, outcome, outcome])
+    expect(await Promise.all([first, flippedBack, create])).toEqual([outcome, outcome, outcome])
     expect(await flippedAway).toBe(true)
     expect(waiting).toEqual([])
   }
 )
 
 it.each(['refuses', 'has-no-row'] as const)(
-  'saves a pick that failed (%s) again on its own host, but not for a Create that waited for that save',
+  'drops a pick its host %s, and stops the Create pressed with it without saving again',
   async (failure) => {
     const picks = new StartupPolicyPicks()
-    picks.hold(new Set([sshKey]))
     const refused = picks.pick(sshKey, 'wait-for-setup')
-    const waited = picks.saveUnsaved(sshKey)
+    const pressedWith = picks.get(sshKey)
     await answer(failure)
     expect(await refused).toBe(false)
-    expect(await waited).toBe(false)
-    expect(picks.get(sshKey)).toBe('wait-for-setup')
-    expect(picks.get(localKey)).toBeUndefined()
-    expect(await picks.saveUnsaved(localKey)).toBe(true)
+    expect(picks.get(sshKey)).toBeUndefined()
+    expect(await picks.settle(sshKey, pressedWith)).toBe(false)
+    expect(await picks.settle(sshKey, undefined)).toBe(true)
+    expect(waiting).toEqual([])
 
-    const retried = picks.saveUnsaved(sshKey)
+    const again = picks.pick(sshKey, 'wait-for-setup')
     await answer('saves')
-    expect(await retried).toBe(true)
+    expect(await again).toBe(true)
+    expect(await picks.settle(sshKey, pressedWith)).toBe(true)
     expect(saved['ssh:box']?.setupAgentStartupPolicy).toBe('wait-for-setup')
     expect(saved.local?.setupAgentStartupPolicy).toBeUndefined()
   }
 )
 
-it('forgets a refused pick once its row held that value, so a later change elsewhere stands', async () => {
+it('makes a Create wait for a newer pick of its project', async () => {
   const picks = new StartupPolicyPicks()
-  picks.hold(new Set([localKey]))
-  const refused = picks.pick(localKey, 'wait-for-setup')
+  void picks.pick(localKey, 'wait-for-setup')
+  const pressedWith = picks.get(localKey)
+  void picks.pick(localKey, 'start-immediately')
+  const create = picks.settle(localKey, pressedWith)
+  await answer('saves')
   await answer('refuses')
-  await refused
-  for (const setupAgentStartupPolicy of ['wait-for-setup', 'start-immediately'] as const) {
-    const changed = { ...local, hookSettings: { ...saved.local!, setupAgentStartupPolicy } }
-    useAppStore.setState({ repos: [changed, ssh] })
-    picks.dropSettled()
-  }
-  expect(picks.get(localKey)).toBeUndefined()
-  expect(await picks.saveUnsaved(localKey)).toBe(true)
-  expect(waiting).toEqual([])
+  expect(await create).toBe(false)
+})
+
+it('counts a save that throws as refused, with no unhandled rejection', async () => {
+  const unhandled = vi.fn()
+  process.on('unhandledRejection', unhandled)
+  useAppStore.setState({ updateRepo: () => Promise.reject(new Error('chunk not loaded')) })
+  const picks = new StartupPolicyPicks()
+  void picks.pick(localKey, 'wait-for-setup')
+  const pressedWith = picks.get(localKey)
+  await vi.waitFor(() => expect(picks.get(localKey)).toBeUndefined())
+  await new Promise((resolve) => setTimeout(resolve))
+  process.off('unhandledRejection', unhandled)
+  expect(unhandled).not.toHaveBeenCalled()
+  expect(await picks.settle(localKey, pressedWith)).toBe(false)
 })
 
 it('keeps a setup script saved elsewhere on an older host that drops the policy-only field', async () => {
@@ -148,32 +158,4 @@ it('keeps a setup script saved elsewhere on an older host that drops the policy-
   expect(await picked).toBe(true)
   expect(saved.local?.scripts.setup).toBe('newer setup')
   expect(saved.local?.setupAgentStartupPolicy).toBe('wait-for-setup')
-})
-
-it('forgets a refused pick once no composer or running Create holds its row', async () => {
-  const picks = new StartupPolicyPicks()
-  const closeComposer = picks.hold(new Set([localKey, sshKey]))
-  const endCreate = picks.hold(new Set([localKey]))
-  void picks.pick(localKey, 'wait-for-setup')
-  void picks.pick(localKey, 'start-immediately')
-  const refused = picks.pick(localKey, 'wait-for-setup')
-  await answer('refuses')
-  expect(await refused).toBe(false)
-  closeComposer()
-  expect(picks.get(localKey)).toBe('wait-for-setup')
-  endCreate()
-  expect(picks.get(localKey)).toBeUndefined()
-})
-
-it('still saves the last pick of a composer that closed while an earlier one was saving', async () => {
-  const picks = new StartupPolicyPicks()
-  const closeComposer = picks.hold(new Set([sshKey]))
-  void picks.pick(sshKey, 'wait-for-setup')
-  await vi.waitFor(() => expect(waiting).toHaveLength(1))
-  const last = picks.pick(sshKey, 'start-immediately')
-  closeComposer()
-  await answer('saves')
-  await answer('saves')
-  expect(await last).toBe(true)
-  expect(saved['ssh:box']?.setupAgentStartupPolicy).toBe('start-immediately')
 })
