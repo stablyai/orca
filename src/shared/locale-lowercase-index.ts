@@ -5,17 +5,23 @@ export type LocaleLowercaseIndex = {
 }
 
 // Each substitution keeps its UTF-16 width, so an index over the result still maps to the input.
-// Keep ASCII escapes in the regex so the orcad server bundle stays ASCII-only.
+// Keep ASCII escapes here so the orcad server bundle stays ASCII-only.
+const SINGLE_QUOTES = String.raw`\u2018\u2019\u201a\u201b\u2032\u2035\u2039\u203a\uff07`
+const DOUBLE_QUOTES = String.raw`\u201c\u201d\u201e\u201f\u2033\u2036\u00ab\u00bb\uff02`
+const SINGLE_QUOTE = new RegExp(`[${SINGLE_QUOTES}]`, 'g')
+const DOUBLE_QUOTE = new RegExp(`[${DOUBLE_QUOTES}]`, 'g')
 const foldSearchVariants = (text: string): string =>
-  text.replace(
-    /([\u2018\u2019\u201a\u201b\u2032\u2035\u2039\u203a\uff07])|[\u201c\u201d\u201e\u201f\u2033\u2036\u00ab\u00bb\uff02\u03c2]/g,
-    (char, singleQuote) => (singleQuote ? "'" : char === '\u03c2' ? '\u03c3' : '"')
-  )
+  text.replace(SINGLE_QUOTE, "'").replace(DOUBLE_QUOTE, '"').replaceAll('\u03c2', '\u03c3')
 
 // Turkish pairs I with \u0131 and \u0130 with i; folding all four to i matches them on any system locale.
 const foldTurkishI = (text: string): string => text.replace(/[\u0130\u0131]/g, 'i')
 // \u0130 may also be stored as I plus a combining dot; dropping the dot makes both spellings equal.
 const foldDottedI = (text: string): string => foldTurkishI(text).replace(/(?<=[Ii])\u0307/g, '')
+
+// Capital sigma counts because lowercasing can turn it into a final sigma.
+const NEEDS_SEARCH_FOLD = new RegExp(
+  String.raw`[${SINGLE_QUOTES}${DOUBLE_QUOTES}\u0130\u0131\u0307\u03a3\u03c2]`
+)
 
 export function buildSearchFoldIndex(text: string, trackOffsets = true): LocaleLowercaseIndex {
   return buildLocaleLowercaseIndex(foldSearchVariants(text), trackOffsets)
@@ -30,6 +36,9 @@ export function findFoldedText(text: string, mode: FindFoldMode): string {
 
 /** Whole-string folding for a yes/no match, skipping the per-character offset walk. */
 export function foldSearchText(text: string, mode: FindFoldMode = 'turkish-i'): string {
+  if (mode === 'turkish-i' && !NEEDS_SEARCH_FOLD.test(text)) {
+    return text.toLowerCase()
+  }
   const variants = mode ? foldSearchVariants(text) : text
   if (mode !== 'turkish-i') {
     // Match the index's isolated casing for final sigma and Turkish, Azeri or Lithuanian accents.

@@ -562,7 +562,8 @@
       "sendQueueHint": "S’exécute après le tour en cours",
       "sendSteerHint": "S’ajoute à ce que l’agent fait en ce moment",
       "promptSuggestionHint": "Balayez vers la droite pour accepter la suggestion",
-      "acceptPromptSuggestion": "Accepter la suggestion"
+      "acceptPromptSuggestion": "Accepter la suggestion",
+      "draftNotSaved": "Impossible d’enregistrer le brouillon. Il risque d’être perdu si vous fermez l’app."
     },
     "contextUsage": {
       "title": "Contexte",
@@ -3253,6 +3254,7 @@
       "retry": "Réessayer le partage",
       "savingVideo": "Enregistrement de la vidéo…",
       "saveVideoFailed": "Impossible d'enregistrer la vidéo",
+      "videoSaveUnconfirmed": "Impossible de confirmer si la vidéo a été enregistrée. Vérifiez votre galerie avant de l’enregistrer à nouveau.",
       "videoTooLarge": "Les vidéos de plus de 256 Mo ne peuvent pas être enregistrées sur le téléphone",
       "videoHostOutdated": "Mettez à jour Orca là où ce workspace s’exécute pour enregistrer des vidéos"
     },
