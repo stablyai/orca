@@ -239,11 +239,13 @@ export async function prepareHostAntigravityRunner(
   const platform = options.platform ?? process.platform
   const now = options.now ?? Date.now
   // Why the env agent launches use: agy lives on the login-shell or saved Windows PATH, not Electron's.
+  const shellEnv = await (options.resolveEnvironment ?? hostShellEnvironment)()
   const baseEnv = overlayEnvironmentVariables(
-    await (options.resolveEnvironment ?? hostShellEnvironment)(),
+    shellEnv,
     resolveAntigravityAgentProxyEnv(options.networkProxySettings, platform),
     platform
   )
+  inheritWindowsDiscoveryPath(shellEnv, baseEnv, platform)
   const env = buildAntigravityHostProbeEnv(baseEnv, platform)
   const program = await resolveAntigravityHostProgram(command, {
     platform,
