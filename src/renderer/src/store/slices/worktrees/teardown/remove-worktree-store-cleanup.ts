@@ -148,6 +148,9 @@ export function applyRemoveWorktreeSuccessState(
         s.gitRebaseIndexObservationByWorktree ?? {}
       ),
       gitOperationRunIdentityByWorktree: omitByWorktree(s.gitOperationRunIdentityByWorktree ?? {}),
+      gitPreparedCommitMessageByWorktree: omitByWorktree(
+        s.gitPreparedCommitMessageByWorktree ?? {}
+      ),
       gitBranchLineTotalByWorktree: omitByWorktree(s.gitBranchLineTotalByWorktree),
       gitIgnoredPathsByWorktree: omitByWorktree(s.gitIgnoredPathsByWorktree),
       gitConflictOperationByWorktree: omitByWorktree(s.gitConflictOperationByWorktree),

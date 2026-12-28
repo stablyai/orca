@@ -3,7 +3,12 @@ import { readFile, rm, writeFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import type { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
+import type {
+  GitRuntimeOptions,
+  gitOptionsForWorktree
+} from '../../command-runner/git-runtime-options'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
+import { resolveGitDir } from '../resolve-git-dir'
 import { pathExists } from './git-conflict-operation'
 
 /** Commits a prepared message as it is; Git's default cleanup also deletes its own "#" lines. */
@@ -125,4 +130,46 @@ export async function keepRebaseCommentLines(gitDir: string): Promise<RestoreMes
     return null
   }
   return keepCommentLines(message, { fixup: { text: fixup, generated } })
+}
+
+// Status travels to remote clients on every poll; a real commit message is far below this.
+const PREPARED_MESSAGE_MAX_LENGTH = 64 * 1024
+
+/** Git's whitespace cleanup, which `git commit -m` applies: "#" lines are the user's text. */
+function cleanWhitespace(text: string): string {
+  const lines: string[] = []
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trimEnd()
+    if (trimmed !== '' || (lines.length > 0 && lines.at(-1) !== '')) {
+      lines.push(trimmed)
+    }
+  }
+  while (lines.at(-1) === '') {
+    lines.pop()
+  }
+  return lines.join('\n')
+}
+
+/**
+ * MERGE_MSG, the message `git commit` starts from (e.g. one an agent prepared), without Git's
+ * conflict list. Skipped while a merge or rebase is paused: Orca concludes those with Git's message.
+ */
+export async function readPreparedCommitMessage(
+  worktreePath: string,
+  conflictOperation: GitConflictOperation,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<string | undefined> {
+  if (conflictOperation === 'merge' || conflictOperation === 'rebase') {
+    return undefined
+  }
+  try {
+    const gitDir = await resolveGitDir(worktreePath, options)
+    const raw = await readFile(path.join(gitDir, 'MERGE_MSG'), 'utf8')
+    if (raw.length > PREPARED_MESSAGE_MAX_LENGTH) {
+      return undefined
+    }
+    return cleanWhitespace(raw.slice(0, CONFLICT_LIST.exec(raw)?.index)) || undefined
+  } catch {
+    return undefined
+  }
 }
