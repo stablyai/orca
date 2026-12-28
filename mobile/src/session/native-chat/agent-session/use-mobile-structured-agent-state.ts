@@ -17,10 +17,6 @@ import {
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
 } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import {
-  NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES,
-  nativeChatUsageLimitCutNeedsOlderRows
-} from '../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { subscribeConnectionRevival } from '../../../diagnostics/connection/connection-revival-signal'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
@@ -42,6 +38,7 @@ import {
   type OlderPagePhase,
   type OlderPageReader
 } from '../transcript/ingestion/use-mobile-older-page-loader'
+import { useMobileUsageLimitLookback } from '../transcript/ingestion/use-mobile-usage-limit-lookback'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import { mobileLiveTextViewer } from './mobile-live-text-viewer'
 import {
@@ -303,36 +300,7 @@ export function useMobileStructuredAgentState(
     loadEarlier()
   }, [drawsNothingFrom, loadEarlier, loadingEarlier])
 
-  // Page back past a no-work wake turn to the turn its usage limit ended, one counted page per head.
-  const usageLimitHiddenIn =
-    state.status === 'ready' &&
-    state.hasOlder &&
-    drawsNothingFrom === null &&
-    nativeChatUsageLimitCutNeedsOlderRows(state.items, state.submissions, state.latestTurn)
-      ? `${sessionKey}:${state.epoch}`
-      : null
-  const headSequence = state.items[0]?.sequence
-  const usageLimitLookbackRef = useRef<{ chat: string | null; heads: Set<number> }>({
-    chat: null,
-    heads: new Set()
-  })
-  useEffect(() => {
-    if (usageLimitLookbackRef.current.chat !== usageLimitHiddenIn) {
-      usageLimitLookbackRef.current = { chat: usageLimitHiddenIn, heads: new Set() }
-    }
-    const { heads } = usageLimitLookbackRef.current
-    if (
-      usageLimitHiddenIn === null ||
-      headSequence === undefined ||
-      loadingEarlier ||
-      heads.has(headSequence) ||
-      heads.size >= NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES
-    ) {
-      return
-    }
-    heads.add(headSequence)
-    loadEarlier(1)
-  }, [headSequence, loadEarlier, loadingEarlier, usageLimitHiddenIn])
+  useMobileUsageLimitLookback({ state, sessionKey, loadingEarlier, loadEarlier })
 
   // A published null is an empty queue; only an absent list is no claim.
   const queuedMessages = state.queuedMessages === undefined ? null : (state.queuedMessages ?? [])
