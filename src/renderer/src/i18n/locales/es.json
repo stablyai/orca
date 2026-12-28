@@ -9440,7 +9440,7 @@
           "deleteUnmergedBranchTitle": "Eliminar rama sin fusionar",
           "deleteUnmergedBranchesTitle": "Eliminar ramas sin fusionar",
           "unmergedCommitsLost": "Se perderán los commits sin fusionar.",
-          "selectedCount": "Selección: {{value0}}",
+          "selectedCount": "{{value0}} seleccionada(s)",
           "deleteCount": "Eliminar {{value0}}"
         },
         "WorktreeListScrollToTopButton": {
