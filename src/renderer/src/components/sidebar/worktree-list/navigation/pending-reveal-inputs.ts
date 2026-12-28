@@ -1,7 +1,8 @@
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import {
   isPinnedSectionGroupKey,
-  isProjectSectionGroupKey
+  isProjectSectionGroupKey,
+  PROJECTS_SECTION_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getSidebarRowRevealAncestorKeys, staysInFoldedSection } from './reveal-ancestors'
 import { selectSidebarProjectsShown } from './sidebar-keyboard-cycle-state'
@@ -112,15 +113,30 @@ function getCollapsedRevealGroupKeys(
     : []
 }
 
-/** The groups to unfold, or null when the row stays inside a section the person folded. */
-export function getGroupsToUnfoldForReveal(
+/** The one decision for a workspace reveal: null drops it because its section stays folded;
+ *  otherwise which groups open, and whether this list draws the row at all. */
+export function planWorktreeReveal(
   args: PendingSidebarRevealArgs,
   request: PendingSidebarWorktreeReveal
-): string[] | null {
-  const groupKeys = getCollapsedRevealGroupKeys(args, request)
-  const sectionFolded =
-    !selectSidebarProjectsShown(useAppStore.getState()) || groupKeys.some(isPinnedSectionGroupKey)
-  return staysInFoldedSection(request, sectionFolded) ? null : groupKeys
+): { drawnHere: boolean; unfold: string[] } | null {
+  const forSendTarget = args.agentSendTargetWorktreeId === request.worktreeId
+  if (!forSendTarget && isPendingRevealOwnedOutsideProjects(request)) {
+    return { drawnHere: false, unfold: [] }
+  }
+  const projectsFolded = !selectSidebarProjectsShown(useAppStore.getState())
+  // A named row and a send target are drawn whatever groups are folded.
+  const groupKeys =
+    forSendTarget || request.rowKey ? [] : getCollapsedRevealGroupKeys(args, request)
+  if (staysInFoldedSection(request, projectsFolded || groupKeys.some(isPinnedSectionGroupKey))) {
+    return null
+  }
+  return {
+    drawnHere: true,
+    unfold: [
+      ...(projectsFolded ? [PROJECTS_SECTION_GROUP_KEY] : []),
+      ...(request.keepFolds ? [] : groupKeys)
+    ]
+  }
 }
 
 /** A bot's home or worker line is the Bots section's row, never this list's: a reveal of it here

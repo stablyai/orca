@@ -16,10 +16,9 @@ import {
 } from './mounted-row-reveal'
 import { unfoldProjectsSectionForReveal } from './reveal-ancestors'
 import {
-  getGroupsToUnfoldForReveal,
   isPendingBotsReveal,
-  isPendingRevealOwnedOutsideProjects,
   MAX_REVEAL_RETRIES,
+  planWorktreeReveal,
   preparePendingSidebarRowReveal,
   resolvePendingWorktreeRevealTarget as resolveWorktree,
   type PendingSidebarRevealArgs
@@ -103,21 +102,15 @@ export function usePendingSidebarReveal(
     }
     const current = argsRef.current
     if ('worktreeId' in request) {
-      const forSendTarget = current.agentSendTargetWorktreeId === request.worktreeId
-      const listedHere = forSendTarget || !isPendingRevealOwnedOutsideProjects(request)
-      const groupKeys =
-        listedHere && !forSendTarget && !request.rowKey && !request.keepFolds
-          ? getGroupsToUnfoldForReveal(current, request)
-          : []
-      if (!groupKeys) {
+      const plan = planWorktreeReveal(current, request)
+      if (!plan) {
         clearPendingRevealWorktreeId(request)
         return
       }
-      // Only a reveal that moves this list may drop the place it holds.
-      if (listedHere) {
+      if (plan.drawnHere) {
         supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
       }
-      groupKeys.forEach(current.toggleGroup)
+      plan.unfold.forEach(current.toggleGroup)
     } else if (!preparePendingSidebarRowReveal(current, request)) {
       return
     }
@@ -166,15 +159,10 @@ export function usePendingSidebarReveal(
         finish(isPendingBotsReveal(pendingRevealWorktree))
         return
       }
-      const { keepFolds } = pendingRevealWorktree
-      if (keepFolds && outcome === 'keep-pending' && !retry()) {
+      if (pendingRevealWorktree.keepFolds && outcome === 'keep-pending' && !retry()) {
         finish(isPendingBotsReveal(pendingRevealWorktree))
       }
-      if (
-        outcome !== 'scroll-and-clear' ||
-        (!keepFolds && unfoldProjectsSectionForReveal(live)) ||
-        !virtualizer
-      ) {
+      if (outcome !== 'scroll-and-clear' || !virtualizer) {
         return
       }
       const targetRow = live.renderRows[targetIndex]

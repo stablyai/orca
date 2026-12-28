@@ -79,6 +79,13 @@ it.each([
     moves: false
   },
   {
+    how: 'an agent opening a terminal',
+    options: { keepFolds: true },
+    bots: true,
+    folded: ['projects-section'],
+    moves: false
+  },
+  {
     how: 'asking to see it',
     options: { unfoldSection: true },
     bots: true,
@@ -101,6 +108,7 @@ it.each([
   useAppStore.getState().revealWorktreeInSidebar(worktree.id, options)
   renderHook(useFoldedProjectsList)
   expect([...useAppStore.getState().collapsedGroups]).toEqual(folded)
+  expect(useAppStore.getState().pendingRevealWorktree === null).toBe(!moves)
   expect(dropped.mock.calls.length > 0).toBe(moves)
   scroller.removeEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, dropped)
 })
