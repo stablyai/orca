@@ -50,11 +50,6 @@ function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | nul
   if (issuePage) {
     return { issueKey: issuePage[2], sitePath: issuePage[1] }
   }
-  const legacyIssuePage = url.pathname.match(/^(.*)\/secure\/ViewIssue\.jspa$/i)
-  if (legacyIssuePage) {
-    const issueKey = url.searchParams.get('key')
-    return issueKey ? { issueKey, sitePath: legacyIssuePage[1] } : null
-  }
   // Board, list and navigator views keep the open issue in ?selectedIssue=; issue views and service desk queues end the path with it.
   const navigatorRoute = url.pathname.match(JIRA_NAVIGATOR_ROUTE)
   if (navigatorRoute) {
@@ -69,7 +64,9 @@ function matchIssueRoute(url: URL): { issueKey: string; sitePath: string } | nul
   const issueKey =
     rest.match(
       /(?:^|\/)projects\/[^/]+\/(?:issues|queues\/(?:custom\/\d+|issue))\/([^/]+)\/*$/i
-    )?.[1] ?? url.searchParams.get('selectedIssue')
+    )?.[1] ??
+    url.searchParams.get('selectedIssue') ??
+    (/^ViewIssue\.jspa$/i.test(rest) ? url.searchParams.get('key') : null)
   return issueKey ? { issueKey, sitePath: start[1] } : null
 }
 
