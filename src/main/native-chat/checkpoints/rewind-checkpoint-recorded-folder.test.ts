@@ -18,6 +18,7 @@ import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { migrateJournalDomainSchema } from '../agent-session-journal/database/journal-domain-schema'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import type * as CheckpointEnv from './git-checkpoint-env'
 import type * as FolderTarget from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow } from './rewind-checkpoint-schema'
 import { RewindCheckpointService, turnCheckpointRef } from './rewind-checkpoint-service'
@@ -25,11 +26,25 @@ import { sqliteCheckpointStorage } from './rewind-checkpoint-sqlite-storage.test
 
 installRealWorkerThreadChildProcesses()
 
-const target = vi.hoisted(() => ({ read: async (): Promise<string | null> => null }))
+const target = vi.hoisted(() => ({
+  read: async (): Promise<string | undefined> => undefined
+}))
 vi.mock('./rewind-checkpoint-folder-target', async (importOriginal) => ({
   ...(await importOriginal<typeof FolderTarget>()),
   readRewindCheckpointFolderTarget: () => target.read()
 }))
+
+const folderLookup = vi.hoisted((): { exitCode: number } => ({ exitCode: 0 }))
+vi.mock('./git-checkpoint-env', async (importOriginal) => {
+  const actual = await importOriginal<typeof CheckpointEnv>()
+  return {
+    ...actual,
+    runCheckpointGit: async (...args: Parameters<typeof actual.runCheckpointGit>) =>
+      folderLookup.exitCode !== 0 && args[1].includes('--show-prefix')
+        ? { exitCode: folderLookup.exitCode, stdout: '', stderr: '' }
+        : actual.runCheckpointGit(...args)
+  }
+})
 
 // How Windows sees a distro: other devices, symlinks it cannot follow, file times that do not stick.
 const disk = vi.hoisted(
@@ -75,6 +90,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 const cleanups: (() => unknown)[] = []
 afterEach(async () => {
+  target.read = async () => undefined
+  folderLookup.exitCode = 0
   disk.otherDevice = []
   disk.unfollowedLink = null
   disk.ignoresIndexTime = false
@@ -187,17 +204,17 @@ function wslRepository(root: string) {
       cwd: repo,
       encoding: 'utf8'
     })
-  const service = new RewindCheckpointService(openStorage().storage, {
-    warn: () => {},
-    error: () => {}
-  })
+  const { db, storage } = openStorage()
+  const service = new RewindCheckpointService(storage, { warn: () => {}, error: () => {} })
+  const isWorkspaceBusy = async () => false
   const chat = { sessionId: 'chat', itemId: 'one' }
   return {
+    db,
     repo,
     git,
+    preflight: () => service.preflightRestoreForRewind({ ...chat, isWorkspaceBusy }),
     capture: (cwd: string) => service.captureTurnBaseline({ ...chat, cwd, wslDistro: 'Ubuntu' }),
-    restore: () =>
-      service.restoreForRewind({ ...chat, operationId: 'op', isWorkspaceBusy: async () => false })
+    restore: () => service.restoreForRewind({ ...chat, operationId: 'op', isWorkspaceBusy })
   }
 }
 
@@ -206,7 +223,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-wsl-clock-')))
     cleanups.push(() => rm(root, { recursive: true, force: true }))
-    const { repo, git, capture, restore } = wslRepository(root)
+    const { db, repo, git, capture, preflight, restore } = wslRepository(root)
     const uploads = path.join(repo, 'app', 'uploads')
     await mkdir(uploads, { recursive: true })
     await writeFile(path.join(uploads, 'photo.txt'), 'photo\n')
@@ -219,15 +236,41 @@ it.skipIf(process.platform === 'win32')(
     await writeFile(exclude, 'notes.txt\n')
     git('add', '.')
     git('commit', '-qm', 'initial')
-    await symlink(path.join(repo, 'app'), path.join(root, 'link'))
+    const link = path.join(root, 'link')
+    const pointLinkAt = async (folder: string) => {
+      await rm(link, { force: true })
+      await symlink(folder, link)
+    }
+    await pointLinkAt(path.join(repo, 'app'))
     disk.otherDevice = ['/tmp', tmpdir()]
-    disk.unfollowedLink = path.join(root, 'link')
+    disk.unfollowedLink = link
 
-    await capture(path.join(root, 'link'))
+    await capture(link)
     await rename(uploads, path.join(repo, 'app', 'storage'))
     await writeFile(exclude, '')
     await writeFile(path.join(repo, 'app', 'code.txt'), 'agent\n')
     await writeFile(path.join(repo, 'app', 'new.txt'), 'agent\n')
+
+    // wsl.exe's own failure.
+    folderLookup.exitCode = 4294967295
+    await expect(restore()).resolves.toEqual({ ok: false, reason: 'file-restore-failed' })
+    folderLookup.exitCode = 0
+    await expect(readFile(path.join(repo, 'app', 'code.txt'), 'utf8')).resolves.toBe('agent\n')
+
+    const worktree = path.join(root, 'worktree')
+    git('worktree', 'add', '-q', worktree)
+    await writeFile(path.join(worktree, 'app', 'draft.txt'), 'draft\n')
+    await pointLinkAt(path.join(worktree, 'app'))
+    await expect(preflight()).resolves.toBe('folder-changed')
+    await expect(restore()).resolves.toEqual({ ok: false, reason: 'folder-changed' })
+    await expect(readFile(path.join(worktree, 'app', 'draft.txt'), 'utf8')).resolves.toBe('draft\n')
+    await pointLinkAt(path.join(repo, 'app'))
+
+    // A checkpoint from before the folder behind the link was recorded.
+    const setFolderTarget = db.prepare('UPDATE journal_rewind_checkpoints SET folder_target = ?')
+    setFolderTarget.run(null)
+    await expect(restore()).resolves.toEqual({ ok: false, reason: 'folder-changed' })
+    setFolderTarget.run(path.join(repo, 'app'))
 
     await expect(restore()).resolves.toEqual({ ok: true })
     await expect(readFile(path.join(repo, 'app', 'new.txt'))).rejects.toThrow('ENOENT')

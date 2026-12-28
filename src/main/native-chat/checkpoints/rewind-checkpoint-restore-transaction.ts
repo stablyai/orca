@@ -17,7 +17,7 @@ import {
 } from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow } from './rewind-checkpoint-storage'
 import {
-  resolveOpenableWorkspace,
+  resolveRewindWorkspace,
   resolveSameDeviceBackupRoot
 } from './rewind-checkpoint-workspace-device'
 
@@ -67,14 +67,11 @@ export async function executeRewindCheckpointRestore(input: {
   if (!(await hasGitCheckpointRef(target, row.checkpointRef).catch(() => false))) {
     return { ok: false, reason: 'checkpoint-unavailable' }
   }
-  if (typeof row.workspaceClockMs === 'number') {
-    // Without the clock this would let the restore delete files that may be older than the checkpoint.
-    const workspace = await resolveOpenableWorkspace(target).catch(() => null)
-    if (!workspace) {
-      return { ok: false, reason: 'file-restore-failed' }
-    }
-    target.cwd = workspace.cwd
+  const workspace = await resolveRewindWorkspace(row, target)
+  if ('refusal' in workspace) {
+    return { ok: false, reason: workspace.refusal }
   }
+  target.cwd = workspace.cwd
   const backupRoot = await resolveSameDeviceBackupRoot({ ...row, cwd: target.cwd })
   let backup: RawWorkspaceBackup | null = null
   try {
