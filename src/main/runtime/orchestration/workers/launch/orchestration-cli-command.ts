@@ -9,6 +9,7 @@ import {
   hasAppEnvironment
 } from '../../../../../shared/app-lifecycle/app-environment'
 import { skipsLinuxOrcaCliRename } from '../../../../../shared/cli/orca-cli-command-name'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import {
@@ -106,13 +107,13 @@ export function resolveDispatchCliTarget(
 export async function resolveDeliveryDispatchCliTarget(
   runtime: {
     getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
-    identifyLiveTerminalAgent?(handle: string): Promise<TerminalAgent | null>
+    parts: { agents: Pick<PaneAgentsPart, 'identifyLiveTerminalAgent'> }
   },
   handle: string,
   options: { recheckLiveForeground: boolean; fallbackAgent?: string | null }
 ): Promise<OrchestrationCliTarget> {
   const observedAgent = options.recheckLiveForeground
-    ? await runtime.identifyLiveTerminalAgent?.(handle)
+    ? await runtime.parts.agents.identifyLiveTerminalAgent(handle)
     : null
   return resolveDispatchCliTarget(
     runtime.getTerminalOrchestrationCliTarget(handle),

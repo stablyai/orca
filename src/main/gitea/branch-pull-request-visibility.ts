@@ -74,7 +74,7 @@ async function readPullRequestCommits(
   throw new Error('Incomplete Gitea pull request commit list')
 }
 
-/** Null means the branch's own PR was found but is history; undefined means none was found. */
+/** Null means a PR was found but is history or a rejected unverified fork's; undefined means none was found. */
 export async function findVisibleBranchPullRequest(
   pulls: readonly RawGiteaPullRequest[],
   args: {
@@ -85,19 +85,29 @@ export async function findVisibleBranchPullRequest(
     linkedPRNumber?: number | null
     connectionId?: string | null
     options: BranchLookupOptions
+    /** Rejects a fork's PR while the push repository is unreadable, and reports it. */
+    onUnverifiedFork?: () => void
   }
 ): Promise<RawGiteaPullRequest | null | undefined> {
   const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
   const localGitOptions = getHostedReviewLocalGitOptions(options)
-  const { current: raw, newerClosed } = await findOwnedBranchPullRequests(pulls, {
+  const owned = await findOwnedBranchPullRequests(pulls, {
     repoPath,
     branchName,
     linkedPRNumber,
     connectionId,
     localGitOptions
   })
+  const { current: raw, newerClosed } = owned
   if (!raw) {
     return undefined
+  }
+  const acceptVisible = (): RawGiteaPullRequest | null => {
+    if (args.onUnverifiedFork && owned.isUnverifiedFork) {
+      args.onUnverifiedFork()
+      return null
+    }
+    return raw
   }
   const state = mapGiteaPullRequestState(raw)
   if (
@@ -115,7 +125,7 @@ export async function findVisibleBranchPullRequest(
     return null
   }
   if (state !== 'merged' || linkedPRNumber === raw.number) {
-    return raw
+    return acceptVisible()
   }
   const commitsPath = `${pullsPath}/${encodeURIComponent(String(raw.number))}/commits`
   // Forgejo and older Gitea can list the live branch tip unless the branch was deleted.
@@ -133,5 +143,5 @@ export async function findVisibleBranchPullRequest(
     currentHeadOid: options.currentHeadOid,
     userRefresh: options.userRefresh
   })
-  return stale ? (newerClosed ?? null) : raw
+  return stale ? (newerClosed ?? null) : acceptVisible()
 }
