@@ -1,11 +1,10 @@
 import { app, nativeImage, type BrowserWindow } from 'electron'
-import { posix, win32 } from 'node:path'
+import { pluginHostWindowKey } from './plugin-host-window-key'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-window-registry'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { PluginService } from '../plugin-service'
 import {
@@ -15,7 +14,18 @@ import {
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 
-const HOST_ACTION_TIMEOUT_MS = 10_000
+export function pluginWindowContents(key: string = MAIN_WINDOW_KEY, reveal = false) {
+  const entry = appWindowByKey(key)
+  if (!entry || entry.trust !== 'full' || isAppWindowRendererCrashed(entry)) {
+    throw new Error('Orca cannot reach the owning window.')
+  }
+  if (reveal && key !== MAIN_WINDOW_KEY) {
+    safelyRevealWindow(entry.window)
+  }
+  return entry.window.webContents
+}
+
+export const HOST_ACTION_TIMEOUT_MS = 10_000
 
 /** Guest console lines into plugin logs, and `plugins.open` / `plugins.shot` for the desktop
  *  app; a headless serve leaves open and shot refusing. */
@@ -32,40 +42,10 @@ export function bindPluginDesktopViews(
     return
   }
   const ownership = runtime.parts.window.windowOwnership
-  function contents(key: string = MAIN_WINDOW_KEY, reveal = false) {
-    const entry = appWindowByKey(key)
-    if (!entry || entry.trust !== 'full' || isAppWindowRendererCrashed(entry)) {
-      throw new Error('Orca cannot reach the owning window.')
-    }
-    if (reveal && key !== MAIN_WINDOW_KEY) {
-      safelyRevealWindow(entry.window)
-    }
-    return entry.window.webContents
-  }
   setPluginHostRendererRequest(async (body) => {
-    let key: string = MAIN_WINDOW_KEY
-    if (ownership.hasNonMainOwners()) {
-      if (body.kind === 'open-folder-workspace') {
-        key = ownership.ownerOf(
-          runtime.parts.catalog.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
-        )
-      } else if (body.kind === 'open-file') {
-        const target = runtime.parts.catalog.peekPublishedWorkspaceFileTarget({
-          workspaceId: body.worktreeId,
-          relativePath: body.relativePath
-        })
-        if (!target) {
-          throw new Error('Orca cannot resolve the workspace for this file.')
-        }
-        const { worktree, executionHostId } = target
-        const path = worktree.path.includes('\\') && !worktree.path.includes('/') ? win32 : posix
-        const filePath = path.join(worktree.path, ...body.relativePath.split(/[\\/]/))
-        const ws = runtime.parts.catalog.resolveWorkspaceIdentity(worktree.id, executionHostId)
-        key = ownership.groups.ownerOfFile(ws, { filePath })
-      }
-    }
+    const key = pluginHostWindowKey(runtime, body)
     return requestPluginViewFromRenderer(
-      contents(key, body.kind === 'open-folder-workspace'),
+      pluginWindowContents(key, body.kind === 'open-folder-workspace'),
       body,
       HOST_ACTION_TIMEOUT_MS
     )
@@ -80,7 +60,7 @@ export function bindPluginDesktopViews(
     return createPluginViewDesktop({
       editorContents: async (filePath, alias) => {
         if (!ownership.hasNonMainOwners()) {
-          return contents()
+          return pluginWindowContents()
         }
         const target = runtime.parts.catalog.peekPublishedWorkspaceFileTarget({
           absolutePath: filePath,
@@ -88,7 +68,7 @@ export function bindPluginDesktopViews(
           alias
         })
         if (target === null) {
-          return contents()
+          return pluginWindowContents()
         }
         if (target === undefined) {
           throw new Error('Orca cannot resolve the workspace for this file.')
@@ -101,7 +81,7 @@ export function bindPluginDesktopViews(
           alias && relativePathInsideRoot(target.worktree.path, filePath) === null
             ? alias
             : filePath
-        return contents(ownership.groups.ownerOfFile(ws, { filePath: path }), true)
+        return pluginWindowContents(ownership.groups.ownerOfFile(ws, { filePath: path }), true)
       },
       rendererContents: () => {
         const window = getMainWindow()

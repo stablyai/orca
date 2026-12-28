@@ -130,7 +130,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             pluginsDataDir: input.pluginsDataDir,
             desktop: input.desktop,
             panels: input.panels,
-            renderer: getPluginHostRendererActions(),
+            renderer: getPluginHostRendererActions(input.pluginKey),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
             appearance: input.sinks.appearance,

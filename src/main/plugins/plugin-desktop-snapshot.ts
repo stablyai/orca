@@ -1,3 +1,8 @@
+import type {
+  PluginLinkClick,
+  PluginViewRequestBody
+} from '#shared/plugins/view/plugin-view-protocol'
+import type { PluginDesktopFrameServices } from './workers/host-api/plugin-host-method-bindings'
 import { isDeepStrictEqual } from 'node:util'
 import type { PluginLanguagePackRegistration } from '#shared/plugins/artifacts/plugin-language-pack-artifact'
 import type { PluginFrameTheme } from '#shared/plugins/frames/plugin-frame-bridge'
@@ -14,7 +19,19 @@ export type PluginDesktopSnapshot = {
   languages: PluginLanguagePackRegistration[]
 }
 
+export type PluginWindowAction = { pluginKey: string } & (
+  | { kind: 'view'; key: string; body: PluginViewRequestBody }
+  | {
+      kind: 'confirm'
+      caller?: number
+      subject: Parameters<PluginDesktopFrameServices['confirm']>[1]
+    }
+  | { kind: 'external'; caller: number; url: string; click?: PluginLinkClick; granted: boolean }
+  | { kind: 'save'; caller: number; input: Parameters<PluginDesktopFrameServices['saveFile']>[1] }
+)
+
 export type PluginDesktopAction =
+  | PluginWindowAction
   | { kind: 'snapshot'; snapshot: PluginDesktopSnapshot }
   | { kind: 'clear'; pluginKey: string }
   | {

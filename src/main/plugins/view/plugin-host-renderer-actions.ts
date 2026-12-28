@@ -16,7 +16,8 @@ export type PluginHostRendererActions = {
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
-  body: PluginViewRequestBody
+  body: PluginViewRequestBody,
+  pluginKey: string
 ) => Promise<PluginViewReply> | null
 
 // Set by the desktop app's view binding (Electron stays out of this module); null in headless serve.
@@ -26,8 +27,8 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function ask(body: PluginViewRequestBody): Promise<void> {
-  const pending = request?.(body) ?? null
+async function ask(pluginKey: string, body: PluginViewRequestBody): Promise<void> {
+  const pending = request?.(body, pluginKey) ?? null
   if (!pending) {
     throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
   }
@@ -41,14 +42,14 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
   }
 }
 
-export function getPluginHostRendererActions(): PluginHostRendererActions | null {
+export function getPluginHostRendererActions(pluginKey: string): PluginHostRendererActions | null {
   return request
     ? {
         openFile: (worktreeId, relativePath) =>
-          ask({ kind: 'open-file', worktreeId, relativePath }),
-        runAction: (action) => ask({ kind: 'run-action', action }),
+          ask(pluginKey, { kind: 'open-file', worktreeId, relativePath }),
+        runAction: (action) => ask(pluginKey, { kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId) =>
-          ask({ kind: 'open-folder-workspace', folderWorkspaceId })
+          ask(pluginKey, { kind: 'open-folder-workspace', folderWorkspaceId })
       }
     : null
 }
