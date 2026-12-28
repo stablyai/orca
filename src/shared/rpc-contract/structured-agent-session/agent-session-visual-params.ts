@@ -9,7 +9,7 @@ import { SessionId } from './structured-agent-session-identifiers'
 
 // Read visuals on their owning host; accept bare filenames, never another host’s paths.
 
-/** Content revision: hex digest of the file's bytes. */
+/** Content revision includes any local audio delivered with the page. */
 const Revision = lazyZodSchema(() => z.string().regex(/^[0-9a-f]{16,64}$/))
 
 export const ReadVisualParams = lazyZodSchema(() =>
@@ -17,6 +17,8 @@ export const ReadVisualParams = lazyZodSchema(() =>
     .object({
       sessionId: SessionId,
       file: z.string().refine(isNativeChatVisualFileName, 'Invalid visual file name'),
+      /** Only the local desktop frame, never a shared copy. */
+      includeLocalAudio: z.literal(true).optional(),
       // The revision the client already holds; a match answers `unchanged` without the bytes.
       knownRevision: Revision.optional()
     })
@@ -36,9 +38,18 @@ export const AGENT_SESSION_VISUAL_READ_ERRORS = [
 
 export type AgentSessionVisualReadError = (typeof AGENT_SESSION_VISUAL_READ_ERRORS)[number]
 
+export type NativeChatVisualAudio = { src: string; mimeType: string; base64: string }
+
 /** `path`: the visual's absolute path on the owning host. */
 export type AgentSessionReadVisualResult =
-  | { ok: true; revision: string; sizeBytes: number; path?: string; html: string }
+  | {
+      ok: true
+      revision: string
+      sizeBytes: number
+      path?: string
+      html: string
+      audio?: NativeChatVisualAudio[]
+    }
   | { ok: true; revision: string; sizeBytes: number; path?: string; unchanged: true }
   | { ok: false; error: AgentSessionVisualReadError }
 

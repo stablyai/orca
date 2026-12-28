@@ -22,6 +22,7 @@ export const NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE = 8
 
 /** Largest visual file, in UTF-8 bytes. The execution host enforces it in a bounded read. */
 export const NATIVE_CHAT_VISUAL_MAX_BYTES = 512 * 1024
+export const NATIVE_CHAT_VISUAL_MAX_CLIPS = 12
 
 export type NativeChatVisualDirective = {
   file: string
@@ -31,15 +32,15 @@ export type NativeChatVisualDirective = {
 export type NativeChatWebhookDirective = { hookId: string }
 
 // Why: any script's letters/marks/digits; separators (incl. full-width), controls and format chars stay out.
-const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*\.html$/u
+const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*$/u
 // Why: Windows maps these base names to devices whatever the extension.
 const WINDOWS_DEVICE_BASE_NAME =
   /^(?:con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]|conin\$|conout\$)$/i
 const ATTRIBUTE_PATTERN = /^([a-z]+)="([^"]*)"/
 const LINE_SPACE = /^[ \t]*/
 
-/** One scratch-folder .html basename; reject directories, traversal, drive/UNC/device/stream forms. */
-export function isNativeChatVisualFileName(name: string): boolean {
+/** One scratch basename; reject directories, traversal, drive/UNC/device/stream forms. */
+function isScratchName(name: string): boolean {
   if (
     name.length === 0 ||
     name.length > NATIVE_CHAT_VISUAL_FILE_MAX_LENGTH ||
@@ -48,8 +49,16 @@ export function isNativeChatVisualFileName(name: string): boolean {
   ) {
     return false
   }
-  const baseName = name.slice(0, name.indexOf('.'))
+  const baseName = name.split('.')[0]
   return !WINDOWS_DEVICE_BASE_NAME.test(baseName)
+}
+
+export function isNativeChatVisualFileName(name: string): boolean {
+  return name.endsWith('.html') && isScratchName(name)
+}
+
+export function isNativeChatVisualAudioName(name: string): boolean {
+  return /\.(?:wav|mp3|m4a|ogg|flac)$/i.test(name) && isScratchName(name)
 }
 
 function isPlainAttributeValue(value: string): boolean {

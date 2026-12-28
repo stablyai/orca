@@ -1,6 +1,6 @@
 /** Content Security Policies for inline native-chat visuals.
- * Allow pinned-CDN scripts/styles/fonts/images only when no local host images are present; block fetch/sockets/frames/forms.
- * Pages with host-resolved local images strip every external CDN origin and restrict scripts to the host's own
+ * Allow pinned-CDN scripts/styles/fonts/images only when no local host assets are present; block fetch/sockets/frames/forms.
+ * Pages with host-resolved local assets strip every external CDN origin and restrict scripts to the host's own
  * per-document bootstrap nonce so author scripts, javascript: URLs, and nested srcdoc frames cannot execute. */
 
 export const NATIVE_CHAT_VISUAL_CDN_ORIGINS = [
@@ -21,6 +21,7 @@ const NONCE_PATTERN = /^[A-Za-z0-9+/=_-]{16,128}$/
 function policyWithoutBase(options: {
   allowExternalOrigins: boolean
   scriptNonce?: string
+  localAudio?: boolean
 }): string[] {
   const scriptSrc = options.allowExternalOrigins
     ? CDN_ASSET_SOURCES
@@ -40,7 +41,7 @@ function policyWithoutBase(options: {
     "child-src 'none'",
     "worker-src 'none'",
     "object-src 'none'",
-    "media-src 'none'",
+    !options.allowExternalOrigins && options.localAudio ? 'media-src blob:' : "media-src 'none'",
     "manifest-src 'none'",
     "form-action 'none'"
   ]
@@ -51,10 +52,10 @@ export const NATIVE_CHAT_VISUAL_CSP = [
   "base-uri 'none'"
 ].join('; ')
 
-/** Policy for visuals carrying host-resolved local images: no external origins and only the bootstrap nonce may execute. */
-export function nativeChatVisualIsolatedCsp(scriptNonce?: string): string {
+/** Host-resolved assets require isolation. Only the bootstrap can mint audio blobs. */
+export function nativeChatVisualIsolatedCsp(scriptNonce?: string, localAudio = false): string {
   return [
-    ...policyWithoutBase({ allowExternalOrigins: false, scriptNonce }),
+    ...policyWithoutBase({ allowExternalOrigins: false, scriptNonce, localAudio }),
     "base-uri 'none'"
   ].join('; ')
 }

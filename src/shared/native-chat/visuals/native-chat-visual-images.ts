@@ -303,9 +303,12 @@ function decodeHtmlEntities(value: string): string {
   )
 }
 
-/** Literal http(s) anchor hrefs in the raw pre-inlining HTML; isolated visuals may open only these. */
-export function extractNativeChatVisualStaticLinks(html: string): ReadonlySet<string> {
-  const links = new Set<string>()
+/** Literal tag attributes only, skipping markup in comments, styles and script strings. */
+export function* nativeChatVisualAttributes(
+  html: string,
+  elementName: string,
+  attribute: string
+): Generator<string> {
   let at = html.indexOf('<')
   while (at !== -1) {
     if (html.startsWith('<!--', at)) {
@@ -323,19 +326,10 @@ export function extractNativeChatVisualStaticLinks(html: string): ReadonlySet<st
     }
     const tag = html.slice(at, end + 1)
     const tagName = TAG_NAME.exec(tag)?.[1].toLowerCase()
-    if (tagName === 'a') {
+    if (tagName === elementName) {
       for (const match of tag.matchAll(ATTRIBUTE)) {
-        if (match[1].toLowerCase() !== 'href') {
-          continue
-        }
-        const raw = decodeHtmlEntities((match[2] ?? match[3] ?? match[4] ?? '').trim())
-        try {
-          const parsed = new URL(raw)
-          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-            links.add(parsed.href)
-          }
-        } catch {
-          // Relative or non-URL hrefs cannot open externally.
+        if (match[1].toLowerCase() === attribute) {
+          yield decodeHtmlEntities((match[2] ?? match[3] ?? match[4] ?? '').trim())
         }
       }
     }
@@ -348,6 +342,21 @@ export function extractNativeChatVisualStaticLinks(html: string): ReadonlySet<st
       next = close ? closing.lastIndex : html.length
     }
     at = html.indexOf('<', next)
+  }
+}
+
+/** Literal http(s) anchor hrefs in the raw pre-inlining HTML; isolated visuals may open only these. */
+export function extractNativeChatVisualStaticLinks(html: string): ReadonlySet<string> {
+  const links = new Set<string>()
+  for (const raw of nativeChatVisualAttributes(html, 'a', 'href')) {
+    try {
+      const parsed = new URL(raw)
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        links.add(parsed.href)
+      }
+    } catch {
+      // Relative or non-URL hrefs cannot open externally.
+    }
   }
   return links
 }

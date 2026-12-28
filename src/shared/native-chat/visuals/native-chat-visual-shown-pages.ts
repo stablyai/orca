@@ -4,6 +4,7 @@ import {
   extractNativeChatVisualStaticLinks,
   type NativeChatVisualImageLabels
 } from './native-chat-visual-images'
+import type { NativeChatVisualAudio } from '../../rpc-contract/structured-agent-session/agent-session-visual-params'
 import {
   composeNativeChatVisualPage,
   readNativeChatVisualImages,
@@ -29,11 +30,17 @@ export type NativeChatVisualShownPage<P extends { html: string; revision: string
 // Charged per entry besides its characters, so empty values still count toward the bound.
 const ENTRY_CHARS = 1024
 
+type VisualPage = { html: string; revision: string; audio?: NativeChatVisualAudio[] }
+
+export function nativeChatVisualPageChars(page: VisualPage): number {
+  return page.html.length + (page.audio?.reduce((sum, clip) => sum + clip.base64.length, 0) ?? 0)
+}
+
 /**
- * Pages as last shown, bounded by the characters their HTML and image reads hold (LRU). `chat` keys
+ * Pages as last shown, bounded by the characters their HTML, audio and image reads hold (LRU). `chat` keys
  * the host and session, so pages of one chat share image reads; `labels` name placeholders.
  */
-export function createNativeChatVisualShownPages<P extends { html: string; revision: string }>(
+export function createNativeChatVisualShownPages<P extends VisualPage>(
   maxChars: number,
   labels: () => NativeChatVisualImageLabels
 ) {
@@ -138,7 +145,13 @@ export function createNativeChatVisualShownPages<P extends { html: string; revis
       }
       forget(key)
       const staticLinks = extractNativeChatVisualStaticLinks(page.html)
-      const entry = { chat, page, images, staticLinks, chars: ENTRY_CHARS + page.html.length }
+      const entry = {
+        chat,
+        page,
+        images,
+        staticLinks,
+        chars: ENTRY_CHARS + nativeChatVisualPageChars(page)
+      }
       for (const read of images.reads.values()) {
         entry.chars += read.ok ? read.uri.length : 0
       }
