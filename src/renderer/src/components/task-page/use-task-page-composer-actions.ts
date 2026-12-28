@@ -2,12 +2,16 @@ import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import { useCallback } from 'react'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
-import type { LinearWorkspaceSelection } from '../../../../shared/linear/workspace-types'
+import type {
+  LinearTeam,
+  LinearWorkspaceSelection
+} from '../../../../shared/linear/workspace-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 
 import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { useAppStore } from '@/store'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { openLinearIssueWorkspaceOrStart } from '@/lib/work-items/linear/linear-issue-workspace-open'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -191,18 +195,26 @@ export function useTaskPageComposerActions(
     },
     [updateSettings, setLinearTeamSelection]
   )
+  // The menu that starts this refresh also switches workspace, so a late reply can be for the old one.
+  const showRefreshedTeams = useLatestHandler(
+    (workspaceId: typeof selectedLinearWorkspaceId, teams: LinearTeam[]) => {
+      if (workspaceId === selectedLinearWorkspaceId) {
+        setAvailableTeams(teams)
+      }
+    }
+  )
   const handleLinearScopeOpen = useCallback((): void => {
     void checkLinearConnection(true)
     void listLinearTeams(selectedLinearWorkspaceId, {
       force: true
     })
       .then((teams) => {
-        setAvailableTeams(teams)
+        showRefreshedTeams(selectedLinearWorkspaceId, teams)
       })
       .catch(() => {
         console.warn('[TaskPage] Failed to refresh Linear teams')
       })
-  }, [checkLinearConnection, listLinearTeams, selectedLinearWorkspaceId, setAvailableTeams])
+  }, [checkLinearConnection, listLinearTeams, selectedLinearWorkspaceId, showRefreshedTeams])
   const handleLinearAccessConnected = useCallback((): void => {
     setLinearTeamRefreshNonce((n) => n + 1)
     setLinearRefreshNonce((n) => n + 1)
