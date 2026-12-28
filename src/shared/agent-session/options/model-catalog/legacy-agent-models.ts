@@ -80,6 +80,18 @@ export function claudeModelVersion(id: string): { family: string; version: numbe
   return match ? { family: match[1], version: [Number(match[2]), Number(match[3] ?? 0)] } : null
 }
 
+const releaseWords = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/^claude /, '')
+    .split(/[ -]+/)
+    .toSorted()
+    .join(' ')
+
+/** Whether a shown name says this release (`opus 5.6`) and nothing else, in any word order. */
+export const namesRelease = (name: string, release: string): boolean =>
+  releaseWords(name) === releaseWords(release)
+
 // Hidden only when the row names the versioned model it runs and is that family's short name
 // (opus → claude-opus-5-5). Other covered names (opusplan) and rows a saved list or older host
 // lists without that proof (opus beside claude-opus-5-5) only fold.

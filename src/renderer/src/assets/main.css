@@ -3368,7 +3368,10 @@ html.native-shell body > .status-bar-change-notice-card {
       [data-worktree-card-slot='time'],
       [data-worktree-card-slot='working'],
       [data-worktree-card-slot='monitoring'],
-      [data-worktree-card-slot='offline']
+      [data-worktree-card-slot='offline'],
+      [data-worktree-card-slot='needs'],
+      [data-worktree-card-slot='failed'],
+      [data-worktree-card-slot-trigger]
     ) {
     visibility: hidden;
   }
@@ -3390,8 +3393,29 @@ html.native-shell body > .status-bar-change-notice-card {
     [data-worktree-card-slot='time'],
     [data-worktree-card-slot='working'],
     [data-worktree-card-slot='monitoring'],
-    [data-worktree-card-slot='offline']
+    [data-worktree-card-slot='offline'],
+    [data-worktree-card-slot='needs'],
+    [data-worktree-card-slot='failed'],
+    [data-worktree-card-slot-trigger]
   ) {
+  visibility: hidden;
+}
+
+/* Why: a keyboard-focused status pill keeps the row's end; the delete button stays out of its way. */
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  [data-worktree-card-slot-trigger]:focus-visible,
+[data-worktree-card-hover-trigger]:focus-within
+  [data-worktree-card-delete-covers-status]
+  [data-worktree-card-slot-trigger]:focus-visible
+  > [data-worktree-card-slot] {
+  visibility: visible;
+}
+
+[data-worktree-card-delete-covers-status]:focus-within:has(
+    [data-worktree-card-slot-trigger]:focus-visible
+  )
+  ~ [data-workspace-delete-quick-action] {
   visibility: hidden;
 }
 
@@ -4617,6 +4641,18 @@ svg.stale-review-shimmer {
   animation: collapsible-up 180ms ease-out forwards;
 }
 
+.accordion-height-content {
+  overflow: hidden;
+}
+
+.accordion-height-content[data-state='open'] {
+  animation: accordion-down 200ms ease-out;
+}
+
+.accordion-height-content[data-state='closed'] {
+  animation: accordion-up 180ms ease-out forwards;
+}
+
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
 .orca-collapse-mounted {
   display: grid;
@@ -4710,7 +4746,9 @@ details[open]::details-content {
 
 @media (prefers-reduced-motion: reduce) {
   .collapsible-height-content[data-state='open'],
-  .collapsible-height-content[data-state='closed'] {
+  .collapsible-height-content[data-state='closed'],
+  .accordion-height-content[data-state='open'],
+  .accordion-height-content[data-state='closed'] {
     animation: none;
   }
 
@@ -4744,6 +4782,30 @@ details[open]::details-content {
 @keyframes collapsible-up {
   from {
     height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes accordion-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+
+  to {
+    height: var(--radix-accordion-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes accordion-up {
+  from {
+    height: var(--radix-accordion-content-height);
     opacity: 1;
   }
 

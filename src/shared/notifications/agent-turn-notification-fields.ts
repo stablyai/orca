@@ -25,6 +25,7 @@ type AgentTurnRow = AgentMainAgentVerdictSource &
       | 'toolInput'
       | 'interactivePrompt'
       | 'lastAssistantMessage'
+      | 'lastAssistantMessageIsToolOutput'
     >
   > & { turnCompletedAt?: number }
 
@@ -49,6 +50,11 @@ export function agentTurnNotificationFields(
   const agentType = row ? row.agentType : turnState ? titleAgentType : null
   const outcome = row ? agentMainAgentVerdict(row) : null
   const pendingPrompt = row ? agentPendingPrompt(row) : undefined
+  // A failed turn's own error carries the tool-output mark too.
+  const lastMessage =
+    row?.lastAssistantMessageIsToolOutput && !(row.state === 'done' && outcome === 'failure')
+      ? undefined
+      : row?.lastAssistantMessage
   // Consecutive stops can share a done state clock. Only a turn-end stamp identifies the finish.
   let agentAttentionAt: number | undefined
   if (row?.state === 'done' && turnState === 'done') {
@@ -66,7 +72,7 @@ export function agentTurnNotificationFields(
     ...(row?.toolName ? { agentToolName: row.toolName } : {}),
     ...(row?.toolInput ? { agentToolInput: row.toolInput } : {}),
     ...(pendingPrompt ? { agentPendingPrompt: pendingPrompt } : {}),
-    ...(row?.lastAssistantMessage ? { agentLastAssistantMessage: row.lastAssistantMessage } : {})
+    ...(lastMessage ? { agentLastAssistantMessage: lastMessage } : {})
   }
 }
 
