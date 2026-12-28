@@ -1,6 +1,6 @@
 import type { Language, Node, Parser, Query, Tree } from '@vscode/tree-sitter-wasm'
 import { getGrammarSpec, type TreeSitterGrammarId } from './language-grammar-registry'
-import { findNameBindings } from './lexical-name-scope'
+import { findScope, hasPythonExportConflict } from './lexical-name-scope'
 
 export type SymbolDefinitionSite = {
   /** 1-based line number. */
@@ -289,7 +289,12 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
     sourceText,
     (tree, grammar) => {
       const captures = !tree.rootNode.hasError && collectSymbolCaptures(tree, grammar, symbolName)
-      if (!captures || captures.definitionNodes.length > 0) {
+      if (
+        !captures ||
+        captures.definitionNodes.some(
+          (node) => !node.parent || findScope(node.parent)?.type !== 'function_definition'
+        )
+      ) {
         return null
       }
       const bindings = captures.importNodes.filter(
@@ -315,9 +320,7 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
       ) {
         return null
       }
-      // Definition captures miss deeply nested assignments. Check bindings visible at
-      // the import so a function-local assignment cannot hide the package export.
-      return findNameBindings(sourceText, symbolName, statement).length
+      return hasPythonExportConflict(sourceText, symbolName, statement)
         ? null
         : { specifier, importedName }
     },

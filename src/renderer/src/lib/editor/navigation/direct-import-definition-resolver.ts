@@ -125,17 +125,7 @@ export async function resolveDirectImportDefinitions(
             return moduleHits
           }
         } else if (!localImport.isDefault) {
-          const sites = await params.findDefs(
-            targetGrammar.id,
-            fileData.content,
-            localImport.importedName
-          )
-          if (signal?.aborted) {
-            return []
-          }
-          if (sites.length > 0) {
-            return sites.map((site) => ({ ...resolvedImport, ...site }))
-          }
+          // A nested def can appear in a file-wide name search without binding the package export.
           if (family === 'python' && !params.passive && localImport.specifier.startsWith('.')) {
             const renamed = await resolvePythonPackageAlias(
               resolvedImport.relativePath,
@@ -147,6 +137,17 @@ export async function resolveDirectImportDefinitions(
             if (renamed) {
               return renamed
             }
+          }
+          const sites = await params.findDefs(
+            targetGrammar.id,
+            fileData.content,
+            localImport.importedName
+          )
+          if (signal?.aborted) {
+            return []
+          }
+          if (sites.length > 0) {
+            return sites.map((site) => ({ ...resolvedImport, ...site }))
           }
         }
       }
