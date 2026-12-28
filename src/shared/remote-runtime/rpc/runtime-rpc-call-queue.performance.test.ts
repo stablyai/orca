@@ -248,21 +248,21 @@ it('keeps a read free for file opens and starts them ahead of queued chat pictur
       undefined,
       chatImage
     )
-  const calls = [1, 2, 3, 4, 5, 6].map((index) => read(`picture-${index}`, true))
+  const calls = [1, 2, 3, 4, 5].map((index) => read(`picture-${index}`, true))
   calls.push(read('open-1', false), read('open-2', false))
-  expect(started).toEqual(['picture-1', 'picture-2', 'picture-3', 'picture-4', 'open-1'])
+  expect(started).toEqual(['picture-1', 'picture-2', 'picture-3', 'open-1'])
 
   gates.get('picture-1')!.resolve()
   await calls[0]
-  expect(started.slice(5)).toEqual(['open-2'])
+  expect(started.slice(4)).toEqual(['open-2'])
 
-  for (const name of ['picture-2', 'picture-3', 'picture-4', 'open-1', 'open-2']) {
+  for (const name of ['picture-2', 'picture-3', 'open-1', 'open-2']) {
     gates.get(name)!.resolve()
   }
-  await Promise.all([calls[1], calls[2], calls[3], calls[6], calls[7]])
-  expect(started.slice(6)).toEqual(['picture-5', 'picture-6'])
+  await Promise.all([calls[1], calls[2], calls[5], calls[6]])
+  expect(started.slice(5)).toEqual(['picture-4', 'picture-5'])
+  gates.get('picture-4')!.resolve()
   gates.get('picture-5')!.resolve()
-  gates.get('picture-6')!.resolve()
   await Promise.all(calls)
 })
 
@@ -279,11 +279,11 @@ it('refuses queued chat pictures, never a file open, once a picture backlog fill
       undefined,
       chatImage
     )
-  const accepted = Array.from({ length: 10 }, () => read(true))
+  const accepted = Array.from({ length: 9 }, () => read(true))
   await expect(read(true)).rejects.toBeInstanceOf(RuntimeRpcCallQueueOverloadError)
 
   // One takes the free read; the other waits, in a place pictures cannot take.
   accepted.push(read(false), read(false))
   gate.resolve()
-  await expect(Promise.all(accepted)).resolves.toHaveLength(12)
+  await expect(Promise.all(accepted)).resolves.toHaveLength(11)
 })

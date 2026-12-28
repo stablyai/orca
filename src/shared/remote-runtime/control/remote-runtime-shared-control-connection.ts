@@ -226,10 +226,6 @@ export class RemoteRuntimeSharedControlConnection {
     })
   }
 
-  arrivesQuickly(): boolean {
-    return this.channel?.arrivesQuickly?.() ?? false
-  }
-
   private markAuthenticated(generation: number): void {
     this.state = 'ready'
     this.diagnostics.markReady()

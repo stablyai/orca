@@ -22,7 +22,6 @@ import type {
   AuthenticatedRuntimeChannelEvents,
   AuthenticatedRuntimeChannelOpener
 } from './remote-runtime-authenticated-channel'
-import { measureArrivalSpeed } from './remote-runtime-arrival-speed'
 import { openSharedControlSocket } from './remote-runtime-shared-control-open'
 import { toRemoteRuntimeClientError } from './remote-runtime-shared-control-protocol'
 import { pairedRuntimeTokenCredential } from '../pairing/paired-runtime-connection'
@@ -151,7 +150,6 @@ function openDirectRuntimeChannel(
       ended || ws.readyState > 1 ? 'closed' : ws.readyState === 1 ? 'open' : 'connecting',
     sendText: (plaintext) => send(() => handshake.channel.sealText(plaintext)),
     sendBinary: (plaintext) => send(() => handshake.channel.sealBinary(plaintext)),
-    arrivesQuickly: measureArrivalSpeed(ws),
     close: () => {
       ended = true
       try {
