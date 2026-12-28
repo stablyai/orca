@@ -210,11 +210,13 @@ export async function activateBackendRuntime(
   await daemonStartup
   if (host.elevatedTerminalRestart && getDaemonProvider()) {
     const { signal, confirm } = host.elevatedTerminalRestart
-    const { restartLocalTerminalsAfterElevation } =
-      await import('../windows/restart-local-terminals-after-elevation')
-    await restartLocalTerminalsAfterElevation(signal, confirm).catch((error) =>
-      console.warn('[daemon] Elevated terminal restart failed:', error)
-    )
+    await timed('administrator-terminals', async () => {
+      const { restartLocalTerminalsAfterElevation } =
+        await import('../windows/restart-local-terminals-after-elevation')
+      await restartLocalTerminalsAfterElevation(signal, confirm, () =>
+        host.onProgress?.('administrator-daemon-start')
+      )
+    }).catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
   }
 
   // Runtime constructor callbacks use this index only after it is installed.

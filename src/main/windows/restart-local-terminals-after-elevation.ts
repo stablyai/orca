@@ -13,18 +13,20 @@ type ConfirmRestart = () => Promise<boolean>
 
 export async function restartLocalTerminalsAfterElevation(
   signal: AbortSignal,
-  confirm: ConfirmRestart
+  confirm: ConfirmRestart,
+  onBeforeDaemonStart?: () => void
 ): Promise<void> {
   if (signal.aborted || isHostShuttingDown() || (await getWindowsAdministratorStatus()) !== true) {
     return
   }
   const { restartDaemon } = await import('../daemon/providers/lifecycle/daemon-provider-restart')
-  if (signal.aborted || deferElevatedRestart(signal, confirm)) {
+  const retry = () => restartLocalTerminalsAfterElevation(signal, confirm, onBeforeDaemonStart)
+  if (signal.aborted || deferElevatedRestart(signal, retry)) {
     return
   }
   const launchSignal = getHostDaemonLaunchSignal()
   try {
-    const result = await restartDaemon({ elevated: true })
+    const result = await restartDaemon({ elevated: true, onBeforeDaemonStart })
     if (result.status !== 'confirmation-required' || !result.adopted || signal.aborted) {
       return
     }
@@ -34,6 +36,7 @@ export async function restartLocalTerminalsAfterElevation(
         if (confirmed && !launchSignal.aborted && !isHostStoppingOrShuttingDown()) {
           await restartDaemon({
             elevated: true,
+            onBeforeDaemonStart,
             confirmedDaemon: result.adopted,
             confirmedRelay: result.adoptedRelay
           })
@@ -41,7 +44,7 @@ export async function restartLocalTerminalsAfterElevation(
       })
       .catch((error) => console.warn('[daemon] Confirmed administrator restart failed:', error))
   } catch (error) {
-    if (!deferElevatedRestart(signal, confirm, launchSignal)) {
+    if (!deferElevatedRestart(signal, retry, launchSignal)) {
       throw error
     }
   }
@@ -49,7 +52,7 @@ export async function restartLocalTerminalsAfterElevation(
 
 function deferElevatedRestart(
   signal: AbortSignal,
-  confirm: ConfirmRestart,
+  retry: () => Promise<void>,
   launchSignal?: AbortSignal
 ): boolean {
   if (signal.aborted || isHostShuttingDown()) {
@@ -65,7 +68,7 @@ function deferElevatedRestart(
     return false
   }
   void Promise.resolve(pending)
-    .then(() => restartLocalTerminalsAfterElevation(signal, confirm))
+    .then(retry)
     .catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
   return true
 }
