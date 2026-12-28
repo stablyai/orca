@@ -74,11 +74,14 @@ export function useFileExplorerKeys(opts: {
   selectedPathsRef.current = opts.selectedPaths
   const selectedNodeRef = useRef(opts.selectedNode)
   selectedNodeRef.current = opts.selectedNode
-  const lastSelectedIndexRef = useRef<number | null>(null)
+  const lastListedSelectionRef = useRef<{
+    path: string
+    rowProjection: FileExplorerRowProjection
+  } | null>(null)
   useLayoutEffect(() => {
     if (opts.selectedNode || opts.selectedPaths.size === 0) {
-      lastSelectedIndexRef.current = opts.selectedNode
-        ? opts.rowProjection.getIndexByPath(opts.selectedNode.path)
+      lastListedSelectionRef.current = opts.selectedNode
+        ? { path: opts.selectedNode.path, rowProjection: opts.rowProjection }
         : null
     }
   }, [opts.selectedNode, opts.selectedPaths, opts.rowProjection])
@@ -125,6 +128,12 @@ export function useFileExplorerKeys(opts: {
         return idx > 0 ? idx - 1 : null
       }
       return idx
+    }
+
+    // Looked up per key press, so a tree refresh builds no index for it.
+    const findLastSelectedIndex = (): number | null => {
+      const last = lastListedSelectionRef.current
+      return last ? last.rowProjection.getIndexByPath(last.path) : null
     }
 
     const focusInExplorer = (): boolean => {
@@ -201,7 +210,7 @@ export function useFileExplorerKeys(opts: {
             rowProjection: rowProjectionRef.current,
             activeWorktreeId: activeWorktreeIdRef.current,
             selectedNode: selectedNodeRef.current,
-            lastSelectedIndex: lastSelectedIndexRef.current,
+            findLastSelectedIndex,
             isExpanded: isDirExpanded,
             canToggleDirectories: canToggleDirectoriesRef.current,
             findFocusedIndex,

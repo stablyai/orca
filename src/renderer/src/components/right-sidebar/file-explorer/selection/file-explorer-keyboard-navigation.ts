@@ -115,7 +115,7 @@ export type NavigationContext = {
   activeWorktreeId: string | null
   selectedNode: TreeNode | null
   /** Last listed place; a renamed row is missing until its folder is read again. */
-  lastSelectedIndex: number | null
+  findLastSelectedIndex: () => number | null
   isExpanded: (path: string) => boolean
   canToggleDirectories?: boolean
   findFocusedIndex: () => number | null
@@ -151,9 +151,8 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   const focusedIndex = ctx.findFocusedIndex()
   const activePath = ctx.selectedNode?.path ?? null
   const activeIndex = activePath ? (ctx.rowProjection.getIndexByPath(activePath) ?? null) : null
-  const lastIndex =
-    ctx.lastSelectedIndex === null ? null : Math.min(ctx.lastSelectedIndex, total - 1)
-  const currentIndex = focusedIndex ?? activeIndex ?? lastIndex
+  const listedIndex = focusedIndex ?? activeIndex ?? ctx.findLastSelectedIndex()
+  const currentIndex = listedIndex === null ? null : Math.min(listedIndex, total - 1)
 
   const resolved = resolveFileExplorerNavigationTarget({
     key: e.key,
