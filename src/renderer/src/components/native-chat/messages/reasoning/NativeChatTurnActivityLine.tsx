@@ -206,6 +206,39 @@ function localizedRetryStatus(
   }
 }
 
+function activityLabel(
+  resolved: NativeChatActiveTurnLabel,
+  remainingSeconds: number,
+  t: Translate
+): string {
+  switch (resolved.source) {
+    case 'retry':
+      return retryStatusLabel(resolved.retry, remainingSeconds, t)
+    case 'activity':
+      return resolved.text
+    case 'waiting':
+      return resolved.delivering
+        ? t('components.native-chat.status.sendingTo', 'Sending to {{agent}}…', {
+            agent: resolved.agentName
+          })
+        : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
+            agent: resolved.agentName
+          })
+    case 'compacting':
+      return t('components.native-chat.status.compacting', 'Compacting context…')
+    case 'status':
+      return statusLabel(resolved.key, t)
+  }
+}
+
+/** Why the turn is retrying: a known reason in our words, else the provider's own. */
+function retryCause(
+  { reason, rawMessage }: AgentSessionTurnRetryActivity,
+  t: Translate
+): string | undefined {
+  return (reason ? retryReasonLabel(reason, t) : undefined) ?? rawMessage
+}
+
 const pauseWords = ({ earlier = [], markdown }: NativeChatLiveReasoning): string =>
   [...earlier, markdown].join('\n\n')
 
@@ -226,27 +259,8 @@ export function NativeChatTurnActivityLine({
   const resolved = describeNativeChatActiveTurnLabel(line)
   const retryAt = resolved.source === 'retry' ? resolved.retry.retryAt : undefined
   const remainingSeconds = useRetryCountdownSeconds(retryAt)
-  const retryTooltip =
-    resolved.source === 'retry'
-      ? ((resolved.retry.reason ? retryReasonLabel(resolved.retry.reason, t) : undefined) ??
-        resolved.retry.rawMessage)
-      : undefined
-  const label =
-    resolved.source === 'retry'
-      ? retryStatusLabel(resolved.retry, remainingSeconds, t)
-      : resolved.source === 'activity'
-        ? resolved.text
-        : resolved.source === 'waiting'
-          ? resolved.delivering
-            ? t('components.native-chat.status.sendingTo', 'Sending to {{agent}}…', {
-                agent: resolved.agentName
-              })
-            : t('components.native-chat.status.waitingFor', 'Waiting for {{agent}}…', {
-                agent: resolved.agentName
-              })
-          : resolved.source === 'compacting'
-            ? t('components.native-chat.status.compacting', 'Compacting context…')
-            : statusLabel(resolved.key, t)
+  const retryTooltip = resolved.source === 'retry' ? retryCause(resolved.retry, t) : undefined
+  const label = activityLabel(resolved, remainingSeconds, t)
   const { reasoning } = line
   // The finished row reads this key too, so a block opened here lands open once it ends.
   const disclosureKey = reasoning
