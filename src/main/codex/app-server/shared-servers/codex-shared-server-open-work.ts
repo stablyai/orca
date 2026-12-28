@@ -1,4 +1,4 @@
-import { mapSettledWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 import { readRecord } from '../codex-item-field-readers'
 import { codexThreadIsActive } from '../codex-structured-thread-facts'

@@ -19,11 +19,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { SparsePresetDraft } from './SparseCheckoutPresetDraftForm'
 import { SparsePresetInlineEditor } from './SparsePresetInlineEditor'
 import { appStoreActions } from '@/store/actions'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type { SparsePresetDraftState }
 
 type SparseCheckoutPresetSelectProps = {
   repoId: string
+  hostId: ExecutionHostId
   presets: SparsePreset[]
   selectedPresetId: string | null
   onSelectPreset: (preset: SparsePreset | null) => void
@@ -37,6 +41,7 @@ type SparseCheckoutPresetSelectProps = {
 
 export default function SparseCheckoutPresetSelect({
   repoId,
+  hostId,
   presets,
   selectedPresetId,
   onSelectPreset,
@@ -48,13 +53,16 @@ export default function SparseCheckoutPresetSelect({
   labelId
 }: SparseCheckoutPresetSelectProps): React.JSX.Element {
   const t = useTranslate()
-  const repo = useAppStoreKey('repos', (repos) => repos.find((entry) => entry.id === repoId))
+  const repo = useAppStoreKey('repos', (repos) =>
+    repos.find((entry) => repoMatchesHostIdentity(entry, repoId, hostId))
+  )
+  const cacheKey = sparsePresetCacheKey(repoId, hostId)
   const fetchSparsePresets = appStoreActions.fetchSparsePresets
   const saveSparsePreset = appStoreActions.saveSparsePreset
-  const presetsForRepo = useAppStoreEntry('sparsePresetsByRepo', repoId)
-  const presetsLoadStatus = useAppStoreEntry('sparsePresetsLoadStatusByRepo', repoId) ?? 'idle'
+  const presetsForRepo = useAppStoreEntry('sparsePresetsByRepo', cacheKey)
+  const presetsLoadStatus = useAppStoreEntry('sparsePresetsLoadStatusByRepo', cacheKey) ?? 'idle'
   const presetsLoading = presetsLoadStatus === 'loading'
-  const presetsLoadError = useAppStoreEntry('sparsePresetsErrorByRepo', repoId) ?? null
+  const presetsLoadError = useAppStoreEntry('sparsePresetsErrorByRepo', cacheKey) ?? null
 
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<SparsePresetDraft | null>(null)
@@ -179,8 +187,8 @@ export default function SparseCheckoutPresetSelect({
     shouldFocusSearchAfterLoadRef.current = true
     setDraft(null)
     setEditorOpen(false)
-    void fetchSparsePresets(repoId)
-  }, [disabled, fetchSparsePresets, presetsLoading, repoId])
+    void fetchSparsePresets(repoId, hostId)
+  }, [disabled, fetchSparsePresets, hostId, presetsLoading, repoId])
 
   const startEditPreset = useCallback(
     (preset: SparsePreset): void => {
@@ -203,6 +211,7 @@ export default function SparseCheckoutPresetSelect({
     try {
       const saved = await saveSparsePreset({
         repoId,
+        hostId,
         id: draft.presetId,
         name: trimmedName,
         directories: parsedDirectories.directories
@@ -233,6 +242,7 @@ export default function SparseCheckoutPresetSelect({
     canSave,
     draft,
     finishDraft,
+    hostId,
     mountedRef,
     onSelectPreset,
     parsedDirectories,

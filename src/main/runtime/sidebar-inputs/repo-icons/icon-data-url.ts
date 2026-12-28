@@ -1,4 +1,4 @@
-import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
 import type { RuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { FetchedRepoIcon } from './repo-icon-remote-fetch'
 

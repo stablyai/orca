@@ -7,16 +7,16 @@ import { isPtyWriteUnavailableError } from '../../../providers/pty/write-unavail
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   iterateTerminalInputChunks
-} from '../../../../shared/terminal/input/terminal-input'
+} from '#shared/terminal/input/terminal-input'
 import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
 import {
   isSettledWrite,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export type PtyWritePayload = {
@@ -62,12 +62,12 @@ export function createPtyWriteInput(deps: {
     verify = false
   ): boolean | Promise<boolean> => {
     const { id, data } = args
-    if (runtime && isTerminalInputPaused(runtime, id, 'desktop')) {
+    if (runtime && isTerminalInputPaused(runtime.parts.views, id, 'desktop')) {
       return false
     }
     if (
       args.requireStartupDialog !== undefined &&
-      !runtime?.claimStartupDialogChoice(id, args.requireStartupDialog)
+      !runtime?.parts.agents.claimStartupDialogChoice(id, args.requireStartupDialog)
     ) {
       return false
     }
@@ -212,7 +212,7 @@ export function createPtyWriteInput(deps: {
     lastInputAtByPty.set(args.id, performance.now())
     interactiveOutputCharsByPty.set(args.id, 0)
     runtime?.terminalRunFacts?.recordInput(args.id, args.inputKind, args.data)
-    runtime?.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
+    runtime?.parts.views.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
   }
 
   const writeAndObserveInput = (
@@ -226,7 +226,7 @@ export function createPtyWriteInput(deps: {
         args.inputKind === 'driving' &&
         ptyOwnership.get(args.id) === LOCAL_EXECUTION_HOST_ID
       ) {
-        runtime?.observeClaudeTerminalEvidence?.(args.id, {
+        runtime?.parts.output.observeClaudeTerminalEvidence(args.id, {
           kind: 'input',
           data: args.data,
           fromUser: true

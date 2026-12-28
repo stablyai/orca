@@ -30,8 +30,9 @@ import { ComposioSetup } from '../../../../../composio/composio-setup'
 import { ComposioEvents } from '../../../../../composio/composio-events'
 import { createComposioIngress, webhookAgentOf, webhooksOf } from './composio-ingress'
 import {
+  callerSetupHome,
+  composioPresserHome,
   composioSetupChatDeps,
-  requireSetupCaller,
   startComposioSetupHome
 } from '../chats/setup-home'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -62,9 +63,10 @@ export function instanceOf(runtime: OrcaRuntimeService) {
       nameOf: (botId) => runtime.bots.list().find((bot) => bot.id === botId)?.name ?? botId,
       onChange: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
       onProjectRekeyed: (from, to) => events.rekeyed(from, to),
-      onConnectEnded: (botId, app, connection, card) => {
+      onConnectEnded: (botId, app, connection, card, by) => {
         if (card) {
           void setup
+            .in(by)
             .connectEnded(botId, { slug: app, name: card.name }, connection, card.reason)
             .catch((error: unknown) => console.warn('[composio] setup card update failed', error))
         }
@@ -166,11 +168,11 @@ export const BOT_COMPOSIO_METHODS = [
       // The key goes from the owner's dialog to this host; a bot never handles it.
       ownerOnly(context, 'Your owner adds the Composio key in Orca.')
       const bots = composio(context, botId)
-      await requireSetupCaller(context, 'composio', botId)
+      const home = botId ? await composioPresserHome(context, botId) : null
       // In the events lane, so no events setup or upkeep is part way through on the old key.
       await instanceOf(context.runtime).events.exclusive(() => bots.setKey(key))
       if (botId) {
-        await instanceOf(context.runtime).setup.keyAdded(botId, app)
+        await instanceOf(context.runtime).setup.in(home).keyAdded(botId, app)
       }
       return { key: await composioBotsOf(context.runtime).keyState() }
     }
@@ -245,9 +247,13 @@ export const BOT_COMPOSIO_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioConnect,
     handler: async ({ botId, app, card }, context) => {
-      // From a card, the setup's; from Connectors, none.
-      await requireSetupCaller(context, 'composio', card && botId)
-      return composio(context, botId).connect(botId, app, card ?? null)
+      const bots = composio(context, botId)
+      // From a card, its answer needs a Home; from Connectors, there is none.
+      const by = card ? await composioPresserHome(context, botId) : callerSetupHome(context, botId)
+      if (card) {
+        instanceOf(context.runtime).setup.in(by).forgetCard(botId, app)
+      }
+      return bots.connect(botId, app, by, card)
     }
   }),
   defineMethod({
@@ -256,7 +262,7 @@ export const BOT_COMPOSIO_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioApp,
     handler: ({ botId, app }, context) => {
-      composio(context, botId).cancelConnect(botId, app)
+      composio(context, botId).cancelConnect(botId, app, callerSetupHome(context, botId))
       return { cancelled: app }
     }
   }),
@@ -327,8 +333,8 @@ export const BOT_COMPOSIO_METHODS = [
     handler: async ({ botId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
       composio(context, botId)
-      await requireSetupCaller(context, 'composio', botId)
-      await instanceOf(context.runtime).setup.keyDeclined(botId)
+      const home = await composioPresserHome(context, botId)
+      await instanceOf(context.runtime).setup.in(home).keyDeclined(botId)
       return { declined: true }
     }
   })

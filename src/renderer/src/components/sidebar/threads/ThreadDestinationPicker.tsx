@@ -1,7 +1,7 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { useRef, useState } from 'react'
-import { ChevronDown, Folder, House, LoaderCircle, SquarePen } from 'lucide-react'
+import { ChevronDown, Folder, LoaderCircle, SquarePen } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -254,11 +254,11 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
               {!isWebClientLocation() && (
                 <CommandItem
                   value="home"
-                  keywords={[t('threads.home', 'Home')]}
+                  keywords={[t('threads.home', 'No project')]}
                   onSelect={() => select(null)}
                 >
-                  <House className="size-4" />
-                  {t('threads.home', 'Home')}
+                  <Folder className="size-4" />
+                  {t('threads.home', 'No project')}
                 </CommandItem>
               )}
               {destinations.map(({ workspace, hostId, hostName, repo, title, current }) => {

@@ -1,8 +1,8 @@
 import type {
   PluginInstallSource,
   PluginLockEntry
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { isSamePluginSource } from '../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/installation/plugin-install-lockfile'
+import { isSamePluginSource } from '#shared/plugins/catalog/plugin-marketplace'
 import { marketplaceSourceId } from './plugin-marketplace-store'
 
 type MarketplaceInstallSource = Extract<PluginInstallSource, { kind: 'marketplace' }>
