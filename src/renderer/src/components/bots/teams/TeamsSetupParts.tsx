@@ -111,7 +111,9 @@ async function saveTeamsFile(
     await saveNativeChatAttachment(`${bot.name}.zip`, [file.value.zip])
     return null
   } catch {
-    return translate('bots.teams.file.failed', 'The file couldn’t be saved. Try again.')
+    return gone()
+      ? null
+      : translate('bots.teams.file.failed', 'The file couldn’t be saved. Try again.')
   }
 }
 

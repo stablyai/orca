@@ -2,7 +2,7 @@
 // bot's companies as Orca Cloud reports them. `off`: it doesn't, so no surface asks more or offers it.
 import { useEffect, useSyncExternalStore } from 'react'
 import { BOT_TEAMS_OFF, type ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -11,6 +11,7 @@ import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-hos
 import { botTeamsCalls } from './bot-connector-host-calls'
 import { botRefKey, type BotRef } from './bot-hosts'
 import { createConnectorHostState } from './connector-host-state'
+import { hostConnectorAccount } from './signed-in-orca-account'
 
 export type BotTeamsView =
   | { status: 'loading' }
@@ -66,6 +67,19 @@ export function noteTeamsRefusal(hostId: ExecutionHostId, error: string): void {
   }
 }
 
+/** Asks, and lets a refusal close the gate, unless another account signed in while it was out. */
+export async function askOfTeams<T>(
+  hostId: ExecutionHostId,
+  ask: () => Promise<BotSlackResult<T>>
+): Promise<BotSlackResult<T>> {
+  const account = hostConnectorAccount(hostId)
+  const result = await ask()
+  if (!result.ok && account === hostConnectorAccount(hostId)) {
+    noteTeamsRefusal(hostId, result.error)
+  }
+  return result
+}
+
 /** The one gate for offering Teams on a computer; `shown` false only follows it. */
 export const useTeamsOffer = (hostId: ExecutionHostId, shown = true): TeamsOffer =>
   offer.useView(hostId, shown)
@@ -81,11 +95,10 @@ async function askTeams({ hostId, id }: BotRef): Promise<BotTeamsView> {
   if (offered.status === 'off' || offered.status === 'failed') {
     return offered
   }
-  const result = await botTeamsCalls(hostId).state({ botId: id })
+  const result = await askOfTeams(hostId, () => botTeamsCalls(hostId).state({ botId: id }))
   if (result.ok) {
     return { status: 'ready', companies: result.value.companies }
   }
-  noteTeamsRefusal(hostId, result.error)
   return isOff(result.error) ? { status: 'off' } : { status: 'failed', error: result.error }
 }
 

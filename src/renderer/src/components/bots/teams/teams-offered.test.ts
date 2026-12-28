@@ -3,6 +3,8 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { makeBot } from '../../automations/automations-page-fixtures'
 import { refreshBotTeams } from '@/lib/bot-teams-state'
 import { useBotConnectorState } from '../connectors/bot-connectors'
@@ -10,13 +12,14 @@ import { useBotConnectorState } from '../connectors/bot-connectors'
 const host = vi.hoisted(() => {
   const asked: string[] = []
   const offered: object = { ok: false, error: 'teams_off' }
-  return { offered, asked }
+  const refused: Promise<object> = Promise.resolve({ ok: false, error: 'teams_not_allowed' })
+  return { offered, asked, refused }
 })
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string) => {
     host.asked.push(method)
     if (method === 'bots.teams.state') {
-      return { ok: false, error: 'teams_not_allowed' }
+      return host.refused
     }
     if (method !== 'bots.teams.offered') {
       throw new Error(method)
@@ -76,6 +79,22 @@ it('offers Teams only once the cloud lists it for this account', async () => {
   const listed = () => open.result.current.catalog.map((connector) => connector.id)
   await act(() => vi.waitFor(() => expect(host.asked).toContain('bots.teams.offered')))
   expect(listed()).toContain('teams')
+  // A refusal of the account before says nothing of the one signed in since.
+  const { promise, resolve } = Promise.withResolvers<object>()
+  const refused = host.refused
+  host.refused = promise
+  const late = refreshBotTeams({ hostId: 'local', id: 'late' })
+  const status = useAppStore.getState().orcaProfileAuthStatus
+  const cloud = { userId: 'someone-else' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the account's id is read.
+  const next = { orcaProfileAuthStatus: { ...status, cloud } } as unknown as AppState
+  await act(async () => useAppStore.setState(next))
+  await act(async () => {
+    resolve(await refused)
+    await late
+  })
+  expect(listed()).toContain('teams')
+  host.refused = refused
   await act(() => refreshBotTeams(makeBot()))
   expect(listed()).not.toContain('teams')
   host.asked.length = 0
