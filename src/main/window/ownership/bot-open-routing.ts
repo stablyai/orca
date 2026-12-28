@@ -25,9 +25,10 @@ type ItemClick = {
   readonly order: number
   readonly at: number
   readonly home: WorkspaceIdentity
-  deliveredTo?: number
 }
 let nextItemOrder = 0
+// Outlives windows: Home can move back before an old read finishes, after the newer window closes.
+const latestItemOrderByHome = new Map<WorkspaceIdentity, number>()
 const lastItemClick = new Map<number, ItemClick>()
 const readyWebContentsIds = new Set<number>()
 const pendingByWebContentsId = new Map<
@@ -69,6 +70,7 @@ export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | nul
 
 /** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
 export function resetBotOpenRoutingState(): void {
+  latestItemOrderByHome.clear()
   lastItemClick.clear()
   readyWebContentsIds.clear()
   pendingByWebContentsId.clear()
@@ -116,20 +118,12 @@ async function deliverBotOpenToOwner(
   if (click) {
     // Check before buffering or sending. Both paths could displace a newer click.
     const id = window.webContents.id
-    if ((lastItemClick.get(id)?.order ?? 0) > click.order || click.deliveredTo === id) {
+    if (
+      latestItemOrderByHome.get(click.home) !== click.order ||
+      (lastItemClick.get(id)?.order ?? 0) > click.order
+    ) {
       return true
     }
-    // Home can move back before an old read finishes, even after its newer window closes.
-    for (const previous of lastItemClick.values()) {
-      if (previous.home !== click.home || previous === click) {
-        continue
-      }
-      if (previous.order > click.order) {
-        return true
-      }
-      previous.deliveredTo = undefined
-    }
-    click.deliveredTo = id
     lastItemClick.set(id, click)
     request = { ...request, itemOpenOrder: click.order }
   }
@@ -209,10 +203,12 @@ export async function routeBotOpenInMain(
     request.target.kind === 'item' && !request.reviewId
       ? { order: ++nextItemOrder, at: Date.now(), home: homeIdentity }
       : undefined
-  const forwarded = request.target.kind === 'item' && request.target.forwardedClickAt !== undefined
+  if (click) {
+    latestItemOrderByHome.set(homeIdentity, click.order)
+  }
   return await deliverBotOpenToOwner(homeOwnerKey, request, {
     click,
-    focus: !forwarded && (request.target.kind !== 'web' || !request.target.background),
+    focus: request.target.kind !== 'web' || !request.target.background,
     beforeOpen
   })
 }
@@ -229,7 +225,10 @@ export function registerBotOpenRoutingIpc(
     const parsed = parseBotOpenRequest(rawRequest)
     if (parsed?.target.kind === 'item' && parsed.itemOpenOrder !== undefined) {
       const click = lastItemClick.get(event.sender.id)
-      if (click?.order !== parsed.itemOpenOrder || click.deliveredTo !== event.sender.id) {
+      if (
+        click?.order !== parsed.itemOpenOrder ||
+        latestItemOrderByHome.get(click.home) !== click.order
+      ) {
         return { ok: true }
       }
       // A stale renderer snapshot must never send this request back to the same window.

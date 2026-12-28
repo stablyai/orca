@@ -1,8 +1,8 @@
 import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
 import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { openBotHome, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
-import { showOpenRequestFailedToast } from '@/lib/open-request-failure-toast'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
+import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
@@ -60,7 +60,7 @@ export async function openRequestedBotTarget(
     // The owner can change before this window learns about it. Only main can confirm the click.
     const result = await window.api.ownership?.openBot?.(request).catch(() => null)
     if (!result?.ok && !cancelled()) {
-      showOpenRequestFailedToast()
+      routeWorkspaceSelectionToOwner(home, host)
     }
     if (!result?.stillOwner) {
       return result?.ok ?? false
