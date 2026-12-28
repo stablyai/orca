@@ -96,6 +96,7 @@ async function startOrca() {
       return said ?? { kind: 'done' }
     },
     download: async () => ({ kind: 'unknown' }),
+    history: async () => ({ kind: 'unknown' }),
     busy: async ({ message }, on) => {
       const said = await app('busy')
       if (!said) {

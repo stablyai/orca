@@ -77,6 +77,7 @@ function startOrca(max = 4_000, shows: Partial<ChatConnected['limits']['text']> 
     remove: async () => ({ kind: 'unknown' }),
     busy: async () => ({ kind: 'unknown' }),
     download: async () => ({ kind: 'unknown' }),
+    history: async () => ({ kind: 'unknown' }),
     gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {
