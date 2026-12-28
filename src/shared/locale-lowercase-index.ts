@@ -23,11 +23,11 @@ export function findFoldedText(text: string, searchVariants: boolean): string {
 
 /** Whole-string folding for a yes/no match, skipping the per-character offset walk. */
 export function foldSearchText(text: string): string {
-  return foldSearchVariants(text).toLocaleLowerCase().replaceAll('\u03c2', '\u03c3')
+  return foldSearchVariants(text).toLowerCase().replaceAll('\u03c2', '\u03c3')
 }
 
 export function buildContextualLocaleLowercaseIndex(original: string): LocaleLowercaseIndex {
-  const text = original.toLocaleLowerCase()
+  const text = original.toLowerCase()
   if (text.length === original.length) {
     return { text, originalStartByNormalizedOffset: null, originalEndByNormalizedOffset: null }
   }
@@ -38,9 +38,9 @@ export function buildContextualLocaleLowercaseIndex(original: string): LocaleLow
   // Contextual length changes stay within a base and its marks; final sigma changes only shape.
   for (const [run] of original.matchAll(/[\s\S]\p{M}*/gu)) {
     const characters = Array.from(run)
-    const lengths = characters.map((character) => character.toLocaleLowerCase().length)
+    const lengths = characters.map((character) => character.toLowerCase().length)
     let difference =
-      run.toLocaleLowerCase().length - lengths.reduce((sum, length) => sum + length, 0)
+      run.toLowerCase().length - lengths.reduce((sum, length) => sum + length, 0)
     // Lithuanian can insert a dot after the base; Turkish/Azeri can remove its following dot.
     if (difference > 0) {
       lengths[0] += difference
@@ -66,7 +66,7 @@ export function buildLocaleLowercaseIndex(text: string, trackOffsets = true): Lo
   // ASCII has no contextual casing or multi-unit characters, so every offset stays identical.
   if (!/[\u0080-\uffff]/.test(text)) {
     return {
-      text: text.toLocaleLowerCase(),
+      text: text.toLowerCase(),
       originalStartByNormalizedOffset: null,
       originalEndByNormalizedOffset: null
     }
@@ -78,7 +78,7 @@ export function buildLocaleLowercaseIndex(text: string, trackOffsets = true): Lo
   let originalOffset = 0
 
   for (const char of text) {
-    const normalizedChar = char.toLocaleLowerCase()
+    const normalizedChar = char.toLowerCase()
     const originalEnd = originalOffset + char.length
     if (
       trackOffsets &&
